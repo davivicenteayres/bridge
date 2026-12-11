@@ -17,7 +17,7 @@ public enum ReturnState: String, Sendable, Codable, Equatable {
     case returned
     /// Code mode came back, but nothing shows this agent started again.
     case notSeen
-    /// Game mode hasn't ended yet, or `pc-agents restore` hasn't run.
+    /// Not brought back by `pc-agents restore`: game mode hasn't ended, or it ended without a restore.
     case pending
 }
 
@@ -40,19 +40,36 @@ public struct GameModeSession: Sendable, Codable, Equatable, Identifiable {
     public var id: String
     /// When `pc-agents down` saved the snapshot.
     public var startedAt: Date
-    /// When `pc-agents restore` brought the agents back. `nil` while the snapshot is still waiting.
+    /// When `pc-agents restore` brought the agents back. `nil` while the snapshot is still waiting,
+    /// and when code mode came back without a restore (see `endedWithoutRestore`).
     public var endedAt: Date?
+    /// Code mode came back (the WSL answered) but `pc-agents restore` never renamed the snapshot:
+    /// it had no agents ("snapshot vazio"), or WSL was started some other way. The end time is unknown.
+    public var endedWithoutRestore: Bool
     public var agents: [GameModeAgent]
 
     public var returnedCount: Int { agents.count { $0.state == .returned } }
-    /// Still waiting for a restore: game mode now, or code mode came back without restoring.
-    public var isOpen: Bool { endedAt == nil }
+    /// Game mode right now: nothing has shown it ended.
+    public var isOpen: Bool { endedAt == nil && !endedWithoutRestore }
 
-    public init(id: String, startedAt: Date, endedAt: Date?, agents: [GameModeAgent]) {
+    public init(id: String, startedAt: Date, endedAt: Date?, endedWithoutRestore: Bool = false, agents: [GameModeAgent]) {
         self.id = id
         self.startedAt = startedAt
         self.endedAt = endedAt
+        self.endedWithoutRestore = endedWithoutRestore
         self.agents = agents
+    }
+
+    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, endedWithoutRestore, agents }
+
+    // Copies saved before `endedWithoutRestore` existed don't have it.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        endedAt = try c.decodeIfPresent(Date.self, forKey: .endedAt)
+        endedWithoutRestore = try c.decodeIfPresent(Bool.self, forKey: .endedWithoutRestore) ?? false
+        agents = try c.decode([GameModeAgent].self, forKey: .agents)
     }
 }
 
@@ -106,10 +123,14 @@ extension WindowsBridge {
 
     /// The game modes, newest first. Reads the WSL when it answers and saves a copy in `store`;
     /// otherwise (game mode) shows that copy. Never throws: what failed goes in `problems`.
-    public func gameHistory(store: GameHistoryStore? = GameHistoryStore()) async -> GameHistory {
+    ///
+    /// If the WSL answers, we're in code mode, so the game mode of a `snapshot.json` that is still
+    /// there already ended without a restore. The exception is reading right after `pc-agents down`
+    /// and before `wsl --shutdown`: pass `snapshotIsCurrent: true` there, and it stays open.
+    public func gameHistory(store: GameHistoryStore? = GameHistoryStore(), snapshotIsCurrent: Bool = false) async -> GameHistory {
         let checkedAt = Date()
         let result = await ssh(config.linuxHost, Self.historyCommand, timeout: Self.historyTimeout)
-        let fetched = Self.parseHistory(result)
+        let fetched = Self.parseHistory(result, snapshotIsCurrent: snapshotIsCurrent)
         let cached = store?.load() ?? []
 
         guard fetched.reachedLinux else {
@@ -133,7 +154,7 @@ extension WindowsBridge {
         var reachedLinux: Bool
     }
 
-    static func parseHistory(_ result: CommandResult) -> ParsedHistory {
+    static func parseHistory(_ result: CommandResult, snapshotIsCurrent: Bool = false) -> ParsedHistory {
         if result.timedOut || result.exitCode == sshConnectionFailed {
             return ParsedHistory(
                 sessions: [],
@@ -173,7 +194,9 @@ extension WindowsBridge {
         }
 
         let sessions = snapshots.compactMap { item -> GameModeSession? in
-            guard let session = buildSession(file: item.file, snapshot: item.snapshot, records: records) else {
+            guard let session = buildSession(
+                file: item.file, snapshot: item.snapshot, records: records, snapshotIsCurrent: snapshotIsCurrent)
+            else {
                 problems.append("Hora inválida em \(item.file)")
                 return nil
             }
@@ -182,7 +205,9 @@ extension WindowsBridge {
         return ParsedHistory(sessions: sortedNewestFirst(sessions), problems: problems, reachedLinux: true)
     }
 
-    static func buildSession(file: String, snapshot: RawSnapshot, records: [BlockRecord]) -> GameModeSession? {
+    static func buildSession(
+        file: String, snapshot: RawSnapshot, records: [BlockRecord], snapshotIsCurrent: Bool = false
+    ) -> GameModeSession? {
         guard let startedAt = parseISODate(snapshot.ts) else { return nil }
         var endedAt: Date?
         if file != "snapshot.json" {
@@ -200,7 +225,9 @@ extension WindowsBridge {
             }
             return GameModeAgent(agent: agent, state: endedAt == nil ? .pending : .notSeen)
         }
-        return GameModeSession(id: snapshot.ts, startedAt: startedAt, endedAt: endedAt, agents: agents)
+        return GameModeSession(
+            id: snapshot.ts, startedAt: startedAt, endedAt: endedAt,
+            endedWithoutRestore: endedAt == nil && !snapshotIsCurrent, agents: agents)
     }
 
     /// The pane record that shows `agent` started again after `after`: first the same Claude session,
@@ -307,9 +334,15 @@ public struct GameHistoryStore: Sendable {
 
     /// What the WSL says wins for the same game mode; the saved ones it no longer has (older than the
     /// last restored files it lists) stay. Newest first, at most `limit`.
+    ///
+    /// A saved game mode still open that the WSL no longer lists was overwritten by a later
+    /// `pc-agents down` before any restore: it ended, without a restore.
     public static func merge(cached: [GameModeSession], fetched: [GameModeSession], limit: Int = limit) -> [GameModeSession] {
         var byID: [String: GameModeSession] = [:]
-        for session in cached { byID[session.id] = session }
+        for var session in cached {
+            if session.isOpen { session.endedWithoutRestore = true }
+            byID[session.id] = session
+        }
         for session in fetched { byID[session.id] = session }
         return Array(WindowsBridge.sortedNewestFirst(Array(byID.values)).prefix(limit))
     }

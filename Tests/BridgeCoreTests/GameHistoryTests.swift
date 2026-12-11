@@ -57,13 +57,35 @@ func tempStore() -> GameHistoryStore {
         #expect(finished.agents[2].agent.rexSession == nil)
     }
 
-    @Test func openGameModeIsNewestAndWaiting() throws {
-        let open = try #require(WindowsBridge.parseHistory(historyOutput).sessions.first)
-        #expect(open.id == "2026-12-11T21:00:00-03:00")
+    @Test func snapshotReadInCodeModeEndedWithoutRestore() throws {
+        // The WSL answered, so this game mode is over even though restore never renamed the file.
+        let closed = try #require(WindowsBridge.parseHistory(historyOutput).sessions.first)
+        #expect(closed.id == "2026-12-11T21:00:00-03:00")
+        #expect(closed.endedWithoutRestore)
+        #expect(!closed.isOpen)
+        #expect(closed.endedAt == nil)
+        // b1's newest record (18:40) is older than this game mode (21:00): not brought back.
+        #expect(closed.agents.map(\.state) == [.pending])
+    }
+
+    @Test func snapshotRightAfterDownStaysOpen() throws {
+        let open = try #require(WindowsBridge.parseHistory(historyOutput, snapshotIsCurrent: true).sessions.first)
         #expect(open.isOpen)
-        #expect(open.endedAt == nil)
-        // b1's newest record (18:40) is older than this game mode (21:00).
+        #expect(!open.endedWithoutRestore)
         #expect(open.agents.map(\.state) == [.pending])
+        // Restored files are closed either way.
+        #expect(WindowsBridge.parseHistory(historyOutput, snapshotIsCurrent: true).sessions.last?.isOpen == false)
+    }
+
+    @Test func emptySnapshotLeftByRestoreIsClosed() throws {
+        // `pc-agents restore` with 0 agents says "snapshot vazio" and leaves snapshot.json in place (#544).
+        let parsed = WindowsBridge.parseHistory(CommandResult(exitCode: 0, stdout: """
+            S snapshot.json {"ts":"2026-12-11T19:39:00-03:00","agents":[]}
+            __end__
+            """))
+        let session = try #require(parsed.sessions.first)
+        #expect(!session.isOpen)
+        #expect(session.agents.isEmpty)
     }
 
     @Test func recordsFromBeforeGameModeDontCount() {
@@ -170,6 +192,33 @@ func tempStore() -> GameHistoryStore {
 
         let merged = GameHistoryStore.merge(cached: [waiting, old], fetched: [newest, restored])
         #expect(merged == [newest, restored, old])
+    }
+
+    @Test func openCopyOverwrittenByLaterDownIsClosed() {
+        // Saved while open (read right after down), then a later down wrote over its snapshot.json
+        // before any restore, so the WSL no longer lists it.
+        let overwritten = session("2026-12-11T19:39:00-03:00", ended: false, returned: false)
+        #expect(overwritten.isOpen)
+        let newer = session("2026-12-11T21:00:00-03:00")
+
+        let merged = GameHistoryStore.merge(cached: [overwritten], fetched: [newer])
+        #expect(merged.map(\.id) == [newer.id, overwritten.id])
+        #expect(merged[1].endedWithoutRestore)
+        #expect(!merged[1].isOpen)
+        #expect(merged[1].agents.map(\.state) == [.pending])
+    }
+
+    @Test func oldCopyWithoutNewFieldLoads() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("""
+            [{"id":"2026-12-11T10:00:00-03:00","startedAt":"2026-12-11T13:00:00Z","agents":[]}]
+            """.utf8).write(to: store.url)
+        let loaded = store.load()
+        #expect(loaded.count == 1)
+        #expect(loaded.first?.isOpen == true)
+        #expect(loaded.first?.endedWithoutRestore == false)
     }
 
     @Test func mergeKeepsTheLimit() {

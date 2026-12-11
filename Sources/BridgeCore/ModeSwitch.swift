@@ -138,7 +138,7 @@ struct ModeRun: Sendable {
             // The snapshot pc-agents just wrote can only be read while the WSL is on: copy the history
             // to the Mac now, so the game mode screen can show it (T355).
             if let store = config.historyStore {
-                _ = await bridge.gameHistory(store: store)
+                _ = await bridge.gameHistory(store: store, snapshotIsCurrent: true)
             }
 
             emit(.step(.shutdownWSL, .running))
