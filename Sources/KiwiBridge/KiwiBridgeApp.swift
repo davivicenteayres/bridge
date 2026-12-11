@@ -33,12 +33,25 @@ struct KiwiBridgeApp: App {
                 .environment(model)
                 .task { model.startPolling() }
         } label: {
-            Image(systemName: menuBarSymbol)
+            if let icon = Self.menuBarIcon {
+                Image(nsImage: icon)
+            } else {
+                Image(systemName: menuBarSymbol)
+            }
         }
         .menuBarExtraStyle(.window)
     }
 
-    /// Placeholder until the icon (#458) is chosen: the mode at a glance.
+    /// The bridge of the app icon (AD4, #495), as a template so it follows the menu bar's color.
+    /// Only inside the .app (scripts/build-app.sh); `swift run` falls back to the SF Symbol.
+    static let menuBarIcon: NSImage? = {
+        guard let image = Bundle.main.image(forResource: "menubar") else { return nil }
+        image.isTemplate = true
+        image.size = NSSize(width: 18, height: 18)
+        return image
+    }()
+
+    /// Without the bundled icon: the mode at a glance.
     private var menuBarSymbol: String {
         switch model.mode {
         case .code: "point.3.filled.connected.trianglepath.dotted"

@@ -8,8 +8,16 @@ swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
 APP=build/KiwiBridge.app
 rm -rf "$APP"
+mkdir -p build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
+# App icon: the Icon Composer file (Liquid Glass layers) compiled by actool into Assets.car + AppIcon.icns.
+# The layers come from scripts/make-icon.swift.
+xcrun actool Resources/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
+  --minimum-deployment-target 26.0 --app-icon AppIcon \
+  --output-partial-info-plist build/actool-partial.plist >/dev/null
+# Menu bar icon (template, black on clear).
+cp Resources/menubar.png Resources/menubar@2x.png "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -26,6 +34,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
 </dict>
 </plist>
 PLIST
