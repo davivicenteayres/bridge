@@ -7,10 +7,12 @@ let package = Package(
     products: [
         .library(name: "BridgeCore", targets: ["BridgeCore"]),
         .executable(name: "kb-status", targets: ["kb-status"]),
+        .executable(name: "kb-mode", targets: ["kb-mode"]),
     ],
     targets: [
         .target(name: "BridgeCore"),
         .executableTarget(name: "kb-status", dependencies: ["BridgeCore"]),
+        .executableTarget(name: "kb-mode", dependencies: ["BridgeCore"]),
         .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore"]),
     ]
 )

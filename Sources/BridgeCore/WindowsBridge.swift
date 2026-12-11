@@ -13,8 +13,29 @@ public struct BridgeConfig: Sendable {
     public var connectTimeoutSeconds = 4
     /// Hard limit per ssh command; the status must show in under 5 s.
     public var commandTimeout: Duration = .milliseconds(4500)
+    /// `wsl -d DISTRO -- true` and `wsl --shutdown` on Windows.
+    public var wslStartTimeout: Duration = .seconds(60)
+    /// How long to wait for the Linux to answer on `ssh win` after starting WSL (`win up` waits ~30 tries).
+    public var linuxWaitTimeout: Duration = .seconds(45)
+    /// `pc-agents restore` and `pc-agents down` (which waits 20 s for the agents on its own).
+    public var agentsTimeout: Duration = .seconds(300)
+    /// The agents script inside WSL. `~` is expanded by the remote shell.
+    public var pcAgentsPath = "~/.local/bin/pc-agents"
+    /// The `rex` CLI. A GUI app doesn't get the shell's PATH, so look in the known places.
+    public var rexPath: String? = BridgeConfig.findRex()
 
     public init() {}
+
+    static func findRex() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = [
+            "\(home)/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
+            "/opt/homebrew/bin/rex",
+            "/usr/local/bin/rex",
+            "\(home)/.local/bin/rex",
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
 }
 
 /// Talks to Windows and its WSL over the ssh connections that already exist. Opens no port on the Mac.
@@ -43,8 +64,11 @@ public struct WindowsBridge: Sendable {
         ["-o", "BatchMode=yes", "-o", "ConnectTimeout=\(config.connectTimeoutSeconds)", host, command]
     }
 
-    func ssh(_ host: String, _ command: String) async -> CommandResult {
-        await runner.run(config.sshPath, sshArguments(host, command), timeout: config.commandTimeout)
+    func ssh(
+        _ host: String, _ command: String, timeout: Duration? = nil,
+        onLine: (@Sendable (String) -> Void)? = nil
+    ) async -> CommandResult {
+        await runner.run(config.sshPath, sshArguments(host, command), timeout: timeout ?? config.commandTimeout, onLine: onLine)
     }
 
     /// Looks at Windows and WSL once. Never throws: what failed goes in `problems`.

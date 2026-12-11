@@ -13,7 +13,10 @@ final class FakeRunner: CommandRunner {
     var recorded: [[String]] { calls.withLock { $0 } }
     var hostsCalled: [String] { recorded.compactMap { $0.dropLast().last } }
 
-    func run(_ executable: String, _ arguments: [String], timeout: Duration) async -> CommandResult {
+    func run(
+        _ executable: String, _ arguments: [String], timeout: Duration,
+        onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult {
         calls.withLock { $0.append(arguments) }
         // arguments: -o BatchMode=yes -o ConnectTimeout=N HOST COMMAND
         let host = arguments[arguments.count - 2]
