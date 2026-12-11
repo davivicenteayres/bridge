@@ -54,6 +54,7 @@ private func bridge(_ runner: ScriptedRunner, _ tweak: (inout BridgeConfig) -> V
     var config = BridgeConfig()
     config.rexPath = "/fake/rex"
     config.linuxWaitTimeout = .milliseconds(1500)
+    config.historyStore = nil
     tweak(&config)
     return WindowsBridge(config: config, runner: runner)
 }
@@ -200,6 +201,25 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         let disconnect = r.calls.firstIndex { $0.hasSuffix("client.host.disconnect host=win") }
         #expect(down != nil && shutdown != nil && disconnect != nil)
         if let down, let shutdown, let disconnect { #expect(down < shutdown && shutdown < disconnect) }
+    }
+
+    @Test func historyIsCopiedAfterAgentsAndBeforeShutdown() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "kb-history-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = GameHistoryStore(url: dir.appending(path: "game-history.json"))
+        let r = runner(wslRunning: true)
+        _ = await collect(bridge(r) { $0.historyStore = store }.switchMode(to: .game(now: false)))
+
+        let down = try #require(r.calls.firstIndex(of: "win: ~/.local/bin/pc-agents down"))
+        let history = try #require(r.calls.firstIndex { $0.hasPrefix("win: printf %s ") })
+        let shutdown = try #require(r.calls.firstIndex(of: "windows: wsl --shutdown"))
+        #expect(down < history && history < shutdown)
+    }
+
+    @Test func noStoreNoHistoryRead() async {
+        let r = runner(wslRunning: true)
+        _ = await collect(bridge(r).switchMode(to: .game(now: false)))
+        #expect(!r.calls.contains { $0.hasPrefix("win: printf %s ") })
     }
 
     @Test func nowSkipsTheWait() async {

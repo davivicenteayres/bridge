@@ -135,6 +135,12 @@ struct ModeRun: Sendable {
             // Like `win down`: even if pc-agents failed, the WSL still goes down, so the RAM frees up.
             emit(.step(.stopAgents, down.succeeded ? .done(nil) : .warning(Self.failure("pc-agents down", down))))
 
+            // The snapshot pc-agents just wrote can only be read while the WSL is on: copy the history
+            // to the Mac now, so the game mode screen can show it (T355).
+            if let store = config.historyStore {
+                _ = await bridge.gameHistory(store: store)
+            }
+
             emit(.step(.shutdownWSL, .running))
             let clock = ContinuousClock()
             let start = clock.now

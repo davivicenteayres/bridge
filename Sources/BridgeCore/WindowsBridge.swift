@@ -23,6 +23,9 @@ public struct BridgeConfig: Sendable {
     public var agentsListTimeout: Duration = .seconds(15)
     /// The agents script inside WSL. `~` is expanded by the remote shell.
     public var pcAgentsPath = "~/.local/bin/pc-agents"
+    /// Where game mode saves the history copy, read right after `pc-agents down` and before the WSL
+    /// goes down (T355). Nil saves nothing (tests).
+    public var historyStore: GameHistoryStore? = GameHistoryStore()
     /// The `rex` CLI. A GUI app doesn't get the shell's PATH, so look in the known places.
     public var rexPath: String? = BridgeConfig.findRex()
 

@@ -1,0 +1,110 @@
+import BridgeCore
+import Foundation
+import Observation
+
+/// Everything the screens show, refreshed in the background.
+@MainActor @Observable
+final class AppModel {
+    let service: any BridgeService
+    let isDemo: Bool
+
+    private(set) var status: BridgeStatus?
+    private(set) var agents: AgentList?
+    private(set) var history: GameHistory?
+    private(set) var isRefreshing = false
+    /// The mode switch running now, or the last one (until dismissed).
+    var modeRun: ModeRunState?
+
+    private var pollTask: Task<Void, Never>?
+
+    init(demo: Bool) {
+        isDemo = demo
+        service = demo ? DemoService() : WindowsBridge()
+    }
+
+    var mode: BridgeStatus.Mode? { status?.mode }
+    var isSwitching: Bool { modeRun?.isRunning == true }
+
+    /// Looks at the Windows now and then every `interval`, while the app runs.
+    func startPolling(every interval: Duration = .seconds(10)) {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    /// The game mode history: read on launch, after each switch and when its screen opens.
+    func refreshHistory() async {
+        history = await service.history()
+    }
+
+    func refresh() async {
+        if history == nil { Task { await refreshHistory() } }
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        // Status first, so the mode shows in about a second; the agents (slower) come after.
+        let status = await service.status()
+        self.status = status
+        switch status.mode {
+        case .code: agents = await service.agents()
+        case .game: agents = AgentList(agents: [])  // the WSL is off: nobody runs
+        case .offline, .unknown: agents = nil         // can't tell
+        }
+    }
+
+    func switchMode(to target: ModeTarget) {
+        guard !isSwitching else { return }
+        modeRun = ModeRunState(target: target)
+        let stream = service.switchMode(to: target)
+        Task {
+            for await event in stream {
+                modeRun?.apply(event)
+            }
+            await refresh()
+            await refreshHistory()
+        }
+    }
+
+    func openInRex(_ agent: Agent) {
+        Task { _ = await service.openInRex(agent) }
+    }
+}
+
+/// A mode switch as the screen shows it: each step with its state and the lines it printed.
+struct ModeRunState: Equatable {
+    let target: ModeTarget
+    var steps: [ModeStep] = []
+    var states: [ModeStep: StepState] = [:]
+    var output: [ModeStep: [String]] = [:]
+    var result: (ok: Bool, message: String)?
+
+    init(target: ModeTarget) {
+        self.target = target
+        steps = ModeStep.plan(for: target)
+    }
+
+    var isRunning: Bool { result == nil }
+
+    /// Warnings stay visible after the switch ends (e.g. pc-agents down failed but the WSL went down anyway).
+    var warnings: [String] {
+        steps.compactMap { if case .warning(let w)? = states[$0] { w } else { nil } }
+    }
+
+    mutating func apply(_ event: ModeEvent) {
+        switch event {
+        case .plan(let s): steps = s
+        case .step(let step, let state): states[step] = state
+        case .output(let step, let line): output[step, default: []].append(line)
+        case .finished(let ok, let message): result = (ok, message)
+        }
+    }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.target == b.target && a.steps == b.steps && a.states == b.states && a.output == b.output
+            && a.result?.ok == b.result?.ok && a.result?.message == b.result?.message
+    }
+}

@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.win{position:absolute;top:70px;left:110px;width:1220px;height:760px;border-radius:24px;display:flex;overflow:hidden}
+.side{width:250px;padding:18px 12px;background:rgba(255,255,255,.25);border-right:1px solid rgba(255,255,255,.4)}
+.tl{display:flex;gap:8px;margin:2px 6px 22px}.tl span{width:12px;height:12px;border-radius:50%}
+.nav{padding:9px 12px;border-radius:10px;font-size:14px;font-weight:500;display:flex;gap:10px;align-items:center;margin-bottom:2px}
+.nav.sel{background:rgba(0,122,255,.85);color:#fff}
+.main{flex:1;padding:28px 32px;overflow:hidden}
+h1{font-size:28px;font-weight:700;margin-bottom:4px}
+.cards{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:16px;margin:22px 0}
+.card{border-radius:20px;padding:18px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.7)}
+.card .t{font-size:12px;font-weight:600;color:rgba(0,0,0,.5)}.card .v{font-size:26px;font-weight:700;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:11px 10px;text-align:left}th{font-size:12px;color:rgba(0,0,0,.45);font-weight:600}
+tr+tr td{border-top:1px solid rgba(0,0,0,.06)}
+.grp td{font-weight:700;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:rgba(0,0,0,.45);padding-top:16px}
+</style></head><body>
+<div class="menubar"><span></span><span>KiwiBridge</span><span>Arquivo</span><span>Janela</span><div class="mr"><span>🌉</span><span>qui 11 dez 20:40</span></div></div>
+<div class="win glass">
+ <div class="side">
+  <div class="tl"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></div>
+  <div class="nav sel">⌂ Visão geral</div><div class="nav">✳ Agentes <span class="muted" style="margin-left:auto">4</span></div><div class="nav">◷ Histórico</div><div class="nav">◉ Pedidos <span class="pill off" style="margin-left:auto;padding:1px 7px">1</span></div><div class="nav">⚙ Ajustes</div>
+  <div style="position:absolute;bottom:40px;left:30px;font-size:12px" class="muted">Windows · 192.168.1.20<br>conectado há 2 h</div>
+ </div>
+ <div class="main">
+  <h1>Visão geral</h1><div class="muted">Teu Windows e os agentes que rodam nele</div>
+  <div class="cards">
+   <div class="card"><div class="t">ESTADO</div><div class="v" style="display:flex;align-items:center;gap:10px"><span class="dot g" style="width:12px;height:12px"></span>Modo código</div><div style="margin-top:14px;display:flex;gap:10px"><button class="btn danger">🎮 Modo jogo</button><button class="btn ghost">Agora (sem esperar)</button></div></div>
+   <div class="card"><div class="t">RAM LIVRE NO WINDOWS</div><div class="v">22,8 GB</div><div style="height:8px;border-radius:4px;background:rgba(0,0,0,.08);margin-top:14px"><div style="width:28%;height:100%;border-radius:4px;background:#007aff"></div></div><div class="muted" style="font-size:12px;margin-top:6px">WSL usa 3,1 de 24 GB</div></div>
+   <div class="card"><div class="t">AGENTES</div><div class="v">4 rodando</div><div class="muted" style="font-size:12px;margin-top:10px">2 sessões no Rex · último modo jogo ontem 23:10</div></div>
+  </div>
+  <table><tr><th>Agente</th><th>Sessão do Rex</th><th>Pasta</th><th>ccd</th><th>Tempo</th><th></th></tr>
+  <tr class="grp"><td colspan="6">kiwinotes</td></tr>
+  <tr><td>✳ <b>b1</b></td><td>kiwinotes</td><td class="mono">~/code/kiwinotes</td><td class="mono">ccd b1</td><td>42 min</td><td><span class="pill on">ativo</span></td></tr>
+  <tr><td>✳ <b>rev</b></td><td>kiwinotes</td><td class="mono">~/code/kiwinotes</td><td class="mono">ccd rev</td><td>18 min</td><td><span class="pill on">ativo</span></td></tr>
+  <tr class="grp"><td colspan="6">kiwi-channels</td></tr>
+  <tr><td>✳ <b>b1</b></td><td>channels</td><td class="mono">~/code/kiwi-channels</td><td class="mono">ccd b1</td><td>1 h</td><td><span class="pill wait">esperando</span></td></tr>
+  <tr><td>✳ <b>exp</b></td><td>channels</td><td class="mono">~/code/kiwi-channels</td><td class="mono">ccd exp</td><td>1 h</td><td><span class="pill on">ativo</span></td></tr>
+  </table>
+ </div>
+</div>
+<div class="label">Proposta 2 · Janela com barra lateral<small>Igual aos Ajustes do Mac e ao Rex: seções à esquerda, detalhes à direita</small></div>
+</body></html>
