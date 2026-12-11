@@ -1,0 +1,22 @@
+# KiwiBridge
+
+App nativo macOS (SwiftUI) que controla o Windows do dono e os agentes que rodam no WSL dele. Spec: #317 no canal `mac-win-sync-code` do kiwi.
+
+## Estrutura
+- `Sources/BridgeCore`: camada sem tela. Fala com o Windows pelas conexões ssh que já existem (`ssh windows` = Windows/PowerShell, `ssh win` = Linux do WSL, porta 2222) e devolve structs Swift. Não abre porta no Mac.
+- `Sources/kb-status`: CLI que imprime o status uma vez (`--json` pra ver a struct).
+- `Tests/BridgeCoreTests`: Swift Testing, com um `CommandRunner` falso.
+
+## Build e testes
+```sh
+swift build
+swift test                       # sem rede, usa o runner falso
+KIWIBRIDGE_LIVE=1 swift test     # inclui os testes que falam com o Windows de verdade (rede de casa)
+.build/debug/kb-status           # status ao vivo
+```
+
+## Regras
+- Um branch por tarefa (`t350-…`), saindo de `main`.
+- A função `win` no `~/.zshrc` e o `~/.local/bin/pc-agents` no WSL continuam sendo o plano B: o app chama as mesmas peças, não as substitui. Antes de mexer em qualquer coisa fora desta pasta (`~/.zshrc`, `pc-agents`, Windows), explique no canal o que vai mudar.
+- A máquina se chama "Windows", nunca "PC".
+- Nenhuma credencial passa pelo app.
