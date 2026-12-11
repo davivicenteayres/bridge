@@ -69,6 +69,9 @@ struct StateCard: View {
             Button(target == .game(now: true) ? "Desligar agora" : "Modo jogo", role: .destructive) {
                 model.switchMode(to: target)
             }
+            // Return cancels: game mode needs a click, never a stray Enter (#543).
+            Button("Cancelar", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
         } message: { target in
             Text(gameMessage(target))
         }
