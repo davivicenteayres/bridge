@@ -235,5 +235,8 @@ struct ModeRun: Sendable {
         return message
     }
 
-    static func gb(_ bytes: UInt64) -> String { String(format: "%.1f GB", Double(bytes) / 1_073_741_824) }
+    /// `20,1 GB`: the screen is in Portuguese.
+    static func gb(_ bytes: UInt64) -> String {
+        String(format: "%.1f GB", Double(bytes) / 1_073_741_824).replacingOccurrences(of: ".", with: ",")
+    }
 }

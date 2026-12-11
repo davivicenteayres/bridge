@@ -86,10 +86,10 @@ let agentsOutput = """
 
     @Test func openInRexSelectsSessionAndTabInEveryRexApp() async {
         let runner = ScriptedRunner([
-            .init(target: "/fake/rex", prefix: "client ls", answers: [CommandResult(exitCode: 0, stdout: """
+            .init(target: "/fake/rex", prefix: "-S win client ls", answers: [CommandResult(exitCode: 0, stdout: """
                 {"clients":[{"client_id":"client:app1","info":{"kind":"app"}},{"client_id":"client:cli"}]}
                 """)]),
-            .init(target: "/fake/rex", prefix: "-C", answers: [CommandResult(exitCode: 0)]),
+            .init(target: "/fake/rex", prefix: "-S win -C", answers: [CommandResult(exitCode: 0)]),
         ])
         var config = BridgeConfig()
         config.rexPath = "/fake/rex"
@@ -97,7 +97,7 @@ let agentsOutput = """
 
         let opened = await WindowsBridge(config: config, runner: runner).openInRex(agent)
         #expect(opened)
-        #expect(runner.calls.last == "/fake/rex: -C client:app1 do session.select session_id=session:S1 window_id=window:W2")
+        #expect(runner.calls.last == "/fake/rex: -S win -C client:app1 do session.select session_id=session:S1 window_id=window:W2")
     }
 
     @Test func openInRexNeedsASession() async {
@@ -130,5 +130,33 @@ struct LiveAgentsTests {
             #expect(agent.rexSession != nil, "sem sessão do Rex: \(agent.block)")
             #expect(agent.rexWindow != nil, "sem aba do Rex: \(agent.block)")
         }
+    }
+
+    /// Opens a throwaway Rex session on the `win` host, shows it in the Mac's Rex app, then kills it.
+    @Test func openInRexShowsAWinSession() async throws {
+        let bridge = WindowsBridge()
+        try #require(await bridge.status().mode == .code, "o Windows precisa estar no modo código")
+        let rex = try #require(bridge.config.rexPath)
+        let made = await ProcessRunner().run(rex, ["-S", "win", "new", "kb-live-test", "--window", "aba", "--json"], timeout: .seconds(15))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(made.stdout.utf8)) as? [String: Any])
+        let session = try #require(json["session_id"] as? String)
+        let window = ((json["initial_windows"] as? [[String: Any]])?.first?["window_id"] as? String)
+        defer { _ = ProcessRunner.runAndForget(rex, ["-S", "win", "kill", session]) }
+
+        let agent = Agent(pid: 0, block: "b", claudeSessionID: "s", cwd: "/", args: "",
+                          rexSessionID: session, rexSession: "kb-live-test", rexWindowID: window, rexWindow: "aba")
+        #expect(await bridge.openInRex(agent))
+    }
+}
+
+extension ProcessRunner {
+    /// For cleanup in `defer`, which can't await.
+    static func runAndForget(_ executable: String, _ arguments: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: executable)
+        p.arguments = arguments
+        guard (try? p.run()) != nil else { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
     }
 }

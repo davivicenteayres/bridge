@@ -179,14 +179,19 @@ extension WindowsBridge {
 
     /// Shows the agent's tab in the Rex app on this Mac (session and tab of the `win` host).
     /// Returns false when no Rex app took it.
+    ///
+    /// The session lives on the `win` Rex server, so the request goes through that server, to the
+    /// Mac app's connection there (`rex -S win -C <app> do session.select`). Asked through the Mac's
+    /// own server, the app answers SessionNotFoundOnServer (seen live, T358).
     public func openInRex(_ agent: Agent) async -> Bool {
         guard let rex = config.rexPath, let session = agent.rexSessionID, !session.isEmpty else { return false }
-        let list = await runner.run(rex, ["client", "ls", "--json"], timeout: .seconds(5))
+        let server = ["-S", config.rexHost]
+        let list = await runner.run(rex, server + ["client", "ls", "--json"], timeout: .seconds(5))
         var args = ["session_id=\(session)"]
         if let window = agent.rexWindowID, !window.isEmpty { args.append("window_id=\(window)") }
         var ok = false
         for client in ModeRun.rexAppClients(list.stdout) {
-            let result = await runner.run(rex, ["-C", client, "do", "session.select"] + args, timeout: .seconds(10))
+            let result = await runner.run(rex, server + ["-C", client, "do", "session.select"] + args, timeout: .seconds(10))
             ok = ok || result.succeeded
         }
         return ok

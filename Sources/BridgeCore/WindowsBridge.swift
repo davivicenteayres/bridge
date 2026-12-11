@@ -26,6 +26,8 @@ public struct BridgeConfig: Sendable {
     /// Where game mode saves the history copy, read right after `pc-agents down` and before the WSL
     /// goes down (T355). Nil saves nothing (tests).
     public var historyStore: GameHistoryStore? = GameHistoryStore()
+    /// The Rex host label of the WSL's Rex server (the `host=win` of the `win` function).
+    public var rexHost = "win"
     /// The `rex` CLI. A GUI app doesn't get the shell's PATH, so look in the known places.
     public var rexPath: String? = BridgeConfig.findRex()
 

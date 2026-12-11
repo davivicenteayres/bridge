@@ -192,7 +192,7 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         guard case .done(let took)? = states[.shutdownWSL] else { Issue.record("shutdown not done"); return }
         #expect(took?.hasPrefix("WSL desligado em") == true)
         #expect(events.contains(.output(.stopAgents, "esperando 20 s")))
-        #expect(events.last == .finished(ok: true, message: "Modo jogo: WSL desligado · 28.6 GB livres de 31.8 GB"))
+        #expect(events.last == .finished(ok: true, message: "Modo jogo: WSL desligado · 28,6 GB livres de 31,8 GB"))
 
         #expect(r.calls.contains("win: ~/.local/bin/pc-agents down"))
         // Agents first, then the shutdown, then Rex.

@@ -23,7 +23,8 @@ struct ModeRunPanel: View {
             }
 
             ForEach(run.steps, id: \.self) { step in
-                StepLine(step: step, state: run.states[step], output: compact ? [] : run.output[step] ?? [])
+                StepLine(step: step, state: run.states[step], output: compact ? [] : run.output[step] ?? [],
+                         seconds: run.durations[step])
             }
 
             // Warnings stay in sight after the end: e.g. pc-agents down failed, but the WSL went down anyway (#400).
@@ -37,7 +38,8 @@ struct ModeRunPanel: View {
             }
 
             if let result = run.result {
-                Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                let total = (run.finishedAt ?? Date()).timeIntervalSince(run.began)
+                Label("\(result.message) · \(Self.seconds(total))", systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(result.ok ? .green : .red)
             }
@@ -48,10 +50,17 @@ struct ModeRunPanel: View {
     }
 }
 
+extension ModeRunPanel {
+    static func seconds(_ t: TimeInterval) -> String {
+        t < 10 ? String(format: "%.1f s", t).replacingOccurrences(of: ".", with: ",") : "\(Int(t.rounded())) s"
+    }
+}
+
 struct StepLine: View {
     let step: ModeStep
     let state: StepState?
     let output: [String]
+    var seconds: TimeInterval?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -59,6 +68,8 @@ struct StepLine: View {
                 icon.frame(width: 18)
                 Text(step.title).foregroundStyle(state == nil ? .secondary : .primary)
                 if let detail { Text("· \(detail)").foregroundStyle(.secondary) }
+                Spacer(minLength: 8)
+                if let seconds { Text(ModeRunPanel.seconds(seconds)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
             }
             if !output.isEmpty {
                 Text(output.suffix(6).joined(separator: "\n"))

@@ -81,6 +81,11 @@ struct ModeRunState: Equatable {
     var states: [ModeStep: StepState] = [:]
     var output: [ModeStep: [String]] = [:]
     var result: (ok: Bool, message: String)?
+    /// When each step started running, and how long it took once it ended.
+    var startedAt: [ModeStep: Date] = [:]
+    var durations: [ModeStep: TimeInterval] = [:]
+    let began = Date()
+    var finishedAt: Date?
 
     init(target: ModeTarget) {
         self.target = target
@@ -97,9 +102,17 @@ struct ModeRunState: Equatable {
     mutating func apply(_ event: ModeEvent) {
         switch event {
         case .plan(let s): steps = s
-        case .step(let step, let state): states[step] = state
+        case .step(let step, let state):
+            states[step] = state
+            if state == .running {
+                startedAt[step] = Date()
+            } else if let start = startedAt[step] {
+                durations[step] = Date().timeIntervalSince(start)
+            }
         case .output(let step, let line): output[step, default: []].append(line)
-        case .finished(let ok, let message): result = (ok, message)
+        case .finished(let ok, let message):
+            result = (ok, message)
+            finishedAt = Date()
         }
     }
 
