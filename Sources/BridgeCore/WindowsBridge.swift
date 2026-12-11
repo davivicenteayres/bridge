@@ -19,6 +19,8 @@ public struct BridgeConfig: Sendable {
     public var linuxWaitTimeout: Duration = .seconds(45)
     /// `pc-agents restore` and `pc-agents down` (which waits 20 s for the agents on its own).
     public var agentsTimeout: Duration = .seconds(300)
+    /// Listing the agents asks Rex about each one, so it gets more time than the status.
+    public var agentsListTimeout: Duration = .seconds(15)
     /// The agents script inside WSL. `~` is expanded by the remote shell.
     public var pcAgentsPath = "~/.local/bin/pc-agents"
     /// The `rex` CLI. A GUI app doesn't get the shell's PATH, so look in the known places.

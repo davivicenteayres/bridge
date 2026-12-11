@@ -6,7 +6,9 @@ App nativo macOS (SwiftUI) que controla o Windows do dono e os agentes que rodam
 - `Sources/BridgeCore`: camada sem tela. Fala com o Windows pelas conexões ssh que já existem (`ssh windows` = Windows/PowerShell, `ssh win` = Linux do WSL, porta 2222) e devolve structs Swift. Não abre porta no Mac.
 - `Sources/kb-status`: CLI que imprime o status uma vez (`--json` pra ver a struct).
 - `Sources/kb-mode`: CLI que troca o modo como o app vai trocar (`kb-mode code` = `win up`, `kb-mode game [--now]` = `win down`). **Muda o estado do Windows:** só rode com o ok do dono.
+- `Sources/kb-agents`: CLI que lista os agentes vivos por sessão do Rex, como o `win ls` (`--script` imprime o comando que vai pelo `ssh win`).
 - `Tests/BridgeCoreTests`: Swift Testing, com um `CommandRunner` falso.
+- `scripts/check-agents-script.sh [pc-agents]`: roda o comando dos agentes num Ubuntu no Docker, com `claude`, `rex` e arquivos de estado falsos (precisa do Docker/OrbStack ligado).
 
 ## Build e testes
 ```sh
