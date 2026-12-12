@@ -45,7 +45,7 @@ final class AppModel {
     var crossingCancel: (@Sendable () -> Void)?
     /// When the Windows agents were last asked what they need to move.
     var resolvedAt: Date?
-    let sleepGuard = SleepGuard()
+    let sleepGuard = ponteSleepGuard
 
     private var pollTask: Task<Void, Never>?
 
@@ -201,15 +201,20 @@ final class AppModel {
 
     func switchMode(to target: ModeTarget) {
         guard !isSwitching else { return }
+        Task { await runSwitch(to: target) }
+    }
+
+    /// The mode switch, waited for. True when it ended well.
+    @discardableResult
+    func runSwitch(to target: ModeTarget) async -> Bool {
+        guard !isSwitching else { return false }
         modeRun = ModeRunState(target: target)
-        let stream = service.switchMode(to: target)
-        Task {
-            for await event in stream {
-                modeRun?.apply(event)
-            }
-            await refresh()
-            await refreshHistory()
+        for await event in service.switchMode(to: target) {
+            modeRun?.apply(event)
         }
+        await refresh()
+        await refreshHistory()
+        return modeRun?.result?.ok == true
     }
 
     func openInRex(_ agent: Agent, on computer: Computer) {

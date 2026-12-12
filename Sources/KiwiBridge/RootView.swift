@@ -55,9 +55,11 @@ struct RootView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Opaque enough that what scrolls under it doesn't show through the line.
             StatusFooter()
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
+                .background(.ultraThinMaterial)
         }
         .background { Backdrop() }
         .onChange(of: gate.attention) {

@@ -35,6 +35,14 @@ struct KiwiBridgeApp: App {
                     if model.isDemo, CommandLine.arguments.contains("--demo-bring") {
                         for _ in 0..<40 where model.plan.coming.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
                         model.bringHere()
+                        // `--demo-send` then clicks "Mandar pro Windows" once everybody is here.
+                        if CommandLine.arguments.contains("--demo-send") {
+                            for _ in 0..<200 where model.crossing?.isRunning != false || model.isSwitching || model.mode != .game {
+                                try? await Task.sleep(for: .milliseconds(150))
+                            }
+                            model.dismissCrossing()
+                            model.sendToWindows()
+                        }
                         // `--demo-cancel` presses "Cancelar" while the third one is on the bridge.
                         if CommandLine.arguments.contains("--demo-cancel") {
                             try? await Task.sleep(for: .seconds(9))

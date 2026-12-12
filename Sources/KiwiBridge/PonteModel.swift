@@ -5,20 +5,23 @@ import Foundation
 enum AgentCrossing: Equatable {
     /// Its turn hasn't come.
     case waiting
-    /// On the bridge, at this step.
-    case crossing(CrossingStep)
-    /// Something stopped it (or the person cancelled): going back to the Windows.
+    /// On the bridge, at the step with this title.
+    case crossing(String)
+    /// Something stopped it (or the person cancelled): going back to where it left from.
     case returning
     case arrived
-    /// Back on the Windows, and why.
+    /// Back where it left from, and why.
     case returned(String)
     /// Never left: an earlier one stopped the whole thing.
     case stayed
 }
 
-/// One click on "Trazer pra cá", as the screen shows it.
+/// One click on "Trazer pra cá" or "Mandar pro Windows", as the screen shows it.
 struct CrossingRun {
-    /// Who comes, in the order they cross.
+    enum Direction { case toMac, toWindows }
+
+    let direction: Direction
+    /// Who goes, in the order they cross.
     let agents: [PonteAgent]
     var states: [String: AgentCrossing]
     /// The person asked to stop: the one on the bridge goes back, the rest don't leave.
@@ -29,12 +32,16 @@ struct CrossingRun {
     /// Undo steps that didn't work: a person has to look.
     var undoProblems: [String] = []
 
-    init(agents: [PonteAgent]) {
+    init(agents: [PonteAgent], direction: Direction = .toMac) {
+        self.direction = direction
         self.agents = agents
         states = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, AgentCrossing.waiting) })
     }
 
     var isRunning: Bool { !finished }
+    /// Where they go, and where they leave from.
+    var destination: String { direction == .toMac ? "Mac" : "Windows" }
+    var origin: String { direction == .toMac ? "Windows" : "Mac" }
     var arrived: [PonteAgent] { agents.filter { states[$0.id] == .arrived } }
     /// The one on the bridge now, going or coming back.
     var traveller: PonteAgent? {
@@ -72,10 +79,18 @@ extension AppModel {
     }
 
     /// The Mac's agents that came from the Windows.
-    var migratedAgents: [Agent] {
-        let blocks = Set(arrived.compactMap { $0.macHandle?.replacingOccurrences(of: "rex:", with: "") })
-        return (macAgents?.agents ?? []).filter { blocks.contains($0.block) }
+    var migratedAgents: [Agent] { migrated.map(\.agent) }
+
+    /// Each one with the journal of its crossing, which is what sends it back.
+    var migrated: [(agent: Agent, record: CrossingRecord)] {
+        (macAgents?.agents ?? []).compactMap { agent in
+            arrived.first { $0.macHandle?.replacingOccurrences(of: "rex:", with: "") == agent.block }.map { (agent, $0) }
+        }
     }
+
+    /// Why agents can't move now (the switch of Ajustes is off), or nil. Read each time: the person
+    /// may have just changed it.
+    var liveRefusal: String? { service.crossingRefusal }
 
     /// Reads what the Ponte shows: the Mac as a place, who already came and what each Windows agent
     /// needs to move. Reads only.
@@ -119,7 +134,7 @@ extension AppModel {
     /// The click: brings who the plan says, one at a time, and frees the Windows only if every one
     /// arrived. An agent that fails goes back to the Windows and the ones after it don't leave.
     func bringHere() {
-        guard crossing?.isRunning != true, !isSwitching else { return }
+        guard crossing?.isRunning != true, !isSwitching, liveRefusal == nil else { return }
         let coming = plan.coming.filter { agent in
             if case .success? = crossingAgents[agent.id] { true } else { false }
         }
@@ -132,7 +147,7 @@ extension AppModel {
                     crossing?.states[agent.id] = .stayed
                     continue
                 }
-                crossing?.states[agent.id] = .crossing(.preflight)
+                crossing?.states[agent.id] = .crossing(CrossingStep.preflight.title)
                 // Asked again right before it leaves: what the screen showed may be a minute old, and a
                 // project marked "nunca sai daqui" in the meantime must not cross.
                 let move: CrossingAgent
@@ -151,8 +166,7 @@ extension AppModel {
                 }
                 crossingCancel = nil
                 if crossing?.states[agent.id] != .arrived { stopped = true }
-                // The lists follow: the agent left one and shows up in the other.
-                await refresh()
+                await refreshAfterMove()
             }
             let everyone = crossing?.arrived.count == coming.count
             crossing?.finished = true
@@ -167,7 +181,7 @@ extension AppModel {
 
     private func apply(_ event: CrossingEvent, to agent: PonteAgent) {
         switch event {
-        case .step(let step): crossing?.states[agent.id] = .crossing(step)
+        case .step(let step): crossing?.states[agent.id] = .crossing(step.title)
         case .stepDone: break
         case .undoing: crossing?.states[agent.id] = .returning
         case .arrived: crossing?.states[agent.id] = .arrived
@@ -177,7 +191,64 @@ extension AppModel {
         }
     }
 
-    /// "Cancelar": who arrived stays on the Mac, who is on the bridge goes back, the rest don't leave.
+    /// "Mandar pro Windows": puts the Windows back to work if it was free, then sends back, one at
+    /// a time, the agents that came from there. One that fails stays on the Mac and the ones after
+    /// it don't leave.
+    func sendToWindows() {
+        guard crossing?.isRunning != true, !isSwitching, liveRefusal == nil else { return }
+        let going = migrated.map { (agent: PonteAgent(agent: $0.agent, seat: seat(of: $0.agent, on: .mac)), session: $0.record.agent.sessionID) }
+        guard !going.isEmpty else { return }
+        crossing = CrossingRun(agents: going.map(\.agent), direction: .toWindows)
+        Task {
+            var stopped = false
+            if mode != .code {
+                let on = await runSwitch(to: .code)
+                if !on {
+                    stopped = true
+                    if let first = going.first {
+                        crossing?.states[first.agent.id] = .returned(modeRun?.result?.message ?? "o Windows não voltou ao trabalho")
+                    }
+                }
+            }
+            for (agent, session) in going {
+                if crossing?.states[agent.id] != .waiting { continue }
+                if stopped || crossing?.cancelling == true {
+                    crossing?.states[agent.id] = .stayed
+                    continue
+                }
+                crossing?.states[agent.id] = .crossing(ReturnStep.preflight.title)
+                let handle = service.sendBack(session)
+                crossingCancel = handle.cancel
+                if crossing?.cancelling == true { handle.cancel() }
+                for await event in handle.events {
+                    switch event {
+                    case .step(let step): crossing?.states[agent.id] = .crossing(step.title)
+                    case .stepDone: break
+                    case .undoing: crossing?.states[agent.id] = .returning
+                    case .back(_, let warnings):
+                        crossing?.states[agent.id] = .arrived
+                        crossing?.undoProblems += warnings
+                    case .stayed(let error, let problems):
+                        crossing?.states[agent.id] = .returned(error.description)
+                        crossing?.undoProblems += problems
+                    }
+                }
+                crossingCancel = nil
+                if crossing?.states[agent.id] != .arrived { stopped = true }
+                await refreshAfterMove()
+            }
+            crossing?.finished = true
+        }
+    }
+
+    /// The lists follow a move: the agent left one and shows up in the other. A look already under
+    /// way started before the move, so this waits for it and looks again.
+    private func refreshAfterMove() async {
+        for _ in 0..<100 where isRefreshing { try? await Task.sleep(for: .milliseconds(50)) }
+        await refresh()
+    }
+
+    /// "Cancelar": who arrived stays where it arrived, who is on the bridge goes back, the rest don't leave.
     func cancelCrossing() {
         guard crossing?.isRunning == true else { return }
         crossing?.cancelling = true

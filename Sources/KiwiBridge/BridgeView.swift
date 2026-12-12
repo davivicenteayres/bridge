@@ -93,7 +93,11 @@ struct PonteScene {
         case .looking: "Procurando o Windows…"
         case .onWindows: "Seus agentes estão no Windows"
         case .crossing:
-            run.map { $0.cancelling ? "Cancelando a travessia…" : "Trazendo \(Format.plural($0.agents.count, "agente", "agentes")) pro Mac…" } ?? ""
+            run.map { run in
+                let agents = Format.plural(run.agents.count, "agente", "agentes")
+                if run.cancelling { return "Cancelando a travessia…" }
+                return run.direction == .toMac ? "Trazendo \(agents) pro Mac…" : "Mandando \(agents) pro Windows…"
+            } ?? ""
         case .onMac: "Seus agentes estão aqui, no Mac"
         case .short: plan.fits == 0 ? "No Mac não cabe mais ninguém agora" : "No Mac só cabe mais \(plan.fits) agora"
         case .offline: "O Windows não responde"
@@ -107,9 +111,12 @@ struct PonteScene {
         case .looking: "Esperando ele responder."
         case .onWindows: "Vai jogar no Windows? Traga o trabalho pro Mac e deixe ele livre só pra você."
         case .crossing:
-            run?.cancelling == true
-                ? "Quem já chegou fica no Mac. Quem está na ponte volta pro Windows."
-                : "Cada um continua de onde parou assim que chega. O Windows vai ficando livre."
+            run.map { run in
+                if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }
+                return run.direction == .toMac
+                    ? "Cada um continua de onde parou assim que chega. O Windows vai ficando livre."
+                    : "Cada um continua de onde parou assim que chega. O Mac vai ficando livre."
+            } ?? ""
         case .onMac:
             mode == .game
                 ? "O Windows está livre. Quando terminar de jogar, mande o trabalho de volta pra lá."
@@ -125,7 +132,7 @@ struct PonteScene {
 
     var macStatus: String {
         guard let place = model.macPlace else { return "olhando…" }
-        if kind == .crossing { return "recebendo os agentes" }
+        if kind == .crossing { return run?.direction == .toWindows ? "ficando livre" : "recebendo os agentes" }
         let power = place.state.onPower == false ? "na bateria" : "na tomada"
         let came = model.migratedAgents.count
         if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(power), não dorme" }
@@ -133,9 +140,20 @@ struct PonteScene {
     }
 
     var macTokens: [Token] {
-        var tokens = (model.macAgents?.agents ?? []).map { agent in
-            token(agent, seat: model.seat(of: agent, on: .mac), preset: model.launched[agent.block])
+        var tokens: [Token] = (model.macAgents?.agents ?? []).compactMap { agent in
+            var t = token(agent, seat: model.seat(of: agent, on: .mac), preset: model.launched[agent.block])
+            // Leaving for the Windows: gone once it got there, dashed while on the bridge.
+            if run?.direction == .toWindows {
+                switch run?.states[agent.id] {
+                case .arrived: return nil
+                case .crossing: (t.style, t.caption) = (.leaving, "atravessando…")
+                case .returning: (t.style, t.caption) = (.leaving, "voltando…")
+                default: break
+                }
+            }
+            return t
         }
+        guard run?.direction == .toMac else { return tokens }
         // Who just arrived and the list doesn't show yet (`claude` takes a moment to show up).
         for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
             var t = token(agent.agent, seat: agent.seat, preset: nil)
@@ -143,14 +161,18 @@ struct PonteScene {
             tokens.append(t)
         }
         // The one on the bridge has a place waiting.
-        if let traveller = run?.traveller, run?.states[traveller.id] != .returning {
-            var t = token(traveller.agent, seat: traveller.seat, preset: nil)
-            t.id = "arriving:\(traveller.id)"
-            t.style = .arriving
-            t.caption = "chegando"
-            tokens.append(t)
-        }
+        if let arriving { tokens.append(arriving) }
         return tokens
+    }
+
+    /// The place kept, in the destination, for the one on the bridge.
+    private var arriving: Token? {
+        guard let traveller = run?.traveller, run?.states[traveller.id] != .returning else { return nil }
+        var t = token(traveller.agent, seat: traveller.seat, preset: nil)
+        t.id = "arriving:\(traveller.id)"
+        t.style = .arriving
+        t.caption = "chegando"
+        return t
     }
 
     // MARK: The Windows
@@ -161,7 +183,7 @@ struct PonteScene {
         case .offline: return "sem resposta"
         case .game: return "livre"
         case .code:
-            if kind == .crossing { return "ficando livre" }
+            if kind == .crossing { return run?.direction == .toWindows ? "recebendo os agentes" : "ficando livre" }
             let count = model.agents?.agents.count ?? 0
             let memory = model.status?.windowsMemory.map { " · \(Format.gb($0.freeBytes)) de memória livre" } ?? ""
             return (count == 0 ? "nenhum agente" : Format.plural(count, "agente", "agentes")) + memory
@@ -178,8 +200,9 @@ struct PonteScene {
     }
 
     var windowsTokens: [Token] {
-        model.windowsPonteAgents.compactMap { agent in
+        var tokens: [Token] = model.windowsPonteAgents.compactMap { agent in
             var t = token(agent.agent, seat: agent.seat, preset: nil)
+            guard run?.direction == .toMac else { return t }
             switch run?.states[agent.id] {
             case .arrived: return nil
             case .crossing, .returning:
@@ -189,6 +212,15 @@ struct PonteScene {
             }
             return t
         }
+        guard run?.direction == .toWindows else { return tokens }
+        // Who just got back and the list doesn't show yet.
+        for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
+            var t = token(agent.agent, seat: agent.seat, preset: nil)
+            t.id = "arrived:\(agent.id)"
+            tokens.append(t)
+        }
+        if run?.isRunning == true, let arriving { tokens.append(arriving) }
+        return tokens
     }
 
     private func token(_ agent: Agent, seat: ChannelSeat?, preset: String?) -> Token {
@@ -358,7 +390,9 @@ struct BridgeColumn: View {
             .buttonStyle(.glassProminent)
             .tint(.green)
             .controlSize(.extraLarge)
+            .disabled(model.liveRefusal != nil)
             .help("Traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
+            if let refusal = model.liveRefusal { switchedOff(refusal) }
         } else if let blocked = plan.blocked {
             Label(blocked, systemImage: "bolt.slash")
                 .font(.callout.bold())
@@ -411,9 +445,9 @@ struct BridgeColumn: View {
             AgentAvatar(role: traveller.role, asleep: traveller.isIdle, alert: traveller.seat?.needsPerson == true, size: 58)
             Text(traveller.name).font(.callout.bold())
             if case .crossing(let step)? = run.states[traveller.id] {
-                Text(step.title + "…").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(step + "…").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else if returning {
-                Text("Voltando pro Windows…").font(.caption).foregroundStyle(.secondary)
+                Text("Voltando pro \(run.origin)…").font(.caption).foregroundStyle(.secondary)
             }
         }
         ProgressView(value: Double(run.arrived.count), total: Double(max(1, run.agents.count)))
@@ -425,7 +459,7 @@ struct BridgeColumn: View {
             .buttonStyle(.glass)
             .controlSize(.large)
             .disabled(run.cancelling)
-        note("Se cancelar: quem chegou fica no Mac, quem está na ponte volta.")
+        note("Se cancelar: quem chegou fica no \(run.destination), quem está na ponte volta.")
         Button(details ? "Esconder detalhes" : "Ver detalhes") { details.toggle() }
             .buttonStyle(.link)
             .font(.caption)
@@ -434,7 +468,7 @@ struct BridgeColumn: View {
                 ForEach(run.agents) { agent in
                     HStack(spacing: 6) {
                         Text(agent.name).bold()
-                        Text(Self.words(run.states[agent.id])).foregroundStyle(.secondary)
+                        Text(Self.words(run.states[agent.id], origin: run.origin)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
                     .font(.caption)
@@ -449,19 +483,20 @@ struct BridgeColumn: View {
         VStack(spacing: 8) {
             if let failure = run.failure {
                 Label(
-                    run.cancelling ? "Cancelado. O \(failure.agent.name) voltou pro Windows." : "O \(failure.agent.name) voltou pro Windows.",
+                    run.cancelling ? "Cancelado. O \(failure.agent.name) voltou pro \(run.origin)." : "O \(failure.agent.name) voltou pro \(run.origin).",
                     systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill")
                     .symbolRenderingMode(.multicolor)
                     .font(.callout.bold())
                 if !run.cancelling {
                     Text(failure.why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
+                let freed = run.direction == .toMac ? " O Windows não foi liberado." : ""
                 note(arrived == 0
-                    ? "Ninguém mudou de lugar e o Windows não foi liberado."
-                    : "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) e \(arrived == 1 ? "fica" : "ficam") no Mac. O Windows não foi liberado.")
+                    ? "Ninguém mudou de lugar.\(freed)"
+                    : "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) e \(arrived == 1 ? "fica" : "ficam") no \(run.destination).\(freed)")
             } else {
                 Label(
-                    "\(Format.plural(arrived, "agente chegou", "agentes chegaram")).", systemImage: "checkmark.circle.fill")
+                    "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill")
                     .symbolRenderingMode(.multicolor)
                     .font(.callout.bold())
                 if run.freedWindows { note("Liberando o Windows: quem ficou lá é estacionado.") }
@@ -475,32 +510,46 @@ struct BridgeColumn: View {
         .glassEffect(.regular.tint((run.failure == nil ? Color.green : Color.orange).opacity(0.12)), in: .rect(cornerRadius: 14))
     }
 
-    static func words(_ state: AgentCrossing?) -> String {
+    static func words(_ state: AgentCrossing?, origin: String) -> String {
         switch state {
         case .waiting, nil: "na fila"
-        case .crossing(let step): step.title.lowercased() + "…"
-        case .returning: "voltando pro Windows…"
+        case .crossing(let step): step.lowercased() + "…"
+        case .returning: "voltando pro \(origin)…"
         case .arrived: "chegou"
-        case .returned: "voltou pro Windows"
-        case .stayed: "não saiu do Windows"
+        case .returned: "voltou pro \(origin)"
+        case .stayed: "não saiu do \(origin)"
         }
     }
 
     // MARK: The agents are here
 
     @ViewBuilder private var onMac: some View {
-        let came = model.migratedAgents.count
-        Button {} label: {
-            Label(came == 1 ? "Mandar 1 pro Windows" : "Mandar \(came) pro Windows", systemImage: "arrow.right")
+        let came = model.migrated
+        Button { model.sendToWindows() } label: {
+            Label(came.count == 1 ? "Mandar o \(came[0].agent.name) pro Windows" : "Mandar \(came.count) pro Windows", systemImage: "arrow.right")
                 .labelStyle(.titleAndIcon)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
+        .tint(.green)
         .controlSize(.extraLarge)
-        .disabled(true)
-        .help("A volta pro Windows ainda não está pronta nesta versão")
-        note("A volta pro Windows chega numa próxima versão. Até lá, quem veio continua trabalhando aqui.")
-        if model.mode == .game { wakeButton } else { freeButton(prominent: false) }
+        .disabled(model.liveRefusal != nil || came.isEmpty)
+        .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
+        if let refusal = model.liveRefusal {
+            switchedOff(refusal)
+        } else {
+            note("Leva menos de 1 minuto. Cada um continua de onde parou.")
+        }
+        if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
+    }
+
+    /// The switch of Ajustes is off: say so, and where to turn it on.
+    private func switchedOff(_ refusal: String) -> some View {
+        Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: The Windows itself

@@ -36,8 +36,13 @@ protocol BridgeService: Sendable {
     func macPlace(agentPIDs: [Int]) async -> MacPlace
     /// What the engine needs to move this Windows agent here, or why it can't move. Reads only.
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
+    /// Why agents can't move now (the live switch of Ajustes is off), or nil when they can.
+    var crossingRefusal: String? { get }
     /// Moves one agent here. The events end with `.arrived` or `.returned`.
     func cross(_ agent: CrossingAgent) -> CrossingHandle
+    /// Sends back to the Windows an agent that came from there (by its Claude session). The events
+    /// end with `.back` or `.stayed`.
+    func sendBack(_ sessionID: String) -> ReturnHandle
     /// The agents that came from the Windows and run here now.
     func arrivedCrossings() async -> [CrossingRecord]
     /// On launch: undoes the crossings the app left halfway. Returns what a person has to look at.
@@ -322,6 +327,11 @@ actor DemoState {
     var crossings = 0
     func nextCrossing() -> Int { crossings += 1; return crossings }
     func arrive(_ record: CrossingRecord, here: Agent) { crossed.append((record, here)) }
+    /// The agent goes back to the Windows' list.
+    func leave(_ sessionID: String) -> CrossingRecord? {
+        guard let i = crossed.firstIndex(where: { $0.record.agent.sessionID == sessionID }) else { return nil }
+        return crossed.remove(at: i).record
+    }
     func setWSL(_ on: Bool) { wslOn = on }
     func add(_ agent: Agent) { started.append(agent) }
     func remember(block: String, presetID: String) { demoLaunched.withLock { $0[block] = presetID } }
