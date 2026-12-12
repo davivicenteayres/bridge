@@ -31,6 +31,8 @@ enum Computer: String, CaseIterable, Identifiable {
 /// The screen the app opens on: every agent, by the computer it runs in (`docs/design/bridge2/agentes.html`).
 struct AgentsView: View {
     @Environment(AppModel.self) private var model
+    @State private var presets: [Preset] = Preset.builtIns
+    @State private var adding = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -39,8 +41,20 @@ struct AgentsView: View {
             if !problems.isEmpty {
                 ProblemsBox(problems: problems)
             }
-            ComputerSection(computer: .mac, isHere: true, subtitle: macSubtitle, agents: model.macAgents?.agents ?? [], empty: macEmpty)
-            ComputerSection(computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: model.agents?.agents ?? [], empty: windowsEmpty)
+            ComputerSection(
+                computer: .mac, isHere: true, subtitle: macSubtitle, agents: model.macAgents?.agents ?? [], empty: macEmpty,
+                presets: presets, onAdd: { adding = true })
+            ComputerSection(
+                computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: model.agents?.agents ?? [], empty: windowsEmpty,
+                presets: presets, onAdd: nil)
+        }
+        .task {
+            presets = model.loadPresets().presets
+            // Demo only: `--demo-add-agent` opens "+ Agente" on launch, for screenshots.
+            if model.isDemo, CommandLine.arguments.contains("--demo-add-agent") { adding = true }
+        }
+        .sheet(isPresented: $adding) {
+            AddAgentSheet()
         }
     }
 
@@ -88,6 +102,9 @@ struct ComputerSection: View {
     let subtitle: String
     let agents: [Agent]
     let empty: String
+    let presets: [Preset]
+    /// "+ Agente". Nil where the Bridge can't start one yet (Windows: waits for `pc-agents rodar`, T824).
+    let onAdd: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -107,6 +124,11 @@ struct ComputerSection: View {
                         .background(.green.opacity(0.14), in: .capsule)
                 }
                 Spacer(minLength: 0)
+                if let onAdd {
+                    Button("Agente", systemImage: "plus", action: onAdd)
+                        .buttonStyle(.glass)
+                        .help("Liga um agente neste \(computer.name) a partir de um preset, numa aba nova do Rex")
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -120,7 +142,7 @@ struct ComputerSection: View {
             } else {
                 ForEach(sorted) { agent in
                     Divider()
-                    AgentRow(agent: agent, computer: computer)
+                    AgentRow(agent: agent, computer: computer, presets: presets)
                 }
             }
         }
@@ -139,13 +161,18 @@ struct AgentRow: View {
     @Environment(AppModel.self) private var model
     let agent: Agent
     let computer: Computer
+    let presets: [Preset]
+
+    /// The preset it came from, when the Bridge started it here.
+    private var preset: Preset? { model.preset(of: agent, on: computer, among: presets) }
+    private var role: AgentRole? { preset?.channelsRole.flatMap(AgentRole.init(rawValue:)) ?? agent.role }
 
     var body: some View {
         HStack(spacing: 14) {
-            AgentAvatar(role: agent.role)
+            AgentAvatar(role: role)
             Text(agent.name).bold().lineLimit(1)
                 .frame(width: 90, alignment: .leading)
-            Text(agent.role?.presetName ?? "–").foregroundStyle(.secondary)
+            Text(preset?.name ?? agent.role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: 100, alignment: .leading)
             Text(agent.project).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)

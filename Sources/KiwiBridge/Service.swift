@@ -1,5 +1,6 @@
 import BridgeCore
 import Foundation
+import Synchronization
 
 /// What the screens need from the Windows. The live one is `WindowsBridge`; the demo one fakes it,
 /// for screenshots and for working on the design while the Windows is in game mode.
@@ -11,6 +12,13 @@ protocol BridgeService: Sendable {
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
+    /// "+ Agente" on this Mac: a preset in a new Rex tab (or Terminal).
+    func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure>
+    /// The presets to pick from. The demo never reads the ones saved on this Mac.
+    func presets() -> Result<[Preset], PresetStore.StoreError>
+    /// Rex pane → preset id, for the agents the Bridge started here.
+    func launchedPresets() -> [String: String]
+    func recordLaunch(block: String, presetID: String, alive: Set<String>)
 }
 
 extension WindowsBridge: BridgeService {
@@ -19,6 +27,20 @@ extension WindowsBridge: BridgeService {
     private var local: LocalAgents { LocalAgents(rexPath: config.rexPath) }
 
     func macAgents() async -> AgentList { await local.agents() }
+
+    func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
+        await MacLauncher(rexPath: config.rexPath).start(launch)
+    }
+
+    func presets() -> Result<[Preset], PresetStore.StoreError> {
+        Result { () throws(PresetStore.StoreError) in try PresetStore().load() }
+    }
+
+    func launchedPresets() -> [String: String] { LaunchedAgentsStore().load() }
+
+    func recordLaunch(block: String, presetID: String, alive: Set<String>) {
+        LaunchedAgentsStore().record(block: block, presetID: presetID, alive: alive)
+    }
 
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool {
         switch computer {
@@ -89,7 +111,27 @@ final class DemoService: BridgeService {
         }
     }
 
-    func macAgents() async -> AgentList { AgentList(agents: Self.sampleMacAgents) }
+    func macAgents() async -> AgentList { AgentList(agents: Self.sampleMacAgents + (await state.started)) }
+
+    /// Plays a start: a pause, then the agent shows up in the Mac's list. Nothing runs.
+    func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
+        try? await Task.sleep(for: .milliseconds(900))
+        let taken = (Self.sampleMacAgents + (await state.started)).compactMap(\.rexWindow)
+        let tab = launch.tab ?? MacLauncher.suggestTab(for: launch.preset, taken: taken)
+        let block = "block:demo-\(UUID().uuidString.prefix(6))"
+        await state.add(Agent(
+            pid: Int.random(in: 900...999), block: block, claudeSessionID: "", cwd: launch.folder, args: "",
+            runningSeconds: 0, rexSessionID: "session:demo", rexSession: launch.sessionLabel,
+            rexWindowID: "window:\(tab)", rexWindow: tab))
+        await state.remember(block: block, presetID: launch.preset.id)
+        return .success(MacLaunched(place: .rex(session: "session:demo", window: "window:\(tab)", block: block), tab: tab, shown: true))
+    }
+
+    func presets() -> Result<[Preset], PresetStore.StoreError> { .success(Preset.builtIns) }
+
+    func launchedPresets() -> [String: String] { demoLaunched.withLock { $0 } }
+
+    func recordLaunch(block: String, presetID: String, alive: Set<String>) {}
 
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool { true }
 
@@ -143,5 +185,11 @@ extension DemoService {
 
 private actor DemoState {
     var wslOn = true
+    var started: [Agent] = []
     func setWSL(_ on: Bool) { wslOn = on }
+    func add(_ agent: Agent) { started.append(agent) }
+    func remember(block: String, presetID: String) { demoLaunched.withLock { $0[block] = presetID } }
 }
+
+/// The demo's "launched.json", in memory.
+private let demoLaunched = Mutex<[String: String]>([:])

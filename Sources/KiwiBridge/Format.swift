@@ -53,4 +53,13 @@ enum Format {
     }
 
     static func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
+    /// A context window: `400 mil`, `1 milhão`.
+    static func tokens(_ n: Int) -> String { n >= 1_000_000 && n % 1_000_000 == 0 ? Format.plural(n / 1_000_000, "milhão", "milhões") : "\(n / 1000) mil" }
+
+    /// A Mac path with the home folder as `~`.
+    static func homeRelative(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
 }

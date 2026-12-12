@@ -1,0 +1,220 @@
+import Foundation
+
+// "+ Agente" on the Mac (spec #689, case 2): starts `claude` with a preset's command in a new Rex tab,
+// in the project's session (created if missing), or in Terminal when Rex isn't installed.
+// The Bridge doesn't become a terminal: it opens the tab and shows it.
+
+/// Which agent to start on this Mac, and where.
+public struct MacAgentLaunch: Sendable, Equatable {
+    /// The project's folder, absolute.
+    public var folder: String
+    /// The Rex tab's name (`b1`, `rev`). Nil: the next free one for the preset (`MacLauncher.suggestTab`).
+    public var tab: String?
+    public var preset: Preset
+
+    public init(folder: String, tab: String? = nil, preset: Preset) {
+        self.folder = folder
+        self.tab = tab
+        self.preset = preset
+    }
+
+    /// The Rex session the agent goes in: the folder's name, as `pc-agents` does on Windows.
+    public var sessionLabel: String { URL(fileURLWithPath: folder).lastPathComponent }
+
+    /// What's wrong, in Portuguese, before anything runs.
+    public func problem(fileManager: FileManager = .default) -> String? {
+        if let p = preset.problem { return p }
+        var isDir: ObjCBool = false
+        guard folder.hasPrefix("/"), fileManager.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else {
+            return "A pasta do projeto não existe: \(folder)"
+        }
+        if let tab, !WindowsAgentLaunch.isValidTab(tab) {
+            return "Nome de aba inválido: use letras, números, - e _ (até 30), sem - no começo."
+        }
+        return nil
+    }
+}
+
+/// Where the agent ended up.
+public struct MacLaunched: Sendable, Equatable {
+    public enum Place: Sendable, Equatable {
+        /// A Rex tab: its session, window and pane.
+        case rex(session: String, window: String?, block: String?)
+        /// A Terminal window (no Rex on this Mac).
+        case terminal
+    }
+
+    public var place: Place
+    public var tab: String
+    /// The Rex app showed the new tab. False when no Rex app was open: the tab is there anyway.
+    public var shown: Bool
+
+    public init(place: Place, tab: String, shown: Bool) {
+        self.place = place
+        self.tab = tab
+        self.shown = shown
+    }
+}
+
+public struct MacLauncher: Sendable {
+    public var rexPath: String?
+    let runner: any CommandRunner
+
+    public init(rexPath: String? = BridgeConfig.findRex(), runner: any CommandRunner = ProcessRunner()) {
+        self.rexPath = rexPath
+        self.runner = runner
+    }
+
+    /// The tab name for a preset, given the tabs already in the session: `lead` alone, then
+    /// `shortcut1`, `shortcut2`… (`b1`, `rev1`), like `ccd`. A preset without a shortcut is `agente1`…
+    public static func suggestTab(for preset: Preset, taken: [String]) -> String {
+        let used = Set(taken.map { $0.lowercased() })
+        let base = preset.shortcut.isEmpty ? "agente" : preset.shortcut
+        if base == "lead", !used.contains("lead") { return "lead" }
+        var n = 1
+        while used.contains("\(base)\(n)") { n += 1 }
+        return "\(base)\(n)"
+    }
+
+    /// Starts the agent. Returns where it went, or what went wrong in Portuguese.
+    public func start(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
+        if let problem = launch.problem() { return .failure(LaunchFailure(problem)) }
+        let line = launch.preset.shellCommand()
+        guard let rex = rexPath else { return await startInTerminal(launch, line: line) }
+
+        let sessions = await runner.run(rex, ["ls", "--json"], timeout: .seconds(10))
+        guard sessions.succeeded else { return .failure(LaunchFailure("O Rex não respondeu", sessions)) }
+        let existing = Self.session(labelled: launch.sessionLabel, in: sessions.stdout)
+
+        var taken: [String] = []
+        if let existing {
+            let inspect = await runner.run(rex, ["session", "inspect", existing, "--json"], timeout: .seconds(10))
+            taken = Self.windowLabels(inspect.stdout)
+        }
+        let tab = launch.tab ?? Self.suggestTab(for: launch.preset, taken: taken)
+        if taken.contains(where: { $0.lowercased() == tab.lowercased() }) {
+            return .failure(LaunchFailure("Já existe uma aba \(tab) na sessão \(launch.sessionLabel) do Rex."))
+        }
+
+        // `--interactive`: the tab gets the same PATH as a terminal of yours (where `claude` and `jq` are).
+        let command = ["--interactive", "--json", "--", "/bin/zsh", "-c", line]
+        let created: CommandResult
+        if let existing {
+            created = await runner.run(
+                rex, ["window", "new", "-s", existing, tab, "-c", launch.folder] + command, timeout: .seconds(15))
+        } else {
+            created = await runner.run(
+                rex, ["new", launch.sessionLabel, "-c", launch.folder, "--window", tab] + command, timeout: .seconds(15))
+        }
+        guard created.succeeded else { return .failure(LaunchFailure("O Rex não abriu a aba", created)) }
+        let ids = Self.createdIDs(created.stdout)
+        guard let session = existing ?? ids.session else {
+            return .failure(LaunchFailure("O Rex abriu a aba mas não disse onde"))
+        }
+        let shown = await show(session: session, window: ids.window)
+        return .success(MacLaunched(place: .rex(session: session, window: ids.window, block: ids.block), tab: tab, shown: shown))
+    }
+
+    /// Brings the session (and tab) forward in every open Rex app.
+    func show(session: String, window: String?) async -> Bool {
+        guard let rex = rexPath else { return false }
+        let list = await runner.run(rex, ["client", "ls", "--json"], timeout: .seconds(5))
+        var args = ["session_id=\(session)"]
+        if let window { args.append("window_id=\(window)") }
+        var ok = false
+        for client in ModeRun.rexAppClients(list.stdout) {
+            let result = await runner.run(rex, ["-C", client, "do", "session.select"] + args, timeout: .seconds(10))
+            ok = ok || result.succeeded
+        }
+        return ok
+    }
+
+    func startInTerminal(_ launch: MacAgentLaunch, line: String) async -> Result<MacLaunched, LaunchFailure> {
+        let tab = launch.tab ?? Self.suggestTab(for: launch.preset, taken: [])
+        let shell = "cd \(Preset.shellQuote(launch.folder)) && \(line)"
+        let script = """
+            tell application "Terminal"
+                activate
+                do script "\(Self.appleScriptEscaped(shell))"
+            end tell
+            """
+        let result = await runner.run("/usr/bin/osascript", ["-e", script], timeout: .seconds(15))
+        guard result.succeeded else { return .failure(LaunchFailure("O Terminal não abriu", result)) }
+        return .success(MacLaunched(place: .terminal, tab: tab, shown: true))
+    }
+
+    // MARK: - Parsing
+
+    /// The id of the session with this label, from `rex ls --json`.
+    static func session(labelled label: String, in json: String) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let sessions = root["sessions"] as? [[String: Any]] else { return nil }
+        return sessions.first { ($0["label"] as? String) == label }?["session_id"] as? String
+    }
+
+    /// The tab names of a session, from `rex session inspect --json`.
+    static func windowLabels(_ json: String) -> [String] {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return [] }
+        let windows = (root["windows"] ?? (root["session"] as? [String: Any])?["windows"]) as? [[String: Any]] ?? []
+        return windows.compactMap { $0["label"] as? String }
+    }
+
+    /// What `rex new --json` (`session_id`, `initial_windows[0]`) or `rex window new --json`
+    /// (`window_id`, `block_ids`) printed.
+    static func createdIDs(_ json: String) -> (session: String?, window: String?, block: String?) {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return (nil, nil, nil) }
+        let first = (root["initial_windows"] as? [[String: Any]])?.first
+        let window = (root["window_id"] as? String) ?? (first?["window_id"] as? String)
+        let blocks = (root["block_ids"] as? [String]) ?? (first?["block_ids"] as? [String])
+        return (root["session_id"] as? String, window, blocks?.first)
+    }
+
+    /// Inside an AppleScript string: backslash and double quote escaped.
+    static func appleScriptEscaped(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
+
+/// Why an agent didn't start, in Portuguese, with the command's first error line when there is one.
+public struct LaunchFailure: Error, Sendable, Equatable, CustomStringConvertible {
+    public var description: String
+
+    public init(_ message: String, _ result: CommandResult? = nil) {
+        if let result, let detail = WindowsBridge.firstLine(result.stderr) ?? WindowsBridge.firstLine(result.stdout) {
+            description = "\(message): \(detail)"
+        } else {
+            description = message
+        }
+    }
+}
+
+// MARK: - Which preset each agent came from
+
+/// The agents the Bridge started on this Mac, by Rex pane, so the Agentes tab shows their preset
+/// (the tab name alone doesn't say it for a created preset). `launched.json` in Application Support.
+public struct LaunchedAgentsStore: Sendable {
+    public let url: URL
+
+    public init(url: URL = LaunchedAgentsStore.defaultURL) { self.url = url }
+
+    public static var defaultURL: URL {
+        URL.applicationSupportDirectory.appending(path: "KiwiBridge/launched.json")
+    }
+
+    /// Rex pane → preset id.
+    public func load() -> [String: String] {
+        guard let data = try? Data(contentsOf: url),
+              let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return map
+    }
+
+    /// Records one, and forgets the panes that no agent runs in anymore (`alive`), so the file stays small.
+    public func record(block: String, presetID: String, alive: Set<String>) {
+        var map = load().filter { alive.contains($0.key) }
+        map[block] = presetID
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try? encoder.encode(map).write(to: url, options: .atomic)
+    }
+}

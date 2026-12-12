@@ -17,6 +17,8 @@ final class AppModel {
     private(set) var isRefreshing = false
     /// The mode switch running now, or the last one (until dismissed).
     var modeRun: ModeRunState?
+    /// Rex pane → preset id, for the agents the Bridge started on this Mac.
+    private(set) var launched: [String: String] = [:]
 
     private var pollTask: Task<Void, Never>?
 
@@ -64,6 +66,41 @@ final class AppModel {
 
     private func refreshMacAgents() async {
         macAgents = await service.macAgents()
+        launched = service.launchedPresets()
+    }
+
+    /// The presets "+ Agente" offers, and what went wrong reading them.
+    func loadPresets() -> (presets: [Preset], problem: String?) {
+        switch service.presets() {
+        case .success(let all): (all, nil)
+        case .failure(let error): (Preset.builtIns, error.description)
+        }
+    }
+
+    /// The preset an agent on this Mac came from, when the Bridge started it.
+    func preset(of agent: Agent, on computer: Computer, among presets: [Preset]) -> Preset? {
+        guard computer == .mac, let id = launched[agent.block] else { return nil }
+        return presets.first { $0.id == id }
+    }
+
+    /// Starts an agent on this Mac. Nil when it started, else what went wrong.
+    func startMacAgent(_ launch: MacAgentLaunch) async -> String? {
+        switch await service.startMacAgent(launch) {
+        case .failure(let failure):
+            return failure.description
+        case .success(let done):
+            if case .rex(_, _, let block?) = done.place {
+                let alive = Set((macAgents?.agents ?? []).map(\.block))
+                service.recordLaunch(block: block, presetID: launch.preset.id, alive: alive)
+            }
+            // claude takes a moment to show up in `pgrep`.
+            Task {
+                await refreshMacAgents()
+                try? await Task.sleep(for: .seconds(3))
+                await refreshMacAgents()
+            }
+            return nil
+        }
     }
 
     func switchMode(to target: ModeTarget) {
