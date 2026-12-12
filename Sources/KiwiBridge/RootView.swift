@@ -70,7 +70,10 @@ struct RootView: View {
             }
             ToolbarItem {
                 Button {
-                    Task { await model.refresh() }
+                    Task {
+                        await model.refresh()
+                        await model.refreshPonte(force: true)
+                    }
                 } label: {
                     Label("Atualizar", systemImage: "arrow.clockwise")
                 }

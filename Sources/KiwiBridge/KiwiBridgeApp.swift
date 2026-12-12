@@ -31,6 +31,16 @@ struct KiwiBridgeApp: App {
                         try? await Task.sleep(for: .seconds(1))
                         model.switchMode(to: .game(now: false))
                     }
+                    // Demo only: `--demo-bring` clicks "Trazer pra cá" once the plan is on screen.
+                    if model.isDemo, CommandLine.arguments.contains("--demo-bring") {
+                        for _ in 0..<40 where model.plan.coming.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+                        model.bringHere()
+                        // `--demo-cancel` presses "Cancelar" while the third one is on the bridge.
+                        if CommandLine.arguments.contains("--demo-cancel") {
+                            try? await Task.sleep(for: .seconds(9))
+                            model.cancelCrossing()
+                        }
+                    }
                 }
         }
         .defaultSize(width: 1120, height: 720)

@@ -29,6 +29,24 @@ final class AppModel {
     private(set) var parked: [ParkedAgent] = []
     private(set) var parkedProblem: String?
 
+    // The Ponte (see PonteModel.swift).
+    /// This Mac as a place for agents. Nil until first read.
+    var macPlace: MacPlace?
+    /// What the engine needs to move each Windows agent (by `Agent.id`), or why it can't move.
+    var crossingAgents: [String: Result<CrossingAgent, CrossingRefusal>] = [:]
+    /// The agents that came from the Windows and run here now.
+    var arrived: [CrossingRecord] = []
+    /// The crossing running now, or the last one (until dismissed).
+    var crossing: CrossingRun?
+    /// The ids the person chose with "Trocar quem vem"; nil lets the plan choose.
+    var picked: Set<String>?
+    /// What was left for a person after the app undid crossings it had left halfway.
+    var recoveryProblems: [String] = []
+    var crossingCancel: (@Sendable () -> Void)?
+    /// When the Windows agents were last asked what they need to move.
+    var resolvedAt: Date?
+    let sleepGuard = SleepGuard()
+
     private var pollTask: Task<Void, Never>?
 
     init(demo: Bool) {
@@ -43,6 +61,8 @@ final class AppModel {
     func startPolling(every interval: Duration = .seconds(10)) {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
+            // Once, before the first look: crossings the app left halfway are undone.
+            if let self { self.recoveryProblems = await self.service.recoverCrossings() }
             while !Task.isCancelled {
                 await self?.refresh()
                 try? await Task.sleep(for: interval)
@@ -78,6 +98,7 @@ final class AppModel {
             windowsSeats = nil
         }
         await mac
+        await refreshPonte()
     }
 
     private func refreshMacAgents() async {
