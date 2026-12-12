@@ -57,15 +57,20 @@ GID=$(dscl . -read "/Groups/$GROUP_NAME" PrimaryGroupID | awk '{print $2}')
 
 if ! id "$USER_NAME" >/dev/null 2>&1; then
   # A senha é aleatória e nunca é usada: ninguém entra como kiwibuild, só o sudo.
-  sysadminctl -addUser "$USER_NAME" -fullName "Kiwi Bridge build" -shell /usr/bin/false \
-    -home "/Users/$USER_NAME" -password "$(openssl rand -base64 33)" >/dev/null 2>&1 \
-    || die "sysadminctl não criou o usuário $USER_NAME"
+  # Já nasce com o grupo próprio (-GID): nunca passa pelo staff.
+  sysadminctl -addUser "$USER_NAME" -fullName "Kiwi Bridge build" -GID "$GID" -shell /usr/bin/false \
+    -home "/Users/$USER_NAME" -password "$(openssl rand -base64 33)" >/dev/null 2>&1 || true
+  # O sysadminctl às vezes sai 0 sem criar: confere de verdade.
+  dsmemberutil flushcache
+  id "$USER_NAME" >/dev/null 2>&1 || die "sysadminctl não criou o usuário $USER_NAME"
   say "usuário $USER_NAME criado"
 fi
 dscl . -create "/Users/$USER_NAME" PrimaryGroupID "$GID"
 dscl . -create "/Users/$USER_NAME" UserShell /usr/bin/false
 dscl . -create "/Users/$USER_NAME" IsHidden 1
 for g in admin staff; do dseditgroup -o edit -d "$USER_NAME" -t user "$g" >/dev/null 2>&1 || true; done
+# Sem isso a checagem abaixo pode ler a resposta antiga, do cache.
+dsmemberutil flushcache
 for g in admin staff; do
   if dsmemberutil checkmembership -U "$USER_NAME" -G "$g" | grep -q 'is a member'; then
     die "$USER_NAME ainda está no grupo $g; parei sem instalar o resto"
@@ -76,9 +81,10 @@ chown -R "$USER_NAME:$GROUP_NAME" "/Users/$USER_NAME"
 chmod 700 "/Users/$USER_NAME"
 say "usuário $USER_NAME: sem admin, fora do staff, escondido, sem shell, pasta 700"
 
-# Confere que o kiwibuild não lê a pasta pessoal de quem instalou.
-if sudo -u "$USER_NAME" /bin/test -r "/Users/$OWNER/.zshrc" 2>/dev/null; then
-  die "o $USER_NAME consegue ler /Users/$OWNER/.zshrc; parei"
+# Confere que o kiwibuild não entra na pasta pessoal de quem instalou (vale mesmo sem .zshrc).
+if sudo -u "$USER_NAME" /bin/test -x "/Users/$OWNER" 2>/dev/null \
+  || sudo -u "$USER_NAME" /bin/test -r "/Users/$OWNER/.zshrc" 2>/dev/null; then
+  die "o $USER_NAME consegue entrar em /Users/$OWNER; parei"
 fi
 say "conferido: o $USER_NAME não lê a tua pasta pessoal"
 
