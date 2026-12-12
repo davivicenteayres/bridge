@@ -10,11 +10,12 @@ import Foundation
 //                                 snapshot and the records, so `win down` + `win up` don't bring it back.
 //                                 Refuses while that Claude session still runs.
 //
-// The JSON goes base64-encoded inside the ssh command, so nothing in it is ever read by a shell.
+// The JSON goes on ssh's stdin, never on a command line: no shell reads it, and the invite doesn't
+// show in `ps` on the Mac or in the WSL.
 
 /// Which agent to start on Windows, and with what.
 public struct WindowsAgentLaunch: Sendable, Equatable {
-    /// The folder under `~/code` in the WSL, and the Rex session's name (`kiwinotes`, `work/web-server`).
+    /// The folder under `~/code` in the WSL, and the Rex session's name (`side-project`, `work/web-server`).
     public var project: String
     /// The Rex tab's name (`b1`, `rev`).
     public var tab: String
@@ -36,19 +37,21 @@ public struct WindowsAgentLaunch: Sendable, Equatable {
     public var problem: String? {
         if let p = preset.problem { return p }
         if !Self.isValidProject(project) { return "Projeto inválido: \(project)" }
-        if !Self.isValidTab(tab) { return "Nome de aba inválido: use letras, números, - e _ (até 30)." }
+        if !Self.isValidTab(tab) { return "Nome de aba inválido: use letras, números, - e _ (até 30), sem - no começo." }
         return nil
     }
 
-    /// A relative path under `~/code`: letters, digits, `.`, `_`, `-` and `/`, without `..` or empty parts.
+    /// A relative path under `~/code`: letters, digits, `.`, `_`, `-` and `/`, without `..` or empty parts,
+    /// and no part starting with `-` (it would read as an option).
     static func isValidProject(_ s: String) -> Bool {
         let parts = s.split(separator: "/", omittingEmptySubsequences: false)
-        guard !s.isEmpty, s.count <= 120, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return false }
+        guard !s.isEmpty, s.count <= 120,
+              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.hasPrefix("-") }) else { return false }
         return s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-/".contains($0)) }
     }
 
     static func isValidTab(_ s: String) -> Bool {
-        !s.isEmpty && s.count <= 30 && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_-".contains($0)) }
+        !s.isEmpty && s.count <= 30 && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_-".contains($0)) }
     }
 
     /// `{"cmd": …, "convite": …}`: what `pc-agents rodar` reads on stdin.
@@ -77,17 +80,16 @@ extension WindowsBridge {
     static let releaseStillRunning: Int32 = 3
     static let releaseNotFound: Int32 = 4
 
-    /// The remote line for `pc-agents rodar`: base64 only, so the shell never parses the payload.
+    /// The remote line for `pc-agents rodar`. The payload isn't on it: it goes on stdin.
     func startCommand(_ launch: WindowsAgentLaunch) -> String {
-        let b64 = launch.payload.base64EncodedString()
-        return "printf %s \(b64) | base64 -d | \(config.pcAgentsPath) rodar \(Preset.shellQuote(launch.project)) \(Preset.shellQuote(launch.tab))"
+        "\(config.pcAgentsPath) rodar \(Preset.shellQuote(launch.project)) \(Preset.shellQuote(launch.tab))"
     }
 
     /// Starts an agent on Windows from a preset. `onLine` gets what `pc-agents` prints as it goes.
     /// Returns nil when it started, or what went wrong, in Portuguese.
     public func startAgent(_ launch: WindowsAgentLaunch, onLine: (@Sendable (String) -> Void)? = nil) async -> String? {
         if let problem = launch.problem { return problem }
-        let result = await ssh(config.linuxHost, startCommand(launch), timeout: config.agentsTimeout, onLine: onLine)
+        let result = await ssh(config.linuxHost, startCommand(launch), stdin: launch.payload, timeout: config.agentsTimeout, onLine: onLine)
         if result.succeeded { return nil }
         if result.exitCode == Self.sshConnectionFailed, !result.timedOut {
             return "O Linux do Windows não respondeu (o modo código está ligado?)"
@@ -110,6 +112,6 @@ extension WindowsBridge {
 
     /// A Claude session id: letters, digits and `-` (a UUID), so it goes on the line unquoted.
     static func isValidSessionID(_ s: String) -> Bool {
-        !s.isEmpty && s.count <= 64 && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        !s.isEmpty && s.count <= 64 && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
     }
 }

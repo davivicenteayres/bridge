@@ -23,30 +23,38 @@ public struct CommandResult: Sendable, Equatable {
 public protocol CommandRunner: Sendable {
     /// Cancelling the calling task kills the command. `onLine` gets each line of stdout and stderr
     /// as it arrives, for showing progress; the full text still comes back in the result.
+    /// `stdin` is written to the command and then closed; nil means stdin is closed from the start.
+    /// What goes there never shows in `ps`, unlike the arguments.
     func run(
-        _ executable: String, _ arguments: [String], timeout: Duration,
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult
 }
 
 extension CommandRunner {
     public func run(_ executable: String, _ arguments: [String], timeout: Duration) async -> CommandResult {
-        await run(executable, arguments, timeout: timeout, onLine: nil)
+        await run(executable, arguments, stdin: nil, timeout: timeout, onLine: nil)
+    }
+
+    public func run(
+        _ executable: String, _ arguments: [String], timeout: Duration, onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult {
+        await run(executable, arguments, stdin: nil, timeout: timeout, onLine: onLine)
     }
 }
 
-/// Spawns a real process, with stdin closed, and kills it after `timeout` or when the task is cancelled.
+/// Spawns a real process and kills it after `timeout` or when the task is cancelled.
 public struct ProcessRunner: CommandRunner {
     public init() {}
 
     public func run(
-        _ executable: String, _ arguments: [String], timeout: Duration,
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        let box = ProcessBox(process)
+        let box = ProcessBox(process, stdin: stdin)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -62,9 +70,13 @@ public struct ProcessRunner: CommandRunner {
 /// Owns one Process. Process isn't Sendable, so every touch from another thread goes through the lock.
 private final class ProcessBox: @unchecked Sendable {
     private let process: Process
+    private let input: Data?
     private let state = Mutex<(started: Bool, killed: Bool, timedOut: Bool)>((false, false, false))
 
-    init(_ process: Process) { self.process = process }
+    init(_ process: Process, stdin: Data? = nil) {
+        self.process = process
+        self.input = stdin
+    }
 
     func kill() {
         state.withLock { s in
@@ -78,7 +90,8 @@ private final class ProcessBox: @unchecked Sendable {
         let err = Pipe()
         process.standardOutput = out
         process.standardError = err
-        process.standardInput = FileHandle.nullDevice
+        let inPipe = input.map { _ in Pipe() }
+        process.standardInput = inPipe ?? FileHandle.nullDevice
 
         let launchError: (any Error)? = state.withLock { s in
             if s.killed { return CancellationError() }
@@ -89,6 +102,10 @@ private final class ProcessBox: @unchecked Sendable {
         if let launchError {
             let name = process.executableURL?.path ?? "?"
             return CommandResult(exitCode: -1, stderr: "não consegui rodar \(name): \(launchError.localizedDescription)")
+        }
+        if let inPipe, let input {
+            // On its own thread: a command that doesn't read stdin mustn't block the output readers.
+            DispatchQueue.global().async { Self.feed(input, to: inPipe.fileHandleForWriting) }
         }
 
         let killer = DispatchWorkItem { [self] in
@@ -125,6 +142,27 @@ private final class ProcessBox: @unchecked Sendable {
 }
 
 extension ProcessBox {
+    /// Writes everything, then closes. If the command exits without reading, the write gets EPIPE
+    /// instead of a SIGPIPE that would kill the whole app (F_SETNOSIGPIPE, macOS).
+    static func feed(_ data: Data, to handle: FileHandle) {
+        let fd = handle.fileDescriptor
+        _ = fcntl(fd, F_SETNOSIGPIPE, 1)
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard var p = raw.baseAddress else { return }
+            var left = raw.count
+            while left > 0 {
+                let n = write(fd, p, left)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return
+                }
+                p += n
+                left -= n
+            }
+        }
+        try? handle.close()
+    }
+
     /// Reads until EOF, handing each finished line to `onLine` as soon as it arrives.
     static func drain(_ handle: FileHandle, onLine: (@Sendable (String) -> Void)?) -> Data {
         guard let onLine else { return handle.readDataToEndOfFile() }

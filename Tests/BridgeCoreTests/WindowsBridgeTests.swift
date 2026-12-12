@@ -7,17 +7,21 @@ import Testing
 final class FakeRunner: CommandRunner {
     let answers: [String: CommandResult]
     private let calls = Mutex<[[String]]>([])
+    private let inputs = Mutex<[Data?]>([])
 
     init(_ answers: [String: CommandResult]) { self.answers = answers }
 
     var recorded: [[String]] { calls.withLock { $0 } }
+    /// What each call got on stdin, in order.
+    var stdins: [Data?] { inputs.withLock { $0 } }
     var hostsCalled: [String] { recorded.compactMap { $0.dropLast().last } }
 
     func run(
-        _ executable: String, _ arguments: [String], timeout: Duration,
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
         calls.withLock { $0.append(arguments) }
+        inputs.withLock { $0.append(stdin) }
         // arguments: -o BatchMode=yes -o ConnectTimeout=N HOST COMMAND
         let host = arguments[arguments.count - 2]
         return answers[host] ?? CommandResult(exitCode: 255, stderr: "no answer for \(host)")
@@ -134,6 +138,23 @@ let freeOutput = CommandResult(exitCode: 0, stdout: """
 }
 
 @Suite struct ProcessRunnerTests {
+    @Test func writesStdinThenCloses() async {
+        let big = Data(repeating: UInt8(ascii: "x"), count: 1_000_000)
+        let r = await ProcessRunner().run("/usr/bin/wc", ["-c"], stdin: big, timeout: .seconds(5), onLine: nil)
+        #expect(Int(r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) == 1_000_000)
+    }
+
+    /// A command that never reads stdin finishes anyway; the writer doesn't hold it up.
+    @Test func stdinNobodyReads() async {
+        let r = await ProcessRunner().run("/bin/sh", ["-c", "echo ok"], stdin: Data(repeating: 0, count: 1_000_000), timeout: .seconds(5), onLine: nil)
+        #expect(r.succeeded && r.stdout == "ok\n")
+    }
+
+    @Test func noStdinIsClosed() async {
+        let r = await ProcessRunner().run("/bin/cat", [], timeout: .seconds(5))
+        #expect(r.succeeded && r.stdout.isEmpty)
+    }
+
     @Test func capturesOutputAndExitCode() async {
         let r = await ProcessRunner().run("/bin/sh", ["-c", "echo out; echo err >&2; exit 3"], timeout: .seconds(5))
         #expect(r.stdout == "out\n")

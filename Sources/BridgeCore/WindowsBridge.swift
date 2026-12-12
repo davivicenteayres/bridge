@@ -71,11 +71,13 @@ public struct WindowsBridge: Sendable {
         ["-o", "BatchMode=yes", "-o", "ConnectTimeout=\(config.connectTimeoutSeconds)", host, command]
     }
 
+    /// `stdin` reaches the remote command's stdin (ssh forwards it), out of sight of `ps` on both ends.
     func ssh(
-        _ host: String, _ command: String, timeout: Duration? = nil,
+        _ host: String, _ command: String, stdin: Data? = nil, timeout: Duration? = nil,
         onLine: (@Sendable (String) -> Void)? = nil
     ) async -> CommandResult {
-        await runner.run(config.sshPath, sshArguments(host, command), timeout: timeout ?? config.commandTimeout, onLine: onLine)
+        await runner.run(
+            config.sshPath, sshArguments(host, command), stdin: stdin, timeout: timeout ?? config.commandTimeout, onLine: onLine)
     }
 
     /// Looks at Windows and WSL once. Never throws: what failed goes in `problems`.

@@ -2,21 +2,21 @@ import Foundation
 import Testing
 @testable import BridgeCore
 
-func builderLaunch(invite: String? = nil, project: String = "kiwinotes", tab: String = "b1") -> WindowsAgentLaunch {
+func builderLaunch(invite: String? = nil, project: String = "side-project", tab: String = "b1") -> WindowsAgentLaunch {
     WindowsAgentLaunch(project: project, tab: tab, preset: Preset.builtIns[1], invite: invite)
 }
 
 @Suite struct AgentLaunchValidationTests {
-    @Test(arguments: ["kiwinotes", "work/web-server", "side-project", "a.b_c"])
+    @Test(arguments: ["side-project", "work/web-server", "a.b_c"])
     func goodProjects(p: String) { #expect(WindowsAgentLaunch.isValidProject(p)) }
 
-    @Test(arguments: ["", "../x", "a/../b", "/abs", "a//b", "a/", "x y", "a;b", "$(x)", "proj\u{00e9}"])
+    @Test(arguments: ["", "../x", "a/../b", "/abs", "a//b", "a/", "x y", "a;b", "$(x)", "proj\u{00e9}", "-x", "work/-rf"])
     func badProjects(p: String) { #expect(!WindowsAgentLaunch.isValidProject(p)) }
 
     @Test(arguments: ["b1", "rev", "bug_hunter-2"])
     func goodTabs(t: String) { #expect(WindowsAgentLaunch.isValidTab(t)) }
 
-    @Test(arguments: ["", "a b", "a'b", String(repeating: "x", count: 31)])
+    @Test(arguments: ["", "a b", "a'b", "-n", String(repeating: "x", count: 31)])
     func badTabs(t: String) { #expect(!WindowsAgentLaunch.isValidTab(t)) }
 
     @Test func badPresetStopsBeforeSsh() async {
@@ -33,6 +33,7 @@ func builderLaunch(invite: String? = nil, project: String = "kiwinotes", tab: St
         #expect(!WindowsBridge.isValidSessionID("a b"))
         #expect(!WindowsBridge.isValidSessionID("x;rm"))
         #expect(!WindowsBridge.isValidSessionID(""))
+        #expect(!WindowsBridge.isValidSessionID("-h"))
     }
 }
 
@@ -41,9 +42,9 @@ func builderLaunch(invite: String? = nil, project: String = "kiwinotes", tab: St
         let fake = FakeRunner(["win": CommandResult(exitCode: 0, stdout: "aberto\n")])
         #expect(await WindowsBridge(runner: fake).startAgent(builderLaunch()) == nil)
         #expect(fake.hostsCalled == ["win"])
-        let line = fake.recorded[0].last!
-        #expect(line.hasPrefix("printf %s "))
-        #expect(line.hasSuffix(" | base64 -d | ~/.local/bin/pc-agents rodar kiwinotes b1"))
+        // Nothing of the payload on the command line (it would show in `ps`): it goes on stdin.
+        #expect(fake.recorded[0].last == "~/.local/bin/pc-agents rodar side-project b1")
+        #expect(fake.stdins == [builderLaunch().payload])
     }
 
     @Test func sshDownSaysCodeModeOff() async {
@@ -57,10 +58,11 @@ func builderLaunch(invite: String? = nil, project: String = "kiwinotes", tab: St
         #expect(error == "pc-agents rodar saiu com erro 2: pc-agents: não existe ~/code/x")
     }
 
-    /// The remote line goes through a real shell and reaches a fake `pc-agents` with the project, the
-    /// tab and a JSON whose `cmd` is the preset's line, byte for byte, whatever the invite holds.
+    /// The remote line goes through a real shell (as ssh does) and the payload through the real runner's
+    /// stdin; a fake `pc-agents` gets the project, the tab and a JSON whose `cmd` is the preset's line,
+    /// byte for byte, whatever the invite holds.
     @Test(arguments: ["/bin/bash", "/bin/zsh"])
-    func payloadSurvivesTheShell(shell: String) throws {
+    func payloadSurvivesTheShell(shell: String) async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-rodar-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -76,13 +78,9 @@ func builderLaunch(invite: String? = nil, project: String = "kiwinotes", tab: St
         launch.preset.extraInstructions = "Use 'aspas' e \"duplas\" e $HOME."
         let line = WindowsBridge(config: config, runner: FakeRunner([:])).startCommand(launch)
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: shell)
-        process.arguments = ["-c", line]
-        process.environment = ["PATH": "/usr/bin:/bin"]
-        try process.run()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0)
+        #expect(!line.contains("eyJ3"))
+        let result = await ProcessRunner().run(shell, ["-c", line], stdin: launch.payload, timeout: .seconds(10), onLine: nil)
+        #expect(result.succeeded)
 
         let args = try String(contentsOf: dir.appending(path: "args"), encoding: .utf8)
         #expect(args == "rodar\nwork/web-server\nrev2\n")

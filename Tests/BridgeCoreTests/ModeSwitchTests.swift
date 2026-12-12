@@ -21,7 +21,7 @@ final class ScriptedRunner: CommandRunner {
     var calls: [String] { log.withLock { $0 } }
 
     func run(
-        _ executable: String, _ arguments: [String], timeout: Duration,
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
         let (target, command) = executable.hasSuffix("ssh")
