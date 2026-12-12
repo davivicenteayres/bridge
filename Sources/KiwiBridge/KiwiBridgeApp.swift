@@ -4,8 +4,11 @@ import SwiftUI
 @main
 struct KiwiBridgeApp: App {
     /// `--demo` (or KIWIBRIDGE_DEMO=1) shows fake data and never touches the Windows.
-    @State private var model = AppModel(
-        demo: CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1")
+    @State private var model = AppModel(demo: Self.isDemo)
+    /// Build requests (T356): live, the app is the gate; in the demo, fake requests.
+    @State private var gate = GateModel(demo: Self.isDemo)
+
+    static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
     init() {
         // Run from `swift run` or a bare binary, the app would start as a background process.
@@ -16,8 +19,10 @@ struct KiwiBridgeApp: App {
         Window("Kiwi Bridge", id: "main") {
             RootView()
                 .environment(model)
+                .environment(gate)
                 .task {
                     model.startPolling()
+                    gate.start()
                     // Demo only: `--demo-switch` plays a game mode switch on launch, to show the steps.
                     if model.isDemo, CommandLine.arguments.contains("--demo-switch") {
                         try? await Task.sleep(for: .seconds(1))
@@ -31,9 +36,10 @@ struct KiwiBridgeApp: App {
         MenuBarExtra {
             MenuBarPanel()
                 .environment(model)
+                .environment(gate)
                 .task { model.startPolling() }
         } label: {
-            Group {
+            MenuBarLabel(gate: gate) {
                 if let icon = Self.menuBarIcon {
                     Image(nsImage: icon)
                 } else {
@@ -63,3 +69,26 @@ struct KiwiBridgeApp: App {
         }
     }
 }
+
+/// The menu bar icon. It lives as long as the app, even with the window closed, so it's the one that
+/// starts the gate and brings the window back when a request comes in.
+struct MenuBarLabel<Content: View>: View {
+    let gate: GateModel
+    @ViewBuilder var content: Content
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                if gate.current != nil {
+                    Circle().fill(.pink).frame(width: 6, height: 6).offset(x: 2, y: -1)
+                }
+            }
+            .task { gate.start() }
+            .onChange(of: gate.attention) {
+                openWindow(id: "main")
+                NSApp.activate()
+            }
+    }
+}
+

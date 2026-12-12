@@ -4,6 +4,7 @@ import SwiftUI
 /// What drops from the menu bar icon: the mode, the RAM, the agents and the mode buttons.
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var model
+    @Environment(GateModel.self) private var gate
     @Environment(\.openWindow) private var openWindow
     @State private var confirmGame: ModeTarget?
 
@@ -21,6 +22,25 @@ struct MenuBarPanel: View {
             }
             if model.mode == .code, let list = model.agents {
                 LabeledContent("Agentes", value: "\(list.agents.count) em \(Format.plural(list.groups.count, "sessão", "sessões"))")
+            }
+
+            if let request = gate.current {
+                Button { gate.focus() } label: {
+                    HStack(spacing: 10) {
+                        PhaseBadge(phase: request.phase, size: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(request.commandLine) · \(request.request?.repo ?? request.channel)").bold().lineLimit(1)
+                            Text("@\(request.from) · \(RequestStyle.short(request))").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .padding(10)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(RequestStyle.color(request.phase).opacity(0.15)), in: .rect(cornerRadius: 14))
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
 
             if let run = model.modeRun {
@@ -52,6 +72,7 @@ struct MenuBarPanel: View {
         }
         .padding(16)
         .frame(width: 320)
+        .animation(.smooth, value: gate.current)
     }
 
     private var modeTitle: String {

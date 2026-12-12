@@ -9,17 +9,6 @@ import BuildGate
 import BuildGateCore
 import Foundation
 
-struct GateConfig: Codable {
-    var channels: [GateChannel]
-    var kiwiPath: String?
-
-    static var url: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge/gate.json") }
-
-    static func load() throws -> GateConfig {
-        try JSONDecoder().decode(GateConfig.self, from: Data(contentsOf: url))
-    }
-}
-
 func say(_ text: String) { FileHandle.standardOutput.write(Data((text + "\n").utf8)) }
 func fail(_ text: String) -> Never {
     FileHandle.standardError.write(Data(("kb-gate: " + text + "\n").utf8))
@@ -56,13 +45,23 @@ case "check":
     exit(ok ? 0 : 1)
 
 case "run":
+    // The app may be answering already; two gates would build every request twice.
+    let lock: GateLock
+    switch GateLock.acquire(owner: "kb-gate") {
+    case .success(let l): lock = l
+    case .failure(let failure): fail("\(failure). Feche o outro (ou desligue \"Atender pedidos\" no app) e tente de novo.")
+    }
     let transport = KiwiCLI(kiwiPath: config.kiwiPath ?? KiwiCLI.defaultPath)
     let service = BuildGateService(transport: transport, onEvent: { event in
         switch event {
         case .received(let channel, let seq, let from, let request):
             say("[\(channel) #\(seq)] pedido de @\(from): \(request.repo) \(request.command) @ \(request.commit.prefix(10))")
+        case .checked(let channel, let seq, let commit, let argv):
+            say("[\(channel) #\(seq)] commit \(commit.sha.prefix(10)) \(commit.subject.prefix(60)) · roda: \(argv.joined(separator: " "))")
         case .waitingForFinger(let channel, let seq, _):
             say("[\(channel) #\(seq)] esperando a digital…")
+        case .started(let channel, let seq):
+            say("[\(channel) #\(seq)] aprovado, rodando…")
         case .building(_, _, let line):
             say("  │ \(line)")
         case .finished(let channel, let seq, let outcome):
@@ -76,6 +75,7 @@ case "run":
     }
     say("ouvindo \(config.channels.map(\.alias).joined(separator: ", "))… (Ctrl-C para parar)")
     await watcher.run()
+    withExtendedLifetime(lock) {}
 
 default:
     fail("uso: kb-gate check | kb-gate run")

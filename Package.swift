@@ -22,7 +22,7 @@ let package = Package(
         .executableTarget(name: "kb-status", dependencies: ["BridgeCore"]),
         .executableTarget(name: "kb-mode", dependencies: ["BridgeCore"]),
         .executableTarget(name: "kb-agents", dependencies: ["BridgeCore"]),
-        .executableTarget(name: "KiwiBridge", dependencies: ["BridgeCore"]),
+        .executableTarget(name: "KiwiBridge", dependencies: ["BridgeCore", "BuildGate", "BuildGateCore"]),
         .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore"]),
 
         // Build requests with Touch ID (T356). BuildGateCore is all that runs as `kiwibuild`, so it

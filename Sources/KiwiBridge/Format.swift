@@ -42,5 +42,15 @@ enum Format {
 
     static func span(_ from: Date, _ to: Date) -> String { running(Int(to.timeIntervalSince(from))) }
 
+    /// `34 s`, `1 min 15 s`, `1 h 2 min`: how long a build took.
+    static func duration(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds.rounded()))
+        switch s {
+        case ..<60: return "\(s) s"
+        case ..<3600: return s % 60 == 0 ? "\(s / 60) min" : "\(s / 60) min \(s % 60) s"
+        default: return "\(s / 3600) h \(s % 3600 / 60) min"
+        }
+    }
+
     static func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
 }

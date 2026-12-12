@@ -28,6 +28,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(GateModel.self) private var gate
     /// `--section history` opens on that screen (handy for screenshots).
     @State private var section: SidebarItem? = {
         let args = CommandLine.arguments
@@ -40,7 +41,7 @@ struct RootView: View {
             List(selection: $section) {
                 ForEach(SidebarItem.allCases) { s in
                     Label(s.title, systemImage: s.symbol)
-                        .badge(s == .agents ? model.agents?.agents.count ?? 0 : 0)
+                        .badge(badge(s))
                         .tag(s)
                 }
             }
@@ -53,8 +54,7 @@ struct RootView: View {
                     case .overview: OverviewView()
                     case .agents: AgentsView()
                     case .history: HistoryView()
-                    case .requests: ComingSoonView(title: "Pedidos", subtitle: "Builds que os agentes do Windows pedem pro Mac, com Touch ID",
-                                                   symbol: "touchid", task: "T356")
+                    case .requests: RequestsView()
                     case .settings: SettingsView()
                     }
                 }
@@ -63,6 +63,9 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background { Backdrop() }
+            .onChange(of: gate.attention) {
+                withAnimation(.smooth) { section = .requests }
+            }
             .toolbar {
                 ToolbarItem {
                     Button {
@@ -74,6 +77,16 @@ struct RootView: View {
                     .help("Olhar o Windows agora")
                 }
             }
+        }
+    }
+}
+
+extension RootView {
+    private func badge(_ s: SidebarItem) -> Int {
+        switch s {
+        case .agents: model.agents?.agents.count ?? 0
+        case .requests: gate.activity.activeCount
+        default: 0
         }
     }
 }
@@ -111,22 +124,6 @@ struct SidebarFooter: View {
         case .reachable: "Windows · conectado"
         case .unreachable: "Windows · fora do ar"
         case nil: "Windows · procurando…"
-        }
-    }
-}
-
-struct ComingSoonView: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let task: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: title, subtitle: subtitle)
-            ContentUnavailableView("Em construção", systemImage: symbol, description: Text("Chega com a tarefa \(task)."))
-                .frame(maxWidth: .infinity, minHeight: 280)
-                .glassEffect(in: .rect(cornerRadius: 20))
         }
     }
 }

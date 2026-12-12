@@ -5,7 +5,11 @@ import KiwiBridgeGate
 /// What the app shows while the gate works.
 public enum GateEvent: Sendable, Equatable {
     case received(channel: String, seq: Int, from: String, request: BuildRequest)
+    /// The commit is on the Mac and the command is in the list: what the finger will approve.
+    case checked(channel: String, seq: Int, commit: SourceMirror.CommitInfo, argv: [String])
     case waitingForFinger(channel: String, seq: Int, reason: String)
+    /// Approved; the runner starts now.
+    case started(channel: String, seq: Int)
     case building(channel: String, seq: Int, line: String)
     case finished(channel: String, seq: Int, outcome: BuildOutcome)
     case refused(channel: String, seq: Int, why: String)
@@ -119,6 +123,7 @@ public actor BuildGateService {
             return await refuse(message, channel, error == .windowsInGameMode ? "gameMode" : "fetch", "Não rodei: \(error).")
         }
 
+        onEvent?(.checked(channel: channel.alias, seq: message.seq, commit: info, argv: argv))
         let reason = Self.approvalText(request: request, from: message.from, channel: channel.alias, info: info, argv: argv)
         onEvent?(.waitingForFinger(channel: channel.alias, seq: message.seq, reason: reason))
         let approval = await authenticator.authenticate(reason: reason, policy: .biometricsOnly, timeout: Self.fingerTimeout)
@@ -127,6 +132,7 @@ public actor BuildGateService {
         }
 
         _ = await transport.reply(channel, to: message.seq, text: "Aprovado no Mac. Rodando `\(argv.joined(separator: " "))` em `\(Self.short(request.commit))`…")
+        onEvent?(.started(channel: channel.alias, seq: message.seq))
         let seq = message.seq, alias = channel.alias, onEvent = self.onEvent
         let outcome = await executor.run(
             BuildJob(repo: request.repo, commit: request.commit, command: request.command), timeout: repo.timeout,
@@ -175,7 +181,7 @@ public actor BuildGateService {
         return tail.isEmpty ? header : "\(header)\n```\n\(tail)\n```"
     }
 
-    static func runnerCodeText(_ code: BuildRunner.Code) -> String {
+    public static func runnerCodeText(_ code: BuildRunner.Code) -> String {
         switch code {
         case .badJob: "pedido recusado pelo runner"
         case .badCatalog: "lista de comandos inválida no Mac"
