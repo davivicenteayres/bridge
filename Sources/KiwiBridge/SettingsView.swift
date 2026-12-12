@@ -18,6 +18,7 @@ struct SettingsView: View {
                     LabeledContent("Rex", value: config.rexPath ?? "não achei")
                 }
                 StayHereSection()
+                ProjectFoldersSection()
                 Section("Plano B") {
                     Text("No terminal, `win up`, `win down`, `win status` e `win ls` continuam funcionando, e os atalhos do Windows também.")
                         .foregroundStyle(.secondary)
