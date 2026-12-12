@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "repos": {
+    "kb-smoke": {
+      "channel": "mac-win-sync-code",
+      "source": "code/kb-smoke",
+      "timeoutMinutes": 10,
+      "commands": {
+        "test": ["swift", "test"]
+      }
+    }
+  }
+}

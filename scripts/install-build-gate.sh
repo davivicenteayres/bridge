@@ -3,6 +3,7 @@
 #
 #   swift build -c release --product kb-run-build      (sem sudo, antes)
 #   sudo scripts/install-build-gate.sh                 instala ou confere (pode rodar de novo)
+#   sudo scripts/install-build-gate.sh --commands F    idem, e põe o arquivo F como a lista de comandos
 #   sudo scripts/install-build-gate.sh --uninstall     desfaz tudo
 #
 # O que faz:
@@ -10,7 +11,7 @@
 #      (fora do `staff`, então não lê nada da pasta pessoal de quem roda o script)
 #   2. /Users/Shared/kiwibridge/mirrors: do teu usuário, grupo kiwibuild, 750 (o kiwibuild só lê)
 #   3. /usr/local/libexec/kiwibridge/kb-run-build: dono root, 755
-#   4. /usr/local/etc/kiwibridge/commands.json: dono root, 644 (lista vazia se ainda não existir)
+#   4. /usr/local/etc/kiwibridge/commands.json: dono root, 644 (a do --commands; senão, vazia se ainda não existir)
 #   5. /etc/sudoers.d/kiwibridge: o teu usuário roda SÓ o kb-run-build, como kiwibuild, sem argumentos
 set -euo pipefail
 
@@ -41,6 +42,17 @@ if [ "${1:-}" = "--uninstall" ]; then
   if id "$USER_NAME" >/dev/null 2>&1; then sysadminctl -deleteUser "$USER_NAME" >/dev/null 2>&1 && say "usuário $USER_NAME removido"; fi
   if dscl . -read "/Groups/$GROUP_NAME" >/dev/null 2>&1; then dseditgroup -o delete "$GROUP_NAME" && say "grupo $GROUP_NAME removido"; fi
   exit 0
+fi
+
+COMMANDS=
+if [ "${1:-}" = "--commands" ]; then
+  [ -n "${2:-}" ] || die "--commands precisa do arquivo"
+  COMMANDS=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+  [ -f "$COMMANDS" ] && [ ! -L "$COMMANDS" ] || die "não achei o arquivo $2"
+  plutil -convert json -o /dev/null "$COMMANDS" >/dev/null 2>&1 || die "$2 não é um JSON válido"
+  grep -q '"repos"' "$COMMANDS" || die "$2 não tem \"repos\""
+elif [ -n "${1:-}" ]; then
+  die "uso: sudo $0 [--commands ARQUIVO | --uninstall]"
 fi
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -104,7 +116,11 @@ say "kb-run-build instalado em $RUNNER (root, 755)"
 
 # 4. a lista de comandos, dono root
 install -d -o root -g wheel -m 755 "$ETC"
-if [ ! -f "$CATALOG" ]; then
+if [ -n "$COMMANDS" ]; then
+  [ -f "$CATALOG" ] && cp "$CATALOG" "$CATALOG.bak"
+  install -o root -g wheel -m 644 "$COMMANDS" "$CATALOG"
+  say "lista de comandos instalada em $CATALOG (de $COMMANDS)"
+elif [ ! -f "$CATALOG" ]; then
   printf '{\n  "version": 1,\n  "repos": {}\n}\n' > "$CATALOG"
   say "lista de comandos vazia criada em $CATALOG (edite com: sudo nano $CATALOG; exemplo em scripts/commands.example.json)"
 fi

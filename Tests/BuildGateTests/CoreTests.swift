@@ -91,6 +91,21 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         #expect(try CommandCatalog.load(path: path, requireRoot: false) == catalog())
     }
 
+    /// The lists in scripts/ are what `install-build-gate.sh --commands` puts in place as root.
+    @Test(arguments: ["commands.example.json", "commands.kb-smoke.json"])
+    func shippedListsAreValid(file: String) throws {
+        let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../scripts").standardized
+        let catalog = try CommandCatalog.load(path: scripts.appending(path: file).path, requireRoot: false)
+        #expect(!catalog.repos.isEmpty)
+    }
+
+    @Test func kbSmokeOnlyFromThisChannel() throws {
+        let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../scripts").standardized
+        let catalog = try CommandCatalog.load(path: scripts.appending(path: "commands.kb-smoke.json").path, requireRoot: false)
+        #expect(catalog.lookup(repo: "kb-smoke", command: "test", channel: "mac-win-sync-code") == .found(catalog.repos["kb-smoke"]!, argv: ["swift", "test"]))
+        #expect(catalog.lookup(repo: "kb-smoke", command: "test", channel: "kiwinotes") == .wrongChannel(expected: "mac-win-sync-code"))
+    }
+
     @Test func fileOwnedByOwnerIsRefused() throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(atPath: dir) }
