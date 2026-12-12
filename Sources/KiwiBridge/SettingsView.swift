@@ -7,7 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Ajustes", subtitle: "Como o app chega no Windows")
+            PageHeader(title: "Ajustes", subtitle: "Como o app chega no Windows, e o que nunca sai deste Mac")
 
             Form {
                 Section("Conexões (as mesmas da função win)") {
@@ -17,6 +17,7 @@ struct SettingsView: View {
                     LabeledContent("Agentes", value: config.pcAgentsPath)
                     LabeledContent("Rex", value: config.rexPath ?? "não achei")
                 }
+                StayHereSection()
                 Section("Plano B") {
                     Text("No terminal, `win up`, `win down`, `win status` e `win ls` continuam funcionando, e os atalhos do Windows também.")
                         .foregroundStyle(.secondary)
