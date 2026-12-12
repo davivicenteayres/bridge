@@ -587,3 +587,40 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         #expect(try sh(mac, "git symbolic-ref --short HEAD") == "main")
     }
 }
+
+extension CrossingCodeTests {
+    /// The Mac's task branch has a commit the Windows doesn't: refused before anything moves (#1014).
+    @Test func macCommitsAreNeverDropped() async throws {
+        let (root, windows, mac, code) = try repos()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        var agent = crossingAgent
+        agent.macFolder = mac
+        _ = try sh(mac, "git checkout -q -b t12-fix && echo mac > m.txt && git add m.txt && git commit -qm only-on-mac && git checkout -q main")
+        let macTip = try sh(mac, "git rev-parse t12-fix")
+        let ops = ops(windows)
+
+        let why = await ops.macBranchProblem(agent, branch: "t12-fix")
+        #expect(why == LiveCrossingOps.losesCommits("t12-fix"))
+        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+
+        // And if it got past the preflight, bringCode refuses too, leaving the Mac as it was.
+        await #expect(throws: CrossingError.failed(.bringCode, LiveCrossingOps.losesCommits("t12-fix"))) {
+            _ = try await ops.bringCode(agent, code)
+        }
+        #expect(try sh(mac, "git rev-parse t12-fix") == macTip)
+        #expect(try sh(mac, "git symbolic-ref --short HEAD") == "main")
+        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+    }
+
+    @Test func macBranchBehindOrMissingIsFine() async throws {
+        let (root, windows, mac, _) = try repos()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        var agent = crossingAgent
+        agent.macFolder = mac
+        let ops = ops(windows)
+        #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)  // not on the Mac
+        _ = try sh(mac, "git branch t12-fix main")                             // behind the Windows'
+        #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
+        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+    }
+}

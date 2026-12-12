@@ -172,6 +172,8 @@ public struct LiveCrossingOps: CrossingOps {
             throw .refused("O repo no Mac tem mudanças sem commit em \(a.macFolder): o código que vem do Windows precisa de um checkout limpo.", twin: false)
         }
 
+        if let why = await macBranchProblem(a, branch: branch) { throw .refused(why, twin: false) }
+
         let macConversation = "\(projects)/\(Self.claudeProjectFolder(a.macFolder))/\(a.sessionID).jsonl"
         let macCursor = onMac(cursorPath(a.macAlias, a))
         return [
@@ -264,6 +266,37 @@ public struct LiveCrossingOps: CrossingOps {
     }
 
     func incomingRef(_ a: CrossingAgent) -> String { "refs/kiwibridge/chegada/\(a.sessionID)" }
+    func checkRef(_ a: CrossingAgent) -> String { "refs/kiwibridge/conferencia/\(a.sessionID)" }
+
+    func fetchBranch(_ a: CrossingAgent, _ branch: String, into ref: String) async -> CommandResult {
+        await local(
+            mac.git,
+            ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
+             codeSource(a), "+refs/heads/\(branch):\(ref)"],
+            environment: ["GIT_SSH_COMMAND": "\(mac.ssh) -o BatchMode=yes -o ConnectTimeout=5", "GIT_TERMINAL_PROMPT": "0"],
+            timeout: .seconds(300))
+    }
+
+    static func losesCommits(_ branch: String) -> String {
+        "O branch \(branch) no Mac tem commits que o do Windows não tem: trazer o código do Windows tiraria esses commits do branch. Junte os dois (ou apague o do Mac) antes de mover."
+    }
+
+    /// Before anything is touched: the task branch on the Mac, if it exists, must be behind (or at)
+    /// the Windows' one, or `checkout -B` would take the Mac's own commits off it. The Windows'
+    /// branch is fetched into a ref of its own just to look, and the ref is dropped after.
+    func macBranchProblem(_ a: CrossingAgent, branch: String) async -> String? {
+        let mine = await git(a, ["rev-parse", "-q", "--verify", "refs/heads/\(branch)"])
+        guard mine.succeeded else { return nil }  // no such branch on the Mac: nothing to lose
+        let fetch = await fetchBranch(a, branch, into: checkRef(a))
+        guard fetch.succeeded else { return "Não consegui olhar o branch \(branch) do Windows: \(Self.why(fetch))" }
+        let behind = await git(a, ["merge-base", "--is-ancestor", "refs/heads/\(branch)", checkRef(a)])
+        _ = await git(a, ["update-ref", "-d", checkRef(a)])
+        switch behind.exitCode {
+        case 0: return nil
+        case 1: return Self.losesCommits(branch)
+        default: return "Não consegui comparar o branch \(branch) do Mac com o do Windows: \(Self.why(behind))"
+        }
+    }
 
     public func bringCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
         let symbolic = await git(a, ["symbolic-ref", "-q", "HEAD"])
@@ -279,17 +312,21 @@ public struct LiveCrossingOps: CrossingOps {
         let checkout = MacCheckout(head: head, branchWas: was.succeeded ? was.stdout.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
 
         // Straight from the WSL over ssh, never through GitHub.
-        let fetch = await local(
-            mac.git,
-            ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
-             codeSource(a), "+refs/heads/\(code.branch):\(incomingRef(a))"],
-            environment: ["GIT_SSH_COMMAND": "\(mac.ssh) -o BatchMode=yes -o ConnectTimeout=5", "GIT_TERMINAL_PROMPT": "0"],
-            timeout: .seconds(300))
+        let fetch = await fetchBranch(a, code.branch, into: incomingRef(a))
         guard fetch.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetch))") }
         let got = await git(a, ["rev-parse", incomingRef(a)])
         guard got.succeeded, got.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == code.tip else {
             _ = await git(a, ["update-ref", "-d", incomingRef(a)])
             throw .failed(.bringCode, "o branch no Windows não está no commit esperado (\(code.tip.prefix(10)))")
+        }
+
+        // Checked again against the exact commit that came (the preflight looked before the WIP).
+        if let before = checkout.branchWas {
+            let behind = await git(a, ["merge-base", "--is-ancestor", before, code.tip])
+            if behind.exitCode != 0 {
+                _ = await git(a, ["update-ref", "-d", incomingRef(a)])
+                throw .failed(.bringCode, behind.exitCode == 1 ? Self.losesCommits(code.branch) : Self.why(behind))
+            }
         }
 
         // Checkout, then undo the WIP: the files arrive as they were, uncommitted.
