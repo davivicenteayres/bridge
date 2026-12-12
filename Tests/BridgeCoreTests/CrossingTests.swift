@@ -500,11 +500,15 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         #expect(LiveCrossingOps.seatInList(list, crossingAgent) == true)
         #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: "\"b1\"", with: "\"b2\""), crossingAgent) == false)
         #expect(LiveCrossingOps.seatInList("{\"version\": 2, \"seats\": []}", crossingAgent) == nil)
+        // The channel's name on the Mac may not be the one guessed: `kiwi join` picks it (#1092).
+        #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: "\"side-project\"", with: "\"team\""), crossingAgent) == true)
+        #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: crossingAgent.sessionID, with: "other"), crossingAgent) == false)
 
         let config = """
             {"bindings": {"/Users/dev/code/side-project": [{"alias": "side-project", "as": "b1", "session": "\(crossingAgent.sessionID)"}]}}
             """
         #expect(LiveCrossingOps.seatInConfig(Data(config.utf8), crossingAgent))
+        #expect(LiveCrossingOps.seatInConfig(Data(config.replacingOccurrences(of: "\"alias\": \"side-project\"", with: "\"alias\": \"team\"").utf8), crossingAgent))
         let held = config.replacingOccurrences(of: "\"session\"", with: "\"hold\": {\"key\": \"x\"}, \"session\"")
         #expect(!LiveCrossingOps.seatInConfig(Data(held.utf8), crossingAgent))
     }

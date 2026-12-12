@@ -87,16 +87,41 @@ extension LiveCrossingOps {
 
     // MARK: - The Claude process on the Mac
 
+    /// A pid that is a running Claude now. Session files stay after their Claude ends, and the pid
+    /// may belong to something else by then: only a live `claude` counts.
+    func isClaude(_ pid: Int) async -> Bool {
+        let r = await local("/bin/ps", ["-p", String(pid), "-o", "comm="], timeout: .seconds(5))
+        return r.succeeded && r.stdout.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("claude")
+    }
+
+    /// Every Claude on the Mac writing this conversation: the ones Claude Code lists in
+    /// `~/.claude/sessions/<pid>.json` with its session (reopened any way: `--continue`, a `ccd`
+    /// without the id), and the ones with `--resume <id>` on their line (closed with `pkill`).
     public func pauseOnMac(_ r: CrossingRecord) async throws(CrossingError) {
         let a = r.agent
+        let sessions = URL(fileURLWithPath: mac.home).appending(path: ".claude/sessions")
+        var listed: [Int] = []
+        for (pid, info) in ClaudeSessionInfo.all(in: sessions).sorted(by: { $0.key < $1.key })
+        where info.sessionId == a.sessionID && pid > 1 {
+            if await isClaude(pid) { listed.append(pid) }
+        }
+
         if let handle = r.macHandle { await launcher.stop(handle) }
         let pattern = Self.resumePattern(a)
-        // The tab may have been closed and reopened by hand: whatever still runs this session ends too.
         _ = await local("/usr/bin/pkill", ["-TERM", "-f", pattern])
+        for pid in listed { _ = await local("/bin/kill", ["-TERM", String(pid)], timeout: .seconds(5)) }
+
         for attempt in 0..<waitTries {
             let look = await local("/usr/bin/pgrep", ["-f", pattern])
-            if look.exitCode == 1 { return }  // none left
-            if look.exitCode != 0 { throw .failedBack(.stopOnMac, Self.why(look)) }
+            if look.exitCode != 0 && look.exitCode != 1 { throw .failedBack(.stopOnMac, Self.why(look)) }
+            var left = look.exitCode == 0
+            if !left {
+                for pid in listed where await isClaude(pid) {
+                    left = true
+                    break
+                }
+            }
+            if !left { return }
             if attempt < waitTries - 1 { try? await Task.sleep(for: waitStep) }
         }
         throw .failedBack(.stopOnMac, "o Claude do \(a.handle) ainda roda no Mac: feche a aba dele e tente de novo")

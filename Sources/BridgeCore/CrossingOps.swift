@@ -473,7 +473,9 @@ public struct LiveCrossingOps: CrossingOps {
             var seats: [Seat]
         }
         guard let list = try? JSONDecoder().decode(List.self, from: Data(json.utf8)), list.version == 1 else { return nil }
-        return list.seats.contains { $0.channel == a.macAlias && $0.handle == a.handle && $0.session == a.sessionID && $0.stale != true }
+        // By name and session, not channel: if the Mac wasn't in the channel, `kiwi join` names it
+        // there and the name may differ from the one we guessed (#1092). The session is unique.
+        return list.seats.contains { $0.handle == a.handle && $0.session == a.sessionID && $0.stale != true }
     }
 
     static func seatInConfig(_ data: Data, _ a: CrossingAgent) -> Bool {
@@ -484,7 +486,7 @@ public struct LiveCrossingOps: CrossingOps {
             return (v as? [[String: Any]]) ?? []
         }
         return records.contains {
-            $0["alias"] as? String == a.macAlias && $0["as"] as? String == a.handle && $0["session"] as? String == a.sessionID && $0["hold"] == nil
+            $0["as"] as? String == a.handle && $0["session"] as? String == a.sessionID && $0["hold"] == nil
         }
     }
 

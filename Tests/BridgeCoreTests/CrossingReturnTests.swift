@@ -308,6 +308,41 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(stuck.calls.count == 4)
     }
 
+    /// Reopened without `--resume` on its line (`claude --continue`): found by Claude Code's session
+    /// file, closed, and waited for (#1090). A dead pid in an old file, or a pid now used by
+    /// something else, is left alone.
+    @Test func pauseFindsTheClaudeByItsSessionFile() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        let sessions = "\(home)/.claude/sessions"
+        try FileManager.default.createDirectory(atPath: sessions, withIntermediateDirectories: true)
+        func write(_ pid: Int, _ sid: String) throws {
+            let json = try JSONSerialization.data(withJSONObject: ["pid": pid, "sessionId": sid, "cwd": "/Users/dev/code/side-project"])
+            try json.write(to: URL(fileURLWithPath: "\(sessions)/\(pid).json"))
+        }
+        try write(777, returningAgent.sessionID)  // the agent, reopened with --continue
+        try write(778, "other-session")
+        try write(779, returningAgent.sessionID)  // an old file: the pid is something else now
+        try write(780, returningAgent.sessionID)  // an old file: the pid is gone
+
+        let runner = PausingMac(stopsAfterTerm: true)
+        var ops = LiveCrossingOps(bridge: WindowsBridge(config: BridgeConfig(), runner: runner), runner: runner, mac: MacPaths(home: home), launcher: RecordingLauncher())
+        ops.waitTries = 3
+        ops.waitStep = .milliseconds(1)
+        try await ops.pauseOnMac(CrossingRecord(agent: returningAgent))
+        #expect(runner.killed == [777])
+
+        // One that doesn't close: refused, as with --resume.
+        let stuck = PausingMac(stopsAfterTerm: false)
+        var stuckOps = LiveCrossingOps(bridge: WindowsBridge(config: BridgeConfig(), runner: stuck), runner: stuck, mac: MacPaths(home: home), launcher: RecordingLauncher())
+        stuckOps.waitTries = 3
+        stuckOps.waitStep = .milliseconds(1)
+        await #expect(throws: CrossingError.failedBack(.stopOnMac, "o Claude do b1 ainda roda no Mac: feche a aba dele e tente de novo")) {
+            try await stuckOps.pauseOnMac(CrossingRecord(agent: returningAgent))
+        }
+        #expect(stuck.killed == [777])
+    }
+
     @Test func startsOnTheWindowsWithResumeAndTheReturnPrompt() async throws {
         let runner = ScriptedCommands([("", CommandResult(exitCode: 0, stdout: "ok\n"))])
         try? await liveOps(runner, home: "/tmp").startOnWindows(returningAgent)
@@ -326,6 +361,31 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(!LiveCrossingOps.isCheckout(MacCheckout(head: "refs/heads/x;rm -rf ~")))
         #expect(!LiveCrossingOps.isCheckout(MacCheckout(head: "")))
         #expect(!LiveCrossingOps.isCheckout(MacCheckout(head: sha, branchWas: "$(id)")))
+    }
+}
+
+/// The Mac's processes for `pauseOnMac`: pid 777 is a Claude until it gets a TERM, 779 is
+/// something else, 780 is gone; `pgrep` finds nothing with `--resume`.
+final class PausingMac: CommandRunner {
+    let stopsAfterTerm: Bool
+    private let state = Mutex<[Int]>([])
+    var killed: [Int] { state.withLock { $0 } }
+    init(stopsAfterTerm: Bool) { self.stopsAfterTerm = stopsAfterTerm }
+
+    func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
+        switch executable {
+        case "/bin/kill":
+            if let pid = arguments.last.flatMap({ Int($0) }) { state.withLock { $0.append(pid) } }
+            return CommandResult(exitCode: 0)
+        case "/bin/ps":
+            switch arguments.dropFirst().first.flatMap({ Int($0) }) {
+            case 777: return killed.contains(777) && stopsAfterTerm ? CommandResult(exitCode: 1) : CommandResult(exitCode: 0, stdout: "claude\n")
+            case 779: return CommandResult(exitCode: 0, stdout: "/usr/bin/python3\n")
+            default: return CommandResult(exitCode: 1)
+            }
+        case "/usr/bin/pgrep": return CommandResult(exitCode: 1)
+        default: return CommandResult(exitCode: 0)
+        }
     }
 }
 
