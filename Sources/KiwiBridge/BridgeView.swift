@@ -1,12 +1,14 @@
 import BridgeCore
 import SwiftUI
 
-struct OverviewView: View {
+/// The Ponte tab. For now it holds what the overview had (the Windows' mode, RAM and the switch);
+/// the crossing of `docs/design/bridge2/ponte.html` comes with its own task.
+struct BridgeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Visão geral", subtitle: "Teu Windows e os agentes que rodam nele")
+            PageHeader(title: "Ponte", subtitle: "Teu Windows e os agentes que rodam nele")
 
             GlassEffectContainer(spacing: 16) {
                 Grid(horizontalSpacing: 16) {
@@ -25,8 +27,6 @@ struct OverviewView: View {
             if let problems = model.status?.problems, !problems.isEmpty {
                 ProblemsBox(problems: problems)
             }
-
-            AgentsTable()
         }
     }
 }

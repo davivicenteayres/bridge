@@ -1,93 +1,130 @@
 import BridgeCore
 import SwiftUI
 
-enum SidebarItem: String, CaseIterable, Identifiable {
-    case overview, agents, history, requests, settings
+/// The tabs at the top of the window, in the order of the design (`docs/design/bridge2/README.md`).
+enum AppTab: String, CaseIterable, Identifiable {
+    case agents, bridge, presets, requests, history, settings
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .overview: "Visão geral"
         case .agents: "Agentes"
-        case .history: "Histórico"
+        case .bridge: "Ponte"
+        case .presets: "Presets"
         case .requests: "Pedidos"
+        case .history: "Histórico"
         case .settings: "Ajustes"
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .overview: "house"
-        case .agents: "asterisk"
-        case .history: "clock.arrow.circlepath"
-        case .requests: "touchid"
-        case .settings: "gearshape"
+    /// `--section NAME` opens on that tab (handy for screenshots). `overview` is what the Ponte tab
+    /// was called while the app had a sidebar.
+    init?(argument: String) {
+        switch argument {
+        case "overview", "ponte": self = .bridge
+        default: self.init(rawValue: argument)
         }
+    }
+
+    static var fromArguments: AppTab {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--section"), i + 1 < args.count else { return .agents }
+        return AppTab(argument: args[i + 1]) ?? .agents
     }
 }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
-    /// `--section history` opens on that screen (handy for screenshots).
-    @State private var section: SidebarItem? = {
-        let args = CommandLine.arguments
-        guard let i = args.firstIndex(of: "--section"), i + 1 < args.count else { return .overview }
-        return SidebarItem(rawValue: args[i + 1]) ?? .overview
-    }()
+    @State private var tab = AppTab.fromArguments
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $section) {
-                ForEach(SidebarItem.allCases) { s in
-                    Label(s.title, systemImage: s.symbol)
-                        .badge(badge(s))
-                        .tag(s)
+        ScrollView {
+            Group {
+                switch tab {
+                case .agents: AgentsView()
+                case .bridge: BridgeView()
+                case .presets: PresetsView()
+                case .requests: RequestsView()
+                case .history: HistoryView()
+                case .settings: SettingsView()
                 }
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
-            .safeAreaInset(edge: .bottom) { SidebarFooter().padding(16) }
-        } detail: {
-            ScrollView {
-                Group {
-                    switch section ?? .overview {
-                    case .overview: OverviewView()
-                    case .agents: AgentsView()
-                    case .history: HistoryView()
-                    case .requests: RequestsView()
-                    case .settings: SettingsView()
-                    }
-                }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            StatusFooter()
                 .padding(.horizontal, 32)
-                .padding(.vertical, 24)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 10)
+        }
+        .background { Backdrop() }
+        .onChange(of: gate.attention) {
+            withAnimation(.smooth) { tab = .requests }
+        }
+        .toolbar(removing: .title)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                TabStrip(selection: $tab, badge: badge)
             }
-            .background { Backdrop() }
-            .onChange(of: gate.attention) {
-                withAnimation(.smooth) { section = .requests }
-            }
-            .toolbar {
-                ToolbarItem {
-                    Button {
-                        Task { await model.refresh() }
-                    } label: {
-                        Label("Atualizar", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(model.isRefreshing)
-                    .help("Olhar o Windows agora")
+            ToolbarItem {
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Label("Atualizar", systemImage: "arrow.clockwise")
                 }
+                .disabled(model.isRefreshing)
+                .help("Olhar os computadores agora")
             }
         }
     }
+
+    /// Only what waits for the person gets a number: a build request being answered.
+    private func badge(_ tab: AppTab) -> Int {
+        tab == .requests ? gate.activity.activeCount : 0
+    }
 }
 
-extension RootView {
-    private func badge(_ s: SidebarItem) -> Int {
-        switch s {
-        case .agents: model.agents?.agents.count ?? 0
-        case .requests: gate.activity.activeCount
-        default: 0
+/// The tabs in the window's title bar. The toolbar gives the capsule; this draws what goes in it.
+struct TabStrip: View {
+    @Binding var selection: AppTab
+    let badge: (AppTab) -> Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
+                Button {
+                    withAnimation(.smooth(duration: 0.2)) { selection = tab }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(tab.title)
+                        if badge(tab) > 0 {
+                            Text("\(badge(tab))")
+                                .font(.caption2.bold())
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(.red, in: .capsule)
+                        }
+                    }
+                    .font(.callout.weight(selection == tab ? .semibold : .regular))
+                    .foregroundStyle(selection == tab ? .primary : .secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(selection == tab ? AnyShapeStyle(.primary.opacity(0.12)) : AnyShapeStyle(.clear), in: .capsule)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                .accessibilityLabel(badge(tab) > 0 ? "\(tab.title), \(badge(tab))" : tab.title)
+            }
         }
+        .padding(.horizontal, 3)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Abas")
     }
 }
 
@@ -103,20 +140,21 @@ struct PageHeader: View {
     }
 }
 
-struct SidebarFooter: View {
+/// The line at the bottom of every tab: whether the Windows answers and when it was last seen.
+struct StatusFooter: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
             if model.isDemo {
                 Label("Demonstração", systemImage: "theatermasks").font(.caption.bold()).foregroundStyle(.orange)
             }
             Text(line).font(.caption).foregroundStyle(.secondary)
             if let status = model.status {
-                Text("visto \(Format.ago(status.checkedAt))").font(.caption2).foregroundStyle(.tertiary)
+                Text("· visto \(Format.ago(status.checkedAt))").font(.caption).foregroundStyle(.tertiary)
             }
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var line: String {

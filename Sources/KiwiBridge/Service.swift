@@ -6,16 +6,29 @@ import Foundation
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
     func agents() async -> AgentList
+    /// The agents running on this Mac.
+    func macAgents() async -> AgentList
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
-    func openInRex(_ agent: Agent) async -> Bool
+    func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
 }
 
 extension WindowsBridge: BridgeService {
     func history() async -> GameHistory { await gameHistory() }
+
+    private var local: LocalAgents { LocalAgents(rexPath: config.rexPath) }
+
+    func macAgents() async -> AgentList { await local.agents() }
+
+    func openInRex(_ agent: Agent, on computer: Computer) async -> Bool {
+        switch computer {
+        case .mac: await local.openInRex(agent)
+        case .windows: await openInRex(agent)
+        }
+    }
 }
 
-/// Fake Windows in code mode with four agents. Switching modes plays the steps with pauses.
+/// Fake Windows in code mode with four agents, and two more on the Mac. Switching modes plays the steps with pauses.
 final class DemoService: BridgeService {
     private let state = DemoState()
 
@@ -76,7 +89,9 @@ final class DemoService: BridgeService {
         }
     }
 
-    func openInRex(_ agent: Agent) async -> Bool { true }
+    func macAgents() async -> AgentList { AgentList(agents: Self.sampleMacAgents) }
+
+    func openInRex(_ agent: Agent, on computer: Computer) async -> Bool { true }
 
     func history() async -> GameHistory {
         let now = Date()
@@ -111,6 +126,18 @@ final class DemoService: BridgeService {
         Agent(pid: 2302, block: "block:a4", claudeSessionID: "5d17…ex", cwd: "/home/dev/code/kiwi-channels", args: "exp",
               source: "startup", runningSeconds: 61 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
               rexWindowID: "window:kc2", rexWindow: "exp"),
+    ]
+}
+
+extension DemoService {
+    /// On the Mac the words after `ccd` and the Claude session aren't known: the tab name says the role.
+    static let sampleMacAgents: [Agent] = [
+        Agent(pid: 801, block: "block:m1", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
+              runningSeconds: 3 * 3600 + 12 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
+              rexWindowID: "window:kb1", rexWindow: "lead"),
+        Agent(pid: 815, block: "block:m2", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
+              runningSeconds: 47 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
+              rexWindowID: "window:kb2", rexWindow: "rel"),
     ]
 }
 

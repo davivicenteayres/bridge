@@ -9,7 +9,10 @@ final class AppModel {
     let isDemo: Bool
 
     private(set) var status: BridgeStatus?
+    /// The agents on the Windows. Nil when it can't tell (the Windows doesn't answer).
     private(set) var agents: AgentList?
+    /// The agents on this Mac.
+    private(set) var macAgents: AgentList?
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
     /// The mode switch running now, or the last one (until dismissed).
@@ -46,6 +49,8 @@ final class AppModel {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        // The Mac's agents don't wait for the Windows, which can take seconds to say it's away.
+        async let mac: Void = refreshMacAgents()
         // Status first, so the mode shows in about a second; the agents (slower) come after.
         let status = await service.status()
         self.status = status
@@ -54,6 +59,11 @@ final class AppModel {
         case .game: agents = AgentList(agents: [])  // the WSL is off: nobody runs
         case .offline, .unknown: agents = nil         // can't tell
         }
+        await mac
+    }
+
+    private func refreshMacAgents() async {
+        macAgents = await service.macAgents()
     }
 
     func switchMode(to target: ModeTarget) {
@@ -69,8 +79,8 @@ final class AppModel {
         }
     }
 
-    func openInRex(_ agent: Agent) {
-        Task { _ = await service.openInRex(agent) }
+    func openInRex(_ agent: Agent, on computer: Computer) {
+        Task { _ = await service.openInRex(agent, on: computer) }
     }
 }
 

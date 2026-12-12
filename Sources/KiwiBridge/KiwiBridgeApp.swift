@@ -11,6 +11,9 @@ struct KiwiBridgeApp: App {
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
     init() {
+        // AppKit takes a bare word on the command line (the `history` of `--section history`) for a
+        // file to open, and then the window never shows.
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         // Run from `swift run` or a bare binary, the app would start as a background process.
         NSApplication.shared.setActivationPolicy(.regular)
     }

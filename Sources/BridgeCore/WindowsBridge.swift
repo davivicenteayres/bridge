@@ -33,7 +33,7 @@ public struct BridgeConfig: Sendable {
 
     public init() {}
 
-    static func findRex() -> String? {
+    public static func findRex() -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [
             "\(home)/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",

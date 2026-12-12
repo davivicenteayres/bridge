@@ -33,11 +33,12 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         return parts.last.map(String.init) ?? cwd
     }
 
-    /// `cwd` with the home folder as `~`, like `pc-agents list` prints it.
+    /// `cwd` with the home folder as `~`, like `pc-agents list` prints it (`/home/NAME` in the WSL,
+    /// `/Users/NAME` on the Mac).
     public var displayCwd: String {
         let parts = cwd.split(separator: "/", omittingEmptySubsequences: true)
-        guard parts.count >= 2, parts[0] == "home" else { return cwd }
-        return "~/" + parts[2...].joined(separator: "/")
+        guard parts.count >= 2, parts[0] == "home" || parts[0] == "Users" else { return cwd }
+        return parts.count == 2 ? "~" : "~/" + parts[2...].joined(separator: "/")
     }
 
     public init(
