@@ -14,7 +14,7 @@ private let kiwiConfig = """
       },
       "bindings": {
         "/home/dev/code/web-server": [
-          {"alias": "other", "as": "rev", "session": "aaaa", "pid": 10},
+          {"alias": "other", "as": "rev", "session": "aaaa", "pid": 4242},
           {"alias": "team", "as": "b1", "session": "\(sessionID)", "pid": 4242, "harness": "claude"}
         ],
         "/home/dev/code/side": {"alias": "team", "as": "exp", "session": "held", "pid": 7, "hold": "x"}
@@ -50,15 +50,22 @@ private func tempURL(_ name: String) -> URL {
             return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
 
-        let found = try run(CrossingAgentBuilder.seatScript(sessionID: sessionID, pid: 1))
+        // The session wins over a stale binding whose pid the Linux reused (listed first here).
+        let found = try run(CrossingAgentBuilder.seatScript(sessionID: sessionID, pid: 4242))
         #expect(!found.contains("SECRET"))
         #expect(try CrossingAgentBuilder.parseSeat(found) == WindowsChannelSeat(alias: "team", handle: "b1", code: "mc2-CODE_1", roomId: "room0123"))
         // By pid too, when the session isn't known there.
         let byPid = try run(CrossingAgentBuilder.seatScript(sessionID: "nope", pid: 4242))
-        #expect(try CrossingAgentBuilder.parseSeat(byPid)?.handle == "b1")
+        #expect(try CrossingAgentBuilder.parseSeat(byPid)?.handle == "rev")
         // A held seat (the agent is away) doesn't count.
         #expect(try CrossingAgentBuilder.parseSeat(try run(CrossingAgentBuilder.seatScript(sessionID: "held", pid: 1))) == nil)
         #expect(try CrossingAgentBuilder.parseSeat(try run(CrossingAgentBuilder.seatScript(sessionID: "zzz", pid: 1))) == nil)
+    }
+
+    @Test func saysWhenJqIsMissing() {
+        #expect(throws: CrossingAgentProblem(.windows, "falta o jq no Linux do Windows (sudo apt install jq)")) {
+            try CrossingAgentBuilder.parseSeat(#"{"found":false,"nojq":true}"#)
+        }
     }
 
     @Test func parseRefusesWhatItDoesntKnow() {
@@ -131,6 +138,10 @@ private func tempURL(_ name: String) -> URL {
             == .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels")))
         #expect(await b.build(agent(session: ""), presets: [], stayHere: StayHereList())
             == .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele")))
+
+        let (inChannel, _) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
+        #expect(await inChannel.build(agent(args: "", tab: "foo"), presets: Preset.builtIns, stayHere: StayHereList())
+            == .failure(CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")))
 
         let (down, _) = try builder(CommandResult(exitCode: 255, stderr: "ssh: connect to host x port 22: Operation timed out"), folders: ["work/web-server": "/x/web-server"])
         guard case .failure(let p) = await down.build(agent(), presets: [], stayHere: StayHereList()) else { Issue.record("should fail"); return }

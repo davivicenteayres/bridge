@@ -94,12 +94,13 @@ public struct CrossingAgentBuilder: Sendable {
     static func seatScript(sessionID: String, pid: Int) -> String {
         #"""
         PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+        command -v jq >/dev/null || { echo '{"found":false,"nojq":true}'; exit 0; }
         jq -c --arg s "\#(sessionID)" --argjson p \#(pid) '
-          [ (.bindings // {}) | to_entries[] | .value | (if type == "array" then .[] else . end)
-            | select(.session == $s or .pid == $p) | select(.hold == null) ] as $b
+          [ (.bindings // {}) | to_entries[] | .value | (if type == "array" then .[] else . end) | select(.hold == null) ] as $all
+          | ([ $all[] | select(.session == $s) ] + [ $all[] | select(.pid == $p) ]) as $b
           | if ($b | length) == 0 then {found: false}
             else ($b[0]) as $one | (.channels[$one.alias] // {}) as $c
-              | {found: true, alias: $one.alias, handle: $one.as, code: $c.code, roomId: $c.roomId}
+              | {found: true, alias: $one.alias, handle: ($one.as // $c.as), code: $c.code, roomId: $c.roomId}
             end' "$HOME/.kiwi/config.json"
         """#
     }
@@ -116,10 +117,14 @@ public struct CrossingAgentBuilder: Sendable {
     static func parseSeat(_ json: String) throws(CrossingAgentProblem) -> WindowsChannelSeat? {
         struct Answer: Decodable {
             var found: Bool
+            var nojq: Bool?
             var alias: String?, handle: String?, code: String?, roomId: String?
         }
         guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(json.utf8)) else {
             throw CrossingAgentProblem(.windows, "o Channels do Windows respondeu algo que eu não entendo")
+        }
+        if answer.nojq == true {
+            throw CrossingAgentProblem(.windows, "falta o jq no Linux do Windows (sudo apt install jq)")
         }
         guard answer.found else { return nil }
         guard let alias = answer.alias, let handle = answer.handle, let code = answer.code, let roomId = answer.roomId else {
@@ -163,6 +168,11 @@ public struct CrossingAgentBuilder: Sendable {
             tab: agent.rexWindow ?? agent.name, preset: Self.preset(for: agent, among: presets),
             neverLeaves: stayHere.covering(macPath: macFolder) != nil)
         if let problem = crossing.problem { return .failure(CrossingAgentProblem(.windows, problem)) }
+        // Without a preset, an undone crossing couldn't start it again on the Windows (T960), and the
+        // way back refuses it (T1041): better to say so in the plan.
+        if crossing.preset == nil {
+            return .failure(CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer"))
+        }
         return .success(crossing)
     }
 }
