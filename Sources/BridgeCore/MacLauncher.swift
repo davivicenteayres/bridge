@@ -90,18 +90,34 @@ public struct MacLauncher: Sendable {
         let line = launch.preset.shellCommand(extra: launch.extra)
         guard let rex = rexPath else { return await startInTerminal(launch, line: line) }
 
+        return await open(rex: rex, folder: launch.folder, sessionLabel: launch.sessionLabel, line: line) { taken in
+            let tab = launch.tab ?? Self.suggestTab(for: launch.preset, taken: taken)
+            if taken.contains(where: { $0.lowercased() == tab.lowercased() }) {
+                return .failure(LaunchFailure("Já existe uma aba \(tab) na sessão \(launch.sessionLabel) do Rex."))
+            }
+            return .success(tab)
+        }
+    }
+
+    /// Runs `line` in a new Rex tab of the folder's session (a new session when the folder has none).
+    /// `pickTab` gets the tabs already there and names the new one, or refuses.
+    func open(
+        rex: String, folder: String, sessionLabel: String, line: String,
+        pickTab: ([String]) -> Result<String, LaunchFailure>
+    ) async -> Result<MacLaunched, LaunchFailure> {
         let sessions = await runner.run(rex, ["ls", "--json"], timeout: .seconds(10))
         guard sessions.succeeded else { return .failure(LaunchFailure("O Rex não respondeu", sessions)) }
-        let existing = Self.session(labelled: launch.sessionLabel, in: sessions.stdout)
+        let existing = Self.session(labelled: sessionLabel, in: sessions.stdout)
 
         var taken: [String] = []
         if let existing {
             let inspect = await runner.run(rex, ["session", "inspect", existing, "--json"], timeout: .seconds(10))
             taken = Self.windowLabels(inspect.stdout)
         }
-        let tab = launch.tab ?? Self.suggestTab(for: launch.preset, taken: taken)
-        if taken.contains(where: { $0.lowercased() == tab.lowercased() }) {
-            return .failure(LaunchFailure("Já existe uma aba \(tab) na sessão \(launch.sessionLabel) do Rex."))
+        let tab: String
+        switch pickTab(taken) {
+        case .success(let name): tab = name
+        case .failure(let failure): return .failure(failure)
         }
 
         // `--interactive`: the tab gets the same PATH as a terminal of yours (where `claude` and `jq` are).
@@ -109,10 +125,10 @@ public struct MacLauncher: Sendable {
         let created: CommandResult
         if let existing {
             created = await runner.run(
-                rex, ["window", "new", "-s", existing, tab, "-c", launch.folder] + command, timeout: .seconds(15))
+                rex, ["window", "new", "-s", existing, tab, "-c", folder] + command, timeout: .seconds(15))
         } else {
             created = await runner.run(
-                rex, ["new", launch.sessionLabel, "-c", launch.folder, "--window", tab] + command, timeout: .seconds(15))
+                rex, ["new", sessionLabel, "-c", folder, "--window", tab] + command, timeout: .seconds(15))
         }
         guard created.succeeded else { return .failure(LaunchFailure("O Rex não abriu a aba", created)) }
         let ids = Self.createdIDs(created.stdout)
@@ -180,6 +196,61 @@ public struct MacLauncher: Sendable {
     /// Inside an AppleScript string: backslash and double quote escaped.
     static func appleScriptEscaped(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
+
+// MARK: - Arriving from the other computer
+
+/// The Ponte's launcher (T1037): the agent that crosses opens in a Rex tab of its project's session,
+/// with the command the engine built (`claude --resume …`), and that tab is closed if the crossing is
+/// undone.
+extension MacLauncher: CrossingLauncher {
+    static let handlePrefix = "rex:"
+
+    /// Without Rex nothing is started: a Terminal window can't be closed from here, and an undone
+    /// crossing would leave the agent running on both computers.
+    public func launch(folder: String, tab: String, program: String, arguments: [String]) async throws(CrossingError) -> String {
+        guard let rex = rexPath else {
+            throw .failed(.startOnMac, "sem o Rex neste Mac a Bridge não tem como fechar o agente se a travessia for desfeita")
+        }
+        let label = URL(fileURLWithPath: folder).lastPathComponent
+        let line = Self.shellLine(program: program, arguments: arguments)
+        let opened = await open(rex: rex, folder: folder, sessionLabel: label, line: line) { taken in
+            .success(Self.freeTab(tab, taken: taken))
+        }
+        switch opened {
+        case .failure(let failure):
+            throw .failed(.startOnMac, failure.description)
+        case .success(let launched):
+            guard case .rex(_, _, let block?) = launched.place else {
+                throw .failed(.startOnMac, "o Rex abriu a aba mas não disse qual, e sem isso ela não pode ser fechada")
+            }
+            return Self.handlePrefix + block
+        }
+    }
+
+    public func stop(_ handle: String) async {
+        guard let rex = rexPath, handle.hasPrefix(Self.handlePrefix) else { return }
+        _ = await runner.run(rex, ["block", "close", String(handle.dropFirst(Self.handlePrefix.count))], timeout: .seconds(10))
+    }
+
+    /// The tab keeps the name it had on the other computer; when that name is taken here, `b1-2`, `b1-3`…
+    static func freeTab(_ tab: String, taken: [String]) -> String {
+        let used = Set(taken.map { $0.lowercased() })
+        guard used.contains(tab.lowercased()) else { return tab }
+        var n = 2
+        while used.contains("\(tab)-\(n)".lowercased()) { n += 1 }
+        return "\(tab)-\(n)"
+    }
+
+    /// One shell line from a program and its arguments. The MCP file's path keeps its `$HOME` for the
+    /// shell to expand, as in `Preset.shellCommand`; every other word is quoted.
+    static func shellLine(program: String, arguments: [String]) -> String {
+        let words = arguments.indices.map { i in
+            i > 0 && arguments[i - 1] == "--mcp-config" && arguments[i] == Preset.mcpConfigPath
+                ? "\"\(arguments[i])\"" : Preset.shellQuote(arguments[i])
+        }
+        return ([Preset.shellQuote(program)] + words).joined(separator: " ")
     }
 }
 
