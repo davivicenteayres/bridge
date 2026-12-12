@@ -14,7 +14,8 @@ public struct MacHostState: Sendable, Equatable {
     /// The lid is open, or there is no lid. Nil when macOS didn't say.
     public var lidOpen: Bool?
     public var memory: Memory
-    /// Memory that can go to new agents without pushing the Mac into swap: free + inactive + purgeable.
+    /// Memory that can go to new agents without pushing the Mac into swap: free + speculative + inactive
+    /// (purgeable pages already sit in the active and inactive lists, so they aren't added again).
     public var availableBytes: UInt64
 
     public init(onPower: Bool?, lidOpen: Bool?, memory: Memory, availableBytes: UInt64) {
@@ -107,7 +108,7 @@ public enum MacHost {
         }
         guard result == KERN_SUCCESS else { return (total, 0) }
         let page = UInt64(getpagesize())
-        let pages = UInt64(stats.free_count) + UInt64(stats.inactive_count) + UInt64(stats.purgeable_count) + UInt64(stats.speculative_count)
+        let pages = UInt64(stats.free_count) + UInt64(stats.speculative_count) + UInt64(stats.inactive_count)
         return (total, min(total, pages * page))
     }
 }
