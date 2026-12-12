@@ -19,10 +19,8 @@ struct PresetsView: View {
         case create
     }
 
-    /// The demo never touches the presets saved on this Mac: it edits a copy that lives as long as the app.
-    private var store: PresetStore { model.isDemo ? Self.demoStore : PresetStore() }
-    private static let demoStore = PresetStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/presets.json"))
+    /// `presets.json`, or the demo's copy: the same one "+ Agente" picks from.
+    private var store: PresetStore { model.service.presetStore }
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {

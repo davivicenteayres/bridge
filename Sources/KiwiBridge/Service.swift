@@ -17,11 +17,19 @@ protocol BridgeService: Sendable {
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
     /// "+ Agente" on this Mac: a preset in a new Rex tab (or Terminal).
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure>
-    /// The presets to pick from. The demo never reads the ones saved on this Mac.
-    func presets() -> Result<[Preset], PresetStore.StoreError>
+    /// Where the presets live: `presets.json` on this Mac, or the demo's temporary copy. The Presets
+    /// tab edits it and "+ Agente" picks from it, so both always see the same list.
+    var presetStore: PresetStore { get }
     /// Rex pane → preset id, for the agents the Bridge started here.
     func launchedPresets() -> [String: String]
     func recordLaunch(block: String, presetID: String, alive: Set<String>)
+}
+
+extension BridgeService {
+    /// The presets to pick from.
+    func presets() -> Result<[Preset], PresetStore.StoreError> {
+        Result { () throws(PresetStore.StoreError) in try presetStore.load() }
+    }
 }
 
 extension WindowsBridge: BridgeService {
@@ -39,9 +47,7 @@ extension WindowsBridge: BridgeService {
         await MacLauncher(rexPath: config.rexPath).start(launch)
     }
 
-    func presets() -> Result<[Preset], PresetStore.StoreError> {
-        Result { () throws(PresetStore.StoreError) in try PresetStore().load() }
-    }
+    var presetStore: PresetStore { PresetStore() }
 
     func launchedPresets() -> [String: String] { LaunchedAgentsStore().load() }
 
@@ -144,7 +150,10 @@ final class DemoService: BridgeService {
         return .success(MacLaunched(place: .rex(session: "session:demo", window: "window:\(tab)", block: block), tab: tab, shown: true))
     }
 
-    func presets() -> Result<[Preset], PresetStore.StoreError> { .success(Preset.builtIns) }
+    /// The demo never touches the presets saved on this Mac: it edits a copy that lives as long as the app.
+    var presetStore: PresetStore { Self.demoPresets }
+    private static let demoPresets = PresetStore(url: FileManager.default.temporaryDirectory
+        .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/presets.json"))
 
     func launchedPresets() -> [String: String] { demoLaunched.withLock { $0 } }
 
