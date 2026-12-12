@@ -608,7 +608,7 @@ struct ModeButtons: View {
             switch model.mode {
             case .code:
                 Button { confirmGame = .game(now: false) } label: {
-                    Label("Modo jogo", systemImage: "gamecontroller.fill").frame(maxWidth: .infinity)
+                    Label("Liberar o Windows", systemImage: "gamecontroller.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.red)
@@ -616,10 +616,10 @@ struct ModeButtons: View {
                     Label("Agora", systemImage: "bolt.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                .help("Modo jogo sem esperar os 20 s dos agentes")
+                .help("Libera o Windows sem esperar os 20 s dos agentes")
             case .game:
                 Button { model.switchMode(to: .code) } label: {
-                    Label("Modo código", systemImage: "chevron.left.forwardslash.chevron.right").frame(maxWidth: .infinity)
+                    Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.green)

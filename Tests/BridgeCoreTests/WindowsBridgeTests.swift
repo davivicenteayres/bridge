@@ -99,7 +99,7 @@ let freeOutput = CommandResult(exitCode: 0, stdout: """
         #expect(status.mode == .code)
         #expect(status.linuxReachable == false)
         #expect(status.wslMemory == nil)
-        #expect(status.problems == ["O WSL está ligado, mas o Linux não respondeu no ssh win (porta 2222)"])
+        #expect(status.problems == ["O lado dos agentes está ligado, mas não respondeu (ssh win, porta 2222)"])
     }
 
     @Test func powershellErrorWithoutStateIsUnknown() async {

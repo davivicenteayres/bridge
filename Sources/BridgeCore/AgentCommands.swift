@@ -92,7 +92,7 @@ extension WindowsBridge {
         let result = await ssh(config.linuxHost, startCommand(launch), stdin: launch.payload, timeout: config.agentsTimeout, onLine: onLine)
         if result.succeeded { return nil }
         if result.exitCode == Self.sshConnectionFailed, !result.timedOut {
-            return "O Linux do Windows não respondeu (o modo código está ligado?)"
+            return "O lado dos agentes do Windows não respondeu (ele está livre, sem os agentes ligados?)"
         }
         return ModeRun.failure("pc-agents rodar", result)
     }
@@ -105,7 +105,7 @@ extension WindowsBridge {
         case (false, 0): return .released
         case (false, Self.releaseStillRunning): return .stillRunning
         case (false, Self.releaseNotFound): return .notFound
-        case (false, Self.sshConnectionFailed): return .failed("O Linux do Windows não respondeu (o modo código está ligado?)")
+        case (false, Self.sshConnectionFailed): return .failed("O lado dos agentes do Windows não respondeu (ele está livre, sem os agentes ligados?)")
         default: return .failed(ModeRun.failure("pc-agents soltar", result))
         }
     }

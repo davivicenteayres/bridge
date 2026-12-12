@@ -22,13 +22,13 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
     public var title: String {
         switch self {
         case .reachWindows: "Alcançar o Windows"
-        case .startWSL: "Ligar o WSL"
-        case .waitLinux: "Esperar o Linux responder"
-        case .connectRex: "Conectar o host win no Rex"
+        case .startWSL: "Ligar o lado dos agentes"
+        case .waitLinux: "Esperar ele responder"
+        case .connectRex: "Conectar o Windows no Rex"
         case .restoreAgents: "Retomar os agentes"
         case .stopAgents: "Avisar os agentes e salvar"
-        case .shutdownWSL: "Desligar o WSL"
-        case .disconnectRex: "Desconectar o host win no Rex"
+        case .shutdownWSL: "Liberar a memória do Windows"
+        case .disconnectRex: "Desconectar o Windows do Rex"
         }
     }
 
@@ -99,12 +99,12 @@ struct ModeRun: Sendable {
 
         emit(.step(.waitLinux, .running))
         guard await waitForLinux() else {
-            let message = "O WSL ligou, mas o Linux não respondeu na porta 2222"
+            let message = "O lado dos agentes ligou, mas não respondeu (ssh win, porta 2222)"
             emit(.step(.waitLinux, .failed(message)))
             return (false, message)
         }
         let seconds = Int((clock.now - start).seconds.rounded())
-        emit(.step(.waitLinux, .done("WSL ligado em \(seconds) s")))
+        emit(.step(.waitLinux, .done("respondeu em \(seconds) s")))
 
         await rexHost(connect: true)
 
@@ -119,7 +119,7 @@ struct ModeRun: Sendable {
             return (false, message)
         }
         emit(.step(.restoreAgents, .done(nil)))
-        return (true, "Modo código: WSL ligado e agentes retomados")
+        return (true, "O Windows voltou ao trabalho: agentes retomados")
     }
 
     func toGame(now: Bool) async -> (Bool, String) {
@@ -152,9 +152,9 @@ struct ModeRun: Sendable {
                 return (false, message)
             }
             let seconds = Int((clock.now - start).seconds.rounded())
-            emit(.step(.shutdownWSL, .done("WSL desligado em \(seconds) s")))
+            emit(.step(.shutdownWSL, .done("memória livre em \(seconds) s")))
         } else {
-            let why = status.wsl == .stopped ? "O WSL já estava desligado" : "Não consegui ler o estado do WSL"
+            let why = status.wsl == .stopped ? "O Windows já estava livre" : "Não consegui ver se o Windows está livre ou trabalhando"
             emit(.step(.stopAgents, .skipped(why)))
             emit(.step(.shutdownWSL, .skipped(why)))
             if status.wsl == .unknown { return (false, why) }
@@ -163,7 +163,7 @@ struct ModeRun: Sendable {
         await rexHost(connect: false)
 
         let after = await bridge.status()
-        var message = "Modo jogo: WSL desligado"
+        var message = "O Windows está livre"
         if let m = after.windowsMemory { message += " · \(Self.gb(m.freeBytes)) livres de \(Self.gb(m.totalBytes))" }
         return (true, message)
     }
@@ -209,10 +209,10 @@ struct ModeRun: Sendable {
             ok = ok || result.succeeded
         }
         if ok {
-            emit(.step(step, .done(connect ? "Rex: host win conectado" : "Rex: host win desconectado")))
+            emit(.step(step, .done(connect ? "Rex: Windows conectado" : "Rex: Windows desconectado")))
         } else {
             let verb = connect ? "conectar" : "desconectar"
-            emit(.step(step, .warning("Rex: não consegui \(verb) o host win (o Remote Control do Rex está ligado?)")))
+            emit(.step(step, .warning("Rex: não consegui \(verb) o Windows (o Remote Control do Rex está ligado?)")))
         }
     }
 

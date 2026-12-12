@@ -6,11 +6,11 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Histórico", subtitle: "Cada modo jogo, quem estava rodando e quem voltou")
+            PageHeader(title: "Histórico", subtitle: "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou")
 
             if let history = model.history {
                 if history.fromCache {
-                    Label("Cópia guardada no Mac: o WSL está desligado, então não dá pra ler o Windows agora.",
+                    Label("Cópia guardada no Mac: o Windows está livre, então não dá pra ler os agentes de lá agora.",
                           systemImage: "internaldrive")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -19,8 +19,8 @@ struct HistoryView: View {
                     ProblemsBox(problems: history.problems)
                 }
                 if history.sessions.isEmpty {
-                    ContentUnavailableView("Nenhum modo jogo ainda", systemImage: "gamecontroller",
-                                           description: Text("Aparece aqui cada vez que o WSL desligar pelo app, pelo win down ou pelos atalhos."))
+                    ContentUnavailableView("O Windows ainda não foi liberado nenhuma vez", systemImage: "gamecontroller",
+                                           description: Text("Aparece aqui cada vez que ele for liberado pelo app, pelo `win down` ou pelos atalhos."))
                         .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
                     ForEach(history.sessions) { session in
@@ -58,7 +58,7 @@ struct GameModeCard: View {
     }
 
     private var title: String {
-        guard let end = session.endedAt else { return "Desde \(Format.day(session.startedAt)) · ainda em modo jogo" }
+        guard let end = session.endedAt else { return "Desde \(Format.day(session.startedAt)) · o Windows ainda está livre" }
         return "\(Format.day(session.startedAt)) → \(Format.day(end)) · \(Format.span(session.startedAt, end))"
     }
 

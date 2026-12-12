@@ -140,7 +140,7 @@ struct ShutdownCard: View {
     private var detail: String {
         let windows = switch model.mode {
         case .code: "Windows: \(windowsCount)"
-        case .game: "Windows em modo jogo"
+        case .game: "Windows livre"
         default: "Windows sem resposta"
         }
         return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta."
@@ -152,7 +152,7 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
-        if windowsCount > 0 { parts.append("No Windows: \(names(model.agents?.agents ?? [])), e o WSL desliga.") }
+        if windowsCount > 0 { parts.append("No Windows: \(names(model.agents?.agents ?? [])), e o Windows fica livre.") }
         parts.append("Isso inclui os agentes do Channels que rodam aqui, o lead e os builders também.")
         parts.append("Quem está trabalhando recebe um aviso e tem até 3 min pra parar; quem não parar fica ligado. Com \"agora\", todos param na hora.")
         return parts.joined(separator: "\n\n")

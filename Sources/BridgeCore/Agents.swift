@@ -159,7 +159,7 @@ extension WindowsBridge {
 
     static func parseAgents(_ result: CommandResult) -> AgentList {
         if result.timedOut || result.exitCode == sshConnectionFailed {
-            return AgentList(agents: [], problems: ["O Linux do WSL não respondeu no ssh win. O Windows está no modo jogo?"])
+            return AgentList(agents: [], problems: ["O lado dos agentes do Windows não respondeu (ssh win). O Windows está livre?"])
         }
         var agents: [Agent] = []
         var problems: [String] = []

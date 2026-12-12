@@ -47,7 +47,7 @@ struct MenuBarPanel: View {
                 ModeRunPanel(run: run, compact: true)
             } else if let confirm = confirmGame {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(confirm == .game(now: true) ? "Desligar o WSL agora, sem avisar os agentes?" : "Avisar os agentes e desligar o WSL em 20 s?")
+                    Text(confirm == .game(now: true) ? "Liberar o Windows agora, sem avisar os agentes?" : "Avisar os agentes e liberar o Windows em 20 s?")
                         .font(.callout)
                     HStack {
                         Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
@@ -77,8 +77,8 @@ struct MenuBarPanel: View {
 
     private var modeTitle: String {
         switch model.mode {
-        case .code: "Modo código"
-        case .game: "Modo jogo"
+        case .code: "Windows trabalhando"
+        case .game: "Windows livre"
         case .offline: "Windows fora do ar"
         case .unknown: "Estado desconhecido"
         case nil: "Procurando o Windows…"

@@ -10,7 +10,7 @@ struct ModeRunPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(run.target == .code ? "Entrando no modo código" : "Entrando no modo jogo").font(.headline)
+                Text(run.target == .code ? "Religando o Windows" : "Liberando o Windows").font(.headline)
                 Spacer()
                 if run.isRunning {
                     ProgressView().controlSize(.small)

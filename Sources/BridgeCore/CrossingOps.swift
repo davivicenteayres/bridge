@@ -98,7 +98,7 @@ public struct LiveCrossingOps: CrossingOps {
 
     static func why(_ r: CommandResult) -> String {
         if r.timedOut { return "demorou demais" }
-        if r.exitCode == WindowsBridge.sshConnectionFailed { return "o Windows não respondeu (o modo código está ligado?)" }
+        if r.exitCode == WindowsBridge.sshConnectionFailed { return "o Windows não respondeu (ele está livre, sem os agentes ligados?)" }
         let line = (r.stderr + "\n" + r.stdout).split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
         return line.map { String($0.prefix(200)) } ?? "saída \(r.exitCode)"
@@ -496,7 +496,7 @@ public struct LiveCrossingOps: CrossingOps {
         var warnings: [String] = []
         switch await bridge.releaseAgent(sessionID: a.sessionID) {
         case .released, .notFound: break
-        case .stillRunning: warnings.append("O Windows diz que a sessão \(a.sessionID) ainda roda lá: confira antes do próximo modo código.")
+        case .stillRunning: warnings.append("O Windows diz que a sessão \(a.sessionID) ainda roda lá: confira antes de religar o Windows.")
         case .failed(let why): warnings.append("Não tirei o agente do retrato do Windows (\(why)): o próximo `win up` pode reabrir ele lá.")
         }
         // The WIP is parked in a ref on the Windows and the branch goes back to its base, so the

@@ -141,7 +141,7 @@ public struct WindowsBridge: Sendable {
             let names = running.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             status.wsl = names.contains { $0.caseInsensitiveCompare(distro) == .orderedSame } ? .running : .stopped
         } else if result.exitCode == 0 {
-            status.problems.append("O Windows respondeu, mas não consegui ler o estado do WSL")
+            status.problems.append("O Windows respondeu, mas não consegui ver se ele está livre ou trabalhando")
         }
 
         if let free = values["free_kb"].flatMap(UInt64.init), let total = values["total_kb"].flatMap(UInt64.init),
@@ -154,7 +154,7 @@ public struct WindowsBridge: Sendable {
     static func applyLinux(_ result: CommandResult, to status: inout BridgeStatus) {
         guard result.succeeded else {
             status.linuxReachable = false
-            status.problems.append("O WSL está ligado, mas o Linux não respondeu no ssh win (porta 2222)")
+            status.problems.append("O lado dos agentes está ligado, mas não respondeu (ssh win, porta 2222)")
             return
         }
         status.linuxReachable = true

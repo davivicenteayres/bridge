@@ -64,7 +64,7 @@ let agentsOutput = """
     @Test func linuxDownMeansGameMode() {
         let list = WindowsBridge.parseAgents(CommandResult(exitCode: 255, stderr: "Operation timed out"))
         #expect(list.agents.isEmpty)
-        #expect(list.problems == ["O Linux do WSL não respondeu no ssh win. O Windows está no modo jogo?"])
+        #expect(list.problems == ["O lado dos agentes do Windows não respondeu (ssh win). O Windows está livre?"])
     }
 
     @Test func cutShortKeepsWhatCameAndSaysSo() {

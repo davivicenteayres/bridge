@@ -153,10 +153,10 @@ final class DemoService: BridgeService {
                     try? await Task.sleep(for: .milliseconds(700))
                     if Task.isCancelled { break }
                     let state: StepState = switch step {
-                    case .waitLinux: .done("WSL ligado em 6 s")
-                    case .shutdownWSL: .done("WSL desligado em 3 s")
-                    case .connectRex: .done("Rex: host win conectado")
-                    case .disconnectRex: .done("Rex: host win desconectado")
+                    case .waitLinux: .done("respondeu em 6 s")
+                    case .shutdownWSL: .done("memória livre em 3 s")
+                    case .connectRex: .done("Rex: Windows conectado")
+                    case .disconnectRex: .done("Rex: Windows desconectado")
                     default: .done(nil)
                     }
                     continuation.yield(.step(step, state))
@@ -165,7 +165,7 @@ final class DemoService: BridgeService {
                 await self.state.setWSL(on)
                 continuation.yield(.finished(
                     ok: true,
-                    message: on ? "Modo código: WSL ligado e agentes retomados" : "Modo jogo: WSL desligado · 26,6 GB livres de 31,8 GB"))
+                    message: on ? "O Windows voltou ao trabalho: agentes retomados" : "O Windows está livre · 26,6 GB livres de 31,8 GB"))
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }

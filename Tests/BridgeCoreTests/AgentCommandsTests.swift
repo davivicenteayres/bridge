@@ -49,7 +49,7 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
 
     @Test func sshDownSaysCodeModeOff() async {
         let error = await WindowsBridge(runner: FakeRunner([:])).startAgent(builderLaunch())
-        #expect(error == "O Linux do Windows não respondeu (o modo código está ligado?)")
+        #expect(error == "O lado dos agentes do Windows não respondeu (ele está livre, sem os agentes ligados?)")
     }
 
     @Test func pcAgentsErrorShowsItsFirstLine() async {
@@ -110,7 +110,7 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
         let fake = FakeRunner(["win": CommandResult(exitCode: 1, stderr: "rex: no server\n")])
         #expect(await WindowsBridge(runner: fake).releaseAgent(sessionID: "s-1") == .failed("pc-agents soltar saiu com erro 1: rex: no server"))
         #expect(await WindowsBridge(runner: FakeRunner([:])).releaseAgent(sessionID: "s-1")
-            == .failed("O Linux do Windows não respondeu (o modo código está ligado?)"))
+            == .failed("O lado dos agentes do Windows não respondeu (ele está livre, sem os agentes ligados?)"))
         let timedOut = FakeRunner(["win": CommandResult(exitCode: 15, timedOut: true)])
         #expect(await WindowsBridge(runner: timedOut).releaseAgent(sessionID: "s-1") == .failed("pc-agents soltar passou do tempo"))
     }

@@ -158,7 +158,7 @@ extension WindowsBridge {
         if result.timedOut || result.exitCode == sshConnectionFailed {
             return ParsedHistory(
                 sessions: [],
-                problems: ["O Linux do WSL não respondeu no ssh win; mostrando o histórico guardado no Mac."],
+                problems: ["O lado dos agentes do Windows não respondeu (ssh win); mostrando o histórico guardado no Mac."],
                 reachedLinux: false)
         }
 

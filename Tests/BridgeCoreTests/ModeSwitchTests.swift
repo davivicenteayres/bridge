@@ -89,13 +89,13 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         let events = await collect(bridge(runner) { $0.linuxWaitTimeout = .seconds(10) }.switchMode(to: .code))
 
         #expect(events.first == .plan([.reachWindows, .startWSL, .waitLinux, .connectRex, .restoreAgents]))
-        #expect(events.last == .finished(ok: true, message: "Modo código: WSL ligado e agentes retomados"))
+        #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho: agentes retomados"))
         let states = finalStates(events)
         #expect(states[.reachWindows] == .done(nil))
-        #expect(states[.connectRex] == .done("Rex: host win conectado"))
+        #expect(states[.connectRex] == .done("Rex: Windows conectado"))
         #expect(states[.restoreAgents] == .done(nil))
         guard case .done(let waited)? = states[.waitLinux] else { Issue.record("waitLinux not done"); return }
-        #expect(waited?.hasPrefix("WSL ligado em") == true)
+        #expect(waited?.hasPrefix("respondeu em") == true)
         #expect(events.contains(.output(.restoreAgents, "retomando kiwinotes b1")))
         #expect(events.contains(.output(.restoreAgents, "retomando side-project rev")))
 
@@ -124,8 +124,8 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         ])
         let events = await collect(bridge(runner).switchMode(to: .code))
 
-        #expect(finalStates(events)[.waitLinux] == .failed("O WSL ligou, mas o Linux não respondeu na porta 2222"))
-        #expect(events.last == .finished(ok: false, message: "O WSL ligou, mas o Linux não respondeu na porta 2222"))
+        #expect(finalStates(events)[.waitLinux] == .failed("O lado dos agentes ligou, mas não respondeu (ssh win, porta 2222)"))
+        #expect(events.last == .finished(ok: false, message: "O lado dos agentes ligou, mas não respondeu (ssh win, porta 2222)"))
         #expect(!runner.calls.contains { $0.contains("pc-agents") })
         #expect(!runner.calls.contains { $0.contains("rex") })
     }
@@ -140,8 +140,8 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         ])
         let events = await collect(bridge(runner).switchMode(to: .code))
 
-        #expect(finalStates(events)[.connectRex] == .warning("Rex: não consegui conectar o host win (o Remote Control do Rex está ligado?)"))
-        #expect(events.last == .finished(ok: true, message: "Modo código: WSL ligado e agentes retomados"))
+        #expect(finalStates(events)[.connectRex] == .warning("Rex: não consegui conectar o Windows (o Remote Control do Rex está ligado?)"))
+        #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho: agentes retomados"))
     }
 
     @Test func noRexOnThisMacOnlyWarns() async {
@@ -151,7 +151,7 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         ])
         let events = await collect(bridge(runner) { $0.rexPath = nil }.switchMode(to: .code))
         #expect(finalStates(events)[.connectRex] == .warning("Não achei o comando rex neste Mac"))
-        #expect(events.last == .finished(ok: true, message: "Modo código: WSL ligado e agentes retomados"))
+        #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho: agentes retomados"))
     }
 
     @Test func restoreFailureFailsTheSwitch() async {
@@ -188,11 +188,11 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         #expect(events.first == .plan([.reachWindows, .stopAgents, .shutdownWSL, .disconnectRex]))
         let states = finalStates(events)
         #expect(states[.stopAgents] == .done(nil))
-        #expect(states[.disconnectRex] == .done("Rex: host win desconectado"))
+        #expect(states[.disconnectRex] == .done("Rex: Windows desconectado"))
         guard case .done(let took)? = states[.shutdownWSL] else { Issue.record("shutdown not done"); return }
-        #expect(took?.hasPrefix("WSL desligado em") == true)
+        #expect(took?.hasPrefix("memória livre em") == true)
         #expect(events.contains(.output(.stopAgents, "esperando 20 s")))
-        #expect(events.last == .finished(ok: true, message: "Modo jogo: WSL desligado · 28,6 GB livres de 31,8 GB"))
+        #expect(events.last == .finished(ok: true, message: "O Windows está livre · 28,6 GB livres de 31,8 GB"))
 
         #expect(r.calls.contains("win: ~/.local/bin/pc-agents down"))
         // Agents first, then the shutdown, then Rex.
@@ -233,9 +233,9 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         let events = await collect(bridge(r).switchMode(to: .game(now: false)))
 
         let states = finalStates(events)
-        #expect(states[.stopAgents] == .skipped("O WSL já estava desligado"))
-        #expect(states[.shutdownWSL] == .skipped("O WSL já estava desligado"))
-        #expect(states[.disconnectRex] == .done("Rex: host win desconectado"))
+        #expect(states[.stopAgents] == .skipped("O Windows já estava livre"))
+        #expect(states[.shutdownWSL] == .skipped("O Windows já estava livre"))
+        #expect(states[.disconnectRex] == .done("Rex: Windows desconectado"))
         #expect(!r.calls.contains { $0.contains("pc-agents") || $0.contains("--shutdown") })
         guard case .finished(true, _)? = events.last else { Issue.record("should finish ok"); return }
     }

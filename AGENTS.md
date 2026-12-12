@@ -43,4 +43,5 @@ open "build/Kiwi Bridge.app" --args --demo
 - Um branch por tarefa (`t350-…`), saindo de `main`.
 - A função `win` no `~/.zshrc` e o `~/.local/bin/pc-agents` no WSL continuam sendo o plano B: o app chama as mesmas peças, não as substitui. Antes de mexer em qualquer coisa fora desta pasta (`~/.zshrc`, `pc-agents`, Windows), explique no canal o que vai mudar.
 - A máquina se chama "Windows", nunca "PC".
+- Na tela, nada de "WSL", "modo jogo" ou "modo código" (T1133): o Windows está **livre** ou **trabalhando**, e os botões são "Liberar o Windows" e "Religar o Windows". Ajustes mostra as conexões como são, e as linhas cruas dos comandos (`pc-agents`) aparecem como vieram. No código, nos CLIs e nos comentários os nomes técnicos continuam.
 - Nenhuma credencial passa pelo app.
