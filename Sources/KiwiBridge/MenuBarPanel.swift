@@ -41,7 +41,7 @@ struct MenuBarPanel: View {
 
             Divider()
             HStack {
-                Button("Abrir o KiwiBridge") {
+                Button("Abrir o Kiwi Bridge") {
                     openWindow(id: "main")
                     NSApp.activate()
                 }

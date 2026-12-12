@@ -1,4 +1,6 @@
-# KiwiBridge
+# Kiwi Bridge
+
+O nome que o dono vê é **Kiwi Bridge**, separado (#583): app, Dock, menu, janela, textos. Pasta, repo, targets, módulos e bundle id ficam `kiwibridge`/`KiwiBridge`/`BridgeCore`.
 
 App nativo macOS (SwiftUI) que controla o Windows do dono e os agentes que rodam no WSL dele. Spec: #317 no canal `mac-win-sync-code` do kiwi.
 
@@ -17,8 +19,8 @@ swift build
 swift test                       # sem rede, usa o runner falso
 KIWIBRIDGE_LIVE=1 swift test     # inclui os testes que falam com o Windows de verdade (rede de casa)
 .build/debug/kb-status           # status ao vivo
-scripts/build-app.sh             # gera build/KiwiBridge.app (sem projeto do Xcode)
-open build/KiwiBridge.app --args --demo
+scripts/build-app.sh             # gera "build/Kiwi Bridge.app" (sem projeto do Xcode)
+open "build/Kiwi Bridge.app" --args --demo
 ```
 
 ## Regras

@@ -13,7 +13,7 @@ struct KiwiBridgeApp: App {
     }
 
     var body: some Scene {
-        Window("KiwiBridge", id: "main") {
+        Window("Kiwi Bridge", id: "main") {
             RootView()
                 .environment(model)
                 .task {
@@ -33,11 +33,14 @@ struct KiwiBridgeApp: App {
                 .environment(model)
                 .task { model.startPolling() }
         } label: {
-            if let icon = Self.menuBarIcon {
-                Image(nsImage: icon)
-            } else {
-                Image(systemName: menuBarSymbol)
+            Group {
+                if let icon = Self.menuBarIcon {
+                    Image(nsImage: icon)
+                } else {
+                    Image(systemName: menuBarSymbol)
+                }
             }
+            .accessibilityLabel("Kiwi Bridge")
         }
         .menuBarExtraStyle(.window)
     }

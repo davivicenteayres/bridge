@@ -1,4 +1,4 @@
-// Draws the KiwiBridge icon (AD4, chosen by the owner in #495): bridge arcs, deck and pillars in neon
+// Draws the Kiwi Bridge icon (AD4, chosen by the owner in #495): bridge arcs, deck and pillars in neon
 // (#ff4d8d → #ff9a5a, with glow) on dark glass. Same geometry as the design's SVG (viewBox 200).
 //   swift scripts/make-icon.swift OUTDIR
 // Writes:
