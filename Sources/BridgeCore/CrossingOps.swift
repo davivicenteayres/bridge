@@ -33,6 +33,9 @@ public struct LiveCrossingOps: CrossingOps {
     let launcher: any CrossingLauncher
     /// Where the Mac fetches the code from: the repo in the WSL over ssh (tests use a local folder).
     var codeSource: @Sendable (CrossingAgent) -> String
+    /// How long to wait for a Claude to close: `waitTries` looks, `waitStep` apart.
+    var waitTries = 20
+    var waitStep: Duration = .milliseconds(500)
     /// kiwi in the WSL, from the remote shell's home.
     static let remoteKiwi = "\"$HOME\"/.kiwi/bin/kiwi"
 
@@ -333,6 +336,8 @@ public struct LiveCrossingOps: CrossingOps {
         var steps: [[String]] = [["checkout", "-q", "-B", code.branch, code.tip]]
         if code.wip != nil { steps.append(["reset", "-q", "--mixed", code.base]) }
         steps.append(["update-ref", "-d", incomingRef(a)])
+        // A WIP an earlier way back parked here: what it had is in the code that just came.
+        steps.append(["update-ref", "-d", parkedRef(a)])
         for args in steps {
             let r = await git(a, args)
             if !r.succeeded {
@@ -412,31 +417,40 @@ public struct LiveCrossingOps: CrossingOps {
         return true
     }
 
-    public func moveToWindows(_ file: CrossingFile) async throws(CrossingError) {
+    public func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         let step = Self.step(file.kind)
-        guard let data = FileManager.default.contents(atPath: file.macPath) else {
-            if file.optional { return }
-            throw .failed(step, "não achei no Mac pra devolver: \(file.macPath)")
+        let fm = FileManager.default
+        guard let data = fm.contents(atPath: file.macPath) else {
+            if file.optional { return false }
+            throw .failed(step, "não achei no Mac pra levar: \(file.macPath)")
         }
         let path = Self.remote(file.windowsPath)
+        // A key or a conversation never lands on top of another; the cursor may (an old one).
+        let keep = file.kind == .key || file.kind == .conversation ? "[ -e \"$f\" ] && exit 5; " : ""
         let script = """
-            f=\(path); [ -e "$f" ] && exit 5
-            umask 077; mkdir -p "$(dirname "$f")" && base64 -d > "$f.kb" && mv "$f.kb" "$f" && sha256sum < "$f" | cut -c1-64
+            f=\(path); \(keep)umask 077; mkdir -p "$(dirname "$f")" && base64 -d > "$f.kb" && mv "$f.kb" "$f" && sha256sum < "$f" | cut -c1-64
             """
         let r = await win(script, stdin: Data(data.base64EncodedString().utf8), timeout: .seconds(120))
         guard r.succeeded else {
-            throw .failed(step, r.exitCode == 5 ? "já existe de novo no Windows: \(file.windowsPath)" : "não consegui devolver ao Windows: \(Self.why(r))")
+            throw .failed(step, r.exitCode == 5 ? "já existe no Windows: \(file.windowsPath)" : "não consegui levar ao Windows: \(Self.why(r))")
         }
         guard r.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == Self.sha256(data) else {
-            throw .failed(step, "voltou diferente pro Windows (hash não confere)")
+            _ = await win("rm -f -- \(path)")
+            throw .failed(step, "chegou diferente no Windows (hash não confere)")
         }
-        try? FileManager.default.removeItem(atPath: file.macPath)
+        // Gone from the Mac, and looked at again: never two copies.
+        try? fm.removeItem(atPath: file.macPath)
+        if fm.fileExists(atPath: file.macPath) {
+            _ = await win("rm -f -- \(path)")
+            throw .failed(step, "não consegui apagar no Mac, então desfiz no Windows: \(file.macPath)")
+        }
+        return true
     }
 
     // MARK: - The Mac
 
-    public func startOnMac(_ a: CrossingAgent) async throws(CrossingError) -> String {
-        let extra = ["--resume", a.sessionID, a.arrivalPrompt]
+    public func startOnMac(_ a: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
+        let extra = ["--resume", a.sessionID, prompt]
         let arguments = a.preset?.arguments(extra: extra) ?? extra
         return try await launcher.launch(folder: a.macFolder, tab: a.tab, program: a.preset?.program ?? mac.claude, arguments: arguments)
     }
@@ -486,7 +500,7 @@ public struct LiveCrossingOps: CrossingOps {
         // The WIP is parked in a ref on the Windows and the branch goes back to its base, so the
         // Windows' checkout is clean for the way back. Nothing is lost: the WIP commit stays in the ref.
         if let wip = code.wip {
-            let r = await win("cd \(projectDir(a)) && [ \"$(git rev-parse HEAD)\" = \(wip) ] && git update-ref refs/kiwibridge/travessia/\(a.sessionID) \(wip) && git reset -q --hard \(code.base)")
+            let r = await win("cd \(projectDir(a)) && [ \"$(git rev-parse HEAD)\" = \(wip) ] && git update-ref \(parkedRef(a)) \(wip) && git reset -q --hard \(code.base)")
             if !r.succeeded {
                 warnings.append("O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10))): \(Self.why(r)).")
             }

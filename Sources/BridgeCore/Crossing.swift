@@ -185,12 +185,15 @@ public enum CrossingError: Error, Sendable, Equatable, CustomStringConvertible {
     /// version this was built for: the app offers the twin instead (spec #689).
     case refused(String, twin: Bool)
     case failed(CrossingStep, String)
+    /// A step of the way back (`CrossingEngine.sendBack`).
+    case failedBack(ReturnStep, String)
     case cancelled
 
     public var description: String {
         switch self {
         case .refused(let why, _): why
         case .failed(let step, let why): "\(step.title): \(why)"
+        case .failedBack(let step, let why): "\(step.title): \(why)"
         case .cancelled: "Cancelado"
         }
     }
@@ -201,8 +204,11 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
     public enum Phase: String, Sendable, Codable {
         /// Going: steps after `done.last` may have started; on a restart it is undone.
         case crossing
-        /// Arrived: the agent runs on the Mac. Kept for the way back (the token), then deleted.
+        /// Arrived: the agent runs on the Mac. Kept for the way back (the token), deleted once it's back.
         case arrived
+        /// On its way back to the Windows (`sendBack`); on a restart, the way back is undone and it
+        /// stays `arrived` on the Mac.
+        case returning
     }
 
     public var agent: CrossingAgent
@@ -221,6 +227,8 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
     public var arrivedAt: Date?
     /// What didn't work after arrival and needs a look (the Windows side of the cleanup).
     public var warnings: [String] = []
+    /// The way back, while it runs.
+    public var back: WayBack?
 
     public init(agent: CrossingAgent, startedAt: Date = Date()) {
         self.agent = agent

@@ -73,9 +73,12 @@ final class FakeCrossingOps: CrossingOps {
         try call("toMac:\(file.kind.rawValue)", .moveKey)
         return file.kind != .seen  // no .seen file on the Windows
     }
-    func moveToWindows(_ file: CrossingFile) async throws(CrossingError) { try call("toWindows:\(file.kind.rawValue)", .moveKey) }
-    func startOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String {
-        try call("start", .startOnMac)
+    func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool {
+        try call("toWindows:\(file.kind.rawValue)", .moveKey)
+        return true
+    }
+    func startOnMac(_ agent: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
+        try call(prompt == agent.arrivalPrompt ? "start" : "startStayed", .startOnMac)
         return "block:4242"
     }
     func stopOnMac(_ handle: String) async { try? call("stopMac:\(handle)") }
@@ -88,6 +91,26 @@ final class FakeCrossingOps: CrossingOps {
     }
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
         try? call("release")
+        return []
+    }
+
+    // The way back.
+    func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { try call("backPreflight") }
+    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) { try call("pauseMac") }
+    func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
+        try call("commitMac")
+        return CodeSnapshot(branch: "t1-x", base: String(repeating: "c", count: 40), wip: String(repeating: "d", count: 40))
+    }
+    func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) { try call("undoCommitMac") }
+    func sendCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
+        try call("send")
+        return MacCheckout(head: "refs/heads/t1-x", branchWas: String(repeating: "a", count: 40))
+    }
+    func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) { try call("undoSend") }
+    func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError) { try call("startWin") }
+    func stopOnWindows(_ agent: CrossingAgent) async throws(CrossingError) { try call("stopWin") }
+    func finishReturn(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
+        try? call("finish")
         return []
     }
 }
@@ -454,7 +477,7 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
 
     @Test func resumesOnTheMacWithTheArrivalPrompt() async throws {
         let launcher = RecordingLauncher()
-        let handle = try await liveOps(ScriptedCommands([]), home: "/tmp", launcher: launcher).startOnMac(crossingAgent)
+        let handle = try await liveOps(ScriptedCommands([]), home: "/tmp", launcher: launcher).startOnMac(crossingAgent, prompt: crossingAgent.arrivalPrompt)
         #expect(handle == "block:1")
         let opened = try #require(launcher.opened.withLock { $0.first })
         #expect(opened.folder == crossingAgent.macFolder)

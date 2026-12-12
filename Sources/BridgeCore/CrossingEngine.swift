@@ -33,11 +33,12 @@ public protocol CrossingOps: Sendable {
     /// Copies to the Mac, checks the hash, deletes it on the Windows and checks it's gone there.
     /// Returns false when an optional file doesn't exist (nothing to move).
     func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool
-    /// Undo: the same, the other way.
-    func moveToWindows(_ file: CrossingFile) async throws(CrossingError)
+    /// The same, the other way: the undo of `moveToMac`, and the way back.
+    func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool
 
-    /// Opens `claude --resume` on the Mac with the arrival prompt. Returns a handle to close it.
-    func startOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String
+    /// Opens `claude --resume` on the Mac with `prompt` (the arrival one, or "you stayed"). Returns a
+    /// handle to close it.
+    func startOnMac(_ agent: CrossingAgent, prompt: String) async throws(CrossingError) -> String
     func stopOnMac(_ handle: String) async
 
     /// True once the Mac's kiwi has the agent's seat bound to its Claude session.
@@ -46,6 +47,28 @@ public protocol CrossingOps: Sendable {
     /// After arrival: drops the agent from the Windows' snapshot (`pc-agents soltar`) and parks the
     /// WIP there. Never undone: the agent already runs on the Mac. Returns what didn't work.
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
+
+    // MARK: The way back (T1041)
+
+    /// Checks before touching anything: the files are on the Mac and not on the Windows, the
+    /// Windows' checkout is clean, and its branch has nothing the Mac's doesn't.
+    func returnPreflight(_ record: CrossingRecord) async throws(CrossingError)
+    /// Closes the agent's Claude on the Mac and waits until it's gone. Undo: `startOnMac`.
+    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError)
+    /// The Mac's uncommitted changes in a local WIP commit on its branch.
+    func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
+    func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError)
+    /// The Mac pushes the branch to the WSL, which checks it out and undoes the WIP. Returns how the
+    /// Windows' checkout was before.
+    func sendCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout
+    func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError)
+    /// Opens Claude in its Rex tab on the Windows with `--resume` and the return prompt.
+    func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
+    /// Undo: closes it again (found by its session, since it has a new pid).
+    func stopOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
+    /// After it runs on the Windows: the WIP leaves the Mac's branch (parked in a ref), and the ref
+    /// the crossing parked on the Windows goes. Never undone. Returns what didn't work.
+    func finishReturn(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 }
 
 /// Runs crossings one at a time, with the journal, and undoes the ones that stop halfway.
@@ -56,6 +79,13 @@ public actor CrossingEngine {
     let seatTimeout: Duration
     let seatPoll: Duration
     let now: @Sendable () -> Date
+    /// Keeps the Mac awake while it holds agents that came from the Windows (T1004).
+    let sleepGuard: SleepGuard?
+    /// The Mac's folders marked "nunca sai daqui" (T962). Throws when the list can't be read: then
+    /// nothing goes back.
+    let stayHere: @Sendable () throws -> StayHereList
+    /// Sessions a crossing or a way back is running for: one at a time per agent.
+    var busy: Set<String> = []
 
     /// The oldest kiwi whose insides were read for this (T819): where the key is kept and the
     /// "resumed" path of `kiwi join`. Older, or different on the two sides: the twin instead.
@@ -64,8 +94,11 @@ public actor CrossingEngine {
     public init(
         ops: any CrossingOps, store: CrossingStore = CrossingStore(),
         seatTimeout: Duration = .seconds(180), seatPoll: Duration = .seconds(2),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() }, sleepGuard: SleepGuard? = nil,
+        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() }
     ) {
+        self.sleepGuard = sleepGuard
+        self.stayHere = stayHere
         self.ops = ops
         self.store = store
         self.seatTimeout = seatTimeout
@@ -76,6 +109,13 @@ public actor CrossingEngine {
     /// Moves one agent. Cancelling the calling task stops at the next step and undoes what was done.
     public func cross(_ agent: CrossingAgent, onEvent: (@Sendable (CrossingEvent) -> Void)? = nil) async -> Result<CrossingRecord, CrossingError> {
         var record = CrossingRecord(agent: agent, startedAt: now())
+        guard !busy.contains(agent.sessionID), store.load(agent.sessionID) == nil else {
+            let error = CrossingError.refused("Esse agente já está atravessando, ou já está no Mac.", twin: false)
+            onEvent?(.returned(error, undoProblems: []))
+            return .failure(error)
+        }
+        busy.insert(agent.sessionID)
+        defer { busy.remove(agent.sessionID) }
         do {
             try await forward(&record, onEvent)
             return .success(record)
@@ -116,7 +156,7 @@ public actor CrossingEngine {
                 }
             }
         }
-        try await step(.startOnMac, &r, onEvent) { r in r.macHandle = try await self.ops.startOnMac(a) }
+        try await step(.startOnMac, &r, onEvent) { r in r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt) }
         try await step(.waitForSeat, &r, onEvent) { _ in try await self.waitForSeat(a) }
 
         // Arrived. From here on nothing is undone: the agent runs on the Mac.
@@ -128,6 +168,7 @@ public actor CrossingEngine {
         r.done.append(.releaseWindows)
         try? store.save(r)
         onEvent?(.stepDone(.releaseWindows))
+        updateSleep()
         onEvent?(.arrived(r))
     }
 
@@ -194,7 +235,7 @@ public actor CrossingEngine {
                 case .moveConversation, .moveKey, .moveCursor:
                     let kinds: [CrossingFile.Kind] = name == .moveConversation ? [.conversation] : name == .moveKey ? [.key] : [.cursor, .seen]
                     for file in r.files.reversed() where kinds.contains(file.kind) && r.moved.contains(file.kind) {
-                        try await ops.moveToWindows(file)
+                        _ = try await ops.moveToWindows(file)
                         r.moved.removeAll { $0 == file.kind }
                         try? store.save(r)
                     }
@@ -214,14 +255,28 @@ public actor CrossingEngine {
     }
 
     /// On launch: crossings the app left halfway (it quit or crashed) are undone. Arrived ones stay.
+    /// A way back left halfway is undone too (the agent stays on the Mac), or finished when the agent
+    /// already runs on the Windows. Returns, per session, what needs a person.
     public func recover(onEvent: (@Sendable (String, CrossingEvent) -> Void)? = nil) async -> [String: [String]] {
         var result: [String: [String]] = [:]
-        for record in store.all() where record.phase == .crossing {
+        for record in store.all() where !busy.contains(record.agent.sessionID) {
             let id = record.agent.sessionID
-            let problems = await undo(record) { onEvent?(id, $0) }
-            result[id] = problems
+            switch record.phase {
+            case .crossing:
+                result[id] = await undo(record) { onEvent?(id, $0) }
+            case .returning:
+                result[id] = await recoverReturn(record)
+            case .arrived:
+                break
+            }
         }
+        updateSleep()
         return result
+    }
+
+    /// The agents on the Mac that came from the Windows: the Mac stays awake while there's one.
+    func updateSleep() {
+        sleepGuard?.update(migratedAgents: store.all().count { $0.phase != .crossing })
     }
 
     static func versionProblem(windows: String, mac: String) -> String? {
