@@ -317,13 +317,22 @@ public struct MacParker: Sendable {
         return Preset.blank(id: "parked", name: "Retomado")
     }
 
+    /// The pid is a running `claude`. A record in `~/.claude/sessions` outlives its process, and macOS
+    /// may give that pid to another program: `kill -0` alone would take it for the agent.
+    func isClaude(_ pid: Int) async -> Bool {
+        let ps = await runner.run("/bin/ps", ["-o", "comm=", "-p", String(pid)], timeout: .seconds(5))
+        let name = ps.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ps.succeeded && URL(fileURLWithPath: name).lastPathComponent == "claude"
+    }
+
     /// The parked agents whose conversation is already running again (opened by hand), by session.
+    /// Those are skipped by "Retomar" and leave the snapshot, so only a live `claude` counts.
     public func alreadyRunning(_ parked: [ParkedAgent]) async -> Set<String> {
         let wanted = Set(parked.map(\.claudeSessionID))
         var running: Set<String> = []
         for (pid, info) in ClaudeSessionInfo.all(in: sessionsFolder) {
             guard let sid = info.sessionId, wanted.contains(sid) else { continue }
-            if await isAlive(pid) { running.insert(sid) }
+            if await isClaude(pid) { running.insert(sid) }
         }
         return running
     }

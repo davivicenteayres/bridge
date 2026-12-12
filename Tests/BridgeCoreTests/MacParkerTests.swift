@@ -9,14 +9,17 @@ private final class ProcessFake: CommandRunner {
     struct State {
         var alive: Set<Int>
         var stubborn: Set<Int> = []
+        /// Alive, but another program got the pid.
+        var notClaude: Set<Int> = []
         var calls: [[String]] = []
         var failSend = false
     }
     let state: Mutex<State>
     let onWarn: @Sendable (String) -> Void
 
-    init(alive: Set<Int>, stubborn: Set<Int> = [], failSend: Bool = false, onWarn: @escaping @Sendable (String) -> Void = { _ in }) {
-        state = Mutex(State(alive: alive, stubborn: stubborn, failSend: failSend))
+    init(alive: Set<Int>, stubborn: Set<Int> = [], notClaude: Set<Int> = [], failSend: Bool = false,
+         onWarn: @escaping @Sendable (String) -> Void = { _ in }) {
+        state = Mutex(State(alive: alive, stubborn: stubborn, notClaude: notClaude, failSend: failSend))
         self.onWarn = onWarn
     }
 
@@ -25,8 +28,16 @@ private final class ProcessFake: CommandRunner {
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
              onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
         let name = URL(fileURLWithPath: executable).lastPathComponent
+        state.withLock { $0.calls.append([name] + arguments) }
+        if name == "ps", let pid = arguments.last.flatMap(Int.init) {
+            let comm = state.withLock { s in s.alive.contains(pid) ? (s.notClaude.contains(pid) ? "/usr/bin/vim" : "claude") : nil }
+            return comm.map { CommandResult(exitCode: 0, stdout: "\($0)\n") } ?? CommandResult(exitCode: 1)
+        }
+        if name == "rex", arguments.first == "ls" { return CommandResult(exitCode: 0, stdout: #"{"sessions":[]}"#) }
+        if name == "rex", arguments.first == "new" {
+            return CommandResult(exitCode: 0, stdout: #"{"session_id":"session:n","initial_windows":[{"window_id":"window:1","block_ids":["block:1"]}]}"#)
+        }
         let ok = state.withLock { s -> Bool in
-            s.calls.append([name] + arguments)
             switch (name, arguments.first) {
             case ("kill", "-0"): return s.alive.contains(Int(arguments[1])!)
             case ("kill", "-TERM"):
@@ -225,6 +236,30 @@ private struct Rig {
         #expect(failures.isEmpty)
         #expect(!fake.calls.contains { $0.first == "rex" && $0.count > 1 && $0[1] == "new" })
         #expect(try rig.store.load().isEmpty)
+    }
+
+    /// A stale record whose pid now belongs to another program, or to nobody: the agent still comes
+    /// back, and stays in the snapshot until it does.
+    @Test func aStaleRecordDoesNotCountAsRunning() async throws {
+        let rig = Rig()
+        let folder = tempDir()
+        try rig.store.save([
+            ParkedAgent(claudeSessionID: "s-204", folder: folder.path, rexSession: "web-server", tab: "b1"),
+            ParkedAgent(claudeSessionID: "s-205", folder: "/does/not/exist", tab: "b2"),
+        ])
+        writeSession(rig.sessions, pid: 204, sid: "s-204", status: "idle")  // pid reused by vim
+        writeSession(rig.sessions, pid: 205, sid: "s-205", status: "idle")  // pid gone
+        let fake = ProcessFake(alive: [204], notClaude: [204])
+        let parker = MacParker(rexPath: "/x/rex", sessionsFolder: rig.sessions, store: rig.store, launched: rig.launched, runner: fake)
+
+        #expect(await parker.alreadyRunning(try rig.store.load()).isEmpty)
+
+        let failures = await parker.resume(presets: Preset.builtIns)
+        // s-204 came back; s-205's folder is gone, so it stays parked.
+        #expect(fake.calls.contains { $0.first == "rex" && $0.last?.hasSuffix("--resume s-204") == true })
+        #expect(failures["s-204"] == nil)
+        #expect(failures["s-205"] != nil)
+        #expect(try rig.store.load().map(\.claudeSessionID) == ["s-205"])
     }
 
     @Test func aFailureStaysInTheSnapshot() async throws {
