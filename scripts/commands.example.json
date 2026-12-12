@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "repos": {
+    "kiwinotes": {
+      "channel": "kiwinotes",
+      "source": "code/kiwinotes",
+      "timeoutMinutes": 20,
+      "commands": {
+        "test": ["swift", "test"],
+        "build": ["xcodebuild", "-scheme", "KiwiNotes", "-destination", "platform=macOS", "build", "CODE_SIGNING_ALLOWED=NO"]
+      }
+    },
+    "kiwi-channels": {
+      "channel": "kiwi-channels",
+      "source": "code/kiwi-channels",
+      "commands": {
+        "test": ["bun", "test"]
+      }
+    }
+  }
+}

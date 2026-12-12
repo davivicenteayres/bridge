@@ -11,6 +11,14 @@ App nativo macOS (SwiftUI) que controla o Windows do dono e os agentes que rodam
 - `Sources/kb-agents`: CLI que lista os agentes vivos por sessão do Rex, como o `win ls` (`--script` imprime o comando que vai pelo `ssh win`).
 - `Sources/KiwiBridge`: o app (SwiftUI, Liquid Glass do macOS 26). Design 2 aprovado pelo dono (#433), referência em `docs/design/`. `--demo` usa dados falsos e não mexe no Windows; `--section agents|history|…` abre numa tela; `--demo-switch` toca um modo jogo falso (prints).
 - `Tests/BridgeCoreTests`: Swift Testing, com um `CommandRunner` falso.
+- **Pedidos de build com Touch ID (T356, spec #317 item 5):**
+  - `Sources/BuildGateCore`: o que roda como o usuário `kiwibuild` (validação do pedido, lista de comandos com dono root, checkout limpo do commit exato, `posix_spawn` em grupo próprio). Fica pequeno de propósito: sem Touch ID, sem kiwi.
+  - `Sources/BuildGate`: o lado do app (dono): lê os canais pelo `kiwi`, confere assinatura (`trust`/`sigOk`) e a lista de agentes por canal+chave, baixa o commit do WSL pelo `ssh win` pra `/Users/Shared/kiwibridge/mirrors`, pede a digital (`--biometrics-only`) e roda pelo `sudo`.
+  - `Sources/kb-run-build`: o runner, instalado com dono root em `/usr/local/libexec/kiwibridge/`. Sem argumentos; o pedido vem em JSON pela entrada padrão.
+  - `Sources/kb-gate`: o porteiro sem tela (`kb-gate check`, `kb-gate run`), com as mesmas peças do app.
+  - `scripts/install-build-gate.sh`: **precisa do admin do dono** (usuário/grupo `kiwibuild`, regra do `sudo`, `/usr/local/...`). Não rode sem o ok dele. `--uninstall` desfaz.
+  - `scripts/commands.example.json`: exemplo da lista de comandos (a de verdade fica em `/usr/local/etc/kiwibridge/commands.json`, dono root).
+  - `Tests/BuildGateTests`: git e processos de verdade onde dá; kiwi, Touch ID e Windows falsos.
 - `scripts/check-agents-script.sh [pc-agents]`: roda o comando dos agentes num Ubuntu no Docker, com `claude`, `rex` e arquivos de estado falsos (precisa do Docker/OrbStack ligado).
 
 ## Build e testes
