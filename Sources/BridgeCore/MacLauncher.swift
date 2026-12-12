@@ -65,12 +65,13 @@ public struct MacLauncher: Sendable {
         self.runner = runner
     }
 
-    /// The tab name for a preset, given the tabs already in the session: `lead` alone, then
-    /// `shortcut1`, `shortcut2`… (`b1`, `rev1`), like `ccd`. A preset without a shortcut is `agente1`…
+    /// The tab name for a preset, given the tabs already in the session: `shortcut1`, `shortcut2`…
+    /// (`b1`, `rev1`), like `ccd`. A preset without a shortcut is `agente1`… The lead takes no number,
+    /// as in `ccd`: a second one in the same session is refused by `start`.
     public static func suggestTab(for preset: Preset, taken: [String]) -> String {
         let used = Set(taken.map { $0.lowercased() })
         let base = preset.shortcut.isEmpty ? "agente" : preset.shortcut
-        if base == "lead", !used.contains("lead") { return "lead" }
+        if base == "lead" { return "lead" }
         var n = 1
         while used.contains("\(base)\(n)") { n += 1 }
         return "\(base)\(n)"
@@ -201,20 +202,33 @@ public struct LaunchedAgentsStore: Sendable {
         URL.applicationSupportDirectory.appending(path: "KiwiBridge/launched.json")
     }
 
-    /// Rex pane → preset id.
-    public func load() -> [String: String] {
-        guard let data = try? Data(contentsOf: url),
-              let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
-        return map
+    struct Entry: Codable, Equatable {
+        var preset: String
+        var at: Date
     }
 
-    /// Records one, and forgets the panes that no agent runs in anymore (`alive`), so the file stays small.
-    public func record(block: String, presetID: String, alive: Set<String>) {
-        var map = load().filter { alive.contains($0.key) }
-        map[block] = presetID
+    /// A pane recorded this recently is kept even if the list doesn't show it yet (`claude` takes a
+    /// moment to show up), so two agents started seconds apart don't erase each other.
+    public static let grace: TimeInterval = 10 * 60
+
+    /// Rex pane → preset id.
+    public func load() -> [String: String] { entries().mapValues(\.preset) }
+
+    func entries() -> [String: Entry] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode([String: Entry].self, from: data)) ?? [:]
+    }
+
+    /// Records one, and forgets the panes no agent runs in anymore (`alive`), unless they're recent.
+    public func record(block: String, presetID: String, alive: Set<String>, now: Date = Date()) {
+        var map = entries().filter { alive.contains($0.key) || now.timeIntervalSince($0.value.at) < Self.grace }
+        map[block] = Entry(preset: presetID, at: now)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
         try? encoder.encode(map).write(to: url, options: .atomic)
     }
 }

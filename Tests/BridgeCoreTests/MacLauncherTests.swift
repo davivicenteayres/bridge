@@ -40,7 +40,7 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
     @Test func tabNamesFollowCcd() {
         let lead = Preset.builtIns[0]
         #expect(MacLauncher.suggestTab(for: lead, taken: []) == "lead")
-        #expect(MacLauncher.suggestTab(for: lead, taken: ["lead"]) == "lead1")
+        #expect(MacLauncher.suggestTab(for: lead, taken: ["lead"]) == "lead")
         #expect(MacLauncher.suggestTab(for: builder, taken: []) == "b1")
         #expect(MacLauncher.suggestTab(for: builder, taken: ["b1", "B2", "rev1"]) == "b3")
         #expect(MacLauncher.suggestTab(for: Preset.blank(), taken: ["agente1"]) == "agente2")
@@ -79,6 +79,14 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         let new = try #require(fake.call("new"))
         #expect(Array(new.prefix(6)) == ["new", "web-server", "-c", folder, "--window", "lead"])
         #expect(fake.call("session") == nil)
+    }
+
+    @Test func aSecondLeadIsRefused() async {
+        let inspect = ok(#"{"windows":[{"window_id":"window:1","label":"lead"}]}"#)
+        let fake = RexFake(["ls": lsWithProject, "session": inspect])
+        let result = await MacLauncher(rexPath: "/rex", runner: fake).start(MacAgentLaunch(folder: folder, preset: Preset.builtIns[0]))
+        #expect(result == .failure(LaunchFailure("Já existe uma aba lead na sessão web-server do Rex.")))
+        #expect(fake.call("window") == nil)
     }
 
     @Test func refusesATabThatExists() async {
@@ -152,15 +160,19 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
 }
 
 @Suite struct LaunchedAgentsStoreTests {
-    @Test func remembersOnlyLivePanes() {
+    @Test func remembersLivePanesAndRecentOnes() {
         let url = FileManager.default.temporaryDirectory.appending(path: "kb-launched-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = LaunchedAgentsStore(url: url)
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(store.load().isEmpty)
-        store.record(block: "block:a", presetID: "builder", alive: [])
-        store.record(block: "block:b", presetID: "custom-1", alive: ["block:a"])
+        store.record(block: "block:a", presetID: "builder", alive: [], now: t0)
+        // Seconds later, before `a` shows in the list: `a` stays.
+        store.record(block: "block:b", presetID: "custom-1", alive: [], now: t0 + 3)
         #expect(store.load() == ["block:a": "builder", "block:b": "custom-1"])
-        store.record(block: "block:c", presetID: "lead", alive: ["block:b"])
+        // Much later: `a` is gone from the list and old, so it goes; `b` is alive and stays.
+        let later = t0 + LaunchedAgentsStore.grace + 60
+        store.record(block: "block:c", presetID: "lead", alive: ["block:b"], now: later)
         #expect(store.load() == ["block:b": "custom-1", "block:c": "lead"])
     }
 }
