@@ -11,15 +11,22 @@ public struct MacAgentLaunch: Sendable, Equatable {
     /// The Rex tab's name (`b1`, `rev`). Nil: the next free one for the preset (`MacLauncher.suggestTab`).
     public var tab: String?
     public var preset: Preset
+    /// Words after the preset's own (`--resume ID`).
+    public var extra: [String]
+    /// The Rex session to go in. Nil: the folder's name.
+    public var session: String?
 
-    public init(folder: String, tab: String? = nil, preset: Preset) {
+    public init(folder: String, tab: String? = nil, preset: Preset, extra: [String] = [], session: String? = nil) {
         self.folder = folder
         self.tab = tab
         self.preset = preset
+        self.extra = extra
+        self.session = session
     }
 
-    /// The Rex session the agent goes in: the folder's name, as `pc-agents` does on Windows.
-    public var sessionLabel: String { URL(fileURLWithPath: folder).lastPathComponent }
+    /// The Rex session the agent goes in: the folder's name, as `pc-agents` does on Windows, unless
+    /// another one was asked for (a parked agent goes back to the session it left).
+    public var sessionLabel: String { session ?? URL(fileURLWithPath: folder).lastPathComponent }
 
     /// What's wrong, in Portuguese, before anything runs.
     public func problem(fileManager: FileManager = .default) -> String? {
@@ -80,7 +87,7 @@ public struct MacLauncher: Sendable {
     /// Starts the agent. Returns where it went, or what went wrong in Portuguese.
     public func start(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
         if let problem = launch.problem() { return .failure(LaunchFailure(problem)) }
-        let line = launch.preset.shellCommand()
+        let line = launch.preset.shellCommand(extra: launch.extra)
         guard let rex = rexPath else { return await startInTerminal(launch, line: line) }
 
         let sessions = await runner.run(rex, ["ls", "--json"], timeout: .seconds(10))
