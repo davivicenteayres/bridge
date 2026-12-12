@@ -23,6 +23,11 @@ final class AppModel {
     var modeRun: ModeRunState?
     /// Rex pane → preset id, for the agents the Bridge started on this Mac.
     private(set) var launched: [String: String] = [:]
+    /// "Desligar tudo" or "Retomar" on this Mac, running now or the last one (until dismissed).
+    var parkRun: ParkRunState?
+    /// The agents parked on this Mac, and what went wrong reading them.
+    private(set) var parked: [ParkedAgent] = []
+    private(set) var parkedProblem: String?
 
     private var pollTask: Task<Void, Never>?
 
@@ -80,6 +85,46 @@ final class AppModel {
         macAgents = await service.macAgents()
         macSeats = await seats
         launched = service.launchedPresets()
+        switch service.parkedMac() {
+        case .success(let list): (parked, parkedProblem) = (list, nil)
+        case .failure(let error): (parked, parkedProblem) = ([], error.description)
+        }
+    }
+
+    var isParking: Bool { parkRun?.isRunning == true }
+
+    /// "Desligar tudo": the Mac's agents park at a safe point, and the Windows goes to game mode
+    /// (the `win down` path) when it's in code mode. `now`: no warning, no waiting.
+    func shutdownAll(now: Bool) {
+        guard !isParking, !isSwitching else { return }
+        if mode == .code { switchMode(to: .game(now: now)) }
+        let mac = macAgents?.agents ?? []
+        parkRun = ParkRunState(kind: .park(now: now))
+        let stream = service.parkMac(mac, now: now)
+        Task {
+            for await event in stream { parkRun?.apply(event) }
+            parkRun?.finish()
+            await refreshMacAgents()
+        }
+    }
+
+    /// "Retomar": the Mac's parked agents come back with `--resume`, and the Windows to code mode.
+    func resumeAll() {
+        guard !isParking, !isSwitching else { return }
+        if mode == .game { switchMode(to: .code) }
+        guard !parked.isEmpty else { return }
+        var run = ParkRunState(kind: .resume)
+        run.rows = parked.map { ParkRunState.Row(id: $0.claudeSessionID, tab: $0.tab ?? "agente", project: $0.rexSession ?? URL(fileURLWithPath: $0.folder).lastPathComponent, state: .working) }
+        parkRun = run
+        let presets = loadPresets().presets
+        Task {
+            let failures = await service.resumeMac(presets: presets)
+            parkRun?.finishResume(failures: failures.mapValues(\.description))
+            // claude takes a moment to show up in `pgrep`.
+            await refreshMacAgents()
+            try? await Task.sleep(for: .seconds(3))
+            await refreshMacAgents()
+        }
     }
 
     /// Who this agent is in Kiwi Channels, when Channels knows its process.

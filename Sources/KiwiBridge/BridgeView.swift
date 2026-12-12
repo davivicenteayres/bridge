@@ -20,6 +20,8 @@ struct BridgeView: View {
                 }
             }
 
+            ShutdownCard()
+
             if let run = model.modeRun {
                 ModeRunPanel(run: run)
             }

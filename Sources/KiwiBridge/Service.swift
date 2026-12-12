@@ -23,6 +23,12 @@ protocol BridgeService: Sendable {
     /// Rex pane → preset id, for the agents the Bridge started here.
     func launchedPresets() -> [String: String]
     func recordLaunch(block: String, presetID: String, alive: Set<String>)
+    /// "Desligar tudo" on this Mac: parks these agents at a safe point (`MacParker`).
+    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
+    /// The agents parked on this Mac, waiting for "Retomar".
+    func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError>
+    /// Brings the parked agents back with `--resume`. What failed, by Claude session.
+    func resumeMac(presets: [Preset]) async -> [String: LaunchFailure]
 }
 
 extension BridgeService {
@@ -48,6 +54,25 @@ extension WindowsBridge: BridgeService {
     }
 
     var presetStore: PresetStore { PresetStore() }
+
+    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
+        let parker = MacParker(rexPath: config.rexPath)
+        return AsyncStream { continuation in
+            let task = Task {
+                _ = await parker.park(agents, now: now) { continuation.yield($0) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError> {
+        Result { () throws(ParkedStore.LoadError) in try ParkedStore().load() }
+    }
+
+    func resumeMac(presets: [Preset]) async -> [String: LaunchFailure] {
+        await MacParker(rexPath: config.rexPath).resume(presets: presets)
+    }
 
     func launchedPresets() -> [String: String] { LaunchedAgentsStore().load() }
 
@@ -124,7 +149,40 @@ final class DemoService: BridgeService {
         }
     }
 
-    func macAgents() async -> AgentList { AgentList(agents: Self.sampleMacAgents + (await state.started)) }
+    func macAgents() async -> AgentList {
+        let parked = Set(await state.parked.map(\.claudeSessionID))
+        return AgentList(agents: (Self.sampleMacAgents + (await state.started)).filter { !parked.contains("demo-\($0.block)") })
+    }
+
+    /// Plays a park: the first agent is idle and stops at once, the others are busy, get the warning
+    /// and stop a moment later. Nothing runs.
+    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
+        AsyncStream { continuation in
+            let task = Task {
+                continuation.yield(.found(agents))
+                if !now { for a in agents.dropFirst() { continuation.yield(.waiting(a)) } }
+                for (i, a) in agents.enumerated() {
+                    try? await Task.sleep(for: .milliseconds(i == 0 || now ? 500 : 1500))
+                    if Task.isCancelled { break }
+                    continuation.yield(.stopping(a))
+                    try? await Task.sleep(for: .milliseconds(400))
+                    await self.state.park(ParkedAgent(
+                        claudeSessionID: "demo-\(a.block)", folder: a.cwd, rexSession: a.rexSession, tab: a.rexWindow))
+                    continuation.yield(.done(a, .parked))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError> { .success(demoParked.withLock { $0 }) }
+
+    func resumeMac(presets: [Preset]) async -> [String: LaunchFailure] {
+        try? await Task.sleep(for: .milliseconds(1200))
+        await state.unparkAll()
+        return [:]
+    }
 
     /// `--demo-no-channels` shows the app as it is on a computer without Kiwi Channels.
     private static let hasChannels = !CommandLine.arguments.contains("--demo-no-channels")
@@ -236,7 +294,13 @@ private actor DemoState {
     func setWSL(_ on: Bool) { wslOn = on }
     func add(_ agent: Agent) { started.append(agent) }
     func remember(block: String, presetID: String) { demoLaunched.withLock { $0[block] = presetID } }
+    var parked: [ParkedAgent] { demoParked.withLock { $0 } }
+    func park(_ agent: ParkedAgent) { demoParked.withLock { $0.append(agent) } }
+    func unparkAll() { demoParked.withLock { $0 = [] } }
 }
+
+/// The demo's "parked.json", in memory.
+private let demoParked = Mutex<[ParkedAgent]>([])
 
 /// The demo's "launched.json", in memory.
 private let demoLaunched = Mutex<[String: String]>([:])
