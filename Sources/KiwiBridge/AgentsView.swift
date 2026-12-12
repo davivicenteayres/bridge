@@ -142,12 +142,16 @@ struct ComputerSection: View {
             } else {
                 ForEach(sorted) { agent in
                     Divider()
-                    AgentRow(agent: agent, computer: computer, presets: presets)
+                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
                 }
             }
         }
         .glassEffect(in: .rect(cornerRadius: 18))
     }
+
+    @Environment(AppModel.self) private var model
+
+    private var showsTask: Bool { agents.contains { model.seat(of: $0, on: computer) != nil } }
 
     /// By project, then by name, so the agents of one project stay together.
     private var sorted: [Agent] {
@@ -162,27 +166,51 @@ struct AgentRow: View {
     let agent: Agent
     let computer: Computer
     let presets: [Preset]
+    /// Some agent of this computer is in a channel, so every row keeps room for the task.
+    var showsTask = false
 
     /// The preset it came from, when the Bridge started it here.
     private var preset: Preset? { model.preset(of: agent, on: computer, among: presets) }
-    private var role: AgentRole? { preset?.channelsRole.flatMap(AgentRole.init(rawValue:)) ?? agent.role }
+    /// Who it is in Kiwi Channels, when Channels knows its process.
+    private var seat: ChannelSeat? { model.seat(of: agent, on: computer) }
+    private var role: AgentRole? {
+        preset?.channelsRole.flatMap(AgentRole.init(rawValue:)) ?? agent.role ?? seat?.agentRole
+    }
 
     var body: some View {
         HStack(spacing: 14) {
-            AgentAvatar(role: role)
+            AgentAvatar(role: role, asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
             Text(agent.name).bold().lineLimit(1)
                 .frame(width: 90, alignment: .leading)
-            Text(preset?.name ?? agent.role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
+                .help(seat.map { "@\($0.handle) no canal \($0.channel)" } ?? "")
+            Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: 100, alignment: .leading)
             Text(agent.project).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: showsTask ? 170 : .infinity, alignment: .leading)
                 .help(agent.displayCwd)
-            Label(Format.running(agent.runningSeconds), systemImage: "clock")
-                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                .help("Há quanto tempo este agente está rodando")
-            Button("Abrir no Rex", systemImage: "arrow.up.forward.app") { model.openInRex(agent, on: computer) }
+            if showsTask {
+                taskText
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let seat, let state = seat.state {
+                AgentStateBadge(seat: seat, state: state, running: agent.runningSeconds)
+            } else {
+                Label(Format.running(agent.runningSeconds), systemImage: "clock")
+                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .help("Há quanto tempo este agente está rodando")
+            }
+            Button { model.openInRex(agent, on: computer) } label: {
+                // With the task and the state on the row, the button keeps only its icon.
+                if showsTask {
+                    Image(systemName: "arrow.up.forward.app")
+                } else {
+                    Label("Abrir no Rex", systemImage: "arrow.up.forward.app")
+                }
+            }
                 .buttonStyle(.glass)
                 .controlSize(.small)
+                .accessibilityLabel("Abrir no Rex")
                 .disabled(agent.rexSessionID == nil)
                 .help("Mostra a aba \(agent.rexWindow ?? "") da sessão \(agent.rexSession ?? "") no Rex")
         }
@@ -197,8 +225,87 @@ struct AgentRow: View {
         }
     }
 
+    @ViewBuilder private var taskText: some View {
+        if let task = seat?.task {
+            Text(task.title).bold().help("\(task.id) · \(task.title)")
+        } else if seat?.state != nil {
+            Text("sem tarefa").foregroundStyle(.secondary)
+        } else {
+            Text("")
+        }
+    }
+
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// What the agent is doing in its channel, in the words of the design: trabalhando, precisa de você,
+/// descansando. "Precisa de você" is a button: it opens Channels, where the question waits.
+struct AgentStateBadge: View {
+    @Environment(AppModel.self) private var model
+    let seat: ChannelSeat
+    let state: ChannelSeat.State
+    let running: Int?
+
+    var body: some View {
+        if seat.needsPerson {
+            Button { model.openChannels() } label: { badge }
+                .buttonStyle(.plain)
+                .help(needsHelp)
+                .accessibilityLabel("Precisa de você. Abrir o Channels")
+        } else {
+            badge.help(help)
+        }
+    }
+
+    private var badge: some View {
+        Label(title, systemImage: symbol)
+            .font(.caption.bold())
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .foregroundStyle(color)
+            .background(color.opacity(0.14), in: .capsule)
+            .contentShape(.capsule)
+    }
+
+    private var title: String {
+        switch state {
+        case .working: "trabalhando"
+        case .waiting: seat.needsPerson ? "precisa de você" : "esperando"
+        case .idle: "descansando"
+        }
+    }
+
+    private var symbol: String {
+        switch state {
+        case .working: "play.fill"
+        case .waiting: seat.needsPerson ? "exclamationmark" : "hourglass"
+        case .idle: "moon.fill"
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .working: .green
+        case .waiting: seat.needsPerson ? .orange : .secondary
+        case .idle: .secondary
+        }
+    }
+
+    private var ran: String { "Rodando há \(Format.running(running))." }
+
+    private var needsHelp: String {
+        let question = seat.gate?.ask.map { " (pergunta #\($0))" } ?? ""
+        return "Espera uma resposta sua no canal \(seat.channel)\(question). Clique pra abrir o Channels."
+    }
+
+    private var help: String {
+        switch state {
+        case .working: "Trabalhando no canal \(seat.channel). \(ran)"
+        case .waiting: "Espera algo que não depende de você\(seat.gate?.text.map { ": \($0)" } ?? ""). \(ran)"
+        case .idle: "Sem tarefa no canal \(seat.channel). \(ran)"
+        }
     }
 }

@@ -9,6 +9,9 @@ protocol BridgeService: Sendable {
     func agents() async -> AgentList
     /// The agents running on this Mac.
     func macAgents() async -> AgentList
+    /// Who each agent is in Kiwi Channels and what it's doing. Nil without Channels on that computer.
+    func macSeats() async -> ChannelSeats?
+    func windowsSeats() async -> ChannelSeats?
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
@@ -27,6 +30,10 @@ extension WindowsBridge: BridgeService {
     private var local: LocalAgents { LocalAgents(rexPath: config.rexPath) }
 
     func macAgents() async -> AgentList { await local.agents() }
+
+    func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
+
+    func windowsSeats() async -> ChannelSeats? { await channelSeats() }
 
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
         await MacLauncher(rexPath: config.rexPath).start(launch)
@@ -113,6 +120,16 @@ final class DemoService: BridgeService {
 
     func macAgents() async -> AgentList { AgentList(agents: Self.sampleMacAgents + (await state.started)) }
 
+    /// `--demo-no-channels` shows the app as it is on a computer without Kiwi Channels.
+    private static let hasChannels = !CommandLine.arguments.contains("--demo-no-channels")
+
+    func macSeats() async -> ChannelSeats? { Self.hasChannels ? ChannelSeats(seats: Self.sampleMacSeats) : nil }
+
+    func windowsSeats() async -> ChannelSeats? {
+        guard Self.hasChannels, await state.wslOn else { return nil }
+        return ChannelSeats(seats: Self.sampleSeats)
+    }
+
     /// Plays a start: a pause, then the agent shows up in the Mac's list. Nothing runs.
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
         try? await Task.sleep(for: .milliseconds(900))
@@ -172,6 +189,27 @@ final class DemoService: BridgeService {
 }
 
 extension DemoService {
+    /// What Channels says of the sample agents, by process: one of each state of the design.
+    static let sampleSeats: [ChannelSeat] = [
+        ChannelSeat(channel: "kiwinotes", handle: "wren", folder: "/home/dev/code/kiwinotes", pid: 2101, role: "builder",
+                    state: .working, task: .init(id: "T12", title: "Busca nas notas")),
+        ChannelSeat(channel: "kiwinotes", handle: "owl", folder: "/home/dev/code/kiwinotes", pid: 2188, role: "reviewer",
+                    state: .working, task: .init(id: "T14", title: "Revisão do PR #88")),
+        ChannelSeat(channel: "kiwi-channels", handle: "finch", folder: "/home/dev/code/kiwi-channels", pid: 2290, role: "builder",
+                    state: .waiting, task: .init(id: "T31", title: "Exportar em PDF"),
+                    gate: .init(kind: "decision", ask: 57, by: "owner", text: "a decision from owner (#57)")),
+        ChannelSeat(channel: "kiwi-channels", handle: "heron", folder: "/home/dev/code/kiwi-channels", pid: 2302, role: "explorer",
+                    state: .idle),
+    ]
+
+    static let sampleMacSeats: [ChannelSeat] = [
+        ChannelSeat(channel: "kiwibridge", handle: "robin", folder: "/Users/dev/code/kiwibridge", pid: 801, role: "lead",
+                    state: .waiting, task: .init(id: "T40", title: "Ponte: travessia"),
+                    gate: .init(kind: "check", text: "a run, step gate ci (2m left)")),
+        ChannelSeat(channel: "kiwibridge", handle: "swift", folder: "/Users/dev/code/kiwibridge", pid: 815, role: "releaser",
+                    state: .idle),
+    ]
+
     /// On the Mac the words after `ccd` and the Claude session aren't known: the tab name says the role.
     static let sampleMacAgents: [Agent] = [
         Agent(pid: 801, block: "block:m1", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",

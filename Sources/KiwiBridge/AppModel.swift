@@ -1,3 +1,4 @@
+import AppKit
 import BridgeCore
 import Foundation
 import Observation
@@ -13,6 +14,9 @@ final class AppModel {
     private(set) var agents: AgentList?
     /// The agents on this Mac.
     private(set) var macAgents: AgentList?
+    /// What Kiwi Channels says of the agents of each computer. Nil without Channels there.
+    private(set) var macSeats: ChannelSeats?
+    private(set) var windowsSeats: ChannelSeats?
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
     /// The mode switch running now, or the last one (until dismissed).
@@ -57,16 +61,42 @@ final class AppModel {
         let status = await service.status()
         self.status = status
         switch status.mode {
-        case .code: agents = await service.agents()
-        case .game: agents = AgentList(agents: [])  // the WSL is off: nobody runs
-        case .offline, .unknown: agents = nil         // can't tell
+        case .code:
+            async let seats = service.windowsSeats()
+            agents = await service.agents()
+            windowsSeats = await seats
+        case .game:
+            agents = AgentList(agents: [])  // the WSL is off: nobody runs
+            windowsSeats = nil
+        case .offline, .unknown:
+            agents = nil  // can't tell
+            windowsSeats = nil
         }
         await mac
     }
 
     private func refreshMacAgents() async {
+        async let seats = service.macSeats()
         macAgents = await service.macAgents()
+        macSeats = await seats
         launched = service.launchedPresets()
+    }
+
+    /// Who this agent is in Kiwi Channels, when Channels knows its process.
+    func seat(of agent: Agent, on computer: Computer) -> ChannelSeat? {
+        switch computer {
+        case .mac: macSeats?.seat(of: agent)
+        case .windows: windowsSeats?.seat(of: agent)
+        }
+    }
+
+    /// Channels answered on some computer.
+    var channelsConnected: Bool { macSeats != nil || windowsSeats != nil }
+
+    /// Brings the Channels app to the front, where the question waits. The demo opens nothing.
+    func openChannels() {
+        guard !isDemo, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.kiwiinit.channels") else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// The presets "+ Agente" offers, and what went wrong reading them.

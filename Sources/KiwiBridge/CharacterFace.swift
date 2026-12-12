@@ -45,6 +45,8 @@ struct CharacterFace: View {
 struct AgentAvatar: View {
     var role: AgentRole?
     var asleep = false
+    /// The amber "!" beside it: it waits on a person.
+    var alert = false
     var size: CGFloat = 28
     @Environment(\.colorScheme) private var scheme
 
@@ -54,6 +56,14 @@ struct AgentAvatar: View {
             .frame(width: size, height: size)
             .background(RoleStyle.color(role, scheme).opacity(0.14), in: .rect(cornerRadius: size * 0.25))
             .opacity(asleep ? 0.6 : 1)
+            .overlay(alignment: .topTrailing) {
+                if alert {
+                    Text("!")
+                        .font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.orange)
+                        .offset(x: size * 0.16, y: -size * 0.14)
+                }
+            }
     }
 }
 
