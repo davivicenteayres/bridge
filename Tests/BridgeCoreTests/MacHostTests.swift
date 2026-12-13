@@ -36,7 +36,10 @@ import Testing
         let mem = Memory(usedBytes: 8 * gb, totalBytes: 16 * gb)
         #expect(MacHostState(onPower: false, lidOpen: true, memory: mem, availableBytes: 8 * gb).notReady
             == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
-        #expect(MacHostState(onPower: true, lidOpen: false, memory: mem, availableBytes: 8 * gb).notReady == "A tampa do Mac está fechada.")
+        // Lid closed on the charger is fine (#1148); on battery the charger is what's missing.
+        #expect(MacHostState(onPower: true, lidOpen: false, memory: mem, availableBytes: 8 * gb).notReady == nil)
+        #expect(MacHostState(onPower: false, lidOpen: false, memory: mem, availableBytes: 8 * gb).notReady
+            == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
         #expect(MacHostState(onPower: true, lidOpen: true, memory: mem, availableBytes: 8 * gb).notReady == nil)
         // Unknown isn't a no.
         #expect(MacHostState(onPower: nil, lidOpen: nil, memory: mem, availableBytes: 8 * gb).notReady == nil)

@@ -4,14 +4,15 @@ import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
 
-// The Mac as a place for agents (spec #689): on the charger, lid open, how many more fit by memory
+// The Mac as a place for agents (spec #689): on the charger, how many more fit by memory
 // ("cabem ~3", an estimate), and kept awake only while it holds agents that came from another computer.
 
 /// What the Mac looks like now, for the Ponte's "Trazer pra cá" and "não cabe".
 public struct MacHostState: Sendable, Equatable {
     /// On the charger. Nil when macOS didn't say (a desktop Mac has no battery and is always on power).
     public var onPower: Bool?
-    /// The lid is open, or there is no lid. Nil when macOS didn't say.
+    /// The lid is open, or there is no lid. Nil when macOS didn't say. Shown, never a refusal: a closed
+    /// lid on the charger (with an external display, the only way macOS keeps a closed Mac awake) is fine (#1148).
     public var lidOpen: Bool?
     public var memory: Memory
     /// Memory that can go to new agents without pushing the Mac into swap: free + speculative + inactive
@@ -28,7 +29,6 @@ public struct MacHostState: Sendable, Equatable {
     /// Why agents shouldn't come now, in Portuguese, or nil when they can.
     public var notReady: String? {
         if onPower == false { return "O Mac está na bateria. Ligue na tomada pra trazer agentes." }
-        if lidOpen == false { return "A tampa do Mac está fechada." }
         return nil
     }
 }
