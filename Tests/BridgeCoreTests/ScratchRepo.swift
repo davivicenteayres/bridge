@@ -8,8 +8,16 @@ final class ScratchRepo: Sendable {
 
     let dir: String
 
+    private static let base = Task { try await ScratchRepo(building: NSTemporaryDirectory() + "kb-repo-base-\(UUID().uuidString)") }
+
     init() async throws {
+        let base = try await Self.base.value
         dir = NSTemporaryDirectory() + "kb-repo-\(UUID().uuidString)"
+        try FileManager.default.copyItem(atPath: base.dir, toPath: dir)
+    }
+
+    private init(building dir: String) async throws {
+        self.dir = dir
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         try await git("init", "-q", "-b", "main")
         try await commit("old history", file: "a")
