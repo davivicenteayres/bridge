@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 
-/// `scripts/check-agent-trailer.sh` against a real git repo in a temp folder.
 @Suite struct AgentTrailerScriptTests {
     static let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appending(path: "../../scripts/check-agent-trailer.sh").standardized.path
@@ -10,7 +9,6 @@ import Testing
 
     struct Run { var status: Int32; var out: String; var err: String }
 
-    /// A throwaway repo with one commit that has no trailer (the old history).
     final class Repo {
         let dir: String
         init() throws {
@@ -57,7 +55,6 @@ import Testing
             return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        /// Commits a change to `file` with `subject`, then `body` paragraphs.
         func commit(_ subject: String, file: String = "f", _ body: String...) throws {
             let path = dir + "/" + file
             let old = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
@@ -77,7 +74,6 @@ import Testing
         let repo = try Repo()
         let base = try repo.head()
         try repo.commit("one", "Why it changed.", AgentTrailerScriptTests.good)
-        // In the same last paragraph as other trailers.
         try repo.commit("two", "Co-Authored-By: Someone <x@example.invalid>\n" + AgentTrailerScriptTests.good)
         let r = try repo.check(base)
         #expect(r.status == 0)
@@ -90,7 +86,6 @@ import Testing
         let base = try repo.head()
         try repo.commit("new", AgentTrailerScriptTests.good)
         #expect(try repo.check(base).status == 0)
-        // From the root, the old ones are named.
         let root = try repo.git("rev-list", "--max-parents=0", "HEAD")
         let r = try repo.check(root)
         #expect(r.status == 1)
@@ -114,15 +109,11 @@ import Testing
     }
 
     @Test(arguments: [
-        // Not in the last paragraph, so not a trailer.
         ["Agent: claude-opus-5-5 on behalf of Alex Dev", "More text after it."],
-        // Missing parts.
         ["Agent: claude-opus-5-5 on behalf of "],
         ["Agent: on behalf of Alex Dev"],
         ["Agent: claude-opus-5-5 for Alex Dev"],
-        // The model is one word.
         ["Agent: claude opus on behalf of Alex Dev"],
-        // Wrong key.
         ["Agents: claude-opus-5-5 on behalf of Alex Dev"],
     ])
     func refusesALineThatIsNotTheTrailer(body: [String]) throws {
@@ -180,5 +171,9 @@ import Testing
         #expect(try repo.check(base, "not-a-commit").status == 2)
         #expect(try repo.check("--bogus", base).status == 2)
         #expect(try repo.check("--person").status == 2)
+
+        let help = try repo.check("-h")
+        #expect(help.status == 0)
+        #expect(help.out.contains("Agent: <model> on behalf of <person>"))
     }
 }

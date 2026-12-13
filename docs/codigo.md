@@ -28,6 +28,7 @@ O nome que a pessoa vê é **Kiwi Bridge** (app, Dock, menu, janela, textos). Pa
   - `scripts/commands.example.json`: exemplo da lista de comandos (a de verdade fica em `/usr/local/etc/kiwibridge/commands.json`, dono root).
   - `Tests/BuildGateTests`: git e processos de verdade onde dá; kiwi, Touch ID e Windows falsos.
 - `scripts/check-agents-script.sh [pc-agents]`: roda o comando dos agentes num Ubuntu no Docker, com `claude`, `rex` e arquivos de estado falsos (precisa do Docker/OrbStack ligado).
+- `scripts/check-agent-trailer.sh BASE [HEAD]` (T1194): confere o trailer `Agent:` em cada commit de `BASE..HEAD` (merges também), pelo `git interpret-trailers --parse`, e diz qual commit falhou. Aceita qualquer pessoa no formato; `--person NOME` (ou `AGENT_TRAILER_PERSON`) exige uma. O CI roda só no intervalo do PR: a história de antes não tem o trailer. `-h` mostra o uso.
 
 ## Build e testes
 ```sh

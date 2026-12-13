@@ -1,39 +1,47 @@
 #!/usr/bin/env bash
-# Every commit in a PR carries who made it and for whom:
-#
-#   Agent: <model> on behalf of <person>
-#
-# as a git trailer (the last paragraph of the message, read by
-# `git interpret-trailers --parse`). Only the PR's commits are checked
-# (BASE..HEAD, merges included): older history doesn't have the line.
-#
-#   scripts/check-agent-trailer.sh BASE [HEAD]
-#   scripts/check-agent-trailer.sh --person "Name" BASE [HEAD]
-#
-# --person (or AGENT_TRAILER_PERSON) also requires that person after
-# "on behalf of"; without it, any non-empty name passes.
-# Exit: 0 all good, 1 some commit failed (each one is named), 2 bad usage.
 set -euo pipefail
 
 usage() {
-	echo 'usage: check-agent-trailer.sh [--person NAME] BASE [HEAD]' >&2
+	cat <<'USAGE'
+usage: check-agent-trailer.sh [--person NAME] BASE [HEAD]
+
+Checks that every commit in BASE..HEAD (HEAD defaults to HEAD, merges
+included) ends with the trailer
+
+  Agent: <model> on behalf of <person>
+
+in the last paragraph of its message, as read by
+`git interpret-trailers --parse`. The model is one word and the person
+isn't empty. --person NAME (or AGENT_TRAILER_PERSON) also requires that
+person. Each commit without it is named.
+
+Exit: 0 all good, 1 some commit failed, 2 bad usage.
+USAGE
+}
+
+die_usage() {
+	usage >&2
 	exit 2
 }
 
 person="${AGENT_TRAILER_PERSON:-}"
 while [ $# -gt 0 ]; do
 	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
 	--person)
-		[ $# -ge 2 ] || usage
+		[ $# -ge 2 ] || die_usage
 		person="$2"
 		shift 2
 		;;
 	--) shift; break ;;
-	-*) usage ;;
+	-*) die_usage ;;
 	*) break ;;
 	esac
 done
-[ $# -ge 1 ] && [ $# -le 2 ] || usage
+[ $# -ge 1 ] && [ $# -le 2 ] || die_usage
 base="$1"
 head="${2:-HEAD}"
 
@@ -44,8 +52,6 @@ for rev in "$base" "$head"; do
 	fi
 done
 
-# One "Agent:" trailer line is good when it reads "<model> on behalf of <person>":
-# the model is one word, the person isn't empty (and is $person, if given).
 good_line() {
 	local value="${1#Agent: }" model who
 	case "$value" in
