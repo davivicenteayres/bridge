@@ -169,6 +169,26 @@ import UniformTypeIdentifiers
         #expect(result.output.contains("tela (no texto da imagem)"))
     }
 
+    @Test func findsWhatOnlyTheMergeCommitWrote() throws {
+        let repo = try Repo()
+        let base = try repo.head()
+        try repo.git("checkout", "-q", "-b", "side")
+        try repo.write("s.txt", "lado\n")
+        try repo.commit("lado")
+        try repo.git("checkout", "-q", "main")
+        try repo.write("m.txt", "main\n")
+        try repo.commit("main")
+        try repo.git("merge", "-q", "--no-commit", "side")
+        try repo.write("evil.txt", "segredo-falso\n")
+        try repo.commit("merge")
+        try repo.git("rm", "-q", "evil.txt")
+        try repo.commit("tira")
+        #expect(try repo.check().status == 0)
+        let result = try repo.check([base, "HEAD"])
+        #expect(result.status == 1)
+        #expect(result.output.contains("evil.txt:1"))
+    }
+
     @Test func checksTheWholeRepoFromASubfolder() throws {
         let repo = try Repo()
         try repo.write("docs/a.md", "segredo-falso\n")

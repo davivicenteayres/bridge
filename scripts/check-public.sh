@@ -146,7 +146,7 @@ if [ -n "$base" ]; then
         git log -1 --format='%an%n%ae%n%cn%n%ce' "$sha" | matches && hit "autor do commit $short"
         while IFS=$'\t' read -r path line; do
             [ -n "$path" ] && hit "commit $short: $(show "$path"):$line"
-        done < <(git show --format= --diff-merges=off --unified=0 --no-color --no-ext-diff --no-renames "$sha" | PATTERN="$pattern" LC_ALL=C awk '
+        done < <(git show --format= --diff-merges=first-parent --unified=0 --no-color --no-ext-diff --no-renames "$sha" | PATTERN="$pattern" LC_ALL=C awk '
             BEGIN { pat = tolower(ENVIRON["PATTERN"]) }
             /^diff --git / { header = 1; next }
             header && /^\+\+\+ / { file = substr($0, 7); next }
@@ -160,7 +160,7 @@ if [ -n "$base" ]; then
             printf '%s\n' "$path" | matches && hit "commit $short: nome de arquivo: $(show "$path")"
             case "$2" in 160000) continue ;; esac
             check_blob "$4" "commit $short: $(show "$path")"
-        done < <(git diff-tree -r --no-commit-id --no-renames --diff-filter=AMT --root "$sha")
+        done < <(git diff-tree -r --no-commit-id --no-renames --diff-filter=AMT --diff-merges=first-parent --root "$sha")
     done
 fi
 
