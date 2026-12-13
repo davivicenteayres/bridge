@@ -135,7 +135,7 @@ struct PonteScene {
         if kind == .crossing { return run?.direction == .toWindows ? "ficando livre" : "recebendo os agentes" }
         let power = place.state.onPower == false ? "na bateria" : "na tomada"
         let came = model.migratedAgents.count
-        if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(power), não dorme" }
+        if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(power), não dorme sozinho" }
         return "\(power) · \(place.capacity.label)"
     }
 
