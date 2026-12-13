@@ -18,6 +18,7 @@ done
 report "try!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])try!' Sources Tests | cut -d: -f1,2)
 report "as!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])as!' Sources Tests | cut -d: -f1,2)
 report "Any" < <(grep -rnw --include='*.swift' -e 'Any' Sources Tests | cut -d: -f1,2)
+report "waitUntilExit no teste (use TestProcess.run)" < <(grep -rnF --include='*.swift' -e 'waitUntilExit' Tests | grep -v '/TestProcess\.swift:' | cut -d: -f1,2)
 if [ "$found" -gt 0 ]; then
     echo "check-forbidden: $found uso(s) do que o AGENTS.md proíbe. JSON vira struct Decodable; estado entre threads vai num Mutex." >&2
     exit 1

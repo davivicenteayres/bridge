@@ -1,7 +1,6 @@
 import Foundation
 
-final class ScratchRepo {
-    struct Run { var status: Int32; var out: String; var err: String }
+final class ScratchRepo: Sendable {
 
     static func script(_ name: String) -> String {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../scripts/\(name)").standardized.path
@@ -9,11 +8,11 @@ final class ScratchRepo {
 
     let dir: String
 
-    init() throws {
+    init() async throws {
         dir = NSTemporaryDirectory() + "kb-repo-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        try git("init", "-q", "-b", "main")
-        try commit("old history", file: "a")
+        try await git("init", "-q", "-b", "main")
+        try await commit("old history", file: "a")
     }
 
     deinit { try? FileManager.default.removeItem(atPath: dir) }
@@ -31,36 +30,24 @@ final class ScratchRepo {
     }
 
     @discardableResult
-    func run(_ exe: String, _ args: [String], env extra: [String: String] = [:]) throws -> Run {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = args
-        p.currentDirectoryURL = URL(fileURLWithPath: dir)
-        p.environment = ScratchRepo.env.merging(extra) { $1 }
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out
-        p.standardError = err
-        try p.run()
-        let o = out.fileHandleForReading.readDataToEndOfFile()
-        let e = err.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return Run(status: p.terminationStatus, out: String(decoding: o, as: UTF8.self), err: String(decoding: e, as: UTF8.self))
+    func run(_ exe: String, _ args: [String], env extra: [String: String] = [:]) async throws -> Ran {
+        try await TestProcess.run(exe, args, in: dir, environment: ScratchRepo.env.merging(extra) { $1 })
     }
 
     @discardableResult
-    func git(_ args: String...) throws -> String {
-        let r = try run("/usr/bin/git", args)
+    func git(_ args: String...) async throws -> String {
+        let r = try await run("/usr/bin/git", args)
         guard r.status == 0 else { throw NSError(domain: "git", code: Int(r.status), userInfo: [NSLocalizedDescriptionKey: r.err]) }
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func commit(_ subject: String, file: String = "f", _ body: String...) throws {
+    func commit(_ subject: String, file: String = "f", _ body: String...) async throws {
         let path = dir + "/" + file
         let old = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         try (old + subject + "\n").write(toFile: path, atomically: true, encoding: .utf8)
-        try git("add", file)
-        try run("/usr/bin/git", ["commit", "-q", "-m", subject] + body.flatMap { ["-m", $0] })
+        try await git("add", file)
+        try await run("/usr/bin/git", ["commit", "-q", "-m", subject] + body.flatMap { ["-m", $0] })
     }
 
-    func head() throws -> String { try git("rev-parse", "HEAD") }
+    func head() async throws -> String { try await git("rev-parse", "HEAD") }
 }

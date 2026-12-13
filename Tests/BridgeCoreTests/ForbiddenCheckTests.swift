@@ -6,7 +6,7 @@ struct ForbiddenCheckTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("scripts/check-forbidden.sh")
 
-    func run(_ files: [String: String], folders: [String] = ["Sources/X", "Tests/Y"]) throws -> (status: Int32, output: String) {
+    func run(_ files: [String: String], folders: [String] = ["Sources/X", "Tests/Y"]) async throws -> (status: Int32, output: String) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("forbidden-\(UUID().uuidString)")
         let scripts = root.appendingPathComponent("scripts")
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
@@ -17,39 +17,46 @@ struct ForbiddenCheckTests {
         for (path, text) in files {
             try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [scripts.appendingPathComponent("check-forbidden.sh").path]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        return (process.terminationStatus, output)
+        let r = try await TestProcess.run(
+            "/bin/bash", [scripts.appendingPathComponent("check-forbidden.sh").path], errorsIntoOut: true)
+        return (r.status, r.out)
     }
 
-    @Test func passesCleanCode() throws {
-        let result = try run(["Sources/X/a.swift": "let c = AnyHashable(1)\nlet d: any Error = CancellationError()\n"])
+    @Test func passesCleanCode() async throws {
+        let result = try await run(["Sources/X/a.swift": "let c = AnyHashable(1)\nlet d: any Error = CancellationError()\n"])
         #expect(result.status == 0)
     }
 
-    @Test func aBangAfterANameIsntForbidden() throws {
+    @Test func aBangAfterANameIsntForbidden() async throws {
         let bang = "!"
         let code = "let a = entry\(bang)\nretry\(bang)()\nlet s = canvas\(bang).size\n"
-        let result = try run(["Sources/X/a.swift": code])
+        let result = try await run(["Sources/X/a.swift": code])
         #expect(result.status == 0)
     }
 
-    @Test func refusesWithoutTheFolders() throws {
-        let result = try run([:], folders: ["Sources/X"])
+    @Test func processWaitsInTestsGoThroughTestProcess() async throws {
+        let wait = "p.wait" + "UntilExit()\n"
+        let result = try await run([
+            "Sources/X/a.swift": wait,
+            "Tests/Y/TestProcess.swift": wait,
+            "Tests/Y/b.swift": "let x = 1\n" + wait,
+        ])
+        #expect(result.status == 1)
+        #expect(result.output.contains("b.swift:2: wait" + "UntilExit no teste"))
+        #expect(!result.output.contains("a.swift"))
+        #expect(!result.output.contains("TestProcess.swift"))
+        #expect(result.output.contains("1 uso(s)"))
+    }
+
+    @Test func refusesWithoutTheFolders() async throws {
+        let result = try await run([:], folders: ["Sources/X"])
         #expect(result.status == 2)
     }
 
-    @Test func namesEachForbiddenUse() throws {
+    @Test func namesEachForbiddenUse() async throws {
         let bang = "!"
         let tokens = ["try" + bang, "[String: " + "A" + "ny]", "as" + bang, "@unchecked " + "Sendable", "nonisolated" + "(unsafe)", "@pre" + "concurrency"]
-        let result = try run([
+        let result = try await run([
             "Sources/X/a.swift": "let a = \(tokens[0]) x()\nlet b: \(tokens[1]) = [:]\nlet e = y \(tokens[2]) Int\n",
             "Tests/Y/b.swift": "final class F: \(tokens[3]) {}\n\(tokens[4]) var g = 1\n\(tokens[5]) import Z\n",
         ])

@@ -146,22 +146,11 @@ struct LiveAgentsTests {
         let created = MacLauncher.createdIDs(made.stdout)
         let session = try #require(created.session)
         let window = created.window
-        defer { _ = ProcessRunner.runAndForget(rex, ["-S", "win", "kill", session]) }
 
         let agent = Agent(
             pid: 0, block: "b", claudeSessionID: "s", cwd: "/", args: "",
             rexSessionID: session, rexSession: "kb-live-test", rexWindowID: window, rexWindow: "aba")
         #expect(await bridge.openInRex(agent))
-    }
-}
-
-extension ProcessRunner {
-    static func runAndForget(_ executable: String, _ arguments: [String]) -> Bool {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: executable)
-        p.arguments = arguments
-        guard (try? p.run()) != nil else { return false }
-        p.waitUntilExit()
-        return p.terminationStatus == 0
+        _ = try await TestProcess.run(rex, ["-S", "win", "kill", session])
     }
 }
