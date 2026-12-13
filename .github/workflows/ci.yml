@@ -32,6 +32,12 @@ jobs:
         run: swift format lint --strict -r Sources Tests
       - name: action pins
         run: scripts/check-action-pins.sh
+      - name: agent trailer
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-agent-trailer.sh "$BASE" "$HEAD_SHA"
       - name: dados sensíveis
         env:
           PUBLIC_GUARD_PATTERNS: ${{ secrets.PUBLIC_GUARD_PATTERNS }}
