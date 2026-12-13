@@ -47,6 +47,7 @@ open "build/Kiwi Bridge.app" --args --demo
 ```sh
 swift format lint --strict -r Sources Tests   # repo / static: formatação (.swift-format); `swift format -i -r Sources Tests` conserta
 scripts/check-action-pins.sh                  # repo / static: toda Action fixada num commit de 40 letras, com `# vN` ao lado
+scripts/check-agent-trailer.sh BASE HEAD      # repo / static, só em PR: a linha `Agent:` em cada commit (T1194)
 scripts/check-public.sh BASE HEAD             # repo / static: dados sensíveis (T1193); precisa da lista em PUBLIC_GUARD_PATTERNS
 swift build && swift test                     # test / unit
 scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid

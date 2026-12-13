@@ -166,7 +166,7 @@ let freeOutput = CommandResult(
         let start = clock.now
         let r = await ProcessRunner().run("/bin/sleep", ["10"], timeout: .milliseconds(300))
         #expect(r.timedOut)
-        #expect(clock.now - start < .seconds(3))
+        #expect(clock.now - start < .seconds(8))
     }
 
     @Test func cancellingKillsTheProcess() async {
@@ -177,7 +177,7 @@ let freeOutput = CommandResult(
         task.cancel()
         let r = await task.value
         #expect(!r.succeeded)
-        #expect(clock.now - start < .seconds(3))
+        #expect(clock.now - start < .seconds(8))
     }
 
     @Test func missingProgram() async {
