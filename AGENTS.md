@@ -1,58 +1,48 @@
-# Kiwi Bridge
+# AGENTS.md
 
-O nome que o dono vê é **Kiwi Bridge**, separado (#583): app, Dock, menu, janela, textos. Pasta, repo, targets, módulos e bundle id ficam `kiwibridge`/`KiwiBridge`/`BridgeCore`.
+## Nossa filosofia
 
-App nativo macOS (SwiftUI) que controla o Windows do dono e os agentes que rodam no WSL dele. Spec: #317 no canal `mac-win-sync-code` do kiwi.
+- O otimismo vence tudo.
+- A gente se recusa a confundir "funciona" ou "pronto" com bom.
+- Ambição, criatividade, ousadia.
 
-## Estrutura
-- `Sources/BridgeCore`: camada sem tela. Fala com o Windows pelas conexões ssh que já existem (`ssh windows` = Windows/PowerShell, `ssh win` = Linux do WSL, porta 2222) e devolve structs Swift. Não abre porta no Mac.
-  - `Presets.swift`: os presets (os 6 do `ccd` com os mesmos valores, editar/duplicar/criar em `~/Library/Application Support/KiwiBridge/presets.json`) e o comando completo do `claude` que eles montam. Preset novo ou duplicado nasce sem "agir sem confirmação".
-  - `LocalAgents.swift`: os agentes que rodam neste Mac (o lado local do `agents()` do Windows): processos `claude` em abas do Rex, com pasta, tempo e nomes da sessão e da aba. Só lê.
-  - `MacParker.swift` (T1062): o "Desligar tudo" do Mac. Lê o `~/.claude/sessions/<pid>.json` de cada agente (sessão e `busy`/`idle`). Quem está `busy` recebe um aviso de uma linha pelo Rex, e a Bridge espera ficar `idle` (até 3 min). Grava o `parked.json` (600) antes do `kill -TERM` e fecha o bloco. Sem sessão conhecida, o agente não é desligado; se não sair, ele sai do retrato. "Retomar" reabre na mesma sessão e aba, com o preset e `--resume`, e pula quem já está rodando. Na Ponte, o cartão "Fim do dia" faz isso e põe o Windows em modo jogo (o caminho do `win down`).
-  - `StayHere.swift` (T962): as pastas do Mac marcadas "nunca sai daqui" (Ajustes, `stay-here.json` em Application Support). `refusal(handle:macFolder:)` diz por que a Ponte não move um agente; vale pra pasta marcada e pra tudo dentro dela, sem diferenciar maiúscula e com symlink resolvido. Arquivo ilegível é erro, e aí a Ponte não move ninguém.
-  - `AgentRole.swift` e `Characters.swift`: o papel de um agente pelas palavras do `ccd` ou pelo nome da aba (`b1`, `rev`, `lead`) e o personagem do Channels de cada papel. `SVGPath.swift` lê o desenho. Os desenhos vêm de `docs/design/bridge2/personagens.json`.
-  - `ChannelsSeats.swift`: quem é cada agente no Kiwi Channels e o que está fazendo (canal, @nome, tarefa, estado, se espera uma pessoa). Lê o `kiwi seat list --json` no Mac e, pelo `ssh win`, no WSL, e casa com os agentes pelo pid (no Windows, também pela sessão do Claude). Só lê. Sem `kiwi`, com `kiwi` antigo ou formato desconhecido devolve nada, sem erro: a Bridge funciona sem o Channels. `KIWIBRIDGE_KIWI=/caminho/do/kiwi swift test` confere com um `kiwi` de verdade.
-- `Sources/kb-status`: CLI que imprime o status uma vez (`--json` pra ver a struct).
-- `Sources/kb-mode`: CLI que troca o modo como o app vai trocar (`kb-mode code` = `win up`, `kb-mode game [--now]` = `win down`). **Muda o estado do Windows:** só rode com o ok do dono.
-- `Sources/kb-agents`: CLI que lista os agentes vivos por sessão do Rex, como o `win ls` (`--script` imprime o comando que vai pelo `ssh win`).
-- `Sources/KiwiBridge`: o app (SwiftUI, Liquid Glass do macOS 26). Design 2 aprovado pelo dono (#433), referência em `docs/design/`. O desenho da Kiwi Bridge 2 (spec #689, aprovado no #783) está em `docs/design/bridge2/`: abas no topo, personagens do Channels, Ponte. Já no app (T823): as abas `Agentes · Ponte · Presets · Pedidos · Histórico · Ajustes` (abre em Agentes) e a aba Agentes por computador (Mac e Windows) com os personagens. O "+ Agente" do Mac (T964, `MacLauncher`) abre o preset numa aba nova do Rex, na sessão com o nome da pasta do projeto (sem Rex, no Terminal), e guarda em `launched.json` de qual preset veio cada aba. A aba Ponte (T1037) segue `docs/design/bridge2/ponte*.html`: os dois computadores como lugares e um botão, "Trazer N pra cá", que atravessa quem o plano diz (`CrossingPlan` em `BridgeCore`: quem vem, quem fica e por quê), um de cada vez, e **só libera o Windows se todos chegarem** (pela troca de modo que já existia, que estaciona quem ficou). **A travessia nasce desligada:** só roda com Ajustes → "Ponte ao vivo (em teste)" ligado (`LiveCrossingSwitch` em `BridgeCore`, com teste do padrão desligado); desligado, "Trazer pra cá" e "Mandar pro Windows" ficam travados dizendo por quê, e o serviço recusa mesmo se alguém chamar. "Só liberar o Windows" e "Desligar tudo" não dependem disso. **Mesmo ligado, os botões mudam o estado dos dois computadores: só clique ao vivo com o ok do dono.** Falha ou "Cancelar": quem está na ponte volta, quem chegou fica, o Windows não é liberado. "Mandar N pro Windows" religa o Windows se ele estava livre e devolve, um de cada vez, quem veio de lá (`CrossingEngine.sendBack`, T1041). No `--demo` o motor é falso: `--demo-bring` clica o botão, `--demo-send` manda todos de volta depois, `--demo-locked` mostra os botões travados, `--demo-stall` para o terceiro agente na ponte, `--demo-cancel` cancela ali, `--demo-fail` faz o segundo falhar, `--demo-fits N` muda quantos cabem, `--demo-battery` tira o Mac da tomada, `--demo-no-monitor` deixa o Mac sem monitor externo (com agentes que vieram, a Ponte avisa que fechar a tampa faz ele dormir), `--demo-offline` deixa o Windows sem resposta. Com o Kiwi Channels (T903), a aba Agentes mostra a tarefa e o estado de cada agente (trabalhando, precisa de você, descansando), o `!` abre o app do Channels e o rodapé leva o selo "Channels conectado"; sem ele, fica como antes (`--demo-no-channels` mostra assim). `--demo` usa dados falsos e não mexe no Windows; `--section agents|bridge|presets|requests|history|settings` abre numa aba; `--demo-switch` toca um modo jogo falso (prints); `--demo-add-agent` abre o "+ Agente" (prints).
-  - **Pedidos (T598):** o app é o próprio porteiro quando existe o `gate.json` (as mesmas peças do `kb-gate run`). Só um dos dois atende por vez: trava em `~/Library/Application Support/KiwiBridge/gate.lock` (`GateLock`); "Atender pedidos" desliga no app. A tela mostra o pedido de agora num cartão grande (como o rascunho 5) e os últimos 30 (`requests.json`, `GateActivity`). `--demo --section requests --demo-request` toca um pedido falso (digital → build → passou); `--demo-hold finger|building` para ali, pra print. Sem Touch ID e sem kiwi no demo.
-- `Sources/BridgeCore/CrossingAgentBuilder.swift` (T1068): de um agente do Windows pro `CrossingAgent` da Ponte (`LiveCrossingResolver`). Do kiwi do Windows saem só o código e a sala do canal e o assento do agente (o `jq` escolhe no WSL; nenhuma chave passa pelo app). A pasta do mesmo repo no Mac vem de `project-folders.json` (Ajustes → "Pastas no Mac").
-- `Tests/BridgeCoreTests`: Swift Testing, com um `CommandRunner` falso.
-- **Pedidos de build com Touch ID (T356, spec #317 item 5):**
-  - `Sources/BuildGateCore`: o que roda como o usuário `kiwibuild` (validação do pedido, lista de comandos com dono root, checkout limpo do commit exato, `posix_spawn` em grupo próprio). Fica pequeno de propósito: sem Touch ID, sem kiwi.
-  - `Sources/BuildGate`: o lado do app (dono): lê os canais pelo `kiwi`, confere assinatura (`trust`/`sigOk`) e a lista de agentes por canal+chave, baixa o commit do WSL pelo `ssh win` pra `/Users/Shared/kiwibridge/mirrors`, pede a digital (`--biometrics-only`) e roda pelo `sudo`.
-  - `Sources/kb-run-build`: o runner, instalado com dono root em `/usr/local/libexec/kiwibridge/`. Sem argumentos; o pedido vem em JSON pela entrada padrão.
-  - `Sources/kb-gate`: o porteiro sem tela (`kb-gate check`, `kb-gate run`), com as mesmas peças do app. Não roda junto com o app atendendo (trava `gate.lock`).
-  - `scripts/install-build-gate.sh`: **precisa do admin do dono** (usuário/grupo `kiwibuild`, regra do `sudo`, `/usr/local/...`). Não rode sem o ok dele. `--uninstall` desfaz.
-  - `scripts/commands.example.json`: exemplo da lista de comandos (a de verdade fica em `/usr/local/etc/kiwibridge/commands.json`, dono root).
-  - `Tests/BuildGateTests`: git e processos de verdade onde dá; kiwi, Touch ID e Windows falsos.
-- `scripts/check-agents-script.sh [pc-agents]`: roda o comando dos agentes num Ubuntu no Docker, com `claude`, `rex` e arquivos de estado falsos (precisa do Docker/OrbStack ligado).
+E a mais importante de todas: a gente conserta tudo!
 
-## Build e testes
-```sh
-swift build
-swift test                       # sem rede, usa o runner falso
-KIWIBRIDGE_LIVE=1 swift test     # inclui os testes que falam com o Windows de verdade (rede de casa)
-.build/debug/kb-status           # status ao vivo
-scripts/build-app.sh             # gera "build/Kiwi Bridge.app" (sem projeto do Xcode)
-open "build/Kiwi Bridge.app" --args --demo
-```
+## Código
 
-O que o CI confere (`.github/workflows/ci.yml`, T1192), e dá pra rodar igual aqui antes de mandar:
-```sh
-swift format lint --strict -r Sources Tests   # repo / static: formatação (.swift-format); `swift format -i -r Sources Tests` conserta
-scripts/check-action-pins.sh                  # repo / static: toda Action fixada num commit, com `# vN` ao lado
-swift build && swift test                     # test / unit
-scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
-```
-- O CI roda no runner `xcode-27` com o **Xcode 27.2 fixo** (`DEVELOPER_DIR` no topo do `ci.yml`): o mesmo Swift e o mesmo `swift format` dos Macs. Subir de Xcode é mudar essa linha, num PR.
-- O `ci-ok` só passa com os três jobs verdes. O CI nunca fala com o Windows: sem `ssh`, sem `KIWIBRIDGE_LIVE`, sem segredo.
-- `git config blame.ignoreRevsFile .git-blame-ignore-revs` faz o `git blame` pular o commit que só formatou.
+- Sem comentário no código: o contexto vai no commit e no PR. Uma exceção: um comentário dentro de um `catch`, dizendo por que o erro é ignorado ou tratado daquele jeito. O CI não confere isso; a revisão confere.
+- Tudo com tipo estrito, no Swift 6 com concorrência estrita. Proibido: `Any` e `[String: Any]`, `try!`, `as!`, `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency` e diretivas que calam ferramenta (`// swift-format-ignore`). JSON vira `struct` `Decodable`.
+- Formatação pelo `swift format lint --strict`, com o `.swift-format` da raiz.
+- Testes com Swift Testing. `swift test` roda sem rede: o Windows, o `kiwi`, o Touch ID e o `ssh` entram por um `CommandRunner` falso. Os testes que falam com o Windows de verdade só rodam com `KIWIBRIDGE_LIVE=1`, na rede de casa (`docs/teste-ao-vivo.md`), nunca no CI.
+- Tela segue o [`DESIGN.md`](DESIGN.md) (vidro, cores, personagens, as palavras da tela). Os textos da tela são em português.
+- O que entra pelo app ou pelo `ssh` é tratado como texto de fora: confere antes de pôr numa linha de shell ou num caminho. O que protege a pessoa está no [`SECURITY.md`](SECURITY.md); mudança que mexe nisso atualiza o arquivo no mesmo PR.
+- O mapa do código, e como construir e testar, está em [`docs/codigo.md`](docs/codigo.md). Arquivo novo ou que muda de papel atualiza o mapa no mesmo PR.
 
-## Regras
-- Um branch por tarefa (`t350-…`), saindo de `main`.
-- A função `win` no `~/.zshrc` e o `~/.local/bin/pc-agents` no WSL continuam sendo o plano B: o app chama as mesmas peças, não as substitui. Antes de mexer em qualquer coisa fora desta pasta (`~/.zshrc`, `pc-agents`, Windows), explique no canal o que vai mudar.
+## Branches e CI
+
+- Uma tarefa = um branch = um PR. O branch leva o nome da tarefa (por exemplo `T1195-docs`), sai de um `main` recente, e o PR vai pro `main`. PR pequeno. O CI do PR roda sozinho e o `ci-ok` é a porta: ele depende de `repo / static`, `test / unit` e `build / app`. Merge com `gh pr merge <N> --squash --auto --match-head-commit <sha completo>`: entra quando o `ci-ok` fica verde. O `main` só aceita squash. Se o `main` andou e o PR tem conflito, faça merge do `main` no branch e resolva lá; nunca rebase nem force-push.
+- Pessoas trabalham do mesmo jeito: um branch = um PR. Ninguém faz merge local no `main`.
+- Commits pequenos. Antes de cada push, rode as checagens da área que você mexeu (`swift format lint --strict --recursive Sources Tests`, `swift build`, `swift test`) e depois um `git push` simples.
+- Proibido: force-push, `--no-verify`, `[skip ci]` e merge com o `ci-ok` vermelho. (Os comandos git que a Ponte roda no repo de um agente durante a travessia não contam: rodam lá, não neste repo.)
+- Processo longo (build do app, testes, esperar o CI) roda destacado, em segundo plano, pra uma interrupção não matá-lo: pelo modo de fundo da ferramenta do agente ou com `nohup <comando> > arquivo.log 2>&1 &`. Siga o log em vez de travar o turno esperando.
+- Toda mudança vem com a checagem dela, como um passo no job da área em `.github/workflows/ci.yml`. Teste novo entra no `test / unit`. Um job novo só quando a checagem precisa de outro runner ou ficaria muito mais lenta que o resto do job; aí ele se chama `<área> / <checagem>`, tem `timeout-minutes` e entra no `needs` do `ci-ok`. As Actions são fixadas por SHA. A única checagem obrigatória é o `ci-ok`.
+- O CI nunca fala com o Windows: nada de `ssh`, nada de `KIWIBRIDGE_LIVE`, nenhum segredo além da lista de palavras sensíveis.
+
+### Repo público
+
+- Nada de dado pessoal ou do trabalho no repo, em código, testes, docs, imagens, mensagens de commit ou PR: nome de pessoa, e-mail, IP, usuário do Windows, caminho de credencial, nome de empresa ou de projeto de trabalho. Nos testes e exemplos, use nomes genéricos (`/home/dev`, `/Users/dev`, `side-project`, `work/web-server`).
+- O CI confere cada PR (linhas que entram, mensagens, autor e imagens novas) contra uma lista de palavras guardada num segredo do repo, nunca no repo. Sem a lista, a checagem falha em vez de passar.
 - A máquina se chama "Windows", nunca "PC".
-- Na tela, nada de "WSL", "modo jogo" ou "modo código" (T1133): o Windows está **livre** ou **trabalhando**, e os botões são "Liberar o Windows" e "Religar o Windows". Ajustes mostra as conexões como são, e as linhas cruas dos comandos (`pc-agents`) aparecem como vieram. No código, nos CLIs e nos comentários os nomes técnicos continuam.
+
+### O que pede o ok do dono
+
+- `kb-mode` muda o estado do Windows (`code` = religar, `game` = liberar): só rode com o ok do dono.
+- `scripts/install-build-gate.sh` precisa da senha de admin do dono (cria o usuário `kiwibuild`, a regra do `sudo` e arquivos em `/usr/local`). Não rode sem o ok dele. `--uninstall` desfaz.
+- Antes de mexer em qualquer coisa fora deste repo (`~/.zshrc`, o `pc-agents` no WSL, o Windows), explique no canal o que vai mudar. A função `win` do `~/.zshrc` e o `pc-agents` continuam sendo o plano B: o app chama as mesmas peças, não as substitui.
 - Nenhuma credencial passa pelo app.
+
+## Autoria
+
+- Só agentes fazem commit; não há commit de pessoa. Todo agente age em nome de uma pessoa e assina como `{modelo} on behalf of {pessoa}`, com o handle do GitHub da pessoa (o nome dela não entra no repo público):
+  - commits: o trailer `Agent: {modelo} on behalf of {handle}` é obrigatório em todo commit (o CI recusa commit sem ele), por exemplo `Agent: claude-opus-5-5 on behalf of davivicenteayres`;
+  - PRs: a primeira linha da descrição do PR, e de todo comentário, revisão, comentário de linha e resposta.

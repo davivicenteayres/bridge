@@ -1,0 +1,73 @@
+# DESIGN.md
+
+A fonte da verdade de como a Kiwi Bridge parece e fala. O desenho aprovado está em [`docs/design/bridge2/`](docs/design/bridge2/README.md) (protótipos em HTML, 1440×900, com uma imagem de cada tela); este arquivo diz como ele vira SwiftUI. Mudança visual ou de texto que foge daqui atualiza este arquivo no mesmo PR.
+
+Fontes no código: `Sources/KiwiBridge/CharacterFace.swift` (personagens e cores dos papéis), `RootView.swift` (abas e rodapé), `BridgeView.swift` (a Ponte), `AgentsView.swift` (a lista), `BridgeCore/Characters.swift` e `docs/design/bridge2/personagens.json` (os desenhos).
+
+## 1. Identidade numa linha
+
+Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Kiwi Channels. Fala do ponto de vista de quem está no Mac, em português, sem termo de máquina. Cor quer dizer estado, nunca enfeite.
+
+## 2. Estrutura
+
+- **Abas no topo**, em cápsula de vidro, sem barra lateral: `Agentes` · `Ponte` · `Presets` · `Pedidos` · `Histórico` · `Ajustes`. O app abre em `Agentes`.
+- **Rodapé:** o estado da conexão com o Windows ("Windows · conectado · visto agora"), o selo "Demonstração" no `--demo` e o selo "Channels conectado" quando há Kiwi Channels.
+- **Menu da barra:** ícone em modelo (preto no transparente, `Resources/menubar.png`), com o estado e os botões "Liberar o Windows" e "Religar o Windows".
+- **Um cartão por computador.** Cada um com o desenho do tipo dele, dos SF Symbols (`laptopcomputer`, `desktopcomputer`, `pc`, `server.rack`, `cloud`). Nunca o logo da Apple nem da Microsoft. O computador onde a pessoa está leva o selo "você está aqui".
+
+## 3. Vidro, forma e tipo
+
+- **Vidro:** `glassEffect` do SwiftUI nos cartões e nas cápsulas, nunca um desfoque feito à mão. Cantos: `20` nos cartões grandes, `18` nos cartões de computador, `16` e `12` nos menores; cápsula (`.capsule`) nas abas, selos e botões.
+- **Vidro com estado:** `.regular.tint(cor.opacity(…))` só quando o cartão diz um estado (o pedido de build na fase dele, a troca que deu certo ou falhou, o agente selecionado).
+- **Botões:** cápsula; o principal da tela é um só e diz quantos agentes vão ("Mandar 3 pro Windows").
+- **Tipo:** a fonte do sistema. Título da tela em `.largeTitle`, títulos de cartão em `.title`/`.headline`, texto de apoio em `.callout`, legendas e avisos em `.caption`. `.monospaced` só pra coisa de máquina que a pessoa copia (um comando, um commit).
+- **Cores do texto:** as semânticas do sistema (`.primary`, `.secondary`, `.tertiary`), nunca um cinza fixo. O app segue o tema do sistema, claro ou escuro.
+
+## 4. Cor quer dizer estado
+
+| Estado | Cor |
+|---|---|
+| Certo, ligado, "você está aqui", trabalhando | `.green` |
+| Aviso, precisa de você, esperando a pessoa | `.orange` |
+| Erro, falhou | `.red` |
+| Selo do Kiwi Channels | `#C4B5FD`, fundo na mesma cor a 14% |
+
+Hex fixo só existe em dois lugares: as cores dos papéis (§5) e o selo do Channels. O resto vem do sistema.
+
+## 5. Personagens
+
+São os do Kiwi Channels: os mesmos desenhos (caixa 100×100, olhos recortados no corpo), lidos de `personagens.json`. O papel vem das palavras do `ccd` ou do nome da aba (`b1`, `rev`, `lead`).
+
+| Papel | Personagem | Escuro | Claro |
+|---|---|---|---|
+| Lead | gato | `#FFD43B` | `#9A7400` |
+| Builder | fantasma | `#FF9F43` | `#C75A00` |
+| Reviewer | escudo | `#B48CFF` | `#7A4FD6` |
+| Bug hunter | aranha | `#FF6B6B` | `#D1342A` |
+| Explorer | lupa | `#5B9BFF` | `#2F6FE4` |
+| Releaser | foguete | `#38D9A9` | `#0F8A78` |
+| Sem papel | balão de conversa | `#A6ADBB` | `#6B7280` |
+
+O fundo da ficha é a cor do papel a 12%. O estado aparece no personagem:
+
+| Estado | No personagem | Na lista |
+|---|---|---|
+| trabalhando | olhos abertos | "trabalhando" |
+| precisa de você | olhos abertos e um **!** laranja ao lado | "precisa de você" |
+| descansando | olhos fechados | "descansando" |
+| atravessando | contorno tracejado, personagem apagado | "atravessando…" |
+
+## 6. As palavras da tela
+
+- **A máquina se chama "Windows"**, nunca "PC". O Mac é "Mac".
+- **Nada de termo de máquina na tela:** sem "WSL", "ssh", "modo jogo" ou "modo código". O Windows está **livre** ou **trabalhando**. Os botões são **"Liberar o Windows"** e **"Religar o Windows"**; as mensagens de fim, "O Windows está livre · 26,6 GB livres de 31,8 GB" e "O Windows voltou ao trabalho: agentes retomados". Num erro, o detalhe técnico vai entre parênteses no fim ("o Windows não respondeu (ssh win, porta 2222)"). Só os Ajustes mostram as conexões como são.
+- **Do ponto de vista de quem está no Mac:** "Trazer pra cá" (Windows → Mac) e "Mandar pro Windows" (Mac → Windows).
+- **O botão diz quantos vão**, e a linha de baixo diz quem fica e por quê, completando "O b1 fica no Windows: …".
+- **Capacidade é estimativa:** "cabem ~3", "cabe ~1", "não cabe mais nenhum".
+- **Preset que age sem pedir confirmação leva o selo ⚡**, visível antes de ligar o agente. Preset novo nasce sem ele.
+- **Erros dizem o que aconteceu e o que fazer**, numa frase, sem culpar a pessoa: "O Mac está na bateria. Ligue na tomada pra trazer agentes."
+- Tempos e tamanhos no jeito brasileiro: "26,6 GB", "0,7 s", "há 3 min".
+
+## 7. Demonstração e prints
+
+Toda tela nova tem um caminho no `--demo` que chega nela sem tocar em computador nenhum, e uma parada (`--demo-hold`, `--demo-stall`…) pra tirar o print. As opções estão no [`README.md`](README.md#demonstração).
