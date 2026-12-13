@@ -1,7 +1,6 @@
 import BuildGateCore
 import Foundation
 
-/// The last message handled in each channel, so a restart never runs an old request again.
 public struct GateCursorStore: Sendable {
     public let url: URL
 
@@ -22,7 +21,6 @@ public struct GateCursorStore: Sendable {
     }
 }
 
-/// Reads each channel the gate sits in and hands new messages to the service, one at a time.
 public actor GateWatcher {
     let service: BuildGateService
     let transport: any KiwiTransport
@@ -46,7 +44,6 @@ public actor GateWatcher {
         self.cursors = cursorStore.load()
     }
 
-    /// Watches every channel until the task is cancelled.
     public func run() async {
         await withTaskGroup(of: Void.self) { group in
             for channel in channels {
@@ -65,7 +62,6 @@ public actor GateWatcher {
         }
     }
 
-    /// One pass over a channel. Returns false when kiwi couldn't be read.
     @discardableResult
     func poll(_ channel: GateChannel) async -> Bool {
         let messages: [KiwiMessage]
@@ -77,12 +73,10 @@ public actor GateWatcher {
         }
 
         guard let last = cursors[channel.alias] else {
-            // First time in this channel: start from now, never from the backlog.
             mark(channel, messages.map(\.seq).max() ?? 0)
             return true
         }
         for message in messages where message.seq > last {
-            // Marked before handling: a crash mid-build won't run it twice.
             mark(channel, message.seq)
             await service.handle(message, in: channel)
         }

@@ -4,7 +4,6 @@ import Testing
 
 private let sessionID = "3f2a9c1e-0b4d-4f6a-9b8c-9d0e1f2a3b4c"
 
-/// A kiwi config like the real one: channels with their keys, and bindings by folder.
 private let kiwiConfig = """
     {
       "channels": {
@@ -32,7 +31,6 @@ private func tempURL(_ name: String) -> URL {
 
 @Suite struct CrossingAgentBuilderTests {
     @Test func theScriptOnlyLetsCodeAndRoomOut() throws {
-        // Runs the real script with bash and jq, on a home with a config full of keys.
         let home = tempURL("home")
         try FileManager.default.createDirectory(at: home.appending(path: ".kiwi"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
@@ -50,14 +48,11 @@ private func tempURL(_ name: String) -> URL {
             return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
 
-        // The session wins over a stale binding whose pid the Linux reused (listed first here).
         let found = try run(CrossingAgentBuilder.seatScript(sessionID: sessionID, pid: 4242))
         #expect(!found.contains("SECRET"))
         #expect(try CrossingAgentBuilder.parseSeat(found) == WindowsChannelSeat(alias: "team", handle: "b1", code: "mc2-CODE_1", roomId: "room0123"))
-        // By pid too, when the session isn't known there.
         let byPid = try run(CrossingAgentBuilder.seatScript(sessionID: "nope", pid: 4242))
         #expect(try CrossingAgentBuilder.parseSeat(byPid)?.handle == "rev")
-        // A held seat (the agent is away) doesn't count.
         #expect(try CrossingAgentBuilder.parseSeat(try run(CrossingAgentBuilder.seatScript(sessionID: "held", pid: 1))) == nil)
         #expect(try CrossingAgentBuilder.parseSeat(try run(CrossingAgentBuilder.seatScript(sessionID: "zzz", pid: 1))) == nil)
     }
@@ -83,7 +78,6 @@ private func tempURL(_ name: String) -> URL {
     @Test func presetFromTheRole() {
         #expect(CrossingAgentBuilder.preset(for: agent(args: "b1"), among: Preset.builtIns)?.id == "builder")
         #expect(CrossingAgentBuilder.preset(for: agent(args: "", tab: "rev2"), among: Preset.builtIns)?.id == "reviewer")
-        // The person's edited built-in wins over the ccd default.
         var edited = Preset.builtIns[1]
         edited.effort = .max
         #expect(CrossingAgentBuilder.preset(for: agent(), among: [edited])?.effort == .max)
@@ -95,8 +89,6 @@ private func tempURL(_ name: String) -> URL {
         #expect(ProjectFoldersStore.guess(project: "work/web-server", macAgents: mac) == "/Users/dev/src/web-server")
         #expect(ProjectFoldersStore.guess(project: "side-project", macAgents: mac) == nil)
     }
-
-    // MARK: - build
 
     let seatAnswer = CommandResult(exitCode: 0, stdout: #"{"found":true,"alias":"team","handle":"b1","code":"mc2-CODE_1","roomId":"room0123"}"#)
 
@@ -136,7 +128,7 @@ private func tempURL(_ name: String) -> URL {
                 == .failure(
                     CrossingAgentProblem(
                         .noMacFolder(project: "work/web-server"), "o projeto work/web-server ainda não tem pasta no Mac (escolha em Ajustes)")))
-        #expect(fake.recorded.isEmpty)  // asks the Windows nothing before it can use the answer
+        #expect(fake.recorded.isEmpty)
 
         let (b, _) = try builder(CommandResult(exitCode: 0, stdout: #"{"found":false}"#), folders: ["work/web-server": "/x/web-server"])
         #expect(
@@ -167,8 +159,6 @@ private func tempURL(_ name: String) -> URL {
         try store.set("a", macFolder: nil)
         #expect(store.load() == ["b/c": "/x/c"])
     }
-
-    // MARK: - LiveCrossingResolver
 
     @Test func resolverMovesWhoCanAndRefusesTheRest() async throws {
         let (b, _) = try builder(seatAnswer, folders: ["work/web-server": "/Users/dev/src/web-server"])

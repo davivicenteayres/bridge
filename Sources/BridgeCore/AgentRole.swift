@@ -1,7 +1,5 @@
 import Foundation
 
-/// What an agent is there to do. It decides the preset it was born from and the character it wears
-/// (the same roles as the Channels personalities).
 public enum AgentRole: String, Sendable, Codable, CaseIterable {
     case lead
     case builder
@@ -10,7 +8,6 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
     case explorer
     case releaser
 
-    /// The preset's name, as the screens show it.
     public var presetName: String {
         switch self {
         case .lead: "Lead"
@@ -22,9 +19,6 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
         }
     }
 
-    /// One word typed after `ccd`, or a Rex tab name: `builder`, `rev`, `b1`, `exp3`, `lead`.
-    /// The same rules as `ccd` in `~/.zshrc`: single letters only count with a number (`b1`, never `b`),
-    /// numbers go from 1 to 20, and the lead takes no number.
     public init?(word: String) {
         let w = word.lowercased()
         if w == "lead" { self = .lead; return }
@@ -36,8 +30,6 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
         self = role
     }
 
-    /// The role of an agent started with `ccd ARGS` in a tab called `tab`. The words win over the tab,
-    /// since `-n NAME` renames the tab without changing the role.
     public static func of(args: String, tab: String?) -> AgentRole? {
         var skip = false
         for word in args.split(whereSeparator: \.isWhitespace) {
@@ -62,10 +54,8 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
 }
 
 extension Agent {
-    /// The role it was started with, when the words after `ccd` or the Rex tab say so.
     public var role: AgentRole? { AgentRole.of(args: args, tab: rexWindow) }
 
-    /// What to call it on screen: the Rex tab (`b1`), else the first word after `ccd`.
     public var name: String {
         if let tab = rexWindow, !tab.isEmpty { return tab }
         return args.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "agente"

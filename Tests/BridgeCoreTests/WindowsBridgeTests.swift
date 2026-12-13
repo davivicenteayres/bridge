@@ -3,7 +3,6 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-/// Answers each ssh host with a canned result and remembers what was asked.
 final class FakeRunner: CommandRunner {
     let answers: [String: CommandResult]
     private let calls = Mutex<[[String]]>([])
@@ -12,7 +11,6 @@ final class FakeRunner: CommandRunner {
     init(_ answers: [String: CommandResult]) { self.answers = answers }
 
     var recorded: [[String]] { calls.withLock { $0 } }
-    /// What each call got on stdin, in order.
     var stdins: [Data?] { inputs.withLock { $0 } }
     var hostsCalled: [String] { recorded.compactMap { $0.dropLast().last } }
 
@@ -22,7 +20,6 @@ final class FakeRunner: CommandRunner {
     ) async -> CommandResult {
         calls.withLock { $0.append(arguments) }
         inputs.withLock { $0.append(stdin) }
-        // arguments: -o BatchMode=yes -o ConnectTimeout=N HOST COMMAND
         let host = arguments[arguments.count - 2]
         return answers[host] ?? CommandResult(exitCode: 255, stderr: "no answer for \(host)")
     }
@@ -146,7 +143,6 @@ let freeOutput = CommandResult(
         #expect(Int(r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) == 1_000_000)
     }
 
-    /// A command that never reads stdin finishes anyway; the writer doesn't hold it up.
     @Test func stdinNobodyReads() async {
         let r = await ProcessRunner().run("/bin/sh", ["-c", "echo ok"], stdin: Data(repeating: 0, count: 1_000_000), timeout: .seconds(5), onLine: nil)
         #expect(r.succeeded && r.stdout == "ok\n")
@@ -191,7 +187,6 @@ let freeOutput = CommandResult(
     }
 }
 
-/// Talks to the real Windows. Only with KIWIBRIDGE_LIVE=1, since it needs the home network.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_LIVE"] == "1"))
 struct LiveTests {
     @Test func realStatusInUnderFiveSeconds() async {

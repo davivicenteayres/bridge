@@ -1,7 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// "Desligar tudo" or "Retomar" on this Mac, as the screen shows it: one row per agent.
 struct ParkRunState: Equatable {
     enum Kind: Equatable {
         case park(now: Bool)
@@ -9,12 +8,10 @@ struct ParkRunState: Equatable {
     }
 
     enum RowState: Equatable {
-        /// Busy: got the warning, the Bridge waits for it to stop.
         case waiting
         case working
         case parked
         case resumed
-        /// Still running, or didn't come back: why.
         case problem(String)
     }
 
@@ -74,8 +71,6 @@ struct ParkRunState: Equatable {
     }
 }
 
-/// The Ponte's end-of-day card: "Desligar tudo" parks the agents of both computers at a safe point,
-/// "Retomar" brings them back.
 struct ShutdownCard: View {
     @Environment(AppModel.self) private var model
     @State private var confirming = false
@@ -123,7 +118,6 @@ struct ShutdownCard: View {
         .confirmationDialog("Desligar todos os agentes?", isPresented: $confirming) {
             Button("Desligar tudo", role: .destructive) { model.shutdownAll(now: false) }
             Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true) }
-            // Return cancels: this stops everyone, so it needs a click, never a stray Enter.
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
@@ -133,7 +127,6 @@ struct ShutdownCard: View {
 
     private var macAgents: [Agent] { model.macAgents?.agents ?? [] }
     private var macCount: Int { macAgents.count }
-    /// Only agents that can stop: in game mode the WSL is already off.
     private var windowsCount: Int { model.mode == .code ? (model.agents?.agents.count ?? 0) : 0 }
     private var canResume: Bool { !model.parked.isEmpty || model.mode == .game }
 

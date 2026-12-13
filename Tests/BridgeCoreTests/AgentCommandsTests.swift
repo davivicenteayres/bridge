@@ -42,7 +42,6 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
         let fake = FakeRunner(["win": CommandResult(exitCode: 0, stdout: "aberto\n")])
         #expect(await WindowsBridge(runner: fake).startAgent(builderLaunch()) == nil)
         #expect(fake.hostsCalled == ["win"])
-        // Nothing of the payload on the command line (it would show in `ps`): it goes on stdin.
         #expect(fake.recorded[0].last == "~/.local/bin/pc-agents rodar side-project b1")
         #expect(fake.stdins == [builderLaunch().payload])
     }
@@ -58,9 +57,6 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
         #expect(error == "pc-agents rodar saiu com erro 2: pc-agents: não existe ~/code/x")
     }
 
-    /// The remote line goes through a real shell (as ssh does) and the payload through the real runner's
-    /// stdin; a fake `pc-agents` gets the project, the tab and a JSON whose `cmd` is the preset's line,
-    /// byte for byte, whatever the invite holds.
     @Test(arguments: ["/bin/bash", "/bin/zsh"])
     func payloadSurvivesTheShell(shell: String) async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-rodar-\(UUID().uuidString)")

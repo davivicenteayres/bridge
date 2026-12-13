@@ -1,10 +1,6 @@
 import BridgeCore
 import Foundation
 
-// kb-status: prints the Windows/WSL status once, the way the app will read it.
-//   kb-status          text in Portuguese, like `win status`
-//   kb-status --json   the BridgeStatus struct as JSON
-
 let json = CommandLine.arguments.contains("--json")
 let status = await WindowsBridge().status()
 

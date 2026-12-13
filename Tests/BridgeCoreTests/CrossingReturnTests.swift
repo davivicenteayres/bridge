@@ -3,15 +3,12 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-// The way back, Mac → Windows (T1041).
-
 final class ReturnEvents: Sendable {
     private let list = Mutex<[ReturnEvent]>([])
     var all: [ReturnEvent] { list.withLock { $0 } }
     func add(_ e: ReturnEvent) { list.withLock { $0.append(e) } }
 }
 
-/// Counts the sleep assertions it hands out.
 final class FakeSleep: SleepAssertions, @unchecked Sendable {
     let held = Mutex<Set<UInt32>>([])
     let next = Mutex<UInt32>(1)
@@ -44,7 +41,6 @@ func backEngine(
     CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(5), seatPoll: .milliseconds(5), sleepGuard: SleepGuard(assertions: sleep), stayHere: stayHere)
 }
 
-/// An agent that crossed with the fake: its journal is `arrived`, and the calls start fresh.
 func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: CrossingAgent = returningAgent) async throws -> CrossingRecord {
     let record = try await engine.cross(agent).get()
     ops.state.withLock { $0.calls = [] }
@@ -59,13 +55,12 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let sleep = FakeSleep()
         let engine = backEngine(ops, store, sleep: sleep)
         _ = try await arrived(ops, engine)
-        #expect(sleep.holding)  // an agent from the Windows is here: the Mac stays awake
+        #expect(sleep.holding)
 
         let events = ReturnEvents()
         let result = await engine.sendBack(returningAgent.sessionID) { events.add($0) }
         _ = try result.get()
         #expect(ops.calls == backward)
-        // Gone with the journal: the token, and the reason to keep the Mac awake.
         #expect(store.load(returningAgent.sessionID) == nil)
         #expect(!sleep.holding)
         guard case .back(_, let warnings) = events.all.last else { Issue.record("no back event"); return }
@@ -73,9 +68,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(events.all.contains(.stepDone(.startOnWindows)))
     }
 
-    /// Which undos run after each failure, last first. A failed pause (the agent may still run on the
-    /// Mac) and a failed seat bind are never undone themselves; a commit or a send that failed cleans
-    /// up after itself, so it has nothing in the journal to undo.
     @Test(arguments: [
         ("pauseMac", [String]()),
         ("commitMac", ["startStayed"]),
@@ -106,7 +98,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(after == undo)
         #expect(ops.cancelledCalls.isEmpty)
 
-        // On the Mac again, the journal as it was before the way back, ready for another try.
         let saved = try #require(store.load(returningAgent.sessionID))
         #expect(saved.phase == .arrived)
         #expect(saved.back == nil)
@@ -128,13 +119,11 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         _ = await engine.sendBack(returningAgent.sessionID) { events.add($0) }
         guard case .stayed(_, let problems) = events.all.last else { Issue.record("no stayed event"); return }
         #expect(problems.count == 1)
-        // The rest was still undone, and the journal says where things are.
         #expect(ops.calls.suffix(2) == ["undoCommitMac", "startStayed"])
         let saved = try #require(store.load(returningAgent.sessionID))
         #expect(saved.phase == .returning)
         #expect(saved.back?.moved == [])
 
-        // On the next launch, recover() tries again.
         ops.state.withLock {
             $0.failing = []; $0.calls = []
         }
@@ -182,17 +171,14 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        // Never came from the Windows.
         let ops = FakeCrossingOps()
         guard case .failure(.refused) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else { Issue.record("not refused"); return }
 
-        // Without a preset it can't reopen on the Windows.
         _ = try await arrived(ops, backEngine(ops, store), crossingAgent)
         guard case .failure(.refused(let why, _)) = await backEngine(ops, store).sendBack(crossingAgent.sessionID) else { Issue.record("not refused"); return }
         #expect(why.contains("preset"))
         store.delete(crossingAgent.sessionID)
 
-        // kiwi changed on one side while it was away: no twin on the way back, just a no.
         _ = try await arrived(ops, backEngine(ops, store))
         ops.state.withLock { $0.versions = ("2026.12.9", "2026.12.20") }
         guard case .failure(.refused(_, twin: false)) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else {
@@ -200,7 +186,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         }
         #expect(ops.calls == ["versions"])
 
-        // And it can't cross again while its journal is there.
         guard case .failure(.refused) = await backEngine(ops, store).cross(returningAgent) else { Issue.record("crossed twice"); return }
     }
 
@@ -232,7 +217,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         record.back?.done = [.preflight, .stopOnMac, .commitWork, .sendCode]
         record.back?.code = CodeSnapshot(branch: "t1-x", base: String(repeating: "c", count: 40), wip: String(repeating: "d", count: 40))
         record.back?.windowsCheckout = MacCheckout(head: "refs/heads/t1-x")
-        record.back?.moved = [.conversation]  // moveConversation was running: one file already there
+        record.back?.moved = [.conversation]
         try store.save(record)
 
         _ = await engine.recover()
@@ -247,8 +232,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(returningAgent.stayedPrompt.contains("kiwi join \(returningAgent.channelCode)"))
     }
 }
-
-// MARK: - Live ops, runner scripted
 
 @Suite struct LiveReturnOpsTests {
     let content = Data("{\"type\":\"user\",\"message\":\"de volta\"}\n".utf8)
@@ -271,7 +254,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(!FileManager.default.fileExists(atPath: macPath))
         let call = try #require(runner.calls.first)
         #expect(call.stdin == Data(content.base64EncodedString().utf8))
-        #expect(call.arguments.last?.contains("[ -e \"$f\" ] && exit 5") == true)  // a key never lands on another
+        #expect(call.arguments.last?.contains("[ -e \"$f\" ] && exit 5") == true)
     }
 
     @Test func aCursorMayLandOnAnOldOneAndAMissingOptionalIsSkipped() async throws {
@@ -299,7 +282,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
             _ = try await liveOps(runner, home: home).moveToWindows(CrossingFile(kind: .conversation, windowsPath: "/w/c.jsonl", macPath: macPath))
         }
         #expect(FileManager.default.fileExists(atPath: macPath))
-        #expect(runner.calls.last?.arguments.last?.contains("rm -f") == true)  // the bad copy on the Windows goes
+        #expect(runner.calls.last?.arguments.last?.contains("rm -f") == true)
     }
 
     @Test func pauseWaitsForTheClaudeOnTheMacToClose() async throws {
@@ -320,9 +303,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(stuck.calls.count == 4)
     }
 
-    /// Reopened without `--resume` on its line (`claude --continue`): found by Claude Code's session
-    /// file, closed, and waited for (#1090). A dead pid in an old file, or a pid now used by
-    /// something else, is left alone.
     @Test func pauseFindsTheClaudeByItsSessionFile() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(atPath: home) }
@@ -332,10 +312,10 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
             let json = try JSONSerialization.data(withJSONObject: ["pid": pid, "sessionId": sid, "cwd": "/Users/dev/code/side-project"])
             try json.write(to: URL(fileURLWithPath: "\(sessions)/\(pid).json"))
         }
-        try write(777, returningAgent.sessionID)  // the agent, reopened with --continue
+        try write(777, returningAgent.sessionID)
         try write(778, "other-session")
-        try write(779, returningAgent.sessionID)  // an old file: the pid is something else now
-        try write(780, returningAgent.sessionID)  // an old file: the pid is gone
+        try write(779, returningAgent.sessionID)
+        try write(780, returningAgent.sessionID)
 
         let runner = PausingMac(stopsAfterTerm: true)
         var ops = LiveCrossingOps(
@@ -345,7 +325,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         try await ops.pauseOnMac(CrossingRecord(agent: returningAgent))
         #expect(runner.killed == [777])
 
-        // One that doesn't close: refused, as with --resume.
         let stuck = PausingMac(stopsAfterTerm: false)
         var stuckOps = LiveCrossingOps(
             bridge: WindowsBridge(config: BridgeConfig(), runner: stuck), runner: stuck, mac: MacPaths(home: home), launcher: RecordingLauncher())
@@ -365,7 +344,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(sent.contains(returningAgent.sessionID))
         #expect(sent.contains("de volta do Mac pro Windows"))
 
-        await #expect(throws: CrossingError.self) { try await liveOps(runner, home: "/tmp").startOnWindows(crossingAgent) }  // no preset
+        await #expect(throws: CrossingError.self) { try await liveOps(runner, home: "/tmp").startOnWindows(crossingAgent) }
     }
 
     @Test func checkoutsFromTheWindowsAreChecked() {
@@ -378,8 +357,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
     }
 }
 
-/// The Mac's processes for `pauseOnMac`: pid 777 is a Claude until it gets a TERM, 779 is
-/// something else, 780 is gone; `pgrep` finds nothing with `--resume`.
 final class PausingMac: CommandRunner {
     let stopsAfterTerm: Bool
     private let state = Mutex<[Int]>([])
@@ -403,9 +380,6 @@ final class PausingMac: CommandRunner {
     }
 }
 
-// MARK: - Code, with real git on both sides
-
-/// Runs what would go over `ssh win` here, with HOME at a fake WSL home: git for real on both sides.
 struct LocalWSL: CommandRunner {
     let home: String
     let ssh: String
@@ -419,8 +393,6 @@ struct LocalWSL: CommandRunner {
 }
 
 extension CrossingCodeTests {
-    /// The Mac after a crossing: on the task branch with the WIP uncommitted; the Windows at the base
-    /// with the WIP parked. Then the agent commits on the Mac and leaves more changes uncommitted.
     func afterArrival() async throws -> (root: String, windows: String, mac: String, ops: LiveCrossingOps, agent: CrossingAgent, macBase: String) {
         let (root, windows, mac, code) = try repos()
         for dir in [windows, mac] { _ = try sh(dir, "git config user.name dev && git config user.email dev@example.invalid") }
@@ -454,19 +426,15 @@ extension CrossingCodeTests {
 
         let was = try await ops.sendCode(agent, code)
         #expect(was.head == "refs/heads/t12-fix")
-        // On the Windows: the Mac's commit, and its changes in the files, not in a commit.
         #expect(try sh(windows, "git rev-parse HEAD") == macBase)
         #expect(try sh(windows, "cat a.txt") == "one\ntwo\nthree")
         #expect(try sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
         #expect(try sh(windows, "git for-each-ref refs/kiwibridge/chegada").isEmpty)
 
-        // Undone: the Windows as it was.
         try await ops.undoSendCode(agent, code, was)
         #expect(try sh(windows, "git rev-parse HEAD") == was.branchWas)
         #expect(try sh(windows, "git status --porcelain").isEmpty)
 
-        // Again, then finished: the Mac's branch at the commit, clean, the WIP parked; the Windows'
-        // parked WIP from the crossing gone.
         _ = try await ops.sendCode(agent, code)
         let warnings = await ops.finishReturn(agent, code)
         #expect(warnings.isEmpty)

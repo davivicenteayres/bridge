@@ -3,7 +3,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    /// Off until the crossing was tried with the real Windows (`LiveCrossingSwitch`).
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
     private let config = BridgeConfig()
 

@@ -1,14 +1,10 @@
 import BuildGateCore
 import Foundation
 
-/// Gets the requested commit onto the Mac and says what it is.
 public protocol SourceFetching: Sendable {
     func fetch(repo: String, source: String, commit: String) async throws(SourceMirror.FetchError) -> SourceMirror.CommitInfo
 }
 
-/// The app's side of getting code: bare mirrors in `/Users/Shared/kiwibridge/mirrors`, fetched from
-/// the repo inside WSL over `ssh win`, as the owner. Fetching runs nothing from the repo, and the
-/// `kiwibuild` user only gets to read the mirror, never the owner's ssh key.
 public struct SourceMirror: SourceFetching {
     public var root: String
     public var sshHost: String
@@ -42,10 +38,8 @@ public struct SourceMirror: SourceFetching {
     }
 
     public enum FetchError: Error, Equatable, CustomStringConvertible {
-        /// `ssh win` didn't answer: WSL is off (game mode) or Windows is unreachable.
         case windowsInGameMode
         case fetchFailed(String)
-        /// The commit isn't on any branch (or HEAD) of the repo in WSL.
         case commitNotFound
         case gitFailed(String)
 
@@ -61,8 +55,6 @@ public struct SourceMirror: SourceFetching {
 
     var sshCommand: String { "\(ssh) -o BatchMode=yes -o ConnectTimeout=5" }
 
-    /// Brings the commit from WSL into the mirror, pins it at `refs/kb/<sha>` for `kb-run-build`,
-    /// and returns what the Touch ID screen shows about it.
     public func fetch(repo: String, source: String, commit: String) async throws(FetchError) -> CommitInfo {
         let reach = await subprocess.run(ProcessSpec(ssh, ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sshHost, "true"], timeout: .seconds(10)))
         guard reach.succeeded else { throw .windowsInGameMode }

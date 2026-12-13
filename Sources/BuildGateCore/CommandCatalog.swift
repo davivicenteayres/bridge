@@ -1,31 +1,14 @@
 import Darwin
 import Foundation
 
-/// The closed list of what may run, per repo. Lives in a file owned by `root`
-/// (`/usr/local/etc/kiwibridge/commands.json`), never in the repo: changing it takes the admin password.
-///
-///     {
-///       "version": 1,
-///       "repos": {
-///         "kiwinotes": {
-///           "channel": "kiwinotes",
-///           "source": "code/kiwinotes",
-///           "timeoutMinutes": 20,
-///           "commands": { "test": ["swift", "test"] }
-///         }
-///       }
-///     }
 public struct CommandCatalog: Sendable, Equatable, Codable {
     public var version: Int
     public var repos: [String: Repo]
 
     public struct Repo: Sendable, Equatable, Codable {
-        /// The kiwi channel whose agents may ask for this repo.
         public var channel: String
-        /// Where the repo is inside WSL, relative to the home there (`code/kiwinotes`), for `ssh win`.
         public var source: String
         public var timeoutMinutes: Int?
-        /// Name → argv. argv[0] is looked up in the runner's fixed PATH.
         public var commands: [String: [String]]
 
         public init(channel: String, source: String, timeoutMinutes: Int? = nil, commands: [String: [String]]) {
@@ -63,13 +46,11 @@ public struct CommandCatalog: Sendable, Equatable, Codable {
         }
     }
 
-    /// Loads and checks it. With `requireRoot`, the file and every folder above it must be owned
-    /// by root and writable by nobody else, so no one but an admin can change what runs.
     public static func load(path: String = defaultPath, requireRoot: Bool = true) throws(LoadError) -> CommandCatalog {
         var info = stat()
         guard lstat(path, &info) == 0 else { throw .missing(path) }
         if requireRoot {
-            guard info.st_mode & S_IFMT == S_IFREG else { throw .notRootOwned(path) }  // no symlinks
+            guard info.st_mode & S_IFMT == S_IFREG else { throw .notRootOwned(path) }
             var dir = path
             var current = info
             while true {
@@ -79,7 +60,6 @@ public struct CommandCatalog: Sendable, Equatable, Codable {
                 if parent == dir || parent.isEmpty { break }
                 dir = parent
                 guard lstat(dir, &current) == 0 else { throw .unreadable(dir) }
-                // A sticky, world-writable folder like /tmp would let others swap entries.
                 if current.st_mode & S_IFMT == S_IFLNK { throw .notRootOwned(dir) }
             }
         }
@@ -92,7 +72,6 @@ public struct CommandCatalog: Sendable, Equatable, Codable {
         return catalog
     }
 
-    /// The first thing wrong with it, or nil.
     public var problem: String? {
         guard version == 1 else { return "versão \(version) desconhecida" }
         for (name, repo) in repos {
@@ -123,7 +102,6 @@ public struct CommandCatalog: Sendable, Equatable, Codable {
         case unknownCommand(available: [String])
     }
 
-    /// Which argv a request from `channel` maps to.
     public func lookup(repo name: String, command: String, channel: String?) -> Lookup {
         guard let repo = repos[name] else { return .unknownRepo }
         if let channel, repo.channel != channel { return .wrongChannel(expected: repo.channel) }

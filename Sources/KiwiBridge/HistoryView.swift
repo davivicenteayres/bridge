@@ -78,7 +78,6 @@ struct GameModeCard: View {
     }
 }
 
-/// The agents of one game mode as small glass chips: tab, project and whether it came back.
 struct FlowRow: View {
     let items: [GameModeAgent]
 

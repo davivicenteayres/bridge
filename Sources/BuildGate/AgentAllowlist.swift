@@ -1,7 +1,6 @@
 import BuildGateCore
 import Foundation
 
-/// Agents the owner allowed to ask for builds, per channel and per key. Adding one takes his finger.
 public struct AgentAllowlist: Sendable {
     public struct Entry: Sendable, Equatable, Codable {
         public var channel: String
@@ -32,7 +31,6 @@ public struct AgentAllowlist: Sendable {
         return (try? decoder.decode([Entry].self, from: data)) ?? []
     }
 
-    /// The key decides; the handle is only for showing. A key allowed in another channel doesn't count here.
     public func isAllowed(channel: String, pk: String) -> Bool {
         load().contains { $0.channel == channel && $0.pk == pk }
     }
@@ -45,7 +43,6 @@ public struct AgentAllowlist: Sendable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(entries).write(to: url, options: .atomic)
-        // Only the owner reads or changes it.
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }

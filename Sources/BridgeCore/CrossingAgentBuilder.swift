@@ -1,32 +1,16 @@
 import Foundation
 
-// From an agent the Agentes tab lists on the Windows to the `CrossingAgent` the Ponte's engine (T960)
-// needs (T1068, #1067): who it is in its channel, the channel's join code and room, the channel's name
-// on the Mac, the same repo's folder on the Mac, and the preset to reopen it with if the crossing is
-// undone.
-//
-// The channel's code and room live in kiwi's own config on the Windows, next to the channel's keys.
-// Only those two fields (and the agent's seat) leave the WSL: the script picks them out with `jq`
-// there, so no key ever reaches the Mac through the app.
-
-/// The channel part of an agent, as read from the Windows' kiwi.
 public struct WindowsChannelSeat: Sendable, Equatable, Decodable {
-    /// The channel's alias in the Windows' kiwi.
     public var alias: String
-    /// The agent's name in the channel.
     public var handle: String
     public var code: String
     public var roomId: String
 }
 
-/// Why an agent can't be moved, in Portuguese, lowercase: it completes "O b1 fica no Windows: …".
 public struct CrossingAgentProblem: Error, Sendable, Equatable, CustomStringConvertible {
     public enum Kind: Sendable, Equatable {
-        /// The Mac doesn't know where this project is: ask the person (Ajustes → Pastas no Mac).
         case noMacFolder(project: String)
-        /// Not in a channel on the Windows, or no Claude session known.
         case notMovable
-        /// The Windows didn't answer, or answered something unexpected.
         case windows
     }
 
@@ -39,8 +23,6 @@ public struct CrossingAgentProblem: Error, Sendable, Equatable, CustomStringConv
     }
 }
 
-/// Where each Windows project lives on the Mac: `project-folders.json` in Application Support.
-/// The key is the folder under `~/code` in the WSL (`side-project`, `work/web-server`).
 public struct ProjectFoldersStore: Sendable {
     public let url: URL
 
@@ -57,7 +39,6 @@ public struct ProjectFoldersStore: Sendable {
         return map
     }
 
-    /// Records (or, with nil, forgets) where a project is on the Mac.
     public func set(_ project: String, macFolder: String?) throws {
         var map = load()
         map[project] = macFolder
@@ -67,8 +48,6 @@ public struct ProjectFoldersStore: Sendable {
         try encoder.encode(map).write(to: url, options: .atomic)
     }
 
-    /// A guess for a project with no folder yet: a Mac agent running in a folder with the same last
-    /// name (`web-server` for `work/web-server`). Only a suggestion: the person confirms it.
     public static func guess(project: String, macAgents: [Agent]) -> String? {
         let name = project.split(separator: "/").last.map(String.init) ?? project
         return macAgents.map(\.cwd).first { URL(fileURLWithPath: $0).lastPathComponent == name }
@@ -77,7 +56,6 @@ public struct ProjectFoldersStore: Sendable {
 
 public struct CrossingAgentBuilder: Sendable {
     let windows: WindowsBridge
-    /// The Mac's kiwi config: only the channels' aliases and room ids are read from it.
     var macKiwiConfig: URL
     var folders: ProjectFoldersStore
 
@@ -90,8 +68,6 @@ public struct CrossingAgentBuilder: Sendable {
         self.macKiwiConfig = macKiwiConfig
     }
 
-    /// Prints one JSON object: the agent's seat in the Windows' kiwi and its channel's code and room.
-    /// Picks out only these fields with `jq` in the WSL; the keys next to them never leave.
     static func seatScript(sessionID: String, pid: Int) -> String {
         #"""
         PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
@@ -106,7 +82,6 @@ public struct CrossingAgentBuilder: Sendable {
         """#
     }
 
-    /// The seat of a Windows agent in its channel. Nil when it isn't in one.
     func windowsSeat(sessionID: String, pid: Int) async throws(CrossingAgentProblem) -> WindowsChannelSeat? {
         let r = await windows.ssh(windows.config.linuxHost, Self.seatScript(sessionID: sessionID, pid: pid), timeout: .seconds(15))
         guard r.succeeded else {
@@ -134,7 +109,6 @@ public struct CrossingAgentBuilder: Sendable {
         return WindowsChannelSeat(alias: alias, handle: handle, code: code, roomId: roomId)
     }
 
-    /// The channel's alias on the Mac (same room), or nil when the Mac isn't in it yet.
     static func macAlias(roomId: String, config: Data?) -> String? {
         guard let config, let root = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
             let channels = root["channels"] as? [String: Any]
@@ -142,14 +116,12 @@ public struct CrossingAgentBuilder: Sendable {
         return channels.first { ($0.value as? [String: Any])?["roomId"] as? String == roomId }?.key
     }
 
-    /// The preset a Windows agent was started from: its words after `ccd` or its tab say the role.
     static func preset(for agent: Agent, among presets: [Preset]) -> Preset? {
         guard let role = AgentRole.of(args: agent.args, tab: agent.rexWindow) else { return nil }
         let builtIn = Preset.builtIns.first { $0.channelsRole == role.rawValue }
         return presets.first { $0.id == builtIn?.id } ?? builtIn
     }
 
-    /// Builds what the engine needs, or says why this agent can't move.
     public func build(_ agent: Agent, presets: [Preset], stayHere: StayHereList) async -> Result<CrossingAgent, CrossingAgentProblem> {
         guard !agent.claudeSessionID.isEmpty, WindowsBridge.isValidSessionID(agent.claudeSessionID) else {
             return .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele"))
@@ -171,8 +143,6 @@ public struct CrossingAgentBuilder: Sendable {
             tab: agent.rexWindow ?? agent.name, preset: Self.preset(for: agent, among: presets),
             neverLeaves: stayHere.covering(macPath: macFolder) != nil)
         if let problem = crossing.problem { return .failure(CrossingAgentProblem(.windows, problem)) }
-        // Without a preset, an undone crossing couldn't start it again on the Windows (T960), and the
-        // way back refuses it (T1041): better to say so in the plan.
         if crossing.preset == nil {
             return .failure(
                 CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer"))
@@ -181,8 +151,6 @@ public struct CrossingAgentBuilder: Sendable {
     }
 }
 
-/// The live `CrossingResolver` (T1037): the builder, with the presets and the "nunca sai daqui"
-/// list read fresh for each agent. Only reads, on both computers.
 public struct LiveCrossingResolver: CrossingResolver {
     let builder: CrossingAgentBuilder
     let presets: @Sendable () -> [Preset]

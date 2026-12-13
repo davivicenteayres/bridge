@@ -3,8 +3,6 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-/// Answers by host and command prefix; a rule with several answers hands them out in order and then
-/// repeats the last. Streams stdout to `onLine` like the real runner.
 final class ScriptedRunner: CommandRunner {
     struct Rule {
         var target: String
@@ -17,7 +15,6 @@ final class ScriptedRunner: CommandRunner {
 
     init(_ rules: [Rule]) { self.rules = Mutex(rules) }
 
-    /// Every call as "target: command", in order.
     var calls: [String] { log.withLock { $0 } }
 
     func run(
@@ -66,7 +63,6 @@ private func collect(_ stream: AsyncStream<ModeEvent>) async -> [ModeEvent] {
     return events
 }
 
-/// The last state each step reached.
 private func finalStates(_ events: [ModeEvent]) -> [ModeStep: StepState] {
     var states: [ModeStep: StepState] = [:]
     for case let .step(step, state) in events { states[step] = state }
@@ -100,7 +96,6 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         #expect(events.contains(.output(.restoreAgents, "retomando kiwinotes b1")))
         #expect(events.contains(.output(.restoreAgents, "retomando side-project rev")))
 
-        // Rex: only the app clients, not the CLI one.
         #expect(
             runner.calls.filter { $0.hasPrefix("/fake/rex: -C") } == [
                 "/fake/rex: -C client:app1 do client.host.connect host=win",
@@ -198,7 +193,6 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         #expect(events.last == .finished(ok: true, message: "O Windows está livre · 28,6 GB livres de 31,8 GB"))
 
         #expect(r.calls.contains("win: ~/.local/bin/pc-agents down"))
-        // Agents first, then the shutdown, then Rex.
         let down = r.calls.firstIndex(of: "win: ~/.local/bin/pc-agents down")
         let shutdown = r.calls.firstIndex(of: "windows: wsl --shutdown")
         let disconnect = r.calls.firstIndex { $0.hasSuffix("client.host.disconnect host=win") }

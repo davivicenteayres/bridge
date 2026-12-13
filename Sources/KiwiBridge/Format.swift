@@ -1,6 +1,5 @@
 import Foundation
 
-/// Numbers and times the way the screens show them, in Portuguese (`22,8 GB`, `42 min`).
 enum Format {
     static let locale = Locale(identifier: "pt_BR")
 
@@ -31,7 +30,6 @@ enum Format {
         return s < 5 ? "agora" : s < 60 ? "há \(s) s" : "há \(running(s))"
     }
 
-    /// `hoje 20:40`, `ontem 23:10`, `ter 9 dez 18:02`.
     static func day(_ date: Date, now: Date = Date()) -> String {
         let cal = Calendar.current
         let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
@@ -42,7 +40,6 @@ enum Format {
 
     static func span(_ from: Date, _ to: Date) -> String { running(Int(to.timeIntervalSince(from))) }
 
-    /// `34 s`, `1 min 15 s`, `1 h 2 min`: how long a build took.
     static func duration(_ seconds: Double) -> String {
         let s = max(0, Int(seconds.rounded()))
         switch s {
@@ -54,10 +51,8 @@ enum Format {
 
     static func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
 
-    /// A context window: `400 mil`, `1 milhão`.
     static func tokens(_ n: Int) -> String { n >= 1_000_000 && n % 1_000_000 == 0 ? Format.plural(n / 1_000_000, "milhão", "milhões") : "\(n / 1000) mil" }
 
-    /// A Mac path with the home folder as `~`.
     static func homeRelative(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path

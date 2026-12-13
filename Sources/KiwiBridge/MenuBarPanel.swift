@@ -1,7 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// What drops from the menu bar icon: the mode, the RAM, the agents and the mode buttons.
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate

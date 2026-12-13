@@ -2,55 +2,33 @@ import BridgeCore
 import Foundation
 import Synchronization
 
-/// What the screens need from the Windows. The live one is `WindowsBridge`; the demo one fakes it,
-/// for screenshots and for working on the design while the Windows is in game mode.
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
     func agents() async -> AgentList
-    /// The agents running on this Mac.
     func macAgents() async -> AgentList
-    /// Who each agent is in Kiwi Channels and what it's doing. Nil without Channels on that computer.
     func macSeats() async -> ChannelSeats?
     func windowsSeats() async -> ChannelSeats?
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
-    /// "+ Agente" on this Mac: a preset in a new Rex tab (or Terminal).
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure>
-    /// Where the presets live: `presets.json` on this Mac, or the demo's temporary copy. The Presets
-    /// tab edits it and "+ Agente" picks from it, so both always see the same list.
     var presetStore: PresetStore { get }
-    /// Rex pane → preset id, for the agents the Bridge started here.
     func launchedPresets() -> [String: String]
     func recordLaunch(block: String, presetID: String, alive: Set<String>)
-    /// "Desligar tudo" on this Mac: parks these agents at a safe point (`MacParker`).
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
-    /// The agents parked on this Mac, waiting for "Retomar".
     func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError>
-    /// Brings the parked agents back with `--resume`. What failed, by Claude session.
     func resumeMac(presets: [Preset]) async -> [String: LaunchFailure]
 
-    // The Ponte (T1037): see PonteService.swift.
-
-    /// This Mac as a place for agents: charger, lid and how many more fit.
     func macPlace(agentPIDs: [Int]) async -> MacPlace
-    /// What the engine needs to move this Windows agent here, or why it can't move. Reads only.
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
-    /// Why agents can't move now (the live switch of Ajustes is off), or nil when they can.
     var crossingRefusal: String? { get }
-    /// Moves one agent here. The events end with `.arrived` or `.returned`.
     func cross(_ agent: CrossingAgent) -> CrossingHandle
-    /// Sends back to the Windows an agent that came from there (by its Claude session). The events
-    /// end with `.back` or `.stayed`.
     func sendBack(_ sessionID: String) -> ReturnHandle
-    /// The agents that came from the Windows and run here now.
     func arrivedCrossings() async -> [CrossingRecord]
-    /// On launch: undoes the crossings the app left halfway. Returns what a person has to look at.
     func recoverCrossings() async -> [String]
 }
 
 extension BridgeService {
-    /// The presets to pick from.
     func presets() -> Result<[Preset], PresetStore.StoreError> {
         Result { () throws(PresetStore.StoreError) in try presetStore.load() }
     }
@@ -106,13 +84,11 @@ extension WindowsBridge: BridgeService {
     }
 }
 
-/// Fake Windows in code mode with four agents, and two more on the Mac. Switching modes plays the steps with pauses.
 final class DemoService: BridgeService {
     let state = DemoState()
 
     func status() async -> BridgeStatus {
         try? await Task.sleep(for: .milliseconds(300))
-        // `--demo-offline`: the Windows doesn't answer.
         if CommandLine.arguments.contains("--demo-offline") {
             return BridgeStatus(windows: .unreachable, wsl: .unknown, elapsedSeconds: 4.5)
         }
@@ -181,8 +157,6 @@ final class DemoService: BridgeService {
         return AgentList(agents: here.filter { !parked.contains("demo-\($0.block)") })
     }
 
-    /// Plays a park: the first agent is idle and stops at once, the others are busy, get the warning
-    /// and stop a moment later. Nothing runs.
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
         AsyncStream { continuation in
             let task = Task {
@@ -212,7 +186,6 @@ final class DemoService: BridgeService {
         return [:]
     }
 
-    /// `--demo-no-channels` shows the app as it is on a computer without Kiwi Channels.
     static let hasChannels = !CommandLine.arguments.contains("--demo-no-channels")
 
     func macSeats() async -> ChannelSeats? {
@@ -227,7 +200,6 @@ final class DemoService: BridgeService {
         return ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) })
     }
 
-    /// Plays a start: a pause, then the agent shows up in the Mac's list. Nothing runs.
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
         try? await Task.sleep(for: .milliseconds(900))
         let taken = (Self.sampleMacAgents + (await state.started)).compactMap(\.rexWindow)
@@ -242,7 +214,6 @@ final class DemoService: BridgeService {
         return .success(MacLaunched(place: .rex(session: "session:demo", window: "window:\(tab)", block: block), tab: tab, shown: true))
     }
 
-    /// The demo never touches the presets saved on this Mac: it edits a copy that lives as long as the app.
     var presetStore: PresetStore { Self.demoPresets }
     private static let demoPresets = PresetStore(
         url: FileManager.default.temporaryDirectory
@@ -295,7 +266,6 @@ final class DemoService: BridgeService {
 }
 
 extension DemoService {
-    /// What Channels says of the sample agents, by process: one of each state of the design.
     static let sampleSeats: [ChannelSeat] = [
         ChannelSeat(
             channel: "kiwinotes", handle: "wren", folder: "/home/dev/code/kiwinotes", pid: 2101, role: "builder",
@@ -322,7 +292,6 @@ extension DemoService {
             state: .idle),
     ]
 
-    /// On the Mac the words after `ccd` and the Claude session aren't known: the tab name says the role.
     static let sampleMacAgents: [Agent] = [
         Agent(
             pid: 801, block: "block:m1", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
@@ -338,14 +307,11 @@ extension DemoService {
 actor DemoState {
     var wslOn = true
     var started: [Agent] = []
-    /// The sample agents that crossed to the Mac in this demo: the journal and the agent as it runs here.
     var crossed: [(record: CrossingRecord, here: Agent)] = []
     var crossedPIDs: Set<Int> { Set(crossed.map(\.record.agent.pid)) }
-    /// How many crossings this demo started, to make the n-th one stall or fail.
     var crossings = 0
     func nextCrossing() -> Int { crossings += 1; return crossings }
     func arrive(_ record: CrossingRecord, here: Agent) { crossed.append((record, here)) }
-    /// The agent goes back to the Windows' list.
     func leave(_ sessionID: String) -> CrossingRecord? {
         guard let i = crossed.firstIndex(where: { $0.record.agent.sessionID == sessionID }) else { return nil }
         return crossed.remove(at: i).record
@@ -358,8 +324,6 @@ actor DemoState {
     func unparkAll() { demoParked.withLock { $0 = [] } }
 }
 
-/// The demo's "parked.json", in memory.
 private let demoParked = Mutex<[ParkedAgent]>([])
 
-/// The demo's "launched.json", in memory.
 private let demoLaunched = Mutex<[String: String]>([:])

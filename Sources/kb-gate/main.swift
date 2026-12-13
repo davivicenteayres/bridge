@@ -1,10 +1,3 @@
-// kb-gate: o porteiro dos pedidos de build, sem tela (o app usa as mesmas peças).
-//
-//   kb-gate check   confere a lista de comandos (dono root) e a configuração dos canais
-//   kb-gate run     fica ouvindo os canais e atende os pedidos, com Touch ID
-//
-// Canais em ~/Library/Application Support/KiwiBridge/gate.json:
-//   {"channels": [{"alias": "kiwinotes", "handle": "gate", "folder": "/Users/…/KiwiBridge/gate/kiwinotes"}]}
 import BuildGate
 import BuildGateCore
 import Foundation
@@ -45,7 +38,6 @@ case "check":
     exit(ok ? 0 : 1)
 
 case "run":
-    // The app may be answering already; two gates would build every request twice.
     let lock: GateLock
     switch GateLock.acquire(owner: "kb-gate") {
     case .success(let l): lock = l

@@ -1,10 +1,5 @@
 import Foundation
 
-/// Which channels the gate sits in, from `~/Library/Application Support/KiwiBridge/gate.json`:
-///
-///     {"channels": [{"alias": "kiwinotes", "handle": "gate", "folder": "/Users/…/KiwiBridge/gate/kiwinotes"}]}
-///
-/// The same file for `kb-gate` and the app.
 public struct GateConfig: Codable, Sendable, Equatable {
     public var channels: [GateChannel]
     public var kiwiPath: String?
@@ -21,9 +16,6 @@ public struct GateConfig: Codable, Sendable, Equatable {
     }
 }
 
-/// Only one gate answers at a time: the app or `kb-gate run`, never both (two would build every
-/// request twice). An exclusive `flock` on a file next to the config; the system drops it when the
-/// process ends, even after a crash.
 public final class GateLock: Sendable {
     public let url: URL
     private let fd: Int32
@@ -36,7 +28,6 @@ public final class GateLock: Sendable {
     }
 
     public enum Failure: Error, Equatable, CustomStringConvertible {
-        /// Someone else holds it; the text is who (`kb-gate (pid 4242)`), as they wrote it.
         case heldBy(String)
         case cannotOpen(String)
 
@@ -48,7 +39,6 @@ public final class GateLock: Sendable {
         }
     }
 
-    /// Takes the lock without waiting. `owner` is what the other side sees (`Kiwi Bridge`, `kb-gate`).
     public static func acquire(owner: String, url: URL = GateLock.defaultURL) -> Result<GateLock, Failure> {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

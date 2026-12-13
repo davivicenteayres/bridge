@@ -1,9 +1,6 @@
 import Foundation
 
-/// The Claude Code agents running in Rex tabs on this Mac, the local side of `WindowsBridge.agents()`.
-/// Reads only; changes nothing.
 public struct LocalAgents: Sendable {
-    /// The `rex` CLI. Nil when Rex isn't installed: the agents still list, without session and tab names.
     public var rexPath: String?
     public var timeout: Duration
     let runner: any CommandRunner
@@ -14,9 +11,6 @@ public struct LocalAgents: Sendable {
         self.runner = runner
     }
 
-    /// Like the agents script of the WSL, with what macOS has: the environment comes from `ps eww`
-    /// (there is no /proc), the folder from `lsof`, and the running time as `ps` prints it.
-    /// One JSON object per agent, then `__end__` so we know the script got to the end.
     static let script = #"""
         set -uo pipefail
         REX="${1:-}"
@@ -45,7 +39,6 @@ public struct LocalAgents: Sendable {
         echo __end__
         """#
 
-    /// The agents running now on this Mac. Never throws: what failed goes in `problems`.
     public func agents() async -> AgentList {
         let checkedAt = Date()
         let result = await runner.run("/bin/bash", ["-c", Self.script, "kb-local-agents", rexPath ?? ""], timeout: timeout)
@@ -75,7 +68,6 @@ public struct LocalAgents: Sendable {
         return AgentList(agents: agents, problems: problems)
     }
 
-    /// `ps -o etime`: `[[dd-]hh:]mm:ss`.
     static func seconds(etime: String) -> Int? {
         var rest = Substring(etime)
         var days = 0
@@ -90,7 +82,6 @@ public struct LocalAgents: Sendable {
         return ((days * 24 + hours) * 60 + parts[parts.count - 2]) * 60 + parts[parts.count - 1]
     }
 
-    /// Shows the agent's tab in the Rex app on this Mac. Returns false when no Rex app took it.
     public func openInRex(_ agent: Agent) async -> Bool {
         guard let rex = rexPath, let session = agent.rexSessionID, !session.isEmpty else { return false }
         let list = await runner.run(rex, ["client", "ls", "--json"], timeout: .seconds(5))
@@ -105,7 +96,6 @@ public struct LocalAgents: Sendable {
     }
 }
 
-/// The JSON the local script prints.
 private struct RawLocalAgent: Decodable {
     var pid: Int
     var block: String
@@ -118,7 +108,6 @@ private struct RawLocalAgent: Decodable {
 
     var agent: Agent {
         func nonEmpty(_ s: String?) -> String? { s.flatMap { $0.isEmpty ? nil : $0 } }
-        // On the Mac `ccd` leaves no record of its words; the role comes from the tab name it set.
         return Agent(
             pid: pid, block: block, claudeSessionID: "", cwd: cwd ?? "", args: "",
             runningSeconds: etime.flatMap(LocalAgents.seconds(etime:)),

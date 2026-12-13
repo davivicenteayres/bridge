@@ -2,13 +2,6 @@ import Foundation
 import Testing
 @testable import BridgeCore
 
-/// What the history script prints for a WSL with one finished game mode and one still waiting.
-///
-/// Game mode 1: down at 18:00 (-03:00), restored at 18:40:05.
-/// - b1 came back with the same Claude session (pane block:n1).
-/// - rev came back, but a `/clear` gave its new pane another session: matched by folder + args.
-/// - exp never came back; its only record is from before the game mode.
-/// Game mode 2: down at 21:00, no restore yet; b1 is waiting.
 let historyOutput = CommandResult(
     exitCode: 0,
     stdout: """
@@ -61,13 +54,11 @@ func tempStore() -> GameHistoryStore {
     }
 
     @Test func snapshotReadInCodeModeEndedWithoutRestore() throws {
-        // The WSL answered, so this game mode is over even though restore never renamed the file.
         let closed = try #require(WindowsBridge.parseHistory(historyOutput).sessions.first)
         #expect(closed.id == "2026-12-11T21:00:00-03:00")
         #expect(closed.endedWithoutRestore)
         #expect(!closed.isOpen)
         #expect(closed.endedAt == nil)
-        // b1's newest record (18:40) is older than this game mode (21:00): not brought back.
         #expect(closed.agents.map(\.state) == [.pending])
     }
 
@@ -76,12 +67,10 @@ func tempStore() -> GameHistoryStore {
         #expect(open.isOpen)
         #expect(!open.endedWithoutRestore)
         #expect(open.agents.map(\.state) == [.pending])
-        // Restored files are closed either way.
         #expect(WindowsBridge.parseHistory(historyOutput, snapshotIsCurrent: true).sessions.last?.isOpen == false)
     }
 
     @Test func emptySnapshotLeftByRestoreIsClosed() throws {
-        // `pc-agents restore` with 0 agents says "snapshot vazio" and leaves snapshot.json in place (#544).
         let parsed = WindowsBridge.parseHistory(
             CommandResult(
                 exitCode: 0,
@@ -211,8 +200,6 @@ func tempStore() -> GameHistoryStore {
     }
 
     @Test func openCopyOverwrittenByLaterDownIsClosed() {
-        // Saved while open (read right after down), then a later down wrote over its snapshot.json
-        // before any restore, so the WSL no longer lists it.
         let overwritten = session("2026-12-11T19:39:00-03:00", ended: false, returned: false)
         #expect(overwritten.isOpen)
         let newer = session("2026-12-11T21:00:00-03:00")
@@ -297,7 +284,6 @@ func tempStore() -> GameHistoryStore {
     }
 }
 
-/// Runs the real script with bash and jq on this Mac, against a made-up `pc-agents` folder.
 @Suite struct GameHistoryScriptTests {
     @Test func scriptReadsStateFolder() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-state-\(UUID().uuidString)")
@@ -305,7 +291,6 @@ func tempStore() -> GameHistoryStore {
         let state = root.appending(path: "pc-agents")
         try FileManager.default.createDirectory(at: state.appending(path: "blocks"), withIntermediateDirectories: true)
 
-        // Pretty-printed like `jq` writes them, so the script has to squash them to one line.
         try Data(
             """
             {
@@ -316,7 +301,6 @@ func tempStore() -> GameHistoryStore {
         ).write(to: state.appending(path: "snapshot.restored-20261211-184005.json"))
         try Data(#"{"ts":"2026-12-11T21:00:00-03:00","agents":[]}"#.utf8).write(to: state.appending(path: "snapshot.json"))
         try Data("broken {".utf8).write(to: state.appending(path: "snapshot.restored-20261210-090000.json"))
-        // The hook writes one line, with a newline at the end; the second has none.
         try Data(
             #"{"block":"block:n1","session_id":"s-b1","cwd":"/home/dev/code/kiwinotes","source":"resume","args":"b1","ts":"2026-12-11T18:40:07-03:00"}"#
                 .appending("\n").utf8
@@ -332,7 +316,7 @@ func tempStore() -> GameHistoryStore {
 
         let lines = result.stdout.split(separator: "\n").map(String.init)
         #expect(lines.last == "__end__")
-        #expect(lines.filter { $0.hasPrefix("S ") }.count == 2)  // the broken one is skipped
+        #expect(lines.filter { $0.hasPrefix("S ") }.count == 2)
         #expect(lines.filter { $0.hasPrefix("B ") }.count == 2)
         #expect(lines.first?.hasPrefix("S snapshot.restored-20261211-184005.json {") == true)
 
@@ -351,7 +335,6 @@ func tempStore() -> GameHistoryStore {
     }
 }
 
-/// Reads the real WSL. Only with KIWIBRIDGE_LIVE=1 and the Windows in code mode.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_LIVE"] == "1"))
 struct GameHistoryLiveTests {
     @Test func realHistory() async {

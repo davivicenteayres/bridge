@@ -23,10 +23,9 @@ private func agent(
     let rev = agent("rev", pid: 3)
     let exp = agent("exp", pid: 4, state: .idle)
 
-    /// The design's first screen: three come, the idle one stays.
     @Test func whoHasWorkComesAndTheIdleOneStays() {
         let plan = CrossingPlan.make(agents: [b1, b2, rev, exp], fits: 3)
-        #expect(plan.coming.map(\.name) == ["b1", "rev", "b2"])  // working first, then who waits on the person
+        #expect(plan.coming.map(\.name) == ["b1", "rev", "b2"])
         #expect(plan.staying.map(\.agent.name) == ["exp"])
         #expect(plan.staying[0].reason == .idle)
         #expect(plan.buttonTitle == "Trazer 3 pra cá")
@@ -34,7 +33,6 @@ private func agent(
         #expect(!plan.isShort)
     }
 
-    /// "Não cabe": the Mac takes one more.
     @Test func whenNotEverybodyFitsTheRestIsParked() {
         let plan = CrossingPlan.make(agents: [b1, b2, rev, exp], fits: 1)
         #expect(plan.coming.map(\.name) == ["b1"])
@@ -55,7 +53,6 @@ private func agent(
         #expect(plan.coming.map(\.name) == ["b1"])
     }
 
-    /// "Trocar quem vem": the person's pick takes the place.
     @Test func thePersonCanSwapWhoComes() {
         let plan = CrossingPlan.make(agents: [b1, b2, rev, exp], fits: 1, picked: [rev.id])
         #expect(plan.coming.map(\.name) == ["rev"])
@@ -69,7 +66,6 @@ private func agent(
         #expect(plan.staying.isEmpty)
     }
 
-    /// Picks beyond the room: the first by priority come, the rest stay for lack of room.
     @Test func morePicksThanRoom() {
         let plan = CrossingPlan.make(agents: [b1, b2, rev], fits: 1, picked: [b2.id, rev.id])
         #expect(plan.coming.map(\.name) == ["rev"])
@@ -86,7 +82,6 @@ private func agent(
         #expect(!plan.swappable.contains { $0.name == "b9" })
     }
 
-    /// On battery or with the lid closed nobody comes, and the button has nothing to say.
     @Test func aMacThatIsNotReadyTakesNobody() {
         let plan = CrossingPlan.make(agents: [b1, rev], fits: 3, notReady: "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
         #expect(plan.coming.isEmpty)
@@ -102,7 +97,6 @@ private func agent(
         #expect(plan.stayLines() == ["O b1 e o rev ficam estacionados no Windows, sem gastar memória."])
     }
 
-    /// Without Channels nobody is taken for idle: everybody comes, in the list's order.
     @Test func withoutChannelsEverybodyComes() {
         let a = agent("b1", pid: 1, state: nil), b = agent("exp", pid: 2, state: nil)
         let plan = CrossingPlan.make(agents: [a, b], fits: 3)

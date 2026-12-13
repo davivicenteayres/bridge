@@ -21,16 +21,16 @@ let sha = "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f80"
     }
 
     @Test(arguments: [
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)",  // no command
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: 3f2a9c1\ncomando: test",  // short sha
-        "kiwibuild v1\nrepo: ../etc\ncommit: \(sha)\ncomando: test",  // path
-        "kiwibuild v1\nrepo: Kiwinotes\ncommit: \(sha)\ncomando: test",  // uppercase repo
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: swift test",  // a command line
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\nrun: rm -rf /",  // unknown key
-        "kiwibuild v1\nrepo: kiwinotes\nrepo: other\ncommit: \(sha)\ncomando: test",  // twice
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\ntask: 12",  // bad task
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)",
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: 3f2a9c1\ncomando: test",
+        "kiwibuild v1\nrepo: ../etc\ncommit: \(sha)\ncomando: test",
+        "kiwibuild v1\nrepo: Kiwinotes\ncommit: \(sha)\ncomando: test",
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: swift test",
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\nrun: rm -rf /",
+        "kiwibuild v1\nrepo: kiwinotes\nrepo: other\ncommit: \(sha)\ncomando: test",
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\ntask: 12",
         "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\nbranch: --upload-pack=x",
-        "kiwibuild v1\nrepo kiwinotes",  // no colon
+        "kiwibuild v1\nrepo kiwinotes",
     ])
     func invalid(body: String) {
         guard case .invalid = BuildRequest.parse(body) else {
@@ -58,7 +58,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         #expect(c.lookup(repo: "other", command: "test", channel: "kiwinotes") == .unknownRepo)
         #expect(c.lookup(repo: "kiwinotes", command: "test", channel: "sideproj") == .wrongChannel(expected: "kiwinotes"))
         #expect(c.lookup(repo: "kiwinotes", command: "build", channel: "kiwinotes") == .unknownCommand(available: ["test"]))
-        // The runner doesn't know the channel and doesn't need to.
         #expect(c.lookup(repo: "kiwinotes", command: "test", channel: nil) == .found(c.repos["kiwinotes"]!, argv: ["swift", "test"]))
     }
 
@@ -66,7 +65,7 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         #expect(catalog().problem == nil)
         #expect(catalog(commands: [:]).problem != nil)
         #expect(catalog(commands: ["test": []]).problem != nil)
-        #expect(catalog(commands: ["test": ["./run.sh"]]).problem != nil)  // relative path: the repo decides
+        #expect(catalog(commands: ["test": ["./run.sh"]]).problem != nil)
         #expect(catalog(commands: ["test": ["/bin/sh", "-c", "x"]]).problem == nil)
         #expect(catalog(commands: ["Test": ["swift"]]).problem != nil)
         var bad = catalog()
@@ -91,7 +90,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         #expect(try CommandCatalog.load(path: path, requireRoot: false) == catalog())
     }
 
-    /// The lists in scripts/ are what `install-build-gate.sh --commands` puts in place as root.
     @Test(arguments: ["commands.example.json", "commands.kb-smoke.json"])
     func shippedListsAreValid(file: String) throws {
         let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../scripts").standardized
@@ -115,8 +113,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     }
 
     @Test func rootOwnedChainPassesTheOwnerCheck() {
-        // /private/etc/hosts and every folder above it are root's and not group/other-writable,
-        // so the only complaint left is that it isn't our JSON.
         #expect {
             try CommandCatalog.load(path: "/private/etc/hosts")
         } throws: { error in
@@ -126,7 +122,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     }
 
     @Test func symlinkedFolderIsRefused() {
-        // /etc is a symlink to /private/etc.
         #expect(throws: CommandCatalog.LoadError.notRootOwned("/etc")) { try CommandCatalog.load(path: "/etc/hosts") }
     }
 
@@ -166,7 +161,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     }
 
     @Test func timeoutKillsTheWholeGroup() async {
-        // The background child keeps stdout open: only killing the group lets this return early.
         let clock = ContinuousClock()
         let start = clock.now
         let result = await spawn.run(ProcessSpec("/bin/sh", ["-c", "sleep 30 & sleep 30"], timeout: .milliseconds(500)))
@@ -205,7 +199,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     }
 }
 
-/// End to end with real git and the real spawner, as the current user.
 @Suite struct BuildRunnerTests {
     struct Fixture {
         let root: String
@@ -266,14 +259,13 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     @Test func runsTheExactCommitInAFreshClone() async throws {
         let f = try await fixture()
         defer { try? FileManager.default.removeItem(atPath: f.root) }
-        // Left by an earlier build: must be gone.
         try FileManager.default.createDirectory(atPath: "\(f.workRoot)/kiwinotes", withIntermediateDirectories: true)
         try Data().write(to: URL(fileURLWithPath: "\(f.workRoot)/kiwinotes/leftover"))
 
         let lines = LineBox()
         let code = await f.runner().run(stdin: f.job()) { lines.add($0) }
         #expect(code == 0, "\(lines.all)")
-        #expect(lines.all.contains("first"))  // the requested commit, not the newer "second"
+        #expect(lines.all.contains("first"))
         #expect(lines.all.contains("home=\(f.root)"))
         #expect(lines.all.contains("clean"))
     }
@@ -315,8 +307,6 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         #expect(BuildRunner.resolve("sh", path: "/nonexistent") == nil)
     }
 }
-
-// MARK: - Helpers
 
 struct KiwiTestError: Error, CustomStringConvertible {
     let description: String
