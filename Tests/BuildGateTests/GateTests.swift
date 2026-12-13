@@ -5,8 +5,6 @@ import Testing
 @testable import BuildGate
 @testable import BuildGateCore
 
-// MARK: - Fakes
-
 final class FakeTransport: KiwiTransport {
     struct Reply: Equatable { let channel: String; let seq: Int; let text: String }
     private let state = Mutex<(messages: [String: [KiwiMessage]], replies: [Reply], fail: Bool)>(([:], [], false))
@@ -51,7 +49,6 @@ final class FakeExecutor: BuildExecuting {
     }
 }
 
-/// Answers each Touch ID in turn and remembers what it was shown.
 final class ScriptedAuthenticator: Authenticator {
     private let state: Mutex<(answers: [AuthResult], asked: [(String, AuthPolicy)])>
     init(_ answers: [AuthResult]) { state = Mutex((answers, [])) }
@@ -108,8 +105,6 @@ struct Harness {
     func cleanup() { try? FileManager.default.removeItem(atPath: dir) }
 }
 
-// MARK: - Service
-
 @Suite struct BuildGateServiceTests {
     @Test func happyPath() async throws {
         let h = try Harness()
@@ -120,7 +115,6 @@ struct Harness {
         #expect(h.fetcher.last! == ("kiwinotes", "code/kiwinotes", sha))
         #expect(h.executor.received == [BuildJob(repo: "kiwinotes", commit: sha, command: "test")])
 
-        // One finger, digital only, with what the gate checked, cleaned.
         #expect(h.auth.asked.count == 1)
         let reason = try #require(h.auth.asked.first)
         #expect(reason.policy == .biometricsOnly)
@@ -147,7 +141,6 @@ struct Harness {
         var event = message()
         event.kind = "event"
         #expect(await h.service.handle(event, in: channel) == .ignored)
-        // A reply in a thread that isn't a request: no answer, so no loop between gate and agent.
         #expect(await h.service.handle(message("valeu!", dm: false), in: channel) == .ignored)
         #expect(h.transport.replies.isEmpty)
     }
@@ -226,7 +219,6 @@ struct Harness {
         #expect(h.auth.asked[0].reason == "autorizar @merry-dolphin (chave vs3M3hLC) a pedir builds pelo canal kiwinotes")
         #expect(h.auth.asked[0].policy == .biometricsOnly)
         #expect(h.allowlist.isAllowed(channel: "kiwinotes", pk: agentKey))
-        // Allowed here only, and by key, not by name.
         #expect(!h.allowlist.isAllowed(channel: "side-project", pk: agentKey))
         #expect(!h.allowlist.isAllowed(channel: "kiwinotes", pk: "other-key"))
     }
@@ -255,19 +247,19 @@ struct Harness {
         #expect(text.contains("line 62"))
         #expect(!text.contains("line 61\n"))
         #expect(text.contains("'''oops'''"))
-        #expect(text.components(separatedBy: "```").count == 3)  // one block, closed
+        #expect(text.components(separatedBy: "```").count == 3)
     }
 
     @Test func runnerCodesAreExplained() {
         let request = BuildRequest(repo: "kiwinotes", commit: sha, command: "test")
-        let checkout = BuildGateService.resultText(request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 66, duration: .seconds(1), log: ""))
+        let checkout = BuildGateService.resultText(
+            request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 66, duration: .seconds(1), log: ""))
         #expect(checkout.hasPrefix("❌ **não rodou** (checkout falhou)"))
-        let cut = BuildGateService.resultText(request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 143, timedOut: true, duration: .seconds(1), log: ""))
+        let cut = BuildGateService.resultText(
+            request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 143, timedOut: true, duration: .seconds(1), log: ""))
         #expect(cut.hasPrefix("❌ **cortado por tempo**"))
     }
 }
-
-// MARK: - Watcher
 
 @Suite struct GateWatcherTests {
     @Test func startsFromNowThenHandlesOnlyNew() async throws {
@@ -278,7 +270,7 @@ struct Harness {
         let watcher = GateWatcher(service: h.service, transport: h.transport, channels: [channel], cursorStore: cursors)
 
         #expect(await watcher.poll(channel))
-        #expect(h.executor.received.isEmpty)  // the backlog is never run
+        #expect(h.executor.received.isEmpty)
         #expect(cursors.load() == ["kiwinotes": 95])
 
         h.transport.set("kiwinotes", [message(seq: 95), message(seq: 96), message("oi", seq: 97, dm: false)])
@@ -286,7 +278,6 @@ struct Harness {
         #expect(h.executor.received.count == 1)
         #expect(cursors.load() == ["kiwinotes": 97])
 
-        // A restart reads the saved cursor and doesn't run #96 again.
         let again = GateWatcher(service: h.service, transport: h.transport, channels: [channel], cursorStore: cursors)
         #expect(await again.poll(channel))
         #expect(h.executor.received.count == 1)
@@ -305,9 +296,6 @@ struct Harness {
     }
 }
 
-// MARK: - Process-level pieces with a scripted subprocess
-
-/// Answers by the first argument that matches, and records every spec.
 final class ScriptedSubprocess: Subprocess {
     let answers: [(match: String, output: ProcessOutput)]
     private let specs = Mutex<[ProcessSpec]>([])
@@ -318,7 +306,7 @@ final class ScriptedSubprocess: Subprocess {
         specs.withLock { $0.append(spec) }
         let all = ([spec.executable] + spec.arguments).joined(separator: " ")
         let output = answers.first { all.contains($0.match) }?.output ?? ProcessOutput(exitCode: 0)
-        output.stdout.split(separator: "\n").forEach { onLine?(String($0)) }
+        for line in output.stdout.split(separator: "\n") { onLine?(String(line)) }
         return output
     }
 }
@@ -341,7 +329,7 @@ final class ScriptedSubprocess: Subprocess {
 
     @Test func fetchesPinsAndDescribes() async throws {
         let (m, sub, dir) = try mirror([
-            ("log -1", ProcessOutput(exitCode: 0, stdout: "\(sha)\u{0}Fix sync\u{0}Davi\u{0}2026-12-11T19:00:00-03:00\n")),
+            ("log -1", ProcessOutput(exitCode: 0, stdout: "\(sha)\u{0}Fix sync\u{0}Davi\u{0}2026-12-11T19:00:00-03:00\n"))
         ])
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let got = try await m.fetch(repo: "kiwinotes", source: "code/kiwinotes", commit: sha)
@@ -376,7 +364,8 @@ final class ScriptedSubprocess: Subprocess {
 
 @Suite struct KiwiAndSudoTests {
     @Test func kiwiRunsInTheSeatFolderAsTheGate() async {
-        let line = #"{"v":1,"from":"merry-dolphin","to":["gate"],"kind":"msg","body":"x","dm":true,"ts":1797033101587,"pk":"abc","sig":"s","seq":532,"sigOk":true,"trust":"verified"}"#
+        let line =
+            #"{"v":1,"from":"merry-dolphin","to":["gate"],"kind":"msg","body":"x","dm":true,"ts":1797033101587,"pk":"abc","sig":"s","seq":532,"sigOk":true,"trust":"verified"}"#
         let sub = ScriptedSubprocess([("log -n 100", ProcessOutput(exitCode: 0, stdout: "\(line)\nnot json\n"))])
         let kiwi = KiwiCLI(kiwiPath: "/k/kiwi", subprocess: sub)
         let seat = GateChannel(alias: "kiwinotes", handle: "gate", folder: "/seats/kiwinotes")
@@ -389,7 +378,6 @@ final class ScriptedSubprocess: Subprocess {
         #expect(sub.seen[0].currentDirectory == "/seats/kiwinotes")
 
         _ = await kiwi.reply(seat, to: 532, text: "`texto` com $HOME")
-        // An argument, never a shell string: backticks and $ go as they are.
         #expect(sub.seen[1].arguments == ["reply", "532", "`texto` com $HOME", "-c", "kiwinotes", "--as", "gate"])
     }
 
@@ -419,7 +407,7 @@ final class ScriptedSubprocess: Subprocess {
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let list = AgentAllowlist(url: URL(fileURLWithPath: "\(dir)/a/agents.json"))
         try list.add(.init(channel: "c", handle: "h", pk: "k"))
-        try list.add(.init(channel: "c", handle: "h2", pk: "k"))  // same key: replaced, not doubled
+        try list.add(.init(channel: "c", handle: "h2", pk: "k"))
         #expect(list.load().count == 1)
         let mode = try FileManager.default.attributesOfItem(atPath: list.url.path)[.posixPermissions] as? Int
         #expect(mode == 0o600)

@@ -1,7 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// The tabs at the top of the window, in the order of the design (`docs/design/bridge2/README.md`).
 enum AppTab: String, CaseIterable, Identifiable {
     case agents, bridge, presets, requests, history, settings
     var id: Self { self }
@@ -17,8 +16,6 @@ enum AppTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// `--section NAME` opens on that tab (handy for screenshots). `overview` is what the Ponte tab
-    /// was called while the app had a sidebar.
     init?(argument: String) {
         switch argument {
         case "overview", "ponte": self = .bridge
@@ -55,7 +52,6 @@ struct RootView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Opaque enough that what scrolls under it doesn't show through the line.
             StatusFooter()
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
@@ -85,13 +81,11 @@ struct RootView: View {
         }
     }
 
-    /// Only what waits for the person gets a number: a build request being answered.
     private func badge(_ tab: AppTab) -> Int {
         tab == .requests ? gate.activity.activeCount : 0
     }
 }
 
-/// The tabs in the window's title bar. The toolbar gives the capsule; this draws what goes in it.
 struct TabStrip: View {
     @Binding var selection: AppTab
     let badge: (AppTab) -> Int
@@ -145,7 +139,6 @@ struct PageHeader: View {
     }
 }
 
-/// The line at the bottom of every tab: whether the Windows answers and when it was last seen.
 struct StatusFooter: View {
     @Environment(AppModel.self) private var model
 
@@ -181,7 +174,6 @@ struct StatusFooter: View {
     }
 }
 
-/// A soft wash of color behind the content, so the glass has something to bend (like the design's wallpaper).
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -189,8 +181,9 @@ struct Backdrop: View {
         let o = scheme == .dark ? 0.22 : 0.30
         ZStack {
             Rectangle().fill(.background)
-            LinearGradient(colors: [.blue.opacity(o), .purple.opacity(o), .pink.opacity(o * 0.8)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(
+                colors: [.blue.opacity(o), .purple.opacity(o), .pink.opacity(o * 0.8)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
             RadialGradient(colors: [.green.opacity(o * 0.7), .clear], center: .bottomTrailing, startRadius: 40, endRadius: 520)
         }
         .ignoresSafeArea()

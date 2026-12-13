@@ -7,7 +7,6 @@ import Testing
     let gb: UInt64 = 1_000_000_000
 
     @Test func defaultWhenNothingRunsHere() {
-        // 10 GB available - 4 reserved = 6 GB / 1.5 GB = 4.
         let c = MacCapacity.estimate(available: 10 * gb)
         #expect(c.fits == 4)
         #expect(c.perAgent == MacCapacity.defaultPerAgent)
@@ -15,7 +14,6 @@ import Testing
     }
 
     @Test func measuredAgentsTakeOverWhenBigger() {
-        // Average of 2 and 4 GB = 3 GB per agent: 10 - 4 = 6 GB → 2.
         let c = MacCapacity.estimate(available: 10 * gb, measured: [2 * gb, 4 * gb, 0])
         #expect(c.perAgent == 3 * gb)
         #expect(c.fits == 2)
@@ -34,14 +32,14 @@ import Testing
 
     @Test func notReadySaysWhy() {
         let mem = Memory(usedBytes: 8 * gb, totalBytes: 16 * gb)
-        #expect(MacHostState(onPower: false, lidOpen: true, memory: mem, availableBytes: 8 * gb).notReady
-            == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
-        // Lid closed on the charger is fine (#1148); on battery the charger is what's missing.
+        #expect(
+            MacHostState(onPower: false, lidOpen: true, memory: mem, availableBytes: 8 * gb).notReady
+                == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
         #expect(MacHostState(onPower: true, lidOpen: false, memory: mem, availableBytes: 8 * gb).notReady == nil)
-        #expect(MacHostState(onPower: false, lidOpen: false, memory: mem, availableBytes: 8 * gb).notReady
-            == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
+        #expect(
+            MacHostState(onPower: false, lidOpen: false, memory: mem, availableBytes: 8 * gb).notReady
+                == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
         #expect(MacHostState(onPower: true, lidOpen: true, memory: mem, availableBytes: 8 * gb).notReady == nil)
-        // Unknown isn't a no.
         #expect(MacHostState(onPower: nil, lidOpen: nil, memory: mem, availableBytes: 8 * gb).notReady == nil)
     }
 
@@ -50,10 +48,10 @@ import Testing
         func state(lid: Bool?, external: Bool?) -> MacHostState {
             MacHostState(onPower: true, lidOpen: lid, externalDisplay: external, memory: mem, availableBytes: 8 * gb)
         }
-        #expect(state(lid: true, external: false).lidWarning
-            == "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo.")
+        #expect(
+            state(lid: true, external: false).lidWarning
+                == "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo.")
         #expect(state(lid: true, external: true).lidWarning == nil)
-        // Already closed (so a monitor keeps it awake), no lid, or unknown: nothing to say.
         #expect(state(lid: false, external: false).lidWarning == nil)
         #expect(state(lid: nil, external: false).lidWarning == nil)
         #expect(state(lid: true, external: nil).lidWarning == nil)
@@ -84,7 +82,7 @@ final class FakeAssertions: SleepAssertions {
         guardian.update(migratedAgents: 0)
         #expect(!guardian.isHolding)
         guardian.update(migratedAgents: 1)
-        guardian.update(migratedAgents: 3)  // still one assertion
+        guardian.update(migratedAgents: 3)
         #expect(guardian.isHolding)
         guardian.update(migratedAgents: 0)
         #expect(!guardian.isHolding)

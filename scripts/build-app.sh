@@ -1,23 +1,17 @@
 #!/usr/bin/env bash
-# Builds "Kiwi Bridge.app" in build/ from the SwiftPM target (no Xcode project needed).
-#   scripts/build-app.sh [debug|release]     (default release)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=${1:-release}
 swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
-# The name the owner sees is "Kiwi Bridge" (#583); the target, module and executable keep KiwiBridge.
 APP="build/Kiwi Bridge.app"
 rm -rf "$APP"
 mkdir -p build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
-# App icon: the Icon Composer file (Liquid Glass layers) compiled by actool into Assets.car + AppIcon.icns.
-# The layers come from scripts/make-icon.swift.
 xcrun actool Resources/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --app-icon AppIcon \
   --output-partial-info-plist build/actool-partial.plist >/dev/null
-# Menu bar icon (template, black on clear).
 cp Resources/menubar.png Resources/menubar@2x.png "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

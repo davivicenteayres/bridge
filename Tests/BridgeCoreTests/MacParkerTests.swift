@@ -3,13 +3,10 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-/// `kill` and `rex` on pretend processes: a pid is alive until it gets SIGTERM (unless it's stubborn).
-/// A busy agent goes idle when it's warned, after `idleAfterWarning` polls.
 private final class ProcessFake: CommandRunner {
     struct State {
         var alive: Set<Int>
         var stubborn: Set<Int> = []
-        /// Alive, but another program got the pid.
         var notClaude: Set<Int> = []
         var calls: [[String]] = []
         var failSend = false
@@ -17,16 +14,20 @@ private final class ProcessFake: CommandRunner {
     let state: Mutex<State>
     let onWarn: @Sendable (String) -> Void
 
-    init(alive: Set<Int>, stubborn: Set<Int> = [], notClaude: Set<Int> = [], failSend: Bool = false,
-         onWarn: @escaping @Sendable (String) -> Void = { _ in }) {
+    init(
+        alive: Set<Int>, stubborn: Set<Int> = [], notClaude: Set<Int> = [], failSend: Bool = false,
+        onWarn: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
         state = Mutex(State(alive: alive, stubborn: stubborn, notClaude: notClaude, failSend: failSend))
         self.onWarn = onWarn
     }
 
     var calls: [[String]] { state.withLock { $0.calls } }
 
-    func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
-             onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
+    func run(
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
+        onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult {
         let name = URL(fileURLWithPath: executable).lastPathComponent
         state.withLock { $0.calls.append([name] + arguments) }
         if name == "ps", let pid = arguments.last.flatMap(Int.init) {
@@ -67,8 +68,9 @@ private func writeSession(_ dir: URL, pid: Int, sid: String?, status: String, cw
 }
 
 private func agent(_ pid: Int, tab: String) -> Agent {
-    Agent(pid: pid, block: "block:\(pid)", claudeSessionID: "", cwd: "/Users/dev/code/web-server", args: "",
-          rexSessionID: "session:ws", rexSession: "web-server", rexWindowID: "window:\(pid)", rexWindow: tab)
+    Agent(
+        pid: pid, block: "block:\(pid)", claudeSessionID: "", cwd: "/Users/dev/code/web-server", args: "",
+        rexSessionID: "session:ws", rexSession: "web-server", rexWindowID: "window:\(pid)", rexWindow: tab)
 }
 
 private struct Rig {
@@ -78,8 +80,9 @@ private struct Rig {
     var launched: LaunchedAgentsStore { LaunchedAgentsStore(url: support.appending(path: "launched.json")) }
 
     func parker(_ runner: any CommandRunner, wait: Duration = .seconds(2)) -> MacParker {
-        MacParker(rexPath: "/x/rex", sessionsFolder: sessions, store: store, launched: launched,
-                  waitLimit: wait, pollEvery: .milliseconds(20), exitLimit: .milliseconds(300), runner: runner)
+        MacParker(
+            rexPath: "/x/rex", sessionsFolder: sessions, store: store, launched: launched,
+            waitLimit: wait, pollEvery: .milliseconds(20), exitLimit: .milliseconds(300), runner: runner)
     }
 }
 
@@ -97,8 +100,12 @@ private struct Rig {
         #expect(fake.calls.contains(["kill", "-TERM", "101"]))
         #expect(fake.calls.contains(["rex", "block", "close", "block:101"]))
         let parked = try rig.store.load()
-        #expect(parked == [ParkedAgent(claudeSessionID: "s-101", folder: "/Users/dev/code/web-server", rexSession: "web-server",
-                                       tab: "b1", presetID: "builder", name: "Conversa 101", parkedAt: parked[0].parkedAt)])
+        #expect(
+            parked == [
+                ParkedAgent(
+                    claudeSessionID: "s-101", folder: "/Users/dev/code/web-server", rexSession: "web-server",
+                    tab: "b1", presetID: "builder", name: "Conversa 101", parkedAt: parked[0].parkedAt)
+            ])
     }
 
     @Test func snapshotIsOwnerOnly() async throws {
@@ -113,7 +120,6 @@ private struct Rig {
         let rig = Rig()
         writeSession(rig.sessions, pid: 103, sid: "s-103", status: "busy")
         let sessions = rig.sessions
-        // The agent "finishes" when it reads the warning.
         let fake = ProcessFake(alive: [103]) { _ in writeSession(sessions, pid: 103, sid: "s-103", status: "idle") }
         let events = Mutex<[ParkEvent]>([])
 
@@ -153,7 +159,6 @@ private struct Rig {
         let rig = Rig()
         writeSession(rig.sessions, pid: 106, sid: nil, status: "idle")
         let fake = ProcessFake(alive: [106, 107])
-        // 107 has no record at all.
         let out = await rig.parker(fake).park([agent(106, tab: "b1"), agent(107, tab: "b2")], now: true)
         for block in ["block:106", "block:107"] {
             guard case .leftRunning? = out[block] else { Issue.record("\(block) stopped"); continue }
@@ -163,7 +168,6 @@ private struct Rig {
 
     @Test func aRecordOfAnotherPidIsIgnored() async throws {
         let rig = Rig()
-        // A file named 108.json that talks about pid 9: stale, not this process.
         writeSession(rig.sessions, pid: 9, sid: "s-9", status: "idle")
         try FileManager.default.moveItem(at: rig.sessions.appending(path: "9.json"), to: rig.sessions.appending(path: "108.json"))
         let out = await rig.parker(ProcessFake(alive: [108])).park([agent(108, tab: "b1")], now: true)
@@ -179,7 +183,6 @@ private struct Rig {
         #expect(!fake.calls.contains(["kill", "-TERM", "109"]))
     }
 
-    /// Never two copies: if it doesn't exit, it leaves the snapshot again.
     @Test func stubbornProcessLeavesTheSnapshot() async throws {
         let rig = Rig()
         writeSession(rig.sessions, pid: 110, sid: "s-110", status: "idle")
@@ -196,7 +199,6 @@ private struct Rig {
         #expect(MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "b1", presetID: "mine"), among: all).id == "mine")
         #expect(MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "rev2"), among: all).id == "reviewer")
         #expect(MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "lead"), among: all).id == "lead")
-        // Deleted preset, unknown tab: a blank one that asks before acting.
         let fallback = MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "notas", presetID: "gone"), among: all)
         #expect(!fallback.skipPermissions)
     }
@@ -238,8 +240,6 @@ private struct Rig {
         #expect(try rig.store.load().isEmpty)
     }
 
-    /// A stale record whose pid now belongs to another program, or to nobody: the agent still comes
-    /// back, and stays in the snapshot until it does.
     @Test func aStaleRecordDoesNotCountAsRunning() async throws {
         let rig = Rig()
         let folder = tempDir()
@@ -247,15 +247,14 @@ private struct Rig {
             ParkedAgent(claudeSessionID: "s-204", folder: folder.path, rexSession: "web-server", tab: "b1"),
             ParkedAgent(claudeSessionID: "s-205", folder: "/does/not/exist", tab: "b2"),
         ])
-        writeSession(rig.sessions, pid: 204, sid: "s-204", status: "idle")  // pid reused by vim
-        writeSession(rig.sessions, pid: 205, sid: "s-205", status: "idle")  // pid gone
+        writeSession(rig.sessions, pid: 204, sid: "s-204", status: "idle")
+        writeSession(rig.sessions, pid: 205, sid: "s-205", status: "idle")
         let fake = ProcessFake(alive: [204], notClaude: [204])
         let parker = MacParker(rexPath: "/x/rex", sessionsFolder: rig.sessions, store: rig.store, launched: rig.launched, runner: fake)
 
         #expect(await parker.alreadyRunning(try rig.store.load()).isEmpty)
 
         let failures = await parker.resume(presets: Preset.builtIns)
-        // s-204 came back; s-205's folder is gone, so it stays parked.
         #expect(fake.calls.contains { $0.first == "rex" && $0.last?.hasSuffix("--resume s-204") == true })
         #expect(failures["s-204"] == nil)
         #expect(failures["s-205"] != nil)

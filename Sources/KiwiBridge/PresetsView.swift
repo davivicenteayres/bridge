@@ -1,14 +1,10 @@
 import BridgeCore
 import SwiftUI
 
-/// The Presets tab (`docs/design/bridge2/presets.html`): the list on the left, the editor on the
-/// right. The six from `ccd` can be edited and put back; your own can be created, duplicated and
-/// deleted. A new or duplicated preset never acts without asking, and turning that on asks first.
 struct PresetsView: View {
     @Environment(AppModel.self) private var model
     @State private var editor = PresetEditor(presets: Preset.builtIns)
     @State private var problem: String?
-    /// Waits for a yes before the draft is dropped (another preset, or a new one).
     @State private var pendingLeave: PendingLeave?
     @State private var confirmingSkip = false
     @State private var confirmingReset = false
@@ -19,7 +15,6 @@ struct PresetsView: View {
         case create
     }
 
-    /// `presets.json`, or the demo's copy: the same one "+ Agente" picks from.
     private var store: PresetStore { model.service.presetStore }
 
     var body: some View {
@@ -28,8 +23,10 @@ struct PresetsView: View {
             editorPane.frame(maxWidth: .infinity)
         }
         .task { load() }
-        .alert("Descartar as alterações em \(editor.saved.name)?", isPresented: Binding(
-            get: { pendingLeave != nil }, set: { if !$0 { pendingLeave = nil } })
+        .alert(
+            "Descartar as alterações em \(editor.saved.name)?",
+            isPresented: Binding(
+                get: { pendingLeave != nil }, set: { if !$0 { pendingLeave = nil } })
         ) {
             Button("Descartar", role: .destructive) {
                 if let leave = pendingLeave { perform(leave) }
@@ -59,19 +56,21 @@ struct PresetsView: View {
         }
     }
 
-    // MARK: - List
-
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Presets").font(.largeTitle.bold()).padding(.bottom, 6)
             ForEach(editor.presets) { preset in
-                PresetCard(preset: preset.id == editor.selectedID ? editor.draft : preset,
-                           selected: preset.id == editor.selectedID,
-                           edited: preset.id == editor.selectedID && editor.hasChanges) {
+                PresetCard(
+                    preset: preset.id == editor.selectedID ? editor.draft : preset,
+                    selected: preset.id == editor.selectedID,
+                    edited: preset.id == editor.selectedID && editor.hasChanges
+                ) {
                     leave(.select(preset.id))
                 }
             }
-            Button { leave(.create) } label: {
+            Button {
+                leave(.create)
+            } label: {
                 Label("Novo preset", systemImage: "plus")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
@@ -85,8 +84,6 @@ struct PresetsView: View {
                 .padding(.top, 12)
         }
     }
-
-    // MARK: - Editor
 
     private var editorPane: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -138,19 +135,24 @@ struct PresetsView: View {
             }
             row("Permissões") {
                 HStack(alignment: .top, spacing: 12) {
-                    Toggle("Agir sem pedir confirmação", isOn: Binding(
-                        get: { editor.draft.skipPermissions },
-                        set: { on in
-                            if editor.needsConfirmation(skipPermissions: on) { confirmingSkip = true } else { editor.draft.skipPermissions = on }
-                        }))
-                        .toggleStyle(.switch).labelsHidden()
+                    Toggle(
+                        "Agir sem pedir confirmação",
+                        isOn: Binding(
+                            get: { editor.draft.skipPermissions },
+                            set: { on in
+                                if editor.needsConfirmation(skipPermissions: on) { confirmingSkip = true } else { editor.draft.skipPermissions = on }
+                            })
+                    )
+                    .toggleStyle(.switch).labelsHidden()
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Agir sem pedir confirmação").bold()
-                        Text(editor.draft.skipPermissions
-                             ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
-                             : "O agente pergunta antes de rodar comandos e mudar arquivos.")
-                            .font(.callout)
-                            .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        Text(
+                            editor.draft.skipPermissions
+                                ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
+                                : "O agente pergunta antes de rodar comandos e mudar arquivos."
+                        )
+                        .font(.callout)
+                        .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     }
                 }
             }
@@ -178,10 +180,12 @@ struct PresetsView: View {
                 Label(why, systemImage: "exclamationmark.circle.fill")
                     .foregroundStyle(.orange).font(.callout).padding(.top, 10)
             }
-            Label("O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
-                  systemImage: "lock.fill")
-                .font(.callout).foregroundStyle(.secondary)
-                .padding(.top, 22)
+            Label(
+                "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
+                systemImage: "lock.fill"
+            )
+            .font(.callout).foregroundStyle(.secondary)
+            .padding(.top, 22)
         }
         .padding(24)
         .glassEffect(in: .rect(cornerRadius: 20))
@@ -249,8 +253,6 @@ struct PresetsView: View {
         }
     }
 
-    // MARK: - Actions
-
     private func load() {
         do {
             editor.reload(try store.load())
@@ -270,7 +272,9 @@ struct PresetsView: View {
         case .select(let id):
             withAnimation(.smooth(duration: 0.2)) { editor.select(id) }
         case .create:
-            run { let p = try store.create(); return (try store.load(), p.id) }
+            run {
+                let p = try store.create(); return (try store.load(), p.id)
+            }
         }
     }
 
@@ -282,7 +286,9 @@ struct PresetsView: View {
 
     private func duplicate() {
         let id = editor.selectedID
-        run { let copy = try store.duplicate(id: id); return (try store.load(), copy.id) }
+        run {
+            let copy = try store.duplicate(id: id); return (try store.load(), copy.id)
+        }
     }
 
     private func resetToCcd() {
@@ -295,7 +301,6 @@ struct PresetsView: View {
         run { (try store.delete(id: id), nil) }
     }
 
-    /// One store call; on success the list reloads and shows `select`, on failure the editor keeps the draft.
     private func run(_ action: () throws -> ([Preset], String?)) {
         do {
             let (list, select) = try action()
@@ -307,9 +312,6 @@ struct PresetsView: View {
     }
 }
 
-// MARK: - Pieces
-
-/// One preset in the list: character, name, "Opus 5.5 · alto · 400k" and the ⚡.
 struct PresetCard: View {
     let preset: Preset
     let selected: Bool
@@ -348,29 +350,31 @@ struct PresetCard: View {
 }
 
 extension PresetCard {
-    /// "Builder, Opus 5.5, esforço alto, 400 mil, age sem pedir confirmação, não salvo".
     var accessibilityText: String {
-        var parts = [preset.name.isEmpty ? "Sem nome" : preset.name, preset.model.label,
-                     "esforço \(preset.effort.label)", WindowSlider.text(preset.contextWindow)]
+        var parts = [
+            preset.name.isEmpty ? "Sem nome" : preset.name, preset.model.label,
+            "esforço \(preset.effort.label)", WindowSlider.text(preset.contextWindow),
+        ]
         if preset.skipPermissions { parts.append("age sem pedir confirmação") }
         if edited { parts.append("não salvo") }
         return parts.joined(separator: ", ")
     }
 }
 
-/// The context window, from 200 thousand to 1 million tokens, in steps of 50 thousand.
 struct WindowSlider: View {
     @Binding var tokens: Int
     private static let marks = [200_000, 400_000, 600_000, 800_000, 1_000_000]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Slider(value: Binding(
-                get: { Double(min(max(tokens, 200_000), 1_000_000)) },
-                set: { tokens = Int(($0 / 50_000).rounded()) * 50_000 }),
-                in: 200_000...1_000_000, step: 50_000)
-                .frame(width: 420)
-                .accessibilityValue(Self.text(tokens))
+            Slider(
+                value: Binding(
+                    get: { Double(min(max(tokens, 200_000), 1_000_000)) },
+                    set: { tokens = Int(($0 / 50_000).rounded()) * 50_000 }),
+                in: 200_000...1_000_000, step: 50_000
+            )
+            .frame(width: 420)
+            .accessibilityValue(Self.text(tokens))
             HStack(spacing: 0) {
                 ForEach(Self.marks, id: \.self) { mark in
                     Text(Self.text(mark))
@@ -391,7 +395,6 @@ struct WindowSlider: View {
     }
 }
 
-/// What the agent gets: the lean list, or everything.
 struct ToolChips: View {
     let tools: PresetTools
 
@@ -419,7 +422,6 @@ struct ToolChips: View {
     }
 }
 
-/// Lays chips out in rows, wrapping at the width it's given.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -462,11 +464,8 @@ struct FlowLayout: Layout {
 }
 
 extension Preset {
-    /// The role whose character it wears: its Channels personality. A preset of your own without
-    /// one wears the chat bubble.
     var role: AgentRole? { channelsRole.flatMap(AgentRole.init(rawValue:)) }
 
-    /// The line under the name in the editor.
     var summary: String {
         guard builtIn, let role else { return "Criado por você" }
         return switch role {
@@ -481,6 +480,5 @@ extension Preset {
 }
 
 extension PresetEffort {
-    /// One word, for the segmented control and the list: "extra" instead of "extra alto".
     var shortLabel: String { self == .xhigh ? "extra" : label }
 }

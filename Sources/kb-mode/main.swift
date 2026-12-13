@@ -1,10 +1,6 @@
 import BridgeCore
 import Foundation
 
-// kb-mode: switches the mode the way the app will, printing each step.
-//   kb-mode code          = win up
-//   kb-mode game [--now]  = win down [--now]
-
 let args = Array(CommandLine.arguments.dropFirst())
 let target: ModeTarget
 switch args.first {

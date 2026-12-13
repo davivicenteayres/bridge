@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import BridgeCore
 
-/// Real output of the agents command, from `scripts/check-agents-script.sh` (Ubuntu 24.04, fake rex).
 let agentsOutput = """
     {"pid":295,"block":"block:aaa","session_id":"sess-a","cwd":"/home/dev/code/kiwinotes","args":"b1","source":"startup","elapsed_s":2,"rex_session_id":"session:S1","rex_session":"kiwinotes","rex_window_id":"window:W1","rex_window":"b1"}
     {"pid":297,"block":"block:bbb","session_id":"sess-b","cwd":"/home/dev/code/kiwinotes","args":"rev --model opus","source":"resume","elapsed_s":2,"rex_session_id":"session:S1","rex_session":"kiwinotes","rex_window_id":"window:W2","rex_window":"rev"}
@@ -19,10 +18,12 @@ let agentsOutput = """
         #expect(list.problems.isEmpty)
         #expect(list.agents.map(\.pid) == [295, 297, 301])
         let rev = list.agents[1]
-        #expect(rev == Agent(
-            pid: 297, block: "block:bbb", claudeSessionID: "sess-b", cwd: "/home/dev/code/kiwinotes",
-            args: "rev --model opus", source: "resume", runningSeconds: 2,
-            rexSessionID: "session:S1", rexSession: "kiwinotes", rexWindowID: "window:W2", rexWindow: "rev"))
+        #expect(
+            rev
+                == Agent(
+                    pid: 297, block: "block:bbb", claudeSessionID: "sess-b", cwd: "/home/dev/code/kiwinotes",
+                    args: "rev --model opus", source: "resume", runningSeconds: 2,
+                    rexSessionID: "session:S1", rexSession: "kiwinotes", rexWindowID: "window:W2", rexWindow: "rev"))
     }
 
     @Test func groupsBySessionSortedByName() {
@@ -86,9 +87,15 @@ let agentsOutput = """
 
     @Test func openInRexSelectsSessionAndTabInEveryRexApp() async {
         let runner = ScriptedRunner([
-            .init(target: "/fake/rex", prefix: "-S win client ls", answers: [CommandResult(exitCode: 0, stdout: """
-                {"clients":[{"client_id":"client:app1","info":{"kind":"app"}},{"client_id":"client:cli"}]}
-                """)]),
+            .init(
+                target: "/fake/rex", prefix: "-S win client ls",
+                answers: [
+                    CommandResult(
+                        exitCode: 0,
+                        stdout: """
+                            {"clients":[{"client_id":"client:app1","info":{"kind":"app"}},{"client_id":"client:cli"}]}
+                            """)
+                ]),
             .init(target: "/fake/rex", prefix: "-S win -C", answers: [CommandResult(exitCode: 0)]),
         ])
         var config = BridgeConfig()
@@ -110,7 +117,6 @@ let agentsOutput = """
     }
 }
 
-/// With KIWIBRIDGE_LIVE=1 and the Windows in code mode: the list must match `pc-agents list` (what `win ls` shows).
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_LIVE"] == "1"))
 struct LiveAgentsTests {
     @Test func matchesWinLs() async throws {
@@ -132,7 +138,6 @@ struct LiveAgentsTests {
         }
     }
 
-    /// Opens a throwaway Rex session on the `win` host, shows it in the Mac's Rex app, then kills it.
     @Test func openInRexShowsAWinSession() async throws {
         let bridge = WindowsBridge()
         try #require(await bridge.status().mode == .code, "o Windows precisa estar no modo código")
@@ -143,14 +148,14 @@ struct LiveAgentsTests {
         let window = ((json["initial_windows"] as? [[String: Any]])?.first?["window_id"] as? String)
         defer { _ = ProcessRunner.runAndForget(rex, ["-S", "win", "kill", session]) }
 
-        let agent = Agent(pid: 0, block: "b", claudeSessionID: "s", cwd: "/", args: "",
-                          rexSessionID: session, rexSession: "kb-live-test", rexWindowID: window, rexWindow: "aba")
+        let agent = Agent(
+            pid: 0, block: "b", claudeSessionID: "s", cwd: "/", args: "",
+            rexSessionID: session, rexSession: "kb-live-test", rexWindowID: window, rexWindow: "aba")
         #expect(await bridge.openInRex(agent))
     }
 }
 
 extension ProcessRunner {
-    /// For cleanup in `defer`, which can't await.
     static func runAndForget(_ executable: String, _ arguments: [String]) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: executable)

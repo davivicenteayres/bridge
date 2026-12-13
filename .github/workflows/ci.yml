@@ -1,0 +1,90 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  static:
+    name: repo / static
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: toolchain
+        run: scripts/ci-toolchain.sh
+      - name: format
+        run: swift format lint --strict -r Sources Tests
+      - name: action pins
+        run: scripts/check-action-pins.sh
+      - name: agent trailer
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-agent-trailer.sh "$BASE" "$HEAD_SHA"
+      - name: dados sensíveis
+        env:
+          PUBLIC_GUARD_PATTERNS: ${{ secrets.PUBLIC_GUARD_PATTERNS }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: scripts/check-public.sh "$BASE" "$HEAD_SHA"
+
+  unit:
+    name: test / unit
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: scripts/ci-toolchain.sh
+      - name: build
+        run: swift build
+      - name: test
+        run: swift test
+
+  app:
+    name: build / app
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: scripts/ci-toolchain.sh
+      - name: build the app and keep it open in the demo
+        run: scripts/smoke-app.sh 10
+
+  ci-ok:
+    name: ci-ok
+    needs: [static, unit, app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          count=$(echo "$NEEDS" | jq -r 'length')
+          if [ "$count" != "3" ]; then echo "esperava 3 jobs, vieram $count"; exit 1; fi
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then echo "$bad"; exit 1; fi
+          echo "os três jobs passaram"

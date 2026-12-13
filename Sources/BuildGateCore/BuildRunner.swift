@@ -1,14 +1,8 @@
 import Foundation
 
-/// What `kb-run-build` does, as the `kiwibuild` user: takes a job on stdin, checks it against the
-/// root-owned list, clones the pinned commit from the mirror into a fresh folder and runs the command.
-///
-/// Every check the app did is done again here: the app runs as the owner, and this runs as someone else.
 public struct BuildRunner: Sendable {
     public struct Paths: Sendable {
-        /// Bare repos the app fetched from Windows. `kiwibuild` can read them, not write.
         public var mirrorRoot: String
-        /// Where the clones go: inside `kiwibuild`'s home.
         public var workRoot: String
         public var catalogPath: String
         public var requireRootCatalog: Bool
@@ -29,7 +23,6 @@ public struct BuildRunner: Sendable {
         }
     }
 
-    /// Exit codes of `kb-run-build` that are about the runner, not the build.
     public enum Code: Int32, Sendable {
         case badJob = 64
         case badCatalog = 65
@@ -38,7 +31,6 @@ public struct BuildRunner: Sendable {
         case timedOut = 124
     }
 
-    /// The only PATH the build sees.
     public static let path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
     public let paths: Paths
@@ -51,7 +43,6 @@ public struct BuildRunner: Sendable {
         self.subprocess = subprocess
     }
 
-    /// Runs the job. Progress and the build's output go to `say`, line by line. Returns the exit code.
     public func run(stdin: Data, say: @escaping @Sendable (String) -> Void) async -> Int32 {
         guard stdin.count <= 4096, let job = try? JSONDecoder().decode(BuildJob.self, from: stdin), job.isValid else {
             say("kb-run-build: pedido inválido")
@@ -95,8 +86,6 @@ public struct BuildRunner: Sendable {
         return result.exitCode
     }
 
-    /// A fresh clone each time, so nothing a build leaves (files, git hooks) reaches the next one.
-    /// Returns what went wrong, or nil.
     func checkout(mirror: String, work: String, commit: String) async -> String? {
         let fm = FileManager.default
         if fm.fileExists(atPath: work) {
@@ -106,7 +95,6 @@ public struct BuildRunner: Sendable {
             return "não consegui criar \(paths.workRoot): \(error.localizedDescription)"
         }
 
-        // The mirror belongs to the owner: safe.directory lets git read it; hooks off everywhere.
         let base = ["-c", "safe.directory=*", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=always"]
         let steps: [(String, [String])] = [
             ("clone", base + ["clone", "--quiet", "--no-checkout", "--no-hardlinks", mirror, work]),
@@ -141,7 +129,6 @@ public struct BuildRunner: Sendable {
         ]
     }
 
-    /// argv[0] as an absolute path: as given, or the first match in `path`.
     static func resolve(_ program: String, path: String = BuildRunner.path) -> String? {
         let fm = FileManager.default
         if program.hasPrefix("/") { return fm.isExecutableFile(atPath: program) ? program : nil }

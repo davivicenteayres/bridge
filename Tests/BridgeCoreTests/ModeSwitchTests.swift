@@ -3,8 +3,6 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-/// Answers by host and command prefix; a rule with several answers hands them out in order and then
-/// repeats the last. Streams stdout to `onLine` like the real runner.
 final class ScriptedRunner: CommandRunner {
     struct Rule {
         var target: String
@@ -17,14 +15,14 @@ final class ScriptedRunner: CommandRunner {
 
     init(_ rules: [Rule]) { self.rules = Mutex(rules) }
 
-    /// Every call as "target: command", in order.
     var calls: [String] { log.withLock { $0 } }
 
     func run(
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let (target, command) = executable.hasSuffix("ssh")
+        let (target, command) =
+            executable.hasSuffix("ssh")
             ? (arguments[arguments.count - 2], arguments[arguments.count - 1])
             : (executable, arguments.joined(separator: " "))
         log.withLock { $0.append("\(target): \(command)") }
@@ -36,7 +34,7 @@ final class ScriptedRunner: CommandRunner {
         }
         let result = answer ?? CommandResult(exitCode: 255, stderr: "nothing scripted for \(target): \(command)")
         if let onLine {
-            result.stdout.split(separator: "\n", omittingEmptySubsequences: false).dropLast().forEach { onLine(String($0)) }
+            for line in result.stdout.split(separator: "\n", omittingEmptySubsequences: false).dropLast() { onLine(String(line)) }
         }
         return result
     }
@@ -65,7 +63,6 @@ private func collect(_ stream: AsyncStream<ModeEvent>) async -> [ModeEvent] {
     return events
 }
 
-/// The last state each step reached.
 private func finalStates(_ events: [ModeEvent]) -> [ModeStep: StepState] {
     var states: [ModeStep: StepState] = [:]
     for case let .step(step, state) in events { states[step] = state }
@@ -99,11 +96,11 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         #expect(events.contains(.output(.restoreAgents, "retomando kiwinotes b1")))
         #expect(events.contains(.output(.restoreAgents, "retomando side-project rev")))
 
-        // Rex: only the app clients, not the CLI one.
-        #expect(runner.calls.filter { $0.hasPrefix("/fake/rex: -C") } == [
-            "/fake/rex: -C client:app1 do client.host.connect host=win",
-            "/fake/rex: -C client:app2 do client.host.connect host=win",
-        ])
+        #expect(
+            runner.calls.filter { $0.hasPrefix("/fake/rex: -C") } == [
+                "/fake/rex: -C client:app1 do client.host.connect host=win",
+                "/fake/rex: -C client:app2 do client.host.connect host=win",
+            ])
         #expect(runner.calls.filter { $0 == "win: true" }.count == 3)
     }
 
@@ -170,9 +167,10 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
     private func runner(wslRunning: Bool, down: CommandResult = ok) -> ScriptedRunner {
         ScriptedRunner([
             rule("windows", "exit", ok),
-            rule("windows", "powershell",
-                 CommandResult(exitCode: 0, stdout: "wsl_running=\(wslRunning ? "Ubuntu-24.04" : "")\r\nfree_kb=20000000\r\ntotal_kb=33315772\r\n"),
-                 CommandResult(exitCode: 0, stdout: "wsl_running=\r\nfree_kb=30000000\r\ntotal_kb=33315772\r\n")),
+            rule(
+                "windows", "powershell",
+                CommandResult(exitCode: 0, stdout: "wsl_running=\(wslRunning ? "Ubuntu-24.04" : "")\r\nfree_kb=20000000\r\ntotal_kb=33315772\r\n"),
+                CommandResult(exitCode: 0, stdout: "wsl_running=\r\nfree_kb=30000000\r\ntotal_kb=33315772\r\n")),
             rule("win", "free -b", CommandResult(exitCode: 0, stdout: "Mem: 100 40 60\n")),
             rule("win", "~/.local/bin/pc-agents down", down),
             rule("windows", "wsl --shutdown", ok),
@@ -195,7 +193,6 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         #expect(events.last == .finished(ok: true, message: "O Windows está livre · 28,6 GB livres de 31,8 GB"))
 
         #expect(r.calls.contains("win: ~/.local/bin/pc-agents down"))
-        // Agents first, then the shutdown, then Rex.
         let down = r.calls.firstIndex(of: "win: ~/.local/bin/pc-agents down")
         let shutdown = r.calls.firstIndex(of: "windows: wsl --shutdown")
         let disconnect = r.calls.firstIndex { $0.hasSuffix("client.host.disconnect host=win") }

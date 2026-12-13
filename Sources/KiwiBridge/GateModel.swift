@@ -5,17 +5,11 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// The build requests (T356) as the app shows them. Live, the app is the gate itself: it reads the
-/// channels in `gate.json`, asks for Touch ID and runs the build, like `kb-gate run`. Only one of the
-/// two answers at a time (`GateLock`).
 @MainActor @Observable
 final class GateModel {
     enum State: Equatable {
-        /// Turned off in the app: requests wait unanswered.
         case off
-        /// Something is missing on the Mac; the setup card says what.
         case notConfigured(String)
-        /// `kb-gate run` (or another copy of the app) is answering.
         case busyElsewhere(String)
         case listening([String])
     }
@@ -30,9 +24,7 @@ final class GateModel {
     let isDemo: Bool
     private(set) var activity: GateActivity
     private(set) var state: State
-    /// The last thing that went wrong reading kiwi; cleared when a request comes through.
     private(set) var problem: String?
-    /// Bumped when a request needs the owner: the window comes forward on Pedidos.
     private(set) var attention = 0
 
     var enabled: Bool {
@@ -74,23 +66,23 @@ final class GateModel {
     var current: GateRecord? { activity.current }
     var records: [GateRecord] { activity.records }
 
-    /// What the Mac still needs before the gate can answer (shown while it isn't configured).
     var setup: [SetupItem] {
         let fm = FileManager.default
         return [
-            SetupItem(title: "Usuário kiwibuild e runner", detail: "scripts/install-build-gate.sh (pede a senha de admin)",
-                      done: fm.fileExists(atPath: SudoBuildExecutor().runner)),
-            SetupItem(title: "Lista de comandos", detail: CommandCatalog.defaultPath,
-                      done: fm.fileExists(atPath: CommandCatalog.defaultPath)),
-            SetupItem(title: "O gate num canal", detail: GateConfig.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
-                      done: fm.fileExists(atPath: GateConfig.url.path)),
+            SetupItem(
+                title: "Usuário kiwibuild e runner", detail: "scripts/install-build-gate.sh (pede a senha de admin)",
+                done: fm.fileExists(atPath: SudoBuildExecutor().runner)),
+            SetupItem(
+                title: "Lista de comandos", detail: CommandCatalog.defaultPath,
+                done: fm.fileExists(atPath: CommandCatalog.defaultPath)),
+            SetupItem(
+                title: "O gate num canal", detail: GateConfig.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
+                done: fm.fileExists(atPath: GateConfig.url.path)),
         ]
     }
 
-    /// Brings the window forward on Pedidos (from the menu bar).
     func focus() { attention += 1 }
 
-    /// Starts answering, if it's on and configured. Called by the window and the menu bar; runs once.
     func start() {
         if isDemo {
             guard !started else { return }
@@ -124,7 +116,6 @@ final class GateModel {
             lock = l
         case .failure(.heldBy(let who)):
             state = .busyElsewhere(who)
-            // When the other one stops, the app takes over by itself.
             retryTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled, let self, self.enabled, self.watcherTask == nil else { return }
@@ -181,7 +172,6 @@ final class GateModel {
             }
             switch event {
             case .received, .waitingForFinger:
-                // The Touch ID dialog is about to show: the details should be right behind it.
                 attention += 1
                 NSApp.activate()
             case .finished(let channel, let seq, _), .refused(let channel, let seq, _):
@@ -193,8 +183,6 @@ final class GateModel {
             }
         }
     }
-
-    // MARK: - Notifications (only inside the .app: a bare binary has no bundle to notify as)
 
     private var canNotify: Bool { !isDemo && Bundle.main.bundleIdentifier != nil }
 
@@ -213,8 +201,6 @@ final class GateModel {
     }
 }
 
-/// Fake requests for `--demo`: a short history, and with `--demo-request` one that plays live
-/// (Touch ID → build → passed). `--demo-hold finger|building` stops it there, for screenshots.
 enum DemoGate {
     static let sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
@@ -229,31 +215,43 @@ enum DemoGate {
 
         let lint = BuildRequest(repo: "kiwinotes", commit: "0badc0ffee0badc0ffee0badc0ffee0badc0ffee", command: "lint", task: "T120")
         activity.apply(.received(channel: "kiwinotes", seq: 845, from: "rev", request: lint), at: at(130))
-        activity.apply(.checked(channel: "kiwinotes", seq: 845, commit: .init(sha: lint.commit, subject: "Lint: regras novas do SwiftLint", author: "rev", date: ""), argv: ["swiftlint", "--strict"]), at: at(130))
+        activity.apply(
+            .checked(
+                channel: "kiwinotes", seq: 845, commit: .init(sha: lint.commit, subject: "Lint: regras novas do SwiftLint", author: "rev", date: ""),
+                argv: ["swiftlint", "--strict"]), at: at(130))
         activity.apply(.started(channel: "kiwinotes", seq: 845), at: at(129))
-        activity.apply(.finished(channel: "kiwinotes", seq: 845, outcome: BuildOutcome(
-            exitCode: 2, duration: .seconds(34),
-            log: """
-                Linting Swift files in current working directory
-                Linting 'NoteEditor.swift' (41/58)
-                Sources/Notes/NoteEditor.swift:212:1: error: Line Length Violation: Line should be 160 characters or less (line_length)
-                Sources/Notes/Sync.swift:88:9: error: Force Unwrapping Violation (force_unwrapping)
-                Done linting! Found 2 violations, 2 serious in 58 files.
-                """)), at: at(128))
+        activity.apply(
+            .finished(
+                channel: "kiwinotes", seq: 845,
+                outcome: BuildOutcome(
+                    exitCode: 2, duration: .seconds(34),
+                    log: """
+                        Linting Swift files in current working directory
+                        Linting 'NoteEditor.swift' (41/58)
+                        Sources/Notes/NoteEditor.swift:212:1: error: Line Length Violation: Line should be 160 characters or less (line_length)
+                        Sources/Notes/Sync.swift:88:9: error: Force Unwrapping Violation (force_unwrapping)
+                        Done linting! Found 2 violations, 2 serious in 58 files.
+                        """)), at: at(128))
 
         let test = BuildRequest(repo: "kiwinotes", commit: "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f80", command: "test", task: "T118", branch: "t118-export")
         activity.apply(.received(channel: "kiwinotes", seq: 861, from: "b2", request: test), at: at(26))
-        activity.apply(.checked(channel: "kiwinotes", seq: 861, commit: .init(sha: test.commit, subject: "Exportar notas em Markdown", author: "b2", date: ""), argv: ["swift", "test"]), at: at(26))
+        activity.apply(
+            .checked(
+                channel: "kiwinotes", seq: 861, commit: .init(sha: test.commit, subject: "Exportar notas em Markdown", author: "b2", date: ""),
+                argv: ["swift", "test"]), at: at(26))
         activity.apply(.started(channel: "kiwinotes", seq: 861), at: at(25))
-        activity.apply(.finished(channel: "kiwinotes", seq: 861, outcome: BuildOutcome(
-            exitCode: 0, duration: .seconds(75),
-            log: """
-                Building for debugging...
-                [312/312] Linking KiwiNotesPackageTests
-                Build complete! (58.20s)
-                ✔ Suite ExportTests passed after 0.214 seconds.
-                ✔ Test run with 143 tests in 21 suites passed after 3.901 seconds.
-                """)), at: at(24))
+        activity.apply(
+            .finished(
+                channel: "kiwinotes", seq: 861,
+                outcome: BuildOutcome(
+                    exitCode: 0, duration: .seconds(75),
+                    log: """
+                        Building for debugging...
+                        [312/312] Linking KiwiNotesPackageTests
+                        Build complete! (58.20s)
+                        ✔ Suite ExportTests passed after 0.214 seconds.
+                        ✔ Test run with 143 tests in 21 suites passed after 3.901 seconds.
+                        """)), at: at(24))
         return activity
     }
 
@@ -284,7 +282,9 @@ enum DemoGate {
             try? await Task.sleep(for: .seconds(1.2))
             send(.received(channel: channel, seq: seq, from: "b1", request: request))
             try? await Task.sleep(for: .seconds(1.4))
-            send(.checked(channel: channel, seq: seq, commit: .init(sha: sha, subject: "Ditado: pausa automática", author: "b1", date: ""), argv: ["swift", "test"]))
+            send(
+                .checked(
+                    channel: channel, seq: seq, commit: .init(sha: sha, subject: "Ditado: pausa automática", author: "b1", date: ""), argv: ["swift", "test"]))
             send(.waitingForFinger(channel: channel, seq: seq, reason: ""))
             if hold == "finger" { return }
             try? await Task.sleep(for: .seconds(3.5))

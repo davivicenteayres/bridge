@@ -1,34 +1,23 @@
 import BridgeCore
 import Foundation
 
-// What the Ponte needs from the two computers (T1037): how many agents fit here, what the engine
-// needs to move each one, the crossing itself and who already came. Live, it is the engine of T960
-// over `ssh win`; in the demo, a fake that plays the steps and touches nothing.
-
-/// This Mac as a place for agents.
 struct MacPlace: Sendable, Equatable {
     var state: MacHostState
     var capacity: MacCapacity
 }
 
-/// One crossing under way: what it says as it goes, and the way to call it off. Cancelling undoes
-/// what was done; the events keep coming until the agent is back where it was.
 struct CrossingHandle: Sendable {
     let events: AsyncStream<CrossingEvent>
     let cancel: @Sendable () -> Void
 }
 
-/// The same, for the way back to the Windows.
 struct ReturnHandle: Sendable {
     let events: AsyncStream<ReturnEvent>
     let cancel: @Sendable () -> Void
 }
 
-/// Keeps the Mac awake while it holds agents that came from the Windows. One for the whole app: the
-/// engine holds it as agents arrive and lets go when the last one leaves.
 let ponteSleepGuard = SleepGuard()
 
-/// One engine for the whole app: it knows who is crossing now and refuses a second move of the same agent.
 private let liveEngine = CrossingEngine(
     ops: LiveCrossingOps(bridge: WindowsBridge(), launcher: MacLauncher()), sleepGuard: ponteSleepGuard)
 
@@ -40,16 +29,12 @@ extension WindowsBridge {
             capacity: MacCapacity.estimate(available: state.availableBytes, measured: MacHost.residentBytes(pids: agentPIDs)))
     }
 
-    /// The live resolver (T1068): reads the agent's channel on the Windows, the folder of the same repo
-    /// here, the preset and the "nunca sai daqui" list. Reads only.
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
         await LiveCrossingResolver(builder: CrossingAgentBuilder(windows: self)).resolve(agent, seat: seat)
     }
 
-    /// Off until the person turns on "Ponte ao vivo (em teste)" in Ajustes (#1125).
     var crossingRefusal: String? { LiveCrossingSwitch.refusal(demo: false) }
 
-    /// With the switch off nothing runs, whatever called this: the agent "comes back" at once with the reason.
     func cross(_ agent: CrossingAgent) -> CrossingHandle {
         let (events, continuation) = AsyncStream.makeStream(of: CrossingEvent.self)
         if let refusal = crossingRefusal {
@@ -83,11 +68,9 @@ extension WindowsBridge {
     }
 
     func recoverCrossings() async -> [String] {
-await liveEngine.recover().flatMap { session, problems in problems.map { "Travessia \(session.prefix(8)): \($0)" } }.sorted()
+        await liveEngine.recover().flatMap { session, problems in problems.map { "Travessia \(session.prefix(8)): \($0)" } }.sorted()
     }
 }
-
-// MARK: - Demo
 
 extension DemoService {
     private static func argument(_ name: String) -> String? {
@@ -95,8 +78,6 @@ extension DemoService {
         return args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
     }
 
-    /// `--demo-fits N`: how many agents the fake Mac takes (3, as in the design). `--demo-battery`: off the charger.
-    /// `--demo-no-monitor`: lid open and no external display (the warning about closing the lid).
     func macPlace(agentPIDs: [Int]) async -> MacPlace {
         let fits = Self.argument("--demo-fits").flatMap(Int.init) ?? 3
         let here = await state.crossed.count
@@ -110,14 +91,13 @@ extension DemoService {
     }
 
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
-        .success(CrossingAgent(
-            handle: seat?.handle ?? agent.name, channelCode: "demo", roomId: "demo", windowsAlias: seat?.channel ?? "demo",
-            macAlias: seat?.channel ?? "demo", sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
-            macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name))
+        .success(
+            CrossingAgent(
+                handle: seat?.handle ?? agent.name, channelCode: "demo", roomId: "demo", windowsAlias: seat?.channel ?? "demo",
+                macAlias: seat?.channel ?? "demo", sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
+                macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name))
     }
 
-    /// Plays a crossing step by step. `--demo-stall` stalls the third one in the middle (for
-    /// the "atravessando" screenshot); `--demo-fail` makes the second one fail and come back.
     func cross(_ agent: CrossingAgent) -> CrossingHandle {
         let (events, continuation) = AsyncStream.makeStream(of: CrossingEvent.self)
         let state = state
@@ -135,7 +115,8 @@ extension DemoService {
                 try? await Task.sleep(for: .milliseconds(step == .waitForSeat ? 900 : 260))
                 if Task.isCancelled { stopped = .cancelled; break }
                 if fails, step == .bringCode {
-                    stopped = .failed(step, "o repo no Mac tem mudanças sem commit em ~/code/\(agent.project); o código que vem do Windows precisa de um checkout limpo")
+                    stopped = .failed(
+                        step, "o repo no Mac tem mudanças sem commit em ~/code/\(agent.project); o código que vem do Windows precisa de um checkout limpo")
                     break
                 }
                 done.append(step)
@@ -167,13 +148,10 @@ extension DemoService {
 
     func arrivedCrossings() async -> [CrossingRecord] { await state.crossed.map(\.record) }
 
-    /// The demo touches no computer: the switch of Ajustes doesn't apply. `--demo-locked` shows the
-    /// buttons as they are with the switch off.
     var crossingRefusal: String? {
         CommandLine.arguments.contains("--demo-locked") ? LiveCrossingSwitch.offReason : nil
     }
 
-    /// Plays the way back. `--demo-fail` makes the second one fail and stay on the Mac.
     func sendBack(_ sessionID: String) -> ReturnHandle {
         let (events, continuation) = AsyncStream.makeStream(of: ReturnEvent.self)
         let state = state

@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import BridgeCore
 
-/// What `kiwi seat list --json` prints (the format of the T965 task), with generic names.
 let seatsOutput = """
     {"version":1,"seats":[
      {"channel":"app","handle":"wren","folder":"/home/dev/code/app","harness":"claude","model":"claude-opus-5-5","pid":295,"session":"sess-a","running":true,"role":"builder","state":"working","task":{"id":"T7","title":"Ship the list"},"gate":null,"stale":false},
@@ -20,11 +19,13 @@ private func agent(pid: Int, session: String = "") -> Agent {
     @Test func readsWhatTheCommandPrints() throws {
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: seatsOutput)))
 
-        #expect(seats.seats.map(\.handle) == ["wren", "owl", "finch"])  // the one that isn't running is left out
+        #expect(seats.seats.map(\.handle) == ["wren", "owl", "finch"])
         let wren = seats.seats[0]
-        #expect(wren == ChannelSeat(
-            channel: "app", handle: "wren", folder: "/home/dev/code/app", pid: 295, session: "sess-a", running: true,
-            role: "builder", state: .working, task: .init(id: "T7", title: "Ship the list")))
+        #expect(
+            wren
+                == ChannelSeat(
+                    channel: "app", handle: "wren", folder: "/home/dev/code/app", pid: 295, session: "sess-a", running: true,
+                    role: "builder", state: .working, task: .init(id: "T7", title: "Ship the list")))
         #expect(wren.agentRole == .builder)
         #expect(!wren.needsPerson)
         #expect(seats.seats[2].agentRole == .bugHunter)
@@ -39,24 +40,24 @@ private func agent(pid: Int, session: String = "") -> Agent {
         #expect(owl.task?.id == "T9")
     }
 
-    /// Waiting on a check, a lease or another agent takes nobody's time.
     @Test func waitingOnSomethingElseDoesNot() throws {
-        let out = #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":"builder","state":"waiting","task":{"id":"T7","title":"Ship"},"gate":{"kind":"check","step":"gate ci","left":120,"text":"a run, step gate ci (2m left)"},"stale":false}]}"#
+        let out =
+            #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":"builder","state":"waiting","task":{"id":"T7","title":"Ship"},"gate":{"kind":"check","step":"gate ci","left":120,"text":"a run, step gate ci (2m left)"},"stale":false}]}"#
         let seat = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: out))?.seats.first)
         #expect(seat.state == .waiting)
         #expect(!seat.needsPerson)
     }
 
     @Test func aStaleSeatOrAStateItDoesNotKnowHasNoState() throws {
-        let out = #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":null,"state":null,"task":null,"gate":null,"stale":true},{"channel":"app","handle":"owl","folder":"/home/dev/code/app","pid":2,"session":"t","running":true,"role":"scribe","state":"dreaming","task":null,"gate":null,"stale":false}]}"#
+        let out =
+            #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":null,"state":null,"task":null,"gate":null,"stale":true},{"channel":"app","handle":"owl","folder":"/home/dev/code/app","pid":2,"session":"t","running":true,"role":"scribe","state":"dreaming","task":null,"gate":null,"stale":false}]}"#
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: out)))
         #expect(seats.seats[0].stale)
         #expect(seats.seats[0].state == nil)
         #expect(seats.seats[1].state == nil)
-        #expect(seats.seats[1].agentRole == nil)  // a role of the channel's own
+        #expect(seats.seats[1].agentRole == nil)
     }
 
-    /// Anything but the format it knows means "no Channels", never a problem on screen.
     @Test(arguments: [
         CommandResult(exitCode: 0, stdout: #"{"version":2,"seats":[]}"#),
         CommandResult(exitCode: 0, stdout: "usage: kiwi seat hold | bind"),
@@ -73,9 +74,9 @@ private func agent(pid: Int, session: String = "") -> Agent {
     @Test func anAgentIsItsProcessOrElseItsSession() throws {
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: seatsOutput)))
         #expect(seats.seat(of: agent(pid: 297))?.handle == "owl")
-        #expect(seats.seat(of: agent(pid: 9999, session: "sess-c"))?.handle == "finch")  // the pid changed, the session didn't
-        #expect(seats.seat(of: agent(pid: 295, session: "sess-c"))?.handle == "wren")    // the process wins
-        #expect(seats.seat(of: agent(pid: 9999)) == nil)                                 // no session known: no guess
+        #expect(seats.seat(of: agent(pid: 9999, session: "sess-c"))?.handle == "finch")
+        #expect(seats.seat(of: agent(pid: 295, session: "sess-c"))?.handle == "wren")
+        #expect(seats.seat(of: agent(pid: 9999)) == nil)
         #expect(seats.seat(of: agent(pid: 9999, session: "other")) == nil)
     }
 }
@@ -108,8 +109,6 @@ private func agent(pid: Int, session: String = "") -> Agent {
     }
 }
 
-/// Asks a real `kiwi` that has `seat list` (KIWIBRIDGE_KIWI=/path/to/kiwi), on a Mac with agents in a
-/// channel: the seats must be the processes the Bridge lists.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_KIWI"] != nil))
 struct ChannelsLiveTests {
     @Test func everySeatIsAnAgentTheBridgeLists() async throws {

@@ -2,8 +2,6 @@ import AppKit
 import BridgeCore
 import SwiftUI
 
-/// "+ Agente" on the Mac (`docs/design/bridge2/novo-agente.html`): pick a preset and a project, and the
-/// agent opens in a new Rex tab of that project's session. The Bridge shows the tab; it doesn't become one.
 struct AddAgentSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -107,7 +105,6 @@ struct AddAgentSheet: View {
         }
     }
 
-    /// The folders the Mac's agents run in now, most used first.
     private var recentFolders: [String] {
         let all = (model.macAgents?.agents ?? []).map(\.cwd).filter { !$0.isEmpty }
         let counts = Dictionary(all.map { ($0, 1) }, uniquingKeysWith: +)

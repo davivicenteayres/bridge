@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import BridgeCore
 
-/// What `ccd PERSONA` passes to `claude`, captured by running the real `ccd` from `~/.zshrc` with a
-/// fake `claude` (12/12/2026). `MCP` is `$HOME/.claude/ccd-mcp.json`.
 func ccdArgs(window: Int, model: String, effort: String) -> [String] {
     [
         "--tools", "Bash,Read,Edit,Write,Grep,Glob,ToolSearch,WebFetch,WebSearch,Monitor,NotebookEdit,TaskStop",
@@ -25,8 +23,9 @@ let ccdPersonas: [(id: String, args: [String])] = [
 func builtIn(_ id: String) -> Preset { Preset.builtIns.first { $0.id == id }! }
 
 func tempPresetStore() -> PresetStore {
-    PresetStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-tests-\(UUID().uuidString)/presets.json"))
+    PresetStore(
+        url: FileManager.default.temporaryDirectory
+            .appending(path: "kiwibridge-tests-\(UUID().uuidString)/presets.json"))
 }
 
 @Suite struct PresetCommandTests {
@@ -79,8 +78,6 @@ func tempPresetStore() -> PresetStore {
         #expect(Preset.shellQuote("$HOME") == "'$HOME'")
     }
 
-    /// The line goes through a real shell (zsh on the Mac, bash or zsh in the WSL) and reaches a fake
-    /// `claude` with exactly `ccd`'s arguments, MCP path under that shell's own $HOME.
     @Test(arguments: ["/bin/zsh", "/bin/bash"])
     func shellCommandRunsLikeCcd(shell: String) throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-preset-\(UUID().uuidString)")
@@ -106,11 +103,11 @@ func tempPresetStore() -> PresetStore {
             .split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
 
         let mcp = home.appending(path: ".claude/ccd-mcp.json").path
-        let expected = ccdPersonas.first { $0.id == "explorer" }!.args.map { $0 == "MCP" ? mcp : $0 }
+        let expected =
+            ccdPersonas.first { $0.id == "explorer" }!.args.map { $0 == "MCP" ? mcp : $0 }
             + ["--append-system-prompt", p.extraInstructions, "--resume", "s-1"]
         #expect(process.terminationStatus == 0)
         #expect(lines == expected)
-        // Like ccd: only context7 from ~/.claude.json, readable only by the user (needs jq).
         if ["/opt/homebrew/bin/jq", "/usr/bin/jq"].contains(where: FileManager.default.isExecutableFile(atPath:)) {
             let written = try String(contentsOfFile: mcp, encoding: .utf8)
             #expect(written.trimmingCharacters(in: .whitespacesAndNewlines) == #"{"mcpServers":{"context7":{"command":"x"}}}"#)
@@ -219,11 +216,10 @@ func tempPresetStore() -> PresetStore {
         #expect(throws: PresetStore.StoreError.notFound(p.id)) { try store.delete(id: p.id) }
     }
 
-    /// A file from a version with fewer built-ins still gets the missing ones, in order.
     @Test func missingBuiltInsComeBack() throws {
         let store = tempPresetStore()
         var custom = Preset.blank(id: "x", name: "Meu")
-        custom.builtIn = true  // a hand-edited file can't make a built-in out of a created preset
+        custom.builtIn = true
         let file = PresetStore.File(version: 1, presets: [builtIn("lead"), custom])
         try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(file).write(to: store.url)

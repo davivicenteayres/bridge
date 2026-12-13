@@ -1,16 +1,11 @@
 import CryptoKit
 import Foundation
 
-/// Opens the moved Claude Code session on the Mac, in a terminal the person can see (a Rex tab, or
-/// Terminal). The app plugs in the "+ Agente" launcher (T964, `MacLauncher`); the crossing only keeps
-/// a handle (a Rex block, a pid) to close it again if the crossing is undone.
 public protocol CrossingLauncher: Sendable {
-    /// Runs `program arguments…` in `folder`. `tab` is the Rex tab's name. Returns the handle.
     func launch(folder: String, tab: String, program: String, arguments: [String]) async throws(CrossingError) -> String
     func stop(_ handle: String) async
 }
 
-/// Where things live on the Mac. Tests point `home` at a temp folder.
 public struct MacPaths: Sendable {
     public var home: String
     public var kiwi: String
@@ -24,19 +19,14 @@ public struct MacPaths: Sendable {
     }
 }
 
-/// The crossing over the connections that already exist: `ssh win` to the WSL, and commands and
-/// files on the Mac. The Mac always connects to the Windows, never the other way (no port on the Mac).
 public struct LiveCrossingOps: CrossingOps {
     let bridge: WindowsBridge
     let runner: any CommandRunner
     let mac: MacPaths
     let launcher: any CrossingLauncher
-    /// Where the Mac fetches the code from: the repo in the WSL over ssh (tests use a local folder).
     var codeSource: @Sendable (CrossingAgent) -> String
-    /// How long to wait for a Claude to close: `waitTries` looks, `waitStep` apart.
     var waitTries = 20
     var waitStep: Duration = .milliseconds(500)
-    /// kiwi in the WSL, from the remote shell's home.
     static let remoteKiwi = "\"$HOME\"/.kiwi/bin/kiwi"
 
     public init(bridge: WindowsBridge, runner: any CommandRunner = ProcessRunner(), mac: MacPaths = MacPaths(), launcher: any CrossingLauncher) {
@@ -48,9 +38,6 @@ public struct LiveCrossingOps: CrossingOps {
         self.codeSource = { "\(host):code/\($0.project)" }
     }
 
-    // MARK: - Paths
-
-    /// kiwi's own escaping for file names (`safe()` in kiwi-channels `src/config/paths.ts`).
     static func kiwiSafe(_ s: String) -> String {
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789_.-")
         let out = s.unicodeScalars.map { c -> String in
@@ -61,8 +48,6 @@ public struct LiveCrossingOps: CrossingOps {
         return out
     }
 
-    /// Claude Code's project folder for a working directory: every character that isn't a letter
-    /// or a digit becomes `-`. (`--resume` finds the session in any folder anyway: #840.)
     static func claudeProjectFolder(_ cwd: String) -> String {
         String(cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
     }
@@ -71,14 +56,11 @@ public struct LiveCrossingOps: CrossingOps {
     func cursorPath(_ alias: String, _ a: CrossingAgent) -> String { ".kiwi/cursors/\(Self.kiwiSafe(alias))/\(Self.kiwiSafe(a.handle))" }
     func onMac(_ relative: String) -> String { "\(mac.home)/\(relative)" }
 
-    /// A path for the remote shell: home-relative ones start at "$HOME", the rest are quoted as is.
     static func remote(_ path: String) -> String {
         path.hasPrefix("/") ? Preset.shellQuote(path) : "\"$HOME\"/" + Preset.shellQuote(path)
     }
 
     func projectDir(_ a: CrossingAgent) -> String { Self.remote("code/\(a.project)") }
-
-    // MARK: - Running things
 
     func win(_ command: String, stdin: Data? = nil, timeout: Duration = .seconds(30)) async -> CommandResult {
         await bridge.ssh(bridge.config.linuxHost, command, stdin: stdin, timeout: timeout)
@@ -120,8 +102,6 @@ public struct LiveCrossingOps: CrossingOps {
             && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._/-".contains($0)) }
     }
 
-    // MARK: - Checks
-
     public func kiwiVersions() async throws(CrossingError) -> (windows: String, mac: String) {
         async let w = win("\(Self.remoteKiwi) --version")
         async let m = local(mac.kiwi, ["--version"])
@@ -147,21 +127,23 @@ public struct LiveCrossingOps: CrossingOps {
         let f = Self.fields(r.stdout)
         guard f["project"] == ["1"] else { throw .refused("O projeto ~/code/\(a.project) não existe no Windows.", twin: false) }
         guard f["key"] == ["1"] else {
-            // The key isn't where this kiwi keeps it: the layout changed, or the agent isn't on the Windows.
             throw .refused("Não achei a chave de \(a.handle) no kiwi do Windows.", twin: true)
         }
         let conversations = f["conversation"] ?? []
         guard conversations.count == 1, let conversation = conversations.first else {
-            throw .refused(conversations.isEmpty ? "Não achei a conversa \(a.sessionID) no Windows." : "A conversa \(a.sessionID) aparece em mais de uma pasta no Windows.", twin: false)
+            throw .refused(
+                conversations.isEmpty
+                    ? "Não achei a conversa \(a.sessionID) no Windows." : "A conversa \(a.sessionID) aparece em mais de uma pasta no Windows.", twin: false)
         }
         guard let branch = f["branch"]?.first, Self.isBranch(branch) else {
             throw .refused("O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.", twin: false)
         }
 
-        // The Mac: no key with that name yet, no copy of the conversation, the repo there and clean.
         let fm = FileManager.default
         let macKey = onMac(keyPath(a))
-        if fm.fileExists(atPath: macKey) { throw .refused("O Mac já tem uma chave de \(a.handle) nesse canal: um agente com esse nome já mora aqui.", twin: false) }
+        if fm.fileExists(atPath: macKey) {
+            throw .refused("O Mac já tem uma chave de \(a.handle) nesse canal: um agente com esse nome já mora aqui.", twin: false)
+        }
         let projects = onMac(".claude/projects")
         let existing = ((try? fm.contentsOfDirectory(atPath: projects)) ?? []).filter { fm.fileExists(atPath: "\(projects)/\($0)/\(a.sessionID).jsonl") }
         if !existing.isEmpty { throw .refused("O Mac já tem uma cópia da conversa \(a.sessionID): nunca duas cópias.", twin: false) }
@@ -187,8 +169,6 @@ public struct LiveCrossingOps: CrossingOps {
         ]
     }
 
-    // MARK: - The seat on the Windows
-
     func kiwiAs(_ a: CrossingAgent) -> String { "-c \(Preset.shellQuote(a.windowsAlias)) --as \(Preset.shellQuote(a.handle))" }
 
     public func holdSeat(_ a: CrossingAgent) async throws(CrossingError) -> String {
@@ -200,17 +180,13 @@ public struct LiveCrossingOps: CrossingOps {
     }
 
     public func giveSeatBack(_ a: CrossingAgent, token: String) async throws(CrossingError) {
-        // The token goes on stdin: never on a command line, where `ps` would show it.
         let r = await win(
             "cd \(projectDir(a)) && IFS= read -r KIWI_SEAT_TOKEN && export KIWI_SEAT_TOKEN && \(Self.remoteKiwi) seat bind --harness claude --session \(a.sessionID) \(kiwiAs(a))",
             stdin: Data((token + "\n").utf8))
         guard r.succeeded else { throw .failed(.holdSeat, "não consegui devolver o assento no Windows: \(Self.why(r))") }
     }
 
-    // MARK: - The Claude process on the Windows
-
     public func stopAgent(_ a: CrossingAgent) async throws(CrossingError) {
-        // Only a claude process; already gone is fine. Waits up to 10 s for it to exit.
         let script = """
             p=\(a.pid)
             [ -e /proc/$p ] || exit 0
@@ -235,10 +211,7 @@ public struct LiveCrossingOps: CrossingOps {
         if let problem = await bridge.startAgent(launch) { throw .failed(.stopAgent, "não consegui reabrir o agente no Windows: \(problem)") }
     }
 
-    // MARK: - Code
-
     public func commitWork(_ a: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
-        // `git add -A` takes what isn't ignored: `.env` and other ignored files never travel.
         let script = """
             cd \(projectDir(a)) || exit 2
             b=$(git symbolic-ref -q --short HEAD) || exit 3
@@ -274,8 +247,10 @@ public struct LiveCrossingOps: CrossingOps {
     func fetchBranch(_ a: CrossingAgent, _ branch: String, into ref: String) async -> CommandResult {
         await local(
             mac.git,
-            ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
-             codeSource(a), "+refs/heads/\(branch):\(ref)"],
+            [
+                "-C", a.macFolder, "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
+                codeSource(a), "+refs/heads/\(branch):\(ref)",
+            ],
             environment: ["GIT_SSH_COMMAND": "\(mac.ssh) -o BatchMode=yes -o ConnectTimeout=5", "GIT_TERMINAL_PROMPT": "0"],
             timeout: .seconds(300))
     }
@@ -284,12 +259,9 @@ public struct LiveCrossingOps: CrossingOps {
         "O branch \(branch) no Mac tem commits que o do Windows não tem: trazer o código do Windows tiraria esses commits do branch. Junte os dois (ou apague o do Mac) antes de mover."
     }
 
-    /// Before anything is touched: the task branch on the Mac, if it exists, must be behind (or at)
-    /// the Windows' one, or `checkout -B` would take the Mac's own commits off it. The Windows'
-    /// branch is fetched into a ref of its own just to look, and the ref is dropped after.
     func macBranchProblem(_ a: CrossingAgent, branch: String) async -> String? {
         let mine = await git(a, ["rev-parse", "-q", "--verify", "refs/heads/\(branch)"])
-        guard mine.succeeded else { return nil }  // no such branch on the Mac: nothing to lose
+        guard mine.succeeded else { return nil }
         let fetch = await fetchBranch(a, branch, into: checkRef(a))
         guard fetch.succeeded else { return "Não consegui olhar o branch \(branch) do Windows: \(Self.why(fetch))" }
         let behind = await git(a, ["merge-base", "--is-ancestor", "refs/heads/\(branch)", checkRef(a)])
@@ -314,7 +286,6 @@ public struct LiveCrossingOps: CrossingOps {
         let was = await git(a, ["rev-parse", "-q", "--verify", "refs/heads/\(code.branch)"])
         let checkout = MacCheckout(head: head, branchWas: was.succeeded ? was.stdout.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
 
-        // Straight from the WSL over ssh, never through GitHub.
         let fetch = await fetchBranch(a, code.branch, into: incomingRef(a))
         guard fetch.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetch))") }
         let got = await git(a, ["rev-parse", incomingRef(a)])
@@ -323,7 +294,6 @@ public struct LiveCrossingOps: CrossingOps {
             throw .failed(.bringCode, "o branch no Windows não está no commit esperado (\(code.tip.prefix(10)))")
         }
 
-        // Checked again against the exact commit that came (the preflight looked before the WIP).
         if let before = checkout.branchWas {
             let behind = await git(a, ["merge-base", "--is-ancestor", before, code.tip])
             if behind.exitCode != 0 {
@@ -332,11 +302,9 @@ public struct LiveCrossingOps: CrossingOps {
             }
         }
 
-        // Checkout, then undo the WIP: the files arrive as they were, uncommitted.
         var steps: [[String]] = [["checkout", "-q", "-B", code.branch, code.tip]]
         if code.wip != nil { steps.append(["reset", "-q", "--mixed", code.base]) }
         steps.append(["update-ref", "-d", incomingRef(a)])
-        // A WIP an earlier way back parked here: what it had is in the code that just came.
         steps.append(["update-ref", "-d", parkedRef(a)])
         for args in steps {
             let r = await git(a, args)
@@ -349,29 +317,25 @@ public struct LiveCrossingOps: CrossingOps {
     }
 
     public func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) {
-        // The Mac's checkout was clean before (preflight): what's dirty or untracked now came with the
-        // crossing, and is still on the Windows. Ignored files are left alone (no -x).
         var steps: [[String]] = [["reset", "-q", "--hard"], ["clean", "-fdq"]]
         let branchRef = "refs/heads/\(code.branch)"
         if was.head == branchRef {
             if let before = was.branchWas { steps += [["reset", "-q", "--hard", before]] }
         } else {
-            steps.append(was.head.hasPrefix("refs/heads/")
-                ? ["checkout", "-q", "-f", String(was.head.dropFirst("refs/heads/".count))]
-                : ["checkout", "-q", "-f", "--detach", was.head])
+            steps.append(
+                was.head.hasPrefix("refs/heads/")
+                    ? ["checkout", "-q", "-f", String(was.head.dropFirst("refs/heads/".count))]
+                    : ["checkout", "-q", "-f", "--detach", was.head])
             steps.append(was.branchWas.map { ["update-ref", branchRef, $0] } ?? ["update-ref", "-d", branchRef])
         }
         steps.append(["update-ref", "-d", incomingRef(a)])
         var problems: [String] = []
         for args in steps {
             let r = await git(a, args)
-            // The incoming ref may already be gone.
             if !r.succeeded, args.first != "update-ref" || args.last != incomingRef(a) { problems.append("git \(args[0]): \(Self.why(r))") }
         }
         if !problems.isEmpty { throw .failed(.bringCode, "não consegui pôr o repo do Mac como estava: \(problems.joined(separator: "; "))") }
     }
-
-    // MARK: - Files
 
     static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 
@@ -386,12 +350,12 @@ public struct LiveCrossingOps: CrossingOps {
     public func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         let step = Self.step(file.kind)
         let fm = FileManager.default
-        // A key or a conversation never lands on top of another; the cursor may (an old one).
         if fm.fileExists(atPath: file.macPath), file.kind == .key || file.kind == .conversation {
             throw .failed(step, "já existe no Mac: \(file.macPath)")
         }
         let path = Self.remote(file.windowsPath)
-        let read = await win("f=\(path); [ -f \"$f\" ] || { echo none; exit 0; }; sha256sum < \"$f\" | cut -c1-64; base64 -w0 < \"$f\"; echo", timeout: .seconds(120))
+        let read = await win(
+            "f=\(path); [ -f \"$f\" ] || { echo none; exit 0; }; sha256sum < \"$f\" | cut -c1-64; base64 -w0 < \"$f\"; echo", timeout: .seconds(120))
         guard read.succeeded else { throw .failed(step, Self.why(read)) }
         let lines = read.stdout.split(whereSeparator: \.isNewline).map(String.init)
         if lines.first == "none" {
@@ -407,7 +371,6 @@ public struct LiveCrossingOps: CrossingOps {
             throw .failed(step, "não consegui gravar no Mac: \(error.localizedDescription)")
         }
 
-        // Now it leaves the Windows, and we look again to be sure it's gone: never two copies.
         let remove = await win("f=\(path); rm -f -- \"$f\" && [ ! -e \"$f\" ]")
         let gone = remove.succeeded ? await win("[ ! -e \(path) ]") : remove
         guard gone.succeeded else {
@@ -425,7 +388,6 @@ public struct LiveCrossingOps: CrossingOps {
             throw .failed(step, "não achei no Mac pra levar: \(file.macPath)")
         }
         let path = Self.remote(file.windowsPath)
-        // A key or a conversation never lands on top of another; the cursor may (an old one).
         let keep = file.kind == .key || file.kind == .conversation ? "[ -e \"$f\" ] && exit 5; " : ""
         let script = """
             f=\(path); \(keep)umask 077; mkdir -p "$(dirname "$f")" && base64 -d > "$f.kb" && mv "$f.kb" "$f" && sha256sum < "$f" | cut -c1-64
@@ -438,7 +400,6 @@ public struct LiveCrossingOps: CrossingOps {
             _ = await win("rm -f -- \(path)")
             throw .failed(step, "chegou diferente no Windows (hash não confere)")
         }
-        // Gone from the Mac, and looked at again: never two copies.
         try? fm.removeItem(atPath: file.macPath)
         if fm.fileExists(atPath: file.macPath) {
             _ = await win("rm -f -- \(path)")
@@ -446,8 +407,6 @@ public struct LiveCrossingOps: CrossingOps {
         }
         return true
     }
-
-    // MARK: - The Mac
 
     public func startOnMac(_ a: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
         let extra = ["--resume", a.sessionID, prompt]
@@ -458,8 +417,6 @@ public struct LiveCrossingOps: CrossingOps {
     public func stopOnMac(_ handle: String) async { await launcher.stop(handle) }
 
     public func seatBound(_ a: CrossingAgent) async -> Bool {
-        // `kiwi seat list --json` (T903, #961), read-only. Before it exists, the seat records in the
-        // Mac's kiwi config (only the bindings are read).
         let list = await local(mac.kiwi, ["seat", "list", "--json"], timeout: .seconds(15))
         if list.succeeded, let bound = Self.seatInList(list.stdout, a) { return bound }
         guard let data = FileManager.default.contents(atPath: onMac(".kiwi/config.json")) else { return false }
@@ -473,14 +430,13 @@ public struct LiveCrossingOps: CrossingOps {
             var seats: [Seat]
         }
         guard let list = try? JSONDecoder().decode(List.self, from: Data(json.utf8)), list.version == 1 else { return nil }
-        // By name and session, not channel: if the Mac wasn't in the channel, `kiwi join` names it
-        // there and the name may differ from the one we guessed (#1092). The session is unique.
         return list.seats.contains { $0.handle == a.handle && $0.session == a.sessionID && $0.stale != true }
     }
 
     static func seatInConfig(_ data: Data, _ a: CrossingAgent) -> Bool {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let bindings = object["bindings"] as? [String: Any] else { return false }
+            let bindings = object["bindings"] as? [String: Any]
+        else { return false }
         let records = bindings.values.flatMap { v -> [[String: Any]] in
             if let one = v as? [String: Any] { return [one] }
             return (v as? [[String: Any]]) ?? []
@@ -490,8 +446,6 @@ public struct LiveCrossingOps: CrossingOps {
         }
     }
 
-    // MARK: - After arrival
-
     public func releaseWindows(_ a: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
         var warnings: [String] = []
         switch await bridge.releaseAgent(sessionID: a.sessionID) {
@@ -499,10 +453,9 @@ public struct LiveCrossingOps: CrossingOps {
         case .stillRunning: warnings.append("O Windows diz que a sessão \(a.sessionID) ainda roda lá: confira antes de religar o Windows.")
         case .failed(let why): warnings.append("Não tirei o agente do retrato do Windows (\(why)): o próximo `win up` pode reabrir ele lá.")
         }
-        // The WIP is parked in a ref on the Windows and the branch goes back to its base, so the
-        // Windows' checkout is clean for the way back. Nothing is lost: the WIP commit stays in the ref.
         if let wip = code.wip {
-            let r = await win("cd \(projectDir(a)) && [ \"$(git rev-parse HEAD)\" = \(wip) ] && git update-ref \(parkedRef(a)) \(wip) && git reset -q --hard \(code.base)")
+            let r = await win(
+                "cd \(projectDir(a)) && [ \"$(git rev-parse HEAD)\" = \(wip) ] && git update-ref \(parkedRef(a)) \(wip) && git reset -q --hard \(code.base)")
             if !r.succeeded {
                 warnings.append("O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10))): \(Self.why(r)).")
             }

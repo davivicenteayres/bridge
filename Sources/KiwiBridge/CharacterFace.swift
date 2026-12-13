@@ -1,11 +1,8 @@
 import BridgeCore
 import SwiftUI
 
-/// The character an agent wears, drawn like the Channels does: the body in the role's color, with
-/// the two eyes cut out of it (`docs/design/bridge2/README.md`).
 struct CharacterFace: View {
     var role: AgentRole?
-    /// Eyes shut: the agent is resting or parked.
     var asleep = false
     @Environment(\.colorScheme) private var scheme
 
@@ -25,8 +22,9 @@ struct CharacterFace: View {
                     if asleep {
                         var lid = Path()
                         lid.move(to: CGPoint(x: center.x - 4.8 * k, y: center.y - 1 * k))
-                        lid.addQuadCurve(to: CGPoint(x: center.x + 4.8 * k, y: center.y - 1 * k),
-                                         control: CGPoint(x: center.x, y: center.y + 3.8 * k))
+                        lid.addQuadCurve(
+                            to: CGPoint(x: center.x + 4.8 * k, y: center.y - 1 * k),
+                            control: CGPoint(x: center.x, y: center.y + 3.8 * k))
                         layer.stroke(lid.applying(fit), with: .color(.black), style: StrokeStyle(lineWidth: 2.8 * k * scale, lineCap: .round))
                     } else {
                         let r = AgentCharacter.eyeRadius
@@ -41,11 +39,9 @@ struct CharacterFace: View {
     }
 }
 
-/// The character on its tinted tile: 28 pt in lists, bigger where the design says.
 struct AgentAvatar: View {
     var role: AgentRole?
     var asleep = false
-    /// The amber "!" beside it: it waits on a person.
     var alert = false
     var size: CGFloat = 28
     @Environment(\.colorScheme) private var scheme
@@ -67,7 +63,6 @@ struct AgentAvatar: View {
     }
 }
 
-/// The colors of the Channels' theme (`ui/src/styles/tokens.css`), dark and light.
 enum RoleStyle {
     static func color(_ role: AgentRole?, _ scheme: ColorScheme) -> Color {
         let dark = scheme == .dark
@@ -90,7 +85,6 @@ extension Color {
 }
 
 extension Path {
-    /// A path from the `d` of an SVG path. Empty when the text can't be read.
     init(svg d: String) {
         self.init()
         guard let segments = try? SVGPath.parse(d) else { return }

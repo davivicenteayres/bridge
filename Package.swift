@@ -25,8 +25,6 @@ let package = Package(
         .executableTarget(name: "KiwiBridge", dependencies: ["BridgeCore", "BuildGate", "BuildGateCore"]),
         .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore"]),
 
-        // Build requests with Touch ID (T356). BuildGateCore is all that runs as `kiwibuild`, so it
-        // stays small: no Touch ID, no kiwi, nothing of the app.
         .target(name: "BuildGateCore"),
         .target(name: "BuildGate", dependencies: [
             "BuildGateCore",

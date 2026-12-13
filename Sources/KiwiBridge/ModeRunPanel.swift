@@ -1,7 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// The mode switch as it happens: each step with its state and what its command printed.
 struct ModeRunPanel: View {
     @Environment(AppModel.self) private var model
     let run: ModeRunState
@@ -23,11 +22,11 @@ struct ModeRunPanel: View {
             }
 
             ForEach(run.steps, id: \.self) { step in
-                StepLine(step: step, state: run.states[step], output: compact ? [] : run.output[step] ?? [],
-                         seconds: run.durations[step])
+                StepLine(
+                    step: step, state: run.states[step], output: compact ? [] : run.output[step] ?? [],
+                    seconds: run.durations[step])
             }
 
-            // Warnings stay in sight after the end: e.g. pc-agents down failed, but the WSL went down anyway (#400).
             ForEach(run.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout.weight(.semibold))

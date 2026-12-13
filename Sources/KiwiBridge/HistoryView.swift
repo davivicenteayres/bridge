@@ -10,18 +10,22 @@ struct HistoryView: View {
 
             if let history = model.history {
                 if history.fromCache {
-                    Label("Cópia guardada no Mac: o Windows está livre, então não dá pra ler os agentes de lá agora.",
-                          systemImage: "internaldrive")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    Label(
+                        "Cópia guardada no Mac: o Windows está livre, então não dá pra ler os agentes de lá agora.",
+                        systemImage: "internaldrive"
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 }
                 if !history.problems.isEmpty, !history.fromCache {
                     ProblemsBox(problems: history.problems)
                 }
                 if history.sessions.isEmpty {
-                    ContentUnavailableView("O Windows ainda não foi liberado nenhuma vez", systemImage: "gamecontroller",
-                                           description: Text("Aparece aqui cada vez que ele for liberado pelo app, pelo `win down` ou pelos atalhos."))
-                        .frame(maxWidth: .infinity, minHeight: 220)
+                    ContentUnavailableView(
+                        "O Windows ainda não foi liberado nenhuma vez", systemImage: "gamecontroller",
+                        description: Text("Aparece aqui cada vez que ele for liberado pelo app, pelo `win down` ou pelos atalhos.")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
                     ForEach(history.sessions) { session in
                         GameModeCard(session: session)
@@ -74,7 +78,6 @@ struct GameModeCard: View {
     }
 }
 
-/// The agents of one game mode as small glass chips: tab, project and whether it came back.
 struct FlowRow: View {
     let items: [GameModeAgent]
 

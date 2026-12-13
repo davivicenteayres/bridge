@@ -3,7 +3,6 @@ import Testing
 @testable import BridgeCore
 
 @Suite struct AgentRoleTests {
-    /// The same words `ccd` takes in `~/.zshrc`.
     @Test(arguments: [
         ("lead", AgentRole.lead), ("builder", .builder), ("construtor", .builder), ("b1", .builder), ("builder3", .builder),
         ("rev", .reviewer), ("revs2", .reviewer), ("reavy", .reviewer), ("r3", .reviewer),
@@ -15,7 +14,6 @@ import Testing
         #expect(AgentRole(word: word) == role)
     }
 
-    /// A single letter only counts with a number, numbers stop at 20, and the lead takes none.
     @Test(arguments: ["b", "r", "e", "h", "b0", "b21", "lead1", "opus", "high", "dudu", "", "12"])
     func wordsThatDoNot(word: String) {
         #expect(AgentRole(word: word) == nil)
@@ -24,10 +22,10 @@ import Testing
     @Test func theWordsAfterCcdWinOverTheTab() {
         #expect(AgentRole.of(args: "rev --model opus", tab: "rev") == .reviewer)
         #expect(AgentRole.of(args: "builder -n dudu", tab: "dudu") == .builder)
-        #expect(AgentRole.of(args: "haiku -n b1", tab: "b1") == .builder)  // -n names the tab; the tab still says b1
+        #expect(AgentRole.of(args: "haiku -n b1", tab: "b1") == .builder)
         #expect(AgentRole.of(args: "-n rev", tab: "rev") == .reviewer)
         #expect(AgentRole.of(args: "sonnet high", tab: nil) == nil)
-        #expect(AgentRole.of(args: "", tab: "lead") == .lead)  // on the Mac only the tab is known
+        #expect(AgentRole.of(args: "", tab: "lead") == .lead)
     }
 
     @Test func anAgentIsCalledByItsTab() {
@@ -47,18 +45,18 @@ import Testing
         #expect(AgentCharacter.all.count == 7)
     }
 
-    /// Every body is read whole, starts with a move, closes its shapes and stays in the 100×100 box.
     @Test(arguments: AgentCharacter.all)
     func bodiesAreReadable(character: AgentCharacter) throws {
         let segments = try SVGPath.parse(character.body)
         #expect(segments.first.map { if case .move = $0 { true } else { false } } == true)
         #expect(segments.last == .close)
         for segment in segments {
-            let points: [SVGPoint] = switch segment {
-            case .move(let p), .line(let p): [p]
-            case .cubic(_, _, let to): [to]
-            case .close: []
-            }
+            let points: [SVGPoint] =
+                switch segment {
+                case .move(let p), .line(let p): [p]
+                case .cubic(_, _, let to): [to]
+                case .close: []
+                }
             for p in points {
                 #expect((0...100).contains(p.x) && (0...100).contains(p.y), "\(character.id): \(p)")
             }
@@ -70,12 +68,14 @@ import Testing
 
 @Suite struct SVGPathTests {
     @Test func absoluteAndRelativeCommands() throws {
-        #expect(try SVGPath.parse("M10 20L30 40H50V60Z") == [
-            .move(SVGPoint(10, 20)), .line(SVGPoint(30, 40)), .line(SVGPoint(50, 40)), .line(SVGPoint(50, 60)), .close,
-        ])
-        #expect(try SVGPath.parse("m10,20 l5-5 h-3 v2.5z") == [
-            .move(SVGPoint(10, 20)), .line(SVGPoint(15, 15)), .line(SVGPoint(12, 15)), .line(SVGPoint(12, 17.5)), .close,
-        ])
+        #expect(
+            try SVGPath.parse("M10 20L30 40H50V60Z") == [
+                .move(SVGPoint(10, 20)), .line(SVGPoint(30, 40)), .line(SVGPoint(50, 40)), .line(SVGPoint(50, 60)), .close,
+            ])
+        #expect(
+            try SVGPath.parse("m10,20 l5-5 h-3 v2.5z") == [
+                .move(SVGPoint(10, 20)), .line(SVGPoint(15, 15)), .line(SVGPoint(12, 15)), .line(SVGPoint(12, 17.5)), .close,
+            ])
     }
 
     @Test func pairsAfterAMoveAreLines() throws {
@@ -92,7 +92,6 @@ import Testing
         #expect(segments == [.move(SVGPoint(0, 0)), .cubic(control1: SVGPoint(20, 40), control2: SVGPoint(40, 40), to: SVGPoint(60, 0))])
     }
 
-    /// Half a circle of radius 10, clockwise on screen: up through (10, -10), in two quarter turns.
     @Test func anArcBecomesQuarterTurns() throws {
         let segments = try SVGPath.parse("M0 0A10 10 0 0 1 20 0")
         guard segments.count == 3, case .cubic(_, _, let middle) = segments[1], case .cubic(_, _, let end) = segments[2] else {
@@ -103,7 +102,6 @@ import Testing
         #expect(end == SVGPoint(20, 0))
     }
 
-    /// The same arc with the sweep flag off goes down, through (10, 10).
     @Test func theSweepFlagPicksTheSide() throws {
         let segments = try SVGPath.parse("M0 0A10 10 0 0 0 20 0")
         guard case .cubic(_, _, let middle) = segments[1] else { Issue.record("sem cúbico"); return }
@@ -118,7 +116,6 @@ import Testing
 }
 
 @Suite struct LocalAgentsTests {
-    /// What the script prints on this Mac (macOS 27, Rex 1.0.1), with the ids shortened.
     static let output = """
         {"pid":96528,"block":"block:aaa","cwd":"/Users/dev/code/kiwibridge","etime":"03:28:41","rex_session_id":"session:S1","rex_session":"Kiwi Bridge","rex_window_id":"window:W1","rex_window":"b1"}
         {"pid":5715,"block":"block:bbb","cwd":"/Users/dev/code/side-project","etime":"04-00:06:29","rex_session_id":"","rex_session":"","rex_window_id":"","rex_window":""}
@@ -146,7 +143,8 @@ import Testing
     }
 
     @Test func aListCutShortSaysSo() {
-        let list = LocalAgents.parse(CommandResult(exitCode: 1, stdout: #"{"pid":1,"block":"block:x","cwd":"/Users/dev/p","etime":"00:10"}"# + "\n", stderr: "jq: error\n"))
+        let list = LocalAgents.parse(
+            CommandResult(exitCode: 1, stdout: #"{"pid":1,"block":"block:x","cwd":"/Users/dev/p","etime":"00:10"}"# + "\n", stderr: "jq: error\n"))
         #expect(list.agents.count == 1)
         #expect(list.problems == ["A lista de agentes do Mac veio pela metade (erro 1): jq: error"])
     }

@@ -1,10 +1,6 @@
 import Foundation
 
-// The way back, Mac → Windows (T1041). See CrossingReturn.swift for what moves and why.
-
 extension CrossingEngine {
-    /// Sends an agent that came from the Windows back there. Cancelling the calling task stops at the
-    /// next step and undoes what was done: the agent then runs on the Mac again.
     public func sendBack(_ sessionID: String, onEvent: (@Sendable (ReturnEvent) -> Void)? = nil) async -> Result<CrossingRecord, CrossingError> {
         guard !busy.contains(sessionID), var record = store.load(sessionID) else {
             let error = CrossingError.refused(
@@ -31,10 +27,12 @@ extension CrossingEngine {
     private func backward(_ r: inout CrossingRecord, _ onEvent: (@Sendable (ReturnEvent) -> Void)?) async throws(CrossingError) -> [String] {
         let a = r.agent
 
-        // Nothing is touched (and the journal stays `arrived`) until the checks pass.
         onEvent?(.step(.preflight))
         guard r.phase == .arrived else {
-            throw .refused(r.phase == .crossing ? "Esse agente ainda está atravessando pro Mac." : "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.", twin: false)
+            throw .refused(
+                r.phase == .crossing
+                    ? "Esse agente ainda está atravessando pro Mac." : "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.",
+                twin: false)
         }
         if let problem = a.problem { throw .refused(problem, twin: false) }
         let list: StayHereList
@@ -79,11 +77,9 @@ extension CrossingEngine {
         try await backStep(.bindSeat, &r, onEvent) { _ in try await self.ops.giveSeatBack(a, token: token) }
         try await backStep(.startOnWindows, &r, onEvent) { _ in try await self.ops.startOnWindows(a) }
 
-        // It runs on the Windows. From here on nothing is undone.
         return await finishBack(r, onEvent)
     }
 
-    /// The Mac and the Windows' leftovers, then the journal (and the token) goes.
     private func finishBack(_ r: CrossingRecord, _ onEvent: (@Sendable (ReturnEvent) -> Void)?) async -> [String] {
         onEvent?(.step(.cleanUp))
         let warnings = await ops.finishReturn(r.agent, r.back?.code ?? CodeSnapshot(branch: "", base: ""))
@@ -114,16 +110,11 @@ extension CrossingEngine {
         onEvent?(.stepDone(name))
     }
 
-    /// Undoes the way back, last first: the agent runs on the Mac again and the journal is `arrived`.
-    /// Keeps going past an undo that fails; then the journal stays `returning` for a person.
     func undoBack(_ record: CrossingRecord, _ onEvent: (@Sendable (ReturnEvent) -> Void)?) async -> [String] {
         var r = record
         guard r.phase == .returning, var back = r.back else { return [] }
         let a = r.agent
         var problems: [String] = []
-        // A step that failed midway is undone too, from what the journal says, except two: a stop that
-        // failed (the agent may still run on the Mac: opening it again would make two) and a seat bind
-        // that failed (kiwi binds or doesn't; holding again over a hold would fail).
         let running = ReturnStep.allCases.first { !back.done.contains($0) }
         let partial = running.map { [.preflight, .stopOnMac, .bindSeat, .cleanUp].contains($0) ? [] : [$0] } ?? []
         for name in (back.done + partial).reversed() {
@@ -146,7 +137,6 @@ extension CrossingEngine {
                         try? store.save(r)
                     }
                 case .bindSeat:
-                    // Held again: a new token, kept for the next try.
                     r.seatToken = try await ops.holdSeat(a)
                     try? store.save(r)
                 case .startOnWindows:
@@ -166,7 +156,6 @@ extension CrossingEngine {
         return problems
     }
 
-    /// A way back the app left halfway: finished if the agent already runs on the Windows, else undone.
     func recoverReturn(_ record: CrossingRecord) async -> [String] {
         if record.back?.done.contains(.startOnWindows) == true {
             return await finishBack(record, nil)

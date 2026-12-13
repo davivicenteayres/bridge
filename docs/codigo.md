@@ -41,3 +41,18 @@ KIWIBRIDGE_LIVE=1 swift test     # inclui os testes que falam com o Windows de v
 scripts/build-app.sh             # gera "build/Kiwi Bridge.app" (sem projeto do Xcode)
 open "build/Kiwi Bridge.app" --args --demo
 ```
+
+## O que o CI roda
+
+`.github/workflows/ci.yml` (T1192). Cada linha dá pra rodar igual aqui antes de mandar:
+```sh
+swift format lint --strict -r Sources Tests   # repo / static: formatação (.swift-format); `swift format -i -r Sources Tests` conserta
+scripts/check-action-pins.sh                  # repo / static: toda Action fixada num commit de 40 letras, com `# vN` ao lado
+scripts/check-agent-trailer.sh BASE HEAD      # repo / static, só em PR: a linha `Agent:` em cada commit (T1194)
+scripts/check-public.sh BASE HEAD             # repo / static: dados sensíveis (T1193); precisa da lista em PUBLIC_GUARD_PATTERNS
+swift build && swift test                     # test / unit
+scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
+```
+- Runner `xcode-27` com o **Xcode 27.2 fixo** (`DEVELOPER_DIR` no topo do `ci.yml`): o mesmo Swift e o mesmo `swift format` dos Macs. Subir de Xcode é mudar essa linha, num PR. `scripts/ci-toolchain.sh` imprime as versões e falha se esse Xcode não existir na máquina.
+- O `ci-ok` só passa com `repo / static`, `test / unit` e `build / app` em `success`.
+- `git config blame.ignoreRevsFile .git-blame-ignore-revs` faz o `git blame` pular o commit que só formatou.

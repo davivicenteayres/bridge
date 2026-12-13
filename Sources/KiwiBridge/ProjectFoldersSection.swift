@@ -2,21 +2,16 @@ import AppKit
 import BridgeCore
 import SwiftUI
 
-/// Ajustes → "Pastas no Mac" (T1068): where each Windows project lives on this Mac, so the Ponte
-/// knows where an agent continues when it comes here. Lists the projects of the Windows agents and
-/// the ones already set; a project with no folder shows a guess (a Mac agent in a folder of the same
-/// name) that the person confirms.
 struct ProjectFoldersSection: View {
     @Environment(AppModel.self) private var model
     @State private var folders: [String: String] = [:]
     @State private var problem: String?
 
-    /// The demo sets folders in a copy that lives as long as the app, never in the Mac's file.
     private var store: ProjectFoldersStore { model.isDemo ? Self.demoStore : ProjectFoldersStore() }
-    private static let demoStore = ProjectFoldersStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/project-folders.json"))
+    private static let demoStore = ProjectFoldersStore(
+        url: FileManager.default.temporaryDirectory
+            .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/project-folders.json"))
 
-    /// The Windows projects with agents now, and the ones already set, by name.
     private var projects: [String] {
         let live = (model.agents?.agents ?? []).map(\.project)
         return Set(live + folders.keys).sorted { $0.localizedStandardCompare($1) == .orderedAscending }

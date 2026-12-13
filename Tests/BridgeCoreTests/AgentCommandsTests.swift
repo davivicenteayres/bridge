@@ -42,7 +42,6 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
         let fake = FakeRunner(["win": CommandResult(exitCode: 0, stdout: "aberto\n")])
         #expect(await WindowsBridge(runner: fake).startAgent(builderLaunch()) == nil)
         #expect(fake.hostsCalled == ["win"])
-        // Nothing of the payload on the command line (it would show in `ps`): it goes on stdin.
         #expect(fake.recorded[0].last == "~/.local/bin/pc-agents rodar side-project b1")
         #expect(fake.stdins == [builderLaunch().payload])
     }
@@ -58,9 +57,6 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
         #expect(error == "pc-agents rodar saiu com erro 2: pc-agents: não existe ~/code/x")
     }
 
-    /// The remote line goes through a real shell (as ssh does) and the payload through the real runner's
-    /// stdin; a fake `pc-agents` gets the project, the tab and a JSON whose `cmd` is the preset's line,
-    /// byte for byte, whatever the invite holds.
     @Test(arguments: ["/bin/bash", "/bin/zsh"])
     func payloadSurvivesTheShell(shell: String) async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-rodar-\(UUID().uuidString)")
@@ -109,8 +105,9 @@ func builderLaunch(invite: String? = nil, project: String = "side-project", tab:
     @Test func otherErrors() async {
         let fake = FakeRunner(["win": CommandResult(exitCode: 1, stderr: "rex: no server\n")])
         #expect(await WindowsBridge(runner: fake).releaseAgent(sessionID: "s-1") == .failed("pc-agents soltar saiu com erro 1: rex: no server"))
-        #expect(await WindowsBridge(runner: FakeRunner([:])).releaseAgent(sessionID: "s-1")
-            == .failed("O lado dos agentes do Windows não respondeu (ele está livre, sem os agentes ligados?)"))
+        #expect(
+            await WindowsBridge(runner: FakeRunner([:])).releaseAgent(sessionID: "s-1")
+                == .failed("O lado dos agentes do Windows não respondeu (ele está livre, sem os agentes ligados?)"))
         let timedOut = FakeRunner(["win": CommandResult(exitCode: 15, timedOut: true)])
         #expect(await WindowsBridge(runner: timedOut).releaseAgent(sessionID: "s-1") == .failed("pc-agents soltar passou do tempo"))
     }

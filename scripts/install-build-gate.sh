@@ -1,18 +1,4 @@
 #!/bin/bash
-# Instala o porteiro de builds do Kiwi Bridge (T356). Precisa da senha de admin.
-#
-#   swift build -c release --product kb-run-build      (sem sudo, antes)
-#   sudo scripts/install-build-gate.sh                 instala ou confere (pode rodar de novo)
-#   sudo scripts/install-build-gate.sh --commands F    idem, e põe o arquivo F como a lista de comandos
-#   sudo scripts/install-build-gate.sh --uninstall     desfaz tudo
-#
-# O que faz:
-#   1. grupo e usuário `kiwibuild`: comum, sem admin, escondido do login, sem shell, grupo só dele
-#      (fora do `staff`, então não lê nada da pasta pessoal de quem roda o script)
-#   2. /Users/Shared/kiwibridge/mirrors: do teu usuário, grupo kiwibuild, 750 (o kiwibuild só lê)
-#   3. /usr/local/libexec/kiwibridge/kb-run-build: dono root, 755
-#   4. /usr/local/etc/kiwibridge/commands.json: dono root, 644 (a do --commands; senão, vazia se ainda não existir)
-#   5. /etc/sudoers.d/kiwibridge: o teu usuário roda SÓ o kb-run-build, como kiwibuild, sem argumentos
 set -euo pipefail
 
 USER_NAME=kiwibuild
@@ -59,7 +45,6 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 BIN="$REPO/.build/release/kb-run-build"
 [ -x "$BIN" ] || die "falta o build. Rode antes, sem sudo: swift build -c release --product kb-run-build"
 
-# 1. grupo e usuário
 if ! dscl . -read "/Groups/$GROUP_NAME" >/dev/null 2>&1; then
   dseditgroup -o create -r "Kiwi Bridge build" "$GROUP_NAME"
   say "grupo $GROUP_NAME criado"
@@ -68,11 +53,8 @@ GID=$(dscl . -read "/Groups/$GROUP_NAME" PrimaryGroupID | awk '{print $2}')
 [ -n "$GID" ] || die "não achei o gid do grupo $GROUP_NAME"
 
 if ! id "$USER_NAME" >/dev/null 2>&1; then
-  # A senha é aleatória e nunca é usada: ninguém entra como kiwibuild, só o sudo.
-  # Já nasce com o grupo próprio (-GID): nunca passa pelo staff.
   sysadminctl -addUser "$USER_NAME" -fullName "Kiwi Bridge build" -GID "$GID" -shell /usr/bin/false \
     -home "/Users/$USER_NAME" -password "$(openssl rand -base64 33)" >/dev/null 2>&1 || true
-  # O sysadminctl às vezes sai 0 sem criar: confere de verdade.
   dsmemberutil flushcache
   id "$USER_NAME" >/dev/null 2>&1 || die "sysadminctl não criou o usuário $USER_NAME"
   say "usuário $USER_NAME criado"
@@ -81,7 +63,6 @@ dscl . -create "/Users/$USER_NAME" PrimaryGroupID "$GID"
 dscl . -create "/Users/$USER_NAME" UserShell /usr/bin/false
 dscl . -create "/Users/$USER_NAME" IsHidden 1
 for g in admin staff; do dseditgroup -o edit -d "$USER_NAME" -t user "$g" >/dev/null 2>&1 || true; done
-# Sem isso a checagem abaixo pode ler a resposta antiga, do cache.
 dsmemberutil flushcache
 for g in admin staff; do
   if dsmemberutil checkmembership -U "$USER_NAME" -G "$g" | grep -q 'is a member'; then
@@ -93,14 +74,12 @@ chown -R "$USER_NAME:$GROUP_NAME" "/Users/$USER_NAME"
 chmod 700 "/Users/$USER_NAME"
 say "usuário $USER_NAME: sem admin, fora do staff, escondido, sem shell, pasta 700"
 
-# Confere que o kiwibuild não entra na pasta pessoal de quem instalou (vale mesmo sem .zshrc).
 if sudo -u "$USER_NAME" /bin/test -x "/Users/$OWNER" 2>/dev/null \
   || sudo -u "$USER_NAME" /bin/test -r "/Users/$OWNER/.zshrc" 2>/dev/null; then
   die "o $USER_NAME consegue entrar em /Users/$OWNER; parei"
 fi
 say "conferido: o $USER_NAME não lê a tua pasta pessoal"
 
-# 2. espelhos (o app grava como $OWNER; o kiwibuild só lê)
 if [ -e "$SHARED" ] && { [ -L "$SHARED" ] || [ ! -d "$SHARED" ] || [ "$(stat -f %Su "$SHARED")" != "$OWNER" ]; }; then
   die "$SHARED já existe e não é uma pasta tua; confira antes"
 fi
@@ -109,12 +88,10 @@ chown "$OWNER:$GROUP_NAME" "$SHARED" "$SHARED/mirrors"
 chmod 750 "$SHARED" "$SHARED/mirrors"
 say "espelhos em $SHARED/mirrors ($OWNER:$GROUP_NAME, 750)"
 
-# 3. o runner, dono root
 install -d -o root -g wheel -m 755 "$LIBEXEC"
 install -o root -g wheel -m 755 "$BIN" "$RUNNER"
 say "kb-run-build instalado em $RUNNER (root, 755)"
 
-# 4. a lista de comandos, dono root
 install -d -o root -g wheel -m 755 "$ETC"
 if [ -n "$COMMANDS" ]; then
   [ -f "$CATALOG" ] && cp "$CATALOG" "$CATALOG.bak"
@@ -127,7 +104,6 @@ fi
 chown root:wheel "$CATALOG"
 chmod 644 "$CATALOG"
 
-# 5. a regra do sudo: só esse programa, só como kiwibuild, sem argumento ("" = nenhum)
 TMP=$(mktemp)
 printf '%s ALL=(%s) NOPASSWD: %s ""\n' "$OWNER" "$USER_NAME" "$RUNNER" > "$TMP"
 visudo -cf "$TMP" >/dev/null || { rm -f "$TMP"; die "a regra do sudo não passou no visudo"; }
@@ -136,7 +112,6 @@ rm -f "$TMP"
 grep -Eq '^[#@]includedir /(private/)?etc/sudoers.d' /etc/sudoers || die "o /etc/sudoers não lê /etc/sudoers.d"
 say "regra do sudo em $SUDOERS: $(cat "$SUDOERS")"
 
-# Prova final: o runner roda como kiwibuild e recusa um pedido inválido (sai 64).
 set +e
 echo '{}' | sudo -u "$OWNER" sudo -n -u "$USER_NAME" "$RUNNER" >/dev/null 2>&1
 code=$?

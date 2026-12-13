@@ -1,7 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// What drops from the menu bar icon: the mode, the RAM, the agents and the mode buttons.
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
@@ -25,7 +24,9 @@ struct MenuBarPanel: View {
             }
 
             if let request = gate.current {
-                Button { gate.focus() } label: {
+                Button {
+                    gate.focus()
+                } label: {
                     HStack(spacing: 10) {
                         PhaseBadge(phase: request.phase, size: 24)
                         VStack(alignment: .leading, spacing: 1) {
@@ -51,8 +52,10 @@ struct MenuBarPanel: View {
                         .font(.callout)
                     HStack {
                         Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
-                        Button("Confirmar") { model.switchMode(to: confirm); confirmGame = nil }
-                            .buttonStyle(.glassProminent).tint(.red)
+                        Button("Confirmar") {
+                            model.switchMode(to: confirm); confirmGame = nil
+                        }
+                        .buttonStyle(.glassProminent).tint(.red)
                     }
                 }
             } else {

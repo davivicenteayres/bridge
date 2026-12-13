@@ -1,13 +1,10 @@
 import Foundation
 
-/// The mode to switch to: the same as `win up` (code) and `win down [--now]` (game).
 public enum ModeTarget: Sendable, Equatable {
     case code
-    /// `now` skips the 20 s the agents get to save their work.
     case game(now: Bool)
 }
 
-/// One step of a mode switch, in the order the `win` function runs them.
 public enum ModeStep: String, Sendable, Codable, CaseIterable {
     case reachWindows
     case startWSL
@@ -18,7 +15,6 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
     case shutdownWSL
     case disconnectRex
 
-    /// What the screen shows next to the step.
     public var title: String {
         switch self {
         case .reachWindows: "Alcançar o Windows"
@@ -43,36 +39,29 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
 public enum StepState: Sendable, Equatable {
     case running
     case done(String?)
-    /// Didn't need to run, with why.
     case skipped(String)
-    /// Went wrong, but the switch goes on (the `win` function does the same).
     case warning(String)
-    /// Went wrong and the switch stopped here.
     case failed(String)
 }
 
 public enum ModeEvent: Sendable, Equatable {
-    /// First event: every step that may run, in order.
     case plan([ModeStep])
     case step(ModeStep, StepState)
-    /// A line printed by the command behind the step (pc-agents talks while it works).
     case output(ModeStep, String)
-    /// Last event.
     case finished(ok: Bool, message: String)
 }
 
 extension WindowsBridge {
-    /// Switches the mode and tells how it goes, step by step. Dropping the stream cancels the switch
-    /// and kills the command running at that moment.
     public func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent> {
         AsyncStream { continuation in
             let task = Task {
                 let run = ModeRun(bridge: self, emit: { continuation.yield($0) })
                 continuation.yield(.plan(ModeStep.plan(for: target)))
-                let (ok, message) = switch target {
-                case .code: await run.toCode()
-                case .game(let now): await run.toGame(now: now)
-                }
+                let (ok, message) =
+                    switch target {
+                    case .code: await run.toCode()
+                    case .game(let now): await run.toGame(now: now)
+                    }
                 continuation.yield(.finished(ok: ok, message: message))
                 continuation.finish()
             }
@@ -81,7 +70,6 @@ extension WindowsBridge {
     }
 }
 
-/// One mode switch in progress.
 struct ModeRun: Sendable {
     let bridge: WindowsBridge
     let emit: @Sendable (ModeEvent) -> Void
@@ -93,7 +81,6 @@ struct ModeRun: Sendable {
         emit(.step(.startWSL, .running))
         let clock = ContinuousClock()
         let start = clock.now
-        // Like `win up`: the exit code doesn't matter, what counts is the Linux answering next.
         _ = await bridge.ssh(config.windowsHost, "wsl -d \(config.distro) -- true", timeout: config.wslStartTimeout)
         emit(.step(.startWSL, .done(nil)))
 
@@ -132,11 +119,8 @@ struct ModeRun: Sendable {
                 config.linuxHost, "\(config.pcAgentsPath) down\(now ? " --now" : "")",
                 timeout: config.agentsTimeout, onLine: { emit(.output(.stopAgents, $0)) })
             if Task.isCancelled { return (false, "Cancelado") }
-            // Like `win down`: even if pc-agents failed, the WSL still goes down, so the RAM frees up.
             emit(.step(.stopAgents, down.succeeded ? .done(nil) : .warning(Self.failure("pc-agents down", down))))
 
-            // The snapshot pc-agents just wrote can only be read while the WSL is on: copy the history
-            // to the Mac now, so the game mode screen can show it (T355).
             if let store = config.historyStore {
                 _ = await bridge.gameHistory(store: store, snapshotIsCurrent: true)
             }
@@ -168,8 +152,6 @@ struct ModeRun: Sendable {
         return (true, message)
     }
 
-    // MARK: - Steps
-
     func reachWindows() async -> Bool {
         emit(.step(.reachWindows, .running))
         let result = await bridge.ssh(config.windowsHost, "exit")
@@ -181,7 +163,6 @@ struct ModeRun: Sendable {
         return false
     }
 
-    /// Tries `ssh win true` until it answers or the time runs out.
     func waitForLinux() async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + config.linuxWaitTimeout
@@ -192,8 +173,6 @@ struct ModeRun: Sendable {
         return false
     }
 
-    /// Connects or disconnects the host `win` in every Rex app on this Mac. Failing only warns,
-    /// like in `win`: the Rex Remote Control may be off.
     func rexHost(connect: Bool) async {
         let step: ModeStep = connect ? .connectRex : .disconnectRex
         emit(.step(step, .running))
@@ -216,12 +195,10 @@ struct ModeRun: Sendable {
         }
     }
 
-    // MARK: - Helpers
-
-    /// Client ids of the Rex apps, from `rex client ls --json` (the `select(.info.kind=="app")` of `win`).
     static func rexAppClients(_ json: String) -> [String] {
         guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-              let clients = root["clients"] as? [[String: Any]] else { return [] }
+            let clients = root["clients"] as? [[String: Any]]
+        else { return [] }
         return clients.compactMap { client in
             guard (client["info"] as? [String: Any])?["kind"] as? String == "app" else { return nil }
             return client["client_id"] as? String
@@ -235,7 +212,6 @@ struct ModeRun: Sendable {
         return message
     }
 
-    /// `20,1 GB`: the screen is in Portuguese.
     static func gb(_ bytes: UInt64) -> String {
         String(format: "%.1f GB", Double(bytes) / 1_073_741_824).replacingOccurrences(of: ".", with: ",")
     }

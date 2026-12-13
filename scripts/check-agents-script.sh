@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs the agents command of BridgeCore (the one `kb-agents` sends over `ssh win`) in a Linux container,
-# with fake `claude` processes, a fake `rex` and the state files `pc-agents` writes. Needs Docker.
-#   scripts/check-agents-script.sh [PATH-TO-pc-agents]   with pc-agents, also prints `pc-agents list` to compare
 set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build --product kb-agents >/dev/null

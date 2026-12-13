@@ -1,15 +1,5 @@
 import Foundation
 
-/// A build request as an agent writes it in a direct message to the `gate`:
-///
-///     kiwibuild v1
-///     repo: kiwinotes
-///     commit: 3f2a9c1e0b…   (40 hex)
-///     comando: test
-///     task: T12              (optional)
-///     branch: t12-fix        (optional, only shown)
-///
-/// It may sit inside a ``` block. Anything else is refused: no free text, no unknown keys.
 public struct BuildRequest: Sendable, Equatable, Codable {
     public var repo: String
     public var commit: String
@@ -39,7 +29,6 @@ public struct BuildRequest: Sendable, Equatable, Codable {
         """
 
     public enum ParseResult: Equatable, Sendable {
-        /// Not meant as a build request (doesn't start with the header).
         case notARequest
         case invalid(String)
         case request(BuildRequest)
@@ -50,7 +39,6 @@ public struct BuildRequest: Sendable, Equatable, Codable {
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        // Code fences, with or without a language.
         if lines.first?.hasPrefix("```") == true { lines.removeFirst() }
         if lines.last == "```" { lines.removeLast() }
 
@@ -89,7 +77,6 @@ public struct BuildRequest: Sendable, Equatable, Codable {
     }
 }
 
-/// The same checks on both sides: the app and `kb-run-build`.
 public enum Validate {
     public static func repo(_ s: String) -> Bool {
         matches(s, first: "abcdefghijklmnopqrstuvwxyz0123456789", rest: "abcdefghijklmnopqrstuvwxyz0123456789._-", max: 64)
@@ -119,7 +106,6 @@ public enum Validate {
     }
 }
 
-/// What the app hands `kb-run-build` on stdin. The runner trusts none of it and checks again.
 public struct BuildJob: Sendable, Equatable, Codable {
     public var repo: String
     public var commit: String
