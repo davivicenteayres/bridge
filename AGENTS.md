@@ -39,6 +39,17 @@ scripts/build-app.sh             # gera "build/Kiwi Bridge.app" (sem projeto do 
 open "build/Kiwi Bridge.app" --args --demo
 ```
 
+O que o CI confere (`.github/workflows/ci.yml`, T1192), e dá pra rodar igual aqui antes de mandar:
+```sh
+swift format lint --strict -r Sources Tests   # repo / static: formatação (.swift-format); `swift format -i -r Sources Tests` conserta
+scripts/check-action-pins.sh                  # repo / static: toda Action fixada num commit, com `# vN` ao lado
+swift build && swift test                     # test / unit
+scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
+```
+- O CI roda no runner `xcode-27` com o **Xcode 27.2 fixo** (`DEVELOPER_DIR` no topo do `ci.yml`): o mesmo Swift e o mesmo `swift format` dos Macs. Subir de Xcode é mudar essa linha, num PR.
+- O `ci-ok` só passa com os três jobs verdes. O CI nunca fala com o Windows: sem `ssh`, sem `KIWIBRIDGE_LIVE`, sem segredo.
+- `git config blame.ignoreRevsFile .git-blame-ignore-revs` faz o `git blame` pular o commit que só formatou.
+
 ## Regras
 - Um branch por tarefa (`t350-…`), saindo de `main`.
 - A função `win` no `~/.zshrc` e o `~/.local/bin/pc-agents` no WSL continuam sendo o plano B: o app chama as mesmas peças, não as substitui. Antes de mexer em qualquer coisa fora desta pasta (`~/.zshrc`, `pc-agents`, Windows), explique no canal o que vai mudar.
