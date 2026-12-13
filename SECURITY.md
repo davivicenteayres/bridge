@@ -1,0 +1,72 @@
+# SECURITY.md: o modelo de confiança da Kiwi Bridge
+
+A Kiwi Bridge roda no Mac de uma pessoa e mexe em dois computadores dela: o Mac e um Windows com Linux (WSL). Ela liga e desliga agentes, troca o estado do Windows, roda builds que um agente pede e leva agentes de um computador pro outro. Este arquivo diz o que ela promete, como cumpre, e onde estão os limites. Mudança que mexe numa dessas promessas atualiza este arquivo no mesmo PR.
+
+## Quem é quem
+
+- **A pessoa** (o dono): a única que decide. Os passos que mudam os computadores dela pedem o ok dela, e os builds pedidos por agentes pedem a digital.
+- **O Mac:** onde o app roda, como o usuário da pessoa.
+- **O Windows e o Linux dele (WSL):** alcançados por `ssh`. Pra Bridge, o que vem de lá é texto de fora.
+- **Os agentes:** sessões do Claude Code, no Mac ou no Windows, membros de canais do Kiwi Channels. Pedem coisas; nunca mandam.
+- **O Kiwi Channels:** por onde os agentes conversam e pedem builds. A Bridge lê pelo CLI `kiwi`, que confere as assinaturas.
+
+## 1. Nenhuma porta aberta no Mac
+
+O Mac sempre chama o Windows, nunca o contrário. Tudo vai pelas conexões `ssh` que a pessoa já configurou (`ssh windows` pro PowerShell, `ssh win` pro Linux), com `BatchMode=yes`: sem senha digitada, sem chave nova, sem servidor no Mac. O código que vai e volta numa travessia também anda assim: o Mac busca (`git fetch`) e empurra (`git push`) pelo `ssh`, nunca pelo GitHub.
+
+## 2. Nenhuma credencial passa pelo app
+
+- O app não guarda nem pede senha, chave de `ssh`, token de nuvem ou chave de API.
+- Do `kiwi` do Windows saem só o assento do agente, o código e a sala do canal: um `jq` escolhe esses campos **lá**, e as chaves do canal ao lado deles não chegam ao Mac.
+- Do `kiwi` do Mac, o app lê só os apelidos dos canais, as salas e os assentos.
+- A única chave que anda é a identidade de um agente numa travessia (§4), e ela é movida, nunca copiada.
+
+## 3. Builds pedidos por agentes: digital, usuário à parte e lista fechada
+
+Um agente pode pedir pelo Channels que o Mac rode um build. Nada roda sem passar por todas as portas abaixo, e o executor confere tudo de novo, porque roda como outro usuário.
+
+1. **Assinatura:** o pedido precisa vir assinado e conferido pelo `kiwi` (`sigOk` e `trust: verified`). Pedido sem assinatura válida é recusado sem rodar nada.
+2. **Validade:** pedido com mais de 30 minutos é recusado.
+3. **Quem pede:** só agentes autorizados por canal e por chave. A primeira vez de um agente num canal pede a digital da pessoa pra entrar na lista.
+4. **O quê:** só os comandos de uma lista fechada por repo, em `/usr/local/etc/kiwibridge/commands.json`, com dono `root`. Mudar a lista pede a senha de admin; ela nunca fica no repo.
+5. **Qual código:** um commit exato, buscado do Linux do Windows pra um espelho em `/Users/Shared/kiwibridge/mirrors`, que o executor só lê.
+6. **A digital:** Touch ID só por biometria (sem cair pra senha), com o que vai rodar escrito no pedido: repo, commit e comando.
+7. **Como roda:** pelo `sudo`, como o usuário `kiwibuild`, que não é admin, não tem shell, fica fora do grupo `staff` e não lê a pasta pessoal da pessoa. A regra do `sudo` deixa rodar **só** o `/usr/local/libexec/kiwibridge/kb-run-build`, com dono `root` e sem argumentos (o pedido entra pela entrada padrão).
+8. **Isolado:** clone novo do commit a cada build (nada que um build deixa, nem hook do git, chega no próximo), `PATH` fixo, grupo de processos próprio, tempo máximo por repo, um build por vez no Mac.
+
+A instalação (`scripts/install-build-gate.sh`) pede a senha de admin da pessoa, e `--uninstall` desfaz tudo.
+
+## 4. Um agente que muda de computador
+
+A Ponte leva um agente do Windows pro Mac e de volta. O agente continua sendo o mesmo membro do canal, com a mesma chave. Por isso a regra é: **movido, nunca copiado**.
+
+- **Arquivos (conversa, chave, cursor):** cada um é lido na origem com o hash, gravado no destino com permissão `600`, conferido pelo hash, apagado na origem e conferido de novo que sumiu. Se a origem não apagar, a cópia do destino é apagada. Chave ou conversa nunca caem em cima de outra que já exista.
+- **Nunca dois Claudes na mesma conversa:** antes de mover, o Claude da origem é fechado e o app espera ele sair. Isso inclui um que a pessoa reabriu sem `--resume`, achado pelo arquivo de sessão do Claude Code, conferindo que o processo ainda é um `claude`.
+- **O assento:** antes da chave sair do Windows, o assento lá fica segurado (`kiwi seat hold`), pra nada ler pelo agente enquanto ele está fora. O token que devolve o assento fica num diário em `~/Library/Application Support/KiwiBridge/crossings/` (arquivo `600`, pasta `700`, fora de qualquer repo). Ele vai pro Windows pela entrada do `ssh`, nunca na linha de comando (o `ps` mostraria), e o diário é apagado quando o agente volta.
+- **Tudo ou nada:** cada passo tem o seu desfazer. Uma falha, um Cancelar ou o app fechando no meio desfazem o que foi feito (no próximo início, pelo diário), e o agente volta a rodar onde estava.
+- **O código:** as mudanças sem commit vão num commit local temporário, buscado direto do outro computador e desfeito na chegada. Arquivos ignorados pelo git (`.env` e afins) não viajam. Branch com commits que o outro lado não tem é recusado, pra nenhum commit sumir.
+- **"Nunca sai daqui":** pastas do Mac marcadas nos Ajustes nunca mandam agente pro Windows. Se a lista não puder ser lida, **ninguém** muda de computador.
+- **Versão do `kiwi`:** igual nos dois lados e numa versão conhecida. Senão a Ponte não move a chave e oferece um gêmeo (um agente novo no Mac).
+
+## 5. Texto de fora é conferido antes de virar comando
+
+Tudo que vem do Windows, de um pedido no Channels ou de um arquivo de configuração passa por validação antes de entrar numa linha de shell ou num caminho: ids de sessão, nomes de projeto, de aba e de branch, commits (40 hexadecimais) e apelidos de canal. O resto vai entre aspas simples. O que aparece na caixa do Touch ID também é limpo, porque o assunto e o autor de um commit vêm do repo.
+
+## 6. O que fica no Mac
+
+Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, de qual preset veio cada aba, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
+
+## 7. O repo é público
+
+Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, usuário do Windows, caminho de credencial, nome de empresa ou de projeto de trabalho. O CI confere cada PR contra uma lista de palavras que fica num segredo do repo (nunca no repo) e falha se a lista não estiver lá. O CI nunca fala com o Windows e não recebe outro segredo.
+
+## 8. Limites conhecidos
+
+- **Revogar o Windows no Channels** pode cortar um agente que foi pro Mac: a chave dele nasceu lá.
+- **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join`). Sozinho ele não abre nada sem a chave do membro.
+- **Depois da volta**, o `kiwi` do Mac guarda um registro velho do assento do agente. Ele não serve pra nada sem a chave, e a Bridge não limpa porque a limpeza do `kiwi` soltaria os de outros agentes também.
+- **O `ssh`** confia nas chaves e no `known_hosts` que a pessoa configurou. A Bridge não muda nenhum dos dois.
+
+## Achou um problema?
+
+Não abra uma issue pública. Use o **Report a vulnerability** da aba Security do repo no GitHub, com o que viu e como repetir.
