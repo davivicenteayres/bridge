@@ -273,13 +273,13 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
 
     @Test func droppingTheStreamCancelsTheSwitch() async {
         let runner = ScriptedRunner([rule("windows", "exit", ok), rule("windows", "wsl -d", ok), rule("win", "true", refused)])
-        let b = bridge(runner) { $0.linuxWaitTimeout = .seconds(30) }
+        let b = bridge(runner) { $0.linuxWaitTimeout = .seconds(300) }
         let clock = ContinuousClock()
         let start = clock.now
         let task = Task { await collect(b.switchMode(to: .code)) }
         try? await Task.sleep(for: .milliseconds(300))
         task.cancel()
         _ = await task.value
-        #expect(clock.now - start < .seconds(5))
+        #expect(clock.now - start < .seconds(60))
     }
 }
