@@ -556,15 +556,19 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
 
     func repos() async throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
         let base = try await Self.template.value
+        let root = try Self.copy(base.root)
+        return (root, "\(root)/windows", "\(root)/mac", base.code)
+    }
+
+    static func copy(_ base: String) throws -> String {
         let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
-        try FileManager.default.copyItem(atPath: base.root, toPath: root)
-        let windows = "\(root)/windows", mac = "\(root)/mac"
-        let config = "\(mac)/.git/config"
+        try FileManager.default.copyItem(atPath: base, toPath: root)
+        let config = "\(root)/mac/.git/config"
         let text = try String(contentsOfFile: config, encoding: .utf8)
-        let moved = text.replacing(/url = .*\/windows\n/) { _ in "url = \(windows)\n" }
-        try #require(moved != text, "o mac copiado devia ter o origin apontando pro windows")
+        let moved = text.replacingOccurrences(of: "/private\(base)/", with: "\(root)/").replacingOccurrences(of: "\(base)/", with: "\(root)/")
+        try #require(moved.contains("url = \(root)/windows"), "o mac copiado devia ter o origin apontando pro windows da cópia")
         try moved.write(toFile: config, atomically: true, encoding: .utf8)
-        return (root, windows, mac, base.code)
+        return root
     }
 
     func ops(_ windows: String) -> LiveCrossingOps {

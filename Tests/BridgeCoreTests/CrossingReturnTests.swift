@@ -393,26 +393,48 @@ struct LocalWSL: CommandRunner {
 }
 
 extension CrossingCodeTests {
-    func afterArrival() async throws -> (root: String, windows: String, mac: String, ops: LiveCrossingOps, agent: CrossingAgent, macBase: String) {
-        let (root, windows, mac, code) = try await repos()
-        for dir in [windows, mac] { _ = try await sh(dir, "git config user.name dev && git config user.email dev@example.invalid") }
-        var agent = returningAgent
-        agent.macFolder = mac
-        let wsl = "\(root)/wsl"
-        try FileManager.default.createDirectory(atPath: "\(wsl)/code", withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: "\(wsl)/code/side-project", withDestinationPath: windows)
+    struct Arrived: Sendable {
+        let root: String
+        let macBase: String
+    }
 
+    static let arrived = Task { () async throws -> Arrived in
+        let tester = CrossingCodeTests()
+        let (root, windows, mac, code) = try await tester.repos()
+        for dir in [windows, mac] { _ = try await tester.sh(dir, "git config user.name dev && git config user.email dev@example.invalid") }
+        try tester.linkWSL(root)
+        let (ops, agent) = tester.returning(root)
+        _ = try await ops.bringCode(agent, code)
+        _ = try await tester.sh(windows, "git update-ref refs/kiwibridge/travessia/\(agent.sessionID) \(code.wip!) && git reset -q --hard \(code.base)")
+        _ = try await tester.sh(mac, "git add -A && git commit -qm 'mac work' && echo three >> a.txt && echo c > c.txt")
+        return Arrived(root: root, macBase: try await tester.sh(mac, "git rev-parse HEAD"))
+    }
+
+    func returning(_ root: String) -> (LiveCrossingOps, CrossingAgent) {
+        let windows = "\(root)/windows"
+        var agent = returningAgent
+        agent.macFolder = "\(root)/mac"
         var config = BridgeConfig()
         config.historyStore = nil
-        let runner = LocalWSL(home: wsl, ssh: config.sshPath)
+        let runner = LocalWSL(home: "\(root)/wsl", ssh: config.sshPath)
         var ops = LiveCrossingOps(
             bridge: WindowsBridge(config: config, runner: runner), runner: runner, mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
         ops.codeSource = { _ in windows }
+        return (ops, agent)
+    }
 
-        _ = try await ops.bringCode(agent, code)
-        _ = try await sh(windows, "git update-ref refs/kiwibridge/travessia/\(agent.sessionID) \(code.wip!) && git reset -q --hard \(code.base)")
-        _ = try await sh(mac, "git add -A && git commit -qm 'mac work' && echo three >> a.txt && echo c > c.txt")
-        return (root, windows, mac, ops, agent, try await sh(mac, "git rev-parse HEAD"))
+    func afterArrival() async throws -> (root: String, windows: String, mac: String, ops: LiveCrossingOps, agent: CrossingAgent, macBase: String) {
+        let base = try await Self.arrived.value
+        let root = try Self.copy(base.root)
+        try FileManager.default.removeItem(atPath: "\(root)/wsl")
+        try linkWSL(root)
+        let (ops, agent) = returning(root)
+        return (root, "\(root)/windows", "\(root)/mac", ops, agent, base.macBase)
+    }
+
+    func linkWSL(_ root: String) throws {
+        try FileManager.default.createDirectory(atPath: "\(root)/wsl/code", withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: "\(root)/wsl/code/side-project", withDestinationPath: "\(root)/windows")
     }
 
     @Test func codeGoesBackUncommittedAndTheMacIsLeftClean() async throws {
