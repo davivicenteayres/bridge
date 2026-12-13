@@ -19,10 +19,12 @@ let agentsOutput = """
         #expect(list.problems.isEmpty)
         #expect(list.agents.map(\.pid) == [295, 297, 301])
         let rev = list.agents[1]
-        #expect(rev == Agent(
-            pid: 297, block: "block:bbb", claudeSessionID: "sess-b", cwd: "/home/dev/code/kiwinotes",
-            args: "rev --model opus", source: "resume", runningSeconds: 2,
-            rexSessionID: "session:S1", rexSession: "kiwinotes", rexWindowID: "window:W2", rexWindow: "rev"))
+        #expect(
+            rev
+                == Agent(
+                    pid: 297, block: "block:bbb", claudeSessionID: "sess-b", cwd: "/home/dev/code/kiwinotes",
+                    args: "rev --model opus", source: "resume", runningSeconds: 2,
+                    rexSessionID: "session:S1", rexSession: "kiwinotes", rexWindowID: "window:W2", rexWindow: "rev"))
     }
 
     @Test func groupsBySessionSortedByName() {
@@ -86,9 +88,15 @@ let agentsOutput = """
 
     @Test func openInRexSelectsSessionAndTabInEveryRexApp() async {
         let runner = ScriptedRunner([
-            .init(target: "/fake/rex", prefix: "-S win client ls", answers: [CommandResult(exitCode: 0, stdout: """
-                {"clients":[{"client_id":"client:app1","info":{"kind":"app"}},{"client_id":"client:cli"}]}
-                """)]),
+            .init(
+                target: "/fake/rex", prefix: "-S win client ls",
+                answers: [
+                    CommandResult(
+                        exitCode: 0,
+                        stdout: """
+                            {"clients":[{"client_id":"client:app1","info":{"kind":"app"}},{"client_id":"client:cli"}]}
+                            """)
+                ]),
             .init(target: "/fake/rex", prefix: "-S win -C", answers: [CommandResult(exitCode: 0)]),
         ])
         var config = BridgeConfig()
@@ -143,8 +151,9 @@ struct LiveAgentsTests {
         let window = ((json["initial_windows"] as? [[String: Any]])?.first?["window_id"] as? String)
         defer { _ = ProcessRunner.runAndForget(rex, ["-S", "win", "kill", session]) }
 
-        let agent = Agent(pid: 0, block: "b", claudeSessionID: "s", cwd: "/", args: "",
-                          rexSessionID: session, rexSession: "kb-live-test", rexWindowID: window, rexWindow: "aba")
+        let agent = Agent(
+            pid: 0, block: "b", claudeSessionID: "s", cwd: "/", args: "",
+            rexSessionID: session, rexSession: "kb-live-test", rexWindowID: window, rexWindow: "aba")
         #expect(await bridge.openInRex(agent))
     }
 }

@@ -147,25 +147,28 @@ final class DemoService: BridgeService {
                     if step == .restoreAgents {
                         for a in Self.sampleAgents {
                             try? await Task.sleep(for: .milliseconds(400))
-                            continuation.yield(.output(step, "retomado: \(a.rexSession ?? "")/\(a.rexWindow ?? "")  ccd \(a.args) --resume \(a.claudeSessionID)"))
+                            continuation.yield(
+                                .output(step, "retomado: \(a.rexSession ?? "")/\(a.rexWindow ?? "")  ccd \(a.args) --resume \(a.claudeSessionID)"))
                         }
                     }
                     try? await Task.sleep(for: .milliseconds(700))
                     if Task.isCancelled { break }
-                    let state: StepState = switch step {
-                    case .waitLinux: .done("respondeu em 6 s")
-                    case .shutdownWSL: .done("memória livre em 3 s")
-                    case .connectRex: .done("Rex: Windows conectado")
-                    case .disconnectRex: .done("Rex: Windows desconectado")
-                    default: .done(nil)
-                    }
+                    let state: StepState =
+                        switch step {
+                        case .waitLinux: .done("respondeu em 6 s")
+                        case .shutdownWSL: .done("memória livre em 3 s")
+                        case .connectRex: .done("Rex: Windows conectado")
+                        case .disconnectRex: .done("Rex: Windows desconectado")
+                        default: .done(nil)
+                        }
                     continuation.yield(.step(step, state))
                 }
                 let on = target == .code
                 await self.state.setWSL(on)
-                continuation.yield(.finished(
-                    ok: true,
-                    message: on ? "O Windows voltou ao trabalho: agentes retomados" : "O Windows está livre · 26,6 GB livres de 31,8 GB"))
+                continuation.yield(
+                    .finished(
+                        ok: true,
+                        message: on ? "O Windows voltou ao trabalho: agentes retomados" : "O Windows está livre · 26,6 GB livres de 31,8 GB"))
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -190,8 +193,9 @@ final class DemoService: BridgeService {
                     if Task.isCancelled { break }
                     continuation.yield(.stopping(a))
                     try? await Task.sleep(for: .milliseconds(400))
-                    await self.state.park(ParkedAgent(
-                        claudeSessionID: "demo-\(a.block)", folder: a.cwd, rexSession: a.rexSession, tab: a.rexWindow))
+                    await self.state.park(
+                        ParkedAgent(
+                            claudeSessionID: "demo-\(a.block)", folder: a.cwd, rexSession: a.rexSession, tab: a.rexWindow))
                     continuation.yield(.done(a, .parked))
                 }
                 continuation.finish()
@@ -229,18 +233,20 @@ final class DemoService: BridgeService {
         let taken = (Self.sampleMacAgents + (await state.started)).compactMap(\.rexWindow)
         let tab = launch.tab ?? MacLauncher.suggestTab(for: launch.preset, taken: taken)
         let block = "block:demo-\(UUID().uuidString.prefix(6))"
-        await state.add(Agent(
-            pid: Int.random(in: 900...999), block: block, claudeSessionID: "", cwd: launch.folder, args: "",
-            runningSeconds: 0, rexSessionID: "session:demo", rexSession: launch.sessionLabel,
-            rexWindowID: "window:\(tab)", rexWindow: tab))
+        await state.add(
+            Agent(
+                pid: Int.random(in: 900...999), block: block, claudeSessionID: "", cwd: launch.folder, args: "",
+                runningSeconds: 0, rexSessionID: "session:demo", rexSession: launch.sessionLabel,
+                rexWindowID: "window:\(tab)", rexWindow: tab))
         await state.remember(block: block, presetID: launch.preset.id)
         return .success(MacLaunched(place: .rex(session: "session:demo", window: "window:\(tab)", block: block), tab: tab, shown: true))
     }
 
     /// The demo never touches the presets saved on this Mac: it edits a copy that lives as long as the app.
     var presetStore: PresetStore { Self.demoPresets }
-    private static let demoPresets = PresetStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/presets.json"))
+    private static let demoPresets = PresetStore(
+        url: FileManager.default.temporaryDirectory
+            .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/presets.json"))
 
     func launchedPresets() -> [String: String] { demoLaunched.withLock { $0 } }
 
@@ -269,51 +275,63 @@ final class DemoService: BridgeService {
     }
 
     static let sampleAgents: [Agent] = [
-        Agent(pid: 2101, block: "block:a1", claudeSessionID: "7f3c…b1", cwd: "/home/dev/code/kiwinotes", args: "b1",
-              source: "startup", runningSeconds: 42 * 60, rexSessionID: "session:kn", rexSession: "kiwinotes",
-              rexWindowID: "window:kn1", rexWindow: "b1"),
-        Agent(pid: 2188, block: "block:a2", claudeSessionID: "91aa…rv", cwd: "/home/dev/code/kiwinotes", args: "rev",
-              source: "resume", runningSeconds: 18 * 60, rexSessionID: "session:kn", rexSession: "kiwinotes",
-              rexWindowID: "window:kn2", rexWindow: "rev"),
-        Agent(pid: 2290, block: "block:a3", claudeSessionID: "c02e…b1", cwd: "/home/dev/code/kiwi-channels", args: "b1",
-              source: "startup", runningSeconds: 65 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
-              rexWindowID: "window:kc1", rexWindow: "b1"),
-        Agent(pid: 2302, block: "block:a4", claudeSessionID: "5d17…ex", cwd: "/home/dev/code/kiwi-channels", args: "exp",
-              source: "startup", runningSeconds: 61 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
-              rexWindowID: "window:kc2", rexWindow: "exp"),
+        Agent(
+            pid: 2101, block: "block:a1", claudeSessionID: "7f3c…b1", cwd: "/home/dev/code/kiwinotes", args: "b1",
+            source: "startup", runningSeconds: 42 * 60, rexSessionID: "session:kn", rexSession: "kiwinotes",
+            rexWindowID: "window:kn1", rexWindow: "b1"),
+        Agent(
+            pid: 2188, block: "block:a2", claudeSessionID: "91aa…rv", cwd: "/home/dev/code/kiwinotes", args: "rev",
+            source: "resume", runningSeconds: 18 * 60, rexSessionID: "session:kn", rexSession: "kiwinotes",
+            rexWindowID: "window:kn2", rexWindow: "rev"),
+        Agent(
+            pid: 2290, block: "block:a3", claudeSessionID: "c02e…b1", cwd: "/home/dev/code/kiwi-channels", args: "b1",
+            source: "startup", runningSeconds: 65 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
+            rexWindowID: "window:kc1", rexWindow: "b1"),
+        Agent(
+            pid: 2302, block: "block:a4", claudeSessionID: "5d17…ex", cwd: "/home/dev/code/kiwi-channels", args: "exp",
+            source: "startup", runningSeconds: 61 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
+            rexWindowID: "window:kc2", rexWindow: "exp"),
     ]
 }
 
 extension DemoService {
     /// What Channels says of the sample agents, by process: one of each state of the design.
     static let sampleSeats: [ChannelSeat] = [
-        ChannelSeat(channel: "kiwinotes", handle: "wren", folder: "/home/dev/code/kiwinotes", pid: 2101, role: "builder",
-                    state: .working, task: .init(id: "T12", title: "Busca nas notas")),
-        ChannelSeat(channel: "kiwinotes", handle: "owl", folder: "/home/dev/code/kiwinotes", pid: 2188, role: "reviewer",
-                    state: .working, task: .init(id: "T14", title: "Revisão do PR #88")),
-        ChannelSeat(channel: "kiwi-channels", handle: "finch", folder: "/home/dev/code/kiwi-channels", pid: 2290, role: "builder",
-                    state: .waiting, task: .init(id: "T31", title: "Exportar em PDF"),
-                    gate: .init(kind: "decision", ask: 57, by: "owner", text: "a decision from owner (#57)")),
-        ChannelSeat(channel: "kiwi-channels", handle: "heron", folder: "/home/dev/code/kiwi-channels", pid: 2302, role: "explorer",
-                    state: .idle),
+        ChannelSeat(
+            channel: "kiwinotes", handle: "wren", folder: "/home/dev/code/kiwinotes", pid: 2101, role: "builder",
+            state: .working, task: .init(id: "T12", title: "Busca nas notas")),
+        ChannelSeat(
+            channel: "kiwinotes", handle: "owl", folder: "/home/dev/code/kiwinotes", pid: 2188, role: "reviewer",
+            state: .working, task: .init(id: "T14", title: "Revisão do PR #88")),
+        ChannelSeat(
+            channel: "kiwi-channels", handle: "finch", folder: "/home/dev/code/kiwi-channels", pid: 2290, role: "builder",
+            state: .waiting, task: .init(id: "T31", title: "Exportar em PDF"),
+            gate: .init(kind: "decision", ask: 57, by: "owner", text: "a decision from owner (#57)")),
+        ChannelSeat(
+            channel: "kiwi-channels", handle: "heron", folder: "/home/dev/code/kiwi-channels", pid: 2302, role: "explorer",
+            state: .idle),
     ]
 
     static let sampleMacSeats: [ChannelSeat] = [
-        ChannelSeat(channel: "kiwibridge", handle: "robin", folder: "/Users/dev/code/kiwibridge", pid: 801, role: "lead",
-                    state: .waiting, task: .init(id: "T40", title: "Ponte: travessia"),
-                    gate: .init(kind: "check", text: "a run, step gate ci (2m left)")),
-        ChannelSeat(channel: "kiwibridge", handle: "swift", folder: "/Users/dev/code/kiwibridge", pid: 815, role: "releaser",
-                    state: .idle),
+        ChannelSeat(
+            channel: "kiwibridge", handle: "robin", folder: "/Users/dev/code/kiwibridge", pid: 801, role: "lead",
+            state: .waiting, task: .init(id: "T40", title: "Ponte: travessia"),
+            gate: .init(kind: "check", text: "a run, step gate ci (2m left)")),
+        ChannelSeat(
+            channel: "kiwibridge", handle: "swift", folder: "/Users/dev/code/kiwibridge", pid: 815, role: "releaser",
+            state: .idle),
     ]
 
     /// On the Mac the words after `ccd` and the Claude session aren't known: the tab name says the role.
     static let sampleMacAgents: [Agent] = [
-        Agent(pid: 801, block: "block:m1", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
-              runningSeconds: 3 * 3600 + 12 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
-              rexWindowID: "window:kb1", rexWindow: "lead"),
-        Agent(pid: 815, block: "block:m2", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
-              runningSeconds: 47 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
-              rexWindowID: "window:kb2", rexWindow: "rel"),
+        Agent(
+            pid: 801, block: "block:m1", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
+            runningSeconds: 3 * 3600 + 12 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
+            rexWindowID: "window:kb1", rexWindow: "lead"),
+        Agent(
+            pid: 815, block: "block:m2", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
+            runningSeconds: 47 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
+            rexWindowID: "window:kb2", rexWindow: "rel"),
     ]
 }
 

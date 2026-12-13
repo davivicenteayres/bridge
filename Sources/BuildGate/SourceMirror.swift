@@ -75,22 +75,27 @@ public struct SourceMirror: SourceFetching {
             try await git(["init", "--quiet", "--bare", mirror], what: "init")
         }
 
-        let fetch = await subprocess.run(ProcessSpec(
-            git,
-            ["-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true",
-             "-C", mirror, "fetch", "--quiet", "--no-tags", "--prune", "--force",
-             "\(sshHost):\(source)", "+refs/heads/*:refs/heads/*", "+HEAD:refs/kb/windows-head"],
-            environment: gitEnvironment(), timeout: .seconds(300)))
+        let fetch = await subprocess.run(
+            ProcessSpec(
+                git,
+                [
+                    "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true",
+                    "-C", mirror, "fetch", "--quiet", "--no-tags", "--prune", "--force",
+                    "\(sshHost):\(source)", "+refs/heads/*:refs/heads/*", "+HEAD:refs/kb/windows-head",
+                ],
+                environment: gitEnvironment(), timeout: .seconds(300)))
         guard fetch.succeeded else {
             throw .fetchFailed(Self.firstLine(fetch.launchError ?? fetch.stderr) ?? "erro \(fetch.exitCode)")
         }
 
-        let exists = await subprocess.run(ProcessSpec(git, ["-C", mirror, "cat-file", "-e", "\(commit)^{commit}"], environment: gitEnvironment(), timeout: .seconds(30)))
+        let exists = await subprocess.run(
+            ProcessSpec(git, ["-C", mirror, "cat-file", "-e", "\(commit)^{commit}"], environment: gitEnvironment(), timeout: .seconds(30)))
         guard exists.succeeded else { throw .commitNotFound }
 
-        let log = await subprocess.run(ProcessSpec(
-            git, ["-C", mirror, "log", "-1", "--format=%H%x00%s%x00%an%x00%cI", commit],
-            environment: gitEnvironment(), timeout: .seconds(30)))
+        let log = await subprocess.run(
+            ProcessSpec(
+                git, ["-C", mirror, "log", "-1", "--format=%H%x00%s%x00%an%x00%cI", commit],
+                environment: gitEnvironment(), timeout: .seconds(30)))
         let parts = log.stdout.trimmingCharacters(in: .newlines).components(separatedBy: "\u{0}")
         guard log.succeeded, parts.count == 4, parts[0] == commit else {
             throw .gitFailed("git log: \(Self.firstLine(log.stderr) ?? "saída inesperada")")

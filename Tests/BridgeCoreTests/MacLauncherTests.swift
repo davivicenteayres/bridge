@@ -29,7 +29,8 @@ private func ok(_ json: String) -> CommandResult { CommandResult(exitCode: 0, st
 
 private let lsWithProject = ok(#"{"sessions":[{"session_id":"session:other","label":"notes"},{"session_id":"session:ws","label":"web-server"}]}"#)
 private let lsEmpty = ok(#"{"sessions":[]}"#)
-private let inspectWS = ok(#"{"session_id":"session:ws","label":"web-server","windows":[{"window_id":"window:1","label":"b1"},{"window_id":"window:2","label":"rev1"}]}"#)
+private let inspectWS = ok(
+    #"{"session_id":"session:ws","label":"web-server","windows":[{"window_id":"window:1","label":"b1"},{"window_id":"window:2","label":"rev1"}]}"#)
 private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":"app"}},{"client_id":"client:cli","info":{"kind":"cli"}}]}"#)
 
 @Suite(.serialized) struct MacLauncherTests {
@@ -148,7 +149,7 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         #expect(Array(window.prefix(7)) == ["window", "new", "-s", "session:ws", "exp1", "-c", folder])
         let line = try #require(window.last)
         #expect(line.hasPrefix("claude "))
-        #expect(line.contains(#"--mcp-config "$HOME/.claude/ccd-mcp.json""#))                       // the shell expands the home
+        #expect(line.contains(#"--mcp-config "$HOME/.claude/ccd-mcp.json""#))  // the shell expands the home
         #expect(line.hasSuffix(#"--resume sess-1 'A Kiwi Bridge te trouxe do Windows pro Mac. It'\''s here.'"#))
 
         await launcher.stop(handle)

@@ -16,7 +16,9 @@ final class FakeSleep: SleepAssertions, @unchecked Sendable {
     let held = Mutex<Set<UInt32>>([])
     let next = Mutex<UInt32>(1)
     func hold(reason: String) -> UInt32? {
-        let id = next.withLock { n in defer { n += 1 }; return n }
+        let id = next.withLock { n in
+            defer { n += 1 }; return n
+        }
         held.withLock { _ = $0.insert(id) }
         return id
     }
@@ -30,8 +32,10 @@ let returningAgent: CrossingAgent = {
     return a
 }()
 
-let backward = ["versions", "backPreflight", "pauseMac", "commitMac", "send", "toWindows:conversation", "toWindows:key",
-                "toWindows:cursor", "toWindows:seen", "giveBack:token-0123456789abcdefghij", "startWin", "finish"]
+let backward = [
+    "versions", "backPreflight", "pauseMac", "commitMac", "send", "toWindows:conversation", "toWindows:key",
+    "toWindows:cursor", "toWindows:seen", "giveBack:token-0123456789abcdefghij", "startWin", "finish",
+]
 
 func backEngine(
     _ ops: FakeCrossingOps, _ store: CrossingStore, sleep: FakeSleep = FakeSleep(),
@@ -77,10 +81,14 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         ("commitMac", ["startStayed"]),
         ("send", ["undoCommitMac", "startStayed"]),
         ("toWindows:key", ["toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
-        ("giveBack:token-0123456789abcdefghij",
-         ["toMac:seen", "toMac:cursor", "toMac:key", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
-        ("startWin",
-         ["stopWin", "hold", "toMac:seen", "toMac:cursor", "toMac:key", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
+        (
+            "giveBack:token-0123456789abcdefghij",
+            ["toMac:seen", "toMac:cursor", "toMac:key", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]
+        ),
+        (
+            "startWin",
+            ["stopWin", "hold", "toMac:seen", "toMac:cursor", "toMac:key", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]
+        ),
     ])
     func failureUndoesTheWayBack(failing: String, undo: [String]) async throws {
         let (store, dir) = try tempCrossingStore()
@@ -127,7 +135,9 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(saved.back?.moved == [])
 
         // On the next launch, recover() tries again.
-        ops.state.withLock { $0.failing = []; $0.calls = [] }
+        ops.state.withLock {
+            $0.failing = []; $0.calls = []
+        }
         let left = await engine.recover()
         #expect(left[returningAgent.sessionID] == [])
         #expect(store.load(returningAgent.sessionID)?.phase == .arrived)
@@ -185,7 +195,9 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         // kiwi changed on one side while it was away: no twin on the way back, just a no.
         _ = try await arrived(ops, backEngine(ops, store))
         ops.state.withLock { $0.versions = ("2026.12.9", "2026.12.20") }
-        guard case .failure(.refused(_, twin: false)) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else { Issue.record("not refused"); return }
+        guard case .failure(.refused(_, twin: false)) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else {
+            Issue.record("not refused"); return
+        }
         #expect(ops.calls == ["versions"])
 
         // And it can't cross again while its journal is there.
@@ -326,7 +338,8 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         try write(780, returningAgent.sessionID)  // an old file: the pid is gone
 
         let runner = PausingMac(stopsAfterTerm: true)
-        var ops = LiveCrossingOps(bridge: WindowsBridge(config: BridgeConfig(), runner: runner), runner: runner, mac: MacPaths(home: home), launcher: RecordingLauncher())
+        var ops = LiveCrossingOps(
+            bridge: WindowsBridge(config: BridgeConfig(), runner: runner), runner: runner, mac: MacPaths(home: home), launcher: RecordingLauncher())
         ops.waitTries = 3
         ops.waitStep = .milliseconds(1)
         try await ops.pauseOnMac(CrossingRecord(agent: returningAgent))
@@ -334,7 +347,8 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
 
         // One that doesn't close: refused, as with --resume.
         let stuck = PausingMac(stopsAfterTerm: false)
-        var stuckOps = LiveCrossingOps(bridge: WindowsBridge(config: BridgeConfig(), runner: stuck), runner: stuck, mac: MacPaths(home: home), launcher: RecordingLauncher())
+        var stuckOps = LiveCrossingOps(
+            bridge: WindowsBridge(config: BridgeConfig(), runner: stuck), runner: stuck, mac: MacPaths(home: home), launcher: RecordingLauncher())
         stuckOps.waitTries = 3
         stuckOps.waitStep = .milliseconds(1)
         await #expect(throws: CrossingError.failedBack(.stopOnMac, "o Claude do b1 ainda roda no Mac: feche a aba dele e tente de novo")) {
@@ -419,7 +433,8 @@ extension CrossingCodeTests {
         var config = BridgeConfig()
         config.historyStore = nil
         let runner = LocalWSL(home: wsl, ssh: config.sshPath)
-        var ops = LiveCrossingOps(bridge: WindowsBridge(config: config, runner: runner), runner: runner, mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
+        var ops = LiveCrossingOps(
+            bridge: WindowsBridge(config: config, runner: runner), runner: runner, mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
         ops.codeSource = { _ in windows }
 
         _ = try await ops.bringCode(agent, code)

@@ -92,7 +92,8 @@ public struct KiwiCLI: KiwiTransport {
     public func recent(_ channel: GateChannel) async -> Result<[KiwiMessage], KiwiError> {
         let result = await subprocess.run(spec(channel, ["log", "-n", "100", "--json"], timeout: .seconds(30)))
         guard result.succeeded else {
-            return .failure(KiwiError("kiwi log falhou no canal \(channel.alias): \(firstLine(result.launchError ?? result.stderr) ?? "erro \(result.exitCode)")"))
+            return .failure(
+                KiwiError("kiwi log falhou no canal \(channel.alias): \(firstLine(result.launchError ?? result.stderr) ?? "erro \(result.exitCode)")"))
         }
         return .success(Self.parseLog(result.stdout))
     }

@@ -22,9 +22,11 @@ private func agent(pid: Int, session: String = "") -> Agent {
 
         #expect(seats.seats.map(\.handle) == ["wren", "owl", "finch"])  // the one that isn't running is left out
         let wren = seats.seats[0]
-        #expect(wren == ChannelSeat(
-            channel: "app", handle: "wren", folder: "/home/dev/code/app", pid: 295, session: "sess-a", running: true,
-            role: "builder", state: .working, task: .init(id: "T7", title: "Ship the list")))
+        #expect(
+            wren
+                == ChannelSeat(
+                    channel: "app", handle: "wren", folder: "/home/dev/code/app", pid: 295, session: "sess-a", running: true,
+                    role: "builder", state: .working, task: .init(id: "T7", title: "Ship the list")))
         #expect(wren.agentRole == .builder)
         #expect(!wren.needsPerson)
         #expect(seats.seats[2].agentRole == .bugHunter)
@@ -41,14 +43,16 @@ private func agent(pid: Int, session: String = "") -> Agent {
 
     /// Waiting on a check, a lease or another agent takes nobody's time.
     @Test func waitingOnSomethingElseDoesNot() throws {
-        let out = #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":"builder","state":"waiting","task":{"id":"T7","title":"Ship"},"gate":{"kind":"check","step":"gate ci","left":120,"text":"a run, step gate ci (2m left)"},"stale":false}]}"#
+        let out =
+            #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":"builder","state":"waiting","task":{"id":"T7","title":"Ship"},"gate":{"kind":"check","step":"gate ci","left":120,"text":"a run, step gate ci (2m left)"},"stale":false}]}"#
         let seat = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: out))?.seats.first)
         #expect(seat.state == .waiting)
         #expect(!seat.needsPerson)
     }
 
     @Test func aStaleSeatOrAStateItDoesNotKnowHasNoState() throws {
-        let out = #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":null,"state":null,"task":null,"gate":null,"stale":true},{"channel":"app","handle":"owl","folder":"/home/dev/code/app","pid":2,"session":"t","running":true,"role":"scribe","state":"dreaming","task":null,"gate":null,"stale":false}]}"#
+        let out =
+            #"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":"/home/dev/code/app","pid":1,"session":"s","running":true,"role":null,"state":null,"task":null,"gate":null,"stale":true},{"channel":"app","handle":"owl","folder":"/home/dev/code/app","pid":2,"session":"t","running":true,"role":"scribe","state":"dreaming","task":null,"gate":null,"stale":false}]}"#
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: out)))
         #expect(seats.seats[0].stale)
         #expect(seats.seats[0].state == nil)
@@ -74,8 +78,8 @@ private func agent(pid: Int, session: String = "") -> Agent {
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: seatsOutput)))
         #expect(seats.seat(of: agent(pid: 297))?.handle == "owl")
         #expect(seats.seat(of: agent(pid: 9999, session: "sess-c"))?.handle == "finch")  // the pid changed, the session didn't
-        #expect(seats.seat(of: agent(pid: 295, session: "sess-c"))?.handle == "wren")    // the process wins
-        #expect(seats.seat(of: agent(pid: 9999)) == nil)                                 // no session known: no guess
+        #expect(seats.seat(of: agent(pid: 295, session: "sess-c"))?.handle == "wren")  // the process wins
+        #expect(seats.seat(of: agent(pid: 9999)) == nil)  // no session known: no guess
         #expect(seats.seat(of: agent(pid: 9999, session: "other")) == nil)
     }
 }

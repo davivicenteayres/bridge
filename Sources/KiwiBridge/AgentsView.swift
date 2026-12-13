@@ -200,7 +200,9 @@ struct AgentRow: View {
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     .help("Há quanto tempo este agente está rodando")
             }
-            Button { model.openInRex(agent, on: computer) } label: {
+            Button {
+                model.openInRex(agent, on: computer)
+            } label: {
                 // With the task and the state on the row, the button keeps only its icon.
                 if showsTask {
                     Image(systemName: "arrow.up.forward.app")
@@ -208,11 +210,11 @@ struct AgentRow: View {
                     Label("Abrir no Rex", systemImage: "arrow.up.forward.app")
                 }
             }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .accessibilityLabel("Abrir no Rex")
-                .disabled(agent.rexSessionID == nil)
-                .help("Mostra a aba \(agent.rexWindow ?? "") da sessão \(agent.rexSession ?? "") no Rex")
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .accessibilityLabel("Abrir no Rex")
+            .disabled(agent.rexSessionID == nil)
+            .help("Mostra a aba \(agent.rexWindow ?? "") da sessão \(agent.rexSession ?? "") no Rex")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
@@ -251,10 +253,14 @@ struct AgentStateBadge: View {
 
     var body: some View {
         if seat.needsPerson {
-            Button { model.openChannels() } label: { badge }
-                .buttonStyle(.plain)
-                .help(needsHelp)
-                .accessibilityLabel("Precisa de você. Abrir o Channels")
+            Button {
+                model.openChannels()
+            } label: {
+                badge
+            }
+            .buttonStyle(.plain)
+            .help(needsHelp)
+            .accessibilityLabel("Precisa de você. Abrir o Channels")
         } else {
             badge.help(help)
         }

@@ -34,7 +34,10 @@ extension CrossingEngine {
         // Nothing is touched (and the journal stays `arrived`) until the checks pass.
         onEvent?(.step(.preflight))
         guard r.phase == .arrived else {
-            throw .refused(r.phase == .crossing ? "Esse agente ainda está atravessando pro Mac." : "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.", twin: false)
+            throw .refused(
+                r.phase == .crossing
+                    ? "Esse agente ainda está atravessando pro Mac." : "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.",
+                twin: false)
         }
         if let problem = a.problem { throw .refused(problem, twin: false) }
         let list: StayHereList

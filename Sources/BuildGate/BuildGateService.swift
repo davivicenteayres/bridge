@@ -109,7 +109,8 @@ public actor BuildGateService {
             onEvent?(.waitingForFinger(channel: channel.alias, seq: message.seq, reason: reason))
             let result = await authenticator.authenticate(reason: reason, policy: .biometricsOnly, timeout: Self.fingerTimeout)
             guard result == .approved else {
-                return await refuse(message, channel, "agentDenied", "Este agente não está autorizado a pedir builds (\(Self.denialText(result))). Nada foi rodado.")
+                return await refuse(
+                    message, channel, "agentDenied", "Este agente não está autorizado a pedir builds (\(Self.denialText(result))). Nada foi rodado.")
             }
             do {
                 try allowlist.add(.init(channel: channel.alias, handle: message.from, pk: pk, approvedAt: now()))
@@ -131,7 +132,8 @@ public actor BuildGateService {
             return await refuse(message, channel, "denied", "Negado no Mac (\(Self.denialText(approval))). Nada foi rodado.")
         }
 
-        _ = await transport.reply(channel, to: message.seq, text: "Aprovado no Mac. Rodando `\(argv.joined(separator: " "))` em `\(Self.short(request.commit))`…")
+        _ = await transport.reply(
+            channel, to: message.seq, text: "Aprovado no Mac. Rodando `\(argv.joined(separator: " "))` em `\(Self.short(request.commit))`…")
         onEvent?(.started(channel: channel.alias, seq: message.seq))
         let seq = message.seq, alias = channel.alias, onEvent = self.onEvent
         let outcome = await executor.run(
@@ -176,7 +178,8 @@ public actor BuildGateService {
             verdict = "❌ **falhou** (saída \(outcome.exitCode))"
         }
         let seconds = Int(outcome.duration.seconds.rounded())
-        let header = "\(verdict) · `\(request.repo)` `\(argv.joined(separator: " "))` @ `\(short(request.commit))` · \(seconds / 60)m\(String(format: "%02d", seconds % 60))s"
+        let header =
+            "\(verdict) · `\(request.repo)` `\(argv.joined(separator: " "))` @ `\(short(request.commit))` · \(seconds / 60)m\(String(format: "%02d", seconds % 60))s"
         let tail = logTail(outcome.log)
         return tail.isEmpty ? header : "\(header)\n```\n\(tail)\n```"
     }

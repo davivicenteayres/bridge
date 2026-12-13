@@ -62,11 +62,13 @@ struct ParkRunState: Equatable {
         case .park:
             if !finished { return "Estacionando os agentes do Mac…" }
             if rows.isEmpty { return "Nenhum agente rodando no Mac." }
-            return left == 0 ? "\(Format.plural(done, "agente estacionado", "agentes estacionados")) no Mac."
+            return left == 0
+                ? "\(Format.plural(done, "agente estacionado", "agentes estacionados")) no Mac."
                 : "\(done) de \(rows.count) estacionados no Mac; \(Format.plural(left, "ficou ligado", "ficaram ligados"))."
         case .resume:
             if !finished { return "Retomando os agentes do Mac…" }
-            return left == 0 ? "\(Format.plural(done, "agente voltou", "agentes voltaram")) no Mac."
+            return left == 0
+                ? "\(Format.plural(done, "agente voltou", "agentes voltaram")) no Mac."
                 : "\(done) de \(rows.count) voltaram; \(left) não."
         }
     }
@@ -88,13 +90,17 @@ struct ShutdownCard: View {
                 }
                 Spacer()
                 if canResume {
-                    Button { model.resumeAll() } label: {
+                    Button {
+                        model.resumeAll()
+                    } label: {
                         Label("Retomar", systemImage: "play.fill")
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.green)
                 }
-                Button { confirming = true } label: {
+                Button {
+                    confirming = true
+                } label: {
                     Label("Desligar tudo", systemImage: "moon.zzz.fill")
                 }
                 .buttonStyle(.glassProminent)
@@ -138,11 +144,12 @@ struct ShutdownCard: View {
     }
 
     private var detail: String {
-        let windows = switch model.mode {
-        case .code: "Windows: \(windowsCount)"
-        case .game: "Windows livre"
-        default: "Windows sem resposta"
-        }
+        let windows =
+            switch model.mode {
+            case .code: "Windows: \(windowsCount)"
+            case .game: "Windows livre"
+            default: "Windows sem resposta"
+            }
         return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta."
     }
 

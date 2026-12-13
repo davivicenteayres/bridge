@@ -21,16 +21,16 @@ let sha = "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f80"
     }
 
     @Test(arguments: [
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)",                                   // no command
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: 3f2a9c1\ncomando: test",                     // short sha
-        "kiwibuild v1\nrepo: ../etc\ncommit: \(sha)\ncomando: test",                          // path
-        "kiwibuild v1\nrepo: Kiwinotes\ncommit: \(sha)\ncomando: test",                       // uppercase repo
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: swift test",                 // a command line
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\nrun: rm -rf /",        // unknown key
-        "kiwibuild v1\nrepo: kiwinotes\nrepo: other\ncommit: \(sha)\ncomando: test",          // twice
-        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\ntask: 12",             // bad task
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)",  // no command
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: 3f2a9c1\ncomando: test",  // short sha
+        "kiwibuild v1\nrepo: ../etc\ncommit: \(sha)\ncomando: test",  // path
+        "kiwibuild v1\nrepo: Kiwinotes\ncommit: \(sha)\ncomando: test",  // uppercase repo
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: swift test",  // a command line
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\nrun: rm -rf /",  // unknown key
+        "kiwibuild v1\nrepo: kiwinotes\nrepo: other\ncommit: \(sha)\ncomando: test",  // twice
+        "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\ntask: 12",  // bad task
         "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\nbranch: --upload-pack=x",
-        "kiwibuild v1\nrepo kiwinotes",                                                       // no colon
+        "kiwibuild v1\nrepo kiwinotes",  // no colon
     ])
     func invalid(body: String) {
         guard case .invalid = BuildRequest.parse(body) else {
@@ -143,9 +143,10 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     @Test func stdinCwdAndEnvironment() async throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        let result = await spawn.run(ProcessSpec(
-            "/bin/sh", ["-c", "cat; pwd -P; echo \"$ONLY\"; echo \"${HOME:-none}\""],
-            environment: ["ONLY": "this"], currentDirectory: dir, stdin: Data("from stdin\n".utf8), timeout: .seconds(10)))
+        let result = await spawn.run(
+            ProcessSpec(
+                "/bin/sh", ["-c", "cat; pwd -P; echo \"$ONLY\"; echo \"${HOME:-none}\""],
+                environment: ["ONLY": "this"], currentDirectory: dir, stdin: Data("from stdin\n".utf8), timeout: .seconds(10)))
         #expect(result.succeeded)
         let real = String(cString: realpath(dir, nil))
         #expect(result.stdout == "from stdin\n\(real)\nthis\nnone\n")
@@ -225,10 +226,13 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     }
 
     func git(_ args: [String], in dir: String? = nil) async throws -> String {
-        let result = await SpawnSubprocess().run(ProcessSpec("/usr/bin/git", args, environment: [
-            "PATH": "/usr/bin:/bin", "HOME": NSTemporaryDirectory(),
-            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
-        ], currentDirectory: dir, timeout: .seconds(30)))
+        let result = await SpawnSubprocess().run(
+            ProcessSpec(
+                "/usr/bin/git", args,
+                environment: [
+                    "PATH": "/usr/bin:/bin", "HOME": NSTemporaryDirectory(),
+                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+                ], currentDirectory: dir, timeout: .seconds(30)))
         guard result.succeeded else { throw KiwiTestError(result.stderr) }
         return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -269,7 +273,7 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         let lines = LineBox()
         let code = await f.runner().run(stdin: f.job()) { lines.add($0) }
         #expect(code == 0, "\(lines.all)")
-        #expect(lines.all.contains("first"))       // the requested commit, not the newer "second"
+        #expect(lines.all.contains("first"))  // the requested commit, not the newer "second"
         #expect(lines.all.contains("home=\(f.root)"))
         #expect(lines.all.contains("clean"))
     }

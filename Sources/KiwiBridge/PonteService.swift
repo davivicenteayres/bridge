@@ -83,7 +83,7 @@ extension WindowsBridge {
     }
 
     func recoverCrossings() async -> [String] {
-await liveEngine.recover().flatMap { session, problems in problems.map { "Travessia \(session.prefix(8)): \($0)" } }.sorted()
+        await liveEngine.recover().flatMap { session, problems in problems.map { "Travessia \(session.prefix(8)): \($0)" } }.sorted()
     }
 }
 
@@ -110,10 +110,11 @@ extension DemoService {
     }
 
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
-        .success(CrossingAgent(
-            handle: seat?.handle ?? agent.name, channelCode: "demo", roomId: "demo", windowsAlias: seat?.channel ?? "demo",
-            macAlias: seat?.channel ?? "demo", sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
-            macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name))
+        .success(
+            CrossingAgent(
+                handle: seat?.handle ?? agent.name, channelCode: "demo", roomId: "demo", windowsAlias: seat?.channel ?? "demo",
+                macAlias: seat?.channel ?? "demo", sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
+                macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name))
     }
 
     /// Plays a crossing step by step. `--demo-stall` stalls the third one in the middle (for
@@ -135,7 +136,8 @@ extension DemoService {
                 try? await Task.sleep(for: .milliseconds(step == .waitForSeat ? 900 : 260))
                 if Task.isCancelled { stopped = .cancelled; break }
                 if fails, step == .bringCode {
-                    stopped = .failed(step, "o repo no Mac tem mudanças sem commit em ~/code/\(agent.project); o código que vem do Windows precisa de um checkout limpo")
+                    stopped = .failed(
+                        step, "o repo no Mac tem mudanças sem commit em ~/code/\(agent.project); o código que vem do Windows precisa de um checkout limpo")
                     break
                 }
                 done.append(step)

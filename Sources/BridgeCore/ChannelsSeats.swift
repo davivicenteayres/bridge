@@ -120,7 +120,7 @@ public struct ChannelSeats: Sendable, Equatable {
     /// Reads what `kiwi seat list --json` printed. Nil when it isn't the format this app knows.
     public static func parse(_ result: CommandResult) -> ChannelSeats? {
         guard result.succeeded, let data = result.stdout.data(using: .utf8),
-              let file = try? JSONDecoder().decode(File.self, from: data), file.version == version
+            let file = try? JSONDecoder().decode(File.self, from: data), file.version == version
         else { return nil }
         return ChannelSeats(seats: file.seats.filter(\.running))
     }

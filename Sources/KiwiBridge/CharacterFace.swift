@@ -25,8 +25,9 @@ struct CharacterFace: View {
                     if asleep {
                         var lid = Path()
                         lid.move(to: CGPoint(x: center.x - 4.8 * k, y: center.y - 1 * k))
-                        lid.addQuadCurve(to: CGPoint(x: center.x + 4.8 * k, y: center.y - 1 * k),
-                                         control: CGPoint(x: center.x, y: center.y + 3.8 * k))
+                        lid.addQuadCurve(
+                            to: CGPoint(x: center.x + 4.8 * k, y: center.y - 1 * k),
+                            control: CGPoint(x: center.x, y: center.y + 3.8 * k))
                         layer.stroke(lid.applying(fit), with: .color(.black), style: StrokeStyle(lineWidth: 2.8 * k * scale, lineCap: .round))
                     } else {
                         let r = AgentCharacter.eyeRadius

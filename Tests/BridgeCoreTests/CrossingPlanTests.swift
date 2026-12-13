@@ -41,10 +41,11 @@ private func agent(
         #expect(plan.buttonTitle == "Trazer o b1 pra cá")
         #expect(plan.isShort)
         #expect(plan.staying.map(\.agent.name) == ["b2", "rev", "exp"])
-        #expect(plan.stayLines() == [
-            "O b2 e o rev ficam estacionados no Windows, sem gastar memória.",
-            "O exp fica no Windows: está sem tarefa.",
-        ])
+        #expect(
+            plan.stayLines() == [
+                "O b2 e o rev ficam estacionados no Windows, sem gastar memória.",
+                "O exp fica no Windows: está sem tarefa.",
+            ])
         #expect(plan.swappable.map(\.name) == ["b1", "b2", "rev"])
     }
 

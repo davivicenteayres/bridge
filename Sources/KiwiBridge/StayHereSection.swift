@@ -13,8 +13,9 @@ struct StayHereSection: View {
 
     /// The demo marks folders in a copy that lives as long as the app, never in the Mac's list.
     private var store: StayHereStore { model.isDemo ? Self.demoStore : StayHereStore() }
-    private static let demoStore = StayHereStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/stay-here.json"))
+    private static let demoStore = StayHereStore(
+        url: FileManager.default.temporaryDirectory
+            .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/stay-here.json"))
 
     var body: some View {
         Section {
@@ -48,12 +49,16 @@ struct StayHereSection: View {
         } header: {
             Text("Nunca sai daqui")
         } footer: {
-            Text("Nem os arquivos nem a conversa dos agentes dessas pastas (e das pastas dentro delas) vão pra outro computador. A Ponte não move esses agentes e diz por quê.")
-                .foregroundStyle(.secondary)
+            Text(
+                "Nem os arquivos nem a conversa dos agentes dessas pastas (e das pastas dentro delas) vão pra outro computador. A Ponte não move esses agentes e diz por quê."
+            )
+            .foregroundStyle(.secondary)
         }
         .task { load() }
-        .alert("Tirar a marca de \(removing.map { StayHereList.displayPath($0.path) } ?? "")?", isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } })
+        .alert(
+            "Tirar a marca de \(removing.map { StayHereList.displayPath($0.path) } ?? "")?",
+            isPresented: Binding(
+                get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
             Button("Tirar a marca", role: .destructive) {
                 if let entry = removing { remove(entry) }

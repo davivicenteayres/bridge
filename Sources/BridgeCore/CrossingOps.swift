@@ -152,7 +152,9 @@ public struct LiveCrossingOps: CrossingOps {
         }
         let conversations = f["conversation"] ?? []
         guard conversations.count == 1, let conversation = conversations.first else {
-            throw .refused(conversations.isEmpty ? "Não achei a conversa \(a.sessionID) no Windows." : "A conversa \(a.sessionID) aparece em mais de uma pasta no Windows.", twin: false)
+            throw .refused(
+                conversations.isEmpty
+                    ? "Não achei a conversa \(a.sessionID) no Windows." : "A conversa \(a.sessionID) aparece em mais de uma pasta no Windows.", twin: false)
         }
         guard let branch = f["branch"]?.first, Self.isBranch(branch) else {
             throw .refused("O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.", twin: false)
@@ -161,7 +163,9 @@ public struct LiveCrossingOps: CrossingOps {
         // The Mac: no key with that name yet, no copy of the conversation, the repo there and clean.
         let fm = FileManager.default
         let macKey = onMac(keyPath(a))
-        if fm.fileExists(atPath: macKey) { throw .refused("O Mac já tem uma chave de \(a.handle) nesse canal: um agente com esse nome já mora aqui.", twin: false) }
+        if fm.fileExists(atPath: macKey) {
+            throw .refused("O Mac já tem uma chave de \(a.handle) nesse canal: um agente com esse nome já mora aqui.", twin: false)
+        }
         let projects = onMac(".claude/projects")
         let existing = ((try? fm.contentsOfDirectory(atPath: projects)) ?? []).filter { fm.fileExists(atPath: "\(projects)/\($0)/\(a.sessionID).jsonl") }
         if !existing.isEmpty { throw .refused("O Mac já tem uma cópia da conversa \(a.sessionID): nunca duas cópias.", twin: false) }
@@ -274,8 +278,10 @@ public struct LiveCrossingOps: CrossingOps {
     func fetchBranch(_ a: CrossingAgent, _ branch: String, into ref: String) async -> CommandResult {
         await local(
             mac.git,
-            ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
-             codeSource(a), "+refs/heads/\(branch):\(ref)"],
+            [
+                "-C", a.macFolder, "-c", "core.hooksPath=/dev/null", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags",
+                codeSource(a), "+refs/heads/\(branch):\(ref)",
+            ],
             environment: ["GIT_SSH_COMMAND": "\(mac.ssh) -o BatchMode=yes -o ConnectTimeout=5", "GIT_TERMINAL_PROMPT": "0"],
             timeout: .seconds(300))
     }
@@ -356,9 +362,10 @@ public struct LiveCrossingOps: CrossingOps {
         if was.head == branchRef {
             if let before = was.branchWas { steps += [["reset", "-q", "--hard", before]] }
         } else {
-            steps.append(was.head.hasPrefix("refs/heads/")
-                ? ["checkout", "-q", "-f", String(was.head.dropFirst("refs/heads/".count))]
-                : ["checkout", "-q", "-f", "--detach", was.head])
+            steps.append(
+                was.head.hasPrefix("refs/heads/")
+                    ? ["checkout", "-q", "-f", String(was.head.dropFirst("refs/heads/".count))]
+                    : ["checkout", "-q", "-f", "--detach", was.head])
             steps.append(was.branchWas.map { ["update-ref", branchRef, $0] } ?? ["update-ref", "-d", branchRef])
         }
         steps.append(["update-ref", "-d", incomingRef(a)])
@@ -391,7 +398,8 @@ public struct LiveCrossingOps: CrossingOps {
             throw .failed(step, "já existe no Mac: \(file.macPath)")
         }
         let path = Self.remote(file.windowsPath)
-        let read = await win("f=\(path); [ -f \"$f\" ] || { echo none; exit 0; }; sha256sum < \"$f\" | cut -c1-64; base64 -w0 < \"$f\"; echo", timeout: .seconds(120))
+        let read = await win(
+            "f=\(path); [ -f \"$f\" ] || { echo none; exit 0; }; sha256sum < \"$f\" | cut -c1-64; base64 -w0 < \"$f\"; echo", timeout: .seconds(120))
         guard read.succeeded else { throw .failed(step, Self.why(read)) }
         let lines = read.stdout.split(whereSeparator: \.isNewline).map(String.init)
         if lines.first == "none" {
@@ -480,7 +488,8 @@ public struct LiveCrossingOps: CrossingOps {
 
     static func seatInConfig(_ data: Data, _ a: CrossingAgent) -> Bool {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let bindings = object["bindings"] as? [String: Any] else { return false }
+            let bindings = object["bindings"] as? [String: Any]
+        else { return false }
         let records = bindings.values.flatMap { v -> [[String: Any]] in
             if let one = v as? [String: Any] { return [one] }
             return (v as? [[String: Any]]) ?? []
@@ -502,7 +511,8 @@ public struct LiveCrossingOps: CrossingOps {
         // The WIP is parked in a ref on the Windows and the branch goes back to its base, so the
         // Windows' checkout is clean for the way back. Nothing is lost: the WIP commit stays in the ref.
         if let wip = code.wip {
-            let r = await win("cd \(projectDir(a)) && [ \"$(git rev-parse HEAD)\" = \(wip) ] && git update-ref \(parkedRef(a)) \(wip) && git reset -q --hard \(code.base)")
+            let r = await win(
+                "cd \(projectDir(a)) && [ \"$(git rev-parse HEAD)\" = \(wip) ] && git update-ref \(parkedRef(a)) \(wip) && git reset -q --hard \(code.base)")
             if !r.succeeded {
                 warnings.append("O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10))): \(Self.why(r)).")
             }

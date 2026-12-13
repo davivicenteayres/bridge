@@ -366,8 +366,10 @@ struct BridgeColumn: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 54)
         .disabled(model.isSwitching)
-        .confirmationDialog("Liberar o Windows?", isPresented: Binding(
-            get: { confirmFree != nil }, set: { if !$0 { confirmFree = nil } }), presenting: confirmFree
+        .confirmationDialog(
+            "Liberar o Windows?",
+            isPresented: Binding(
+                get: { confirmFree != nil }, set: { if !$0 { confirmFree = nil } }), presenting: confirmFree
         ) { target in
             Button(target == .game(now: true) ? "Liberar agora" : "Liberar o Windows", role: .destructive) {
                 model.switchMode(to: target)
@@ -384,7 +386,9 @@ struct BridgeColumn: View {
 
     @ViewBuilder private var bring: some View {
         if let title = plan.buttonTitle {
-            Button { model.bringHere() } label: {
+            Button {
+                model.bringHere()
+            } label: {
                 Label(title, systemImage: "arrow.left").frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
@@ -418,7 +422,9 @@ struct BridgeColumn: View {
             Text(plan.fits == 1 ? "Quem vem pro Mac" : "Quem vem pro Mac (até \(plan.fits))").font(.headline)
             ForEach(plan.swappable) { agent in
                 let comes = plan.coming.contains { $0.id == agent.id }
-                Button { model.togglePick(agent) } label: {
+                Button {
+                    model.togglePick(agent)
+                } label: {
                     HStack(spacing: 10) {
                         Image(systemName: comes ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(comes ? Color.green : Color.secondary)
@@ -484,21 +490,24 @@ struct BridgeColumn: View {
             if let failure = run.failure {
                 Label(
                     run.cancelling ? "Cancelado. O \(failure.agent.name) voltou pro \(run.origin)." : "O \(failure.agent.name) voltou pro \(run.origin).",
-                    systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill")
-                    .symbolRenderingMode(.multicolor)
-                    .font(.callout.bold())
+                    systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill"
+                )
+                .symbolRenderingMode(.multicolor)
+                .font(.callout.bold())
                 if !run.cancelling {
                     Text(failure.why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 let freed = run.direction == .toMac ? " O Windows não foi liberado." : ""
-                note(arrived == 0
-                    ? "Ninguém mudou de lugar.\(freed)"
-                    : "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) e \(arrived == 1 ? "fica" : "ficam") no \(run.destination).\(freed)")
+                note(
+                    arrived == 0
+                        ? "Ninguém mudou de lugar.\(freed)"
+                        : "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) e \(arrived == 1 ? "fica" : "ficam") no \(run.destination).\(freed)")
             } else {
                 Label(
-                    "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill")
-                    .symbolRenderingMode(.multicolor)
-                    .font(.callout.bold())
+                    "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill"
+                )
+                .symbolRenderingMode(.multicolor)
+                .font(.callout.bold())
                 if run.freedWindows { note("Liberando o Windows: quem ficou lá é estacionado.") }
             }
             Button("Ok") { model.dismissCrossing() }
@@ -525,7 +534,9 @@ struct BridgeColumn: View {
 
     @ViewBuilder private var onMac: some View {
         let came = model.migrated
-        Button { model.sendToWindows() } label: {
+        Button {
+            model.sendToWindows()
+        } label: {
             Label(came.count == 1 ? "Mandar o \(came[0].agent.name) pro Windows" : "Mandar \(came.count) pro Windows", systemImage: "arrow.right")
                 .labelStyle(.titleAndIcon)
                 .frame(maxWidth: .infinity)
@@ -576,7 +587,9 @@ struct BridgeColumn: View {
     }
 
     private var wakeButton: some View {
-        Button { model.switchMode(to: .code) } label: {
+        Button {
+            model.switchMode(to: .code)
+        } label: {
             Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
@@ -613,18 +626,24 @@ struct ModeButtons: View {
         HStack(spacing: 10) {
             switch model.mode {
             case .code:
-                Button { confirmGame = .game(now: false) } label: {
+                Button {
+                    confirmGame = .game(now: false)
+                } label: {
                     Label("Liberar o Windows", systemImage: "gamecontroller.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.red)
-                Button { confirmGame = .game(now: true) } label: {
+                Button {
+                    confirmGame = .game(now: true)
+                } label: {
                     Label("Agora", systemImage: "bolt.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
                 .help("Libera o Windows sem esperar os 20 s dos agentes")
             case .game:
-                Button { model.switchMode(to: .code) } label: {
+                Button {
+                    model.switchMode(to: .code)
+                } label: {
                     Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)

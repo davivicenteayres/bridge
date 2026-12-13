@@ -52,7 +52,8 @@ public struct ProjectFoldersStore: Sendable {
 
     public func load() -> [String: String] {
         guard let data = try? Data(contentsOf: url),
-              let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+            let map = try? JSONDecoder().decode([String: String].self, from: data)
+        else { return [:] }
         return map
     }
 
@@ -136,7 +137,8 @@ public struct CrossingAgentBuilder: Sendable {
     /// The channel's alias on the Mac (same room), or nil when the Mac isn't in it yet.
     static func macAlias(roomId: String, config: Data?) -> String? {
         guard let config, let root = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
-              let channels = root["channels"] as? [String: Any] else { return nil }
+            let channels = root["channels"] as? [String: Any]
+        else { return nil }
         return channels.first { ($0.value as? [String: Any])?["roomId"] as? String == roomId }?.key
     }
 
@@ -153,8 +155,9 @@ public struct CrossingAgentBuilder: Sendable {
             return .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele"))
         }
         guard let macFolder = folders.load()[agent.project] else {
-            return .failure(CrossingAgentProblem(
-                .noMacFolder(project: agent.project), "o projeto \(agent.project) ainda não tem pasta no Mac (escolha em Ajustes)"))
+            return .failure(
+                CrossingAgentProblem(
+                    .noMacFolder(project: agent.project), "o projeto \(agent.project) ainda não tem pasta no Mac (escolha em Ajustes)"))
         }
         let seat: WindowsChannelSeat?
         do { seat = try await windowsSeat(sessionID: agent.claudeSessionID, pid: agent.pid) } catch { return .failure(error) }
@@ -171,7 +174,8 @@ public struct CrossingAgentBuilder: Sendable {
         // Without a preset, an undone crossing couldn't start it again on the Windows (T960), and the
         // way back refuses it (T1041): better to say so in the plan.
         if crossing.preset == nil {
-            return .failure(CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer"))
+            return .failure(
+                CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer"))
         }
         return .success(crossing)
     }

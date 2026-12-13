@@ -52,24 +52,26 @@ case "run":
     case .failure(let failure): fail("\(failure). Feche o outro (ou desligue \"Atender pedidos\" no app) e tente de novo.")
     }
     let transport = KiwiCLI(kiwiPath: config.kiwiPath ?? KiwiCLI.defaultPath)
-    let service = BuildGateService(transport: transport, onEvent: { event in
-        switch event {
-        case .received(let channel, let seq, let from, let request):
-            say("[\(channel) #\(seq)] pedido de @\(from): \(request.repo) \(request.command) @ \(request.commit.prefix(10))")
-        case .checked(let channel, let seq, let commit, let argv):
-            say("[\(channel) #\(seq)] commit \(commit.sha.prefix(10)) \(commit.subject.prefix(60)) · roda: \(argv.joined(separator: " "))")
-        case .waitingForFinger(let channel, let seq, _):
-            say("[\(channel) #\(seq)] esperando a digital…")
-        case .started(let channel, let seq):
-            say("[\(channel) #\(seq)] aprovado, rodando…")
-        case .building(_, _, let line):
-            say("  │ \(line)")
-        case .finished(let channel, let seq, let outcome):
-            say("[\(channel) #\(seq)] \(outcome.passed ? "passou" : "falhou (saída \(outcome.exitCode))")")
-        case .refused(let channel, let seq, let why):
-            say("[\(channel) #\(seq)] recusado: \(why)")
-        }
-    })
+    let service = BuildGateService(
+        transport: transport,
+        onEvent: { event in
+            switch event {
+            case .received(let channel, let seq, let from, let request):
+                say("[\(channel) #\(seq)] pedido de @\(from): \(request.repo) \(request.command) @ \(request.commit.prefix(10))")
+            case .checked(let channel, let seq, let commit, let argv):
+                say("[\(channel) #\(seq)] commit \(commit.sha.prefix(10)) \(commit.subject.prefix(60)) · roda: \(argv.joined(separator: " "))")
+            case .waitingForFinger(let channel, let seq, _):
+                say("[\(channel) #\(seq)] esperando a digital…")
+            case .started(let channel, let seq):
+                say("[\(channel) #\(seq)] aprovado, rodando…")
+            case .building(_, _, let line):
+                say("  │ \(line)")
+            case .finished(let channel, let seq, let outcome):
+                say("[\(channel) #\(seq)] \(outcome.passed ? "passou" : "falhou (saída \(outcome.exitCode))")")
+            case .refused(let channel, let seq, let why):
+                say("[\(channel) #\(seq)] recusado: \(why)")
+            }
+        })
     let watcher = GateWatcher(service: service, transport: transport, channels: config.channels) { problem in
         say("problema: \(problem)")
     }

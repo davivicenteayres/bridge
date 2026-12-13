@@ -146,8 +146,10 @@ public actor CrossingEngine {
         try await step(.stopAgent, &r, onEvent) { _ in try await self.ops.stopAgent(a) }
         try await step(.commitWork, &r, onEvent) { r in r.code = try await self.ops.commitWork(a) }
         try await step(.bringCode, &r, onEvent) { r in r.macCheckout = try await self.ops.bringCode(a, r.code!) }
-        for (stepName, kinds) in [(CrossingStep.moveConversation, [CrossingFile.Kind.conversation]),
-                                  (.moveKey, [.key]), (.moveCursor, [.cursor, .seen])] {
+        for (stepName, kinds) in [
+            (CrossingStep.moveConversation, [CrossingFile.Kind.conversation]),
+            (.moveKey, [.key]), (.moveCursor, [.cursor, .seen]),
+        ] {
             try await step(stepName, &r, onEvent) { r in
                 for file in r.files where kinds.contains(file.kind) {
                     if try await self.ops.moveToMac(file) { r.moved.append(file.kind) }

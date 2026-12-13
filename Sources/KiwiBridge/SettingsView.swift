@@ -22,13 +22,15 @@ struct SettingsView: View {
                 Section {
                     Toggle("Ponte ao vivo (em teste)", isOn: $liveCrossing)
                         .disabled(model.isDemo)
-                    Text(model.isDemo
-                        ? "Na demonstração a Ponte funciona sempre, com um motor falso: nada sai de nenhum computador."
-                        : "Desligado, \"Trazer pra cá\" e \"Mandar pro Windows\" não fazem nada: \(LiveCrossingSwitch.offReason). "
-                            + "Ligado, esses botões movem os agentes de verdade entre o Windows e o Mac. "
-                            + "\"Só liberar o Windows\" e \"Desligar tudo\" funcionam dos dois jeitos.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        model.isDemo
+                            ? "Na demonstração a Ponte funciona sempre, com um motor falso: nada sai de nenhum computador."
+                            : "Desligado, \"Trazer pra cá\" e \"Mandar pro Windows\" não fazem nada: \(LiveCrossingSwitch.offReason). "
+                                + "Ligado, esses botões movem os agentes de verdade entre o Windows e o Mac. "
+                                + "\"Só liberar o Windows\" e \"Desligar tudo\" funcionam dos dois jeitos."
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 } header: {
                     Text("Ponte")
                 }

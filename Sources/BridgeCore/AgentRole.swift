@@ -31,7 +31,8 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
         if w.count > 1, let role = Self.persona(w) { self = role; return }
         let digits = w.reversed().prefix { $0.isASCII && $0.isNumber }.count
         guard digits > 0, digits < w.count, let number = Int(w.suffix(digits)), (1...20).contains(number),
-              let role = Self.persona(String(w.dropLast(digits))) else { return nil }
+            let role = Self.persona(String(w.dropLast(digits)))
+        else { return nil }
         self = role
     }
 

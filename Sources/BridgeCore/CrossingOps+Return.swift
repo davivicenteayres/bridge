@@ -68,7 +68,8 @@ extension LiveCrossingOps {
             throw .refused("O Windows já tem \(Self.what(kind)) do \(a.handle): nunca duas cópias.", twin: false)
         }
         guard f["clean"] == ["1"] else {
-            throw .refused("O repo no Windows (~/code/\(a.project)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
+            throw .refused(
+                "O repo no Windows (~/code/\(a.project)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
         }
 
         // The Windows' branch must be behind (or at) the Mac's, or checking out the Mac's there would
@@ -142,7 +143,8 @@ extension LiveCrossingOps {
 
         // `git add -A` takes what isn't ignored: `.env` and other ignored files never travel.
         let add = await git(a, ["add", "-A"])
-        let commit = add.succeeded
+        let commit =
+            add.succeeded
             ? await git(a, ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "kiwibridge: volta \(a.sessionID)"])
             : add
         guard commit.succeeded else {
@@ -176,18 +178,19 @@ extension LiveCrossingOps {
         guard push.succeeded else { throw .failedBack(.sendCode, "não consegui levar o código pro Windows: \(Self.why(push))") }
 
         let branch = Preset.shellQuote(code.branch)
-        let script = remoteGit(a) + """
-            [ "$(g rev-parse -q --verify \(inRef))" = \(code.tip) ] || { g update-ref -d \(inRef); exit 3; }
-            h=$(g symbolic-ref -q HEAD || g rev-parse HEAD) || exit 2
-            echo "head=$h"
-            w=$(g rev-parse -q --verify refs/heads/\(branch)) && echo "was=$w"
-            if [ -n "$w" ] && ! g merge-base --is-ancestor "$w" \(code.tip); then g update-ref -d \(inRef); exit 5; fi
-            [ -z "$(g status --porcelain)" ] || { g update-ref -d \(inRef); exit 6; }
-            g checkout -q -B \(branch) \(code.tip) || exit 7
-            \(code.wip != nil ? "g reset -q --mixed \(code.base) || exit 7" : ":")
-            g update-ref -d \(inRef)
-            exit 0
-            """
+        let script =
+            remoteGit(a) + """
+                [ "$(g rev-parse -q --verify \(inRef))" = \(code.tip) ] || { g update-ref -d \(inRef); exit 3; }
+                h=$(g symbolic-ref -q HEAD || g rev-parse HEAD) || exit 2
+                echo "head=$h"
+                w=$(g rev-parse -q --verify refs/heads/\(branch)) && echo "was=$w"
+                if [ -n "$w" ] && ! g merge-base --is-ancestor "$w" \(code.tip); then g update-ref -d \(inRef); exit 5; fi
+                [ -z "$(g status --porcelain)" ] || { g update-ref -d \(inRef); exit 6; }
+                g checkout -q -B \(branch) \(code.tip) || exit 7
+                \(code.wip != nil ? "g reset -q --mixed \(code.base) || exit 7" : ":")
+                g update-ref -d \(inRef)
+                exit 0
+                """
         let r = await win(script, timeout: .seconds(120))
         let f = Self.fields(r.stdout)
         let was = MacCheckout(head: f["head"]?.first ?? "", branchWas: f["was"]?.first)
@@ -216,9 +219,10 @@ extension LiveCrossingOps {
         if was.head == "refs/heads/\(code.branch)" {
             if let before = was.branchWas { lines.append("g reset -q --hard \(before) || exit 3") }
         } else {
-            lines.append(was.head.hasPrefix("refs/heads/")
-                ? "g checkout -q -f \(Preset.shellQuote(String(was.head.dropFirst("refs/heads/".count)))) || exit 3"
-                : "g checkout -q -f --detach \(was.head) || exit 3")
+            lines.append(
+                was.head.hasPrefix("refs/heads/")
+                    ? "g checkout -q -f \(Preset.shellQuote(String(was.head.dropFirst("refs/heads/".count)))) || exit 3"
+                    : "g checkout -q -f --detach \(was.head) || exit 3")
             lines.append(was.branchWas.map { "g update-ref \(branchRef) \($0) || exit 3" } ?? "g update-ref -d \(branchRef) || exit 3")
         }
         lines.append("g update-ref -d \(incomingRef(a))")
@@ -256,7 +260,8 @@ extension LiveCrossingOps {
         // uncommitted over there), so the next crossing finds them in step. The WIP stays in a ref.
         if let wip = code.wip {
             let head = await git(a, ["rev-parse", "HEAD"])
-            let park = head.succeeded && head.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == wip
+            let park =
+                head.succeeded && head.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == wip
                 ? await git(a, ["update-ref", parkedRef(a), wip])
                 : CommandResult(exitCode: 1, stderr: "o branch andou depois do commit WIP")
             let reset = park.succeeded ? await git(a, ["reset", "-q", "--hard", code.base]) : park

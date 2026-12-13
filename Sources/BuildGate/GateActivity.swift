@@ -206,7 +206,8 @@ public struct GateActivityStore: Sendable {
 
     public func load() -> GateActivity {
         guard let data = try? Data(contentsOf: url),
-              var activity = try? Self.decoder.decode(GateActivity.self, from: data) else { return GateActivity() }
+            var activity = try? Self.decoder.decode(GateActivity.self, from: data)
+        else { return GateActivity() }
         activity.markInterrupted()
         return activity
     }

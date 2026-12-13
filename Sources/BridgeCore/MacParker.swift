@@ -36,8 +36,9 @@ public struct ClaudeSessionInfo: Sendable, Equatable, Decodable {
     /// The record of this process, if it is about this process.
     public static func read(pid: Int, in folder: URL = defaultFolder) -> ClaudeSessionInfo? {
         guard let data = try? Data(contentsOf: folder.appending(path: "\(pid).json")),
-              let info = try? JSONDecoder().decode(ClaudeSessionInfo.self, from: data),
-              info.pid == nil || info.pid == pid else { return nil }
+            let info = try? JSONDecoder().decode(ClaudeSessionInfo.self, from: data),
+            info.pid == nil || info.pid == pid
+        else { return nil }
         return info
     }
 
@@ -69,8 +70,10 @@ public struct ParkedAgent: Sendable, Equatable, Codable, Identifiable {
 
     public var id: String { claudeSessionID }
 
-    public init(claudeSessionID: String, folder: String, rexSession: String? = nil, tab: String? = nil,
-                presetID: String? = nil, name: String? = nil, parkedAt: Date = Date()) {
+    public init(
+        claudeSessionID: String, folder: String, rexSession: String? = nil, tab: String? = nil,
+        presetID: String? = nil, name: String? = nil, parkedAt: Date = Date()
+    ) {
         self.claudeSessionID = claudeSessionID
         self.folder = folder
         self.rexSession = rexSession
@@ -207,7 +210,8 @@ public struct MacParker: Sendable {
         var pending: [(Agent, ClaudeSessionInfo)] = []
         for agent in agents {
             guard let info = ClaudeSessionInfo.read(pid: agent.pid, in: sessionsFolder),
-                  let sid = info.sessionId, !sid.isEmpty else {
+                let sid = info.sessionId, !sid.isEmpty
+            else {
                 let outcome = ParkOutcome.leftRunning("Não achei a conversa dele, então não daria pra retomar. Ficou ligado.")
                 outcomes[agent.block] = outcome
                 onEvent(.done(agent, outcome))
@@ -311,7 +315,9 @@ public struct MacParker: Sendable {
     public static func preset(for agent: ParkedAgent, among presets: [Preset]) -> Preset {
         if let id = agent.presetID, let p = presets.first(where: { $0.id == id }) { return p }
         if let role = agent.tab.flatMap({ AgentRole(word: $0) }),
-           let p = presets.first(where: { $0.builtIn && $0.channelsRole == role.rawValue }) ?? Preset.builtIns.first(where: { $0.channelsRole == role.rawValue }) {
+            let p = presets.first(where: { $0.builtIn && $0.channelsRole == role.rawValue })
+                ?? Preset.builtIns.first(where: { $0.channelsRole == role.rawValue })
+        {
             return p
         }
         return Preset.blank(id: "parked", name: "Retomado")
@@ -339,7 +345,9 @@ public struct MacParker: Sendable {
 
     /// Brings every parked agent back in its Rex session and tab, with its preset and `--resume`.
     /// Returns the failures by session; the ones that came back leave the snapshot.
-    public func resume(presets: [Preset], onResumed: @Sendable (ParkedAgent, Result<MacLaunched, LaunchFailure>) -> Void = { _, _ in }) async -> [String: LaunchFailure] {
+    public func resume(presets: [Preset], onResumed: @Sendable (ParkedAgent, Result<MacLaunched, LaunchFailure>) -> Void = { _, _ in }) async -> [String:
+        LaunchFailure]
+    {
         let parked: [ParkedAgent]
         do { parked = try store.load() } catch {
             return ["": LaunchFailure(error.description)]

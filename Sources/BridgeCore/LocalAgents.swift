@@ -65,7 +65,8 @@ public struct LocalAgents: Sendable {
         }
         var problems: [String] = []
         if !ended {
-            var problem = result.timedOut
+            var problem =
+                result.timedOut
                 ? "A lista de agentes do Mac passou do tempo"
                 : "A lista de agentes do Mac veio pela metade (erro \(result.exitCode))"
             if let detail = WindowsBridge.firstLine(result.stderr) { problem += ": \(detail)" }

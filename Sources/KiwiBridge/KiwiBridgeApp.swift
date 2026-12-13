@@ -112,4 +112,3 @@ struct MenuBarLabel<Content: View>: View {
             }
     }
 }
-

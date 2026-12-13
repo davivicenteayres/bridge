@@ -25,7 +25,9 @@ struct MenuBarPanel: View {
             }
 
             if let request = gate.current {
-                Button { gate.focus() } label: {
+                Button {
+                    gate.focus()
+                } label: {
                     HStack(spacing: 10) {
                         PhaseBadge(phase: request.phase, size: 24)
                         VStack(alignment: .leading, spacing: 1) {
@@ -51,8 +53,10 @@ struct MenuBarPanel: View {
                         .font(.callout)
                     HStack {
                         Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
-                        Button("Confirmar") { model.switchMode(to: confirm); confirmGame = nil }
-                            .buttonStyle(.glassProminent).tint(.red)
+                        Button("Confirmar") {
+                            model.switchMode(to: confirm); confirmGame = nil
+                        }
+                        .buttonStyle(.glassProminent).tint(.red)
                     }
                 }
             } else {

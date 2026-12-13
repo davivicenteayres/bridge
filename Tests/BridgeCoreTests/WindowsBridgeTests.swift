@@ -30,11 +30,13 @@ final class FakeRunner: CommandRunner {
 
 let windowsOn = CommandResult(exitCode: 0, stdout: "wsl_running=Ubuntu-24.04\r\nfree_kb=22964764\r\ntotal_kb=33315772\r\n")
 let windowsOff = CommandResult(exitCode: 0, stdout: "wsl_running=\r\nfree_kb=22964764\r\ntotal_kb=33315772\r\n")
-let freeOutput = CommandResult(exitCode: 0, stdout: """
-                   total        used        free      shared  buff/cache   available
-    Mem:     16624279552  3221225472 12000000000     1000000   500000000 13000000000
-    Swap:     4294967296           0  4294967296
-    """)
+let freeOutput = CommandResult(
+    exitCode: 0,
+    stdout: """
+                       total        used        free      shared  buff/cache   available
+        Mem:     16624279552  3221225472 12000000000     1000000   500000000 13000000000
+        Swap:     4294967296           0  4294967296
+        """)
 
 @Suite struct StatusTests {
     @Test func codeModeReadsBothSides() async {

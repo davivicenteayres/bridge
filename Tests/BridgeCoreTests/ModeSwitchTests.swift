@@ -24,7 +24,8 @@ final class ScriptedRunner: CommandRunner {
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let (target, command) = executable.hasSuffix("ssh")
+        let (target, command) =
+            executable.hasSuffix("ssh")
             ? (arguments[arguments.count - 2], arguments[arguments.count - 1])
             : (executable, arguments.joined(separator: " "))
         log.withLock { $0.append("\(target): \(command)") }
@@ -100,10 +101,11 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
         #expect(events.contains(.output(.restoreAgents, "retomando side-project rev")))
 
         // Rex: only the app clients, not the CLI one.
-        #expect(runner.calls.filter { $0.hasPrefix("/fake/rex: -C") } == [
-            "/fake/rex: -C client:app1 do client.host.connect host=win",
-            "/fake/rex: -C client:app2 do client.host.connect host=win",
-        ])
+        #expect(
+            runner.calls.filter { $0.hasPrefix("/fake/rex: -C") } == [
+                "/fake/rex: -C client:app1 do client.host.connect host=win",
+                "/fake/rex: -C client:app2 do client.host.connect host=win",
+            ])
         #expect(runner.calls.filter { $0 == "win: true" }.count == 3)
     }
 
@@ -170,9 +172,10 @@ private func rule(_ target: String, _ prefix: String, _ answers: CommandResult..
     private func runner(wslRunning: Bool, down: CommandResult = ok) -> ScriptedRunner {
         ScriptedRunner([
             rule("windows", "exit", ok),
-            rule("windows", "powershell",
-                 CommandResult(exitCode: 0, stdout: "wsl_running=\(wslRunning ? "Ubuntu-24.04" : "")\r\nfree_kb=20000000\r\ntotal_kb=33315772\r\n"),
-                 CommandResult(exitCode: 0, stdout: "wsl_running=\r\nfree_kb=30000000\r\ntotal_kb=33315772\r\n")),
+            rule(
+                "windows", "powershell",
+                CommandResult(exitCode: 0, stdout: "wsl_running=\(wslRunning ? "Ubuntu-24.04" : "")\r\nfree_kb=20000000\r\ntotal_kb=33315772\r\n"),
+                CommandResult(exitCode: 0, stdout: "wsl_running=\r\nfree_kb=30000000\r\ntotal_kb=33315772\r\n")),
             rule("win", "free -b", CommandResult(exitCode: 0, stdout: "Mem: 100 40 60\n")),
             rule("win", "~/.local/bin/pc-agents down", down),
             rule("windows", "wsl --shutdown", ok),

@@ -78,12 +78,15 @@ final class GateModel {
     var setup: [SetupItem] {
         let fm = FileManager.default
         return [
-            SetupItem(title: "Usuário kiwibuild e runner", detail: "scripts/install-build-gate.sh (pede a senha de admin)",
-                      done: fm.fileExists(atPath: SudoBuildExecutor().runner)),
-            SetupItem(title: "Lista de comandos", detail: CommandCatalog.defaultPath,
-                      done: fm.fileExists(atPath: CommandCatalog.defaultPath)),
-            SetupItem(title: "O gate num canal", detail: GateConfig.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
-                      done: fm.fileExists(atPath: GateConfig.url.path)),
+            SetupItem(
+                title: "Usuário kiwibuild e runner", detail: "scripts/install-build-gate.sh (pede a senha de admin)",
+                done: fm.fileExists(atPath: SudoBuildExecutor().runner)),
+            SetupItem(
+                title: "Lista de comandos", detail: CommandCatalog.defaultPath,
+                done: fm.fileExists(atPath: CommandCatalog.defaultPath)),
+            SetupItem(
+                title: "O gate num canal", detail: GateConfig.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
+                done: fm.fileExists(atPath: GateConfig.url.path)),
         ]
     }
 
@@ -229,31 +232,43 @@ enum DemoGate {
 
         let lint = BuildRequest(repo: "kiwinotes", commit: "0badc0ffee0badc0ffee0badc0ffee0badc0ffee", command: "lint", task: "T120")
         activity.apply(.received(channel: "kiwinotes", seq: 845, from: "rev", request: lint), at: at(130))
-        activity.apply(.checked(channel: "kiwinotes", seq: 845, commit: .init(sha: lint.commit, subject: "Lint: regras novas do SwiftLint", author: "rev", date: ""), argv: ["swiftlint", "--strict"]), at: at(130))
+        activity.apply(
+            .checked(
+                channel: "kiwinotes", seq: 845, commit: .init(sha: lint.commit, subject: "Lint: regras novas do SwiftLint", author: "rev", date: ""),
+                argv: ["swiftlint", "--strict"]), at: at(130))
         activity.apply(.started(channel: "kiwinotes", seq: 845), at: at(129))
-        activity.apply(.finished(channel: "kiwinotes", seq: 845, outcome: BuildOutcome(
-            exitCode: 2, duration: .seconds(34),
-            log: """
-                Linting Swift files in current working directory
-                Linting 'NoteEditor.swift' (41/58)
-                Sources/Notes/NoteEditor.swift:212:1: error: Line Length Violation: Line should be 160 characters or less (line_length)
-                Sources/Notes/Sync.swift:88:9: error: Force Unwrapping Violation (force_unwrapping)
-                Done linting! Found 2 violations, 2 serious in 58 files.
-                """)), at: at(128))
+        activity.apply(
+            .finished(
+                channel: "kiwinotes", seq: 845,
+                outcome: BuildOutcome(
+                    exitCode: 2, duration: .seconds(34),
+                    log: """
+                        Linting Swift files in current working directory
+                        Linting 'NoteEditor.swift' (41/58)
+                        Sources/Notes/NoteEditor.swift:212:1: error: Line Length Violation: Line should be 160 characters or less (line_length)
+                        Sources/Notes/Sync.swift:88:9: error: Force Unwrapping Violation (force_unwrapping)
+                        Done linting! Found 2 violations, 2 serious in 58 files.
+                        """)), at: at(128))
 
         let test = BuildRequest(repo: "kiwinotes", commit: "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f80", command: "test", task: "T118", branch: "t118-export")
         activity.apply(.received(channel: "kiwinotes", seq: 861, from: "b2", request: test), at: at(26))
-        activity.apply(.checked(channel: "kiwinotes", seq: 861, commit: .init(sha: test.commit, subject: "Exportar notas em Markdown", author: "b2", date: ""), argv: ["swift", "test"]), at: at(26))
+        activity.apply(
+            .checked(
+                channel: "kiwinotes", seq: 861, commit: .init(sha: test.commit, subject: "Exportar notas em Markdown", author: "b2", date: ""),
+                argv: ["swift", "test"]), at: at(26))
         activity.apply(.started(channel: "kiwinotes", seq: 861), at: at(25))
-        activity.apply(.finished(channel: "kiwinotes", seq: 861, outcome: BuildOutcome(
-            exitCode: 0, duration: .seconds(75),
-            log: """
-                Building for debugging...
-                [312/312] Linking KiwiNotesPackageTests
-                Build complete! (58.20s)
-                ✔ Suite ExportTests passed after 0.214 seconds.
-                ✔ Test run with 143 tests in 21 suites passed after 3.901 seconds.
-                """)), at: at(24))
+        activity.apply(
+            .finished(
+                channel: "kiwinotes", seq: 861,
+                outcome: BuildOutcome(
+                    exitCode: 0, duration: .seconds(75),
+                    log: """
+                        Building for debugging...
+                        [312/312] Linking KiwiNotesPackageTests
+                        Build complete! (58.20s)
+                        ✔ Suite ExportTests passed after 0.214 seconds.
+                        ✔ Test run with 143 tests in 21 suites passed after 3.901 seconds.
+                        """)), at: at(24))
         return activity
     }
 
@@ -284,7 +299,9 @@ enum DemoGate {
             try? await Task.sleep(for: .seconds(1.2))
             send(.received(channel: channel, seq: seq, from: "b1", request: request))
             try? await Task.sleep(for: .seconds(1.4))
-            send(.checked(channel: channel, seq: seq, commit: .init(sha: sha, subject: "Ditado: pausa automática", author: "b1", date: ""), argv: ["swift", "test"]))
+            send(
+                .checked(
+                    channel: channel, seq: seq, commit: .init(sha: sha, subject: "Ditado: pausa automática", author: "b1", date: ""), argv: ["swift", "test"]))
             send(.waitingForFinger(channel: channel, seq: seq, reason: ""))
             if hold == "finger" { return }
             try? await Task.sleep(for: .seconds(3.5))

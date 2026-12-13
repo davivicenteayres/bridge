@@ -182,7 +182,8 @@ extension WindowsBridge {
                 }
             } else if line.hasPrefix("B ") {
                 if let record = try? decoder.decode(RawBlockRecord.self, from: Data(line.dropFirst(2).utf8)),
-                   let parsed = record.parsed {
+                    let parsed = record.parsed
+                {
                     records.append(parsed)
                 }
             }
@@ -194,8 +195,9 @@ extension WindowsBridge {
         }
 
         let sessions = snapshots.compactMap { item -> GameModeSession? in
-            guard let session = buildSession(
-                file: item.file, snapshot: item.snapshot, records: records, snapshotIsCurrent: snapshotIsCurrent)
+            guard
+                let session = buildSession(
+                    file: item.file, snapshot: item.snapshot, records: records, snapshotIsCurrent: snapshotIsCurrent)
             else {
                 problems.append("Hora inválida em \(item.file)")
                 return nil
@@ -236,11 +238,13 @@ extension WindowsBridge {
     static func cameBack(_ agent: Agent, after: Date, records: [BlockRecord], used: Set<String>) -> String? {
         let fresh = records.filter { $0.ts > after && !used.contains($0.block) }
         if !agent.claudeSessionID.isEmpty,
-           let bySession = fresh.first(where: { $0.sessionID == agent.claudeSessionID }) {
+            let bySession = fresh.first(where: { $0.sessionID == agent.claudeSessionID })
+        {
             return bySession.block
         }
         guard !agent.cwd.isEmpty else { return nil }
-        return fresh
+        return
+            fresh
             .filter { $0.cwd == agent.cwd && $0.args == agent.args }
             .min { $0.ts < $1.ts }?
             .block
@@ -266,8 +270,9 @@ extension WindowsBridge {
         guard text.count >= 6 else { return nil }
         let suffix = text.suffix(6)  // ±HH:MM
         guard let sign = suffix.first, sign == "+" || sign == "-",
-              suffix.dropFirst(3).first == ":",
-              let hours = Int(suffix.dropFirst().prefix(2)), let minutes = Int(suffix.suffix(2)) else { return nil }
+            suffix.dropFirst(3).first == ":",
+            let hours = Int(suffix.dropFirst().prefix(2)), let minutes = Int(suffix.suffix(2))
+        else { return nil }
         let seconds = (hours * 3600 + minutes * 60) * (sign == "-" ? -1 : 1)
         return TimeZone(secondsFromGMT: seconds)
     }
@@ -296,7 +301,7 @@ extension WindowsBridge {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone ?? .current
         guard let date = calendar.date(from: components),
-              calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date) == components
+            calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date) == components
         else { return nil }
         return date
     }

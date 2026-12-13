@@ -260,9 +260,11 @@ struct Harness {
 
     @Test func runnerCodesAreExplained() {
         let request = BuildRequest(repo: "kiwinotes", commit: sha, command: "test")
-        let checkout = BuildGateService.resultText(request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 66, duration: .seconds(1), log: ""))
+        let checkout = BuildGateService.resultText(
+            request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 66, duration: .seconds(1), log: ""))
         #expect(checkout.hasPrefix("❌ **não rodou** (checkout falhou)"))
-        let cut = BuildGateService.resultText(request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 143, timedOut: true, duration: .seconds(1), log: ""))
+        let cut = BuildGateService.resultText(
+            request: request, argv: ["swift", "test"], outcome: BuildOutcome(exitCode: 143, timedOut: true, duration: .seconds(1), log: ""))
         #expect(cut.hasPrefix("❌ **cortado por tempo**"))
     }
 }
@@ -341,7 +343,7 @@ final class ScriptedSubprocess: Subprocess {
 
     @Test func fetchesPinsAndDescribes() async throws {
         let (m, sub, dir) = try mirror([
-            ("log -1", ProcessOutput(exitCode: 0, stdout: "\(sha)\u{0}Fix sync\u{0}Davi\u{0}2026-12-11T19:00:00-03:00\n")),
+            ("log -1", ProcessOutput(exitCode: 0, stdout: "\(sha)\u{0}Fix sync\u{0}Davi\u{0}2026-12-11T19:00:00-03:00\n"))
         ])
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let got = try await m.fetch(repo: "kiwinotes", source: "code/kiwinotes", commit: sha)
@@ -376,7 +378,8 @@ final class ScriptedSubprocess: Subprocess {
 
 @Suite struct KiwiAndSudoTests {
     @Test func kiwiRunsInTheSeatFolderAsTheGate() async {
-        let line = #"{"v":1,"from":"merry-dolphin","to":["gate"],"kind":"msg","body":"x","dm":true,"ts":1797033101587,"pk":"abc","sig":"s","seq":532,"sigOk":true,"trust":"verified"}"#
+        let line =
+            #"{"v":1,"from":"merry-dolphin","to":["gate"],"kind":"msg","body":"x","dm":true,"ts":1797033101587,"pk":"abc","sig":"s","seq":532,"sigOk":true,"trust":"verified"}"#
         let sub = ScriptedSubprocess([("log -n 100", ProcessOutput(exitCode: 0, stdout: "\(line)\nnot json\n"))])
         let kiwi = KiwiCLI(kiwiPath: "/k/kiwi", subprocess: sub)
         let seat = GateChannel(alias: "kiwinotes", handle: "gate", folder: "/seats/kiwinotes")

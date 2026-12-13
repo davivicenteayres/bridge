@@ -189,8 +189,9 @@ struct Backdrop: View {
         let o = scheme == .dark ? 0.22 : 0.30
         ZStack {
             Rectangle().fill(.background)
-            LinearGradient(colors: [.blue.opacity(o), .purple.opacity(o), .pink.opacity(o * 0.8)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(
+                colors: [.blue.opacity(o), .purple.opacity(o), .pink.opacity(o * 0.8)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
             RadialGradient(colors: [.green.opacity(o * 0.7), .clear], center: .bottomTrailing, startRadius: 40, endRadius: 520)
         }
         .ignoresSafeArea()

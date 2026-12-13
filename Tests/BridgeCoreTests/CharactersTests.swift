@@ -54,11 +54,12 @@ import Testing
         #expect(segments.first.map { if case .move = $0 { true } else { false } } == true)
         #expect(segments.last == .close)
         for segment in segments {
-            let points: [SVGPoint] = switch segment {
-            case .move(let p), .line(let p): [p]
-            case .cubic(_, _, let to): [to]
-            case .close: []
-            }
+            let points: [SVGPoint] =
+                switch segment {
+                case .move(let p), .line(let p): [p]
+                case .cubic(_, _, let to): [to]
+                case .close: []
+                }
             for p in points {
                 #expect((0...100).contains(p.x) && (0...100).contains(p.y), "\(character.id): \(p)")
             }
@@ -70,12 +71,14 @@ import Testing
 
 @Suite struct SVGPathTests {
     @Test func absoluteAndRelativeCommands() throws {
-        #expect(try SVGPath.parse("M10 20L30 40H50V60Z") == [
-            .move(SVGPoint(10, 20)), .line(SVGPoint(30, 40)), .line(SVGPoint(50, 40)), .line(SVGPoint(50, 60)), .close,
-        ])
-        #expect(try SVGPath.parse("m10,20 l5-5 h-3 v2.5z") == [
-            .move(SVGPoint(10, 20)), .line(SVGPoint(15, 15)), .line(SVGPoint(12, 15)), .line(SVGPoint(12, 17.5)), .close,
-        ])
+        #expect(
+            try SVGPath.parse("M10 20L30 40H50V60Z") == [
+                .move(SVGPoint(10, 20)), .line(SVGPoint(30, 40)), .line(SVGPoint(50, 40)), .line(SVGPoint(50, 60)), .close,
+            ])
+        #expect(
+            try SVGPath.parse("m10,20 l5-5 h-3 v2.5z") == [
+                .move(SVGPoint(10, 20)), .line(SVGPoint(15, 15)), .line(SVGPoint(12, 15)), .line(SVGPoint(12, 17.5)), .close,
+            ])
     }
 
     @Test func pairsAfterAMoveAreLines() throws {
@@ -146,7 +149,8 @@ import Testing
     }
 
     @Test func aListCutShortSaysSo() {
-        let list = LocalAgents.parse(CommandResult(exitCode: 1, stdout: #"{"pid":1,"block":"block:x","cwd":"/Users/dev/p","etime":"00:10"}"# + "\n", stderr: "jq: error\n"))
+        let list = LocalAgents.parse(
+            CommandResult(exitCode: 1, stdout: #"{"pid":1,"block":"block:x","cwd":"/Users/dev/p","etime":"00:10"}"# + "\n", stderr: "jq: error\n"))
         #expect(list.agents.count == 1)
         #expect(list.problems == ["A lista de agentes do Mac veio pela metade (erro 1): jq: error"])
     }

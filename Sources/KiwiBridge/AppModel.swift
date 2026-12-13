@@ -135,7 +135,10 @@ final class AppModel {
         if mode == .game { switchMode(to: .code) }
         guard !parked.isEmpty else { return }
         var run = ParkRunState(kind: .resume)
-        run.rows = parked.map { ParkRunState.Row(id: $0.claudeSessionID, tab: $0.tab ?? "agente", project: $0.rexSession ?? URL(fileURLWithPath: $0.folder).lastPathComponent, state: .working) }
+        run.rows = parked.map {
+            ParkRunState.Row(
+                id: $0.claudeSessionID, tab: $0.tab ?? "agente", project: $0.rexSession ?? URL(fileURLWithPath: $0.folder).lastPathComponent, state: .working)
+        }
         parkRun = run
         let presets = loadPresets().presets
         Task {

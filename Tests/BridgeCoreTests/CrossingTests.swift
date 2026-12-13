@@ -135,8 +135,10 @@ func engine(_ ops: FakeCrossingOps, _ store: CrossingStore, seatTimeout: Duratio
     CrossingEngine(ops: ops, store: store, seatTimeout: seatTimeout, seatPoll: .milliseconds(5))
 }
 
-let forward = ["versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key",
-               "toMac:cursor", "toMac:seen", "start", "seat?", "release"]
+let forward = [
+    "versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key",
+    "toMac:cursor", "toMac:seen", "start", "seat?", "release",
+]
 
 // MARK: - Engine
 
@@ -170,11 +172,21 @@ let forward = ["versions", "preflight", "hold", "stop", "commit", "bring", "toMa
         ("hold", ["versions", "preflight", "hold"]),
         ("stop", ["versions", "preflight", "hold", "stop", "giveBack:token-0123456789abcdefghij"]),
         ("commit", ["versions", "preflight", "hold", "stop", "commit", "restart", "giveBack:token-0123456789abcdefghij"]),
-        ("toMac:key", ["versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key",
-                       "toWindows:conversation", "undoBring", "undoCommit", "restart", "giveBack:token-0123456789abcdefghij"]),
-        ("start", ["versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key", "toMac:cursor", "toMac:seen",
-                   "start", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit", "restart",
-                   "giveBack:token-0123456789abcdefghij"]),
+        (
+            "toMac:key",
+            [
+                "versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key",
+                "toWindows:conversation", "undoBring", "undoCommit", "restart", "giveBack:token-0123456789abcdefghij",
+            ]
+        ),
+        (
+            "start",
+            [
+                "versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key", "toMac:cursor", "toMac:seen",
+                "start", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit", "restart",
+                "giveBack:token-0123456789abcdefghij",
+            ]
+        ),
     ])
     func failureUndoesInReverse(failing: String, expected: [String]) async throws {
         let (store, dir) = try tempCrossingStore()
@@ -195,8 +207,11 @@ let forward = ["versions", "preflight", "hold", "stop", "commit", "bring", "toMa
 
         guard case .failure(.failed(.waitForSeat, _)) = result else { Issue.record("expected waitForSeat, got \(result)"); return }
         let undo = Array(ops.calls.drop { $0 != "stopMac:block:4242" })
-        #expect(undo == ["stopMac:block:4242", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit",
-                         "restart", "giveBack:token-0123456789abcdefghij"])
+        #expect(
+            undo == [
+                "stopMac:block:4242", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit",
+                "restart", "giveBack:token-0123456789abcdefghij",
+            ])
     }
 
     @Test func cancelUndoesOutsideTheCancelledTask() async throws {
@@ -508,7 +523,8 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
             {"bindings": {"/Users/dev/code/side-project": [{"alias": "side-project", "as": "b1", "session": "\(crossingAgent.sessionID)"}]}}
             """
         #expect(LiveCrossingOps.seatInConfig(Data(config.utf8), crossingAgent))
-        #expect(LiveCrossingOps.seatInConfig(Data(config.replacingOccurrences(of: "\"alias\": \"side-project\"", with: "\"alias\": \"team\"").utf8), crossingAgent))
+        #expect(
+            LiveCrossingOps.seatInConfig(Data(config.replacingOccurrences(of: "\"alias\": \"side-project\"", with: "\"alias\": \"team\"").utf8), crossingAgent))
         let held = config.replacingOccurrences(of: "\"session\"", with: "\"hold\": {\"key\": \"x\"}, \"session\"")
         #expect(!LiveCrossingOps.seatInConfig(Data(held.utf8), crossingAgent))
     }
@@ -528,9 +544,11 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", script]
         p.currentDirectoryURL = URL(fileURLWithPath: dir)
-        p.environment = ["PATH": "/usr/bin:/bin", "HOME": dir, "GIT_CONFIG_NOSYSTEM": "1",
-                         "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
-                         "GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.invalid"]
+        p.environment = [
+            "PATH": "/usr/bin:/bin", "HOME": dir, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
+            "GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.invalid",
+        ]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = out
@@ -546,7 +564,9 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
         let windows = "\(root)/windows", mac = "\(root)/mac"
         try FileManager.default.createDirectory(atPath: windows, withIntermediateDirectories: true)
-        _ = try sh(windows, """
+        _ = try sh(
+            windows,
+            """
             git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base
             """)
         _ = try sh(root, "git clone -q windows mac")
@@ -646,7 +666,7 @@ extension CrossingCodeTests {
         agent.macFolder = mac
         let ops = ops(windows)
         #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)  // not on the Mac
-        _ = try sh(mac, "git branch t12-fix main")                             // behind the Windows'
+        _ = try sh(mac, "git branch t12-fix main")  // behind the Windows'
         #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
         #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
     }

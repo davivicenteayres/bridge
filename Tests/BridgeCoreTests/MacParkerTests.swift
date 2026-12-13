@@ -17,16 +17,20 @@ private final class ProcessFake: CommandRunner {
     let state: Mutex<State>
     let onWarn: @Sendable (String) -> Void
 
-    init(alive: Set<Int>, stubborn: Set<Int> = [], notClaude: Set<Int> = [], failSend: Bool = false,
-         onWarn: @escaping @Sendable (String) -> Void = { _ in }) {
+    init(
+        alive: Set<Int>, stubborn: Set<Int> = [], notClaude: Set<Int> = [], failSend: Bool = false,
+        onWarn: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
         state = Mutex(State(alive: alive, stubborn: stubborn, notClaude: notClaude, failSend: failSend))
         self.onWarn = onWarn
     }
 
     var calls: [[String]] { state.withLock { $0.calls } }
 
-    func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
-             onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
+    func run(
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
+        onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult {
         let name = URL(fileURLWithPath: executable).lastPathComponent
         state.withLock { $0.calls.append([name] + arguments) }
         if name == "ps", let pid = arguments.last.flatMap(Int.init) {
@@ -67,8 +71,9 @@ private func writeSession(_ dir: URL, pid: Int, sid: String?, status: String, cw
 }
 
 private func agent(_ pid: Int, tab: String) -> Agent {
-    Agent(pid: pid, block: "block:\(pid)", claudeSessionID: "", cwd: "/Users/dev/code/web-server", args: "",
-          rexSessionID: "session:ws", rexSession: "web-server", rexWindowID: "window:\(pid)", rexWindow: tab)
+    Agent(
+        pid: pid, block: "block:\(pid)", claudeSessionID: "", cwd: "/Users/dev/code/web-server", args: "",
+        rexSessionID: "session:ws", rexSession: "web-server", rexWindowID: "window:\(pid)", rexWindow: tab)
 }
 
 private struct Rig {
@@ -78,8 +83,9 @@ private struct Rig {
     var launched: LaunchedAgentsStore { LaunchedAgentsStore(url: support.appending(path: "launched.json")) }
 
     func parker(_ runner: any CommandRunner, wait: Duration = .seconds(2)) -> MacParker {
-        MacParker(rexPath: "/x/rex", sessionsFolder: sessions, store: store, launched: launched,
-                  waitLimit: wait, pollEvery: .milliseconds(20), exitLimit: .milliseconds(300), runner: runner)
+        MacParker(
+            rexPath: "/x/rex", sessionsFolder: sessions, store: store, launched: launched,
+            waitLimit: wait, pollEvery: .milliseconds(20), exitLimit: .milliseconds(300), runner: runner)
     }
 }
 
@@ -97,8 +103,12 @@ private struct Rig {
         #expect(fake.calls.contains(["kill", "-TERM", "101"]))
         #expect(fake.calls.contains(["rex", "block", "close", "block:101"]))
         let parked = try rig.store.load()
-        #expect(parked == [ParkedAgent(claudeSessionID: "s-101", folder: "/Users/dev/code/web-server", rexSession: "web-server",
-                                       tab: "b1", presetID: "builder", name: "Conversa 101", parkedAt: parked[0].parkedAt)])
+        #expect(
+            parked == [
+                ParkedAgent(
+                    claudeSessionID: "s-101", folder: "/Users/dev/code/web-server", rexSession: "web-server",
+                    tab: "b1", presetID: "builder", name: "Conversa 101", parkedAt: parked[0].parkedAt)
+            ])
     }
 
     @Test func snapshotIsOwnerOnly() async throws {

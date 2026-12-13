@@ -27,9 +27,10 @@ struct RequestsView: View {
                     if let hero {
                         RequestHeroCard(record: hero)
                             .id(hero.id)
-                            .transition(.asymmetric(
-                                insertion: .scale(scale: 0.94).combined(with: .opacity),
-                                removal: .opacity))
+                            .transition(
+                                .asymmetric(
+                                    insertion: .scale(scale: 0.94).combined(with: .opacity),
+                                    removal: .opacity))
                     }
                     RecentList(records: gate.records.filter { $0.id != hero?.id })
                 }
@@ -405,9 +406,13 @@ enum RequestStyle {
         case .building: "No usuário kiwibuild"
         case .passed: "\(duration(r)) · a resposta já voltou pro agente"
         case .failed:
-            if r.timedOut { "Passou do tempo da lista · a resposta já voltou pro agente" }
-            else if let code = r.exitCode, let runner = BuildRunner.Code(rawValue: code) { "\(BuildGateService.runnerCodeText(runner)) · a resposta já voltou pro agente" }
-            else { "Saída \(r.exitCode ?? -1) em \(duration(r)) · a resposta já voltou pro agente" }
+            if r.timedOut {
+                "Passou do tempo da lista · a resposta já voltou pro agente"
+            } else if let code = r.exitCode, let runner = BuildRunner.Code(rawValue: code) {
+                "\(BuildGateService.runnerCodeText(runner)) · a resposta já voltou pro agente"
+            } else {
+                "Saída \(r.exitCode ?? -1) em \(duration(r)) · a resposta já voltou pro agente"
+            }
         case .refused(let code): GateRecord.refusalText(code).capitalizedFirst + " · nada foi rodado"
         case .interrupted: "O app fechou no meio; o agente pode pedir de novo"
         }

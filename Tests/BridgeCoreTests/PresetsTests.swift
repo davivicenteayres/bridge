@@ -25,8 +25,9 @@ let ccdPersonas: [(id: String, args: [String])] = [
 func builtIn(_ id: String) -> Preset { Preset.builtIns.first { $0.id == id }! }
 
 func tempPresetStore() -> PresetStore {
-    PresetStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-tests-\(UUID().uuidString)/presets.json"))
+    PresetStore(
+        url: FileManager.default.temporaryDirectory
+            .appending(path: "kiwibridge-tests-\(UUID().uuidString)/presets.json"))
 }
 
 @Suite struct PresetCommandTests {
@@ -106,7 +107,8 @@ func tempPresetStore() -> PresetStore {
             .split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
 
         let mcp = home.appending(path: ".claude/ccd-mcp.json").path
-        let expected = ccdPersonas.first { $0.id == "explorer" }!.args.map { $0 == "MCP" ? mcp : $0 }
+        let expected =
+            ccdPersonas.first { $0.id == "explorer" }!.args.map { $0 == "MCP" ? mcp : $0 }
             + ["--append-system-prompt", p.extraInstructions, "--resume", "s-1"]
         #expect(process.terminationStatus == 0)
         #expect(lines == expected)

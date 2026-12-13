@@ -13,8 +13,9 @@ struct ProjectFoldersSection: View {
 
     /// The demo sets folders in a copy that lives as long as the app, never in the Mac's file.
     private var store: ProjectFoldersStore { model.isDemo ? Self.demoStore : ProjectFoldersStore() }
-    private static let demoStore = ProjectFoldersStore(url: FileManager.default.temporaryDirectory
-        .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/project-folders.json"))
+    private static let demoStore = ProjectFoldersStore(
+        url: FileManager.default.temporaryDirectory
+            .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/project-folders.json"))
 
     /// The Windows projects with agents now, and the ones already set, by name.
     private var projects: [String] {

@@ -9,7 +9,7 @@ import Testing
         "/Users/dev/work/web-server",
         "/Users/dev/work/web-server/",
         "/Users/dev/work/web-server/api/src",
-        "/users/DEV/Work/Web-Server/api",          // APFS ignores case: so do we
+        "/users/DEV/Work/Web-Server/api",  // APFS ignores case: so do we
         "/Users/dev/work/other/../web-server/x",
     ])
     func coveredPaths(path: String) {
@@ -48,9 +48,9 @@ import Testing
         let added = [
             l.add("/Users/dev/work/a/b"),
             l.add("/Users/dev/work/c"),
-            l.add("/Users/dev/work/a/b/c"),   // already inside a mark
-            l.add("/Users/dev/work/c/"),      // the same one
-            l.add("/Users/dev/work"),         // a parent replaces both
+            l.add("/Users/dev/work/a/b/c"),  // already inside a mark
+            l.add("/Users/dev/work/c/"),  // the same one
+            l.add("/Users/dev/work"),  // a parent replaces both
         ]
         #expect(added == [true, true, false, false, true])
         #expect(l.entries.map(\.path) == ["/Users/dev/work"])

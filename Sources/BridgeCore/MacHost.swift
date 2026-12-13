@@ -97,7 +97,8 @@ public enum MacHost {
 
     static func onPower() -> Bool? {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? else { return nil }
+            let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
+        else { return nil }
         return type == kIOPMACPowerKey
     }
 
@@ -106,8 +107,10 @@ public enum MacHost {
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         guard root != 0 else { return nil }
         defer { IOObjectRelease(root) }
-        guard let value = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? Bool else { return nil }
+        guard
+            let value = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? Bool
+        else { return nil }
         return !value
     }
 

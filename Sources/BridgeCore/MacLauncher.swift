@@ -172,7 +172,8 @@ public struct MacLauncher: Sendable {
     /// The id of the session with this label, from `rex ls --json`.
     static func session(labelled label: String, in json: String) -> String? {
         guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-              let sessions = root["sessions"] as? [[String: Any]] else { return nil }
+            let sessions = root["sessions"] as? [[String: Any]]
+        else { return nil }
         return sessions.first { ($0["label"] as? String) == label }?["session_id"] as? String
     }
 

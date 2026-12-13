@@ -112,10 +112,12 @@ private func tempURL(_ name: String) -> URL {
     @Test func buildsEverythingTheEngineNeeds() async throws {
         let (b, fake) = try builder(seatAnswer, folders: ["work/web-server": "/Users/dev/src/web-server"])
         let crossing = try await b.build(agent(), presets: Preset.builtIns, stayHere: StayHereList()).get()
-        #expect(crossing == CrossingAgent(
-            handle: "b1", channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe",
-            sessionID: sessionID, pid: 4242, project: "work/web-server", macFolder: "/Users/dev/src/web-server",
-            tab: "b1", preset: Preset.builtIns[1], neverLeaves: false))
+        #expect(
+            crossing
+                == CrossingAgent(
+                    handle: "b1", channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe",
+                    sessionID: sessionID, pid: 4242, project: "work/web-server", macFolder: "/Users/dev/src/web-server",
+                    tab: "b1", preset: Preset.builtIns[1], neverLeaves: false))
         #expect(fake.recorded.count == 1)
     }
 
@@ -129,21 +131,29 @@ private func tempURL(_ name: String) -> URL {
     @Test func saysWhyItCantMove() async throws {
         let (noFolder, fake) = try builder(seatAnswer, folders: [:])
         let missing = await noFolder.build(agent(), presets: [], stayHere: StayHereList())
-        #expect(missing == .failure(CrossingAgentProblem(
-            .noMacFolder(project: "work/web-server"), "o projeto work/web-server ainda não tem pasta no Mac (escolha em Ajustes)")))
+        #expect(
+            missing
+                == .failure(
+                    CrossingAgentProblem(
+                        .noMacFolder(project: "work/web-server"), "o projeto work/web-server ainda não tem pasta no Mac (escolha em Ajustes)")))
         #expect(fake.recorded.isEmpty)  // asks the Windows nothing before it can use the answer
 
         let (b, _) = try builder(CommandResult(exitCode: 0, stdout: #"{"found":false}"#), folders: ["work/web-server": "/x/web-server"])
-        #expect(await b.build(agent(), presets: [], stayHere: StayHereList())
-            == .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels")))
-        #expect(await b.build(agent(session: ""), presets: [], stayHere: StayHereList())
-            == .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele")))
+        #expect(
+            await b.build(agent(), presets: [], stayHere: StayHereList())
+                == .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels")))
+        #expect(
+            await b.build(agent(session: ""), presets: [], stayHere: StayHereList())
+                == .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele")))
 
         let (inChannel, _) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
-        #expect(await inChannel.build(agent(args: "", tab: "foo"), presets: Preset.builtIns, stayHere: StayHereList())
-            == .failure(CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")))
+        #expect(
+            await inChannel.build(agent(args: "", tab: "foo"), presets: Preset.builtIns, stayHere: StayHereList())
+                == .failure(
+                    CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")))
 
-        let (down, _) = try builder(CommandResult(exitCode: 255, stderr: "ssh: connect to host x port 22: Operation timed out"), folders: ["work/web-server": "/x/web-server"])
+        let (down, _) = try builder(
+            CommandResult(exitCode: 255, stderr: "ssh: connect to host x port 22: Operation timed out"), folders: ["work/web-server": "/x/web-server"])
         guard case .failure(let p) = await down.build(agent(), presets: [], stayHere: StayHereList()) else { Issue.record("should fail"); return }
         #expect(p.kind == .windows)
         #expect(p.description.hasPrefix("não consegui ler o Channels do Windows"))
@@ -169,13 +179,17 @@ private func tempURL(_ name: String) -> URL {
         marked.add("/Users/dev/src/web-server")
         let list = marked
         let protected = LiveCrossingResolver(builder: b, presets: { Preset.builtIns }, stayHere: { list })
-        #expect(await protected.resolve(agent(), seat: nil)
-            == .failure(CrossingRefusal("a pasta dele no Mac (/Users/dev/src/web-server) está marcada \"nunca sai daqui\"")))
+        #expect(
+            await protected.resolve(agent(), seat: nil)
+                == .failure(CrossingRefusal("a pasta dele no Mac (/Users/dev/src/web-server) está marcada \"nunca sai daqui\"")))
 
-        let unreadable = LiveCrossingResolver(builder: b, presets: { Preset.builtIns }, stayHere: { () throws(StayHereStore.LoadError) in
-            throw StayHereStore.LoadError(why: "corrompido")
-        })
-        #expect(await unreadable.resolve(agent(), seat: nil)
-            == .failure(CrossingRefusal("não consegui ler a lista de projetos que nunca saem daqui, então ninguém muda de computador")))
+        let unreadable = LiveCrossingResolver(
+            builder: b, presets: { Preset.builtIns },
+            stayHere: { () throws(StayHereStore.LoadError) in
+                throw StayHereStore.LoadError(why: "corrompido")
+            })
+        #expect(
+            await unreadable.resolve(agent(), seat: nil)
+                == .failure(CrossingRefusal("não consegui ler a lista de projetos que nunca saem daqui, então ninguém muda de computador")))
     }
 }

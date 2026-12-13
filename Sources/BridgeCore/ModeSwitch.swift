@@ -69,10 +69,11 @@ extension WindowsBridge {
             let task = Task {
                 let run = ModeRun(bridge: self, emit: { continuation.yield($0) })
                 continuation.yield(.plan(ModeStep.plan(for: target)))
-                let (ok, message) = switch target {
-                case .code: await run.toCode()
-                case .game(let now): await run.toGame(now: now)
-                }
+                let (ok, message) =
+                    switch target {
+                    case .code: await run.toCode()
+                    case .game(let now): await run.toGame(now: now)
+                    }
                 continuation.yield(.finished(ok: ok, message: message))
                 continuation.finish()
             }
@@ -221,7 +222,8 @@ struct ModeRun: Sendable {
     /// Client ids of the Rex apps, from `rex client ls --json` (the `select(.info.kind=="app")` of `win`).
     static func rexAppClients(_ json: String) -> [String] {
         guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-              let clients = root["clients"] as? [[String: Any]] else { return [] }
+            let clients = root["clients"] as? [[String: Any]]
+        else { return [] }
         return clients.compactMap { client in
             guard (client["info"] as? [String: Any])?["kind"] as? String == "app" else { return nil }
             return client["client_id"] as? String

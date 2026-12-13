@@ -99,18 +99,24 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     /// Same values as `ccd` in `~/.zshrc` (15/11/2026 setup): every persona is lean and runs with
     /// `--dangerously-skip-permissions`.
     public static let builtIns: [Preset] = [
-        Preset(id: "lead", name: "Lead", shortcut: "lead", model: .opus, effort: .high, contextWindow: 600_000,
-               skipPermissions: true, channelsRole: "lead", builtIn: true),
-        Preset(id: "builder", name: "Builder", shortcut: "b", model: .opus, effort: .high, contextWindow: 400_000,
-               skipPermissions: true, channelsRole: "builder", builtIn: true),
-        Preset(id: "reviewer", name: "Reviewer", shortcut: "rev", model: .opus, effort: .high, contextWindow: 600_000,
-               skipPermissions: true, channelsRole: "reviewer", builtIn: true),
-        Preset(id: "bug", name: "Bug hunter", shortcut: "h", model: .opus, effort: .high, contextWindow: 600_000,
-               skipPermissions: true, channelsRole: "bug-hunter", builtIn: true),
-        Preset(id: "explorer", name: "Explorer", shortcut: "exp", model: .fable, effort: .high, contextWindow: 600_000,
-               skipPermissions: true, channelsRole: "explorer", builtIn: true),
-        Preset(id: "releaser", name: "Releaser", shortcut: "rel", model: .opus, effort: .medium, contextWindow: 300_000,
-               skipPermissions: true, channelsRole: "releaser", builtIn: true),
+        Preset(
+            id: "lead", name: "Lead", shortcut: "lead", model: .opus, effort: .high, contextWindow: 600_000,
+            skipPermissions: true, channelsRole: "lead", builtIn: true),
+        Preset(
+            id: "builder", name: "Builder", shortcut: "b", model: .opus, effort: .high, contextWindow: 400_000,
+            skipPermissions: true, channelsRole: "builder", builtIn: true),
+        Preset(
+            id: "reviewer", name: "Reviewer", shortcut: "rev", model: .opus, effort: .high, contextWindow: 600_000,
+            skipPermissions: true, channelsRole: "reviewer", builtIn: true),
+        Preset(
+            id: "bug", name: "Bug hunter", shortcut: "h", model: .opus, effort: .high, contextWindow: 600_000,
+            skipPermissions: true, channelsRole: "bug-hunter", builtIn: true),
+        Preset(
+            id: "explorer", name: "Explorer", shortcut: "exp", model: .fable, effort: .high, contextWindow: 600_000,
+            skipPermissions: true, channelsRole: "explorer", builtIn: true),
+        Preset(
+            id: "releaser", name: "Releaser", shortcut: "rel", model: .opus, effort: .medium, contextWindow: 300_000,
+            skipPermissions: true, channelsRole: "releaser", builtIn: true),
     ]
 
     /// `ccd` with no persona: what a new preset starts from, but asking before it acts.
@@ -232,9 +238,13 @@ public struct PresetStore: Sendable {
             throw .unreadable(error.localizedDescription)
         }
         let builtIns = Preset.builtIns.map { builtIn in
-            saved.first { $0.id == builtIn.id }.map { var p = $0; p.builtIn = true; return p } ?? builtIn
+            saved.first { $0.id == builtIn.id }.map {
+                var p = $0; p.builtIn = true; return p
+            } ?? builtIn
         }
-        let created = saved.filter { p in !Preset.builtIns.contains { $0.id == p.id } }.map { var p = $0; p.builtIn = false; return p }
+        let created = saved.filter { p in !Preset.builtIns.contains { $0.id == p.id } }.map {
+            var p = $0; p.builtIn = false; return p
+        }
         return builtIns + created
     }
 

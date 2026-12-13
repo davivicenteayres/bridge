@@ -123,8 +123,7 @@ public struct WindowsBridge: Sendable {
     static func parseWindows(_ result: CommandResult, distro: String) -> BridgeStatus {
         if result.timedOut || result.exitCode == sshConnectionFailed {
             var problem = "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?"
-            if let detail = firstLine(result.stderr) { problem += " (\(detail))" }
-            else if result.timedOut { problem += " (sem resposta em tempo)" }
+            if let detail = firstLine(result.stderr) { problem += " (\(detail))" } else if result.timedOut { problem += " (sem resposta em tempo)" }
             return BridgeStatus(windows: .unreachable, wsl: .unknown, problems: [problem])
         }
 
@@ -145,7 +144,8 @@ public struct WindowsBridge: Sendable {
         }
 
         if let free = values["free_kb"].flatMap(UInt64.init), let total = values["total_kb"].flatMap(UInt64.init),
-           total >= free {
+            total >= free
+        {
             status.windowsMemory = Memory(usedBytes: (total - free) * 1024, totalBytes: total * 1024)
         }
         return status
@@ -166,7 +166,8 @@ public struct WindowsBridge: Sendable {
         for line in output.split(whereSeparator: \.isNewline) {
             let fields = line.split(whereSeparator: \.isWhitespace)
             guard fields.first == "Mem:", fields.count >= 3,
-                  let total = UInt64(fields[1]), let used = UInt64(fields[2]) else { continue }
+                let total = UInt64(fields[1]), let used = UInt64(fields[2])
+            else { continue }
             return Memory(usedBytes: used, totalBytes: total)
         }
         return nil

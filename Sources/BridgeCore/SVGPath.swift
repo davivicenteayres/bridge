@@ -69,10 +69,11 @@ public enum SVGPath {
                 current = to
             case "Q":
                 let q = try point(relative: relative), to = try point(relative: relative)
-                out.append(.cubic(
-                    control1: SVGPoint(current.x + 2 / 3 * (q.x - current.x), current.y + 2 / 3 * (q.y - current.y)),
-                    control2: SVGPoint(to.x + 2 / 3 * (q.x - to.x), to.y + 2 / 3 * (q.y - to.y)),
-                    to: to))
+                out.append(
+                    .cubic(
+                        control1: SVGPoint(current.x + 2 / 3 * (q.x - current.x), current.y + 2 / 3 * (q.y - current.y)),
+                        control2: SVGPoint(to.x + 2 / 3 * (q.x - to.x), to.y + 2 / 3 * (q.y - to.y)),
+                        to: to))
                 current = to
             case "A":
                 let rx = try tokens.number(), ry = try tokens.number(), rotation = try tokens.number()
