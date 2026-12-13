@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import BuildGateCore
 
@@ -221,7 +222,12 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
         }
 
         func job(_ command: String = "show", commit: String? = nil) -> Data {
-            try! JSONEncoder().encode(BuildJob(repo: "kiwinotes", commit: commit ?? self.commit, command: command))
+            do {
+                return try JSONEncoder().encode(BuildJob(repo: "kiwinotes", commit: commit ?? self.commit, command: command))
+            } catch {
+                Issue.record(error)
+                return Data()
+            }
         }
     }
 
@@ -323,11 +329,10 @@ struct KiwiTestError: Error, CustomStringConvertible {
     init(_ description: String) { self.description = description }
 }
 
-final class LineBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var lines: [String] = []
-    func add(_ line: String) { lock.withLock { lines.append(line) } }
-    var all: [String] { lock.withLock { lines } }
+final class LineBox: Sendable {
+    private let lines = Mutex<[String]>([])
+    func add(_ line: String) { lines.withLock { $0.append(line) } }
+    var all: [String] { lines.withLock { $0 } }
 }
 
 func tempDir() throws -> String {

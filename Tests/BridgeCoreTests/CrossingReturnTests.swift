@@ -12,7 +12,7 @@ final class ReturnEvents: Sendable {
 }
 
 /// Counts the sleep assertions it hands out.
-final class FakeSleep: SleepAssertions, @unchecked Sendable {
+final class FakeSleep: SleepAssertions, Sendable {
     let held = Mutex<Set<UInt32>>([])
     let next = Mutex<UInt32>(1)
     func hold(reason: String) -> UInt32? {

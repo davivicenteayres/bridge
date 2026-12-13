@@ -146,9 +146,9 @@ struct LiveAgentsTests {
         try #require(await bridge.status().mode == .code, "o Windows precisa estar no modo código")
         let rex = try #require(bridge.config.rexPath)
         let made = await ProcessRunner().run(rex, ["-S", "win", "new", "kb-live-test", "--window", "aba", "--json"], timeout: .seconds(15))
-        let json = try #require(try JSONSerialization.jsonObject(with: Data(made.stdout.utf8)) as? [String: Any])
-        let session = try #require(json["session_id"] as? String)
-        let window = ((json["initial_windows"] as? [[String: Any]])?.first?["window_id"] as? String)
+        let created = MacLauncher.createdIDs(made.stdout)
+        let session = try #require(created.session)
+        let window = created.window
         defer { _ = ProcessRunner.runAndForget(rex, ["-S", "win", "kill", session]) }
 
         let agent = Agent(

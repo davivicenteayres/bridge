@@ -83,7 +83,7 @@ public struct SpawnSubprocess: Subprocess {
     }
 }
 
-private final class SpawnJob: @unchecked Sendable {
+private final class SpawnJob: Sendable {
     let spec: ProcessSpec
     let maxOutputBytes: Int
     let killGrace: Duration

@@ -487,15 +487,36 @@ public struct LiveCrossingOps: CrossingOps {
     }
 
     static func seatInConfig(_ data: Data, _ a: CrossingAgent) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let bindings = object["bindings"] as? [String: Any]
-        else { return false }
-        let records = bindings.values.flatMap { v -> [[String: Any]] in
-            if let one = v as? [String: Any] { return [one] }
-            return (v as? [[String: Any]]) ?? []
+        struct Binding: Decodable {
+            let handle: String?
+            let session: String?
+            let held: Bool
+            enum CodingKeys: String, CodingKey {
+                case handle = "as"
+                case session
+                case hold
+            }
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                handle = try? c.decodeIfPresent(String.self, forKey: .handle)
+                session = try? c.decodeIfPresent(String.self, forKey: .session)
+                held = c.contains(.hold)
+            }
         }
-        return records.contains {
-            $0["as"] as? String == a.handle && $0["session"] as? String == a.sessionID && $0["hold"] == nil
+        struct Bindings: Decodable {
+            let records: [Binding]
+            init(from decoder: any Decoder) throws {
+                if let one = try? Binding(from: decoder) {
+                    records = [one]
+                } else {
+                    records = (try? [Lenient<Binding>](from: decoder))?.values() ?? []
+                }
+            }
+        }
+        struct Root: Decodable { let bindings: [String: Bindings] }
+        guard let root = JSONDecoder.lenient(Root.self, from: data) else { return false }
+        return root.bindings.values.flatMap(\.records).contains {
+            $0.handle == a.handle && $0.session == a.sessionID && !$0.held
         }
     }
 

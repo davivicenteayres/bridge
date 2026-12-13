@@ -32,6 +32,8 @@ jobs:
         run: swift format lint --strict -r Sources Tests
       - name: action pins
         run: scripts/check-action-pins.sh
+      - name: forbidden
+        run: scripts/check-forbidden.sh
       - name: agent trailer
         if: github.event_name == 'pull_request'
         env:

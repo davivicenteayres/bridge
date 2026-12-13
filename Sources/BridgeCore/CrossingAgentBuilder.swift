@@ -136,10 +136,10 @@ public struct CrossingAgentBuilder: Sendable {
 
     /// The channel's alias on the Mac (same room), or nil when the Mac isn't in it yet.
     static func macAlias(roomId: String, config: Data?) -> String? {
-        guard let config, let root = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
-            let channels = root["channels"] as? [String: Any]
-        else { return nil }
-        return channels.first { ($0.value as? [String: Any])?["roomId"] as? String == roomId }?.key
+        struct Channel: Decodable { let roomId: String? }
+        struct Root: Decodable { let channels: [String: Lenient<Channel>] }
+        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return nil }
+        return root.channels.first { $0.value.value?.roomId == roomId }?.key
     }
 
     /// The preset a Windows agent was started from: its words after `ccd` or its tab say the role.

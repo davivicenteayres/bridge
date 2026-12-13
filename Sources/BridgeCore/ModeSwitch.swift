@@ -221,13 +221,18 @@ struct ModeRun: Sendable {
 
     /// Client ids of the Rex apps, from `rex client ls --json` (the `select(.info.kind=="app")` of `win`).
     static func rexAppClients(_ json: String) -> [String] {
-        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-            let clients = root["clients"] as? [[String: Any]]
-        else { return [] }
-        return clients.compactMap { client in
-            guard (client["info"] as? [String: Any])?["kind"] as? String == "app" else { return nil }
-            return client["client_id"] as? String
+        struct Info: Decodable { let kind: String? }
+        struct Client: Decodable {
+            let clientID: String?
+            let info: Lenient<Info>?
+            enum CodingKeys: String, CodingKey {
+                case clientID = "client_id"
+                case info
+            }
         }
+        struct Root: Decodable { let clients: [Lenient<Client>] }
+        guard let root = JSONDecoder.lenient(Root.self, from: Data(json.utf8)) else { return [] }
+        return root.clients.values().compactMap { $0.info?.value?.kind == "app" ? $0.clientID : nil }
     }
 
     static func failure(_ what: String, _ result: CommandResult) -> String {

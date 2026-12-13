@@ -171,27 +171,60 @@ public struct MacLauncher: Sendable {
 
     /// The id of the session with this label, from `rex ls --json`.
     static func session(labelled label: String, in json: String) -> String? {
-        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-            let sessions = root["sessions"] as? [[String: Any]]
-        else { return nil }
-        return sessions.first { ($0["label"] as? String) == label }?["session_id"] as? String
+        struct Session: Decodable {
+            let label: String?
+            let sessionID: String?
+            enum CodingKeys: String, CodingKey {
+                case label
+                case sessionID = "session_id"
+            }
+        }
+        struct Root: Decodable { let sessions: [Lenient<Session>] }
+        guard let root = JSONDecoder.lenient(Root.self, from: Data(json.utf8)) else { return nil }
+        return root.sessions.values().first { $0.label == label }?.sessionID
     }
 
     /// The tab names of a session, from `rex session inspect --json`.
     static func windowLabels(_ json: String) -> [String] {
-        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return [] }
-        let windows = (root["windows"] ?? (root["session"] as? [String: Any])?["windows"]) as? [[String: Any]] ?? []
-        return windows.compactMap { $0["label"] as? String }
+        struct Window: Decodable { let label: String? }
+        struct Session: Decodable { let windows: Lenient<[Lenient<Window>]>? }
+        struct Root: Decodable {
+            let windows: Lenient<[Lenient<Window>]>?
+            let session: Lenient<Session>?
+        }
+        guard let root = JSONDecoder.lenient(Root.self, from: Data(json.utf8)) else { return [] }
+        let windows = root.windows.map { $0.value ?? [] } ?? root.session?.value?.windows?.value ?? []
+        return windows.values().compactMap(\.label)
     }
 
     /// What `rex new --json` (`session_id`, `initial_windows[0]`) or `rex window new --json`
     /// (`window_id`, `block_ids`) printed.
     static func createdIDs(_ json: String) -> (session: String?, window: String?, block: String?) {
-        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return (nil, nil, nil) }
-        let first = (root["initial_windows"] as? [[String: Any]])?.first
-        let window = (root["window_id"] as? String) ?? (first?["window_id"] as? String)
-        let blocks = (root["block_ids"] as? [String]) ?? (first?["block_ids"] as? [String])
-        return (root["session_id"] as? String, window, blocks?.first)
+        struct Window: Decodable {
+            let windowID: Lenient<String>?
+            let blockIDs: Lenient<[String]>?
+            enum CodingKeys: String, CodingKey {
+                case windowID = "window_id"
+                case blockIDs = "block_ids"
+            }
+        }
+        struct Root: Decodable {
+            let sessionID: Lenient<String>?
+            let windowID: Lenient<String>?
+            let blockIDs: Lenient<[String]>?
+            let initialWindows: Lenient<[Window]>?
+            enum CodingKeys: String, CodingKey {
+                case sessionID = "session_id"
+                case windowID = "window_id"
+                case blockIDs = "block_ids"
+                case initialWindows = "initial_windows"
+            }
+        }
+        guard let root = JSONDecoder.lenient(Root.self, from: Data(json.utf8)) else { return (nil, nil, nil) }
+        let first = root.initialWindows?.value?.first
+        let window = root.windowID?.value ?? first?.windowID?.value
+        let blocks = root.blockIDs?.value ?? first?.blockIDs?.value
+        return (root.sessionID?.value, window, blocks?.first)
     }
 
     /// Inside an AppleScript string: backslash and double quote escaped.

@@ -51,10 +51,7 @@ public struct ProcessRunner: CommandRunner {
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        let box = ProcessBox(process, stdin: stdin)
+        let box = ProcessBox(executable: executable, arguments: arguments, stdin: stdin)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -68,24 +65,29 @@ public struct ProcessRunner: CommandRunner {
 }
 
 /// Owns one Process. Process isn't Sendable, so every touch from another thread goes through the lock.
-private final class ProcessBox: @unchecked Sendable {
-    private let process: Process
+private final class ProcessBox: Sendable {
+    private let executable: String
+    private let arguments: [String]
     private let input: Data?
-    private let state = Mutex<(started: Bool, killed: Bool, timedOut: Bool)>((false, false, false))
+    private let state = Mutex<(pid: pid_t, killed: Bool, timedOut: Bool, exited: Bool)>((0, false, false, false))
 
-    init(_ process: Process, stdin: Data? = nil) {
-        self.process = process
+    init(executable: String, arguments: [String], stdin: Data? = nil) {
+        self.executable = executable
+        self.arguments = arguments
         self.input = stdin
     }
 
     func kill() {
         state.withLock { s in
             s.killed = true
-            if s.started, process.isRunning { process.terminate() }
+            if s.pid > 0, !s.exited { Darwin.kill(s.pid, SIGTERM) }
         }
     }
 
     func runBlocking(timeout: Duration, onLine: (@Sendable (String) -> Void)?) -> CommandResult {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
         let out = Pipe()
         let err = Pipe()
         process.standardOutput = out
@@ -96,7 +98,7 @@ private final class ProcessBox: @unchecked Sendable {
         let launchError: (any Error)? = state.withLock { s in
             if s.killed { return CancellationError() }
             do { try process.run() } catch { return error }
-            s.started = true
+            s.pid = process.processIdentifier
             return nil
         }
         if let launchError {
@@ -110,9 +112,9 @@ private final class ProcessBox: @unchecked Sendable {
 
         let killer = DispatchWorkItem { [self] in
             state.withLock { s in
-                if process.isRunning {
+                if s.pid > 0, !s.exited {
                     s.timedOut = true
-                    process.terminate()
+                    Darwin.kill(s.pid, SIGTERM)
                 }
             }
         }
@@ -130,6 +132,7 @@ private final class ProcessBox: @unchecked Sendable {
         let outData = Self.drain(out.fileHandleForReading, onLine: onLine)
         group.wait()
         process.waitUntilExit()
+        state.withLock { $0.exited = true }
         killer.cancel()
 
         return CommandResult(

@@ -4,6 +4,7 @@ import Foundation
 import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
+import Synchronization
 
 // The Mac as a place for agents (spec #689): on the charger, how many more fit by memory
 // ("cabem ~3", an estimate), and kept awake only while it holds agents that came from another computer.
@@ -114,7 +115,7 @@ public enum MacHost {
         return !value
     }
 
-    /// Any active display that isn't the built-in one.
+    /// True when an active display other than the built-in one is on.
     static func externalDisplay() -> Bool? {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success else { return nil }
@@ -162,19 +163,18 @@ public struct IOKitSleepAssertions: SleepAssertions {
 
 /// Keeps the Mac awake exactly while it holds agents that came from another computer, and lets it
 /// sleep again when the last one leaves. One assertion at most, however many agents.
-public final class SleepGuard: @unchecked Sendable {
+public final class SleepGuard: Sendable {
     private let assertions: any SleepAssertions
-    private let lock = NSLock()
-    private var held: UInt32?
+    private let held = Mutex<UInt32?>(nil)
 
     public init(assertions: any SleepAssertions = IOKitSleepAssertions()) { self.assertions = assertions }
 
     /// The Mac is being kept awake now.
-    public var isHolding: Bool { lock.withLock { held != nil } }
+    public var isHolding: Bool { held.withLock { $0 != nil } }
 
     /// Call with how many agents came here from another computer, each time it changes.
     public func update(migratedAgents count: Int) {
-        lock.withLock {
+        held.withLock { held in
             if count > 0, held == nil {
                 held = assertions.hold(reason: "Kiwi Bridge: \(count == 1 ? "1 agente veio" : "\(count) agentes vieram") de outro computador")
             } else if count <= 0, let id = held {
@@ -185,6 +185,6 @@ public final class SleepGuard: @unchecked Sendable {
     }
 
     deinit {
-        if let held { assertions.release(held) }
+        if let id = held.withLock({ $0 }) { assertions.release(id) }
     }
 }

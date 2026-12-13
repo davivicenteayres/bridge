@@ -64,10 +64,19 @@ private func tempDir() -> URL {
 }
 
 private func writeSession(_ dir: URL, pid: Int, sid: String?, status: String, cwd: String = "/Users/dev/code/web-server") {
-    var obj: [String: Any] = ["pid": pid, "cwd": cwd, "status": status, "name": "Conversa \(pid)"]
-    if let sid { obj["sessionId"] = sid }
-    let data = try! JSONSerialization.data(withJSONObject: obj)
-    try! data.write(to: dir.appending(path: "\(pid).json"))
+    struct SessionFile: Encodable {
+        let pid: Int
+        let cwd: String
+        let status: String
+        let name: String
+        let sessionId: String?
+    }
+    do {
+        let data = try JSONEncoder().encode(SessionFile(pid: pid, cwd: cwd, status: status, name: "Conversa \(pid)", sessionId: sid))
+        try data.write(to: dir.appending(path: "\(pid).json"))
+    } catch {
+        Issue.record(error)
+    }
 }
 
 private func agent(_ pid: Int, tab: String) -> Agent {

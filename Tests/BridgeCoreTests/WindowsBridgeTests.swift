@@ -111,10 +111,10 @@ let freeOutput = CommandResult(
         #expect(status.problems.first?.contains("erro 1") == true)
     }
 
-    @Test func sshArgumentsMatchTheWinFunction() async {
+    @Test func sshArgumentsMatchTheWinFunction() async throws {
         let fake = FakeRunner(["windows": windowsOff])
         _ = await WindowsBridge(runner: fake).status()
-        let windowsCall = try! #require(fake.recorded.first { $0.dropLast().last == "windows" })
+        let windowsCall = try #require(fake.recorded.first { $0.dropLast().last == "windows" })
         #expect(Array(windowsCall.prefix(5)) == ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
         #expect(windowsCall.last!.hasPrefix("powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "))
     }
