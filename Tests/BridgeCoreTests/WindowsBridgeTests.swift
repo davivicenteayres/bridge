@@ -169,6 +169,12 @@ let freeOutput = CommandResult(
         #expect(clock.now - start < .seconds(8))
     }
 
+    @Test func aChildHoldingTheOutputIsntATimeout() async {
+        let r = await ProcessRunner().run("/bin/sh", ["-c", "sleep 3 & exit 0"], timeout: .seconds(1))
+        #expect(!r.timedOut)
+        #expect(r.succeeded)
+    }
+
     @Test func cancellingKillsTheProcess() async {
         let clock = ContinuousClock()
         let start = clock.now

@@ -85,6 +85,7 @@ private final class ProcessBox: Sendable {
         process.standardError = err
         let inPipe = input.map { _ in Pipe() }
         process.standardInput = inPipe ?? FileHandle.nullDevice
+        process.terminationHandler = { [self] _ in state.withLock { $0.exited = true } }
 
         let launchError: (any Error)? = state.withLock { s in
             if s.killed { return CancellationError() }

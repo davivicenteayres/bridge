@@ -6,12 +6,12 @@ struct ForbiddenCheckTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("scripts/check-forbidden.sh")
 
-    func run(_ files: [String: String]) throws -> (status: Int32, output: String) {
+    func run(_ files: [String: String], folders: [String] = ["Sources/X", "Tests/Y"]) throws -> (status: Int32, output: String) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("forbidden-\(UUID().uuidString)")
         let scripts = root.appendingPathComponent("scripts")
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: Self.script, to: scripts.appendingPathComponent("check-forbidden.sh"))
-        for folder in ["Sources/X", "Tests/Y"] {
+        for folder in folders {
             try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
         for (path, text) in files {
@@ -32,6 +32,18 @@ struct ForbiddenCheckTests {
     @Test func passesCleanCode() throws {
         let result = try run(["Sources/X/a.swift": "let c = AnyHashable(1)\nlet d: any Error = CancellationError()\n"])
         #expect(result.status == 0)
+    }
+
+    @Test func aBangAfterANameIsntForbidden() throws {
+        let bang = "!"
+        let code = "let a = entry\(bang)\nretry\(bang)()\nlet s = canvas\(bang).size\n"
+        let result = try run(["Sources/X/a.swift": code])
+        #expect(result.status == 0)
+    }
+
+    @Test func refusesWithoutTheFolders() throws {
+        let result = try run([:], folders: ["Sources/X"])
+        #expect(result.status == 2)
     }
 
     @Test func namesEachForbiddenUse() throws {

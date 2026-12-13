@@ -418,7 +418,7 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         let macPath = "\(home)/k.json"
         try content.write(to: URL(fileURLWithPath: macPath))
         let runner = ScriptedCommands([("base64 -d", CommandResult(exitCode: 0, stdout: LiveCrossingOps.sha256(content) + "\n"))])
-        try await liveOps(runner, home: home).moveToWindows(CrossingFile(kind: .key, windowsPath: ".kiwi/k.json", macPath: macPath))
+        _ = try await liveOps(runner, home: home).moveToWindows(CrossingFile(kind: .key, windowsPath: ".kiwi/k.json", macPath: macPath))
 
         #expect(!FileManager.default.fileExists(atPath: macPath))
         #expect(runner.calls.first?.stdin == Data(content.base64EncodedString().utf8))
