@@ -59,28 +59,28 @@ import Testing
         PR(number: number, title: title, mergedAt: merged, url: url + "\(number)", mergeCommit: PR.Commit(oid: oid))
     }
 
-    static func changelog(_ repo: ScratchRepo, _ gh: FakeGH, _ args: String..., failing: Bool = false) throws -> ScratchRepo.Run {
-        try repo.run("/bin/bash", [script] + args, env: gh.env(failing: failing))
+    static func changelog(_ repo: ScratchRepo, _ gh: FakeGH, _ args: String..., failing: Bool = false) async throws -> Ran {
+        try await repo.run("/bin/bash", [script] + args, env: gh.env(failing: failing))
     }
 
     @Test(.enabled(if: hasJQ))
-    func zeroPRsIsJustTheHeader() throws {
-        let repo = try ScratchRepo()
+    func zeroPRsIsJustTheHeader() async throws {
+        let repo = try await ScratchRepo()
         let gh = try FakeGH([])
-        let printed = try Self.changelog(repo, gh)
+        let printed = try await Self.changelog(repo, gh)
         #expect(printed.status == 0)
         #expect(printed.out == Self.header)
 
-        let written = try Self.changelog(repo, gh, "--write")
+        let written = try await Self.changelog(repo, gh, "--write")
         #expect(written.status == 0)
         #expect(try String(contentsOfFile: repo.dir + "/CHANGELOG.md", encoding: .utf8) == Self.header)
     }
 
     @Test(.enabled(if: hasJQ))
-    func asksForThePRsMergedIntoMain() throws {
-        let repo = try ScratchRepo()
+    func asksForThePRsMergedIntoMain() async throws {
+        let repo = try await ScratchRepo()
         let gh = try FakeGH([])
-        _ = try Self.changelog(repo, gh)
+        _ = try await Self.changelog(repo, gh)
         let args = try String(contentsOfFile: gh.args, encoding: .utf8).split(separator: "\n").map(String.init)
         #expect(Array(args.prefix(2)) == ["pr", "list"])
         #expect(args.contains { $0 == "--state" } && args[args.firstIndex(of: "--state")! + 1] == "merged")
@@ -88,21 +88,21 @@ import Testing
     }
 
     @Test(.enabled(if: hasJQ))
-    func groupsByDayNewestFirstWithLinks() throws {
-        let repo = try ScratchRepo()
-        try repo.commit("Presets: duplicar (#1)")
-        let one = try repo.head()
-        try repo.commit("Ponte: aviso da tampa (#2)")
-        let two = try repo.head()
-        try repo.commit("CI: 100% verde & rápido (#3)")
-        let three = try repo.head()
+    func groupsByDayNewestFirstWithLinks() async throws {
+        let repo = try await ScratchRepo()
+        try await repo.commit("Presets: duplicar (#1)")
+        let one = try await repo.head()
+        try await repo.commit("Ponte: aviso da tampa (#2)")
+        let two = try await repo.head()
+        try await repo.commit("CI: 100% verde & rápido (#3)")
+        let three = try await repo.head()
 
         let gh = try FakeGH([
             Self.pr(3, "CI: 100% verde & rápido", merged: "2026-12-13T09:00:00Z", oid: three),
             Self.pr(2, "Ponte: aviso da tampa", merged: "2026-12-12T18:30:00Z", oid: two),
             Self.pr(1, "Presets: duplicar", merged: "2026-12-12T10:00:00Z", oid: one),
         ])
-        let r = try Self.changelog(repo, gh)
+        let r = try await Self.changelog(repo, gh)
         #expect(r.status == 0)
         #expect(
             r.out == Self.header + """
@@ -120,21 +120,21 @@ import Testing
     }
 
     @Test(.enabled(if: hasJQ))
-    func onlyPRsThatAreInHead() throws {
-        let repo = try ScratchRepo()
-        try repo.commit("Aqui (#1)")
-        let here = try repo.head()
-        try repo.git("checkout", "-q", "-b", "other")
-        try repo.commit("Em outro branch (#2)", file: "o")
-        let elsewhere = try repo.head()
-        try repo.git("checkout", "-q", "main")
+    func onlyPRsThatAreInHead() async throws {
+        let repo = try await ScratchRepo()
+        try await repo.commit("Aqui (#1)")
+        let here = try await repo.head()
+        try await repo.git("checkout", "-q", "-b", "other")
+        try await repo.commit("Em outro branch (#2)", file: "o")
+        let elsewhere = try await repo.head()
+        try await repo.git("checkout", "-q", "main")
 
         let gh = try FakeGH([
             Self.pr(1, "Aqui", merged: "2026-12-12T10:00:00Z", oid: here),
             Self.pr(2, "Em outro branch", merged: "2026-12-12T11:00:00Z", oid: elsewhere),
             Self.pr(3, "Commit que não existe aqui", merged: "2026-12-12T12:00:00Z", oid: String(repeating: "a", count: 40)),
         ])
-        let r = try Self.changelog(repo, gh)
+        let r = try await Self.changelog(repo, gh)
         #expect(r.status == 0)
         #expect(r.out.contains("**Aqui**"))
         #expect(!r.out.contains("outro branch"))
@@ -142,42 +142,37 @@ import Testing
     }
 
     @Test(.enabled(if: hasJQ))
-    func ghFailingLeavesTheFileAlone() throws {
-        let repo = try ScratchRepo()
+    func ghFailingLeavesTheFileAlone() async throws {
+        let repo = try await ScratchRepo()
         let gh = try FakeGH([])
         let path = repo.dir + "/CHANGELOG.md"
         try "o que já estava\n".write(toFile: path, atomically: true, encoding: .utf8)
-        let r = try Self.changelog(repo, gh, "--write", failing: true)
+        let r = try await Self.changelog(repo, gh, "--write", failing: true)
         #expect(r.status == 1)
         #expect(r.err.contains("not touched"))
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "o que já estava\n")
     }
 
-    @Test(.enabled(if: hasJQ)) func writesAtTheRootFromASubfolder() throws {
-        let repo = try ScratchRepo()
+    @Test(.enabled(if: hasJQ)) func writesAtTheRootFromASubfolder() async throws {
+        let repo = try await ScratchRepo()
         let gh = try FakeGH([])
         try FileManager.default.createDirectory(atPath: repo.dir + "/docs", withIntermediateDirectories: true)
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = [Self.script, "--write"]
-        p.currentDirectoryURL = URL(fileURLWithPath: repo.dir + "/docs")
-        p.environment = ScratchRepo.env.merging(gh.env()) { $1 }
-        p.standardOutput = FileHandle.nullDevice
-        try p.run()
-        p.waitUntilExit()
-        #expect(p.terminationStatus == 0)
+        let r = try await TestProcess.run(
+            "/bin/bash", [Self.script, "--write"], in: repo.dir + "/docs",
+            environment: ScratchRepo.env.merging(gh.env()) { $1 })
+        #expect(r.status == 0)
         #expect(FileManager.default.fileExists(atPath: repo.dir + "/CHANGELOG.md"))
         #expect(!FileManager.default.fileExists(atPath: repo.dir + "/docs/CHANGELOG.md"))
     }
 
-    @Test func usage() throws {
-        let repo = try ScratchRepo()
+    @Test func usage() async throws {
+        let repo = try await ScratchRepo()
         let gh = try FakeGH([])
-        let help = try Self.changelog(repo, gh, "-h")
+        let help = try await Self.changelog(repo, gh, "-h")
         #expect(help.status == 0)
         #expect(help.out.contains("usage: changelog.sh"))
-        #expect(try Self.changelog(repo, gh, "--bogus").status == 2)
-        #expect(try Self.changelog(repo, gh, "--write", "extra").status == 2)
+        #expect(try await Self.changelog(repo, gh, "--bogus").status == 2)
+        #expect(try await Self.changelog(repo, gh, "--write", "extra").status == 2)
         #expect(!FileManager.default.fileExists(atPath: gh.args))
     }
 }

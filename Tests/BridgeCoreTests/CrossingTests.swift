@@ -519,39 +519,32 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
 }
 
 @Suite struct CrossingCodeTests {
-    func sh(_ dir: String, _ script: String) throws -> String {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", script]
-        p.currentDirectoryURL = URL(fileURLWithPath: dir)
-        p.environment = [
-            "PATH": "/usr/bin:/bin", "HOME": dir, "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
-            "GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.invalid",
-        ]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = out
-        try p.run()
-        p.waitUntilExit()
-        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        if p.terminationStatus != 0 { throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: text]) }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    func sh(_ dir: String, _ script: String) async throws -> String {
+        let r = try await TestProcess.run(
+            "/bin/sh", ["-c", script], in: dir,
+            environment: [
+                "PATH": "/usr/bin:/bin", "HOME": dir, "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
+                "GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.invalid",
+            ],
+            errorsIntoOut: true)
+        if r.status != 0 { throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: r.out]) }
+        return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func repos() throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
+    func repos() async throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
         let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
         let windows = "\(root)/windows", mac = "\(root)/mac"
         try FileManager.default.createDirectory(atPath: windows, withIntermediateDirectories: true)
-        _ = try sh(
+        _ = try await sh(
             windows,
             """
             git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base
             """)
-        _ = try sh(root, "git clone -q windows mac")
-        let base = try sh(windows, "git rev-parse HEAD")
-        _ = try sh(windows, "git checkout -q -b t12-fix && echo two >> a.txt && echo new > b.txt && git add -A && git commit -qm wip")
-        let wip = try sh(windows, "git rev-parse HEAD")
+        _ = try await sh(root, "git clone -q windows mac")
+        let base = try await sh(windows, "git rev-parse HEAD")
+        _ = try await sh(windows, "git checkout -q -b t12-fix && echo two >> a.txt && echo new > b.txt && git add -A && git commit -qm wip")
+        let wip = try await sh(windows, "git rev-parse HEAD")
         return (root, windows, mac, CodeSnapshot(branch: "t12-fix", base: base, wip: wip))
     }
 
@@ -564,7 +557,7 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
     }
 
     @Test func codeArrivesUncommittedAndGoesBackCleanly() async throws {
-        let (root, windows, mac, code) = try repos()
+        let (root, windows, mac, code) = try await repos()
         defer { try? FileManager.default.removeItem(atPath: root) }
         var agent = crossingAgent
         agent.macFolder = mac
@@ -572,78 +565,78 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
 
         let was = try await ops.bringCode(agent, code)
         #expect(was == MacCheckout(head: "refs/heads/main", branchWas: nil))
-        #expect(try sh(mac, "git symbolic-ref --short HEAD") == "t12-fix")
-        #expect(try sh(mac, "git rev-parse HEAD") == code.base)
-        #expect(try sh(mac, "cat a.txt") == "one\ntwo")
-        #expect(try sh(mac, "git status --porcelain") == "M a.txt\n?? b.txt")
-        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "t12-fix")
+        #expect(try await sh(mac, "git rev-parse HEAD") == code.base)
+        #expect(try await sh(mac, "cat a.txt") == "one\ntwo")
+        #expect(try await sh(mac, "git status --porcelain") == "M a.txt\n?? b.txt")
+        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
 
         try await ops.undoBringCode(agent, code, was)
-        #expect(try sh(mac, "git symbolic-ref --short HEAD") == "main")
-        #expect(try sh(mac, "git status --porcelain").isEmpty)
-        #expect(try sh(mac, "git branch --list t12-fix").isEmpty)
+        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
+        #expect(try await sh(mac, "git status --porcelain").isEmpty)
+        #expect(try await sh(mac, "git branch --list t12-fix").isEmpty)
         #expect(!FileManager.default.fileExists(atPath: "\(mac)/b.txt"))
     }
 
     @Test func branchThatMovedOnTheWindowsIsRefused() async throws {
-        let (root, windows, mac, code) = try repos()
+        let (root, windows, mac, code) = try await repos()
         defer { try? FileManager.default.removeItem(atPath: root) }
         var agent = crossingAgent
         agent.macFolder = mac
-        _ = try sh(windows, "echo three >> a.txt && git commit -qam later")
+        _ = try await sh(windows, "echo three >> a.txt && git commit -qam later")
 
         await #expect(throws: CrossingError.self) { _ = try await ops(windows).bringCode(agent, code) }
-        #expect(try sh(mac, "git symbolic-ref --short HEAD") == "main")
-        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
+        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
     }
 
     @Test func existingBranchOnTheMacIsPutBack() async throws {
-        let (root, windows, mac, code) = try repos()
+        let (root, windows, mac, code) = try await repos()
         defer { try? FileManager.default.removeItem(atPath: root) }
         var agent = crossingAgent
         agent.macFolder = mac
-        _ = try sh(mac, "git branch t12-fix main~0")
-        let before = try sh(mac, "git rev-parse t12-fix")
+        _ = try await sh(mac, "git branch t12-fix main~0")
+        let before = try await sh(mac, "git rev-parse t12-fix")
 
         let was = try await ops(windows).bringCode(agent, code)
         #expect(was.branchWas == before)
         try await ops(windows).undoBringCode(agent, code, was)
-        #expect(try sh(mac, "git rev-parse t12-fix") == before)
-        #expect(try sh(mac, "git symbolic-ref --short HEAD") == "main")
+        #expect(try await sh(mac, "git rev-parse t12-fix") == before)
+        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
     }
 }
 
 extension CrossingCodeTests {
     @Test func macCommitsAreNeverDropped() async throws {
-        let (root, windows, mac, code) = try repos()
+        let (root, windows, mac, code) = try await repos()
         defer { try? FileManager.default.removeItem(atPath: root) }
         var agent = crossingAgent
         agent.macFolder = mac
-        _ = try sh(mac, "git checkout -q -b t12-fix && echo mac > m.txt && git add m.txt && git commit -qm only-on-mac && git checkout -q main")
-        let macTip = try sh(mac, "git rev-parse t12-fix")
+        _ = try await sh(mac, "git checkout -q -b t12-fix && echo mac > m.txt && git add m.txt && git commit -qm only-on-mac && git checkout -q main")
+        let macTip = try await sh(mac, "git rev-parse t12-fix")
         let ops = ops(windows)
 
         let why = await ops.macBranchProblem(agent, branch: "t12-fix")
         #expect(why == LiveCrossingOps.losesCommits("t12-fix"))
-        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
 
         await #expect(throws: CrossingError.failed(.bringCode, LiveCrossingOps.losesCommits("t12-fix"))) {
             _ = try await ops.bringCode(agent, code)
         }
-        #expect(try sh(mac, "git rev-parse t12-fix") == macTip)
-        #expect(try sh(mac, "git symbolic-ref --short HEAD") == "main")
-        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(try await sh(mac, "git rev-parse t12-fix") == macTip)
+        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
+        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
     }
 
     @Test func macBranchBehindOrMissingIsFine() async throws {
-        let (root, windows, mac, _) = try repos()
+        let (root, windows, mac, _) = try await repos()
         defer { try? FileManager.default.removeItem(atPath: root) }
         var agent = crossingAgent
         agent.macFolder = mac
         let ops = ops(windows)
         #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
-        _ = try sh(mac, "git branch t12-fix main")
+        _ = try await sh(mac, "git branch t12-fix main")
         #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
-        #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
     }
 }

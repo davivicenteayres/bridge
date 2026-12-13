@@ -79,7 +79,7 @@ func tempPresetStore() -> PresetStore {
     }
 
     @Test(arguments: ["/bin/zsh", "/bin/bash"])
-    func shellCommandRunsLikeCcd(shell: String) throws {
+    func shellCommandRunsLikeCcd(shell: String) async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-preset-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let bin = dir.appending(path: "bin"), home = dir.appending(path: "home")
@@ -91,22 +91,17 @@ func tempPresetStore() -> PresetStore {
 
         var p = builtIn("explorer")
         p.extraInstructions = "Diga \"oi\" e não use $HOME nem `ls`; it's fine."
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: shell)
-        process.arguments = ["-c", p.shellCommand(extra: ["--resume", "s-1"])]
-        process.environment = ["HOME": home.path, "PATH": "\(bin.path):/opt/homebrew/bin:/usr/bin:/bin"]
-        let out = Pipe()
-        process.standardOutput = out
-        try process.run()
-        process.waitUntilExit()
-        let lines = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let ran = try await TestProcess.run(
+            shell, ["-c", p.shellCommand(extra: ["--resume", "s-1"])],
+            environment: ["HOME": home.path, "PATH": "\(bin.path):/opt/homebrew/bin:/usr/bin:/bin"])
+        let lines = ran.out
             .split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
 
         let mcp = home.appending(path: ".claude/ccd-mcp.json").path
         let expected =
             ccdPersonas.first { $0.id == "explorer" }!.args.map { $0 == "MCP" ? mcp : $0 }
             + ["--append-system-prompt", p.extraInstructions, "--resume", "s-1"]
-        #expect(process.terminationStatus == 0)
+        #expect(ran.status == 0)
         #expect(lines == expected)
         if ["/opt/homebrew/bin/jq", "/usr/bin/jq"].contains(where: FileManager.default.isExecutableFile(atPath:)) {
             let written = try String(contentsOfFile: mcp, encoding: .utf8)

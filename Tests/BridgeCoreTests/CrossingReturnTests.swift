@@ -394,8 +394,8 @@ struct LocalWSL: CommandRunner {
 
 extension CrossingCodeTests {
     func afterArrival() async throws -> (root: String, windows: String, mac: String, ops: LiveCrossingOps, agent: CrossingAgent, macBase: String) {
-        let (root, windows, mac, code) = try repos()
-        for dir in [windows, mac] { _ = try sh(dir, "git config user.name dev && git config user.email dev@example.invalid") }
+        let (root, windows, mac, code) = try await repos()
+        for dir in [windows, mac] { _ = try await sh(dir, "git config user.name dev && git config user.email dev@example.invalid") }
         var agent = returningAgent
         agent.macFolder = mac
         let wsl = "\(root)/wsl"
@@ -410,9 +410,9 @@ extension CrossingCodeTests {
         ops.codeSource = { _ in windows }
 
         _ = try await ops.bringCode(agent, code)
-        _ = try sh(windows, "git update-ref refs/kiwibridge/travessia/\(agent.sessionID) \(code.wip!) && git reset -q --hard \(code.base)")
-        _ = try sh(mac, "git add -A && git commit -qm 'mac work' && echo three >> a.txt && echo c > c.txt")
-        return (root, windows, mac, ops, agent, try sh(mac, "git rev-parse HEAD"))
+        _ = try await sh(windows, "git update-ref refs/kiwibridge/travessia/\(agent.sessionID) \(code.wip!) && git reset -q --hard \(code.base)")
+        _ = try await sh(mac, "git add -A && git commit -qm 'mac work' && echo three >> a.txt && echo c > c.txt")
+        return (root, windows, mac, ops, agent, try await sh(mac, "git rev-parse HEAD"))
     }
 
     @Test func codeGoesBackUncommittedAndTheMacIsLeftClean() async throws {
@@ -426,29 +426,29 @@ extension CrossingCodeTests {
 
         let was = try await ops.sendCode(agent, code)
         #expect(was.head == "refs/heads/t12-fix")
-        #expect(try sh(windows, "git rev-parse HEAD") == macBase)
-        #expect(try sh(windows, "cat a.txt") == "one\ntwo\nthree")
-        #expect(try sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
-        #expect(try sh(windows, "git for-each-ref refs/kiwibridge/chegada").isEmpty)
+        #expect(try await sh(windows, "git rev-parse HEAD") == macBase)
+        #expect(try await sh(windows, "cat a.txt") == "one\ntwo\nthree")
+        #expect(try await sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
+        #expect(try await sh(windows, "git for-each-ref refs/kiwibridge/chegada").isEmpty)
 
         try await ops.undoSendCode(agent, code, was)
-        #expect(try sh(windows, "git rev-parse HEAD") == was.branchWas)
-        #expect(try sh(windows, "git status --porcelain").isEmpty)
+        #expect(try await sh(windows, "git rev-parse HEAD") == was.branchWas)
+        #expect(try await sh(windows, "git status --porcelain").isEmpty)
 
         _ = try await ops.sendCode(agent, code)
         let warnings = await ops.finishReturn(agent, code)
         #expect(warnings.isEmpty)
-        #expect(try sh(mac, "git rev-parse HEAD") == macBase)
-        #expect(try sh(mac, "git status --porcelain").isEmpty)
-        #expect(try sh(mac, "git rev-parse refs/kiwibridge/travessia/\(agent.sessionID)") == code.wip)
-        #expect(try sh(windows, "git for-each-ref refs/kiwibridge").isEmpty)
-        #expect(try sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
+        #expect(try await sh(mac, "git rev-parse HEAD") == macBase)
+        #expect(try await sh(mac, "git status --porcelain").isEmpty)
+        #expect(try await sh(mac, "git rev-parse refs/kiwibridge/travessia/\(agent.sessionID)") == code.wip)
+        #expect(try await sh(windows, "git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(try await sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
     }
 
     @Test func windowsCommitsAreNeverDropped() async throws {
         let (root, windows, _, ops, agent, _) = try await afterArrival()
         defer { try? FileManager.default.removeItem(atPath: root) }
-        _ = try sh(windows, "echo w > w.txt && git add w.txt && git commit -qm only-on-windows")
+        _ = try await sh(windows, "echo w > w.txt && git add w.txt && git commit -qm only-on-windows")
         await #expect(throws: CrossingError.refused(LiveCrossingOps.windowsAhead("t12-fix"), twin: false)) {
             try await ops.returnPreflight(CrossingRecord(agent: agent))
         }
@@ -457,20 +457,20 @@ extension CrossingCodeTests {
     @Test func aDirtyWindowsCheckoutIsRefused() async throws {
         let (root, windows, _, ops, agent, _) = try await afterArrival()
         defer { try? FileManager.default.removeItem(atPath: root) }
-        _ = try sh(windows, "echo x > x.txt")
+        _ = try await sh(windows, "echo x > x.txt")
         await #expect(throws: CrossingError.self) { try await ops.returnPreflight(CrossingRecord(agent: agent)) }
     }
 
     @Test func cleanMacSendsJustTheBranch() async throws {
         let (root, windows, mac, ops, agent, macBase) = try await afterArrival()
         defer { try? FileManager.default.removeItem(atPath: root) }
-        _ = try sh(mac, "git add -A && git commit -qm more")
+        _ = try await sh(mac, "git add -A && git commit -qm more")
         let code = try await ops.commitOnMac(agent)
         #expect(code.wip == nil)
         _ = try await ops.sendCode(agent, code)
-        #expect(try sh(windows, "git rev-parse HEAD") == code.base)
+        #expect(try await sh(windows, "git rev-parse HEAD") == code.base)
         #expect(code.base != macBase)
-        #expect(try sh(windows, "git status --porcelain").isEmpty)
+        #expect(try await sh(windows, "git status --porcelain").isEmpty)
         #expect(await ops.finishReturn(agent, code).isEmpty)
     }
 }

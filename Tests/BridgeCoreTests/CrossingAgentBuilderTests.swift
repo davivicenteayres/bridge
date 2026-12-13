@@ -30,31 +30,26 @@ private func tempURL(_ name: String) -> URL {
 }
 
 @Suite struct CrossingAgentBuilderTests {
-    @Test func theScriptOnlyLetsCodeAndRoomOut() throws {
+    @Test func theScriptOnlyLetsCodeAndRoomOut() async throws {
         let home = tempURL("home")
         try FileManager.default.createDirectory(at: home.appending(path: ".kiwi"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
         try Data(kiwiConfig.utf8).write(to: home.appending(path: ".kiwi/config.json"))
 
-        func run(_ script: String) throws -> String {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/bash")
-            p.arguments = ["-c", script]
-            p.environment = ["HOME": home.path, "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
-            let out = Pipe()
-            p.standardOutput = out
-            try p.run()
-            p.waitUntilExit()
-            return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        func run(_ script: String) async throws -> String {
+            try await TestProcess.run(
+                "/bin/bash", ["-c", script],
+                environment: ["HOME": home.path, "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
+            ).out
         }
 
-        let found = try run(CrossingAgentBuilder.seatScript(sessionID: sessionID, pid: 4242))
+        let found = try await run(CrossingAgentBuilder.seatScript(sessionID: sessionID, pid: 4242))
         #expect(!found.contains("SECRET"))
         #expect(try CrossingAgentBuilder.parseSeat(found) == WindowsChannelSeat(alias: "team", handle: "b1", code: "mc2-CODE_1", roomId: "room0123"))
-        let byPid = try run(CrossingAgentBuilder.seatScript(sessionID: "nope", pid: 4242))
+        let byPid = try await run(CrossingAgentBuilder.seatScript(sessionID: "nope", pid: 4242))
         #expect(try CrossingAgentBuilder.parseSeat(byPid)?.handle == "rev")
-        #expect(try CrossingAgentBuilder.parseSeat(try run(CrossingAgentBuilder.seatScript(sessionID: "held", pid: 1))) == nil)
-        #expect(try CrossingAgentBuilder.parseSeat(try run(CrossingAgentBuilder.seatScript(sessionID: "zzz", pid: 1))) == nil)
+        #expect(try CrossingAgentBuilder.parseSeat(try await run(CrossingAgentBuilder.seatScript(sessionID: "held", pid: 1))) == nil)
+        #expect(try CrossingAgentBuilder.parseSeat(try await run(CrossingAgentBuilder.seatScript(sessionID: "zzz", pid: 1))) == nil)
     }
 
     @Test func saysWhenJqIsMissing() {

@@ -185,17 +185,10 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         #expect(fake.recorded.isEmpty)
     }
 
-    @Test func appleScriptEscapingRoundTrips() throws {
+    @Test func appleScriptEscapingRoundTrips() async throws {
         let tricky = #"a "b" \c 'd' $(e)"#
         let script = "return \"\(MacLauncher.appleScriptEscaped(tricky))\""
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        let out = Pipe()
-        process.standardOutput = out
-        try process.run()
-        process.waitUntilExit()
-        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let text = try await TestProcess.run("/usr/bin/osascript", ["-e", script]).out
         #expect(text.trimmingCharacters(in: .newlines) == tricky)
     }
 
