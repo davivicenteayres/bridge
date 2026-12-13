@@ -532,20 +532,43 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func repos() async throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
-        let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
-        let windows = "\(root)/windows", mac = "\(root)/mac"
+    struct Repos: Sendable {
+        let root: String
+        let code: CodeSnapshot
+    }
+
+    static let template = Task { () async throws -> Repos in
+        let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-base-\(UUID().uuidString)").path
+        let windows = "\(root)/windows"
         try FileManager.default.createDirectory(atPath: windows, withIntermediateDirectories: true)
-        _ = try await sh(
+        let tester = CrossingCodeTests()
+        _ = try await tester.sh(
             windows,
             """
             git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base
             """)
-        _ = try await sh(root, "git clone -q windows mac")
-        let base = try await sh(windows, "git rev-parse HEAD")
-        _ = try await sh(windows, "git checkout -q -b t12-fix && echo two >> a.txt && echo new > b.txt && git add -A && git commit -qm wip")
-        let wip = try await sh(windows, "git rev-parse HEAD")
-        return (root, windows, mac, CodeSnapshot(branch: "t12-fix", base: base, wip: wip))
+        _ = try await tester.sh(root, "git clone -q windows mac")
+        let base = try await tester.sh(windows, "git rev-parse HEAD")
+        _ = try await tester.sh(windows, "git checkout -q -b t12-fix && echo two >> a.txt && echo new > b.txt && git add -A && git commit -qm wip")
+        let wip = try await tester.sh(windows, "git rev-parse HEAD")
+        return Repos(root: root, code: CodeSnapshot(branch: "t12-fix", base: base, wip: wip))
+    }
+
+    func repos() async throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
+        let base = try await Self.template.value
+        let root = try Self.copy(base.root)
+        return (root, "\(root)/windows", "\(root)/mac", base.code)
+    }
+
+    static func copy(_ base: String) throws -> String {
+        let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
+        try FileManager.default.copyItem(atPath: base, toPath: root)
+        let config = "\(root)/mac/.git/config"
+        let text = try String(contentsOfFile: config, encoding: .utf8)
+        let moved = text.replacingOccurrences(of: "/private\(base)/", with: "\(root)/").replacingOccurrences(of: "\(base)/", with: "\(root)/")
+        try #require(moved.contains("url = \(root)/windows"), "o mac copiado devia ter o origin apontando pro windows da cópia")
+        try moved.write(toFile: config, atomically: true, encoding: .utf8)
+        return root
     }
 
     func ops(_ windows: String) -> LiveCrossingOps {
