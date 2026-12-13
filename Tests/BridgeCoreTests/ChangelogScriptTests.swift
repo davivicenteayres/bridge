@@ -15,10 +15,10 @@ import Testing
         var json: String { dir + "/prs.json" }
         var args: String { dir + "/args" }
 
-        init(_ prs: [[String: Any]]) throws {
+        init(_ prs: [PR]) throws {
             dir = NSTemporaryDirectory() + "kb-gh-\(UUID().uuidString)"
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            try JSONSerialization.data(withJSONObject: prs).write(to: URL(fileURLWithPath: json))
+            try JSONEncoder().encode(prs).write(to: URL(fileURLWithPath: json))
             let gh = """
                 #!/bin/sh
                 printf '%s\\n' "$@" > "$FAKE_GH_ARGS"
@@ -46,8 +46,17 @@ import Testing
         }
     }
 
-    static func pr(_ number: Int, _ title: String, merged: String, oid: String) -> [String: Any] {
-        ["number": number, "title": title, "mergedAt": merged, "url": url + "\(number)", "mergeCommit": ["oid": oid]]
+    struct PR: Encodable {
+        struct Commit: Encodable { let oid: String }
+        let number: Int
+        let title: String
+        let mergedAt: String
+        let url: String
+        let mergeCommit: Commit
+    }
+
+    static func pr(_ number: Int, _ title: String, merged: String, oid: String) -> PR {
+        PR(number: number, title: title, mergedAt: merged, url: url + "\(number)", mergeCommit: PR.Commit(oid: oid))
     }
 
     static func changelog(_ repo: ScratchRepo, _ gh: FakeGH, _ args: String..., failing: Bool = false) throws -> ScratchRepo.Run {
