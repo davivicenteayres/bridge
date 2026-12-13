@@ -1,0 +1,55 @@
+# Kiwi Bridge
+
+App nativo do macOS que controla, do Mac, um Windows e os agentes de código (Claude Code) que rodam no Linux dele (WSL), e leva esses agentes de um computador pro outro sem perder a conversa, o código ou o lugar deles no [Kiwi Channels](https://channels.kiwiinit.com).
+
+- **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Agente" liga um preset numa aba nova do Rex.
+- **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (pra jogar, por exemplo); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
+- **Presets:** os papéis do `ccd` (lead, builder, revisor…) com modelo, esforço, ferramentas e permissões, editáveis.
+- **Pedidos:** builds que um agente pede pelo Channels rodam no Mac só depois da digital (Touch ID), como um usuário separado e com uma lista fechada de comandos.
+- **Histórico** e **Ajustes**.
+
+O app fala com o Windows só pelas conexões `ssh` que já existem; não abre porta no Mac e nenhuma credencial passa por ele. O modelo de confiança está no [`SECURITY.md`](SECURITY.md).
+
+## Precisa de
+
+- macOS 26 (Liquid Glass) e Xcode 26 ou mais novo (Swift 6.2+). Sem projeto do Xcode: é um pacote do SwiftPM.
+- Pra usar de verdade: um Windows com WSL alcançável por `ssh windows` (PowerShell) e `ssh win` (o Linux, porta 2222), e o terminal Rex nos dois. O Kiwi Channels é opcional: sem ele, o app funciona e só não mostra o canal de cada agente.
+
+## Construir e testar
+
+```sh
+swift build
+swift test                        # sem rede: Windows, kiwi e Touch ID são falsos
+scripts/build-app.sh              # gera "build/Kiwi Bridge.app"
+open "build/Kiwi Bridge.app"
+```
+
+`KIWIBRIDGE_LIVE=1 swift test` inclui os testes que falam com um Windows de verdade (veja [`docs/teste-ao-vivo.md`](docs/teste-ao-vivo.md)).
+
+## Demonstração
+
+O app abre com dados falsos e não mexe em nenhum computador:
+
+```sh
+open "build/Kiwi Bridge.app" --args --demo
+open "build/Kiwi Bridge.app" --args --demo --section bridge --demo-bring
+```
+
+- `--section agents|bridge|presets|requests|history|settings` abre numa aba.
+- Na Ponte: `--demo-bring`, `--demo-send`, `--demo-cancel`, `--demo-fail`, `--demo-stall`, `--demo-offline`, `--demo-fits N`, `--demo-battery`, `--demo-no-monitor`.
+- Agentes: `--demo-no-channels` (sem o Channels), `--demo-add-agent` (a folha do "＋ Agente").
+- Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
+- `--demo-switch` toca a troca de modo do Windows.
+
+## Linha de comando
+
+- `kb-status [--json]`: o estado do Windows e do Linux dele, uma vez.
+- `kb-agents [--script]`: os agentes vivos no Windows, por sessão do Rex.
+- `kb-mode code|game [--now]`: religa ou libera o Windows. **Muda o estado do Windows.**
+- `kb-gate check|run`: o porteiro de builds sem tela (não roda junto com o app atendendo).
+
+## Pra quem vai mexer no código
+
+- Regras: [`AGENTS.md`](AGENTS.md) (vale pra pessoas e agentes).
+- O mapa do código: [`docs/codigo.md`](docs/codigo.md).
+- Visual e palavras da tela: [`DESIGN.md`](DESIGN.md), com os protótipos em `docs/design/`.
