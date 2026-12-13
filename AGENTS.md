@@ -28,6 +28,7 @@ App nativo macOS (SwiftUI) que controla o Windows do dono e os agentes que rodam
   - `scripts/commands.example.json`: exemplo da lista de comandos (a de verdade fica em `/usr/local/etc/kiwibridge/commands.json`, dono root).
   - `Tests/BuildGateTests`: git e processos de verdade onde dá; kiwi, Touch ID e Windows falsos.
 - `scripts/check-agents-script.sh [pc-agents]`: roda o comando dos agentes num Ubuntu no Docker, com `claude`, `rex` e arquivos de estado falsos (precisa do Docker/OrbStack ligado).
+- `scripts/check-agent-trailer.sh BASE [HEAD]` (T1194): confere a linha `Agent:` em cada commit de `BASE..HEAD` (merges também), pelo `git interpret-trailers --parse`, e diz qual commit falhou. Aceita qualquer pessoa no formato; `--person NOME` (ou `AGENT_TRAILER_PERSON`) exige uma. O CI roda só no intervalo do PR: a história de antes não tem a linha.
 
 ## Build e testes
 ```sh
@@ -41,6 +42,7 @@ open "build/Kiwi Bridge.app" --args --demo
 
 ## Regras
 - Um branch por tarefa (`t350-…`), saindo de `main`.
+- Todo commit leva, no último parágrafo da mensagem (junto do `Co-Authored-By`), a linha `Agent: <modelo> on behalf of davivicenteayres`, por exemplo `Agent: claude-opus-5-5 on behalf of davivicenteayres`. Merge também. O CI recusa o PR com um commit sem ela.
 - A função `win` no `~/.zshrc` e o `~/.local/bin/pc-agents` no WSL continuam sendo o plano B: o app chama as mesmas peças, não as substitui. Antes de mexer em qualquer coisa fora desta pasta (`~/.zshrc`, `pc-agents`, Windows), explique no canal o que vai mudar.
 - A máquina se chama "Windows", nunca "PC".
 - Na tela, nada de "WSL", "modo jogo" ou "modo código" (T1133): o Windows está **livre** ou **trabalhando**, e os botões são "Liberar o Windows" e "Religar o Windows". Ajustes mostra as conexões como são, e as linhas cruas dos comandos (`pc-agents`) aparecem como vieram. No código, nos CLIs e nos comentários os nomes técnicos continuam.
