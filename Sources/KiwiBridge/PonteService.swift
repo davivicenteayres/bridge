@@ -96,12 +96,14 @@ extension DemoService {
     }
 
     /// `--demo-fits N`: how many agents the fake Mac takes (3, as in the design). `--demo-battery`: off the charger.
+    /// `--demo-no-monitor`: lid open and no external display (the warning about closing the lid).
     func macPlace(agentPIDs: [Int]) async -> MacPlace {
         let fits = Self.argument("--demo-fits").flatMap(Int.init) ?? 3
         let here = await state.crossed.count
         return MacPlace(
             state: MacHostState(
                 onPower: !CommandLine.arguments.contains("--demo-battery"), lidOpen: true,
+                externalDisplay: CommandLine.arguments.contains("--demo-no-monitor") ? false : nil,
                 memory: Memory(usedBytes: 9_500_000_000, totalBytes: 17_179_869_184), availableBytes: 8_500_000_000),
             capacity: MacCapacity.estimate(
                 available: MacCapacity.reserve + UInt64(max(0, fits - here)) * MacCapacity.defaultPerAgent))

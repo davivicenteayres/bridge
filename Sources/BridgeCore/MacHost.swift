@@ -1,3 +1,4 @@
+import CoreGraphics
 import Darwin
 import Foundation
 import IOKit
@@ -11,17 +12,20 @@ import IOKit.pwr_mgt
 public struct MacHostState: Sendable, Equatable {
     /// On the charger. Nil when macOS didn't say (a desktop Mac has no battery and is always on power).
     public var onPower: Bool?
-    /// The lid is open, or there is no lid. Nil when macOS didn't say. Shown, never a refusal: a closed
-    /// lid on the charger (with an external display, the only way macOS keeps a closed Mac awake) is fine (#1148).
+    /// The lid is open. Nil when there is no lid (a desktop Mac) or macOS didn't say. Never a refusal: a
+    /// closed lid on the charger (with an external display, the only way macOS keeps a closed Mac awake) is fine (#1148).
     public var lidOpen: Bool?
+    /// A display other than the built-in one is on. Nil when macOS didn't say.
+    public var externalDisplay: Bool?
     public var memory: Memory
     /// Memory that can go to new agents without pushing the Mac into swap: free + speculative + inactive
     /// (purgeable pages already sit in the active and inactive lists, so they aren't added again).
     public var availableBytes: UInt64
 
-    public init(onPower: Bool?, lidOpen: Bool?, memory: Memory, availableBytes: UInt64) {
+    public init(onPower: Bool?, lidOpen: Bool?, externalDisplay: Bool? = nil, memory: Memory, availableBytes: UInt64) {
         self.onPower = onPower
         self.lidOpen = lidOpen
+        self.externalDisplay = externalDisplay
         self.memory = memory
         self.availableBytes = availableBytes
     }
@@ -30,6 +34,14 @@ public struct MacHostState: Sendable, Equatable {
     public var notReady: String? {
         if onPower == false { return "O Mac está na bateria. Ligue na tomada pra trazer agentes." }
         return nil
+    }
+
+    /// What closing the lid would do to the agents here, in Portuguese, or nil when it does nothing to them.
+    /// Keeping the Mac awake (`SleepGuard`) stops idle sleep, not lid sleep: with no external display a
+    /// closed lid puts the Mac to sleep even on the charger, and the agents stop until it opens (#1164).
+    public var lidWarning: String? {
+        guard lidOpen == true, externalDisplay == false else { return nil }
+        return "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo."
     }
 }
 
@@ -69,7 +81,7 @@ public enum MacHost {
     public static func current() -> MacHostState {
         let (total, available) = memory()
         return MacHostState(
-            onPower: onPower(), lidOpen: lidOpen(),
+            onPower: onPower(), lidOpen: lidOpen(), externalDisplay: externalDisplay(),
             memory: Memory(usedBytes: total > available ? total - available : 0, totalBytes: total),
             availableBytes: available)
     }
@@ -89,14 +101,23 @@ public enum MacHost {
         return type == kIOPMACPowerKey
     }
 
-    /// `AppleClamshellState` on the power root domain: true = closed. A Mac without a lid has no such key.
+    /// `AppleClamshellState` on the power root domain: true = closed. A Mac without a lid has no such key (nil).
     static func lidOpen() -> Bool? {
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         guard root != 0 else { return nil }
         defer { IOObjectRelease(root) }
         guard let value = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? Bool else { return true }
+            .takeRetainedValue() as? Bool else { return nil }
         return !value
+    }
+
+    /// Any active display that isn't the built-in one.
+    static func externalDisplay() -> Bool? {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success else { return nil }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
+        return ids.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) == 0 }
     }
 
     static func memory() -> (total: UInt64, available: UInt64) {

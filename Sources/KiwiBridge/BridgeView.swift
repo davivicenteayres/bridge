@@ -540,6 +540,12 @@ struct BridgeColumn: View {
         } else {
             note("Leva menos de 1 minuto. Cada um continua de onde parou.")
         }
+        if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
+            Label(warning, systemImage: "laptopcomputer")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
     }
 
