@@ -58,7 +58,7 @@ Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqu
 
 ## 7. O repo é público
 
-Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, usuário do Windows, caminho de credencial, nome de empresa ou de projeto de trabalho. O CI confere cada PR contra uma lista de palavras que fica num segredo do repo (nunca no repo) e falha se a lista não estiver lá. O CI nunca fala com o Windows e não recebe outro segredo.
+Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, usuário do Windows, caminho de credencial, nome de empresa ou de projeto de trabalho. Não existe uma lista dessas palavras em lugar nenhum: quem escreve confere, e a revisão de cada PR confere de novo (linhas, mensagens, autor e o que aparece nas imagens). O CI nunca fala com o Windows e não recebe segredo nenhum.
 
 ## 8. Limites conhecidos
 

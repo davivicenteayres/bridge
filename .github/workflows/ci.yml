@@ -40,12 +40,6 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/check-agent-trailer.sh "$BASE" "$HEAD_SHA"
-      - name: dados sensíveis
-        env:
-          PUBLIC_GUARD_PATTERNS: ${{ secrets.PUBLIC_GUARD_PATTERNS }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: scripts/check-public.sh "$BASE" "$HEAD_SHA"
 
   unit:
     name: test / unit

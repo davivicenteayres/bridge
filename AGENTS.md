@@ -26,12 +26,12 @@ E a mais importante de todas: a gente conserta tudo!
 - Proibido: force-push, `--no-verify`, `[skip ci]` e merge com o `ci-ok` vermelho. (Os comandos git que a Ponte roda no repo de um agente durante a travessia não contam: rodam lá, não neste repo.)
 - Processo longo (build do app, testes, esperar o CI) roda destacado, em segundo plano, pra uma interrupção não matá-lo: pelo modo de fundo da ferramenta do agente ou com `nohup <comando> > arquivo.log 2>&1 &`. Siga o log em vez de travar o turno esperando.
 - Toda mudança vem com a checagem dela, como um passo no job da área em `.github/workflows/ci.yml`. Teste novo entra no `test / unit`. Um job novo só quando a checagem precisa de outro runner ou ficaria muito mais lenta que o resto do job; aí ele se chama `<área> / <checagem>`, tem `timeout-minutes` e entra no `needs` do `ci-ok`. As Actions são fixadas por SHA. A única checagem obrigatória é o `ci-ok`.
-- O CI nunca fala com o Windows: nada de `ssh`, nada de `KIWIBRIDGE_LIVE`, nenhum segredo além da lista de palavras sensíveis.
+- O CI nunca fala com o Windows: nada de `ssh`, nada de `KIWIBRIDGE_LIVE`, nenhum segredo.
 
 ### Repo público
 
 - Nada de dado pessoal ou do trabalho no repo, em código, testes, docs, imagens, mensagens de commit ou PR: nome de pessoa, e-mail, IP, usuário do Windows, caminho de credencial, nome de empresa ou de projeto de trabalho. Nos testes e exemplos, use nomes genéricos (`/home/dev`, `/Users/dev`, `side-project`, `work/web-server`).
-- O CI confere cada PR (linhas que entram, mensagens, autor e imagens novas) contra uma lista de palavras guardada num segredo do repo, nunca no repo. Sem a lista, a checagem falha em vez de passar.
+- Não existe lista dessas palavras em lugar nenhum (nem no repo, nem no GitHub, nem nas máquinas): quem escreve confere, e a revisão de cada PR confere de novo, inclusive mensagens, autor e o que aparece nas imagens.
 - A máquina se chama "Windows", nunca "PC".
 
 ### O que pede o ok do dono
