@@ -36,7 +36,7 @@ final class ScriptedRunner: CommandRunner {
         }
         let result = answer ?? CommandResult(exitCode: 255, stderr: "nothing scripted for \(target): \(command)")
         if let onLine {
-            result.stdout.split(separator: "\n", omittingEmptySubsequences: false).dropLast().forEach { onLine(String($0)) }
+            for line in result.stdout.split(separator: "\n", omittingEmptySubsequences: false).dropLast() { onLine(String(line)) }
         }
         return result
     }

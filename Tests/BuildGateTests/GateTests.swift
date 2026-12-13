@@ -318,7 +318,7 @@ final class ScriptedSubprocess: Subprocess {
         specs.withLock { $0.append(spec) }
         let all = ([spec.executable] + spec.arguments).joined(separator: " ")
         let output = answers.first { all.contains($0.match) }?.output ?? ProcessOutput(exitCode: 0)
-        output.stdout.split(separator: "\n").forEach { onLine?(String($0)) }
+        for line in output.stdout.split(separator: "\n") { onLine?(String(line)) }
         return output
     }
 }
