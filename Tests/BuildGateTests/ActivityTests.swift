@@ -5,7 +5,6 @@ import Testing
 @testable import BuildGate
 @testable import BuildGateCore
 
-/// Collects what the service tells the screen.
 final class EventLog: Sendable {
     private let events = Mutex<[GateEvent]>([])
     var all: [GateEvent] { events.withLock { $0 } }
@@ -62,11 +61,10 @@ func harnessWithEvents(fingers: [AuthResult] = [.approved], allowed: Bool = true
         #expect(record.id == "kiwinotes#100")
         #expect(record.from == "merry-dolphin")
         #expect(record.request?.task == "T12")
-        #expect(record.commit?.subject == "Fix sync evil")  // no bidi tricks on screen
+        #expect(record.commit?.subject == "Fix sync evil")
         #expect(record.commandLine == "swift test")
         #expect(record.exitCode == 0)
         #expect(record.durationSeconds == 75)
-        // The final log replaces the live lines: the end of the whole log.
         #expect(record.log == ["Test Suite passed"])
         #expect(activity.current == nil)
     }
@@ -155,7 +153,7 @@ func harnessWithEvents(fingers: [AuthResult] = [.approved], allowed: Bool = true
         #expect(who == "Kiwi Bridge (pid \(getpid()))")
         #expect(first != nil)
 
-        first = nil  // released
+        first = nil
         let second = try GateLock.acquire(owner: "kb-gate", url: url).get()
         #expect(second.url == url)
     }

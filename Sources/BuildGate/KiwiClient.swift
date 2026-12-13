@@ -1,13 +1,9 @@
 import BuildGateCore
 import Foundation
 
-/// One kiwi channel the `gate` sits in.
 public struct GateChannel: Sendable, Equatable, Codable, Hashable {
-    /// The channel, as `kiwi -c` takes it.
     public var alias: String
-    /// The gate's handle in that channel (`--as`), the one agents write to.
     public var handle: String
-    /// The folder the gate's seat was joined from; kiwi finds the seat by it.
     public var folder: String
 
     public init(alias: String, handle: String, folder: String) {
@@ -17,8 +13,6 @@ public struct GateChannel: Sendable, Equatable, Codable, Hashable {
     }
 }
 
-/// A message as `kiwi log --json` prints it. `sigOk` and `trust` are worked out by the kiwi CLI on
-/// this Mac: Ed25519 over the whole message, and the key checked against the member's keys.
 public struct KiwiMessage: Sendable, Equatable, Decodable {
     public var seq: Int
     public var from: String
@@ -26,7 +20,6 @@ public struct KiwiMessage: Sendable, Equatable, Decodable {
     public var kind: String
     public var body: String?
     public var dm: Bool?
-    /// Milliseconds since 1970, from the sender.
     public var ts: Double
     public var pk: String?
     public var sigOk: Bool?
@@ -49,17 +42,12 @@ public struct KiwiMessage: Sendable, Equatable, Decodable {
     }
 
     public var sentAt: Date { Date(timeIntervalSince1970: ts / 1000) }
-    /// Signed, and by a key that member really has.
     public var isVerified: Bool { sigOk == true && trust == "verified" && !(pk ?? "").isEmpty }
-    /// The first 8 characters of the key, as `kiwi status` shows it.
     public var keyPrefix: String { String((pk ?? "").prefix(8)) }
 }
 
-/// What the gate needs from the kiwi CLI.
 public protocol KiwiTransport: Sendable {
-    /// The latest messages this seat can see, oldest first.
     func recent(_ channel: GateChannel) async -> Result<[KiwiMessage], KiwiError>
-    /// Returns when something arrives, or after `timeout`.
     func waitForMessages(_ channel: GateChannel, timeout: Duration) async
     func reply(_ channel: GateChannel, to seq: Int, text: String) async -> Result<Void, KiwiError>
 }
@@ -69,7 +57,6 @@ public struct KiwiError: Error, Equatable, CustomStringConvertible {
     public init(_ description: String) { self.description = description }
 }
 
-/// The kiwi CLI, run as the owner with the seat's folder as the working directory.
 public struct KiwiCLI: KiwiTransport {
     public var kiwiPath: String
     let subprocess: any Subprocess

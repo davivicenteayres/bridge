@@ -2,14 +2,11 @@ import Darwin
 import Foundation
 import Synchronization
 
-/// What to run. Nothing goes through a shell.
 public struct ProcessSpec: Sendable, Equatable {
     public var executable: String
     public var arguments: [String]
-    /// `nil` inherits this process's environment.
     public var environment: [String: String]?
     public var currentDirectory: String?
-    /// Written to the child's stdin, which is then closed. `nil` gives it an empty stdin.
     public var stdin: Data?
     public var timeout: Duration
 
@@ -30,9 +27,7 @@ public struct ProcessOutput: Sendable, Equatable {
     public var exitCode: Int32
     public var stdout: String
     public var stderr: String
-    /// Killed because it ran past its timeout.
     public var timedOut: Bool
-    /// Set when it couldn't even start.
     public var launchError: String?
 
     public init(exitCode: Int32, stdout: String = "", stderr: String = "", timedOut: Bool = false, launchError: String? = nil) {
@@ -46,9 +41,7 @@ public struct ProcessOutput: Sendable, Equatable {
     public var succeeded: Bool { exitCode == 0 && !timedOut && launchError == nil }
 }
 
-/// Runs programs. The real one spawns them; tests use a fake.
 public protocol Subprocess: Sendable {
-    /// `onLine` gets each line of stdout and stderr as it arrives. Cancelling the task kills the program.
     func run(_ spec: ProcessSpec, onLine: (@Sendable (String) -> Void)?) async -> ProcessOutput
 }
 
@@ -56,12 +49,8 @@ extension Subprocess {
     public func run(_ spec: ProcessSpec) async -> ProcessOutput { await run(spec, onLine: nil) }
 }
 
-/// Spawns with `posix_spawn` in a process group of its own, so a timeout or a cancel kills
-/// everything it started (`swift test` and `xcodebuild` start many children).
 public struct SpawnSubprocess: Subprocess {
-    /// Each stream keeps at most this many bytes, the last ones.
     public var maxOutputBytes: Int
-    /// After SIGTERM, how long before SIGKILL.
     public var killGrace: Duration
 
     public init(maxOutputBytes: Int = 4 << 20, killGrace: Duration = .seconds(5)) {
@@ -88,7 +77,6 @@ private final class SpawnJob: Sendable {
     let maxOutputBytes: Int
     let killGrace: Duration
     let onLine: (@Sendable (String) -> Void)?
-    /// pid once spawned; `killed` when asked to stop before or after that.
     private let state = Mutex<(pid: pid_t, killed: Bool, timedOut: Bool)>((0, false, false))
 
     init(spec: ProcessSpec, maxOutputBytes: Int, killGrace: Duration, onLine: (@Sendable (String) -> Void)?) {
@@ -118,9 +106,7 @@ private final class SpawnJob: Sendable {
         guard pipe(&inPipe) == 0, pipe(&outPipe) == 0, pipe(&errPipe) == 0 else {
             return ProcessOutput(exitCode: -1, launchError: "pipe: \(String(cString: strerror(errno)))")
         }
-        // Our ends must not leak into other children spawned meanwhile.
         for fd in [inPipe[1], outPipe[0], errPipe[0]] { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
-        // A child that exits before reading stdin must not kill us with SIGPIPE.
         _ = fcntl(inPipe[1], F_SETNOSIGPIPE, 1)
 
         var actions: posix_spawn_file_actions_t?
@@ -136,7 +122,6 @@ private final class SpawnJob: Sendable {
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
         defer { posix_spawnattr_destroy(&attr) }
-        // Own process group, every other fd closed, default signal handlers.
         posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
         posix_spawnattr_setpgroup(&attr, 0)
         var allSignals = sigset_t()
@@ -198,9 +183,9 @@ private final class SpawnJob: Sendable {
 
         let exitCode: Int32
         if status & 0x7f == 0 {
-            exitCode = (status >> 8) & 0xff  // exited
+            exitCode = (status >> 8) & 0xff
         } else {
-            exitCode = 128 + (status & 0x7f)  // killed by a signal, as shells report it
+            exitCode = 128 + (status & 0x7f)
         }
         return ProcessOutput(
             exitCode: exitCode,
@@ -209,7 +194,6 @@ private final class SpawnJob: Sendable {
             timedOut: state.withLock { $0.timedOut })
     }
 
-    /// Reads to EOF, keeping the last `maxOutputBytes`, handing each line to `onLine`.
     private func drain(_ fd: Int32) -> Data {
         var kept = Data()
         var pending = Data()
@@ -227,7 +211,7 @@ private final class SpawnJob: Sendable {
                 onLine(Self.line(pending[pending.startIndex..<nl]))
                 pending.removeSubrange(pending.startIndex...nl)
             }
-            if pending.count > 64 * 1024 {  // a "line" that never ends
+            if pending.count > 64 * 1024 {
                 onLine(Self.line(pending[...]))
                 pending.removeAll()
             }
@@ -250,14 +234,13 @@ private func writeAll(_ fd: Int32, _ data: Data) {
         while left > 0 {
             let n = write(fd, pointer, left)
             if n < 0 && errno == EINTR { continue }
-            if n <= 0 { return }  // the child closed its stdin
+            if n <= 0 { return }
             pointer += n
             left -= n
         }
     }
 }
 
-/// A NULL-terminated `char *[]` for the duration of `body`.
 private func withCStrings<R>(_ strings: [String], _ body: ([UnsafeMutablePointer<CChar>?]) -> R) -> R {
     var pointers: [UnsafeMutablePointer<CChar>?] = strings.map { strdup($0) }
     pointers.append(nil)

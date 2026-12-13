@@ -3,13 +3,9 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-// MARK: - Fakes
-
-/// Records every primitive in order, and fails the ones it's told to.
 final class FakeCrossingOps: CrossingOps {
     struct State {
         var calls: [String] = []
-        /// Calls made from a cancelled task (an undo must never run in one).
         var cancelledCalls: [String] = []
         var failing: Set<String> = []
         var seatAfter = 1
@@ -71,7 +67,7 @@ final class FakeCrossingOps: CrossingOps {
     func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) { try call("undoBring", .bringCode) }
     func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         try call("toMac:\(file.kind.rawValue)", .moveKey)
-        return file.kind != .seen  // no .seen file on the Windows
+        return file.kind != .seen
     }
     func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         try call("toWindows:\(file.kind.rawValue)", .moveKey)
@@ -94,7 +90,6 @@ final class FakeCrossingOps: CrossingOps {
         return []
     }
 
-    // The way back.
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { try call("backPreflight") }
     func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) { try call("pauseMac") }
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
@@ -140,8 +135,6 @@ let forward = [
     "toMac:cursor", "toMac:seen", "start", "seat?", "release",
 ]
 
-// MARK: - Engine
-
 @Suite struct CrossingEngineTests {
     @Test func happyPathMovesEverythingAndKeepsTheToken() async throws {
         let (store, dir) = try tempCrossingStore()
@@ -154,11 +147,10 @@ let forward = [
         #expect(ops.calls == forward)
         #expect(record.phase == .arrived)
         #expect(record.done == CrossingStep.allCases)
-        #expect(record.moved == [.conversation, .key, .cursor])  // no .seen on the Windows
+        #expect(record.moved == [.conversation, .key, .cursor])
         #expect(record.macHandle == "block:4242")
         if case .arrived = events.all.last {} else { Issue.record("no arrived event") }
 
-        // The journal stays for the way back, with the token, readable only by its owner (#851).
         let saved = try #require(store.load(crossingAgent.sessionID))
         #expect(saved.seatToken == "token-0123456789abcdefghij")
         #expect(saved.phase == .arrived)
@@ -167,7 +159,6 @@ let forward = [
         #expect(try FileManager.default.attributesOfItem(atPath: store.folder.path)[.posixPermissions] as? Int == 0o700)
     }
 
-    /// A failure at each step undoes what was done, last first, and deletes the journal.
     @Test(arguments: [
         ("hold", ["versions", "preflight", "hold"]),
         ("stop", ["versions", "preflight", "hold", "stop", "giveBack:token-0123456789abcdefghij"]),
@@ -226,7 +217,6 @@ let forward = [
 
         #expect(result.failureValue == .cancelled)
         #expect(ops.calls.last == "giveBack:token-0123456789abcdefghij")
-        // The undo ran to the end, in a task that wasn't cancelled (it would kill every command).
         #expect(ops.cancelledCalls.allSatisfy { $0 == "seat?" })
         #expect(store.load(crossingAgent.sessionID) == nil)
     }
@@ -249,10 +239,9 @@ let forward = [
         guard case .returned(_, let problems) = events.all.last else { Issue.record("no returned event"); return }
         #expect(problems.count == 1)
         #expect(problems[0].contains("toWindows:key"))
-        // The other undos still ran.
         #expect(ops.calls.suffix(3) == ["undoCommit", "restart", "giveBack:token-0123456789abcdefghij"])
         let kept = try #require(store.load(crossingAgent.sessionID))
-        #expect(kept.moved == [.key])  // the key is still on the Mac: the journal says so
+        #expect(kept.moved == [.key])
         #expect(kept.seatToken != nil)
     }
 
@@ -270,7 +259,7 @@ let forward = [
         let result = await engine(ops, store).cross(crossingAgent)
         if twin {
             guard case .failure(.refused(_, twin: true)) = result else { Issue.record("expected twin, got \(result)"); return }
-            #expect(ops.calls == ["versions"])  // nothing touched
+            #expect(ops.calls == ["versions"])
             #expect(store.all().isEmpty)
         } else {
             #expect((try? result.get()) != nil)
@@ -310,7 +299,6 @@ let forward = [
 
         let ops = FakeCrossingOps()
         let result = await engine(ops, store).recover()
-        // It was in commitWork when the app quit: nothing recorded for it, so only stop and hold are undone.
         #expect(ops.calls == ["restart", "giveBack:tok-halfway-0123456789"])
         #expect(result[crossingAgent.sessionID] == [])
         #expect(store.load(crossingAgent.sessionID) == nil)
@@ -329,9 +317,6 @@ extension Result {
     var failureValue: Failure? { if case .failure(let f) = self { f } else { nil } }
 }
 
-// MARK: - Live primitives over a fake runner
-
-/// Answers by the first rule whose text appears in the command line; remembers every call.
 final class ScriptedCommands: CommandRunner {
     struct Call { let executable: String; let arguments: [String]; let stdin: Data? }
     private let state: Mutex<(rules: [(String, CommandResult)], calls: [Call])>
@@ -347,7 +332,6 @@ final class ScriptedCommands: CommandRunner {
     }
 }
 
-/// Remembers what it was asked to open.
 final class RecordingLauncher: CrossingLauncher {
     let opened = Mutex<[(folder: String, tab: String, program: String, arguments: [String])]>([])
     func launch(folder: String, tab: String, program: String, arguments: [String]) async throws(CrossingError) -> String {
@@ -387,7 +371,6 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         #expect(moved)
         #expect(FileManager.default.contents(atPath: file.macPath) == content)
         #expect(try FileManager.default.attributesOfItem(atPath: file.macPath)[.posixPermissions] as? Int == 0o600)
-        // Read, removed, and looked at again: three ssh calls, all to the WSL.
         #expect(runner.calls.count == 3)
         #expect(runner.calls.allSatisfy { $0.executable == "/usr/bin/ssh" && $0.arguments.contains("win") })
         #expect(runner.calls[0].arguments.last!.contains("f=\"$HOME\"/.kiwi/identities/room/b1.json;"))
@@ -415,7 +398,7 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         ])
         let file = CrossingFile(kind: .key, windowsPath: ".kiwi/k.json", macPath: "\(home)/k.json")
         await #expect(throws: CrossingError.self) { _ = try await liveOps(runner, home: home).moveToMac(file) }
-        #expect(!FileManager.default.fileExists(atPath: file.macPath))  // never two copies
+        #expect(!FileManager.default.fileExists(atPath: file.macPath))
     }
 
     @Test func missingOptionalFileIsFineAKeyIsNot() async throws {
@@ -515,7 +498,6 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         #expect(LiveCrossingOps.seatInList(list, crossingAgent) == true)
         #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: "\"b1\"", with: "\"b2\""), crossingAgent) == false)
         #expect(LiveCrossingOps.seatInList("{\"version\": 2, \"seats\": []}", crossingAgent) == nil)
-        // The channel's name on the Mac may not be the one guessed: `kiwi join` picks it (#1092).
         #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: "\"side-project\"", with: "\"team\""), crossingAgent) == true)
         #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: crossingAgent.sessionID, with: "other"), crossingAgent) == false)
 
@@ -535,8 +517,6 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         #expect(KiwiVersion("dev") == nil)
     }
 }
-
-// MARK: - The code, with real git (the Windows repo is a local folder here)
 
 @Suite struct CrossingCodeTests {
     func sh(_ dir: String, _ script: String) throws -> String {
@@ -559,7 +539,6 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The Windows repo with a base commit and, on the task branch, a WIP commit; the Mac's clone on main, clean.
     func repos() throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
         let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
         let windows = "\(root)/windows", mac = "\(root)/mac"
@@ -593,7 +572,6 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
 
         let was = try await ops.bringCode(agent, code)
         #expect(was == MacCheckout(head: "refs/heads/main", branchWas: nil))
-        // On the task branch, at the base, with the WIP's changes in the files, not in a commit.
         #expect(try sh(mac, "git symbolic-ref --short HEAD") == "t12-fix")
         #expect(try sh(mac, "git rev-parse HEAD") == code.base)
         #expect(try sh(mac, "cat a.txt") == "one\ntwo")
@@ -636,7 +614,6 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
 }
 
 extension CrossingCodeTests {
-    /// The Mac's task branch has a commit the Windows doesn't: refused before anything moves (#1014).
     @Test func macCommitsAreNeverDropped() async throws {
         let (root, windows, mac, code) = try repos()
         defer { try? FileManager.default.removeItem(atPath: root) }
@@ -650,7 +627,6 @@ extension CrossingCodeTests {
         #expect(why == LiveCrossingOps.losesCommits("t12-fix"))
         #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
 
-        // And if it got past the preflight, bringCode refuses too, leaving the Mac as it was.
         await #expect(throws: CrossingError.failed(.bringCode, LiveCrossingOps.losesCommits("t12-fix"))) {
             _ = try await ops.bringCode(agent, code)
         }
@@ -665,8 +641,8 @@ extension CrossingCodeTests {
         var agent = crossingAgent
         agent.macFolder = mac
         let ops = ops(windows)
-        #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)  // not on the Mac
-        _ = try sh(mac, "git branch t12-fix main")  // behind the Windows'
+        #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
+        _ = try sh(mac, "git branch t12-fix main")
         #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
         #expect(try sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
     }

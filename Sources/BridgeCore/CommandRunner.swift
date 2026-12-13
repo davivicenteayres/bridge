@@ -1,12 +1,10 @@
 import Foundation
 import Synchronization
 
-/// What a finished command left behind.
 public struct CommandResult: Sendable, Equatable {
     public var exitCode: Int32
     public var stdout: String
     public var stderr: String
-    /// True when the runner killed the command because it ran past its timeout.
     public var timedOut: Bool
 
     public init(exitCode: Int32, stdout: String = "", stderr: String = "", timedOut: Bool = false) {
@@ -19,12 +17,7 @@ public struct CommandResult: Sendable, Equatable {
     public var succeeded: Bool { exitCode == 0 && !timedOut }
 }
 
-/// Runs a program and waits for it. The real one spawns a process; tests use a fake.
 public protocol CommandRunner: Sendable {
-    /// Cancelling the calling task kills the command. `onLine` gets each line of stdout and stderr
-    /// as it arrives, for showing progress; the full text still comes back in the result.
-    /// `stdin` is written to the command and then closed; nil means stdin is closed from the start.
-    /// What goes there never shows in `ps`, unlike the arguments.
     func run(
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
@@ -43,7 +36,6 @@ extension CommandRunner {
     }
 }
 
-/// Spawns a real process and kills it after `timeout` or when the task is cancelled.
 public struct ProcessRunner: CommandRunner {
     public init() {}
 
@@ -64,7 +56,6 @@ public struct ProcessRunner: CommandRunner {
     }
 }
 
-/// Owns one Process. Process isn't Sendable, so every touch from another thread goes through the lock.
 private final class ProcessBox: Sendable {
     private let executable: String
     private let arguments: [String]
@@ -106,7 +97,6 @@ private final class ProcessBox: Sendable {
             return CommandResult(exitCode: -1, stderr: "não consegui rodar \(name): \(launchError.localizedDescription)")
         }
         if let inPipe, let input {
-            // On its own thread: a command that doesn't read stdin mustn't block the output readers.
             DispatchQueue.global().async { Self.feed(input, to: inPipe.fileHandleForWriting) }
         }
 
@@ -120,7 +110,6 @@ private final class ProcessBox: Sendable {
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout.seconds, execute: killer)
 
-        // Read both pipes at the same time, so a full stderr buffer can't block stdout.
         let errData = Mutex(Data())
         let group = DispatchGroup()
         group.enter()
@@ -145,8 +134,6 @@ private final class ProcessBox: Sendable {
 }
 
 extension ProcessBox {
-    /// Writes everything, then closes. If the command exits without reading, the write gets EPIPE
-    /// instead of a SIGPIPE that would kill the whole app (F_SETNOSIGPIPE, macOS).
     static func feed(_ data: Data, to handle: FileHandle) {
         let fd = handle.fileDescriptor
         _ = fcntl(fd, F_SETNOSIGPIPE, 1)
@@ -166,13 +153,12 @@ extension ProcessBox {
         try? handle.close()
     }
 
-    /// Reads until EOF, handing each finished line to `onLine` as soon as it arrives.
     static func drain(_ handle: FileHandle, onLine: (@Sendable (String) -> Void)?) -> Data {
         guard let onLine else { return handle.readDataToEndOfFile() }
         var all = Data()
         var pending = Data()
         while true {
-            let chunk = handle.availableData  // blocks until data or EOF
+            let chunk = handle.availableData
             if chunk.isEmpty { break }
             all.append(chunk)
             pending.append(chunk)
@@ -193,7 +179,6 @@ extension ProcessBox {
 }
 
 extension Duration {
-    /// The duration as seconds, for Dispatch and for printing.
     public var seconds: Double {
         let (s, attos) = components
         return Double(s) + Double(attos) / 1e18

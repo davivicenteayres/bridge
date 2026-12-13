@@ -5,7 +5,6 @@ public struct BuildOutcome: Sendable, Equatable {
     public var exitCode: Int32
     public var timedOut: Bool
     public var duration: Duration
-    /// The whole log, as far as it was kept.
     public var log: String
 
     public init(exitCode: Int32, timedOut: Bool = false, duration: Duration, log: String) {
@@ -18,13 +17,10 @@ public struct BuildOutcome: Sendable, Equatable {
     public var passed: Bool { exitCode == 0 && !timedOut }
 }
 
-/// Runs an approved job somewhere else than the owner's user.
 public protocol BuildExecuting: Sendable {
     func run(_ job: BuildJob, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> BuildOutcome
 }
 
-/// `sudo -n -u kiwibuild /usr/local/libexec/kiwibridge/kb-run-build`, no arguments, the job on stdin.
-/// The sudo rule allows exactly that and nothing else.
 public struct SudoBuildExecutor: BuildExecuting {
     public var sudo = "/usr/bin/sudo"
     public var user = "kiwibuild"
@@ -39,7 +35,6 @@ public struct SudoBuildExecutor: BuildExecuting {
         let clock = ContinuousClock()
         let start = clock.now
         let stdin = (try? JSONEncoder().encode(job)) ?? Data()
-        // The runner has its own limit for the command; this one covers the clone too.
         let result = await subprocess.run(
             ProcessSpec(sudo, arguments, environment: ["PATH": "/usr/bin:/bin"], stdin: stdin, timeout: timeout + .seconds(300)),
             onLine: onLine)

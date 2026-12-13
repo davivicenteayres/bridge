@@ -1,14 +1,10 @@
 import BridgeCore
 import SwiftUI
 
-/// The Presets tab (`docs/design/bridge2/presets.html`): the list on the left, the editor on the
-/// right. The six from `ccd` can be edited and put back; your own can be created, duplicated and
-/// deleted. A new or duplicated preset never acts without asking, and turning that on asks first.
 struct PresetsView: View {
     @Environment(AppModel.self) private var model
     @State private var editor = PresetEditor(presets: Preset.builtIns)
     @State private var problem: String?
-    /// Waits for a yes before the draft is dropped (another preset, or a new one).
     @State private var pendingLeave: PendingLeave?
     @State private var confirmingSkip = false
     @State private var confirmingReset = false
@@ -19,7 +15,6 @@ struct PresetsView: View {
         case create
     }
 
-    /// `presets.json`, or the demo's copy: the same one "+ Agente" picks from.
     private var store: PresetStore { model.service.presetStore }
 
     var body: some View {
@@ -61,8 +56,6 @@ struct PresetsView: View {
         }
     }
 
-    // MARK: - List
-
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Presets").font(.largeTitle.bold()).padding(.bottom, 6)
@@ -91,8 +84,6 @@ struct PresetsView: View {
                 .padding(.top, 12)
         }
     }
-
-    // MARK: - Editor
 
     private var editorPane: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -262,8 +253,6 @@ struct PresetsView: View {
         }
     }
 
-    // MARK: - Actions
-
     private func load() {
         do {
             editor.reload(try store.load())
@@ -312,7 +301,6 @@ struct PresetsView: View {
         run { (try store.delete(id: id), nil) }
     }
 
-    /// One store call; on success the list reloads and shows `select`, on failure the editor keeps the draft.
     private func run(_ action: () throws -> ([Preset], String?)) {
         do {
             let (list, select) = try action()
@@ -324,9 +312,6 @@ struct PresetsView: View {
     }
 }
 
-// MARK: - Pieces
-
-/// One preset in the list: character, name, "Opus 5.5 · alto · 400k" and the ⚡.
 struct PresetCard: View {
     let preset: Preset
     let selected: Bool
@@ -365,7 +350,6 @@ struct PresetCard: View {
 }
 
 extension PresetCard {
-    /// "Builder, Opus 5.5, esforço alto, 400 mil, age sem pedir confirmação, não salvo".
     var accessibilityText: String {
         var parts = [
             preset.name.isEmpty ? "Sem nome" : preset.name, preset.model.label,
@@ -377,7 +361,6 @@ extension PresetCard {
     }
 }
 
-/// The context window, from 200 thousand to 1 million tokens, in steps of 50 thousand.
 struct WindowSlider: View {
     @Binding var tokens: Int
     private static let marks = [200_000, 400_000, 600_000, 800_000, 1_000_000]
@@ -412,7 +395,6 @@ struct WindowSlider: View {
     }
 }
 
-/// What the agent gets: the lean list, or everything.
 struct ToolChips: View {
     let tools: PresetTools
 
@@ -440,7 +422,6 @@ struct ToolChips: View {
     }
 }
 
-/// Lays chips out in rows, wrapping at the width it's given.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -483,11 +464,8 @@ struct FlowLayout: Layout {
 }
 
 extension Preset {
-    /// The role whose character it wears: its Channels personality. A preset of your own without
-    /// one wears the chat bubble.
     var role: AgentRole? { channelsRole.flatMap(AgentRole.init(rawValue:)) }
 
-    /// The line under the name in the editor.
     var summary: String {
         guard builtIn, let role else { return "Criado por você" }
         return switch role {
@@ -502,6 +480,5 @@ extension Preset {
 }
 
 extension PresetEffort {
-    /// One word, for the segmented control and the list: "extra" instead of "extra alto".
     var shortLabel: String { self == .xhigh ? "extra" : label }
 }

@@ -1,34 +1,19 @@
 import Foundation
 
-/// Where and how to reach the Windows machine. The defaults match the `win` function in `~/.zshrc`.
 public struct BridgeConfig: Sendable {
-    /// ssh host of Windows itself (OpenSSH on port 22).
     public var windowsHost = "windows"
-    /// ssh host of the Linux inside WSL (port 2222). Only answers in code mode.
     public var linuxHost = "win"
-    /// The WSL distro the agents run in.
     public var distro = "Ubuntu-24.04"
     public var sshPath = "/usr/bin/ssh"
-    /// ssh's own ConnectTimeout, in whole seconds.
     public var connectTimeoutSeconds = 4
-    /// Hard limit per ssh command; the status must show in under 5 s.
     public var commandTimeout: Duration = .milliseconds(4500)
-    /// `wsl -d DISTRO -- true` and `wsl --shutdown` on Windows.
     public var wslStartTimeout: Duration = .seconds(60)
-    /// How long to wait for the Linux to answer on `ssh win` after starting WSL (`win up` waits ~30 tries).
     public var linuxWaitTimeout: Duration = .seconds(45)
-    /// `pc-agents restore` and `pc-agents down` (which waits 20 s for the agents on its own).
     public var agentsTimeout: Duration = .seconds(300)
-    /// Listing the agents asks Rex about each one, so it gets more time than the status.
     public var agentsListTimeout: Duration = .seconds(15)
-    /// The agents script inside WSL. `~` is expanded by the remote shell.
     public var pcAgentsPath = "~/.local/bin/pc-agents"
-    /// Where game mode saves the history copy, read right after `pc-agents down` and before the WSL
-    /// goes down (T355). Nil saves nothing (tests).
     public var historyStore: GameHistoryStore? = GameHistoryStore()
-    /// The Rex host label of the WSL's Rex server (the `host=win` of the `win` function).
     public var rexHost = "win"
-    /// The `rex` CLI. A GUI app doesn't get the shell's PATH, so look in the known places.
     public var rexPath: String? = BridgeConfig.findRex()
 
     public init() {}
@@ -45,7 +30,6 @@ public struct BridgeConfig: Sendable {
     }
 }
 
-/// Talks to Windows and its WSL over the ssh connections that already exist. Opens no port on the Mac.
 public struct WindowsBridge: Sendable {
     public let config: BridgeConfig
     let runner: any CommandRunner
@@ -55,10 +39,8 @@ public struct WindowsBridge: Sendable {
         self.runner = runner
     }
 
-    /// ssh exits 255 when it couldn't connect or authenticate.
     static let sshConnectionFailed: Int32 = 255
 
-    /// One PowerShell round trip for the whole Windows side: running distros and RAM.
     static let statusScript = #"""
         $running = (wsl -l --running -q) -replace "`0","" | Where-Object { $_.Trim() -ne "" }
         $os = Get-CimInstance Win32_OperatingSystem
@@ -71,7 +53,6 @@ public struct WindowsBridge: Sendable {
         ["-o", "BatchMode=yes", "-o", "ConnectTimeout=\(config.connectTimeoutSeconds)", host, command]
     }
 
-    /// `stdin` reaches the remote command's stdin (ssh forwards it), out of sight of `ps` on both ends.
     func ssh(
         _ host: String, _ command: String, stdin: Data? = nil, timeout: Duration? = nil,
         onLine: (@Sendable (String) -> Void)? = nil
@@ -80,10 +61,6 @@ public struct WindowsBridge: Sendable {
             config.sshPath, sshArguments(host, command), stdin: stdin, timeout: timeout ?? config.commandTimeout, onLine: onLine)
     }
 
-    /// Looks at Windows and WSL once. Never throws: what failed goes in `problems`.
-    ///
-    /// Both ssh calls start together, so a reachable Windows answers in about a second; the Linux
-    /// call is dropped as soon as Windows says WSL is off.
     public func status() async -> BridgeStatus {
         let clock = ContinuousClock()
         let start = clock.now
@@ -104,7 +81,6 @@ public struct WindowsBridge: Sendable {
         return status
     }
 
-    /// A status every `interval`, starting now, until the stream is dropped.
     public func updates(every interval: Duration = .seconds(10)) -> AsyncStream<BridgeStatus> {
         AsyncStream { continuation in
             let task = Task {
@@ -117,8 +93,6 @@ public struct WindowsBridge: Sendable {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
-
-    // MARK: - Parsing
 
     static func parseWindows(_ result: CommandResult, distro: String) -> BridgeStatus {
         if result.timedOut || result.exitCode == sshConnectionFailed {
@@ -161,7 +135,6 @@ public struct WindowsBridge: Sendable {
         status.wslMemory = parseFree(result.stdout)
     }
 
-    /// The `Mem:` line of `free -b`: total, then used.
     static func parseFree(_ output: String) -> Memory? {
         for line in output.split(whereSeparator: \.isNewline) {
             let fields = line.split(whereSeparator: \.isWhitespace)

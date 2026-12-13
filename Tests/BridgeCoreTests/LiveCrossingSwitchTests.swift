@@ -3,7 +3,6 @@ import Testing
 @testable import BridgeCore
 
 @Suite struct LiveCrossingSwitchTests {
-    /// A fresh set of defaults, as on a Mac where the app never ran.
     private func fresh() -> UserDefaults {
         let name = "kiwibridge-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -11,7 +10,6 @@ import Testing
         return defaults
     }
 
-    /// The app the owner uses must not move agents until the crossing was tried for real.
     @Test func offUntilThePersonTurnsItOn() {
         let defaults = fresh()
         #expect(!LiveCrossingSwitch.isOn(in: defaults))
@@ -27,13 +25,11 @@ import Testing
         #expect(LiveCrossingSwitch.refusal(demo: false, in: defaults) == LiveCrossingSwitch.offReason)
     }
 
-    /// The demo touches no computer, so the switch doesn't apply to it.
     @Test func theDemoIsAlwaysAllowed() {
         let defaults = fresh()
         #expect(LiveCrossingSwitch.refusal(demo: true, in: defaults) == nil)
     }
 
-    /// Anything that isn't a plain "on" reads as off.
     @Test func aStrangeValueIsOff() {
         let defaults = fresh()
         defaults.set("talvez", forKey: LiveCrossingSwitch.key)

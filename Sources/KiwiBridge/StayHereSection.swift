@@ -2,8 +2,6 @@ import AppKit
 import BridgeCore
 import SwiftUI
 
-/// Ajustes → "Nunca sai daqui" (T962): the folders on this Mac whose agents never go to another
-/// computer. The Ponte reads the same list and refuses to move those agents, saying why.
 struct StayHereSection: View {
     @Environment(AppModel.self) private var model
     @State private var list = StayHereList()
@@ -11,7 +9,6 @@ struct StayHereSection: View {
     @State private var note: String?
     @State private var removing: StayHereList.Entry?
 
-    /// The demo marks folders in a copy that lives as long as the app, never in the Mac's list.
     private var store: StayHereStore { model.isDemo ? Self.demoStore : StayHereStore() }
     private static let demoStore = StayHereStore(
         url: FileManager.default.temporaryDirectory

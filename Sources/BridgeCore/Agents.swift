@@ -1,30 +1,20 @@
 import Foundation
 
-/// One Claude Code agent running in a Rex tab of the Windows WSL.
 public struct Agent: Sendable, Codable, Equatable, Identifiable {
     public var pid: Int
-    /// The Rex block (pane) it runs in, on the `win` Rex server.
     public var block: String
-    /// Claude Code's session id, the one `ccd … --resume` takes.
     public var claudeSessionID: String
-    /// Folder it runs in, inside WSL (`/home/dev/code/kiwinotes`).
     public var cwd: String
-    /// What came after `ccd` (`b1`, `rev`, `haiku -n b1`).
     public var args: String
-    /// How the Claude session started: startup, resume, clear or compact.
     public var source: String?
-    /// How long the process has been running, in seconds.
     public var runningSeconds: Int?
     public var rexSessionID: String?
-    /// The Rex session name, which `pc-agents agente` sets to the project name.
     public var rexSession: String?
     public var rexWindowID: String?
-    /// The Rex tab name, which `pc-agents agente` sets to the role (b1, rev…).
     public var rexWindow: String?
 
     public var id: String { block }
 
-    /// The project: the folder under `~/code` (`kiwinotes`, `work/web-server`), else the last folder.
     public var project: String {
         let parts = cwd.split(separator: "/", omittingEmptySubsequences: true)
         if parts.count >= 4, parts[0] == "home", parts[2] == "code" {
@@ -33,8 +23,6 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         return parts.last.map(String.init) ?? cwd
     }
 
-    /// `cwd` with the home folder as `~`, like `pc-agents list` prints it (`/home/NAME` in the WSL,
-    /// `/Users/NAME` on the Mac).
     public var displayCwd: String {
         let parts = cwd.split(separator: "/", omittingEmptySubsequences: true)
         guard parts.count >= 2, parts[0] == "home" || parts[0] == "Users" else { return cwd }
@@ -60,10 +48,8 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
     }
 }
 
-/// The agents of one Rex session.
 public struct AgentGroup: Sendable, Equatable, Identifiable {
     public var rexSessionID: String?
-    /// The Rex session name, or the project when Rex didn't say.
     public var name: String
     public var agents: [Agent]
 
@@ -72,7 +58,6 @@ public struct AgentGroup: Sendable, Equatable, Identifiable {
 
 public struct AgentList: Sendable, Equatable {
     public var agents: [Agent]
-    /// What went wrong, in Portuguese, for the screen. Empty when all is well.
     public var problems: [String]
     public var checkedAt: Date
 
@@ -82,7 +67,6 @@ public struct AgentList: Sendable, Equatable {
         self.checkedAt = checkedAt
     }
 
-    /// Grouped by Rex session, sessions by name, tabs by name inside each.
     public var groups: [AgentGroup] {
         var order: [String] = []
         var byKey: [String: AgentGroup] = [:]
@@ -107,9 +91,6 @@ public struct AgentList: Sendable, Equatable {
 }
 
 extension WindowsBridge {
-    /// Runs inside WSL: the same as `live_agents | with_rex_labels` in `pc-agents`, plus the Rex ids
-    /// (for opening the tab) and how long each process has run. Reads only; changes nothing.
-    /// One JSON object per agent, then `__end__` so we know the script got to the end.
     static let agentsScript = #"""
         set -uo pipefail
         export PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.kiwi/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
@@ -143,12 +124,10 @@ extension WindowsBridge {
         echo __end__
         """#
 
-    /// The script goes base64 so no quote of it reaches the remote shell.
     public static var agentsCommand: String {
         "printf %s \(Data(agentsScript.utf8).base64EncodedString()) | base64 -d | bash"
     }
 
-    /// The agents running now in the WSL, like `win ls`. Never throws: what failed goes in `problems`.
     public func agents() async -> AgentList {
         let checkedAt = Date()
         let result = await ssh(config.linuxHost, Self.agentsCommand, timeout: config.agentsListTimeout)
@@ -178,12 +157,6 @@ extension WindowsBridge {
         return AgentList(agents: agents, problems: problems)
     }
 
-    /// Shows the agent's tab in the Rex app on this Mac (session and tab of the `win` host).
-    /// Returns false when no Rex app took it.
-    ///
-    /// The session lives on the `win` Rex server, so the request goes through that server, to the
-    /// Mac app's connection there (`rex -S win -C <app> do session.select`). Asked through the Mac's
-    /// own server, the app answers SessionNotFoundOnServer (seen live, T358).
     public func openInRex(_ agent: Agent) async -> Bool {
         guard let rex = config.rexPath, let session = agent.rexSessionID, !session.isEmpty else { return false }
         let server = ["-S", config.rexHost]
@@ -199,7 +172,6 @@ extension WindowsBridge {
     }
 }
 
-/// The JSON the agents script prints, field names as in `pc-agents`.
 private struct RawAgent: Decodable {
     var pid: Int
     var block: String

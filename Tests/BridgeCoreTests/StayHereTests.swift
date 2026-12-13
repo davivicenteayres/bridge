@@ -9,7 +9,7 @@ import Testing
         "/Users/dev/work/web-server",
         "/Users/dev/work/web-server/",
         "/Users/dev/work/web-server/api/src",
-        "/users/DEV/Work/Web-Server/api",  // APFS ignores case: so do we
+        "/users/DEV/Work/Web-Server/api",
         "/Users/dev/work/other/../web-server/x",
     ])
     func coveredPaths(path: String) {
@@ -27,10 +27,8 @@ import Testing
         let real = dir.appending(path: "real/project")
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: dir.appending(path: "link"), withDestinationURL: dir.appending(path: "real"))
-        // Marked by its real path, the agent's cwd comes through the link…
         let byReal = StayHereList(entries: [.init(path: real.path)])
         #expect(byReal.covering(macPath: dir.appending(path: "link/project/src").path) != nil)
-        // …and marked through the link, the agent's cwd is the real path.
         let byLink = StayHereList(entries: [.init(path: dir.appending(path: "link/project").path)])
         #expect(byLink.covering(macPath: real.path) != nil)
     }
@@ -48,9 +46,9 @@ import Testing
         let added = [
             l.add("/Users/dev/work/a/b"),
             l.add("/Users/dev/work/c"),
-            l.add("/Users/dev/work/a/b/c"),  // already inside a mark
-            l.add("/Users/dev/work/c/"),  // the same one
-            l.add("/Users/dev/work"),  // a parent replaces both
+            l.add("/Users/dev/work/a/b/c"),
+            l.add("/Users/dev/work/c/"),
+            l.add("/Users/dev/work"),
         ]
         #expect(added == [true, true, false, false, true])
         #expect(l.entries.map(\.path) == ["/Users/dev/work"])
@@ -83,7 +81,6 @@ import Testing
         #expect(try store.load() == list)
     }
 
-    /// Fails closed: a broken file is an error, never an empty list that would let everything move.
     @Test func brokenFileIsAnError() throws {
         let store = tempStore()
         try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)

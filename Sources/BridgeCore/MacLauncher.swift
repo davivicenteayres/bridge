@@ -1,19 +1,10 @@
 import Foundation
 
-// "+ Agente" on the Mac (spec #689, case 2): starts `claude` with a preset's command in a new Rex tab,
-// in the project's session (created if missing), or in Terminal when Rex isn't installed.
-// The Bridge doesn't become a terminal: it opens the tab and shows it.
-
-/// Which agent to start on this Mac, and where.
 public struct MacAgentLaunch: Sendable, Equatable {
-    /// The project's folder, absolute.
     public var folder: String
-    /// The Rex tab's name (`b1`, `rev`). Nil: the next free one for the preset (`MacLauncher.suggestTab`).
     public var tab: String?
     public var preset: Preset
-    /// Words after the preset's own (`--resume ID`).
     public var extra: [String]
-    /// The Rex session to go in. Nil: the folder's name.
     public var session: String?
 
     public init(folder: String, tab: String? = nil, preset: Preset, extra: [String] = [], session: String? = nil) {
@@ -24,11 +15,8 @@ public struct MacAgentLaunch: Sendable, Equatable {
         self.session = session
     }
 
-    /// The Rex session the agent goes in: the folder's name, as `pc-agents` does on Windows, unless
-    /// another one was asked for (a parked agent goes back to the session it left).
     public var sessionLabel: String { session ?? URL(fileURLWithPath: folder).lastPathComponent }
 
-    /// What's wrong, in Portuguese, before anything runs.
     public func problem(fileManager: FileManager = .default) -> String? {
         if let p = preset.problem { return p }
         var isDir: ObjCBool = false
@@ -42,18 +30,14 @@ public struct MacAgentLaunch: Sendable, Equatable {
     }
 }
 
-/// Where the agent ended up.
 public struct MacLaunched: Sendable, Equatable {
     public enum Place: Sendable, Equatable {
-        /// A Rex tab: its session, window and pane.
         case rex(session: String, window: String?, block: String?)
-        /// A Terminal window (no Rex on this Mac).
         case terminal
     }
 
     public var place: Place
     public var tab: String
-    /// The Rex app showed the new tab. False when no Rex app was open: the tab is there anyway.
     public var shown: Bool
 
     public init(place: Place, tab: String, shown: Bool) {
@@ -72,9 +56,6 @@ public struct MacLauncher: Sendable {
         self.runner = runner
     }
 
-    /// The tab name for a preset, given the tabs already in the session: `shortcut1`, `shortcut2`…
-    /// (`b1`, `rev1`), like `ccd`. A preset without a shortcut is `agente1`… The lead takes no number,
-    /// as in `ccd`: a second one in the same session is refused by `start`.
     public static func suggestTab(for preset: Preset, taken: [String]) -> String {
         let used = Set(taken.map { $0.lowercased() })
         let base = preset.shortcut.isEmpty ? "agente" : preset.shortcut
@@ -84,7 +65,6 @@ public struct MacLauncher: Sendable {
         return "\(base)\(n)"
     }
 
-    /// Starts the agent. Returns where it went, or what went wrong in Portuguese.
     public func start(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
         if let problem = launch.problem() { return .failure(LaunchFailure(problem)) }
         let line = launch.preset.shellCommand(extra: launch.extra)
@@ -99,8 +79,6 @@ public struct MacLauncher: Sendable {
         }
     }
 
-    /// Runs `line` in a new Rex tab of the folder's session (a new session when the folder has none).
-    /// `pickTab` gets the tabs already there and names the new one, or refuses.
     func open(
         rex: String, folder: String, sessionLabel: String, line: String,
         pickTab: ([String]) -> Result<String, LaunchFailure>
@@ -120,7 +98,6 @@ public struct MacLauncher: Sendable {
         case .failure(let failure): return .failure(failure)
         }
 
-        // `--interactive`: the tab gets the same PATH as a terminal of yours (where `claude` and `jq` are).
         let command = ["--interactive", "--json", "--", "/bin/zsh", "-c", line]
         let created: CommandResult
         if let existing {
@@ -139,7 +116,6 @@ public struct MacLauncher: Sendable {
         return .success(MacLaunched(place: .rex(session: session, window: ids.window, block: ids.block), tab: tab, shown: shown))
     }
 
-    /// Brings the session (and tab) forward in every open Rex app.
     func show(session: String, window: String?) async -> Bool {
         guard let rex = rexPath else { return false }
         let list = await runner.run(rex, ["client", "ls", "--json"], timeout: .seconds(5))
@@ -167,9 +143,6 @@ public struct MacLauncher: Sendable {
         return .success(MacLaunched(place: .terminal, tab: tab, shown: true))
     }
 
-    // MARK: - Parsing
-
-    /// The id of the session with this label, from `rex ls --json`.
     static func session(labelled label: String, in json: String) -> String? {
         struct Session: Decodable {
             let label: String?
@@ -184,7 +157,6 @@ public struct MacLauncher: Sendable {
         return root.sessions.values().first { $0.label == label }?.sessionID
     }
 
-    /// The tab names of a session, from `rex session inspect --json`.
     static func windowLabels(_ json: String) -> [String] {
         struct Window: Decodable { let label: String? }
         struct Session: Decodable { let windows: Lenient<[Lenient<Window>]>? }
@@ -197,8 +169,6 @@ public struct MacLauncher: Sendable {
         return windows.values().compactMap(\.label)
     }
 
-    /// What `rex new --json` (`session_id`, `initial_windows[0]`) or `rex window new --json`
-    /// (`window_id`, `block_ids`) printed.
     static func createdIDs(_ json: String) -> (session: String?, window: String?, block: String?) {
         struct Window: Decodable {
             let windowID: Lenient<String>?
@@ -227,22 +197,14 @@ public struct MacLauncher: Sendable {
         return (root.sessionID?.value, window, blocks?.first)
     }
 
-    /// Inside an AppleScript string: backslash and double quote escaped.
     static func appleScriptEscaped(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
     }
 }
 
-// MARK: - Arriving from the other computer
-
-/// The Ponte's launcher (T1037): the agent that crosses opens in a Rex tab of its project's session,
-/// with the command the engine built (`claude --resume …`), and that tab is closed if the crossing is
-/// undone.
 extension MacLauncher: CrossingLauncher {
     static let handlePrefix = "rex:"
 
-    /// Without Rex nothing is started: a Terminal window can't be closed from here, and an undone
-    /// crossing would leave the agent running on both computers.
     public func launch(folder: String, tab: String, program: String, arguments: [String]) async throws(CrossingError) -> String {
         guard let rex = rexPath else {
             throw .failed(.startOnMac, "sem o Rex neste Mac a Bridge não tem como fechar o agente se a travessia for desfeita")
@@ -268,7 +230,6 @@ extension MacLauncher: CrossingLauncher {
         _ = await runner.run(rex, ["block", "close", String(handle.dropFirst(Self.handlePrefix.count))], timeout: .seconds(10))
     }
 
-    /// The tab keeps the name it had on the other computer; when that name is taken here, `b1-2`, `b1-3`…
     static func freeTab(_ tab: String, taken: [String]) -> String {
         let used = Set(taken.map { $0.lowercased() })
         guard used.contains(tab.lowercased()) else { return tab }
@@ -277,8 +238,6 @@ extension MacLauncher: CrossingLauncher {
         return "\(tab)-\(n)"
     }
 
-    /// One shell line from a program and its arguments. The MCP file's path keeps its `$HOME` for the
-    /// shell to expand, as in `Preset.shellCommand`; every other word is quoted.
     static func shellLine(program: String, arguments: [String]) -> String {
         let words = arguments.indices.map { i in
             i > 0 && arguments[i - 1] == "--mcp-config" && arguments[i] == Preset.mcpConfigPath
@@ -288,7 +247,6 @@ extension MacLauncher: CrossingLauncher {
     }
 }
 
-/// Why an agent didn't start, in Portuguese, with the command's first error line when there is one.
 public struct LaunchFailure: Error, Sendable, Equatable, CustomStringConvertible {
     public var description: String
 
@@ -301,10 +259,6 @@ public struct LaunchFailure: Error, Sendable, Equatable, CustomStringConvertible
     }
 }
 
-// MARK: - Which preset each agent came from
-
-/// The agents the Bridge started on this Mac, by Rex pane, so the Agentes tab shows their preset
-/// (the tab name alone doesn't say it for a created preset). `launched.json` in Application Support.
 public struct LaunchedAgentsStore: Sendable {
     public let url: URL
 
@@ -319,11 +273,8 @@ public struct LaunchedAgentsStore: Sendable {
         var at: Date
     }
 
-    /// A pane recorded this recently is kept even if the list doesn't show it yet (`claude` takes a
-    /// moment to show up), so two agents started seconds apart don't erase each other.
     public static let grace: TimeInterval = 10 * 60
 
-    /// Rex pane → preset id.
     public func load() -> [String: String] { entries().mapValues(\.preset) }
 
     func entries() -> [String: Entry] {
@@ -333,7 +284,6 @@ public struct LaunchedAgentsStore: Sendable {
         return (try? decoder.decode([String: Entry].self, from: data)) ?? [:]
     }
 
-    /// Records one, and forgets the panes no agent runs in anymore (`alive`), unless they're recent.
     public func record(block: String, presetID: String, alive: Set<String>, now: Date = Date()) {
         var map = entries().filter { alive.contains($0.key) || now.timeIntervalSince($0.value.at) < Self.grace }
         map[block] = Entry(preset: presetID, at: now)

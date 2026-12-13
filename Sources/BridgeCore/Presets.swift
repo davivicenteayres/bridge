@@ -1,11 +1,5 @@
 import Foundation
 
-// Presets: how the Bridge starts an agent. The six built-ins are the `ccd` personas from the
-// the owner's `~/.zshrc` (`_ccd_persona` + the defaults in `ccd`), with the same model, effort and
-// auto-compact window. The Mac is the source of the presets (spec #689): to start an agent on
-// Windows, the Bridge builds the whole `claude` command here and sends it over `ssh win`.
-
-/// The models `ccd` knows by name.
 public enum PresetModel: String, Sendable, Codable, CaseIterable {
     case opus = "claude-opus-5-5"
     case sonnet = "claude-sonnet-5-5"
@@ -22,7 +16,6 @@ public enum PresetModel: String, Sendable, Codable, CaseIterable {
     }
 }
 
-/// `claude --effort`.
 public enum PresetEffort: String, Sendable, Codable, CaseIterable {
     case low, medium, high, xhigh, max
 
@@ -37,39 +30,27 @@ public enum PresetEffort: String, Sendable, Codable, CaseIterable {
     }
 }
 
-/// Which tools the agent gets.
 public enum PresetTools: String, Sendable, Codable, CaseIterable {
-    /// `ccd` by default: a short list of tools, MCP only context7, compacts at the preset's window.
     case lean
-    /// `ccd full`: every tool, MCP server and skill.
     case full
 
-    /// The tools of a lean agent, in `ccd`'s order.
     public static let leanList = [
         "Bash", "Read", "Edit", "Write", "Grep", "Glob", "ToolSearch", "WebFetch", "WebSearch", "Monitor", "NotebookEdit", "TaskStop",
     ]
 }
 
 public struct Preset: Sendable, Codable, Equatable, Identifiable {
-    /// Stable across renames: the built-ins use the `ccd` persona word (`builder`, `bug`…).
     public var id: String
     public var name: String
-    /// The short word typed for it, as in `ccd b1` / `win agente kiwinotes b1`.
     public var shortcut: String
-    /// The program that runs the agent. Only `claude` for now.
     public var program: String
     public var model: PresetModel
     public var effort: PresetEffort
-    /// Auto-compact window, in tokens (`ccd builder` = 400 000).
     public var contextWindow: Int
     public var tools: PresetTools
-    /// Added to the system prompt (`--append-system-prompt`). Empty in every `ccd` persona.
     public var extraInstructions: String
-    /// Act without asking for confirmation (`--dangerously-skip-permissions`): the ⚡ badge.
     public var skipPermissions: Bool
-    /// The personality it takes in Channels (`lead`, `builder`…), when it joins one.
     public var channelsRole: String?
-    /// One of the six that come from `ccd`.
     public var builtIn: Bool
 
     public init(
@@ -91,13 +72,8 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         self.builtIn = builtIn
     }
 
-    /// The limits the editor allows for the window (50k to 1M).
     public static let windowRange = 50_000...1_000_000
 
-    // MARK: - The six from ccd
-
-    /// Same values as `ccd` in `~/.zshrc` (15/11/2026 setup): every persona is lean and runs with
-    /// `--dangerously-skip-permissions`.
     public static let builtIns: [Preset] = [
         Preset(
             id: "lead", name: "Lead", shortcut: "lead", model: .opus, effort: .high, contextWindow: 600_000,
@@ -119,12 +95,10 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
             skipPermissions: true, channelsRole: "releaser", builtIn: true),
     ]
 
-    /// `ccd` with no persona: what a new preset starts from, but asking before it acts.
     public static func blank(id: String = UUID().uuidString, name: String = "Novo preset") -> Preset {
         Preset(id: id, name: name, shortcut: "", model: .opus, effort: .medium, contextWindow: 200_000, skipPermissions: false)
     }
 
-    /// What's wrong with it, in Portuguese, for the editor. `nil` when it can be saved.
     public var problem: String? {
         if name.trimmingCharacters(in: .whitespaces).isEmpty { return "O preset precisa de um nome." }
         if !shortcut.isEmpty, !Self.isValidShortcut(shortcut) {
@@ -135,19 +109,13 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         return nil
     }
 
-    /// Lowercase letters and hyphens, so `b1`/`rev2` still read as shortcut + number.
     static func isValidShortcut(_ s: String) -> Bool {
         guard let first = s.first, ("a"..."z").contains(first), !s.hasSuffix("-") else { return false }
         return s.allSatisfy { ("a"..."z").contains($0) || $0 == "-" }
     }
 
-    // MARK: - The command
-
-    /// Where the lean agent's MCP list lives, as `ccd` writes it: only context7, read from
-    /// `~/.claude.json`, in a fixed file so a resumed session finds it again.
     public static let mcpConfigPath = "$HOME/.claude/ccd-mcp.json"
 
-    /// The `claude` arguments, as `ccd` passes them. `extra` goes last (`--resume ID`, a first message).
     public func arguments(mcpConfig: String = Preset.mcpConfigPath, extra: [String] = []) -> [String] {
         var args: [String] = []
         if tools == .lean {
@@ -161,16 +129,11 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         return args + extra
     }
 
-    /// `{"autoCompactWindow":N,"modelSettings":{"<model>":{"autoCompactWindow":N}}}`, as `ccd` writes it.
     public var settingsJSON: String {
         "{\"autoCompactWindow\":\(contextWindow),\"modelSettings\":{\"\(model.rawValue)\":{\"autoCompactWindow\":\(contextWindow)}}}"
     }
 
-    /// The whole line for a shell (zsh or bash, on the Mac or in the WSL), ready to go over `ssh win`.
-    /// A lean agent first refreshes its MCP file from `~/.claude.json`, like `ccd` does; if that fails,
-    /// `claude` still starts with the file from last time.
     public func shellCommand(extra: [String] = []) -> String {
-        // The MCP path goes in double quotes, so "$HOME" is each computer's own home.
         let mcp = "\"\(Self.mcpConfigPath)\""
         let args = arguments(extra: extra)
         let words = args.indices.map { i in
@@ -182,7 +145,6 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         return "\(refresh); \(claude)"
     }
 
-    /// Single quotes, except for words that need none.
     public static func shellQuote(_ word: String) -> String {
         let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./,=:@%+")
         if !word.isEmpty, word.unicodeScalars.allSatisfy({ safe.contains($0) }) { return word }
@@ -190,10 +152,6 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     }
 }
 
-// MARK: - Store
-
-/// The presets on the Mac: `~/Library/Application Support/KiwiBridge/presets.json`. Without the
-/// file, the six from `ccd`. An edited built-in stays edited; one this version adds shows up too.
 public struct PresetStore: Sendable {
     public let url: URL
 
@@ -228,7 +186,6 @@ public struct PresetStore: Sendable {
         }
     }
 
-    /// Built-ins first, in `ccd`'s order, then the ones created here, in the order they were made.
     public func load() throws(StoreError) -> [Preset] {
         guard FileManager.default.fileExists(atPath: url.path) else { return Preset.builtIns }
         let saved: [Preset]
@@ -248,7 +205,6 @@ public struct PresetStore: Sendable {
         return builtIns + created
     }
 
-    /// Saves an edited or new preset (by `id`).
     @discardableResult
     public func save(_ preset: Preset) throws(StoreError) -> [Preset] {
         if let problem = preset.problem { throw .invalid(problem) }
@@ -269,15 +225,12 @@ public struct PresetStore: Sendable {
         return all
     }
 
-    /// A new preset from `ccd`'s defaults, asking before it acts. Returns it, already saved.
     public func create(name: String = "Novo preset") throws(StoreError) -> Preset {
         let preset = Preset.blank(name: uniqueName(name, in: try load()))
         try save(preset)
         return preset
     }
 
-    /// A copy under a new name and no shortcut. Like every new preset, it asks before it acts:
-    /// the ⚡ is turned on by hand, never inherited.
     public func duplicate(id: String) throws(StoreError) -> Preset {
         let all = try load()
         guard let original = all.first(where: { $0.id == id }) else { throw .notFound(id) }
@@ -291,7 +244,6 @@ public struct PresetStore: Sendable {
         return copy
     }
 
-    /// Puts a built-in back to `ccd`'s values.
     @discardableResult
     public func reset(id: String) throws(StoreError) -> [Preset] {
         guard let original = Preset.builtIns.first(where: { $0.id == id }) else { throw .notFound(id) }

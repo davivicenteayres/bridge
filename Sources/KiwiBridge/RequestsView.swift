@@ -2,7 +2,6 @@ import BuildGate
 import BuildGateCore
 import SwiftUI
 
-/// Pedidos: the build the Windows is asking for now (the big card, like design 5) and the last ones.
 struct RequestsView: View {
     @Environment(GateModel.self) private var gate
 
@@ -20,7 +19,6 @@ struct RequestsView: View {
                 SetupCard()
             }
 
-            // The hero: the request going on now, or one that just ended (it stays a minute, then joins the list).
             TimelineView(.periodic(from: .now, by: 5)) { context in
                 let hero = heroRecord(now: context.date)
                 VStack(alignment: .leading, spacing: 24) {
@@ -60,7 +58,6 @@ struct GateToggle: View {
     }
 }
 
-/// One line saying who's answering, as a glass capsule.
 struct GateStatusLine: View {
     @Environment(GateModel.self) private var gate
 
@@ -100,7 +97,6 @@ struct GateStatusLine: View {
     }
 }
 
-/// What's missing on the Mac, step by step, while the gate isn't set up.
 struct SetupCard: View {
     @Environment(GateModel.self) private var gate
 
@@ -123,8 +119,6 @@ struct SetupCard: View {
         .glassEffect(in: .rect(cornerRadius: 20))
     }
 }
-
-// MARK: - The big card
 
 struct RequestHeroCard: View {
     let record: GateRecord
@@ -173,7 +167,6 @@ struct PhaseSubtitle: View {
     var body: some View {
         switch record.phase {
         case .building:
-            // A clock that ticks while it runs.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let elapsed = context.date.timeIntervalSince(record.startedAt ?? record.receivedAt)
                 Text("No usuário kiwibuild · \(Format.duration(elapsed))")
@@ -187,7 +180,6 @@ struct PhaseSubtitle: View {
     }
 }
 
-/// Command, project, task, commit, who asked and as whom it runs, like the design's sheet.
 struct RequestDetails: View {
     let record: GateRecord
 
@@ -235,7 +227,6 @@ struct RequestDetails: View {
     }
 }
 
-/// The end of the build's output; follows the last line while it runs.
 struct LogView: View {
     let lines: [String]
     var live = false
@@ -272,7 +263,6 @@ struct LogView: View {
     }
 }
 
-/// The round icon of a request: what it's waiting for, or how it ended.
 struct PhaseBadge: View {
     let phase: GateRecord.Phase
     var size: CGFloat = 34
@@ -294,8 +284,6 @@ struct PhaseBadge: View {
         .animation(.smooth, value: phase)
     }
 }
-
-// MARK: - The list
 
 struct RecentList: View {
     let records: [GateRecord]
@@ -383,8 +371,6 @@ struct RequestRow: View {
     }
 }
 
-// MARK: - Words, colors and symbols per phase
-
 enum RequestStyle {
     static func title(_ r: GateRecord) -> String {
         switch r.phase {
@@ -418,7 +404,6 @@ enum RequestStyle {
         }
     }
 
-    /// The few words on the right of a row.
     static func short(_ r: GateRecord) -> String {
         switch r.phase {
         case .checking: "conferindo"

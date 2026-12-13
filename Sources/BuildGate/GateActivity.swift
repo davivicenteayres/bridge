@@ -1,21 +1,15 @@
 import BuildGateCore
 import Foundation
 
-/// One build request as the app shows it: what was asked, where it is, and how it ended.
 public struct GateRecord: Sendable, Equatable, Codable, Identifiable {
     public enum Phase: Sendable, Equatable, Codable {
-        /// Received; checking the list of commands and fetching the commit from the Windows.
         case checking
-        /// A new agent (or a new key): its first finger, before anything else.
         case authorizingAgent
-        /// The Touch ID dialog is up for this build.
         case waitingForFinger
         case building
         case passed
         case failed
-        /// Answered without building; the code says why (`denied`, `gameMode`, `unverified`…).
         case refused(String)
-        /// The app quit while it was going.
         case interrupted
 
         public var isActive: Bool {
@@ -41,19 +35,16 @@ public struct GateRecord: Sendable, Equatable, Codable, Identifiable {
     public var channel: String
     public var seq: Int
     public var from: String
-    /// Nil when the gate refused it before reading it (bad signature, too old…).
     public var request: BuildRequest?
     public var receivedAt: Date
     public var phase: Phase
     public var commit: Commit?
-    /// The command from the Mac's list, as it runs.
     public var argv: [String]?
     public var startedAt: Date?
     public var finishedAt: Date?
     public var exitCode: Int32?
     public var timedOut = false
     public var durationSeconds: Double?
-    /// The last lines of the build: live while it runs, the end of the log once it's done.
     public var log: [String] = []
 
     public var id: String { "\(channel)#\(seq)" }
@@ -67,10 +58,8 @@ public struct GateRecord: Sendable, Equatable, Codable, Identifiable {
         self.phase = phase
     }
 
-    /// `swift test`, or the name from the request while the list wasn't read yet.
     public var commandLine: String { argv?.joined(separator: " ") ?? request?.command ?? "?" }
 
-    /// Why it wasn't built, in a few words for the list.
     public static func refusalText(_ code: String) -> String {
         switch code {
         case "invalid": "pedido mal escrito"
@@ -90,23 +79,18 @@ public struct GateRecord: Sendable, Equatable, Codable, Identifiable {
     }
 }
 
-/// The requests the gate saw, newest first: the one going on now and the last few.
 public struct GateActivity: Sendable, Equatable, Codable {
     public private(set) var records: [GateRecord] = []
 
     public static let keep = 30
-    /// Lines kept while a build runs (the screen shows the end).
     public static let liveLines = 300
-    /// Lines kept once it's done, like the answer the agent gets.
     public static let finalLines = BuildGateService.logTailLines
 
     public init(records: [GateRecord] = []) { self.records = records }
 
-    /// The request the gate is busy with, if any.
     public var current: GateRecord? { records.first { $0.phase.isActive } }
     public var activeCount: Int { records.count { $0.phase.isActive } }
 
-    /// Folds one event from the service in. Returns true when a request ended (worth saving).
     @discardableResult
     public mutating func apply(_ event: GateEvent, at date: Date = Date()) -> Bool {
         switch event {
@@ -118,7 +102,6 @@ public struct GateActivity: Sendable, Equatable, Codable {
 
         case .checked(let channel, let seq, let commit, let argv):
             update(channel, seq) {
-                // Subject and author come from the repo: cleaned like any text from outside.
                 $0.commit = .init(
                     sha: commit.sha, subject: BuildGateService.oneLine(commit.subject, max: 120),
                     author: BuildGateService.oneLine(commit.author, max: 40))
@@ -127,7 +110,6 @@ public struct GateActivity: Sendable, Equatable, Codable {
             return false
 
         case .waitingForFinger(let channel, let seq, _):
-            // Before the commit is checked, the finger is for the agent itself.
             update(channel, seq) { $0.phase = $0.commit == nil ? .authorizingAgent : .waitingForFinger }
             return false
 
@@ -167,7 +149,6 @@ public struct GateActivity: Sendable, Equatable, Codable {
                 }
                 return true
             }
-            // Chat sent to the gate isn't a request: no card for it.
             guard why != "format" else { return false }
             var record = GateRecord(channel: channel, seq: seq, from: "?", request: nil, receivedAt: date, phase: .refused(why))
             record.finishedAt = date
@@ -177,7 +158,6 @@ public struct GateActivity: Sendable, Equatable, Codable {
         }
     }
 
-    /// After a restart nothing is running anymore: whatever was going is marked as cut short.
     public mutating func markInterrupted() {
         for i in records.indices where records[i].phase.isActive {
             records[i].phase = .interrupted
@@ -194,7 +174,6 @@ public struct GateActivity: Sendable, Equatable, Codable {
     }
 }
 
-/// The list on disk, so the last requests are still there after a restart. Private to the owner.
 public struct GateActivityStore: Sendable {
     public let url: URL
 

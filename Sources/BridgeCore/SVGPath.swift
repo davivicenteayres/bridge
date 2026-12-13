@@ -10,7 +10,6 @@ public struct SVGPoint: Sendable, Equatable {
     }
 }
 
-/// One step of a path, with absolute points. Quadratic curves and arcs come out as cubics.
 public enum SVGSegment: Sendable, Equatable {
     case move(SVGPoint)
     case line(SVGPoint)
@@ -22,8 +21,6 @@ public struct SVGPathError: Error, Equatable, CustomStringConvertible {
     public var description: String
 }
 
-/// Reads the `d` of an SVG path: M L H V C Q A Z, absolute or relative. Enough for the characters
-/// the Channels draws (`Characters.swift`); smooth curves (S, T) aren't there and aren't read.
 public enum SVGPath {
     public static func parse(_ d: String) throws(SVGPathError) -> [SVGSegment] {
         var tokens = Tokens(d)
@@ -41,7 +38,7 @@ public enum SVGPath {
             if let letter = tokens.command() {
                 command = letter
             } else if command == "M" {
-                command = "L"  // more pairs after a move are lines
+                command = "L"
             } else if command == "m" {
                 command = "l"
             }
@@ -84,7 +81,7 @@ public enum SVGPath {
             case "Z":
                 out.append(.close)
                 current = start
-                command = nil  // a number right after Z is an error, not another Z
+                command = nil
             default:
                 throw SVGPathError(description: "comando \(c) não é lido")
             }
@@ -92,7 +89,6 @@ public enum SVGPath {
         return out
     }
 
-    /// An elliptical arc as cubics, one per quarter turn at most (SVG 1.1, appendix F.6).
     static func arc(from p0: SVGPoint, rx: Double, ry: Double, rotation: Double, large: Bool, sweep: Bool, to p1: SVGPoint) -> [SVGSegment] {
         if p0 == p1 { return [] }
         var rx = abs(rx), ry = abs(ry)
@@ -139,7 +135,6 @@ public enum SVGPath {
         }
     }
 
-    /// Walks the text: letters are commands, everything else is numbers split by spaces, commas or signs.
     private struct Tokens {
         private let chars: [Character]
         private var i = 0
@@ -157,7 +152,6 @@ public enum SVGPath {
             while i < chars.count, chars[i].isWhitespace || chars[i] == "," { i += 1 }
         }
 
-        /// The command letter here, if there is one.
         mutating func command() -> Character? {
             skipSeparators()
             guard i < chars.count, chars[i].isLetter, chars[i] != "e", chars[i] != "E" else { return nil }

@@ -5,17 +5,11 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// The build requests (T356) as the app shows them. Live, the app is the gate itself: it reads the
-/// channels in `gate.json`, asks for Touch ID and runs the build, like `kb-gate run`. Only one of the
-/// two answers at a time (`GateLock`).
 @MainActor @Observable
 final class GateModel {
     enum State: Equatable {
-        /// Turned off in the app: requests wait unanswered.
         case off
-        /// Something is missing on the Mac; the setup card says what.
         case notConfigured(String)
-        /// `kb-gate run` (or another copy of the app) is answering.
         case busyElsewhere(String)
         case listening([String])
     }
@@ -30,9 +24,7 @@ final class GateModel {
     let isDemo: Bool
     private(set) var activity: GateActivity
     private(set) var state: State
-    /// The last thing that went wrong reading kiwi; cleared when a request comes through.
     private(set) var problem: String?
-    /// Bumped when a request needs the owner: the window comes forward on Pedidos.
     private(set) var attention = 0
 
     var enabled: Bool {
@@ -74,7 +66,6 @@ final class GateModel {
     var current: GateRecord? { activity.current }
     var records: [GateRecord] { activity.records }
 
-    /// What the Mac still needs before the gate can answer (shown while it isn't configured).
     var setup: [SetupItem] {
         let fm = FileManager.default
         return [
@@ -90,10 +81,8 @@ final class GateModel {
         ]
     }
 
-    /// Brings the window forward on Pedidos (from the menu bar).
     func focus() { attention += 1 }
 
-    /// Starts answering, if it's on and configured. Called by the window and the menu bar; runs once.
     func start() {
         if isDemo {
             guard !started else { return }
@@ -127,7 +116,6 @@ final class GateModel {
             lock = l
         case .failure(.heldBy(let who)):
             state = .busyElsewhere(who)
-            // When the other one stops, the app takes over by itself.
             retryTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled, let self, self.enabled, self.watcherTask == nil else { return }
@@ -184,7 +172,6 @@ final class GateModel {
             }
             switch event {
             case .received, .waitingForFinger:
-                // The Touch ID dialog is about to show: the details should be right behind it.
                 attention += 1
                 NSApp.activate()
             case .finished(let channel, let seq, _), .refused(let channel, let seq, _):
@@ -196,8 +183,6 @@ final class GateModel {
             }
         }
     }
-
-    // MARK: - Notifications (only inside the .app: a bare binary has no bundle to notify as)
 
     private var canNotify: Bool { !isDemo && Bundle.main.bundleIdentifier != nil }
 
@@ -216,8 +201,6 @@ final class GateModel {
     }
 }
 
-/// Fake requests for `--demo`: a short history, and with `--demo-request` one that plays live
-/// (Touch ID → build → passed). `--demo-hold finger|building` stops it there, for screenshots.
 enum DemoGate {
     static let sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 

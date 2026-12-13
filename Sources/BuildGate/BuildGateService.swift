@@ -2,26 +2,19 @@ import BuildGateCore
 import Foundation
 import KiwiBridgeGate
 
-/// What the app shows while the gate works.
 public enum GateEvent: Sendable, Equatable {
     case received(channel: String, seq: Int, from: String, request: BuildRequest)
-    /// The commit is on the Mac and the command is in the list: what the finger will approve.
     case checked(channel: String, seq: Int, commit: SourceMirror.CommitInfo, argv: [String])
     case waitingForFinger(channel: String, seq: Int, reason: String)
-    /// Approved; the runner starts now.
     case started(channel: String, seq: Int)
     case building(channel: String, seq: Int, line: String)
     case finished(channel: String, seq: Int, outcome: BuildOutcome)
     case refused(channel: String, seq: Int, why: String)
 }
 
-/// The porter: takes a message, decides, asks for Touch ID, runs the build and answers.
-/// An actor, so the Mac runs one build at a time, across every channel.
 public actor BuildGateService {
     public enum Decision: Sendable, Equatable {
-        /// Not for the gate; no answer.
         case ignored
-        /// Answered without building. The code says why (`invalid`, `unverified`, `expired`…).
         case refused(String)
         case built(passed: Bool)
     }
@@ -35,9 +28,7 @@ public actor BuildGateService {
     let now: @Sendable () -> Date
     let onEvent: (@Sendable (GateEvent) -> Void)?
 
-    /// Older requests are refused: what was asked may no longer be wanted.
     public static let maxAge: TimeInterval = 30 * 60
-    /// How long the Touch ID waits before saying no by itself.
     public static let fingerTimeout: Duration = .seconds(120)
     public static let logTailLines = 40
 
@@ -63,7 +54,6 @@ public actor BuildGateService {
 
     @discardableResult
     public func handle(_ message: KiwiMessage, in channel: GateChannel) async -> Decision {
-        // Only direct messages to the gate alone; never its own.
         guard message.kind == "msg", message.from != channel.handle, message.to == [channel.handle] else { return .ignored }
 
         let request: BuildRequest
@@ -150,10 +140,6 @@ public actor BuildGateService {
         return .refused(code)
     }
 
-    // MARK: - Text
-
-    /// What the Touch ID dialog says. Built by the gate from checked fields; the commit's subject and
-    /// author come from the repo, so they're cleaned like any text from outside.
     static func approvalText(request: BuildRequest, from: String, channel: String, info: SourceMirror.CommitInfo, argv: [String]) -> String {
         var lines = ["rodar um build pedido por @\(oneLine(from)) no canal \(oneLine(channel)):", ""]
         var repoLine = "repo: \(request.repo)"
@@ -194,7 +180,6 @@ public actor BuildGateService {
         }
     }
 
-    /// The last lines of the log, without anything that would end the code block early.
     static func logTail(_ log: String, lines: Int = logTailLines, maxCharacters: Int = 3500) -> String {
         let kept = log.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.replacingOccurrences(of: "```", with: "'''") }

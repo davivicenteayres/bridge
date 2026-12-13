@@ -1,9 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// The Ponte tab (`docs/design/bridge2/ponte*.html`): the two computers as places, the agents in
-/// each, and one button that brings the work here and frees the Windows. Everything is said from
-/// where the person is: on the Mac, "Trazer pra cá".
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
 
@@ -41,24 +38,18 @@ struct BridgeView: View {
                 .foregroundStyle(.tertiary)
         }
         .animation(.smooth(duration: 0.3), value: scene.kind)
-        // The person is looking: ask the Windows agents again what they need to move.
         .task { await model.refreshPonte(force: true) }
     }
 }
 
-/// What the Ponte shows now, worked out once per redraw from the model.
 @MainActor
 struct PonteScene {
     enum Kind: Equatable {
-        /// Still looking for the Windows.
         case looking
-        /// The design's five: agents on the Windows, crossing, agents here, not everybody fits, no answer.
         case onWindows, crossing, onMac, short, offline
-        /// The Windows is on with nobody in it, or free with nobody here.
         case nobody, free
     }
 
-    /// One agent drawn in a place.
     struct Token: Identifiable {
         enum Style { case plain, leaving, arriving }
         var id: String
@@ -128,8 +119,6 @@ struct PonteScene {
         }
     }
 
-    // MARK: The Mac
-
     var macStatus: String {
         guard let place = model.macPlace else { return "olhando…" }
         if kind == .crossing { return run?.direction == .toWindows ? "ficando livre" : "recebendo os agentes" }
@@ -142,7 +131,6 @@ struct PonteScene {
     var macTokens: [Token] {
         var tokens: [Token] = (model.macAgents?.agents ?? []).compactMap { agent in
             var t = token(agent, seat: model.seat(of: agent, on: .mac), preset: model.launched[agent.block])
-            // Leaving for the Windows: gone once it got there, dashed while on the bridge.
             if run?.direction == .toWindows {
                 switch run?.states[agent.id] {
                 case .arrived: return nil
@@ -154,18 +142,15 @@ struct PonteScene {
             return t
         }
         guard run?.direction == .toMac else { return tokens }
-        // Who just arrived and the list doesn't show yet (`claude` takes a moment to show up).
         for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
             var t = token(agent.agent, seat: agent.seat, preset: nil)
             t.id = "arrived:\(agent.id)"
             tokens.append(t)
         }
-        // The one on the bridge has a place waiting.
         if let arriving { tokens.append(arriving) }
         return tokens
     }
 
-    /// The place kept, in the destination, for the one on the bridge.
     private var arriving: Token? {
         guard let traveller = run?.traveller, run?.states[traveller.id] != .returning else { return nil }
         var t = token(traveller.agent, seat: traveller.seat, preset: nil)
@@ -174,8 +159,6 @@ struct PonteScene {
         t.caption = "chegando"
         return t
     }
-
-    // MARK: The Windows
 
     var windowsStatus: String {
         switch mode {
@@ -213,7 +196,6 @@ struct PonteScene {
             return t
         }
         guard run?.direction == .toWindows else { return tokens }
-        // Who just got back and the list doesn't show yet.
         for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
             var t = token(agent.agent, seat: agent.seat, preset: nil)
             t.id = "arrived:\(agent.id)"
@@ -230,7 +212,6 @@ struct PonteScene {
             asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
     }
 
-    /// The task, or what it is doing without one.
     private func caption(_ seat: ChannelSeat?) -> String? {
         guard let seat, let state = seat.state else { return nil }
         if let task = seat.task { return task.title }
@@ -238,7 +219,6 @@ struct PonteScene {
     }
 }
 
-/// One computer as a place: what it is, how it is, and the agents in it.
 struct PlaceCard: View {
     let computer: Computer
     let isHere: Bool
@@ -294,7 +274,6 @@ struct PlaceCard: View {
     }
 }
 
-/// An agent in a place: the character on its tile (58 pt), the name and what it is doing.
 struct AgentToken: View {
     let token: PonteScene.Token
 
@@ -321,7 +300,6 @@ struct AgentToken: View {
     }
 }
 
-/// The bridge between the two places: the one button, who stays and why, and the crossing as it goes.
 struct BridgeColumn: View {
     @Environment(AppModel.self) private var model
     let scene: PonteScene
@@ -374,15 +352,12 @@ struct BridgeColumn: View {
             Button(target == .game(now: true) ? "Liberar agora" : "Liberar o Windows", role: .destructive) {
                 model.switchMode(to: target)
             }
-            // Return cancels: freeing the Windows needs a click, never a stray Enter (#543).
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: { target in
             Text(freeMessage(target))
         }
     }
-
-    // MARK: Bringing
 
     @ViewBuilder private var bring: some View {
         if let title = plan.buttonTitle {
@@ -443,8 +418,6 @@ struct BridgeColumn: View {
         .frame(width: 320)
     }
 
-    // MARK: Crossing
-
     @ViewBuilder private func crossing(_ run: CrossingRun) -> some View {
         if let traveller = run.traveller {
             let returning = run.states[traveller.id] == .returning
@@ -483,7 +456,6 @@ struct BridgeColumn: View {
         }
     }
 
-    /// What happened, once the crossing is over: stays until the person closes it.
     @ViewBuilder private func outcome(_ run: CrossingRun) -> some View {
         let arrived = run.arrived.count
         VStack(spacing: 8) {
@@ -530,8 +502,6 @@ struct BridgeColumn: View {
         }
     }
 
-    // MARK: The agents are here
-
     @ViewBuilder private var onMac: some View {
         let came = model.migrated
         Button {
@@ -560,7 +530,6 @@ struct BridgeColumn: View {
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
     }
 
-    /// The switch of Ajustes is off: say so, and where to turn it on.
     private func switchedOff(_ refusal: String) -> some View {
         Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
             .font(.caption)
@@ -569,9 +538,6 @@ struct BridgeColumn: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: The Windows itself
-
-    /// Today's mode switch, without its old names: parks whoever is on the Windows and frees it.
     private func freeButton(prominent: Bool) -> some View {
         Menu {
             Button("Estacionar quem está lá e liberar") { confirmFree = .game(now: false) }
@@ -616,7 +582,6 @@ struct BridgeColumn: View {
     }
 }
 
-/// The big mode buttons: in code mode, game mode (+ "now"); in game mode, code mode.
 struct ModeButtons: View {
     @Environment(AppModel.self) private var model
     @Binding var confirmGame: ModeTarget?

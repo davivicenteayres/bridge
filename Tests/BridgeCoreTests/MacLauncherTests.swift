@@ -3,7 +3,6 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-/// Answers by the `rex` subcommand (`ls`, `session`, `window`, `new`, `client`, `-C`) or by executable.
 final class RexFake: CommandRunner {
     let answers: [String: CommandResult]
     private let calls = Mutex<[(String, [String])]>([])
@@ -60,11 +59,9 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         let window = try #require(fake.call("window"))
         #expect(Array(window.prefix(7)) == ["window", "new", "-s", "session:ws", "b2", "-c", folder])
         #expect(window.contains("--interactive"))
-        // The preset's whole line goes to zsh as one argument, after `--`.
         let dash = try #require(window.firstIndex(of: "--"))
         #expect(Array(window[(dash + 1)...]) == ["/bin/zsh", "-c", builder.shellCommand()])
         #expect(fake.call("new") == nil)
-        // Shown only through the app client, on the new tab.
         let select = try #require(fake.call("-C"))
         #expect(select == ["-C", "client:app", "do", "session.select", "session_id=session:ws", "window_id=window:9"])
     }
@@ -127,12 +124,9 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         #expect(launched == MacLaunched(place: .terminal, tab: "b1", shown: true))
         let script = try #require(fake.recorded.first?.arguments.last)
         #expect(script.contains("tell application \"Terminal\""))
-        // What AppleScript hands to the shell is exactly the cd + the preset's line.
         let line = "cd \(Preset.shellQuote(folder)) && \(preset.shellCommand())"
         #expect(script.contains("do script \"\(MacLauncher.appleScriptEscaped(line))\""))
     }
-
-    // MARK: - Arriving from the other computer (the Ponte)
 
     @Test func anArrivingAgentOpensInItsProjectsSessionAndCanBeClosed() async throws {
         let fake = RexFake([
@@ -149,14 +143,13 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         #expect(Array(window.prefix(7)) == ["window", "new", "-s", "session:ws", "exp1", "-c", folder])
         let line = try #require(window.last)
         #expect(line.hasPrefix("claude "))
-        #expect(line.contains(#"--mcp-config "$HOME/.claude/ccd-mcp.json""#))  // the shell expands the home
+        #expect(line.contains(#"--mcp-config "$HOME/.claude/ccd-mcp.json""#))
         #expect(line.hasSuffix(#"--resume sess-1 'A Kiwi Bridge te trouxe do Windows pro Mac. It'\''s here.'"#))
 
         await launcher.stop(handle)
         #expect(fake.call("block") == ["block", "close", "block:new"])
     }
 
-    /// The tab keeps its name from the other computer; when that name is taken here it gets a number.
     @Test func anArrivingAgentKeepsItsTabNameWhenFree() async throws {
         let fake = RexFake([
             "ls": lsWithProject, "session": inspectWS,
@@ -168,7 +161,6 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         #expect(MacLauncher.freeTab("rev", taken: ["b1"]) == "rev")
     }
 
-    /// A Terminal window can't be closed from here, so a crossing never opens one.
     @Test func withoutRexAnArrivalIsRefusedAndNothingRuns() async {
         let fake = RexFake([:])
         await #expect(throws: CrossingError.self) {
@@ -229,10 +221,8 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(store.load().isEmpty)
         store.record(block: "block:a", presetID: "builder", alive: [], now: t0)
-        // Seconds later, before `a` shows in the list: `a` stays.
         store.record(block: "block:b", presetID: "custom-1", alive: [], now: t0 + 3)
         #expect(store.load() == ["block:a": "builder", "block:b": "custom-1"])
-        // Much later: `a` is gone from the list and old, so it goes; `b` is alive and stays.
         let later = t0 + LaunchedAgentsStore.grace + 60
         store.record(block: "block:c", presetID: "lead", alive: ["block:b"], now: later)
         #expect(store.load() == ["block:b": "custom-1", "block:c": "lead"])

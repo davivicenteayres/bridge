@@ -1,7 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-/// The two places an agent can run in.
 enum Computer: String, CaseIterable, Identifiable {
     case mac, windows
     var id: Self { self }
@@ -28,7 +27,6 @@ enum Computer: String, CaseIterable, Identifiable {
     }
 }
 
-/// The screen the app opens on: every agent, by the computer it runs in (`docs/design/bridge2/agentes.html`).
 struct AgentsView: View {
     @Environment(AppModel.self) private var model
     @State private var presets: [Preset] = Preset.builtIns
@@ -50,7 +48,6 @@ struct AgentsView: View {
         }
         .task {
             presets = model.loadPresets().presets
-            // Demo only: `--demo-add-agent` opens "+ Agente" on launch, for screenshots.
             if model.isDemo, CommandLine.arguments.contains("--demo-add-agent") { adding = true }
         }
         .sheet(isPresented: $adding) {
@@ -95,7 +92,6 @@ struct AgentsView: View {
     }
 }
 
-/// One computer and the agents running in it.
 struct ComputerSection: View {
     let computer: Computer
     let isHere: Bool
@@ -103,7 +99,6 @@ struct ComputerSection: View {
     let agents: [Agent]
     let empty: String
     let presets: [Preset]
-    /// "+ Agente". Nil where the Bridge can't start one yet (Windows: waits for `pc-agents rodar`, T824).
     let onAdd: (() -> Void)?
 
     var body: some View {
@@ -153,7 +148,6 @@ struct ComputerSection: View {
 
     private var showsTask: Bool { agents.contains { model.seat(of: $0, on: computer) != nil } }
 
-    /// By project, then by name, so the agents of one project stay together.
     private var sorted: [Agent] {
         agents.sorted {
             ($0.project.localizedLowercase, $0.name.localizedLowercase, $0.pid) < ($1.project.localizedLowercase, $1.name.localizedLowercase, $1.pid)
@@ -166,12 +160,9 @@ struct AgentRow: View {
     let agent: Agent
     let computer: Computer
     let presets: [Preset]
-    /// Some agent of this computer is in a channel, so every row keeps room for the task.
     var showsTask = false
 
-    /// The preset it came from, when the Bridge started it here.
     private var preset: Preset? { model.preset(of: agent, on: computer, among: presets) }
-    /// Who it is in Kiwi Channels, when Channels knows its process.
     private var seat: ChannelSeat? { model.seat(of: agent, on: computer) }
     private var role: AgentRole? {
         preset?.channelsRole.flatMap(AgentRole.init(rawValue:)) ?? agent.role ?? seat?.agentRole
@@ -203,7 +194,6 @@ struct AgentRow: View {
             Button {
                 model.openInRex(agent, on: computer)
             } label: {
-                // With the task and the state on the row, the button keeps only its icon.
                 if showsTask {
                     Image(systemName: "arrow.up.forward.app")
                 } else {
@@ -243,8 +233,6 @@ struct AgentRow: View {
     }
 }
 
-/// What the agent is doing in its channel, in the words of the design: trabalhando, precisa de você,
-/// descansando. "Precisa de você" is a button: it opens Channels, where the question waits.
 struct AgentStateBadge: View {
     @Environment(AppModel.self) private var model
     let seat: ChannelSeat

@@ -1,10 +1,6 @@
 import BridgeCore
 import Foundation
 
-// kb-agents: the agents running in the Windows WSL, grouped by Rex session, the way the app reads them.
-//   kb-agents           text, like `win ls`
-//   kb-agents --script  prints the command it runs on `ssh win` (for testing it elsewhere)
-
 if CommandLine.arguments.contains("--script") {
     print(WindowsBridge.agentsCommand)
     exit(0)
