@@ -551,7 +551,7 @@ func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLaunch
     func ops(_ windows: String) -> LiveCrossingOps {
         var config = BridgeConfig()
         config.historyStore = nil
-        var ops = LiveCrossingOps(bridge: WindowsBridge(config: config), runner: ProcessRunner(), mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
+        var ops = LiveCrossingOps(bridge: WindowsBridge(config: config), runner: LimitedRunner(), mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
         ops.codeSource = { _ in windows }
         return ops
     }
