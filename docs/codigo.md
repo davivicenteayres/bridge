@@ -30,6 +30,7 @@ O nome que a pessoa vê é **Kiwi Bridge** (app, Dock, menu, janela, textos). Pa
 - `scripts/check-agents-script.sh [pc-agents]`: roda o comando dos agentes num Ubuntu no Docker, com `claude`, `rex` e arquivos de estado falsos (precisa do Docker/OrbStack ligado).
 - `scripts/check-public.sh [BASE] [HEAD]` (T1193): a busca de dados sensíveis, com a lista em `PUBLIC_GUARD_PATTERNS` (no CI, o segredo do repo; nunca no repo). Confere a árvore (linhas, nomes, bytes de binário e o texto das imagens pelo OCR do `scripts/ocr.swift`) e, com BASE, cada commit (linhas, arquivos, nome, mensagem, autor; merge contra o primeiro pai). Só mostra arquivo, linha e commit, com a parte do caminho que tem a palavra mascarada. Falha fechado (sai 2) sem lista ou com lista inválida.
 - `scripts/check-agent-trailer.sh BASE [HEAD]` (T1194): confere o trailer `Agent:` em cada commit de `BASE..HEAD` (merges também), pelo `git interpret-trailers --parse`, e diz qual commit falhou. Aceita qualquer pessoa no formato; `--person NOME` (ou `AGENT_TRAILER_PERSON`) exige uma. O CI roda só no intervalo do PR: a história de antes não tem o trailer. `-h` mostra o uso.
+- `scripts/changelog.sh [--write]` (T1197): o `CHANGELOG.md` a partir dos PRs que entraram no `main` (`gh pr list`), com título e link, agrupados pelo dia do merge, o mais novo em cima. Só conta o PR cujo commit está no `HEAD`. Sem PR, fica só o cabeçalho. Se o `gh` falha, não mexe no arquivo. `--write` grava; sem ele, imprime.
 
 ## Build e testes
 ```sh
