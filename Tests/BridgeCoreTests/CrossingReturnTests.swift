@@ -385,9 +385,9 @@ struct LocalWSL: CommandRunner {
     let ssh: String
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
         guard executable == ssh, let script = arguments.last else {
-            return await ProcessRunner().run(executable, arguments, stdin: stdin, timeout: timeout, onLine: onLine)
+            return await LimitedRunner().run(executable, arguments, stdin: stdin, timeout: timeout, onLine: onLine)
         }
-        return await ProcessRunner().run(
+        return await LimitedRunner().run(
             "/usr/bin/env", ["HOME=\(home)", "GIT_CONFIG_NOSYSTEM=1", "/bin/bash", "-c", script], stdin: stdin, timeout: timeout, onLine: onLine)
     }
 }
