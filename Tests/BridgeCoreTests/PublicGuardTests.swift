@@ -117,7 +117,7 @@ import UniformTypeIdentifiers
         try repo.commit("x")
         let result = try repo.check()
         #expect(result.status == 1)
-        #expect(result.output.contains("nome de arquivo: *************/*.***"))
+        #expect(result.output.contains("nome de arquivo: *************/x.txt"))
     }
 
     @Test func readsTheTextInAnImage() throws {
@@ -129,6 +129,64 @@ import UniformTypeIdentifiers
         #expect(result.status == 1)
         #expect(result.output.contains("docs/tela.png (no texto da imagem)"))
         #expect(!result.output.contains("docs/limpa.png"))
+    }
+
+    @Test func masksAPathThatHasTheWord() throws {
+        let repo = try Repo()
+        let base = try repo.head()
+        try repo.write("docs/empresa-x-notas.md", "ok\nsegredo-falso aqui\n")
+        try repo.commit("notas")
+        let result = try repo.check([base, "HEAD"])
+        #expect(result.status == 1)
+        #expect(result.output.contains("docs/***************.**:2"))
+        #expect(result.output.contains(": docs/***************.**:2"))
+        #expect(!result.output.lowercased().contains("empresa-x"))
+    }
+
+    @Test func findsALineThatStartsWithPlusPlus() throws {
+        let repo = try Repo()
+        let base = try repo.head()
+        try repo.write("a.txt", "ok\n++ segredo-falso\n")
+        try repo.commit("a")
+        try repo.write("a.txt", "ok\n")
+        try repo.commit("a de novo")
+        #expect(try repo.check().status == 0)
+        let result = try repo.check([base, "HEAD"])
+        #expect(result.status == 1)
+        #expect(result.output.contains("a.txt:2"))
+    }
+
+    @Test func findsAnImageThatOnlyPassedThroughAMiddleCommit() throws {
+        let repo = try Repo()
+        let base = try repo.head()
+        try Self.png(text: "Windows 10.9.8.4", to: repo.dir.appendingPathComponent("tela"))
+        try repo.commit("print sem extensão")
+        try repo.git("rm", "-q", "tela")
+        try repo.commit("tira o print")
+        #expect(try repo.check().status == 0)
+        let result = try repo.check([base, "HEAD"])
+        #expect(result.status == 1)
+        #expect(result.output.contains("tela (no texto da imagem)"))
+    }
+
+    @Test func checksTheWholeRepoFromASubfolder() throws {
+        let repo = try Repo()
+        try repo.write("docs/a.md", "segredo-falso\n")
+        try repo.write("src/b.swift", "let x = 1\n")
+        try repo.commit("dois")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [Self.script.path]
+        process.currentDirectoryURL = repo.dir.appendingPathComponent("src")
+        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": repo.dir.path, "PUBLIC_GUARD_PATTERNS": Self.words]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 1)
+        #expect(output.contains("docs/a.md:1"))
     }
 
     static func png(text: String, to url: URL) throws {
