@@ -345,6 +345,7 @@ public struct BackgroundSessions: Sendable {
         $p.WaitForExit()
         [Console]::Out.Write($out)
         [Console]::Error.Write($err.Result)
+        if ($p.ExitCode -eq 255) { exit 254 }
         exit $p.ExitCode
         """
 
