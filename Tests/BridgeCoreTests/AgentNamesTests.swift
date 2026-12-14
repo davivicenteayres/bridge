@@ -14,4 +14,13 @@ import Testing
 
     @Test(arguments: ["", "a b", "a'b", "-n", String(repeating: "x", count: 31)])
     func badTabs(t: String) { #expect(!AgentNames.isValidTab(t)) }
+
+    @Test func sessionIDs() {
+        #expect(WindowsBridge.isValidSessionID("3f2a9c1e-0b4d-4f6a-9b8c-9d0e1f2a3b4c"))
+        #expect(!WindowsBridge.isValidSessionID("a b"))
+        #expect(!WindowsBridge.isValidSessionID("x;rm"))
+        #expect(!WindowsBridge.isValidSessionID(""))
+        #expect(!WindowsBridge.isValidSessionID("-h"))
+        #expect(!WindowsBridge.isValidSessionID(String(repeating: "a", count: 65)))
+    }
 }
