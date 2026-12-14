@@ -57,6 +57,8 @@ O fundo da ficha é a cor do papel a 12%. O estado aparece no personagem:
 | descansando | olhos fechados | "descansando" |
 | atravessando | contorno tracejado, personagem apagado | "atravessando…" |
 
+Quando o Channels diz onde está o pedido ou a tarefa do agente, a linha ganha um botão de vidro com o balão de conversa (`bubble.left.and.text.bubble.right`): "Abrir a pergunta #57 no Channels" ou "Abrir a tarefa T12 no Channels". O selo "precisa de você" abre o mesmo pedido. Sem essa informação o botão não aparece, e o selo abre só o app.
+
 ## 6. As palavras da tela
 
 - **A máquina se chama "Windows"**, nunca "PC". O Mac é "Mac".

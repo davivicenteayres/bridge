@@ -269,14 +269,16 @@ extension DemoService {
     static let sampleSeats: [ChannelSeat] = [
         ChannelSeat(
             channel: "kiwinotes", handle: "wren", folder: "/home/dev/code/kiwinotes", pid: 2101, role: "builder",
-            state: .working, task: .init(id: "T12", title: "Busca nas notas")),
+            state: .working, task: .init(id: "T12", title: "Busca nas notas"),
+            link: "kiwi://open/0a1b2c3d4e5f60718293a4b5c6d7e8f9?task=T12"),
         ChannelSeat(
             channel: "kiwinotes", handle: "owl", folder: "/home/dev/code/kiwinotes", pid: 2188, role: "reviewer",
             state: .working, task: .init(id: "T14", title: "Revisão do PR #88")),
         ChannelSeat(
             channel: "kiwi-channels", handle: "finch", folder: "/home/dev/code/kiwi-channels", pid: 2290, role: "builder",
             state: .waiting, task: .init(id: "T31", title: "Exportar em PDF"),
-            gate: .init(kind: "decision", ask: 57, by: "owner", text: "a decision from owner (#57)")),
+            gate: .init(kind: "decision", ask: 57, by: "owner", text: "a decision from owner (#57)"),
+            link: "kiwi://open/9f8e7d6c5b4a39281706f5e4d3c2b1a0?ask=57"),
         ChannelSeat(
             channel: "kiwi-channels", handle: "heron", folder: "/home/dev/code/kiwi-channels", pid: 2302, role: "explorer",
             state: .idle),

@@ -39,11 +39,12 @@ public struct ChannelSeat: Sendable, Equatable, Decodable {
     public var state: State?
     public var task: Task?
     public var gate: Gate?
+    public var link: String?
     public var stale: Bool
 
     public init(
         channel: String, handle: String, folder: String, pid: Int? = nil, session: String? = nil, running: Bool = true,
-        role: String? = nil, state: State? = nil, task: Task? = nil, gate: Gate? = nil, stale: Bool = false
+        role: String? = nil, state: State? = nil, task: Task? = nil, gate: Gate? = nil, link: String? = nil, stale: Bool = false
     ) {
         self.channel = channel
         self.handle = handle
@@ -55,11 +56,12 @@ public struct ChannelSeat: Sendable, Equatable, Decodable {
         self.state = state
         self.task = task
         self.gate = gate
+        self.link = link
         self.stale = stale
     }
 
     private enum CodingKeys: String, CodingKey {
-        case channel, handle, folder, pid, session, running, role, state, task, gate, stale
+        case channel, handle, folder, pid, session, running, role, state, task, gate, link, stale
     }
 
     public init(from decoder: any Decoder) throws {
@@ -74,12 +76,56 @@ public struct ChannelSeat: Sendable, Equatable, Decodable {
         state = (try c.decodeIfPresent(String.self, forKey: .state)).flatMap(State.init(rawValue:))
         task = try c.decodeIfPresent(Task.self, forKey: .task)
         gate = try c.decodeIfPresent(Gate.self, forKey: .gate)
+        link = try c.decodeIfPresent(String.self, forKey: .link)
         stale = try c.decodeIfPresent(Bool.self, forKey: .stale) ?? false
     }
 
     public var needsPerson: Bool { state == .waiting && gate?.kind == "decision" }
 
+    public var opens: ChannelsLink? { link.flatMap(ChannelsLink.init(_:)) }
+
+    public var needsPersonHint: String {
+        let question = gate?.ask.map { " (pergunta #\($0))" } ?? ""
+        let opening = opens.map { "\($0.what) no Channels" } ?? "o Channels"
+        return "Espera uma resposta sua no canal \(channel)\(question). Clique pra abrir \(opening)."
+    }
+
     public var agentRole: AgentRole? { role.flatMap(AgentRole.init(rawValue:)) }
+}
+
+public struct ChannelsLink: Sendable, Equatable {
+    public enum Target: Sendable, Equatable {
+        case ask(Int)
+        case task(String)
+        case channel
+    }
+
+    public let url: URL
+    public let target: Target
+
+    public init?(_ text: String) {
+        guard let match = text.wholeMatch(of: /kiwi:\/\/open\/[0-9a-f]{32}(?:\?(?:ask=([1-9][0-9]{0,14})|task=(T[1-9][0-9]{0,14})))?/),
+            let url = URL(string: text)
+        else { return nil }
+        self.url = url
+        if let ask = match.output.1.flatMap({ Int($0) }) {
+            target = .ask(ask)
+        } else if let task = match.output.2 {
+            target = .task(String(task))
+        } else {
+            target = .channel
+        }
+    }
+
+    public var what: String {
+        switch target {
+        case .ask(let number): "a pergunta #\(number)"
+        case .task(let id): "a tarefa \(id)"
+        case .channel: "o canal"
+        }
+    }
+
+    public var says: String { "Abrir \(what) no Channels" }
 }
 
 public struct ChannelSeats: Sendable, Equatable {
