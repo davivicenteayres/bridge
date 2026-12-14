@@ -2,7 +2,7 @@
 
 App nativo do macOS que controla, do Mac, um Windows e os agentes de código (sessões do Claude Code em segundo plano) que rodam nele, e leva esses agentes de um computador pro outro sem perder a conversa, o código ou o lugar deles no [Kiwi Channels](https://channels.kiwiinit.com).
 
-- **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Agente" liga um preset numa aba nova do Rex.
+- **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Sessão" abre um preset como sessão em segundo plano (`claude --bg`), sem janela; "Abrir no terminal" mostra uma do Mac no terminal padrão. As sessões do Mac abertas num terminal aparecem só pra ver.
 - **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (pra jogar, por exemplo); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
 - **Presets:** os papéis do `ccd` (lead, builder, revisor…) com modelo, esforço, ferramentas e permissões, editáveis.
 - **Pedidos:** builds que um agente pede pelo Channels rodam no Mac só depois da digital (Touch ID), como um usuário separado e com uma lista fechada de comandos.
@@ -13,7 +13,7 @@ O app fala com o Windows só pelas conexões `ssh` que já existem; não abre po
 ## Precisa de
 
 - macOS 26 (Liquid Glass) e Xcode 26 ou mais novo (Swift 6.2+). Sem projeto do Xcode: é um pacote do SwiftPM.
-- Pra usar de verdade: um Windows alcançável por `ssh windows` (cai no PowerShell), com o Claude Code e o `kiwi` instalados nele. No Mac, o terminal Rex ainda abre os agentes do "＋ Agente" (sai no T2194). O Kiwi Channels é opcional: sem ele, o app funciona e só não mostra o canal de cada agente.
+- Pra usar de verdade: um Windows alcançável por `ssh windows` (cai no PowerShell), com o Claude Code e o `kiwi` instalados nele. No Mac, o Claude Code (as sessões em segundo plano) e, se usar o Channels, o `kiwi`; nenhum terminal específico. O Kiwi Channels é opcional: sem ele, o app funciona e só não mostra o canal de cada agente.
 
 ## Construir e testar
 
@@ -37,7 +37,7 @@ open "build/Kiwi Bridge.app" --args --demo --section bridge --demo-bring
 
 - `--section agents|bridge|presets|requests|history|settings` abre numa aba.
 - Na Ponte: `--demo-bring`, `--demo-send`, `--demo-cancel`, `--demo-fail`, `--demo-stall`, `--demo-offline`, `--demo-fits N`, `--demo-battery`, `--demo-no-monitor`.
-- Agentes: `--demo-no-channels` (sem o Channels), `--demo-add-agent` (a folha do "＋ Agente").
+- Agentes: `--demo-no-channels` (sem o Channels).
 - Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
 - `--demo-switch` toca a troca de modo do Windows.
 

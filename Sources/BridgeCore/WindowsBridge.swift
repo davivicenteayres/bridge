@@ -7,30 +7,19 @@ public struct BridgeConfig: Sendable {
     public var connectTimeoutSeconds = 4
     public var commandTimeout: Duration = .milliseconds(4500)
     public var historyStore: GameHistoryStore?
-    public var parkedStore: WindowsParkedStore?
+    public var parkedStore: ParkedSessionsStore?
     public var turnWaitTimeout: Duration = .seconds(180)
     public var turnPollInterval: Duration = .seconds(5)
-    public var rexPath: String? = BridgeConfig.findRex()
 
     public init() {}
 
     public static func live() -> BridgeConfig {
         var config = BridgeConfig()
-        config.parkedStore = WindowsParkedStore()
+        config.parkedStore = ParkedSessionsStore()
         config.historyStore = GameHistoryStore()
         return config
     }
 
-    public static func findRex() -> String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = [
-            "\(home)/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
-            "/opt/homebrew/bin/rex",
-            "/usr/local/bin/rex",
-            "\(home)/.local/bin/rex",
-        ]
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
 }
 
 public struct WindowsBridge: Sendable {

@@ -97,7 +97,7 @@ public struct GameHistoryStore: Sendable {
         _ = try fm.replaceItemAt(url, withItemAt: temp, options: .usingNewMetadataOnly)
     }
 
-    public func recordPark(_ parked: ParkedWindows) throws {
+    public func recordPark(_ parked: ParkedSessions) throws {
         var sessions = load()
         let id = Self.id(parked.parkedAt)
         let agents = parked.sessions.map { GameModeAgent(agent: Agent(parked: $0), state: .pending) }

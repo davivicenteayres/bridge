@@ -166,15 +166,11 @@ private func agent(pid: Int, session: String = "") -> Agent {
 
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_KIWI"] != nil))
 struct ChannelsLiveTests {
-    @Test func everySeatIsAnAgentTheBridgeLists() async throws {
+    @Test func aSeatOfAMacSessionHasThatSessionsPid() async throws {
         let kiwi = try #require(ProcessInfo.processInfo.environment["KIWIBRIDGE_KIWI"])
         let seats = try #require(await LocalChannels(kiwiPath: kiwi).seats())
-        let agents = await LocalAgents().agents().agents
+        let agents = await BackgroundSessions(device: .mac).list().sessions.compactMap { Agent(session: $0, on: .mac) }
 
-        #expect(!seats.seats.isEmpty)
-        for seat in seats.seats {
-            #expect(agents.contains { $0.pid == seat.pid }, "\(seat.handle) (pid \(seat.pid ?? 0)) isn't in the Bridge's list")
-        }
         for agent in agents {
             if let seat = seats.seat(of: agent) {
                 #expect(seat.pid == agent.pid)

@@ -23,6 +23,7 @@ struct ParkRunState: Equatable {
     }
 
     let kind: Kind
+    var leftOpen = 0
     var rows: [Row] = []
     var finished = false
 
@@ -51,6 +52,8 @@ struct ParkRunState: Equatable {
     private mutating func set(_ id: String, _ state: RowState) {
         if let i = rows.firstIndex(where: { $0.id == id }) { rows[i].state = state }
     }
+
+    var note: String? { kind == .resume || !finished ? nil : MacParker.leftOpenNote(leftOpen) }
 
     var summary: String {
         let done = rows.filter { $0.state == .parked || $0.state == .resumed }.count
@@ -143,7 +146,9 @@ struct ShutdownCard: View {
             case .game: "Windows livre"
             default: "Windows sem resposta"
             }
-        return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta."
+        let open = model.macTerminalAgents.count
+        let terminal = open == 0 ? "" : " As \(open) abertas num terminal ficam como estão."
+        return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta.\(terminal)"
     }
 
     private var confirmMessage: String {
@@ -153,8 +158,12 @@ struct ShutdownCard: View {
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
         if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
-        parts.append("Isso inclui os agentes do Channels que rodam aqui, o lead e os builders também.")
-        parts.append("Quem está trabalhando recebe um aviso e tem até 3 min pra parar; quem não parar fica ligado. Com \"agora\", todos param na hora.")
+        parts.append("São as sessões em segundo plano (claude --bg), inclusive as do Channels.")
+        if !model.macTerminalAgents.isEmpty {
+            parts.append("Ficam ligadas as abertas num terminal: \(names(model.macTerminalAgents)).")
+        }
+        parts.append("O assento de cada uma no canal fica guardado e volta no \"Retomar\".")
+        parts.append("Quem está no meio de um turno tem até 3 min pra terminar; quem não terminar fica ligado. Com \"agora\", todos param na hora.")
         return parts.joined(separator: "\n\n")
     }
 }
@@ -168,6 +177,7 @@ struct ParkRunPanel: View {
             HStack {
                 if run.isRunning { ProgressView().controlSize(.small) }
                 Text(run.summary).bold()
+                if let note = run.note { Text(note).foregroundStyle(.secondary) }
                 Spacer()
                 if !run.isRunning {
                     Button("Fechar") { model.parkRun = nil }.buttonStyle(.borderless)
@@ -198,7 +208,7 @@ struct ParkRunPanel: View {
 
     private func label(_ state: ParkRunState.RowState) -> String {
         switch state {
-        case .waiting: "avisado, terminando o passo"
+        case .waiting: "terminando o turno"
         case .working: run.kind == .resume ? "voltando…" : "parando…"
         case .parked: "estacionado"
         case .resumed: "voltou"

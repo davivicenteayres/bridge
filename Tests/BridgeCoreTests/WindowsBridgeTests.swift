@@ -30,7 +30,7 @@ let windowsOn = CommandResult(exitCode: 0, stdout: "free_kb=22964764\r\ntotal_kb
 func journaled(parked: Bool) throws -> BridgeConfig {
     var config = BridgeConfig()
     let store = try tempParkedStore()
-    if parked { try store.save(ParkedWindows(sessions: [ParkedSession(sessionID: "s1", cwd: "C:\\Users\\dev\\code\\side-project")])) }
+    if parked { try store.save(ParkedSessions(sessions: [ParkedSession(sessionID: "s1", cwd: "C:\\Users\\dev\\code\\side-project")])) }
     config.parkedStore = store
     return config
 }

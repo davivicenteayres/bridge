@@ -3,279 +3,314 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-private final class ProcessFake: CommandRunner {
-    struct State {
-        var alive: Set<Int>
-        var stubborn: Set<Int> = []
-        var notClaude: Set<Int> = []
-        var calls: [[String]] = []
-        var failSend = false
-    }
-    let state: Mutex<State>
-    let onWarn: @Sendable (String) -> Void
+final class MacSim: CommandRunner {
+    let sim: WindowsSim
+    let onHold: (@Sendable () async -> Void)?
 
-    init(
-        alive: Set<Int>, stubborn: Set<Int> = [], notClaude: Set<Int> = [], failSend: Bool = false,
-        onWarn: @escaping @Sendable (String) -> Void = { _ in }
-    ) {
-        state = Mutex(State(alive: alive, stubborn: stubborn, notClaude: notClaude, failSend: failSend))
-        self.onWarn = onWarn
+    init(sessions: [SimSession], seats: [String: String] = [:], onHold: (@Sendable () async -> Void)? = nil) {
+        sim = WindowsSim(
+            sessions: sessions.map {
+                var s = $0; s.cwd = "/Users/dev/code/\(s.name)"; return s
+            }, seats: seats)
+        self.onHold = onHold
     }
 
-    var calls: [[String]] { state.withLock { $0.calls } }
+    var log: [String] { sim.log }
 
     func run(
-        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
-        onLine: (@Sendable (String) -> Void)?
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let name = URL(fileURLWithPath: executable).lastPathComponent
-        state.withLock { $0.calls.append([name] + arguments) }
-        if name == "ps", let pid = arguments.last.flatMap(Int.init) {
-            let comm = state.withLock { s in s.alive.contains(pid) ? (s.notClaude.contains(pid) ? "/usr/bin/vim" : "claude") : nil }
-            return comm.map { CommandResult(exitCode: 0, stdout: "\($0)\n") } ?? CommandResult(exitCode: 1)
-        }
-        if name == "rex", arguments.first == "ls" { return CommandResult(exitCode: 0, stdout: #"{"sessions":[]}"#) }
-        if name == "rex", arguments.first == "new" {
-            return CommandResult(exitCode: 0, stdout: #"{"session_id":"session:n","initial_windows":[{"window_id":"window:1","block_ids":["block:1"]}]}"#)
-        }
-        let ok = state.withLock { s -> Bool in
-            switch (name, arguments.first) {
-            case ("kill", "-0"): return s.alive.contains(Int(arguments[1])!)
-            case ("kill", "-TERM"):
-                let pid = Int(arguments[1])!
-                if !s.stubborn.contains(pid) { s.alive.remove(pid) }
-                return true
-            case ("rex", "send"): return !s.failSend
-            default: return true
+        var job: WindowsSim.Job
+        var argv: [String]
+        switch executable {
+        case "/bin/zsh":
+            guard arguments.count >= 6, arguments[3] == "kb-claude" else { return CommandResult(exitCode: 2, stderr: "zsh \(arguments)") }
+            job = WindowsSim.Job(exe: "claude", cmdline: "", dir: arguments[4])
+            argv = Array(arguments.dropFirst(6))
+        case "/bin/sh":
+            guard arguments.count >= 5, arguments[2] == "kb-kiwi" else { return CommandResult(exitCode: 2, stderr: "sh \(arguments)") }
+            job = WindowsSim.Job(exe: "kiwi", cmdline: "", dir: arguments[3])
+            argv = Array(arguments.dropFirst(4))
+            if argv.first == "--token" {
+                argv.removeFirst()
+                job.token = stdin.map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .newlines) }
             }
+            argv.removeFirst()
+        default:
+            return CommandResult(exitCode: 2, stderr: "unexpected \(executable)")
         }
-        if name == "rex", arguments.first == "send" { onWarn(arguments[2]) }
-        return CommandResult(exitCode: ok ? 0 : 1)
+        if job.exe == "kiwi", argv.last == "hold", let onHold { await onHold() }
+        let call = job
+        let line = argv
+        return sim.state.withLock { s in
+            s.log.append(([call.exe] + line).joined(separator: " ") + (call.token.map { " [token \($0)]" } ?? ""))
+            return sim.answer(call, line, &s)
+        }
+    }
+
+    func parker(store: ParkedSessionsStore, wait: Duration = .seconds(5)) -> MacParker {
+        MacParker(store: store, waitLimit: wait, pollEvery: .milliseconds(5), runner: self)
+    }
+
+    func agents() async -> [Agent] {
+        await BackgroundSessions(device: .mac, runner: self).list().sessions.compactMap { Agent(session: $0, on: .mac) }
     }
 }
 
-private func tempDir() -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-park-\(UUID().uuidString)")
-    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
-}
-
-private func writeSession(_ dir: URL, pid: Int, sid: String?, status: String, cwd: String = "/Users/dev/code/web-server") {
-    struct SessionFile: Encodable {
-        let pid: Int
-        let cwd: String
-        let status: String
-        let name: String
-        let sessionId: String?
-    }
-    do {
-        let data = try JSONEncoder().encode(SessionFile(pid: pid, cwd: cwd, status: status, name: "Conversa \(pid)", sessionId: sid))
-        try data.write(to: dir.appending(path: "\(pid).json"))
-    } catch {
-        Issue.record(error)
-    }
-}
-
-private func agent(_ pid: Int, tab: String) -> Agent {
-    Agent(
-        pid: pid, block: "block:\(pid)", claudeSessionID: "", cwd: "/Users/dev/code/web-server", args: "",
-        rexSessionID: "session:ws", rexSession: "web-server", rexWindowID: "window:\(pid)", rexWindow: tab)
-}
-
-private struct Rig {
-    let sessions = tempDir()
-    let support = tempDir()
-    var store: ParkedStore { ParkedStore(url: support.appending(path: "parked.json")) }
-    var launched: LaunchedAgentsStore { LaunchedAgentsStore(url: support.appending(path: "launched.json")) }
-
-    func parker(_ runner: any CommandRunner, wait: Duration = .seconds(2)) -> MacParker {
-        MacParker(
-            rexPath: "/x/rex", sessionsFolder: sessions, store: store, launched: launched,
-            waitLimit: wait, pollEvery: .milliseconds(20), exitLimit: .milliseconds(300), runner: runner)
-    }
+private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false) async -> [String: ParkOutcome] {
+    await parker.park(agents, now: now)
 }
 
 @Suite struct MacParkerTests {
-    @Test func idleAgentIsParkedWithoutWarning() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 101, sid: "s-101", status: "idle")
-        rig.launched.record(block: "block:101", presetID: "builder", alive: [])
-        let fake = ProcessFake(alive: [101])
+    @Test func theSeatIsHeldAndWrittenDownBeforeTheSessionStops() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+        let store = try tempParkedStore()
+        let agents = await mac.agents()
 
-        let out = await rig.parker(fake).park([agent(101, tab: "b1")], now: false)
+        let result = await outcomes(mac.parker(store: store), agents)
 
-        #expect(out["block:101"] == .parked)
-        #expect(!fake.calls.contains { $0.starts(with: ["rex", "send"]) })
-        #expect(fake.calls.contains(["kill", "-TERM", "101"]))
-        #expect(fake.calls.contains(["rex", "block", "close", "block:101"]))
-        let parked = try rig.store.load()
-        #expect(
-            parked == [
-                ParkedAgent(
-                    claudeSessionID: "s-101", folder: "/Users/dev/code/web-server", rexSession: "web-server",
-                    tab: "b1", presetID: "builder", name: "Conversa 101", parkedAt: parked[0].parkedAt)
-            ])
+        #expect(result == ["mac-bg:aa11aa11": .parked])
+        let hold = try #require(mac.log.firstIndex { $0.hasSuffix("seat hold") })
+        let stop = try #require(mac.log.firstIndex { $0 == "claude stop aa11aa11" })
+        #expect(hold < stop)
+        #expect(mac.log[hold] == "kiwi -c side-project --as gentle-otter seat hold")
+        let parked = try #require(try store.load()).sessions
+        #expect(parked.map(\.sessionID) == [agents[0].claudeSessionID])
+        #expect(parked[0].cwd == "/Users/dev/code/b1-web-server" && parked[0].seat?.token == "tok-gentle-otter-0123456789abcdef")
+        #expect(!mac.log.contains { $0.contains("daemon") })
     }
 
-    @Test func snapshotIsOwnerOnly() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 102, sid: "s-102", status: "idle")
-        _ = await rig.parker(ProcessFake(alive: [102])).park([agent(102, tab: "rev1")], now: false)
-        let mode = try FileManager.default.attributesOfItem(atPath: rig.store.url.path)[.posixPermissions] as? Int
-        #expect(mode == 0o600)
+    @Test func aSessionWithoutASeatIsStoppedWithoutAskingKiwi() async throws {
+        let mac = MacSim(sessions: [.alive("bb22bb22", "rev-side-project")])
+        let store = try tempParkedStore()
+
+        let result = await outcomes(mac.parker(store: store), await mac.agents())
+
+        #expect(result == ["mac-bg:bb22bb22": .parked])
+        #expect(!mac.log.contains { $0.contains("hold") })
+        #expect(try store.load()?.sessions.first?.seat == nil)
     }
 
-    @Test func busyAgentIsWarnedAndParkedOnceIdle() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 103, sid: "s-103", status: "busy")
-        let sessions = rig.sessions
-        let fake = ProcessFake(alive: [103]) { _ in writeSession(sessions, pid: 103, sid: "s-103", status: "idle") }
-        let events = Mutex<[ParkEvent]>([])
+    @Test func aTurnThatEndsIsAwaitedThenStopped() async throws {
+        let mac = MacSim(sessions: [.alive("cc33cc33", "b1-a", busyPolls: 3)])
+        let store = try tempParkedStore()
 
-        let out = await rig.parker(fake).park([agent(103, tab: "b2")], now: false) { e in events.withLock { $0.append(e) } }
+        let result = await outcomes(mac.parker(store: store, wait: .seconds(60)), await mac.agents())
 
-        #expect(out["block:103"] == .parked)
-        let send = try #require(fake.calls.first { $0.starts(with: ["rex", "send"]) })
-        #expect(send == ["rex", "send", "-b", "block:103", MacParker.warning])
-        #expect(!MacParker.warning.contains("\n"))
-        #expect(fake.calls.contains(["rex", "send-key", "-b", "block:103", "enter"]))
-        #expect(events.withLock { $0.contains(.waiting(agent(103, tab: "b2"))) })
+        #expect(result == ["mac-bg:cc33cc33": .parked])
+        #expect(mac.log.contains("claude stop cc33cc33"))
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["cc33cc33"])
     }
 
-    @Test func stillBusyAfterTheLimitStaysRunning() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 104, sid: "s-104", status: "busy")
-        let fake = ProcessFake(alive: [104])
+    @Test func aTurnThatDoesNotEndKeepsTheSessionOnWhileTheOthersPark() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("dd44dd44", "b2-b", busy: true)])
+        let store = try tempParkedStore()
 
-        let out = await rig.parker(fake, wait: .milliseconds(100)).park([agent(104, tab: "b1")], now: false)
+        let result = await outcomes(mac.parker(store: store, wait: .milliseconds(50)), await mac.agents())
 
-        guard case .leftRunning(let why)? = out["block:104"] else { Issue.record("not left running"); return }
-        #expect(why.contains("Desligar agora"))
-        #expect(!fake.calls.contains(["kill", "-TERM", "104"]))
-        #expect(try rig.store.load().isEmpty)
+        #expect(result["mac-bg:aa11aa11"] == .parked)
+        #expect(result["mac-bg:dd44dd44"] == .leftRunning(MacParker.stillWorking))
+        #expect(mac.log.contains("claude stop aa11aa11") && !mac.log.contains("claude stop dd44dd44"))
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
     }
 
-    @Test func nowStopsBusyOnesWithoutWarning() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 105, sid: "s-105", status: "busy")
-        let fake = ProcessFake(alive: [105])
-        let out = await rig.parker(fake).park([agent(105, tab: "b1")], now: true)
-        #expect(out["block:105"] == .parked)
-        #expect(!fake.calls.contains { $0.starts(with: ["rex", "send"]) })
+    @Test func nowStopsABusySessionWithoutWaiting() async throws {
+        let mac = MacSim(sessions: [.alive("dd44dd44", "b2-b", busy: true)])
+        let store = try tempParkedStore()
+
+        let result = await outcomes(mac.parker(store: store, wait: .seconds(30)), await mac.agents(), now: true)
+
+        #expect(result == ["mac-bg:dd44dd44": .parked])
+        #expect(mac.log.contains("claude stop dd44dd44"))
     }
 
-    @Test func withoutTheConversationItIsNeverStopped() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 106, sid: nil, status: "idle")
-        let fake = ProcessFake(alive: [106, 107])
-        let out = await rig.parker(fake).park([agent(106, tab: "b1"), agent(107, tab: "b2")], now: true)
-        for block in ["block:106", "block:107"] {
-            guard case .leftRunning? = out[block] else { Issue.record("\(block) stopped"); continue }
+    @Test func aSeatThatCannotBeHeldKeepsTheSessionOn() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+        let store = try tempParkedStore()
+        let agents = await mac.agents()
+        mac.sim.set { $0.seats = [:] }
+        mac.sim.set { $0.kiwi = CommandResult(exitCode: 1, stderr: "server down") }
+
+        let result = await outcomes(mac.parker(store: store), agents)
+
+        guard case .leftRunning(let why)? = result["mac-bg:aa11aa11"] else {
+            Issue.record("deveria ter ficado ligado: \(result)")
+            return
         }
-        #expect(!fake.calls.contains { $0.first == "kill" && $0[1] == "-TERM" })
+        #expect(why.contains("assentos"))
+        #expect(!mac.log.contains { $0.hasPrefix("claude stop") })
+        #expect(try store.load()?.sessions.isEmpty ?? true)
     }
 
-    @Test func aRecordOfAnotherPidIsIgnored() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 9, sid: "s-9", status: "idle")
-        try FileManager.default.moveItem(at: rig.sessions.appending(path: "9.json"), to: rig.sessions.appending(path: "108.json"))
-        let out = await rig.parker(ProcessFake(alive: [108])).park([agent(108, tab: "b1")], now: true)
-        guard case .leftRunning? = out["block:108"] else { Issue.record("stopped"); return }
+    @Test func anAgentWithoutItsSessionIsLeftAlone() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
+        let store = try tempParkedStore()
+        var stranger = try #require(await mac.agents().first)
+        stranger.claudeSessionID = "ee55ee55-1111-4222-8333-444455556666"
+
+        let result = await outcomes(mac.parker(store: store), [stranger])
+
+        #expect(result.values.allSatisfy { if case .leftRunning = $0 { true } else { false } })
+        #expect(!mac.log.contains { $0.hasPrefix("claude stop") })
+        #expect(try store.load() == nil)
     }
 
-    @Test func warningThatCantBeSentLeavesItRunning() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 109, sid: "s-109", status: "busy")
-        let fake = ProcessFake(alive: [109], failSend: true)
-        let out = await rig.parker(fake).park([agent(109, tab: "b1")], now: false)
-        guard case .leftRunning? = out["block:109"] else { Issue.record("stopped"); return }
-        #expect(!fake.calls.contains(["kill", "-TERM", "109"]))
-    }
+    @Test func cancellingWhileHoldingGivesTheSeatsBackAndStopsNobody() async throws {
+        let entered = AsyncStream<Void>.makeStream()
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"]) {
+            entered.continuation.yield()
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let store = try tempParkedStore()
+        let agents = await mac.agents()
+        let parker = mac.parker(store: store)
 
-    @Test func stubbornProcessLeavesTheSnapshot() async throws {
-        let rig = Rig()
-        writeSession(rig.sessions, pid: 110, sid: "s-110", status: "idle")
-        let fake = ProcessFake(alive: [110], stubborn: [110])
-        let out = await rig.parker(fake).park([agent(110, tab: "b1")], now: false)
-        guard case .leftRunning? = out["block:110"] else { Issue.record("parked"); return }
-        #expect(try rig.store.load().isEmpty)
-        #expect(!fake.calls.contains(["rex", "block", "close", "block:110"]))
-    }
+        let run = Task { await parker.park(agents, now: true) }
+        for await _ in entered.stream { break }
+        run.cancel()
+        let result = await run.value
 
-    @Test func presetForResume() {
-        let custom = Preset(id: "mine", name: "Meu", shortcut: "meu", model: .sonnet, effort: .low, contextWindow: 200_000, skipPermissions: false)
-        let all = Preset.builtIns + [custom]
-        #expect(MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "b1", presetID: "mine"), among: all).id == "mine")
-        #expect(MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "rev2"), among: all).id == "reviewer")
-        #expect(MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "lead"), among: all).id == "lead")
-        let fallback = MacParker.preset(for: ParkedAgent(claudeSessionID: "a", folder: "/x", tab: "notas", presetID: "gone"), among: all)
-        #expect(!fallback.skipPermissions)
+        guard case .leftRunning? = result["mac-bg:aa11aa11"] else {
+            Issue.record("deveria ter ficado ligado: \(result)")
+            return
+        }
+        #expect(!mac.log.contains { $0.hasPrefix("claude stop") })
+        #expect(mac.log.contains { $0.contains("seat bind") && $0.contains("[token tok-gentle-otter-0123456789abcdef]") })
+        #expect(try store.load() == nil)
     }
 }
 
 @Suite struct MacResumeTests {
-    @Test func resumesInTheSameSessionAndTabAndEmptiesTheSnapshot() async throws {
-        let rig = Rig()
-        let folder = tempDir()
-        try rig.store.save([ParkedAgent(claudeSessionID: "s-201", folder: folder.path, rexSession: "web-server", tab: "b1", presetID: "builder")])
-        let fake = RexFake([
-            "ls": CommandResult(exitCode: 0, stdout: #"{"sessions":[]}"#),
-            "new": CommandResult(exitCode: 0, stdout: #"{"session_id":"session:n","initial_windows":[{"window_id":"window:1","block_ids":["block:1"]}]}"#),
-            "client": CommandResult(exitCode: 0, stdout: #"{"clients":[]}"#),
-        ])
-        let parker = MacParker(rexPath: "/x/rex", sessionsFolder: rig.sessions, store: rig.store, launched: rig.launched, runner: fake)
+    @Test func theSessionComesBackAndOnlyThenGetsItsSeat() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+        let store = try tempParkedStore()
+        let parker = mac.parker(store: store)
+        _ = await parker.park(await mac.agents(), now: false)
 
-        let failures = await parker.resume(presets: Preset.builtIns)
+        let failures = await parker.resume()
 
         #expect(failures.isEmpty)
-        let new = try #require(fake.call("new"))
-        #expect(Array(new.prefix(5)) == ["new", "web-server", "-c", folder.path, "--window"])
-        #expect(new[5] == "b1")
-        #expect(new.last?.hasSuffix("--resume s-201") == true)
-        #expect(try rig.store.load().isEmpty)
+        let resume = try #require(mac.log.firstIndex { $0.hasPrefix("claude --resume") })
+        let bind = try #require(mac.log.firstIndex { $0.contains("seat bind") })
+        #expect(resume < bind)
+        #expect(mac.log[resume].contains(MacParker.resumeMessage))
+        #expect(mac.log[bind].hasSuffix("--session aa11aa11-1111-4222-8333-444455556666 [token tok-gentle-otter-0123456789abcdef]"))
+        #expect(try store.load() == nil)
     }
 
-    @Test func aConversationAlreadyRunningIsNotOpenedTwice() async throws {
-        let rig = Rig()
-        try rig.store.save([ParkedAgent(claudeSessionID: "s-202", folder: "/x", tab: "b1")])
-        writeSession(rig.sessions, pid: 202, sid: "s-202", status: "idle")
-        let fake = ProcessFake(alive: [202])
-        let parker = MacParker(rexPath: "/x/rex", sessionsFolder: rig.sessions, store: rig.store, launched: rig.launched, runner: fake)
+    @Test func aSessionAlreadyRunningIsNotResumedTwiceButGetsItsSeat() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+        let store = try tempParkedStore()
+        let parker = mac.parker(store: store)
+        _ = await parker.park(await mac.agents(), now: false)
+        mac.sim.set { $0.sessions[0].alive = true }
 
-        let failures = await parker.resume(presets: Preset.builtIns)
+        let failures = await parker.resume()
 
         #expect(failures.isEmpty)
-        #expect(!fake.calls.contains { $0.first == "rex" && $0.count > 1 && $0[1] == "new" })
-        #expect(try rig.store.load().isEmpty)
+        #expect(!mac.log.contains { $0.hasPrefix("claude --resume") })
+        #expect(mac.log.last?.contains("seat bind") == true)
+        #expect(try store.load() == nil)
     }
 
-    @Test func aStaleRecordDoesNotCountAsRunning() async throws {
-        let rig = Rig()
-        let folder = tempDir()
-        try rig.store.save([
-            ParkedAgent(claudeSessionID: "s-204", folder: folder.path, rexSession: "web-server", tab: "b1"),
-            ParkedAgent(claudeSessionID: "s-205", folder: "/does/not/exist", tab: "b2"),
-        ])
-        writeSession(rig.sessions, pid: 204, sid: "s-204", status: "idle")
-        writeSession(rig.sessions, pid: 205, sid: "s-205", status: "idle")
-        let fake = ProcessFake(alive: [204], notClaude: [204])
-        let parker = MacParker(rexPath: "/x/rex", sessionsFolder: rig.sessions, store: rig.store, launched: rig.launched, runner: fake)
+    @Test func whatDidNotComeBackStaysInTheJournal() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")], seats: ["bb22bb22": "gentle-otter"])
+        let store = try tempParkedStore()
+        let parker = mac.parker(store: store)
+        _ = await parker.park(await mac.agents(), now: false)
+        mac.sim.set {
+            $0.failResume = ["aa11aa11"]; $0.failBind = true
+        }
 
-        #expect(await parker.alreadyRunning(try rig.store.load()).isEmpty)
+        let failures = await parker.resume()
 
-        let failures = await parker.resume(presets: Preset.builtIns)
-        #expect(fake.calls.contains { $0.first == "rex" && $0.last?.hasSuffix("--resume s-204") == true })
-        #expect(failures["s-204"] == nil)
-        #expect(failures["s-205"] != nil)
-        #expect(try rig.store.load().map(\.claudeSessionID) == ["s-205"])
+        #expect(Set(failures.keys) == ["aa11aa11-1111-4222-8333-444455556666", "bb22bb22-1111-4222-8333-444455556666"])
+        #expect(try store.load()?.sessions.compactMap(\.shortID).sorted() == ["aa11aa11", "bb22bb22"])
+    }
+}
+
+@Suite struct MacKiwiScriptTests {
+    @Test func theSeatTokenGoesThroughTheEnvironmentNeverTheArguments() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "kb-mac-kiwi-\(UUID().uuidString)")
+        let project = dir.appending(path: "side project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = dir.appending(path: "kiwi")
+        let script = """
+            #!/bin/sh
+            printf '%s\\n' "$@" > "\(dir.path)/args"
+            pwd -P > "\(dir.path)/cwd"
+            printf '%s' "${KIWI_SEAT_TOKEN-unset}" > "\(dir.path)/token"
+            """
+        try script.write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        var config = BackgroundSessionsConfig()
+        config.macKiwiPath = fake.path
+        let mac = BackgroundSessions(device: .mac, config: config, runner: LimitedRunner())
+        let seat = ParkedSeat(channel: "side-project", handle: "gentle-otter", token: "tok-side-project-0123456789abcdef")
+
+        let error = await mac.bindSeat(seat, sessionID: "aa11aa11-1111-4222-8333-444455556666", in: project.path)
+
+        #expect(error == nil, "\(String(describing: error))")
+        let args = try String(contentsOf: dir.appending(path: "args"), encoding: .utf8)
+        #expect(args == "-c\nside-project\n--as\ngentle-otter\nseat\nbind\n--harness\nclaude\n--session\naa11aa11-1111-4222-8333-444455556666\n")
+        #expect(try String(contentsOf: dir.appending(path: "token"), encoding: .utf8) == "tok-side-project-0123456789abcdef")
+        #expect(try String(contentsOf: dir.appending(path: "cwd"), encoding: .utf8).hasSuffix("/\(dir.lastPathComponent)/side project\n"))
+
+        let list = await mac.run(.kiwi, ["seat", "list", "--json"], in: nil, timeout: .seconds(10))
+        #expect(list.succeeded)
+        #expect(try String(contentsOf: dir.appending(path: "token"), encoding: .utf8) == "unset")
+
+        config.macKiwiPath = dir.appending(path: "nao-existe").path
+        let missing = await BackgroundSessions(device: .mac, config: config, runner: LimitedRunner()).seats()
+        #expect(missing == .failure(.claudeMissing))
+    }
+}
+
+@Suite struct MacTerminalSessionsTests {
+    static func session(_ id: String, _ kind: BackgroundSession.Kind, pid: Int? = 901, state: BackgroundSession.State = .working) -> BackgroundSession {
+        BackgroundSession(
+            shortID: id, sessionID: "\(id)-1111-4222-8333-444455556666", name: "b1-side-project", cwd: "/Users/dev/code/side-project", kind: kind,
+            state: state, pid: pid, startedAt: Date(timeIntervalSinceNow: -60))
     }
 
-    @Test func aFailureStaysInTheSnapshot() async throws {
-        let rig = Rig()
-        try rig.store.save([ParkedAgent(claudeSessionID: "s-203", folder: "/does/not/exist", tab: "b1")])
-        let parker = MacParker(rexPath: "/x/rex", sessionsFolder: rig.sessions, store: rig.store, launched: rig.launched, runner: ProcessFake(alive: []))
-        let failures = await parker.resume(presets: Preset.builtIns)
-        #expect(failures["s-203"] != nil)
-        #expect(try rig.store.load().map(\.claudeSessionID) == ["s-203"])
+    @Test func aSessionOpenInATerminalIsShownButIsNotAnAgentToPark() throws {
+        let sessions = [Self.session("aa11aa11", .interactive), Self.session("bb22bb22", .background), Self.session("cc33cc33", .interactive, pid: nil)]
+
+        let mac = SessionGroups(sessions, on: .mac)
+
+        #expect(mac.agents.map(\.block) == ["mac-bg:bb22bb22"])
+        let open = try #require(mac.inTerminal.first)
+        #expect(mac.inTerminal.count == 1 && open.block == "mac-term:aa11aa11" && open.isInTerminal)
+        #expect(open.pid == 901 && open.project == "side-project" && open.rexWindow == "b1-side-project")
+        #expect(mac.agents.allSatisfy { !$0.isInTerminal })
+        #expect(SessionGroups(sessions, on: .windows).inTerminal.isEmpty)
+        #expect(SessionGroups([Self.session("dd44dd44", .interactive, state: .stopped)], on: .mac).inTerminal.isEmpty)
+    }
+
+    @Test func theParkLeavesASessionOpenInATerminalAlone() async throws {
+        var open = SimSession.alive("aa11aa11", "b1-web-server")
+        open.kind = "interactive"
+        let mac = MacSim(sessions: [open, .alive("bb22bb22", "b2-web-server")])
+        let store = try tempParkedStore()
+        let list = await BackgroundSessions(device: .mac, runner: mac).list().sessions
+        let groups = SessionGroups(list, on: .mac)
+        #expect(groups.inTerminal.count == 1)
+
+        let result = await mac.parker(store: store).park(groups.agents + groups.inTerminal, now: true)
+
+        #expect(result["mac-bg:bb22bb22"] == .parked)
+        guard case .leftRunning? = result["mac-term:aa11aa11"] else {
+            Issue.record("a sessão do terminal não podia ser estacionada: \(result)")
+            return
+        }
+        #expect(!mac.log.contains("claude stop aa11aa11"))
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["bb22bb22"])
+    }
+
+    @Test func theCardCountsTheSessionsLeftOpenInATerminal() {
+        #expect(MacParker.leftOpenNote(0) == nil)
+        #expect(MacParker.leftOpenNote(1) == "1 sessão aberta num terminal ficou ligada.")
+        #expect(MacParker.leftOpenNote(3) == "3 sessões abertas num terminal ficaram ligadas.")
     }
 }

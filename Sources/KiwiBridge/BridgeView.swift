@@ -130,7 +130,7 @@ struct PonteScene {
 
     var macTokens: [Token] {
         var tokens: [Token] = (model.macAgents?.agents ?? []).compactMap { agent in
-            var t = token(agent, seat: model.seat(of: agent, on: .mac), preset: model.launched[agent.block])
+            var t = token(agent, seat: model.seat(of: agent, on: .mac), preset: model.preset(of: agent, on: .mac, among: Preset.builtIns)?.channelsRole)
             if run?.direction == .toWindows {
                 switch run?.states[agent.id] {
                 case .arrived: return nil

@@ -88,7 +88,7 @@ struct ModeRun: Sendable {
     func toCode() async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
         guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar o modo jogo") }
-        let loaded: ParkedWindows?
+        let loaded: ParkedSessions?
         do { loaded = try store.load() } catch { return fail(.resumeSessions, error.description) }
         guard let parked = loaded, !parked.sessions.isEmpty else {
             emit(.step(.resumeSessions, .skipped("Nada guardado do modo jogo")))
@@ -136,7 +136,7 @@ struct ModeRun: Sendable {
         recordHistory { try $0.recordReturn(parkedAt: parked.parkedAt, back: Set(back.map(\.sessionID)), everyoneBack: left.isEmpty) }
         let remaining = left + stillHeld
         do {
-            if remaining.isEmpty { try store.clear() } else { try store.save(ParkedWindows(parkedAt: parked.parkedAt, sessions: remaining)) }
+            if remaining.isEmpty { try store.clear() } else { try store.save(ParkedSessions(parkedAt: parked.parkedAt, sessions: remaining)) }
         } catch {
             return (false, error.description)
         }
@@ -156,9 +156,9 @@ struct ModeRun: Sendable {
         let alive = open.filter(\.isAlive)
         emit(.step(.listSessions, .done("\(alive.count) rodando, \(open.count - alive.count) dormindo")))
 
-        let earlier: ParkedWindows?
+        let earlier: ParkedSessions?
         do { earlier = try store.load() } catch { return fail(.listSessions, error.description) }
-        var parked = earlier ?? ParkedWindows(sessions: [])
+        var parked = earlier ?? ParkedSessions(sessions: [])
         for session in open {
             guard let sessionID = session.sessionID, !parked.sessions.contains(where: { $0.sessionID == sessionID }) else { continue }
             parked.sessions.append(ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
@@ -225,7 +225,7 @@ struct ModeRun: Sendable {
         }
     }
 
-    func holdSeats(of open: [BackgroundSession], in start: ParkedWindows, store: WindowsParkedStore) async -> ParkedWindows {
+    func holdSeats(of open: [BackgroundSession], in start: ParkedSessions, store: ParkedSessionsStore) async -> ParkedSessions {
         var parked = start
         guard !open.isEmpty else {
             emit(.step(.holdSeats, .skipped("Nenhuma sessão aberta")))
@@ -281,7 +281,7 @@ struct ModeRun: Sendable {
         return (failed, problems)
     }
 
-    func undoPark(_ parked: ParkedWindows, earlier: ParkedWindows?, store: WindowsParkedStore) async -> (Bool, String) {
+    func undoPark(_ parked: ParkedSessions, earlier: ParkedSessions?, store: ParkedSessionsStore) async -> (Bool, String) {
         let keep = Set((earlier?.sessions ?? []).map(\.sessionID))
         let heldNow = parked.sessions.filter { !keep.contains($0.sessionID) && $0.seat?.token != nil }
         let (failed, problems) = await releaseSeats(of: heldNow)
@@ -293,7 +293,7 @@ struct ModeRun: Sendable {
             if restored.isEmpty && earlier == nil {
                 try store.clear()
             } else {
-                try store.save(ParkedWindows(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
+                try store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
             }
         } catch {
             return (false, "Cancelado, mas não regravei o diário do modo jogo: \(error)")
@@ -331,21 +331,6 @@ struct ModeRun: Sendable {
         }
         emit(.step(.reachWindows, .failed("Não alcancei o Windows. Ele está ligado e na mesma rede de casa?")))
         return false
-    }
-
-    static func rexAppClients(_ json: String) -> [String] {
-        struct Info: Decodable { let kind: String? }
-        struct Client: Decodable {
-            let clientID: String?
-            let info: Lenient<Info>?
-            enum CodingKeys: String, CodingKey {
-                case clientID = "client_id"
-                case info
-            }
-        }
-        struct Root: Decodable { let clients: [Lenient<Client>] }
-        guard let root = JSONDecoder.lenient(Root.self, from: Data(json.utf8)) else { return [] }
-        return root.clients.values().compactMap { $0.info?.value?.kind == "app" ? $0.clientID : nil }
     }
 
     static func failure(_ what: String, _ result: CommandResult) -> String {
