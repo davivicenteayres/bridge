@@ -90,7 +90,7 @@ struct NewSessionSheet: View {
                     )
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-                    Button(computer == .mac ? "Abrir no terminal pra aceitar" : "Copiar o comando pra aceitar no Windows") {
+                    Button(computer == .mac ? "Abrir no terminal pra aceitar" : "Copiar o comando pra colar no PowerShell do Windows") {
                         trustNote = model.openForTrust(folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
                     }
                     .buttonStyle(.glass)

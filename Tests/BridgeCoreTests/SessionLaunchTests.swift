@@ -16,6 +16,10 @@ private func new(name: String = "b1-side-project", folder: String = "/Users/dev/
     NewSession(device: .mac, preset: builder, folder: folder, name: name, invite: invite)
 }
 
+private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) -> BackgroundSessionList {
+    BackgroundSessionList(device: .mac, sessions: sessions, problem: problem)
+}
+
 @Suite struct SessionLaunchTests {
     @Test func theNameComesFromThePresetAndTheFolderAndSkipsTheOnesInUse() {
         let name = SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [])
@@ -28,8 +32,10 @@ private func new(name: String = "b1-side-project", folder: String = "/Users/dev/
     }
 
     @Test func theInviteIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
-        let start = try SessionLaunch.request(new(invite: "  Entre no canal: convite de exemplo\n"), among: [], mcpConfig: "/Users/dev/.claude/ccd-mcp.json")
-            .get()
+        let start = try SessionLaunch.request(
+            new(invite: "  Entre no canal: convite de exemplo\n"), among: list(), mcpConfig: "/Users/dev/.claude/ccd-mcp.json"
+        )
+        .get()
 
         #expect(start.name == "b1-side-project")
         #expect(start.folder == "/Users/dev/code/side-project")
@@ -50,16 +56,22 @@ private func new(name: String = "b1-side-project", folder: String = "/Users/dev/
     }
 
     @Test func aNameOfALiveSessionIsRefusedAndOneThatSleepsOrRunsInATerminalIsNot() {
-        #expect(SessionLaunch.request(new(), among: [live("B1-Side-Project")], mcpConfig: nil) == .failure(.nameTaken("b1-side-project")))
-        #expect((try? SessionLaunch.request(new(), among: [live("b1-side-project", pid: nil)], mcpConfig: nil).get()) != nil)
-        #expect((try? SessionLaunch.request(new(), among: [live("b1-side-project", kind: .interactive)], mcpConfig: nil).get()) != nil)
-        #expect((try? SessionLaunch.request(new(), among: [live("outra")], mcpConfig: nil).get()) != nil)
+        #expect(SessionLaunch.request(new(), among: list([live("B1-Side-Project")]), mcpConfig: nil) == .failure(.nameTaken("b1-side-project")))
+        #expect((try? SessionLaunch.request(new(), among: list([live("b1-side-project", pid: nil)]), mcpConfig: nil).get()) != nil)
+        #expect((try? SessionLaunch.request(new(), among: list([live("b1-side-project", kind: .interactive)]), mcpConfig: nil).get()) != nil)
+        #expect((try? SessionLaunch.request(new(), among: list([live("outra")]), mcpConfig: nil).get()) != nil)
         #expect(SessionLaunch.liveNames(in: [live("a"), live("b", pid: nil), live("c", kind: .interactive)]) == ["a"])
     }
 
+    @Test func aListThatCouldNotBeReadStartsNothing() {
+        let unread = list(problem: "Não achei o Claude Code nesse computador.")
+        #expect(SessionLaunch.request(new(), among: unread, mcpConfig: nil) == .failure(.listUnread("Não achei o Claude Code nesse computador.")))
+        #expect(SessionLaunch.Refusal.listUnread("x").description.contains("não abri nada"))
+    }
+
     @Test func noFolderOrNoInviteStartsNothing() {
-        #expect(SessionLaunch.request(new(folder: "  "), among: [], mcpConfig: nil) == .failure(.noFolder))
-        #expect(SessionLaunch.request(new(invite: " \n "), among: [], mcpConfig: nil) == .failure(.noInvite))
+        #expect(SessionLaunch.request(new(folder: "  "), among: list(), mcpConfig: nil) == .failure(.noFolder))
+        #expect(SessionLaunch.request(new(invite: " \n "), among: list(), mcpConfig: nil) == .failure(.noInvite))
     }
 
     @Test func onlyTheNotTrustedErrorAsksForTrust() {

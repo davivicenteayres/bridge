@@ -20,12 +20,14 @@ public enum SessionLaunch {
     public enum Refusal: Error, Sendable, Equatable, CustomStringConvertible {
         case noFolder
         case noInvite
+        case listUnread(String)
         case nameTaken(String)
 
         public var description: String {
             switch self {
             case .noFolder: "Escolha a pasta do projeto."
             case .noInvite: "Cole o convite do canal: ele é a primeira coisa que a sessão lê."
+            case .listUnread(let why): "Não consegui conferir as sessões que já rodam nesse computador, então não abri nada: \(why)"
             case .nameTaken(let name): "Já existe uma sessão rodando com o nome \(name) nesse computador. Escolha outro nome."
             }
         }
@@ -53,12 +55,14 @@ public enum SessionLaunch {
         sessions.filter { $0.kind == .background && $0.isAlive }.compactMap(\.name)
     }
 
-    public static func request(_ new: NewSession, among sessions: [BackgroundSession], mcpConfig: String?) -> Result<SessionStart, Refusal> {
+    public static func request(_ new: NewSession, among list: BackgroundSessionList, mcpConfig: String?) -> Result<SessionStart, Refusal> {
+        let sessions = list.sessions
         let folder = new.folder.trimmingCharacters(in: .whitespaces)
         let invite = new.invite.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = new.name.trimmingCharacters(in: .whitespaces)
         guard !folder.isEmpty else { return .failure(.noFolder) }
         guard !invite.isEmpty else { return .failure(.noInvite) }
+        if let problem = list.problem { return .failure(.listUnread(problem)) }
         if liveNames(in: sessions).contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(.nameTaken(name)) }
         return .success(SessionStart(name: name, folder: folder, prompt: invite, options: options(for: new.preset, mcpConfig: mcpConfig)))
     }

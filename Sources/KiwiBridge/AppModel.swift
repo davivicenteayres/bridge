@@ -260,7 +260,7 @@ final class AppModel {
         let computer: Computer = new.device == .mac ? .mac : .windows
         let listed = await service.backgroundSessions(on: computer)
         let tools = new.device == .mac ? service.leanToolsFile() : nil
-        switch SessionLaunch.request(new, among: listed.sessions, mcpConfig: tools) {
+        switch SessionLaunch.request(new, among: listed, mcpConfig: tools) {
         case .failure(let refusal): return .refused(refusal.description)
         case .success(let request):
             switch await service.startSession(request, on: computer) {
@@ -281,7 +281,7 @@ final class AppModel {
         case .windows:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
-            return "Copiei o comando. Cole no terminal do Windows, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
+            return "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
         case .mac:
             guard !isDemo else { return "Na demonstração nada abre." }
             switch service.trustFile(folder: folder) {

@@ -61,7 +61,7 @@ Quando o Channels diz onde está o pedido ou a tarefa do agente, a linha ganha u
 
 Embaixo dos agentes de cada computador vem o bloco **"Em segundo plano"**, com as sessões que rodam sem janela: nome, pasta e um selo com o estado ("trabalhando" em verde, "precisa de você" em laranja, "esperando", "dormindo" e "parada" em cinza, "falhou" em vermelho). "Dormindo" é normal, não é erro. No Mac, o botão do terminal abre a sessão no terminal padrão; no Windows, o botão copia o comando pra colar lá. O bloco só aparece quando há sessão ou um problema pra contar.
 
-O botão **"Sessão +"** de cada computador abre a folha "Nova sessão no Mac" (ou "no Windows"): preset, pasta, nome (automático, do atalho do preset e da pasta) e o convite do canal. O botão principal diz "Abrir". Se o Claude Code ainda não conhece a pasta, a folha explica e oferece "Abrir no terminal pra aceitar" (no Windows, "Copiar o comando pra aceitar no Windows"), e o botão principal vira "Tentar de novo".
+O botão **"Sessão +"** de cada computador abre a folha "Nova sessão no Mac" (ou "no Windows"): preset, pasta, nome (automático, do atalho do preset e da pasta) e o convite do canal. O botão principal diz "Abrir". Se o Claude Code ainda não conhece a pasta, a folha explica e oferece "Abrir no terminal pra aceitar" (no Windows, "Copiar o comando pra colar no PowerShell do Windows"), e o botão principal vira "Tentar de novo".
 
 ## 6. As palavras da tela
 
