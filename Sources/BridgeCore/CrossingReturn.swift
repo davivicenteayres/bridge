@@ -42,6 +42,7 @@ public struct WayBack: Sendable, Codable, Equatable {
     public var code: CodeSnapshot?
     public var windowsCheckout: MacCheckout?
     public var moved: [CrossingFile.Kind] = []
+    public var macSeatToken: String?
     public var startedAt: Date
 
     public init(startedAt: Date = Date()) { self.startedAt = startedAt }
@@ -58,7 +59,7 @@ public enum ReturnEvent: Sendable, Equatable {
 extension CrossingAgent {
     public var returnPrompt: String {
         """
-        A Kiwi Bridge te levou de volta do Mac pro Windows. Tua pasta agora é ~/code/\(project) (no Mac era \(macFolder)). \
+        A Kiwi Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
         O código chegou como estava, com as mudanças ainda sem commit. Teu assento no canal já está ligado a esta sessão, \
         como \(handle): não precisa de `kiwi join`. Siga a tua tarefa de onde parou; caminhos do Mac nas mensagens \
         recentes agora ficam nesta pasta.

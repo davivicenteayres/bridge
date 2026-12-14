@@ -74,12 +74,14 @@ private func tempURL(_ name: String) -> URL {
         #expect(unreadable.kind == .windows && unreadable.description.hasPrefix("não consegui ler o Channels do Windows"))
     }
 
-    @Test func theWindowsScriptReadsKeysCaseSensitiveAndSaysNothingElse() {
+    @Test func theWindowsScriptReadsKeysCaseSensitiveAndSaysNothingElse() throws {
         let script = WindowsCommands.script
-        let branch = String(script[script.range(of: "'channel' {")!.lowerBound..<script.range(of: "'alive' {")!.lowerBound])
+        let start = try #require(script.range(of: "\n  'channel' {"))
+        let end = script.range(of: "\n  '", range: start.upperBound..<script.endIndex)?.lowerBound ?? script.endIndex
+        let branch = String(script[start.upperBound..<end])
         #expect(branch.contains("JavaScriptSerializer") && !branch.contains("ConvertFrom-Json"))
         #expect(branch.contains("$channels.ContainsKey($job.alias)"))
-        let printed = branch.split(separator: "\n").dropFirst().filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("'") }
+        let printed = branch.split(separator: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("'") }
         #expect(printed.map { $0.trimmingCharacters(in: .whitespaces) } == ["'code=' + $c['code']", "'room=' + $c['roomId']"])
         #expect(!branch.contains("$_") && branch.contains("config.json do kiwi ilegível"))
     }
