@@ -101,13 +101,20 @@ let parkedRev = ParkedSession(
         #expect(sessions.first?.startedAt == base.addingTimeInterval(Double(GameHistoryStore.limit + 2) * 86_400))
     }
 
-    @Test func theFileIsPrivate() throws {
-        let store = tempStore()
-        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
-        try store.save([session("2026-12-11T10:00:00-03:00")])
+    @Test func theFileIsPrivateAndAnExistingFolderKeepsItsMode() throws {
         let manager = FileManager.default
+        let store = tempStore()
+        let folder = store.url.deletingLastPathComponent()
+        defer { try? manager.removeItem(at: folder) }
+        try store.save([session("2026-12-11T10:00:00-03:00")])
         #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
-        #expect(try manager.attributesOfItem(atPath: store.url.deletingLastPathComponent().path)[.posixPermissions] as? Int == 0o700)
+        #expect(try manager.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int == 0o700)
+
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        try store.save([session("2026-12-12T10:00:00-03:00")])
+        #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
+        #expect(try manager.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int == 0o755)
+        #expect(try manager.contentsOfDirectory(atPath: folder.path) == ["game-history.json"])
     }
 
     @Test func oldCopyWithoutNewFieldLoads() throws {
