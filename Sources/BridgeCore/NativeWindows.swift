@@ -4,6 +4,7 @@ public protocol NativeWindows: Sendable {
     func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult
     func git(_ arguments: [String], in folder: String) async -> CommandResult
     func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult
+    func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult
 
     func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem>
     func download(_ path: String, to local: String, replace: Bool) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem>
@@ -39,6 +40,10 @@ public struct LiveNativeWindows: NativeWindows {
 
     public func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
         await commands.bundle(folder: folder, branch: branch, haves: haves, to: path)
+    }
+
+    public func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult {
+        await commands.fetchBundle(folder: folder, bundle: path, branch: branch, into: ref)
     }
 
     public func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> { await files.info(path) }

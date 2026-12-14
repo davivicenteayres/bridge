@@ -56,6 +56,26 @@ struct WindowsCommandsLiveTests {
             #expect(cloned.status == 0, "\(cloned.out)")
             #expect(FileManager.default.contents(atPath: "\(mac)/clone/big.bin") == big)
 
+            let clone = "\(mac)/clone"
+            let env = [
+                "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
+                "GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.invalid",
+            ]
+            let back = try await TestProcess.run(
+                "/bin/sh",
+                [
+                    "-c",
+                    "echo volta > v.txt && git add v.txt && git commit -qm volta && git bundle create ../volta.bundle refs/heads/t1-fix ^\(tip) && git rev-parse HEAD",
+                ],
+                in: clone, environment: env, errorsIntoOut: true)
+            #expect(back.status == 0, "\(back.out)")
+            let newTip = String(back.out.split(whereSeparator: \.isNewline).last ?? "")
+            #expect(await files.upload("\(mac)/volta.bundle", to: "\(folder)/volta.bundle", replace: false) == nil)
+            let ref = "refs/kiwibridge/chegada/live-\(tag)"
+            let fetched = await commands.fetchBundle(folder: repo, bundle: "\(folder)/volta.bundle", branch: "t1-fix", into: ref)
+            #expect(fetched.succeeded, "\(fetched.stderr)")
+            #expect(await commands.run(.git, ["rev-parse", ref], in: repo).stdout.trimmingCharacters(in: .whitespacesAndNewlines) == newTip)
+
             #expect(await commands.isRunning(pid: 4) == true)
             #expect(await commands.isRunning(pid: 2_147_483_644) == false)
         } catch {

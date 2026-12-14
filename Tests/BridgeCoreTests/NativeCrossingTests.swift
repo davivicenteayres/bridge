@@ -24,6 +24,9 @@ final class FakeNativeWindows: NativeWindows {
         var ignoresStop = false
         var failsRemove: Set<String> = []
         var excluded: [String] = []
+        var failsResume = false
+        var watched: String?
+        var resumedWith: [String] = []
     }
 
     let disk: String
@@ -73,6 +76,15 @@ final class FakeNativeWindows: NativeWindows {
         return CommandResult(exitCode: 0, stdout: "tip=\(tip.stdout.trimmingCharacters(in: .whitespacesAndNewlines))\nexcluded=\(not.count)\n")
     }
 
+    func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult {
+        note("fetch")
+        guard folder == nativeFolder else { return CommandResult(exitCode: WindowsCommands.folderMissing) }
+        let r = await realGit(["-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", self.path(path), "+refs/heads/\(branch):\(ref)"])
+        return r.succeeded ? r : CommandResult(exitCode: WindowsCommands.bundleFailed, stderr: r.stderr)
+    }
+
+    var jobFolder: String { path(".claude/jobs/7f3c2a10") }
+
     func remote(_ relative: String) -> WindowsFiles.RemoteFile? {
         guard let data = FileManager.default.contents(atPath: path(relative)), let sha = WindowsFiles.sha256(ofFile: path(relative)) else { return nil }
         return WindowsFiles.RemoteFile(sha256: sha, size: data.count)
@@ -118,7 +130,8 @@ final class FakeNativeWindows: NativeWindows {
     func isRunning(pid: Int) async -> Bool? { state.withLock { $0.running.contains(pid) } }
 
     func sessions() async -> BackgroundSessionList {
-        BackgroundSessionList(device: .windows, sessions: [state.withLock { $0.session }])
+        BackgroundSessionList(
+            device: .windows, sessions: FileManager.default.fileExists(atPath: jobFolder) ? [state.withLock { $0.session }] : [])
     }
 
     func stop(_ shortID: String) async -> SessionError? {
@@ -132,13 +145,17 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        let job = FileManager.default.fileExists(atPath: path(".claude/jobs/7f3c2a10/state.json"))
-        note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções") \(job ? "com" : "sem") jobs")
-        state.withLock { s in
+        let job = FileManager.default.fileExists(atPath: jobFolder)
+        let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
+        note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções") \(job ? "com" : "sem") jobs\(watched)")
+        return state.withLock { s in
+            s.resumedWith = request.options + [request.message]
+            guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
+            try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
             s.running = [5151]
+            return .success(StartedSession(shortID: "7f3c2a10"))
         }
-        return .success(StartedSession(shortID: "7f3c2a10"))
     }
 }
 
@@ -146,8 +163,11 @@ final class FakeMac: CommandRunner {
     struct State {
         var log: [String] = []
         var alive = false
+        var listed = false
         var failsResume = false
+        var ignoresStop = false
         var resumedWith: [String] = []
+        var resumes = 0
     }
 
     let home: String
@@ -157,11 +177,22 @@ final class FakeMac: CommandRunner {
 
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
         if executable == "/usr/bin/git" { return await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout) }
+        if ["/usr/bin/pkill", "/usr/bin/pgrep"].contains(executable) { return CommandResult(exitCode: 1) }
+        if executable == "/bin/ps" { return CommandResult(exitCode: state.withLock { $0.alive } ? 0 : 1, stdout: "claude") }
         if executable == "\(home)/.kiwi/bin/kiwi" {
             if arguments == ["--version"] { return CommandResult(exitCode: 0, stdout: "2026.12.10\n") }
+            if arguments.starts(with: ["seat", "hold"]) {
+                state.withLock { $0.log.append("mac seat hold") }
+                return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_macmacmacmacmacmacmacmac\n")
+            }
             let bound = state.withLock { $0.alive }
             let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
             return CommandResult(exitCode: 0, stdout: #"{"version":1,"seats":[\#(bound ? seat : "")]}"#)
+        }
+        if executable == "/bin/sh", arguments.count > 4, arguments[2] == "\(home)/.kiwi/bin/kiwi", arguments[3] == "seat" {
+            let token = stdin.flatMap { String(data: $0, encoding: .utf8) } == "tok_macmacmacmacmacmacmacmac\n"
+            state.withLock { $0.log.append("mac seat \(arguments[4])\(token ? " +token" : "")") }
+            return CommandResult(exitCode: 0)
         }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
         let claude = Array(arguments.dropFirst(6))
@@ -169,19 +200,25 @@ final class FakeMac: CommandRunner {
         case "agents":
             let line =
                 #"{"pid":7070,"id":"7f3c2a10","cwd":"/x","kind":"background","startedAt":1797268338669,"sessionId":"\#(crossingAgent.sessionID)","name":"b1","status":"busy","state":"working"}"#
-            return CommandResult(exitCode: 0, stdout: state.withLock { $0.alive } ? "[\(line)]" : "[]")
+            return state.withLock { s in
+                let text = s.alive ? line : line.replacingOccurrences(of: #""pid":7070,"#, with: "")
+                return CommandResult(exitCode: 0, stdout: s.listed ? "[\(text)]" : "[]")
+            }
         case "--resume":
             return state.withLock { s in
                 s.log.append("mac resume \(arguments[4])")
+                s.resumes += 1
                 s.resumedWith = claude
                 guard !s.failsResume else { return CommandResult(exitCode: 1, stderr: "o Claude não abriu") }
                 s.alive = true
+                s.listed = true
+                try? FileManager.default.createDirectory(atPath: "\(home)/.claude/jobs/7f3c2a10", withIntermediateDirectories: true)
                 return CommandResult(exitCode: 0, stdout: "backgrounded · 7f3c2a10 · b1\n")
             }
         case "stop":
             return state.withLock { s in
                 s.log.append("mac stop")
-                s.alive = false
+                if !s.ignoresStop { s.alive = false }
                 return CommandResult(exitCode: 0)
             }
         default:
