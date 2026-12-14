@@ -36,6 +36,7 @@ extension NativeCrossingOps {
         guard Self.trimmed(status).isEmpty else {
             throw .refused("O repo no Windows (\(folder)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
         }
+        if let why = await sameRepoProblem(a, folder: folder, destination: "do Windows") { throw .refused(why, twin: false) }
         let theirs = await windows.git(["rev-parse", "-q", "--verify", "refs/heads/\(branch)"], in: folder)
         guard theirs.succeeded else { return }
         let sha = Self.trimmed(theirs)
