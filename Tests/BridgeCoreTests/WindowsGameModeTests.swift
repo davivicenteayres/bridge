@@ -56,9 +56,11 @@ final class WindowsSim: CommandRunner {
     }
 
     let state: Mutex<State>
+    let onHold: (@Sendable () async -> Void)?
 
-    init(sessions: [SimSession], seats: [String: String] = [:]) {
+    init(sessions: [SimSession], seats: [String: String] = [:], onHold: (@Sendable () async -> Void)? = nil) {
         state = Mutex(State(sessions: sessions, seats: seats))
+        self.onHold = onHold
     }
 
     var log: [String] { state.withLock { $0.log } }
@@ -86,6 +88,7 @@ final class WindowsSim: CommandRunner {
             let data = Data(base64Encoded: line), let job = try? JSONDecoder().decode(Job.self, from: data)
         else { return windowsOn }
         let argv = windowsArgv(job.cmdline)
+        if job.exe == "kiwi", argv.last == "hold", let onHold { await onHold() }
         return state.withLock { s in
             s.log.append(([job.exe] + argv).joined(separator: " ") + (job.token.map { " [token \($0)]" } ?? ""))
             return answer(job, argv, &s)
@@ -170,7 +173,6 @@ func position(_ log: [String], _ prefix: String) -> Int {
 
         let parked = try #require(try store.load())
         #expect(parked.sessions.map(\.name) == ["side-project-b1", "side-project-rev", "web-server-b2"])
-        #expect(parked.sessions.map(\.wasAsleep) == [false, false, true])
         #expect(parked.sessions[0].seat == ParkedSeat(channel: "side-project", handle: "b1", token: "tok-b1-0123456789abcdef"))
         #expect(parked.sessions[1].seat == nil)
         #expect(parked.sessions[2].seat?.token == "tok-b2-0123456789abcdef")
@@ -195,6 +197,53 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(finalStates(events)[.stopSupervisor] == .failed("Desligar as sessões saiu com erro 1: daemon stuck"))
         #expect(events.last == .finished(ok: false, message: "Desligar as sessões saiu com erro 1: daemon stuck"))
         #expect(try store.load()?.sessions.first?.seat?.token == "tok-rev-0123456789abcdef")
+    }
+
+    @Test func cancelDuringTheHoldsGivesTheSeatsBack() async throws {
+        let (reached, reachedNow) = AsyncStream<Void>.makeStream()
+        let (release, releaseNow) = AsyncStream<Void>.makeStream()
+        let sim = WindowsSim(sessions: [b1, sleepy], seats: ["aa11bb22": "b1", "ee55ff66": "b2"]) {
+            reachedNow.yield()
+            for await _ in release { break }
+        }
+        let store = try tempParkedStore()
+        let run = ModeRun(bridge: sim.bridge(store: store), emit: { _ in })
+        let task = Task { await run.toGame(now: true) }
+        for await _ in reached { break }
+        task.cancel()
+        releaseNow.finish()
+        let (ok, message) = await task.value
+
+        #expect(!ok && message == "Cancelado: nenhuma sessão foi parada")
+        let log = sim.log
+        #expect(log.filter { $0.hasSuffix("seat hold") }.count == 2)
+        #expect(log.contains("kiwi -c side-project --as b1 seat bind --harness claude --session \(b1.sessionID) [token tok-b1-0123456789abcdef]"))
+        #expect(log.contains("kiwi -c side-project --as b2 seat bind --harness claude --session \(sleepy.sessionID) [token tok-b2-0123456789abcdef]"))
+        #expect(!log.contains { $0.hasPrefix("claude stop") || $0.hasPrefix("claude daemon") })
+        #expect(!store.exists)
+    }
+
+    @Test func cancelBeforeTheHoldsKeepsTheEarlierJournal() async throws {
+        let store = try tempParkedStore()
+        let old = ParkedSession(sessionID: "old-session", name: "web-server-b2", cwd: sleepy.cwd)
+        try store.save(ParkedWindows(sessions: [old]))
+        let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)], seats: ["aa11bb22": "b1"])
+        let run = ModeRun(bridge: sim.bridge(store: store) { $0.turnWaitTimeout = .seconds(300) }, emit: { _ in })
+        let task = Task { await run.toGame(now: false) }
+        while !sim.log.contains("claude agents --json --all") { await Task.yield() }
+        task.cancel()
+        #expect(await task.value == (false, "Cancelado: nenhuma sessão foi parada"))
+        #expect(try store.load()?.sessions == [old])
+        #expect(!sim.log.contains { $0.hasPrefix("kiwi") || $0.hasPrefix("claude stop") })
+    }
+
+    @Test func journalFolderIsPrivateEvenIfItExisted() throws {
+        let store = try tempParkedStore()
+        let dir = store.url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        try store.save(ParkedWindows(sessions: []))
+        #expect(try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as? Int == 0o700)
+        #expect(WindowsParkedStore.defaultURL.path.hasSuffix("KiwiBridge/game-mode/windows-parked.json"))
     }
 
     @Test func nowSkipsTheWait() async throws {
@@ -264,7 +313,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         try store.save(
             ParkedWindows(sessions: [
                 ParkedSession(
-                    sessionID: sleepy.sessionID, name: "web-server-b2", cwd: sleepy.cwd, wasAsleep: false,
+                    sessionID: sleepy.sessionID, name: "web-server-b2", cwd: sleepy.cwd,
                     seat: ParkedSeat(channel: "x", handle: "b2", token: "tok-old-0123456789abcdef"))
             ]))
         let sim = WindowsSim(sessions: [sleepy, rev], seats: ["ee55ff66": "b2"])
@@ -284,9 +333,9 @@ func position(_ log: [String], _ prefix: String) -> Int {
         try store.save(
             ParkedWindows(sessions: [
                 ParkedSession(
-                    sessionID: b1.sessionID, shortID: b1.shortID, name: b1.name, cwd: b1.cwd, wasAsleep: false,
+                    sessionID: b1.sessionID, shortID: b1.shortID, name: b1.name, cwd: b1.cwd,
                     seat: ParkedSeat(channel: "side-project", handle: "b1", token: "tok-b1-0123456789abcdef")),
-                ParkedSession(sessionID: sleepy.sessionID, shortID: sleepy.shortID, name: sleepy.name, cwd: sleepy.cwd, wasAsleep: true),
+                ParkedSession(sessionID: sleepy.sessionID, shortID: sleepy.shortID, name: sleepy.name, cwd: sleepy.cwd),
             ]))
         return (WindowsSim(sessions: [b1, sleepy]), store)
     }

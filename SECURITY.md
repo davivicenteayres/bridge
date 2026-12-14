@@ -64,7 +64,7 @@ Uma sessão nova em segundo plano recebe o convite do canal como primeiro prompt
 
 ## 6. O que fica no Mac
 
-Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, de qual preset veio cada aba, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`), o diário do modo jogo (`windows-parked.json`, `600`, pasta `700`, com o token de cada assento segurado no Windows, apagado quando a sessão volta) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
+Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, de qual preset veio cada aba, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`), o diário do modo jogo (`game-mode/windows-parked.json`, `600`, numa pasta própria que a Bridge deixa em `700` a cada gravação, com o token de cada assento segurado no Windows, apagado quando a sessão volta) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
 
 ## 7. O repo é público
 

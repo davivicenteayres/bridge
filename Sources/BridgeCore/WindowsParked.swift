@@ -17,17 +17,15 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
     public var shortID: String?
     public var name: String?
     public var cwd: String
-    public var wasAsleep: Bool
     public var seat: ParkedSeat?
 
     public var id: String { sessionID }
 
-    public init(sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, wasAsleep: Bool, seat: ParkedSeat? = nil) {
+    public init(sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, seat: ParkedSeat? = nil) {
         self.sessionID = sessionID
         self.shortID = shortID
         self.name = name
         self.cwd = cwd
-        self.wasAsleep = wasAsleep
         self.seat = seat
     }
 }
@@ -52,7 +50,7 @@ public struct WindowsParkedStore: Sendable {
     public init(url: URL = WindowsParkedStore.defaultURL) { self.url = url }
 
     public static var defaultURL: URL {
-        URL.applicationSupportDirectory.appending(path: "KiwiBridge/windows-parked.json")
+        URL.applicationSupportDirectory.appending(path: "KiwiBridge/game-mode/windows-parked.json")
     }
 
     public var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
@@ -75,6 +73,7 @@ public struct WindowsParkedStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
             let data = try encoder.encode(parked)
             let temp = dir.appending(path: ".\(url.lastPathComponent).\(UUID().uuidString)")
             guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {

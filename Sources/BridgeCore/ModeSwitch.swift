@@ -128,14 +128,8 @@ struct ModeRun: Sendable {
             emit(.step(.releaseSeats, .skipped("Nenhum assento segurado")))
         } else {
             emit(.step(.releaseSeats, .running))
-            var seatProblems: [String] = []
-            for session in seated {
-                guard let seat = session.seat else { continue }
-                if let error = await sessions.bindSeat(seat, sessionID: session.sessionID, in: session.cwd) {
-                    seatProblems.append("@\(seat.handle): \(error)")
-                    stillHeld.append(session)
-                }
-            }
+            let (failed, seatProblems) = await Task { await releaseSeats(of: seated) }.value
+            stillHeld = failed
             emit(.step(.releaseSeats, seatProblems.isEmpty ? .done(nil) : .warning(seatProblems.joined(separator: "; "))))
         }
 
@@ -161,21 +155,22 @@ struct ModeRun: Sendable {
         let alive = open.filter(\.isAlive)
         emit(.step(.listSessions, .done("\(alive.count) rodando, \(open.count - alive.count) dormindo")))
 
-        var parked: ParkedWindows
-        do { parked = try store.load() ?? ParkedWindows(sessions: []) } catch { return fail(.listSessions, error.description) }
+        let earlier: ParkedWindows?
+        do { earlier = try store.load() } catch { return fail(.listSessions, error.description) }
+        var parked = earlier ?? ParkedWindows(sessions: [])
         for session in open {
             guard let sessionID = session.sessionID, !parked.sessions.contains(where: { $0.sessionID == sessionID }) else { continue }
-            parked.sessions.append(
-                ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd, wasAsleep: !session.isAlive))
+            parked.sessions.append(ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
         }
         do { try store.save(parked) } catch { return fail(.listSessions, error.description) }
 
         emit(.step(.warnAgents, .skipped(Self.noWarning)))
         await waitTurns(of: alive, now: now)
-        if Task.isCancelled { return (false, "Cancelado") }
+        if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
 
-        await holdSeats(of: open, in: &parked, store: store)
-        if Task.isCancelled { return (false, "Cancelado") }
+        let start = parked
+        parked = await Task { await holdSeats(of: open, in: start, store: store) }.value
+        if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
 
         if alive.isEmpty {
             emit(.step(.stopSessions, .skipped("Nenhuma sessão rodando")))
@@ -226,10 +221,11 @@ struct ModeRun: Sendable {
         }
     }
 
-    func holdSeats(of open: [BackgroundSession], in parked: inout ParkedWindows, store: WindowsParkedStore) async {
+    func holdSeats(of open: [BackgroundSession], in start: ParkedWindows, store: WindowsParkedStore) async -> ParkedWindows {
+        var parked = start
         guard !open.isEmpty else {
             emit(.step(.holdSeats, .skipped("Nenhuma sessão aberta")))
-            return
+            return parked
         }
         emit(.step(.holdSeats, .running))
         let seats: [ChannelSeat]
@@ -237,10 +233,10 @@ struct ModeRun: Sendable {
         case .success(let found): seats = found
         case .failure(.claudeMissing):
             emit(.step(.holdSeats, .skipped(Self.noKiwi)))
-            return
+            return parked
         case .failure(let error):
             emit(.step(.holdSeats, .warning("Não li os assentos (\(error)): o canal pode acordar as sessões paradas.")))
-            return
+            return parked
         }
         var held = 0
         var problems: [String] = []
@@ -265,6 +261,44 @@ struct ModeRun: Sendable {
         } else {
             emit(.step(.holdSeats, held == 0 ? .skipped("Nenhuma sessão com assento no canal") : .done("\(held) segurados")))
         }
+        return parked
+    }
+
+    func releaseSeats(of seated: [ParkedSession]) async -> (failed: [ParkedSession], problems: [String]) {
+        var failed: [ParkedSession] = []
+        var problems: [String] = []
+        for session in seated {
+            guard let seat = session.seat else { continue }
+            if let error = await sessions.bindSeat(seat, sessionID: session.sessionID, in: session.cwd) {
+                problems.append("@\(seat.handle): \(error)")
+                failed.append(session)
+            }
+        }
+        return (failed, problems)
+    }
+
+    func undoPark(_ parked: ParkedWindows, earlier: ParkedWindows?, store: WindowsParkedStore) async -> (Bool, String) {
+        let keep = Set((earlier?.sessions ?? []).map(\.sessionID))
+        let heldNow = parked.sessions.filter { !keep.contains($0.sessionID) && $0.seat?.token != nil }
+        let (failed, problems) = await releaseSeats(of: heldNow)
+        for session in heldNow where !failed.contains(where: { $0.sessionID == session.sessionID }) {
+            emit(.output(.holdSeats, "devolvido: @\(session.seat?.handle ?? Self.label(session))"))
+        }
+        let restored = (earlier?.sessions ?? []) + failed
+        do {
+            if restored.isEmpty && earlier == nil {
+                try store.clear()
+            } else {
+                try store.save(ParkedWindows(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
+            }
+        } catch {
+            return (false, "Cancelado, mas não regravei o diário do modo jogo: \(error)")
+        }
+        guard problems.isEmpty else {
+            emit(.step(.holdSeats, .warning(problems.joined(separator: "; "))))
+            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: o modo código devolve")
+        }
+        return (false, "Cancelado: nenhuma sessão foi parada")
     }
 
     func fail(_ step: ModeStep, _ message: String) -> (Bool, String) {
