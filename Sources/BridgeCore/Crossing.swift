@@ -40,7 +40,7 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         if !CrossingAgent.isName(windowsAlias) || !CrossingAgent.isName(macAlias) { return "Canal inválido" }
         if !CrossingAgent.isToken(roomId) || !CrossingAgent.isToken(channelCode) { return "Canal inválido" }
         if !WindowsBridge.isValidSessionID(sessionID) { return "Sessão inválida: \(sessionID)" }
-        if pid <= 1 { return "Processo inválido" }
+        if windowsFolder == nil, pid <= 1 { return "Processo inválido" }
         if !WindowsAgentLaunch.isValidProject(project) { return "Projeto inválido: \(project)" }
         if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return "Pasta do Mac inválida: \(macFolder)" }
         if !WindowsAgentLaunch.isValidTab(tab) { return "Aba inválida: \(tab)" }
@@ -58,10 +58,10 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
 
     public var arrivalPrompt: String {
         """
-        A Kiwi Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era ~/code/\(project)). \
+        A Kiwi Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
         O código chegou como estava, com as mudanças ainda sem commit. Antes de qualquer outra coisa, rode daqui \
         `kiwi join \(channelCode)` pra retomar teu assento no canal como \(handle): é a mesma chave, então não precisa de convite. \
-        Depois siga a tua tarefa de onde parou; caminhos do Windows (/home/…) nas mensagens antigas agora ficam nesta pasta.
+        Depois siga a tua tarefa de onde parou; caminhos do Windows (\(windowsFolder == nil ? "/home/…" : "C:\\…")) nas mensagens antigas agora ficam nesta pasta.
         """
     }
 }

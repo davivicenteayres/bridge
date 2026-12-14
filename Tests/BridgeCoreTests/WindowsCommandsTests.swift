@@ -13,6 +13,8 @@ struct CommandsJob: Decodable, Equatable {
     var haves: [String]?
     var out: String?
     var pid: Int?
+    var bundle: String?
+    var ref: String?
 }
 
 @Suite struct WindowsCommandsTests {
@@ -58,6 +60,21 @@ struct CommandsJob: Decodable, Equatable {
         let r = await commands(runner).bundle(folder: "C:\\x", branch: "t12-fix", haves: [have], to: ".kiwibridge/s.bundle")
         #expect(LiveCrossingOps.fields(r.stdout)["tip"] == [tip])
         #expect(try job(#require(runner.calls.first)) == CommandsJob(op: "bundle", dir: "C:\\x", branch: "t12-fix", haves: [have], out: ".kiwibridge/s.bundle"))
+    }
+
+    @Test func theFetchTakesOnlyABundleFromTheProfileIntoAKiwibridgeRef() async throws {
+        let runner = ScriptedCommands([("windows", CommandResult(exitCode: 0))])
+        let c = commands(runner)
+        let ref = "refs/kiwibridge/chegada/\(crossingAgent.sessionID)"
+        #expect(await c.fetchBundle(folder: "C:\\x", bundle: ".kiwibridge/v.bundle", branch: "t12-fix", into: "refs/heads/main").exitCode == 2)
+        #expect(await c.fetchBundle(folder: "C:\\x", bundle: "../v.bundle", branch: "t12-fix", into: ref).exitCode == 2)
+        #expect(await c.fetchBundle(folder: "C:\\x", bundle: ".kiwibridge/v.bundle", branch: "-x", into: ref).exitCode == 2)
+        #expect(runner.calls.isEmpty)
+        _ = await c.fetchBundle(folder: "C:\\x", bundle: ".kiwibridge/v.bundle", branch: "t12-fix", into: ref)
+        #expect(
+            try job(#require(runner.calls.first))
+                == CommandsJob(op: "fetch", dir: "C:\\x", branch: "t12-fix", bundle: ".kiwibridge/v.bundle", ref: ref))
+        #expect(WindowsCommands.script.contains("transfer.fsckObjects=true fetch"))
     }
 
     @Test func aliveReadsYesNoAndUnknown() async throws {

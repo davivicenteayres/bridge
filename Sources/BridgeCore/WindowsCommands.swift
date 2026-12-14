@@ -48,6 +48,20 @@ public struct WindowsCommands: Sendable {
         return await send(Job(dir: folder, branch: branch, haves: Array(haves.prefix(50)), out: path), timeout: bundleTimeout)
     }
 
+    public func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult {
+        struct Job: Encodable {
+            var op = "fetch"
+            var dir: String
+            var bundle: String
+            var branch: String
+            var ref: String
+        }
+        guard Self.folderProblem(folder) == nil, LiveCrossingOps.isBranch(branch), LiveCrossingOps.isBranch(ref), ref.hasPrefix("refs/kiwibridge/"),
+            WindowsFiles.isValid(path)
+        else { return CommandResult(exitCode: 2, stderr: "pedido de fetch inválido") }
+        return await send(Job(dir: folder, bundle: path, branch: branch, ref: ref), timeout: bundleTimeout)
+    }
+
     public func isRunning(pid: Int) async -> Bool? {
         struct Job: Encodable {
             var op = "alive"
@@ -146,6 +160,15 @@ public struct WindowsCommands: Sendable {
             if ($r.code -ne 0) { exit 5 }
             'tip=' + $tip.out.Trim()
             'excluded=' + $not.Count
+          }
+          'fetch' {
+            $git = Find 'git'
+            if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
+            $b = Join-Path $env:USERPROFILE ($job.bundle -replace '/', '\\')
+            if (-not (Test-Path -LiteralPath $b -PathType Leaf)) { [Console]::Error.WriteLine('o pacote do código não está no Windows'); exit 8 }
+            $r = Run $git ("-c transfer.fsckObjects=true fetch --quiet --no-tags `"$b`" +refs/heads/$($job.branch):$($job.ref)") $dir $null
+            [Console]::Error.Write($r.err)
+            if ($r.code -ne 0) { exit 5 }
           }
           'alive' {
             if (Get-Process -Id ([int]$job.pid) -ErrorAction SilentlyContinue) { 'alive=1' } else { 'alive=0' }

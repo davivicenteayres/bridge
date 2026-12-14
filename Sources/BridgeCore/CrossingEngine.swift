@@ -18,6 +18,7 @@ public protocol CrossingOps: Sendable {
 
     func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool
     func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool
+    func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool
 
     func startOnMac(_ agent: CrossingAgent, prompt: String) async throws(CrossingError) -> String
     func stopOnMac(_ handle: String) async
@@ -35,6 +36,10 @@ public protocol CrossingOps: Sendable {
     func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
     func stopOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
     func finishReturn(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
+}
+
+extension CrossingOps {
+    public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool { try await moveToWindows(file) }
 }
 
 public actor CrossingEngine {

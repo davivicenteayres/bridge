@@ -69,7 +69,7 @@ extension CrossingEngine {
         for name in [ReturnStep.moveConversation, .moveKey, .moveCursor] {
             try await backStep(name, &r, onEvent) { r in
                 for file in r.files where name.kinds.contains(file.kind) {
-                    if try await self.ops.moveToWindows(file) { r.back!.moved.append(file.kind) }
+                    if try await self.ops.sendToWindows(file) { r.back!.moved.append(file.kind) }
                     try? self.store.save(r)
                 }
             }

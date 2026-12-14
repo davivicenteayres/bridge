@@ -18,7 +18,6 @@ public struct NativeCrossingOps: CrossingOps {
         self.scratch = scratch
     }
 
-    static let notYetBack = "Mandar de volta pro Windows sem o WSL ainda não existe."
     static let stayedMessage =
         "A Kiwi Bridge desfez a ida pro Mac: você continua no Windows, na mesma pasta e no mesmo assento. Siga a tua tarefa de onde parou."
 
@@ -247,6 +246,12 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         let step = LiveCrossingOps.step(file.kind)
+        if FileManager.default.fileExists(atPath: file.macPath), case .success(let there?) = await windows.info(file.windowsPath),
+            there.sha256 == WindowsFiles.sha256(ofFile: file.macPath)
+        {
+            if let problem = await windows.remove(file.windowsPath) { throw .failed(step, "não consegui apagar no Windows: \(problem)") }
+            return true
+        }
         let replace = file.kind == .cursor || file.kind == .seen
         switch await windows.download(file.windowsPath, to: file.macPath, replace: replace) {
         case .failure(.exists): throw .failed(step, "já existe no Mac: \(file.macPath)")
@@ -297,7 +302,11 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func startOnMac(_ a: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
         let tools = macSide.onMac(".claude/ccd-mcp.json")
-        let options = a.preset.map { SessionLaunch.options(for: $0, mcpConfig: FileManager.default.fileExists(atPath: tools) ? tools : nil) } ?? []
+        let listed = await macSessions.list()
+        if let problem = listed.problem { throw .failed(.startOnMac, problem) }
+        let saved = listed.sessions.contains { $0.sessionID == a.sessionID }
+        let options =
+            saved ? [] : a.preset.map { SessionLaunch.options(for: $0, mcpConfig: FileManager.default.fileExists(atPath: tools) ? tools : nil) } ?? []
         switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options)) {
         case .failure(let problem):
             throw .failed(.startOnMac, problem.description)
@@ -342,18 +351,6 @@ public struct NativeCrossingOps: CrossingOps {
         }
         return warnings
     }
-
-    public func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { throw .refused(Self.notYetBack, twin: false) }
-    public func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) { throw .refused(Self.notYetBack, twin: false) }
-    public func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot { throw .refused(Self.notYetBack, twin: false) }
-    public func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) {}
-    public func sendCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
-        throw .refused(Self.notYetBack, twin: false)
-    }
-    public func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) {}
-    public func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError) { throw .refused(Self.notYetBack, twin: false) }
-    public func stopOnWindows(_ agent: CrossingAgent) async throws(CrossingError) {}
-    public func finishReturn(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String] { [] }
 }
 
 struct NoLauncher: CrossingLauncher {
