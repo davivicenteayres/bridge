@@ -40,12 +40,6 @@ final class ScriptedRunner: CommandRunner {
     }
 }
 
-private let rexJSON = """
-    {"clients":[{"client_id":"client:app1","info":{"kind":"app"}},
-                {"client_id":"client:cli","principal":{"kind":"peer"}},
-                {"client_id":"client:app2","info":{"kind":"app"}}]}
-    """
-
 func collect(_ stream: AsyncStream<ModeEvent>) async -> [ModeEvent] {
     var events: [ModeEvent] = []
     for await e in stream { events.append(e) }
@@ -59,11 +53,6 @@ func finalStates(_ events: [ModeEvent]) -> [ModeStep: StepState] {
 }
 
 @Suite struct ModeHelpersTests {
-    @Test func rexAppClientsKeepsOnlyApps() {
-        #expect(ModeRun.rexAppClients(rexJSON) == ["client:app1", "client:app2"])
-        #expect(ModeRun.rexAppClients("not json") == [])
-    }
-
     @Test func streamingDeliversLinesAsTheyCome() async {
         let lines = Mutex<[String]>([])
         let result = await ProcessRunner().run(

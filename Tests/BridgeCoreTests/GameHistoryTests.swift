@@ -29,7 +29,7 @@ let parkedRev = ParkedSession(
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let at = isoDate("2026-12-14T20:00:00Z")
-        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1, parkedRev]))
+        try store.recordPark(ParkedSessions(parkedAt: at, sessions: [parkedB1, parkedRev]))
 
         let sessions = store.load()
         #expect(sessions.count == 1)
@@ -46,8 +46,8 @@ let parkedRev = ParkedSession(
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let at = isoDate("2026-12-14T20:00:00Z")
-        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1]))
-        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1, parkedRev]))
+        try store.recordPark(ParkedSessions(parkedAt: at, sessions: [parkedB1]))
+        try store.recordPark(ParkedSessions(parkedAt: at, sessions: [parkedB1, parkedRev]))
         #expect(store.load().count == 1)
         #expect(store.load().first?.agents.map(\.id) == [parkedB1.sessionID, parkedRev.sessionID])
     }
@@ -55,8 +55,8 @@ let parkedRev = ParkedSession(
     @Test func aNewParkClosesAnOpenOneThatNeverCameBack() throws {
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
-        try store.recordPark(ParkedWindows(parkedAt: isoDate("2026-12-13T20:00:00Z"), sessions: [parkedB1]))
-        try store.recordPark(ParkedWindows(parkedAt: isoDate("2026-12-14T20:00:00Z"), sessions: [parkedRev]))
+        try store.recordPark(ParkedSessions(parkedAt: isoDate("2026-12-13T20:00:00Z"), sessions: [parkedB1]))
+        try store.recordPark(ParkedSessions(parkedAt: isoDate("2026-12-14T20:00:00Z"), sessions: [parkedRev]))
         let sessions = store.load()
         #expect(sessions.map(\.startedAt) == [isoDate("2026-12-14T20:00:00Z"), isoDate("2026-12-13T20:00:00Z")])
         #expect(sessions[0].isOpen)
@@ -67,7 +67,7 @@ let parkedRev = ParkedSession(
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let at = isoDate("2026-12-14T20:00:00Z")
-        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1, parkedRev]))
+        try store.recordPark(ParkedSessions(parkedAt: at, sessions: [parkedB1, parkedRev]))
 
         try store.recordReturn(parkedAt: at, back: [parkedB1.sessionID], everyoneBack: false)
         var open = try #require(store.load().first)
@@ -94,7 +94,7 @@ let parkedRev = ParkedSession(
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let base = isoDate("2026-01-01T00:00:00Z")
         for day in 0..<(GameHistoryStore.limit + 3) {
-            try store.recordPark(ParkedWindows(parkedAt: base.addingTimeInterval(Double(day) * 86_400), sessions: [parkedB1]))
+            try store.recordPark(ParkedSessions(parkedAt: base.addingTimeInterval(Double(day) * 86_400), sessions: [parkedB1]))
         }
         let sessions = store.load()
         #expect(sessions.count == GameHistoryStore.limit)

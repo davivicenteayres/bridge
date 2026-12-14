@@ -4,24 +4,19 @@ import Synchronization
 
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
-    func macAgents() async -> AgentList
     func macSeats() async -> ChannelSeats?
     func windowsSeats() async -> WindowsSeatsRead
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
-    func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError>
     func trustFile(folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
-    func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure>
     var presetStore: PresetStore { get }
-    func launchedPresets() -> [String: String]
-    func recordLaunch(block: String, presetID: String, alive: Set<String>)
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
-    func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError>
-    func resumeMac(presets: [Preset]) async -> [String: LaunchFailure]
+    func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
+    func resumeMac() async -> [String: String]
 
     func macPlace(agentPIDs: [Int]) async -> MacPlace
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
@@ -41,24 +36,16 @@ extension BridgeService {
 extension WindowsBridge: BridgeService {
     func history() async -> GameHistory { await gameHistory() }
 
-    private var local: LocalAgents { LocalAgents(rexPath: config.rexPath) }
-
-    func macAgents() async -> AgentList { await local.agents() }
-
     func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
 
     func windowsSeats() async -> WindowsSeatsRead {
         .from(await BackgroundSessions(device: .windows, bridge: config).seats())
     }
 
-    func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
-        await MacLauncher(rexPath: config.rexPath).start(launch)
-    }
-
     var presetStore: PresetStore { PresetStore() }
 
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
-        let parker = MacParker(rexPath: config.rexPath)
+        let parker = MacParker()
         return AsyncStream { continuation in
             let task = Task {
                 _ = await parker.park(agents, now: now) { continuation.yield($0) }
@@ -68,29 +55,14 @@ extension WindowsBridge: BridgeService {
         }
     }
 
-    func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError> {
-        Result { () throws(ParkedStore.LoadError) in try ParkedStore().load() }
+    func parkedMac() -> Result<[ParkedSession], ParkedSessionsError> {
+        Result { () throws(ParkedSessionsError) in try MacParker().parked() }
     }
 
-    func resumeMac(presets: [Preset]) async -> [String: LaunchFailure] {
-        await MacParker(rexPath: config.rexPath).resume(presets: presets)
-    }
-
-    func launchedPresets() -> [String: String] { LaunchedAgentsStore().load() }
-
-    func recordLaunch(block: String, presetID: String, alive: Set<String>) {
-        LaunchedAgentsStore().record(block: block, presetID: presetID, alive: alive)
-    }
-
-    func openInRex(_ agent: Agent, on computer: Computer) async -> Bool {
-        switch computer {
-        case .mac: await local.openInRex(agent)
-        case .windows: false
-        }
-    }
+    func resumeMac() async -> [String: String] { await MacParker().resume() }
 
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList {
-        await BackgroundSessions(device: computer == .mac ? .mac : .windows, bridge: config).list()
+        await BackgroundSessions(device: computer.device, bridge: config).list()
     }
 
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> {
@@ -98,7 +70,7 @@ extension WindowsBridge: BridgeService {
     }
 
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
-        await BackgroundSessions(device: computer == .mac ? .mac : .windows, bridge: config).start(request)
+        await BackgroundSessions(device: computer.device, bridge: config).start(request)
     }
 
     func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> {
@@ -169,12 +141,6 @@ final class DemoService: BridgeService {
         }
     }
 
-    func macAgents() async -> AgentList {
-        let parked = Set(await state.parked.map(\.claudeSessionID))
-        let here = Self.sampleMacAgents + (await state.started) + (await state.crossed).map(\.here)
-        return AgentList(agents: here.filter { !parked.contains("demo-\($0.block)") })
-    }
-
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
         AsyncStream { continuation in
             let task = Task {
@@ -185,9 +151,7 @@ final class DemoService: BridgeService {
                     if Task.isCancelled { break }
                     continuation.yield(.stopping(a))
                     try? await Task.sleep(for: .milliseconds(400))
-                    await self.state.park(
-                        ParkedAgent(
-                            claudeSessionID: "demo-\(a.block)", folder: a.cwd, rexSession: a.rexSession, tab: a.rexWindow))
+                    await self.state.park(ParkedSession(sessionID: "demo-\(a.block)", name: a.rexWindow, cwd: a.cwd))
                     continuation.yield(.done(a, .parked))
                 }
                 continuation.finish()
@@ -196,9 +160,9 @@ final class DemoService: BridgeService {
         }
     }
 
-    func parkedMac() -> Result<[ParkedAgent], ParkedStore.LoadError> { .success(demoParked.withLock { $0 }) }
+    func parkedMac() -> Result<[ParkedSession], ParkedSessionsError> { .success(demoParked.withLock { $0 }) }
 
-    func resumeMac(presets: [Preset]) async -> [String: LaunchFailure] {
+    func resumeMac() async -> [String: String] {
         try? await Task.sleep(for: .milliseconds(1200))
         await state.unparkAll()
         return [:]
@@ -218,34 +182,18 @@ final class DemoService: BridgeService {
         return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
     }
 
-    func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
-        try? await Task.sleep(for: .milliseconds(900))
-        let taken = (Self.sampleMacAgents + (await state.started)).compactMap(\.rexWindow)
-        let tab = launch.tab ?? MacLauncher.suggestTab(for: launch.preset, taken: taken)
-        let block = "block:demo-\(UUID().uuidString.prefix(6))"
-        await state.add(
-            Agent(
-                pid: Int.random(in: 900...999), block: block, claudeSessionID: "", cwd: launch.folder, args: "",
-                runningSeconds: 0, rexSessionID: "session:demo", rexSession: launch.sessionLabel,
-                rexWindowID: "window:\(tab)", rexWindow: tab))
-        await state.remember(block: block, presetID: launch.preset.id)
-        return .success(MacLaunched(place: .rex(session: "session:demo", window: "window:\(tab)", block: block), tab: tab, shown: true))
-    }
-
     var presetStore: PresetStore { Self.demoPresets }
     private static let demoPresets = PresetStore(
         url: FileManager.default.temporaryDirectory
             .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/presets.json"))
 
-    func launchedPresets() -> [String: String] { demoLaunched.withLock { $0 } }
-
-    func recordLaunch(block: String, presetID: String, alive: Set<String>) {}
-
-    func openInRex(_ agent: Agent, on computer: Computer) async -> Bool { true }
-
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList {
         switch computer {
-        case .mac: return BackgroundSessionList(device: .mac, sessions: Self.sampleMacSessions)
+        case .mac:
+            let parked = Set(await state.parked.map(\.sessionID))
+            let here = Self.sampleMacSessions + (await state.crossed).map(\.here).map(Self.macSession)
+            return BackgroundSessionList(
+                device: .mac, sessions: here.filter { !parked.contains("demo-\(Agent.macSessionPrefix)\($0.shortID ?? "")") })
         case .windows:
             guard await state.working else { return BackgroundSessionList(device: .windows) }
             let gone = await state.crossedPIDs
@@ -324,13 +272,27 @@ extension DemoService {
     ]
 
     static let sampleMacSessions: [BackgroundSession] = [
+        macSample("1d0e5a80", "lead-kiwibridge", pid: 801, state: .blocked, status: .waiting, minutes: 192),
+        macSample("6b2f9c41", "rel-kiwibridge", pid: 815, state: .done, status: .idle, minutes: 47),
+        macSample("72264f7c", "rev-kiwibridge", pid: nil, state: .done, status: nil, minutes: 180),
         BackgroundSession(
-            shortID: "5af853de", name: "b2-kiwibridge", cwd: "/Users/dev/code/kiwibridge", kind: .background, state: .working, pid: 915,
-            status: .busy, startedAt: Date(timeIntervalSinceNow: -22 * 60)),
-        BackgroundSession(
-            shortID: "72264f7c", name: "rev-kiwibridge", cwd: "/Users/dev/code/kiwibridge", kind: .background, state: .done,
-            startedAt: Date(timeIntervalSinceNow: -3 * 3600)),
+            shortID: "9a3e7b12", sessionID: "9a3e7b12-0000-4000-8000-000000000000", name: "b1-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
+            kind: .interactive, state: .working, pid: 822, status: .busy, startedAt: Date(timeIntervalSinceNow: -95 * 60)),
     ]
+
+    static func macSample(
+        _ id: String, _ name: String, pid: Int?, state: BackgroundSession.State, status: BackgroundSession.Status?, minutes: Double
+    ) -> BackgroundSession {
+        BackgroundSession(
+            shortID: id, sessionID: "\(id)-0000-4000-8000-000000000000", name: name, cwd: "/Users/dev/code/kiwibridge",
+            kind: .background, state: state, pid: pid, status: status, startedAt: Date(timeIntervalSinceNow: -minutes * 60))
+    }
+
+    static func macSession(_ agent: Agent) -> BackgroundSession {
+        BackgroundSession(
+            shortID: String(agent.claudeSessionID.prefix(8)), sessionID: agent.claudeSessionID, name: agent.rexWindow ?? agent.name,
+            cwd: agent.cwd, kind: .background, state: .working, pid: agent.pid, status: .busy, startedAt: Date())
+    }
 
     static let sampleWindowsSessions: [BackgroundSession] = [
         windowsSample("4c86d518", "b1-kiwinotes", "kiwinotes", pid: 2101, state: .working, status: .busy, minutes: 48),
@@ -356,23 +318,14 @@ extension DemoService {
         ChannelSeat(
             channel: "kiwibridge", handle: "swift", folder: "/Users/dev/code/kiwibridge", pid: 815, role: "releaser",
             state: .idle),
-    ]
-
-    static let sampleMacAgents: [Agent] = [
-        Agent(
-            pid: 801, block: "block:m1", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
-            runningSeconds: 3 * 3600 + 12 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
-            rexWindowID: "window:kb1", rexWindow: "lead"),
-        Agent(
-            pid: 815, block: "block:m2", claudeSessionID: "", cwd: "/Users/dev/code/kiwibridge", args: "",
-            runningSeconds: 47 * 60, rexSessionID: "session:kb", rexSession: "Kiwi Bridge",
-            rexWindowID: "window:kb2", rexWindow: "rel"),
+        ChannelSeat(
+            channel: "kiwibridge", handle: "otter", folder: "/Users/dev/code/kiwibridge", pid: 822, role: "builder",
+            state: .working, task: .init(id: "T41", title: "Agentes: sessões do Mac")),
     ]
 }
 
 actor DemoState {
     var working = true
-    var started: [Agent] = []
     var crossed: [(record: CrossingRecord, here: Agent)] = []
     var crossedPIDs: Set<Int> { Set(crossed.map(\.record.agent.pid)) }
     var crossings = 0
@@ -383,13 +336,9 @@ actor DemoState {
         return crossed.remove(at: i).record
     }
     func setWorking(_ on: Bool) { working = on }
-    func add(_ agent: Agent) { started.append(agent) }
-    func remember(block: String, presetID: String) { demoLaunched.withLock { $0[block] = presetID } }
-    var parked: [ParkedAgent] { demoParked.withLock { $0 } }
-    func park(_ agent: ParkedAgent) { demoParked.withLock { $0.append(agent) } }
+    var parked: [ParkedSession] { demoParked.withLock { $0 } }
+    func park(_ session: ParkedSession) { demoParked.withLock { $0.append(session) } }
     func unparkAll() { demoParked.withLock { $0 = [] } }
 }
 
-private let demoParked = Mutex<[ParkedAgent]>([])
-
-private let demoLaunched = Mutex<[String: String]>([:])
+private let demoParked = Mutex<[ParkedSession]>([])

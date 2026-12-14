@@ -30,7 +30,7 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
     }
 }
 
-public struct ParkedWindows: Sendable, Codable, Equatable {
+public struct ParkedSessions: Sendable, Codable, Equatable {
     public var version: Int
     public var parkedAt: Date
     public var sessions: [ParkedSession]
@@ -44,10 +44,12 @@ public struct ParkedWindows: Sendable, Codable, Equatable {
     }
 }
 
-public struct WindowsParkedStore: Sendable {
+public struct ParkedSessionsStore: Sendable {
     public let url: URL
 
-    public init(url: URL = WindowsParkedStore.defaultURL) { self.url = url }
+    public init(url: URL = ParkedSessionsStore.defaultURL) { self.url = url }
+
+    public static var macURL: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge/game-mode/mac-parked.json") }
 
     public static var defaultURL: URL {
         URL.applicationSupportDirectory.appending(path: "KiwiBridge/game-mode/windows-parked.json")
@@ -55,17 +57,17 @@ public struct WindowsParkedStore: Sendable {
 
     public var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
 
-    public func load() throws(WindowsParkedError) -> ParkedWindows? {
+    public func load() throws(ParkedSessionsError) -> ParkedSessions? {
         guard exists else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let data = try? Data(contentsOf: url), let parked = try? decoder.decode(ParkedWindows.self, from: data),
-            parked.version == ParkedWindows.currentVersion
+        guard let data = try? Data(contentsOf: url), let parked = try? decoder.decode(ParkedSessions.self, from: data),
+            parked.version == ParkedSessions.currentVersion
         else { throw .unreadable(url.path) }
         return parked
     }
 
-    public func save(_ parked: ParkedWindows) throws(WindowsParkedError) {
+    public func save(_ parked: ParkedSessions) throws(ParkedSessionsError) {
         let fm = FileManager.default
         let dir = url.deletingLastPathComponent()
         let encoder = JSONEncoder()
@@ -85,13 +87,13 @@ public struct WindowsParkedStore: Sendable {
         }
     }
 
-    public func clear() throws(WindowsParkedError) {
+    public func clear() throws(ParkedSessionsError) {
         guard exists else { return }
         do { try FileManager.default.removeItem(at: url) } catch { throw .unwritable(url.path) }
     }
 }
 
-public enum WindowsParkedError: Error, Sendable, Equatable, CustomStringConvertible {
+public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvertible {
     case unreadable(String)
     case unwritable(String)
 

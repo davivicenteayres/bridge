@@ -70,13 +70,14 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
    personagem, preset, projeto, tarefa e estado"**.
 2. `.build/debug/kb-agents` lista as mesmas sessões em segundo plano do Windows que a aba Agentes.
 
-## 2. Sessão nova e "+ Agente"
+## 2. Sessão nova nos dois computadores
 
 1. **"+ Sessão" no Windows** com um preset **editado no app** (ex.: Builder com esforço médio), numa
    pasta de teste: a sessão aparece na aba Agentes do Windows, em "Em segundo plano", e no
    `kb-agents`. Conferir que o `claude agents --json --all` do Windows mostra a sessão.
-2. **"+ Agente" no Mac** com um preset **criado no app**: abre aba no Rex do Mac (até o T2194). → caixa
-   **"+ Agente liga… no Mac e no Windows"**.
+2. **"+ Sessão" no Mac** com um preset **criado no app**, numa pasta de teste: a sessão aparece como
+   agente na aba Agentes do Mac e no `claude agents --json --all` do Mac. "Abrir no terminal" abre
+   o terminal padrão no `claude attach` dela. → caixa **"+ Agente liga… no Mac e no Windows"**.
 3. Parar a sessão de teste do passo 1 pela linha dela na aba Agentes e conferir que ela some do
    `claude agents` do Windows.
 
@@ -141,22 +142,25 @@ propósito no projeto). Guardar as duas saídas no Mac.
 
 ## 7. Desligar tudo (por último)
 
-1. 🔑 **Combinar no canal antes:** isso para os agentes deste Mac, a equipe também. Cada um grava o
-   checkpoint e para. Anotar as sessões:
+1. 🔑 **Combinar no canal antes:** isso para todas as sessões `--bg` deste Mac, inclusive as da
+   equipe que rodam assim. Cada uma grava o checkpoint e para. Anotar as sessões:
    ```sh
    jq -r '[.pid, .sessionId, .status] | @tsv' ~/.claude/sessions/*.json > /tmp/kb-teste/sessoes-antes.tsv
    ```
 2. Na Ponte, **"Desligar tudo"**. Conferir:
-   - quem estava `busy` recebeu uma linha no Rex e parou quando ficou `idle`;
-   - `~/Library/Application Support/KiwiBridge/parked.json` com modo `600` e uma entrada por agente;
-   - nenhum `claude` vivo no Mac (`pgrep -x claude`), nenhuma sessão viva no `claude agents` do
-     Windows, Windows em modo jogo;
+   - quem estava `busy` terminou o turno antes de parar;
+   - `~/Library/Application Support/KiwiBridge/game-mode/mac-parked.json` com modo `600`, uma
+     entrada por sessão `--bg` do Mac e o token de quem tem assento; no `kiwi seat list --json` do
+     Mac, esses assentos aparecem segurados;
+   - nenhuma sessão `--bg` viva no `claude agents` do Mac nem no do Windows, Windows em modo jogo.
+     As sessões numa janela de terminal (fora do `--bg`) continuam como estavam, e o cartão diz
+     quantas ficaram ligadas;
    - a aba Histórico com uma entrada aberta, com as sessões do Windows esperando.
    → caixa **"Desligar tudo estaciona todos os agentes dos dois computadores num ponto seguro"**.
-3. **"Retomar":** cada agente volta na mesma sessão do Rex e na mesma aba, com a **mesma** conversa (o
-   `sessionId` bate com `sessoes-antes.tsv`) e o preset certo. Os do Windows voltam pelo modo código
-   (`claude --resume … --bg`) e só depois ganham o assento de volta. O `parked.json` fica vazio, o
-   `game-mode/windows-parked.json` some, e a entrada do Histórico fecha com todos de volta.
+3. **"Retomar":** cada sessão volta em segundo plano (`claude --resume … --bg`) com a **mesma**
+   conversa (o `sessionId` bate com `sessoes-antes.tsv`) e só depois ganha o assento de volta, no
+   Mac e no Windows (o do Windows pelo modo código). Os dois diários (`game-mode/mac-parked.json` e
+   `game-mode/windows-parked.json`) somem, e a entrada do Histórico fecha com todos de volta.
 
 ## 8. Fim
 
