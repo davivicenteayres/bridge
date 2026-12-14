@@ -133,11 +133,11 @@ extension DemoService {
                 record.phase = .arrived
                 record.done = done
                 record.arrivedAt = Date()
-                record.macHandle = "block:x\(agent.pid)"
+                let shortID = String(agent.sessionID.prefix(8))
+                record.macHandle = shortID
                 let here = Agent(
-                    pid: agent.pid, block: "block:x\(agent.pid)", claudeSessionID: "", cwd: agent.macFolder, args: "",
-                    runningSeconds: 0, groupID: "session:x", groupName: agent.project,
-                    tabID: "window:x\(agent.pid)", sessionName: agent.tab)
+                    pid: agent.pid, block: Agent.macSessionPrefix + shortID, claudeSessionID: agent.sessionID, cwd: agent.macFolder,
+                    args: "", source: "claude --bg", runningSeconds: 0, sessionName: agent.tab)
                 await state.arrive(record, here: here)
                 continuation.yield(.arrived(record))
             }

@@ -179,6 +179,18 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
     }
 }
 
+extension CrossingRecord {
+    public func brought(_ here: Agent) -> Bool {
+        if !here.claudeSessionID.isEmpty, here.claudeSessionID == agent.sessionID { return true }
+        guard let macHandle, !macHandle.isEmpty else { return false }
+        return here.block == Agent.macSessionPrefix + macHandle
+    }
+
+    public static func migrated(_ macAgents: [Agent], arrived: [CrossingRecord]) -> [(agent: Agent, record: CrossingRecord)] {
+        macAgents.compactMap { here in arrived.first { $0.brought(here) }.map { (here, $0) } }
+    }
+}
+
 public struct CrossingStore: Sendable {
     public let folder: URL
 

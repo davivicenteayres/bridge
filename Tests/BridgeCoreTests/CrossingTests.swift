@@ -370,3 +370,42 @@ func liveOps(_ runner: ScriptedCommands, home: String) -> MacCrossingSide {
         #expect(KiwiVersion("dev") == nil)
     }
 }
+
+@Suite struct MigratedTests {
+    func arrived(handle: String?) -> CrossingRecord {
+        var record = CrossingRecord(agent: crossingAgent)
+        record.phase = .arrived
+        record.macHandle = handle
+        return record
+    }
+
+    func mac(_ shortID: String, conversation: String) -> Agent {
+        Agent(pid: 3101, block: Agent.macSessionPrefix + shortID, claudeSessionID: conversation, cwd: "/Users/dev/code/side-project", args: "")
+    }
+
+    @Test func aSessionThatCameByTheNativeCrossingIsFoundByItsConversation() {
+        let came = mac("7f3c2a10", conversation: crossingAgent.sessionID)
+        let other = mac("0b9e4d21", conversation: "0b9e4d21-0000-4000-8000-000000000000")
+
+        let found = CrossingRecord.migrated([other, came], arrived: [arrived(handle: "7f3c2a10")])
+
+        #expect(found.map(\.agent) == [came])
+        #expect(found.map(\.record.agent.sessionID) == [crossingAgent.sessionID])
+    }
+
+    @Test func theMacHandleFindsItWhenTheListHasNoConversation() {
+        let came = mac("9a8b7c6d", conversation: "")
+
+        #expect(CrossingRecord.migrated([came], arrived: [arrived(handle: "9a8b7c6d")]).map(\.agent) == [came])
+        #expect(CrossingRecord.migrated([came], arrived: [arrived(handle: nil)]).isEmpty)
+        #expect(CrossingRecord.migrated([came], arrived: [arrived(handle: "")]).isEmpty)
+        #expect(CrossingRecord.migrated([mac("", conversation: "")], arrived: [arrived(handle: "")]).isEmpty)
+    }
+
+    @Test func aMacSessionThatDidNotCrossIsNotMigrated() {
+        let local = mac("0b9e4d21", conversation: "0b9e4d21-0000-4000-8000-000000000000")
+
+        #expect(CrossingRecord.migrated([local], arrived: [arrived(handle: "7f3c2a10")]).isEmpty)
+        #expect(CrossingRecord.migrated([local], arrived: []).isEmpty)
+    }
+}
