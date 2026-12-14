@@ -13,11 +13,12 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
     public var tab: String
     public var preset: Preset?
     public var neverLeaves: Bool
+    public var windowsFolder: String?
 
     public init(
         handle: String, channelCode: String, roomId: String, windowsAlias: String, macAlias: String,
         sessionID: String, pid: Int, project: String, macFolder: String, tab: String, preset: Preset? = nil,
-        neverLeaves: Bool = false
+        neverLeaves: Bool = false, windowsFolder: String? = nil
     ) {
         self.handle = handle
         self.channelCode = channelCode
@@ -31,6 +32,7 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         self.tab = tab
         self.preset = preset
         self.neverLeaves = neverLeaves
+        self.windowsFolder = windowsFolder
     }
 
     public var problem: String? {
@@ -42,6 +44,7 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         if !WindowsAgentLaunch.isValidProject(project) { return "Projeto inválido: \(project)" }
         if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return "Pasta do Mac inválida: \(macFolder)" }
         if !WindowsAgentLaunch.isValidTab(tab) { return "Aba inválida: \(tab)" }
+        if let windowsFolder, let problem = WindowsCommands.folderProblem(windowsFolder) { return problem }
         return nil
     }
 

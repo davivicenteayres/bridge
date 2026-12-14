@@ -1,0 +1,418 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import BridgeCore
+
+let nativeFolder = "C:\\Users\\dev\\code\\side-project"
+let nativeConversation = ".claude/projects/C--Users-dev-code-side-project/\(crossingAgent.sessionID).jsonl"
+let nativeKey = ".kiwi/identities/a0b7a4006390/b1.json"
+let nativeCursor = ".kiwi/cursors/side-project/b1"
+
+func gitEnv(_ args: [String]) -> [String] {
+    [
+        "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=dev", "GIT_AUTHOR_EMAIL=dev@example.invalid",
+        "GIT_COMMITTER_NAME=dev", "GIT_COMMITTER_EMAIL=dev@example.invalid", "/usr/bin/git",
+    ] + args
+}
+
+final class FakeNativeWindows: NativeWindows {
+    struct State {
+        var log: [String] = []
+        var session: BackgroundSession
+        var running: Set<Int> = [4242]
+        var ignoresStop = false
+        var failsRemove: Set<String> = []
+        var excluded: [String] = []
+    }
+
+    let disk: String
+    let repo: String
+    let state: Mutex<State>
+
+    init(disk: String, repo: String, session: BackgroundSession) {
+        self.disk = disk
+        self.repo = repo
+        state = Mutex(State(session: session))
+    }
+
+    var log: [String] { state.withLock { $0.log } }
+    func note(_ line: String) { state.withLock { $0.log.append(line) } }
+    func path(_ relative: String) -> String { "\(disk)/\(relative)" }
+
+    func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult {
+        note("kiwi " + arguments.prefix(2).joined(separator: " ") + (token == nil ? "" : " +token"))
+        switch Array(arguments.prefix(2)) {
+        case ["--version"]: return CommandResult(exitCode: 0, stdout: "2026.12.10\n")
+        case ["seat", "hold"]: return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_abcdefghijklmnopqrstuvwxyz\n")
+        default: return CommandResult(exitCode: 0)
+        }
+    }
+
+    func realGit(_ arguments: [String]) async -> CommandResult {
+        await LimitedRunner().run("/usr/bin/env", gitEnv(["-C", repo] + arguments), timeout: .seconds(30))
+    }
+
+    func git(_ arguments: [String], in folder: String) async -> CommandResult {
+        guard folder == nativeFolder else { return CommandResult(exitCode: WindowsCommands.folderMissing) }
+        if ["commit", "reset", "update-ref"].contains(where: arguments.contains) {
+            note("git " + (arguments.first { !$0.hasPrefix("-") && !$0.contains("=") } ?? ""))
+        }
+        return await realGit(arguments)
+    }
+
+    func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
+        note("bundle")
+        var not: [String] = []
+        for have in haves where await realGit(["cat-file", "-e", "\(have)^{commit}"]).succeeded { not.append("^\(have)") }
+        state.withLock { $0.excluded = not }
+        let tip = await realGit(["rev-parse", "refs/heads/\(branch)"])
+        try? FileManager.default.createDirectory(atPath: (self.path(path) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        let made = await realGit(["bundle", "create", self.path(path), "refs/heads/\(branch)"] + not)
+        guard made.succeeded else { return CommandResult(exitCode: WindowsCommands.bundleFailed, stderr: made.stderr) }
+        return CommandResult(exitCode: 0, stdout: "tip=\(tip.stdout.trimmingCharacters(in: .whitespacesAndNewlines))\nexcluded=\(not.count)\n")
+    }
+
+    func remote(_ relative: String) -> WindowsFiles.RemoteFile? {
+        guard let data = FileManager.default.contents(atPath: path(relative)), let sha = WindowsFiles.sha256(ofFile: path(relative)) else { return nil }
+        return WindowsFiles.RemoteFile(sha256: sha, size: data.count)
+    }
+
+    func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> { .success(remote(path)) }
+
+    func download(_ path: String, to local: String, replace: Bool) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> {
+        note("download \(path)")
+        guard let file = remote(path) else { return .success(nil) }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: local) {
+            guard replace else { return .failure(.exists(local)) }
+            try? fm.removeItem(atPath: local)
+        }
+        try? fm.createDirectory(atPath: (local as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        do { try fm.copyItem(atPath: self.path(path), toPath: local) } catch { return .failure(.failed("cópia")) }
+        return .success(file)
+    }
+
+    func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem? {
+        note("upload \(path)")
+        let fm = FileManager.default
+        if fm.fileExists(atPath: self.path(path)), !replace { return .exists(path) }
+        try? fm.createDirectory(atPath: (self.path(path) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        do { try fm.copyItem(atPath: local, toPath: self.path(path)) } catch { return .failed("cópia") }
+        return nil
+    }
+
+    func remove(_ path: String) async -> WindowsFiles.Problem? {
+        note("remove \(path)")
+        if state.withLock({ $0.failsRemove.contains(path) }) { return .failed("o Windows não apagou") }
+        try? FileManager.default.removeItem(atPath: self.path(path))
+        return nil
+    }
+
+    func removeJob(_ shortID: String) async -> WindowsFiles.Problem? {
+        note("removeJob \(shortID)")
+        try? FileManager.default.removeItem(atPath: path(".claude/jobs/\(shortID)"))
+        return nil
+    }
+
+    func isRunning(pid: Int) async -> Bool? { state.withLock { $0.running.contains(pid) } }
+
+    func sessions() async -> BackgroundSessionList {
+        BackgroundSessionList(device: .windows, sessions: [state.withLock { $0.session }])
+    }
+
+    func stop(_ shortID: String) async -> SessionError? {
+        note("stop \(shortID)")
+        state.withLock { s in
+            guard !s.ignoresStop else { return }
+            s.session.pid = nil
+            s.running = []
+        }
+        return nil
+    }
+
+    func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções")")
+        state.withLock { s in
+            s.session.pid = 5151
+            s.running = [5151]
+        }
+        return .success(StartedSession(shortID: "7f3c2a10"))
+    }
+}
+
+final class FakeMac: CommandRunner {
+    struct State {
+        var log: [String] = []
+        var alive = false
+        var failsResume = false
+        var resumedWith: [String] = []
+    }
+
+    let home: String
+    let state = Mutex(State())
+    init(home: String) { self.home = home }
+    var log: [String] { state.withLock { $0.log } }
+
+    func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
+        if executable == "/usr/bin/git" { return await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout) }
+        if executable == "\(home)/.kiwi/bin/kiwi" {
+            if arguments == ["--version"] { return CommandResult(exitCode: 0, stdout: "2026.12.10\n") }
+            let bound = state.withLock { $0.alive }
+            let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
+            return CommandResult(exitCode: 0, stdout: #"{"version":1,"seats":[\#(bound ? seat : "")]}"#)
+        }
+        guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
+        let claude = Array(arguments.dropFirst(6))
+        switch claude.first {
+        case "agents":
+            let line =
+                #"{"pid":7070,"id":"7f3c2a10","cwd":"/x","kind":"background","startedAt":1797268338669,"sessionId":"\#(crossingAgent.sessionID)","name":"b1","status":"busy","state":"working"}"#
+            return CommandResult(exitCode: 0, stdout: state.withLock { $0.alive } ? "[\(line)]" : "[]")
+        case "--resume":
+            return state.withLock { s in
+                s.log.append("mac resume \(arguments[4])")
+                s.resumedWith = claude
+                guard !s.failsResume else { return CommandResult(exitCode: 1, stderr: "o Claude não abriu") }
+                s.alive = true
+                return CommandResult(exitCode: 0, stdout: "backgrounded · 7f3c2a10 · b1\n")
+            }
+        case "stop":
+            return state.withLock { s in
+                s.log.append("mac stop")
+                s.alive = false
+                return CommandResult(exitCode: 0)
+            }
+        default:
+            return CommandResult(exitCode: 99, stderr: "sem regra: \(claude)")
+        }
+    }
+}
+
+struct NativeWorld {
+    let root: String
+    let windows: FakeNativeWindows
+    let mac: FakeMac
+    let agent: CrossingAgent
+    let ops: NativeCrossingOps
+
+    static let conversationBytes = Data("{\"type\":\"user\"}\r\n{\"text\":\"olá\"}\r\n".utf8) + Data((0...255).map { UInt8($0) })
+
+    static func sh(_ dir: String, _ script: String) async throws -> String {
+        let r = try await TestProcess.run(
+            "/bin/sh", ["-c", script], in: dir,
+            environment: [
+                "PATH": "/usr/bin:/bin", "HOME": dir, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid", "GIT_COMMITTER_NAME": "dev",
+                "GIT_COMMITTER_EMAIL": "dev@example.invalid",
+            ], errorsIntoOut: true)
+        if r.status != 0 { throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: r.out]) }
+        return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    init() async throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
+        let repo = "\(root)/windows-repo", disk = "\(root)/windows-home", home = "\(root)/mac-home"
+        for dir in [repo, disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
+        _ = try await Self.sh(repo, "git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base")
+        _ = try await Self.sh(root, "git clone -q windows-repo mac-repo")
+        _ = try await Self.sh(repo, "git checkout -q -b t12-fix && echo two >> a.txt && git commit -qam feito && echo three >> a.txt && echo new > b.txt")
+        let files: [(String, Data)] = [
+            (nativeConversation, Self.conversationBytes), (nativeKey, Data(#"{"key":"secreta"}"#.utf8)), (nativeCursor, Data("41".utf8)),
+            (".claude/jobs/7f3c2a10/state.json", Data("{}".utf8)),
+        ]
+        for (path, data) in files {
+            let full = "\(disk)/\(path)"
+            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            #expect(FileManager.default.createFile(atPath: full, contents: data))
+        }
+        let line =
+            #"{"pid":4242,"id":"7f3c2a10","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797261269617,"sessionId":"\#(crossingAgent.sessionID)","name":"b1","status":"idle","state":"done"}"#
+        let session = try #require(BackgroundSessions.parseList("[\(line)]")?.first)
+        windows = FakeNativeWindows(disk: disk, repo: repo, session: session)
+        mac = FakeMac(home: home)
+        var agent = crossingAgent
+        agent.macFolder = "\(root)/mac-repo"
+        agent.windowsFolder = nativeFolder
+        agent.preset = Preset.builtIns.first
+        self.agent = agent
+        var config = BridgeConfig()
+        config.historyStore = nil
+        var sessions = BackgroundSessionsConfig()
+        sessions.macClaudePath = "/fake/claude"
+        var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
+        ops.stopStep = .milliseconds(1)
+        self.ops = ops
+    }
+
+    func engine() throws -> (CrossingEngine, URL) {
+        let (store, dir) = try tempCrossingStore()
+        return (CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), stayHere: { StayHereList() }), dir)
+    }
+
+    var macConversation: String { "\(mac.home)/.claude/projects/\(LiveCrossingOps.claudeProjectFolder(agent.macFolder))/\(agent.sessionID).jsonl" }
+    func onWindows(_ path: String) -> Bool { FileManager.default.fileExists(atPath: windows.path(path)) }
+    func git(_ script: String) async throws -> String { try await Self.sh(agent.macFolder, script) }
+    func windowsGit(_ script: String) async throws -> String { try await Self.sh(windows.repo, script) }
+}
+
+func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
+    wanted.map { w in log.firstIndex { $0.hasPrefix(w) } ?? -1 }
+}
+
+@Suite struct NativeCrossingTests {
+    @Test func theAgentCrossesInTheOrderThatNeverMakesTwoClaudes() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        #expect(result.failureValue == nil, "\(String(describing: result.failureValue))")
+
+        let order = indexes(
+            world.windows.log,
+            ["kiwi seat hold", "stop 7f3c2a10", "git commit", "bundle", "download \(nativeConversation)", "download \(nativeKey)", "remove \(nativeKey)"])
+        #expect(!order.contains(-1), "\(world.windows.log)")
+        #expect(order == order.sorted(), "\(world.windows.log)")
+        let release = indexes(world.windows.log, ["remove \(nativeConversation)", "removeJob 7f3c2a10", "git update-ref"])
+        #expect(!release.contains(-1) && release.allSatisfy { $0 > order.last ?? 0 }, "\(world.windows.log)")
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
+
+        #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
+        #expect(FileManager.default.contents(atPath: "\(world.mac.home)/\(nativeKey)") == Data(#"{"key":"secreta"}"#.utf8))
+        #expect(!world.onWindows(nativeConversation) && !world.onWindows(nativeKey) && !world.onWindows(nativeCursor))
+        #expect(!world.onWindows(".claude/jobs/7f3c2a10") && !world.onWindows(".kiwibridge/\(world.agent.sessionID).bundle"))
+
+        let resumed = world.mac.state.withLock { $0.resumedWith }
+        #expect(Array(resumed.prefix(3)) == ["--resume", world.agent.sessionID, "--bg"])
+        #expect(resumed.contains("--model") && resumed.last == world.agent.arrivalPrompt)
+
+        #expect(try await world.git("git symbolic-ref --short HEAD") == "t12-fix")
+        #expect(try await world.git("cat a.txt") == "one\ntwo\nthree")
+        #expect(try await world.git("git status --porcelain") == "M a.txt\n?? b.txt")
+        #expect(try await world.windowsGit("git status --porcelain").isEmpty)
+        #expect(try await world.windowsGit("git rev-parse refs/kiwibridge/travessia/\(world.agent.sessionID)").count == 40)
+    }
+
+    @Test func theBundleCarriesOnlyWhatTheMacLacks() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let base = try await world.git("git rev-parse main")
+        let code = try await world.ops.commitWork(world.agent)
+        #expect(code.wip != nil)
+
+        _ = try await world.ops.bringCode(world.agent, code)
+        #expect(world.windows.state.withLock { $0.excluded } == ["^\(base)"])
+        #expect(try await world.git("git rev-parse HEAD") == code.base)
+        #expect(try await world.git("git rev-parse HEAD^") == base)
+        #expect(try await world.git("git for-each-ref refs/kiwibridge").isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: "\(world.root)/kb-\(world.agent.sessionID).bundle"))
+        try await world.ops.undoCommit(world.agent, code)
+    }
+
+    @Test func whenTheMacCannotResumeTheWindowsGetsItAllBack() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.mac.state.withLock { $0.failsResume = true }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        guard case .failed(.startOnMac, _) = result.failureValue else {
+            Issue.record("devia falhar no startOnMac: \(String(describing: result.failureValue))")
+            return
+        }
+        let log = world.windows.log
+        #expect(!log.contains("remove \(nativeConversation)"), "a conversa nunca sai do Windows antes do --resume no Mac")
+        #expect(!log.contains { $0.hasPrefix("removeJob") })
+        #expect(log.contains("upload \(nativeKey)"))
+        let back = indexes(log, ["upload \(nativeKey)", "git reset", "resume windows sem opções", "kiwi seat bind +token"])
+        #expect(!back.contains(-1) && back == back.sorted(), "\(log)")
+
+        #expect(world.onWindows(nativeConversation) && world.onWindows(nativeKey) && world.onWindows(nativeCursor))
+        #expect(FileManager.default.contents(atPath: world.windows.path(nativeConversation)) == NativeWorld.conversationBytes)
+        #expect(!FileManager.default.fileExists(atPath: world.macConversation))
+        #expect(!FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
+        #expect(try await world.git("git symbolic-ref --short HEAD") == "main")
+        #expect(try await world.git("git status --porcelain").isEmpty)
+        #expect(try await world.windowsGit("git status --porcelain") == "M a.txt\n?? b.txt")
+    }
+
+    @Test func aClaudeThatDoesNotCloseStopsTheCrossingBeforeAnyFileMoves() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { $0.ignoresStop = true }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        guard case .failed(.stopAgent, let why) = result.failureValue else {
+            Issue.record("devia falhar no stopAgent: \(String(describing: result.failureValue))")
+            return
+        }
+        #expect(why.contains("4242"))
+        #expect(!world.windows.log.contains { $0.hasPrefix("download") || $0 == "bundle" })
+        #expect(world.windows.log.last == "kiwi seat bind +token")
+        #expect(world.mac.log.isEmpty)
+    }
+
+    @Test func aSleepingSessionIsNotStoppedAndAMissingFolderIsRefused() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock {
+            $0.session.pid = nil
+            $0.running = []
+        }
+        try await world.ops.stopAgent(world.agent)
+        #expect(world.windows.log.isEmpty)
+
+        var elsewhere = world.agent
+        elsewhere.windowsFolder = "C:\\Users\\dev\\code\\other"
+        await #expect(throws: CrossingError.refused("A sessão \(crossingAgent.sessionID) roda em outra pasta no Windows.", twin: false)) {
+            _ = try await world.ops.preflight(elsewhere)
+        }
+        var none = world.agent
+        none.windowsFolder = nil
+        await #expect(throws: CrossingError.self) { _ = try await world.ops.preflight(none) }
+    }
+
+    @Test func aMacBranchAheadOfTheWindowsIsRefused() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        _ = try await world.git("git checkout -q -b t12-fix && echo mac > m.txt && git add m.txt && git commit -qm 'só no mac' && git checkout -q main")
+        await #expect(throws: CrossingError.refused(LiveCrossingOps.losesCommits("t12-fix"), twin: false)) {
+            _ = try await world.ops.preflight(world.agent)
+        }
+    }
+
+    @Test func aConversationThatStaysOnTheWindowsIsAWarningNotAnUndo() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { _ = $0.failsRemove.insert(nativeConversation) }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let record = try await engine.cross(world.agent).get()
+        #expect(record.warnings.contains { $0.contains("A conversa ficou também no Windows") })
+        #expect(world.mac.state.withLock { $0.alive })
+    }
+
+    @Test func theUndoOfAConversationThatNeverLeftOnlyDropsTheMacCopy() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let file = CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: world.macConversation)
+        #expect(try await world.ops.moveToMac(file))
+        #expect(world.onWindows(nativeConversation))
+
+        #expect(try await world.ops.moveToWindows(file))
+        #expect(!world.windows.log.contains { $0.hasPrefix("upload") })
+        #expect(!FileManager.default.fileExists(atPath: world.macConversation))
+        #expect(FileManager.default.contents(atPath: world.windows.path(nativeConversation)) == NativeWorld.conversationBytes)
+
+        #expect(try await world.ops.moveToMac(file))
+        #expect(FileManager.default.createFile(atPath: world.windows.path(nativeConversation), contents: Data("outra".utf8)))
+        await #expect(throws: CrossingError.self) { _ = try await world.ops.moveToWindows(file) }
+        #expect(FileManager.default.fileExists(atPath: world.macConversation))
+    }
+}

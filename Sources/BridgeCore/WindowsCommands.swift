@@ -1,0 +1,157 @@
+import Foundation
+
+public struct WindowsCommands: Sendable {
+    public enum Program: String, Sendable, Codable {
+        case git
+        case kiwi
+    }
+
+    let bridge: WindowsBridge
+    var timeout: Duration = .seconds(60)
+    var bundleTimeout: Duration = .seconds(600)
+
+    public init(bridge: WindowsBridge) {
+        self.bridge = bridge
+    }
+
+    static let programMissing: Int32 = 127
+    static let folderMissing: Int32 = 126
+    static let noBranch: Int32 = 4
+    static let bundleFailed: Int32 = 5
+
+    public func run(_ program: Program, _ arguments: [String], in folder: String?, token: String? = nil, timeout: Duration? = nil) async
+        -> CommandResult
+    {
+        struct Job: Encodable {
+            var op = "run"
+            var exe: String
+            var argline: String
+            var dir: String?
+            var token: String?
+        }
+        if let folder, Self.folderProblem(folder) != nil { return CommandResult(exitCode: Self.folderMissing, stderr: "pasta inválida") }
+        guard !arguments.contains(where: Self.hasControl) else { return CommandResult(exitCode: 2, stderr: "argumento inválido") }
+        let job = Job(exe: program.rawValue, argline: BackgroundSessions.windowsCommandLine(arguments), dir: folder, token: token)
+        return await send(job, timeout: timeout ?? self.timeout)
+    }
+
+    public func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
+        struct Job: Encodable {
+            var op = "bundle"
+            var dir: String
+            var branch: String
+            var haves: [String]
+            var out: String
+        }
+        guard Self.folderProblem(folder) == nil, LiveCrossingOps.isBranch(branch), haves.allSatisfy(LiveCrossingOps.isSHA), WindowsFiles.isValid(path)
+        else { return CommandResult(exitCode: 2, stderr: "pedido de bundle inválido") }
+        return await send(Job(dir: folder, branch: branch, haves: Array(haves.prefix(50)), out: path), timeout: bundleTimeout)
+    }
+
+    public func isRunning(pid: Int) async -> Bool? {
+        struct Job: Encodable {
+            var op = "alive"
+            var pid: Int
+        }
+        guard pid > 1 else { return nil }
+        let r = await send(Job(pid: pid), timeout: timeout)
+        guard r.succeeded else { return nil }
+        switch PowerShell.keyValues(r.stdout)["alive"] {
+        case "1": return true
+        case "0": return false
+        default: return nil
+        }
+    }
+
+    func send<J: Encodable>(_ job: J, timeout: Duration) async -> CommandResult {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
+        return await bridge.ssh(bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
+    }
+
+    static func folderProblem(_ folder: String) -> String? {
+        let chars = Array(folder)
+        guard folder.count <= 1024, chars.count >= 3, chars[0].isASCII, chars[0].isLetter, chars[1] == ":", chars[2] == "\\",
+            !folder.contains("\""), !hasControl(folder),
+            !folder.split(whereSeparator: { $0 == "\\" || $0 == "/" }).contains("..")
+        else { return "Pasta inválida no Windows: \(folder)" }
+        return nil
+    }
+
+    static func hasControl(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+
+    static let command = PowerShell.commandLine(script)
+
+    static let script = """
+        $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine().Trim())) | ConvertFrom-Json
+        function Find($name) {
+          if ($name -eq 'kiwi') {
+            $own = Join-Path $env:USERPROFILE '.kiwi\\bin\\kiwi.exe'
+            if (Test-Path -LiteralPath $own -PathType Leaf) { return $own }
+          }
+          Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
+        }
+        function Run($exe, $argline, $dir, $token) {
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exe
+          $psi.Arguments = $argline
+          $psi.WorkingDirectory = $dir
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+          $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+          $psi.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
+          if ($token) { $psi.EnvironmentVariables['KIWI_SEAT_TOKEN'] = $token }
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $p.StandardInput.Close()
+          $err = $p.StandardError.ReadToEndAsync()
+          $out = $p.StandardOutput.ReadToEnd()
+          $p.WaitForExit()
+          @{ code = $p.ExitCode; out = $out; err = $err.Result }
+        }
+        $dir = $env:USERPROFILE
+        if ($job.dir) {
+          if (-not (Test-Path -LiteralPath $job.dir -PathType Container)) { [Console]::Error.WriteLine('pasta não existe'); exit 126 }
+          $dir = $job.dir
+        }
+        switch ($job.op) {
+          'run' {
+            $exe = Find $job.exe
+            if (-not $exe) { [Console]::Error.WriteLine("$($job.exe).exe não encontrado"); exit 127 }
+            $r = Run $exe $job.argline $dir $job.token
+            [Console]::Out.Write($r.out)
+            [Console]::Error.Write($r.err)
+            exit $r.code
+          }
+          'bundle' {
+            $git = Find 'git'
+            if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
+            $not = @()
+            foreach ($h in $job.haves) {
+              if ((Run $git "cat-file -e $h^{commit}" $dir $null).code -eq 0) { $not += "^$h" }
+            }
+            $tip = Run $git "rev-parse --verify refs/heads/$($job.branch)" $dir $null
+            if ($tip.code -ne 0) { [Console]::Error.Write($tip.err); exit 4 }
+            $out = Join-Path $env:USERPROFILE ($job.out -replace '/', '\\')
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
+            $r = Run $git ("bundle create `"$out`" refs/heads/$($job.branch) " + ($not -join ' ')) $dir $null
+            [Console]::Error.Write($r.err)
+            if ($r.code -ne 0) { exit 5 }
+            'tip=' + $tip.out.Trim()
+            'excluded=' + $not.Count
+          }
+          'alive' {
+            if (Get-Process -Id ([int]$job.pid) -ErrorAction SilentlyContinue) { 'alive=1' } else { 'alive=0' }
+          }
+          default { [Console]::Error.WriteLine('pedido desconhecido'); exit 2 }
+        }
+        exit 0
+        """
+}
