@@ -179,13 +179,3 @@ public struct LocalChannels: Sendable {
         return ChannelSeats.parse(await runner.run(kiwi, ChannelSeats.arguments, timeout: timeout))
     }
 }
-
-extension WindowsBridge {
-    static let channelSeatsCommand =
-        #"PATH="$HOME/.kiwi/bin:$HOME/.local/bin:$HOME/.bun/bin:/usr/local/bin:/usr/bin:/bin:$PATH" kiwi "#
-        + ChannelSeats.arguments.joined(separator: " ")
-
-    public func channelSeats() async -> ChannelSeats? {
-        ChannelSeats.parse(await ssh(config.linuxHost, Self.channelSeatsCommand, timeout: config.agentsListTimeout))
-    }
-}

@@ -167,7 +167,7 @@ struct PonteScene {
         case .game: return "livre"
         case .code:
             if kind == .crossing { return run?.direction == .toWindows ? "recebendo os agentes" : "ficando livre" }
-            let count = model.agents?.agents.count ?? 0
+            let count = model.windowsAgents.count
             let memory = model.status?.windowsMemory.map { " · \(Format.gb($0.freeBytes)) de memória livre" } ?? ""
             return (count == 0 ? "nenhum agente" : Format.plural(count, "agente", "agentes")) + memory
         }
@@ -565,7 +565,7 @@ struct BridgeColumn: View {
     }
 
     private func freeMessage(_ target: ModeTarget) -> String {
-        let n = model.agents?.agents.count ?? 0
+        let n = model.windowsAgents.count
         if n == 0 { return "Nenhum agente está rodando lá. A memória do Windows fica livre." }
         let agents = Format.plural(n, "agente fica estacionado", "agentes ficam estacionados")
         return target == .game(now: true)

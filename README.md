@@ -1,6 +1,6 @@
 # Kiwi Bridge
 
-App nativo do macOS que controla, do Mac, um Windows e os agentes de código (Claude Code) que rodam no Linux dele (WSL), e leva esses agentes de um computador pro outro sem perder a conversa, o código ou o lugar deles no [Kiwi Channels](https://channels.kiwiinit.com).
+App nativo do macOS que controla, do Mac, um Windows e os agentes de código (sessões do Claude Code em segundo plano) que rodam nele, e leva esses agentes de um computador pro outro sem perder a conversa, o código ou o lugar deles no [Kiwi Channels](https://channels.kiwiinit.com).
 
 - **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Agente" liga um preset numa aba nova do Rex.
 - **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (pra jogar, por exemplo); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
@@ -13,7 +13,7 @@ O app fala com o Windows só pelas conexões `ssh` que já existem; não abre po
 ## Precisa de
 
 - macOS 26 (Liquid Glass) e Xcode 26 ou mais novo (Swift 6.2+). Sem projeto do Xcode: é um pacote do SwiftPM.
-- Pra usar de verdade: um Windows com WSL alcançável por `ssh windows` (PowerShell) e `ssh win` (o Linux, porta 2222), e o terminal Rex nos dois. O Kiwi Channels é opcional: sem ele, o app funciona e só não mostra o canal de cada agente.
+- Pra usar de verdade: um Windows alcançável por `ssh windows` (cai no PowerShell), com o Claude Code e o `kiwi` instalados nele. No Mac, o terminal Rex ainda abre os agentes do "＋ Agente" (sai no T2194). O Kiwi Channels é opcional: sem ele, o app funciona e só não mostra o canal de cada agente.
 
 ## Construir e testar
 
@@ -43,8 +43,8 @@ open "build/Kiwi Bridge.app" --args --demo --section bridge --demo-bring
 
 ## Linha de comando
 
-- `kb-status [--json]`: o estado do Windows e do Linux dele, uma vez.
-- `kb-agents [--script]`: os agentes vivos no Windows, por sessão do Rex.
+- `kb-status [--json]`: o estado do Windows (alcançável, modo e memória), uma vez.
+- `kb-agents`: as sessões em segundo plano do Windows.
 - `kb-mode code|game [--now]`: religa ou libera o Windows. **Muda o estado do Windows.**
 - `kb-gate check|run`: o porteiro de builds sem tela (não roda junto com o app atendendo).
 

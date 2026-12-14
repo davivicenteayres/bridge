@@ -127,7 +127,7 @@ struct ShutdownCard: View {
 
     private var macAgents: [Agent] { model.macAgents?.agents ?? [] }
     private var macCount: Int { macAgents.count }
-    private var windowsCount: Int { model.mode == .code ? (model.agents?.agents.count ?? 0) : 0 }
+    private var windowsCount: Int { model.windowsAgents.count }
     private var canResume: Bool { !model.parked.isEmpty || model.mode == .game }
 
     private var headline: String {
@@ -152,7 +152,7 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
-        if windowsCount > 0 { parts.append("No Windows: \(names(model.agents?.agents ?? [])), e o Windows fica livre.") }
+        if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
         parts.append("Isso inclui os agentes do Channels que rodam aqui, o lead e os builders também.")
         parts.append("Quem está trabalhando recebe um aviso e tem até 3 min pra parar; quem não parar fica ligado. Com \"agora\", todos param na hora.")
         return parts.joined(separator: "\n\n")

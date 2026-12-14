@@ -9,21 +9,13 @@ struct HistoryView: View {
             PageHeader(title: "Histórico", subtitle: "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou")
 
             if let history = model.history {
-                if history.fromCache {
-                    Label(
-                        "Cópia guardada no Mac: o Windows está livre, então não dá pra ler os agentes de lá agora.",
-                        systemImage: "internaldrive"
-                    )
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                }
-                if !history.problems.isEmpty, !history.fromCache {
+                if !history.problems.isEmpty {
                     ProblemsBox(problems: history.problems)
                 }
                 if history.sessions.isEmpty {
                     ContentUnavailableView(
                         "O Windows ainda não foi liberado nenhuma vez", systemImage: "gamecontroller",
-                        description: Text("Aparece aqui cada vez que ele for liberado pelo app, pelo `win down` ou pelos atalhos.")
+                        description: Text("Aparece aqui cada vez que ele for liberado pelo app ou pelo `kb-mode game`.")
                     )
                     .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
@@ -97,7 +89,7 @@ struct FlowRow: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .glassEffect(in: .rect(cornerRadius: 12))
-                    .help("ccd \(item.agent.args) --resume \(item.agent.claudeSessionID)")
+                    .help("claude --resume \(item.agent.claudeSessionID)")
                 }
             }
         }

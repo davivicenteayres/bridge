@@ -332,334 +332,41 @@ final class ScriptedCommands: CommandRunner {
     }
 }
 
-final class RecordingLauncher: CrossingLauncher {
-    let opened = Mutex<[(folder: String, tab: String, program: String, arguments: [String])]>([])
-    func launch(folder: String, tab: String, program: String, arguments: [String]) async throws(CrossingError) -> String {
-        opened.withLock { $0.append((folder, tab, program, arguments)) }
-        return "block:1"
-    }
-    func stop(_ handle: String) async {}
+func liveOps(_ runner: ScriptedCommands, home: String) -> MacCrossingSide {
+    MacCrossingSide(runner: runner, mac: MacPaths(home: home))
 }
 
-func liveOps(_ runner: ScriptedCommands, home: String, launcher: RecordingLauncher = RecordingLauncher()) -> LiveCrossingOps {
-    var config = BridgeConfig()
-    config.historyStore = nil
-    return LiveCrossingOps(bridge: WindowsBridge(config: config, runner: runner), runner: runner, mac: MacPaths(home: home), launcher: launcher)
-}
-
-@Suite struct LiveCrossingOpsTests {
-    let content = Data("{\"type\":\"user\",\"message\":\"oi\"}\n".utf8)
-
-    func home() throws -> String {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "kb-home-\(UUID().uuidString)").path
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    @Test func fileMovesWithItsHashAndLeavesTheWindows() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let sha = LiveCrossingOps.sha256(content)
-        let runner = ScriptedCommands([
-            ("sha256sum <", CommandResult(exitCode: 0, stdout: "\(sha)\n\(content.base64EncodedString())\n")),
-            ("rm -f --", CommandResult(exitCode: 0)),
-            ("[ ! -e", CommandResult(exitCode: 0)),
-        ])
-        let file = CrossingFile(kind: .key, windowsPath: ".kiwi/identities/room/b1.json", macPath: "\(home)/.kiwi/identities/room/b1.json")
-        let moved = try await liveOps(runner, home: home).moveToMac(file)
-
-        #expect(moved)
-        #expect(FileManager.default.contents(atPath: file.macPath) == content)
-        #expect(try FileManager.default.attributesOfItem(atPath: file.macPath)[.posixPermissions] as? Int == 0o600)
-        #expect(runner.calls.count == 3)
-        #expect(runner.calls.allSatisfy { $0.executable == "/usr/bin/ssh" && $0.arguments.contains("win") })
-        #expect(runner.calls[0].arguments.last!.contains("f=\"$HOME\"/.kiwi/identities/room/b1.json;"))
-    }
-
-    @Test func hashMismatchWritesNothingAndDeletesNothing() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let runner = ScriptedCommands([
-            ("sha256sum <", CommandResult(exitCode: 0, stdout: "\(String(repeating: "0", count: 64))\n\(content.base64EncodedString())\n")),
-            ("rm -f --", CommandResult(exitCode: 0)),
-        ])
-        let file = CrossingFile(kind: .conversation, windowsPath: "/home/dev/.claude/projects/x/s.jsonl", macPath: "\(home)/c/s.jsonl")
-        await #expect(throws: CrossingError.self) { _ = try await liveOps(runner, home: home).moveToMac(file) }
-        #expect(!FileManager.default.fileExists(atPath: file.macPath))
-        #expect(runner.calls.count == 1)
-    }
-
-    @Test func whenTheWindowsWontLetGoTheMacCopyIsDropped() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let runner = ScriptedCommands([
-            ("sha256sum <", CommandResult(exitCode: 0, stdout: "\(LiveCrossingOps.sha256(content))\n\(content.base64EncodedString())\n")),
-            ("rm -f --", CommandResult(exitCode: 1, stderr: "rm: Permission denied")),
-        ])
-        let file = CrossingFile(kind: .key, windowsPath: ".kiwi/k.json", macPath: "\(home)/k.json")
-        await #expect(throws: CrossingError.self) { _ = try await liveOps(runner, home: home).moveToMac(file) }
-        #expect(!FileManager.default.fileExists(atPath: file.macPath))
-    }
-
-    @Test func missingOptionalFileIsFineAKeyIsNot() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let runner = ScriptedCommands([("sha256sum <", CommandResult(exitCode: 0, stdout: "none\n"))])
-        let ops = liveOps(runner, home: home)
-        let seen = CrossingFile(kind: .seen, windowsPath: ".kiwi/c.seen", macPath: "\(home)/c.seen", optional: true)
-        #expect(try await ops.moveToMac(seen) == false)
-        let key = CrossingFile(kind: .key, windowsPath: ".kiwi/k.json", macPath: "\(home)/k.json")
-        await #expect(throws: CrossingError.self) { _ = try await ops.moveToMac(key) }
-    }
-
-    @Test func movingBackChecksTheHashThereAndThenDeletesHere() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let macPath = "\(home)/k.json"
-        try content.write(to: URL(fileURLWithPath: macPath))
-        let runner = ScriptedCommands([("base64 -d", CommandResult(exitCode: 0, stdout: LiveCrossingOps.sha256(content) + "\n"))])
-        _ = try await liveOps(runner, home: home).moveToWindows(CrossingFile(kind: .key, windowsPath: ".kiwi/k.json", macPath: macPath))
-
-        #expect(!FileManager.default.fileExists(atPath: macPath))
-        #expect(runner.calls.first?.stdin == Data(content.base64EncodedString().utf8))
-    }
-
-    @Test func seatTokenGoesOnStdinNeverOnTheLine() async throws {
-        let runner = ScriptedCommands([("seat bind", CommandResult(exitCode: 0))])
-        try await liveOps(runner, home: "/tmp").giveSeatBack(crossingAgent, token: "secret-token-0123456789")
-        let call = try #require(runner.calls.first)
-        #expect(!call.arguments.joined(separator: " ").contains("secret-token"))
-        #expect(call.stdin == Data("secret-token-0123456789\n".utf8))
-        #expect(call.arguments.last!.contains("seat bind --harness claude --session \(crossingAgent.sessionID) -c side-project --as b1"))
-    }
-
-    @Test func holdReturnsTheTokenKiwiPrints() async throws {
-        let runner = ScriptedCommands([("seat hold", CommandResult(exitCode: 0, stdout: "Zr1x9_abcdefghijklmnopqrstuvwxyz012345678\n"))])
-        let token = try await liveOps(runner, home: "/tmp").holdSeat(crossingAgent)
-        #expect(token == "Zr1x9_abcdefghijklmnopqrstuvwxyz012345678")
-        #expect(runner.calls[0].arguments.last!.hasPrefix("cd \"$HOME\"/code/side-project && \"$HOME\"/.kiwi/bin/kiwi seat hold -c side-project --as b1"))
-    }
-
-    @Test func commitWorkReadsBranchBaseAndWip() async throws {
-        let base = String(repeating: "1", count: 40), wip = String(repeating: "2", count: 40)
-        let runner = ScriptedCommands([("git symbolic-ref", CommandResult(exitCode: 0, stdout: "branch=t12-fix\nbase=\(base)\nwip=\(wip)\n"))])
-        let code = try await liveOps(runner, home: "/tmp").commitWork(crossingAgent)
-        #expect(code == CodeSnapshot(branch: "t12-fix", base: base, wip: wip))
-        #expect(code.tip == wip)
-        let script = runner.calls[0].arguments.last!
-        #expect(script.contains("commit -q --no-verify -m 'kiwibridge: travessia \(crossingAgent.sessionID)'"))
-        #expect(script.contains("|| { git reset -q; exit 4; }"))
-    }
-
-    @Test func bringCodeFetchesFromTheWslChecksOutAndUndoesTheWip() async throws {
-        let base = String(repeating: "1", count: 40), wip = String(repeating: "2", count: 40)
-        let runner = ScriptedCommands([
-            ("symbolic-ref -q HEAD", CommandResult(exitCode: 0, stdout: "refs/heads/main\n")),
-            ("--verify refs/heads/t12-fix", CommandResult(exitCode: 1)),
-            (" fetch ", CommandResult(exitCode: 0)),
-            ("rev-parse refs/kiwibridge/chegada/", CommandResult(exitCode: 0, stdout: wip + "\n")),
-            ("checkout -q -B", CommandResult(exitCode: 0)),
-            ("reset -q --mixed", CommandResult(exitCode: 0)),
-            ("update-ref -d", CommandResult(exitCode: 0)),
-        ])
-        let was = try await liveOps(runner, home: "/tmp").bringCode(crossingAgent, CodeSnapshot(branch: "t12-fix", base: base, wip: wip))
-        #expect(was == MacCheckout(head: "refs/heads/main", branchWas: nil))
-        let lines = runner.calls.map { ([$0.executable] + $0.arguments).joined(separator: " ") }
-        let fetch = try #require(lines.first { $0.contains(" fetch ") })
-        #expect(fetch.contains("win:code/side-project +refs/heads/t12-fix:refs/kiwibridge/chegada/\(crossingAgent.sessionID)"))
-        #expect(fetch.contains("GIT_SSH_COMMAND=/usr/bin/ssh -o BatchMode=yes"))
-        #expect(lines.contains { $0.hasSuffix("checkout -q -B t12-fix \(wip)") })
-        #expect(lines.contains { $0.hasSuffix("reset -q --mixed \(base)") })
-        #expect(lines.allSatisfy { !$0.contains(" push") })
-    }
-
-    @Test func resumesOnTheMacWithTheArrivalPrompt() async throws {
-        let launcher = RecordingLauncher()
-        let handle = try await liveOps(ScriptedCommands([]), home: "/tmp", launcher: launcher).startOnMac(crossingAgent, prompt: crossingAgent.arrivalPrompt)
-        #expect(handle == "block:1")
-        let opened = try #require(launcher.opened.withLock { $0.first })
-        #expect(opened.folder == crossingAgent.macFolder)
-        #expect(opened.tab == "b1")
-        #expect(opened.program == "claude")
-        #expect(opened.arguments == ["--resume", crossingAgent.sessionID, crossingAgent.arrivalPrompt])
-    }
-
+@Suite struct MacCrossingSideTests {
     @Test func kiwiAndClaudeNames() {
-        #expect(LiveCrossingOps.kiwiSafe("b1") == "b1")
-        #expect(LiveCrossingOps.kiwiSafe("Side Project") == "~53~ide~20~~50~roject")
-        #expect(LiveCrossingOps.kiwiSafe("..") == "~2e~~2e~")
-        #expect(LiveCrossingOps.claudeProjectFolder("/Users/dev/code/side-project") == "-Users-dev-code-side-project")
+        #expect(MacCrossingSide.kiwiSafe("b1") == "b1")
+        #expect(MacCrossingSide.kiwiSafe("Side Project") == "~53~ide~20~~50~roject")
+        #expect(MacCrossingSide.kiwiSafe("..") == "~2e~~2e~")
+        #expect(MacCrossingSide.claudeProjectFolder("/Users/dev/code/side-project") == "-Users-dev-code-side-project")
     }
 
     @Test func seatIsBoundOnlyToThatSession() throws {
         let list = """
             {"version": 1, "seats": [{"channel": "side-project", "handle": "b1", "session": "\(crossingAgent.sessionID)", "stale": false}]}
             """
-        #expect(LiveCrossingOps.seatInList(list, crossingAgent) == true)
-        #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: "\"b1\"", with: "\"b2\""), crossingAgent) == false)
-        #expect(LiveCrossingOps.seatInList("{\"version\": 2, \"seats\": []}", crossingAgent) == nil)
-        #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: "\"side-project\"", with: "\"team\""), crossingAgent) == true)
-        #expect(LiveCrossingOps.seatInList(list.replacingOccurrences(of: crossingAgent.sessionID, with: "other"), crossingAgent) == false)
+        #expect(MacCrossingSide.seatInList(list, crossingAgent) == true)
+        #expect(MacCrossingSide.seatInList(list.replacingOccurrences(of: "\"b1\"", with: "\"b2\""), crossingAgent) == false)
+        #expect(MacCrossingSide.seatInList("{\"version\": 2, \"seats\": []}", crossingAgent) == nil)
+        #expect(MacCrossingSide.seatInList(list.replacingOccurrences(of: "\"side-project\"", with: "\"team\""), crossingAgent) == true)
+        #expect(MacCrossingSide.seatInList(list.replacingOccurrences(of: crossingAgent.sessionID, with: "other"), crossingAgent) == false)
 
         let config = """
             {"bindings": {"/Users/dev/code/side-project": [{"alias": "side-project", "as": "b1", "session": "\(crossingAgent.sessionID)"}]}}
             """
-        #expect(LiveCrossingOps.seatInConfig(Data(config.utf8), crossingAgent))
+        #expect(MacCrossingSide.seatInConfig(Data(config.utf8), crossingAgent))
         #expect(
-            LiveCrossingOps.seatInConfig(Data(config.replacingOccurrences(of: "\"alias\": \"side-project\"", with: "\"alias\": \"team\"").utf8), crossingAgent))
+            MacCrossingSide.seatInConfig(Data(config.replacingOccurrences(of: "\"alias\": \"side-project\"", with: "\"alias\": \"team\"").utf8), crossingAgent))
         let held = config.replacingOccurrences(of: "\"session\"", with: "\"hold\": {\"key\": \"x\"}, \"session\"")
-        #expect(!LiveCrossingOps.seatInConfig(Data(held.utf8), crossingAgent))
+        #expect(!MacCrossingSide.seatInConfig(Data(held.utf8), crossingAgent))
     }
 
     @Test func kiwiVersions() {
         #expect(KiwiVersion("2026.12.9")! < KiwiVersion("2026.12.10")!)
         #expect(KiwiVersion("kiwi 2027.1.2 (abc)")?.description == "2027.1.2")
         #expect(KiwiVersion("dev") == nil)
-    }
-}
-
-@Suite struct CrossingCodeTests {
-    func sh(_ dir: String, _ script: String) async throws -> String {
-        let r = try await TestProcess.run(
-            "/bin/sh", ["-c", script], in: dir,
-            environment: [
-                "PATH": "/usr/bin:/bin", "HOME": dir, "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.invalid",
-                "GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.invalid",
-            ],
-            errorsIntoOut: true)
-        if r.status != 0 { throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: r.out]) }
-        return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    struct Repos: Sendable {
-        let root: String
-        let code: CodeSnapshot
-    }
-
-    static let template = Task { () async throws -> Repos in
-        let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-base-\(UUID().uuidString)").path
-        let windows = "\(root)/windows"
-        try FileManager.default.createDirectory(atPath: windows, withIntermediateDirectories: true)
-        let tester = CrossingCodeTests()
-        _ = try await tester.sh(
-            windows,
-            """
-            git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base
-            """)
-        _ = try await tester.sh(root, "git clone -q windows mac")
-        let base = try await tester.sh(windows, "git rev-parse HEAD")
-        _ = try await tester.sh(windows, "git checkout -q -b t12-fix && echo two >> a.txt && echo new > b.txt && git add -A && git commit -qm wip")
-        let wip = try await tester.sh(windows, "git rev-parse HEAD")
-        return Repos(root: root, code: CodeSnapshot(branch: "t12-fix", base: base, wip: wip))
-    }
-
-    func repos() async throws -> (root: String, windows: String, mac: String, code: CodeSnapshot) {
-        let base = try await Self.template.value
-        let root = try Self.copy(base.root)
-        return (root, "\(root)/windows", "\(root)/mac", base.code)
-    }
-
-    static func copy(_ base: String) throws -> String {
-        let root = FileManager.default.temporaryDirectory.appending(path: "kb-code-\(UUID().uuidString)").path
-        try FileManager.default.copyItem(atPath: base, toPath: root)
-        let config = "\(root)/mac/.git/config"
-        let text = try String(contentsOfFile: config, encoding: .utf8)
-        let moved = text.replacingOccurrences(of: "/private\(base)/", with: "\(root)/").replacingOccurrences(of: "\(base)/", with: "\(root)/")
-        try #require(moved.contains("url = \(root)/windows"), "o mac copiado devia ter o origin apontando pro windows da cópia")
-        try moved.write(toFile: config, atomically: true, encoding: .utf8)
-        return root
-    }
-
-    func ops(_ windows: String) -> LiveCrossingOps {
-        var config = BridgeConfig()
-        config.historyStore = nil
-        var ops = LiveCrossingOps(bridge: WindowsBridge(config: config), runner: LimitedRunner(), mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
-        ops.codeSource = { _ in windows }
-        return ops
-    }
-
-    @Test func codeArrivesUncommittedAndGoesBackCleanly() async throws {
-        let (root, windows, mac, code) = try await repos()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        var agent = crossingAgent
-        agent.macFolder = mac
-        let ops = ops(windows)
-
-        let was = try await ops.bringCode(agent, code)
-        #expect(was == MacCheckout(head: "refs/heads/main", branchWas: nil))
-        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "t12-fix")
-        #expect(try await sh(mac, "git rev-parse HEAD") == code.base)
-        #expect(try await sh(mac, "cat a.txt") == "one\ntwo")
-        #expect(try await sh(mac, "git status --porcelain") == "M a.txt\n?? b.txt")
-        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
-
-        try await ops.undoBringCode(agent, code, was)
-        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
-        #expect(try await sh(mac, "git status --porcelain").isEmpty)
-        #expect(try await sh(mac, "git branch --list t12-fix").isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: "\(mac)/b.txt"))
-    }
-
-    @Test func branchThatMovedOnTheWindowsIsRefused() async throws {
-        let (root, windows, mac, code) = try await repos()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        var agent = crossingAgent
-        agent.macFolder = mac
-        _ = try await sh(windows, "echo three >> a.txt && git commit -qam later")
-
-        await #expect(throws: CrossingError.self) { _ = try await ops(windows).bringCode(agent, code) }
-        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
-        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
-    }
-
-    @Test func existingBranchOnTheMacIsPutBack() async throws {
-        let (root, windows, mac, code) = try await repos()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        var agent = crossingAgent
-        agent.macFolder = mac
-        _ = try await sh(mac, "git branch t12-fix main~0")
-        let before = try await sh(mac, "git rev-parse t12-fix")
-
-        let was = try await ops(windows).bringCode(agent, code)
-        #expect(was.branchWas == before)
-        try await ops(windows).undoBringCode(agent, code, was)
-        #expect(try await sh(mac, "git rev-parse t12-fix") == before)
-        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
-    }
-}
-
-extension CrossingCodeTests {
-    @Test func macCommitsAreNeverDropped() async throws {
-        let (root, windows, mac, code) = try await repos()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        var agent = crossingAgent
-        agent.macFolder = mac
-        _ = try await sh(mac, "git checkout -q -b t12-fix && echo mac > m.txt && git add m.txt && git commit -qm only-on-mac && git checkout -q main")
-        let macTip = try await sh(mac, "git rev-parse t12-fix")
-        let ops = ops(windows)
-
-        let why = await ops.macBranchProblem(agent, branch: "t12-fix")
-        #expect(why == LiveCrossingOps.losesCommits("t12-fix"))
-        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
-
-        await #expect(throws: CrossingError.failed(.bringCode, LiveCrossingOps.losesCommits("t12-fix"))) {
-            _ = try await ops.bringCode(agent, code)
-        }
-        #expect(try await sh(mac, "git rev-parse t12-fix") == macTip)
-        #expect(try await sh(mac, "git symbolic-ref --short HEAD") == "main")
-        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
-    }
-
-    @Test func macBranchBehindOrMissingIsFine() async throws {
-        let (root, windows, mac, _) = try await repos()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        var agent = crossingAgent
-        agent.macFolder = mac
-        let ops = ops(windows)
-        #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
-        _ = try await sh(mac, "git branch t12-fix main")
-        #expect(await ops.macBranchProblem(agent, branch: "t12-fix") == nil)
-        #expect(try await sh(mac, "git for-each-ref refs/kiwibridge").isEmpty)
     }
 }

@@ -13,9 +13,6 @@ struct SettingsView: View {
             Form {
                 Section("Conexões (as mesmas da função win)") {
                     LabeledContent("Windows", value: "ssh \(config.windowsHost)")
-                    LabeledContent("Linux do WSL", value: "ssh \(config.linuxHost)")
-                    LabeledContent("Distro", value: config.distro)
-                    LabeledContent("Agentes", value: config.pcAgentsPath)
                     LabeledContent("Rex", value: config.rexPath ?? "não achei")
                 }
                 Section {

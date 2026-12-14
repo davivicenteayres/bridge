@@ -131,7 +131,7 @@ import Testing
         }
         _ = try await world.windowsGit("echo w > w.txt && git add w.txt && git commit -qm 'só no windows'")
         let back = await engine.sendBack(world.agent.sessionID)
-        #expect(back.failureValue == .refused(LiveCrossingOps.windowsAhead("t12-fix"), twin: false))
+        #expect(back.failureValue == .refused(MacCrossingSide.windowsAhead("t12-fix"), twin: false))
         #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
     }
 }

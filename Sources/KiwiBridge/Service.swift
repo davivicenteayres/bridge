@@ -4,7 +4,6 @@ import Synchronization
 
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
-    func agents() async -> AgentList
     func macAgents() async -> AgentList
     func macSeats() async -> ChannelSeats?
     func windowsSeats() async -> WindowsSeatsRead
@@ -86,7 +85,7 @@ extension WindowsBridge: BridgeService {
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool {
         switch computer {
         case .mac: await local.openInRex(agent)
-        case .windows: await openInRex(agent)
+        case .windows: false
         }
     }
 
@@ -118,22 +117,14 @@ final class DemoService: BridgeService {
     func status() async -> BridgeStatus {
         try? await Task.sleep(for: .milliseconds(300))
         if CommandLine.arguments.contains("--demo-offline") {
-            return BridgeStatus(windows: .unreachable, wsl: .unknown, elapsedSeconds: 4.5)
+            return BridgeStatus(windows: .unreachable, elapsedSeconds: 4.5)
         }
-        let on = await state.wslOn
+        let on = await state.working
         return BridgeStatus(
             windows: .reachable,
-            wsl: on ? .running : .stopped,
             windowsMemory: Memory(usedBytes: on ? 9_200_000_000 : 6_100_000_000, totalBytes: 34_115_350_528),
-            wslMemory: on ? Memory(usedBytes: 3_330_000_000, totalBytes: 25_769_803_776) : nil,
-            linuxReachable: on ? true : nil,
+            parked: !on,
             elapsedSeconds: 0.3)
-    }
-
-    func agents() async -> AgentList {
-        guard await state.wslOn else { return AgentList(agents: []) }
-        let gone = await state.crossedPIDs
-        return AgentList(agents: Self.sampleAgents.filter { !gone.contains($0.pid) })
     }
 
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent> {
@@ -167,7 +158,7 @@ final class DemoService: BridgeService {
                     continuation.yield(.step(step, state))
                 }
                 let on = target == .code
-                await self.state.setWSL(on)
+                await self.state.setWorking(on)
                 continuation.yield(
                     .finished(
                         ok: true,
@@ -222,7 +213,7 @@ final class DemoService: BridgeService {
     }
 
     func windowsSeats() async -> WindowsSeatsRead {
-        guard Self.hasChannels, await state.wslOn else { return .off }
+        guard Self.hasChannels, await state.working else { return .off }
         let gone = await state.crossedPIDs
         return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
     }
@@ -256,7 +247,7 @@ final class DemoService: BridgeService {
         switch computer {
         case .mac: return BackgroundSessionList(device: .mac, sessions: Self.sampleMacSessions)
         case .windows:
-            guard await state.wslOn else { return BackgroundSessionList(device: .windows) }
+            guard await state.working else { return BackgroundSessionList(device: .windows) }
             let gone = await state.crossedPIDs
             return BackgroundSessionList(device: .windows, sessions: Self.sampleWindowsSessions.filter { !gone.contains($0.pid ?? 0) })
         }
@@ -281,7 +272,7 @@ final class DemoService: BridgeService {
             a.runningSeconds = nil
             return GameModeAgent(agent: a, state: state)
         }
-        let on = await state.wslOn
+        let on = await state.working
         var sessions = [
             GameModeSession(id: "3", startedAt: ago(21.5), endedAt: ago(14), agents: [gm(0, .returned), gm(1, .returned), gm(2, .returned), gm(3, .notSeen)]),
             GameModeSession(id: "2", startedAt: ago(46), endedAt: ago(40), agents: [gm(0, .returned), gm(1, .returned)]),
@@ -290,7 +281,7 @@ final class DemoService: BridgeService {
         if !on {
             sessions.insert(GameModeSession(id: "4", startedAt: ago(0.01), endedAt: nil, agents: (0..<4).map { gm($0, .pending) }), at: 0)
         }
-        return GameHistory(sessions: sessions, fromCache: !on)
+        return GameHistory(sessions: sessions)
     }
 
     static let sampleAgents: [Agent] = [
@@ -380,7 +371,7 @@ extension DemoService {
 }
 
 actor DemoState {
-    var wslOn = true
+    var working = true
     var started: [Agent] = []
     var crossed: [(record: CrossingRecord, here: Agent)] = []
     var crossedPIDs: Set<Int> { Set(crossed.map(\.record.agent.pid)) }
@@ -391,7 +382,7 @@ actor DemoState {
         guard let i = crossed.firstIndex(where: { $0.record.agent.sessionID == sessionID }) else { return nil }
         return crossed.remove(at: i).record
     }
-    func setWSL(_ on: Bool) { wslOn = on }
+    func setWorking(_ on: Bool) { working = on }
     func add(_ agent: Agent) { started.append(agent) }
     func remember(block: String, presetID: String) { demoLaunched.withLock { $0[block] = presetID } }
     var parked: [ParkedAgent] { demoParked.withLock { $0 } }

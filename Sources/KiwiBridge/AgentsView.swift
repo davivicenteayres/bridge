@@ -36,7 +36,7 @@ struct AgentsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Agentes", subtitle: summary)
-            let problems = (model.macAgents?.problems ?? []) + (model.agents?.problems ?? [])
+            let problems = model.macAgents?.problems ?? []
             if !problems.isEmpty {
                 ProblemsBox(problems: problems)
             }
@@ -56,7 +56,7 @@ struct AgentsView: View {
                 computer: .mac, isHere: true, subtitle: macSubtitle, agents: model.macAgents?.agents ?? [], empty: macEmpty,
                 presets: presets, sessions: model.sessions(on: .mac), onAdd: { adding = true }, onSession: { opening = .mac })
             ComputerSection(
-                computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: model.agents?.agents ?? [], empty: windowsEmpty,
+                computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: [], empty: windowsEmpty,
                 presets: presets, sessions: model.sessions(on: .windows), onAdd: nil,
                 onSession: model.mode == .code ? { opening = .windows } : nil)
         }
@@ -75,8 +75,8 @@ struct AgentsView: View {
     private var summary: String {
         guard let mac = model.macAgents else { return "Procurando os agentes…" }
         let here = Format.plural(mac.agents.count, "agente", "agentes")
-        guard let windows = model.agents, model.mode == .code else { return "\(here) no Mac." }
-        return "\(Format.plural(windows.agents.count, "agente", "agentes")) no Windows, \(mac.agents.count) no Mac."
+        guard model.mode == .code, model.windowsSessions != nil else { return "\(here) no Mac." }
+        return "\(Format.plural(model.windowsAgents.count, "agente", "agentes")) no Windows, \(mac.agents.count) no Mac."
     }
 
     private var macSubtitle: String {
@@ -91,8 +91,8 @@ struct AgentsView: View {
     private var windowsSubtitle: String {
         switch model.mode {
         case .code:
-            let count = model.agents?.agents.count ?? 0
-            return count == 0 ? "nenhum agente" : Format.plural(count, "agente", "agentes")
+            let count = model.windowsAgents.count
+            return count == 0 ? "nenhuma sessão" : Format.plural(count, "sessão", "sessões")
         case .game: return "livre pra você"
         case .offline: return "sem resposta"
         case .unknown, nil: return "procurando…"
@@ -101,7 +101,7 @@ struct AgentsView: View {
 
     private var windowsEmpty: String {
         switch model.mode {
-        case .code: "Nenhum agente no Windows."
+        case .code: "Nenhuma sessão em segundo plano no Windows."
         case .game: "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
         case .offline: "O Windows não responde. Ele pode estar desligado, dormindo ou fora da rede."
         case .unknown, nil: "Esperando o Windows responder…"
@@ -157,7 +157,7 @@ struct ComputerSection: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
 
-            if agents.isEmpty {
+            if agents.isEmpty, background.isEmpty, sessions?.problem == nil {
                 Divider()
                 Text(empty)
                     .foregroundStyle(.secondary)

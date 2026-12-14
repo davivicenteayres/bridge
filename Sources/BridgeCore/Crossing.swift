@@ -41,9 +41,9 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         if !CrossingAgent.isToken(roomId) || !CrossingAgent.isToken(channelCode) { return "Canal inválido" }
         if !WindowsBridge.isValidSessionID(sessionID) { return "Sessão inválida: \(sessionID)" }
         if windowsFolder == nil, pid <= 1 { return "Processo inválido" }
-        if !WindowsAgentLaunch.isValidProject(project) { return "Projeto inválido: \(project)" }
+        if !AgentNames.isValidProject(project) { return "Projeto inválido: \(project)" }
         if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return "Pasta do Mac inválida: \(macFolder)" }
-        if !WindowsAgentLaunch.isValidTab(tab) { return "Aba inválida: \(tab)" }
+        if !AgentNames.isValidTab(tab) { return "Aba inválida: \(tab)" }
         if let windowsFolder, let problem = WindowsCommands.folderProblem(windowsFolder) { return problem }
         return nil
     }

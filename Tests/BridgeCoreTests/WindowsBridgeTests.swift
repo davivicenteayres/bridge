@@ -25,59 +25,47 @@ final class FakeRunner: CommandRunner {
     }
 }
 
-let windowsOn = CommandResult(exitCode: 0, stdout: "wsl_running=Ubuntu-24.04\r\nfree_kb=22964764\r\ntotal_kb=33315772\r\n")
-let windowsOff = CommandResult(exitCode: 0, stdout: "wsl_running=\r\nfree_kb=22964764\r\ntotal_kb=33315772\r\n")
-let freeOutput = CommandResult(
-    exitCode: 0,
-    stdout: """
-                       total        used        free      shared  buff/cache   available
-        Mem:     16624279552  3221225472 12000000000     1000000   500000000 13000000000
-        Swap:     4294967296           0  4294967296
-        """)
+let windowsOn = CommandResult(exitCode: 0, stdout: "free_kb=22964764\r\ntotal_kb=33315772\r\n")
+
+func journaled(parked: Bool) throws -> BridgeConfig {
+    var config = BridgeConfig()
+    let store = try tempParkedStore()
+    if parked { try store.save(ParkedWindows(sessions: [ParkedSession(sessionID: "s1", cwd: "C:\\Users\\dev\\code\\side-project")])) }
+    config.parkedStore = store
+    return config
+}
 
 @Suite struct StatusTests {
-    @Test func codeModeReadsBothSides() async {
-        let fake = FakeRunner(["windows": windowsOn, "win": freeOutput])
-        let status = await WindowsBridge(runner: fake).status()
+    @Test func withoutTheJournalTheWindowsIsInCodeMode() async throws {
+        let fake = FakeRunner(["windows": windowsOn])
+        let status = await WindowsBridge(config: try journaled(parked: false), runner: fake).status()
 
         #expect(status.mode == .code)
         #expect(status.windows == .reachable)
-        #expect(status.wsl == .running)
-        #expect(status.linuxReachable == true)
+        #expect(status.parked == false)
         #expect(status.windowsMemory == Memory(usedBytes: (33315772 - 22964764) * 1024, totalBytes: 33315772 * 1024))
-        #expect(status.wslMemory == Memory(usedBytes: 3221225472, totalBytes: 16624279552))
         #expect(status.problems.isEmpty)
+        #expect(fake.hostsCalled == ["windows"])
     }
 
-    @Test func gameModeIgnoresLinux() async {
-        let fake = FakeRunner(["windows": windowsOff, "win": CommandResult(exitCode: 255, stderr: "Operation timed out")])
-        let status = await WindowsBridge(runner: fake).status()
-
+    @Test func theJournalMeansGameMode() async throws {
+        let status = await WindowsBridge(config: try journaled(parked: true), runner: FakeRunner(["windows": windowsOn])).status()
         #expect(status.mode == .game)
-        #expect(status.wslMemory == nil)
-        #expect(status.linuxReachable == nil)
         #expect(status.windowsMemory != nil)
         #expect(status.problems.isEmpty)
     }
 
-    @Test func otherDistroRunningIsStillGameMode() async {
-        let other = CommandResult(exitCode: 0, stdout: "wsl_running=docker-desktop,Debian\r\nfree_kb=1\r\ntotal_kb=2\r\n")
-        let status = await WindowsBridge(runner: FakeRunner(["windows": other])).status()
-        #expect(status.wsl == .stopped)
+    @Test func aBridgeWithoutAJournalDoesNotKnowTheMode() async {
+        let status = await WindowsBridge(runner: FakeRunner(["windows": windowsOn])).status()
+        #expect(status.mode == .unknown)
     }
 
-    @Test func distroMatchIgnoresCase() async {
-        let lower = CommandResult(exitCode: 0, stdout: "wsl_running=ubuntu-24.04\nfree_kb=1\ntotal_kb=2\n")
-        let status = await WindowsBridge(runner: FakeRunner(["windows": lower, "win": freeOutput])).status()
-        #expect(status.wsl == .running)
-    }
-
-    @Test func unreachableWindows() async {
-        let down = CommandResult(exitCode: 255, stderr: "ssh: connect to host 192.168.1.20 port 22: Operation timed out\n")
-        let status = await WindowsBridge(runner: FakeRunner(["windows": down])).status()
+    @Test func unreachableWindows() async throws {
+        let down = CommandResult(exitCode: 255, stderr: "ssh: connect to host windows port 22: Operation timed out\n")
+        let status = await WindowsBridge(config: try journaled(parked: true), runner: FakeRunner(["windows": down])).status()
 
         #expect(status.mode == .offline)
-        #expect(status.wsl == .unknown)
+        #expect(status.parked == nil)
         #expect(status.windowsMemory == nil)
         #expect(status.problems.count == 1)
         #expect(status.problems[0].contains("Não alcancei o Windows"))
@@ -91,29 +79,24 @@ let freeOutput = CommandResult(
         #expect(status.problems[0].contains("sem resposta em tempo"))
     }
 
-    @Test func wslOnButLinuxSilent() async {
-        let fake = FakeRunner(["windows": windowsOn, "win": CommandResult(exitCode: 255, stderr: "Connection refused")])
-        let status = await WindowsBridge(runner: fake).status()
-
+    @Test func aPowerShellErrorIsAProblemButTheModeStillComesFromTheJournal() async throws {
+        let broken = CommandResult(exitCode: 1, stderr: "Get-CimInstance: access denied")
+        let status = await WindowsBridge(config: try journaled(parked: false), runner: FakeRunner(["windows": broken])).status()
         #expect(status.mode == .code)
-        #expect(status.linuxReachable == false)
-        #expect(status.wslMemory == nil)
-        #expect(status.problems == ["O lado dos agentes está ligado, mas não respondeu (ssh win, porta 2222)"])
-    }
-
-    @Test func powershellErrorWithoutStateIsUnknown() async {
-        let broken = CommandResult(exitCode: 1, stderr: "wsl: command not found")
-        let status = await WindowsBridge(runner: FakeRunner(["windows": broken])).status()
-        #expect(status.mode == .unknown)
+        #expect(status.windowsMemory == nil)
         #expect(status.problems.first?.contains("erro 1") == true)
     }
 
     @Test func sshArgumentsMatchTheWinFunction() async throws {
-        let fake = FakeRunner(["windows": windowsOff])
+        let fake = FakeRunner(["windows": windowsOn])
         _ = await WindowsBridge(runner: fake).status()
         let windowsCall = try #require(fake.recorded.first { $0.dropLast().last == "windows" })
         #expect(Array(windowsCall.prefix(5)) == ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
         #expect(windowsCall.last!.hasPrefix("powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "))
+    }
+
+    @Test func theStatusScriptDoesNotTouchTheWSL() {
+        #expect(!WindowsBridge.statusScript.contains("wsl"))
     }
 }
 
@@ -125,14 +108,9 @@ let freeOutput = CommandResult(
     }
 
     @Test func linesDropClixmlAndCRLF() {
-        let out = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\">junk</Objs>\r\nwsl_running=Ubuntu\0\r\n\r\nfree_kb=5\r\n"
-        #expect(PowerShell.lines(out) == ["wsl_running=Ubuntu", "free_kb=5"])
-        #expect(PowerShell.keyValues(out) == ["wsl_running": "Ubuntu", "free_kb": "5"])
-    }
-
-    @Test func parseFreeNeedsMemLine() {
-        #expect(WindowsBridge.parseFree("garbage") == nil)
-        #expect(WindowsBridge.parseFree("Mem: 100 40 60") == Memory(usedBytes: 40, totalBytes: 100))
+        let out = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\">junk</Objs>\r\nmode=on\0\r\n\r\nfree_kb=5\r\n"
+        #expect(PowerShell.lines(out) == ["mode=on", "free_kb=5"])
+        #expect(PowerShell.keyValues(out) == ["mode": "on", "free_kb": "5"])
     }
 }
 
@@ -196,7 +174,7 @@ let freeOutput = CommandResult(
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_LIVE"] == "1"))
 struct LiveTests {
     @Test func realStatusInUnderFiveSeconds() async {
-        let status = await WindowsBridge().status()
+        let status = await WindowsBridge(config: .live()).status()
         #expect(status.mode != .offline, "\(status.problems)")
         #expect(status.mode != .unknown, "\(status.problems)")
         #expect(status.elapsedSeconds < 5)

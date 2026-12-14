@@ -23,7 +23,7 @@ public struct MacAgentLaunch: Sendable, Equatable {
         guard folder.hasPrefix("/"), fileManager.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else {
             return "A pasta do projeto não existe: \(folder)"
         }
-        if let tab, !WindowsAgentLaunch.isValidTab(tab) {
+        if let tab, !AgentNames.isValidTab(tab) {
             return "Nome de aba inválido: use letras, números, - e _ (até 30), sem - no começo."
         }
         return nil
@@ -202,42 +202,7 @@ public struct MacLauncher: Sendable {
     }
 }
 
-extension MacLauncher: CrossingLauncher {
-    static let handlePrefix = "rex:"
-
-    public func launch(folder: String, tab: String, program: String, arguments: [String]) async throws(CrossingError) -> String {
-        guard let rex = rexPath else {
-            throw .failed(.startOnMac, "sem o Rex neste Mac a Bridge não tem como fechar o agente se a travessia for desfeita")
-        }
-        let label = URL(fileURLWithPath: folder).lastPathComponent
-        let line = Self.shellLine(program: program, arguments: arguments)
-        let opened = await open(rex: rex, folder: folder, sessionLabel: label, line: line) { taken in
-            .success(Self.freeTab(tab, taken: taken))
-        }
-        switch opened {
-        case .failure(let failure):
-            throw .failed(.startOnMac, failure.description)
-        case .success(let launched):
-            guard case .rex(_, _, let block?) = launched.place else {
-                throw .failed(.startOnMac, "o Rex abriu a aba mas não disse qual, e sem isso ela não pode ser fechada")
-            }
-            return Self.handlePrefix + block
-        }
-    }
-
-    public func stop(_ handle: String) async {
-        guard let rex = rexPath, handle.hasPrefix(Self.handlePrefix) else { return }
-        _ = await runner.run(rex, ["block", "close", String(handle.dropFirst(Self.handlePrefix.count))], timeout: .seconds(10))
-    }
-
-    static func freeTab(_ tab: String, taken: [String]) -> String {
-        let used = Set(taken.map { $0.lowercased() })
-        guard used.contains(tab.lowercased()) else { return tab }
-        var n = 2
-        while used.contains("\(tab)-\(n)".lowercased()) { n += 1 }
-        return "\(tab)-\(n)"
-    }
-
+extension MacLauncher {
     static func shellLine(program: String, arguments: [String]) -> String {
         let words = arguments.indices.map { i in
             i > 0 && arguments[i - 1] == "--mcp-config" && arguments[i] == Preset.mcpConfigPath

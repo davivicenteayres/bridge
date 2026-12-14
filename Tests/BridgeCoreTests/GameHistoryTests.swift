@@ -2,213 +2,112 @@ import Foundation
 import Testing
 @testable import BridgeCore
 
-let historyOutput = CommandResult(
-    exitCode: 0,
-    stdout: """
-        S snapshot.restored-20261211-184005.json {"ts":"2026-12-11T18:00:00-03:00","agents":[\
-        {"pid":11,"block":"block:a","session_id":"s-b1","cwd":"/home/dev/code/kiwinotes","args":"b1","rex_session":"kiwinotes","rex_window":"b1"},\
-        {"pid":12,"block":"block:b","session_id":"s-rev","cwd":"/home/dev/code/kiwinotes","args":"rev","rex_session":"kiwinotes","rex_window":"rev"},\
-        {"pid":13,"block":"block:c","session_id":"s-exp","cwd":"/home/dev/code/side-project","args":"exp","rex_session":"","rex_window":""}]}
-        S snapshot.json {"ts":"2026-12-11T21:00:00-03:00","agents":[\
-        {"pid":21,"block":"block:n1","session_id":"s-b1","cwd":"/home/dev/code/kiwinotes","args":"b1","rex_session":"kiwinotes","rex_window":"b1"}]}
-        B {"block":"block:a","session_id":"s-b1","cwd":"/home/dev/code/kiwinotes","source":"startup","args":"b1","ts":"2026-12-11T09:00:00-03:00"}
-        B {"block":"block:c","session_id":"s-exp","cwd":"/home/dev/code/side-project","source":"startup","args":"exp","ts":"2026-12-11T10:00:00-03:00"}
-        B {"block":"block:n1","session_id":"s-b1","cwd":"/home/dev/code/kiwinotes","source":"resume","args":"b1","ts":"2026-12-11T18:40:07-03:00"}
-        B {"block":"block:n2","session_id":"s-new","cwd":"/home/dev/code/kiwinotes","source":"clear","args":"rev","ts":"2026-12-11T19:12:00-03:00"}
-        B not json
-        __end__
-
-        """)
-
-func isoDate(_ text: String) -> Date { WindowsBridge.parseISODate(text)! }
+func isoDate(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
 
 func tempStore() -> GameHistoryStore {
-    GameHistoryStore(
-        url: FileManager.default.temporaryDirectory
-            .appending(path: "kiwibridge-tests-\(UUID().uuidString)/game-history.json"))
+    let dir = FileManager.default.temporaryDirectory.appending(path: "kb-history-\(UUID().uuidString)")
+    return GameHistoryStore(url: dir.appending(path: "game-history.json"))
 }
 
-@Suite struct GameHistoryParseTests {
-    @Test func finishedGameMode() throws {
-        let parsed = WindowsBridge.parseHistory(historyOutput)
-        #expect(parsed.reachedLinux)
-        #expect(parsed.problems.isEmpty)
-        #expect(parsed.sessions.count == 2)
-
-        let finished = try #require(parsed.sessions.last)
-        #expect(finished.id == "2026-12-11T18:00:00-03:00")
-        #expect(finished.startedAt == isoDate("2026-12-11T21:00:00Z"))
-        #expect(finished.endedAt == isoDate("2026-12-11T21:40:05Z"))
-        #expect(!finished.isOpen)
-        #expect(finished.agents.map(\.agent.args) == ["b1", "rev", "exp"])
-        #expect(finished.agents.map(\.state) == [.returned, .returned, .notSeen])
-        #expect(finished.returnedCount == 2)
-
-        let b1 = finished.agents[0].agent
-        #expect(b1.claudeSessionID == "s-b1")
-        #expect(b1.rexSession == "kiwinotes")
-        #expect(b1.rexWindow == "b1")
-        #expect(b1.project == "kiwinotes")
-        #expect(b1.runningSeconds == nil)
-        #expect(finished.agents[2].agent.rexSession == nil)
-    }
-
-    @Test func snapshotReadInCodeModeEndedWithoutRestore() throws {
-        let closed = try #require(WindowsBridge.parseHistory(historyOutput).sessions.first)
-        #expect(closed.id == "2026-12-11T21:00:00-03:00")
-        #expect(closed.endedWithoutRestore)
-        #expect(!closed.isOpen)
-        #expect(closed.endedAt == nil)
-        #expect(closed.agents.map(\.state) == [.pending])
-    }
-
-    @Test func snapshotRightAfterDownStaysOpen() throws {
-        let open = try #require(WindowsBridge.parseHistory(historyOutput, snapshotIsCurrent: true).sessions.first)
-        #expect(open.isOpen)
-        #expect(!open.endedWithoutRestore)
-        #expect(open.agents.map(\.state) == [.pending])
-        #expect(WindowsBridge.parseHistory(historyOutput, snapshotIsCurrent: true).sessions.last?.isOpen == false)
-    }
-
-    @Test func emptySnapshotLeftByRestoreIsClosed() throws {
-        let parsed = WindowsBridge.parseHistory(
-            CommandResult(
-                exitCode: 0,
-                stdout: """
-                    S snapshot.json {"ts":"2026-12-11T19:39:00-03:00","agents":[]}
-                    __end__
-                    """))
-        let session = try #require(parsed.sessions.first)
-        #expect(!session.isOpen)
-        #expect(session.agents.isEmpty)
-    }
-
-    @Test func recordsFromBeforeGameModeDontCount() {
-        let agent = Agent(pid: 1, block: "block:x", claudeSessionID: "s", cwd: "/c", args: "b1")
-        let old = BlockRecord(block: "block:x", sessionID: "s", cwd: "/c", args: "b1", ts: isoDate("2026-12-11T10:00:00Z"))
-        #expect(WindowsBridge.cameBack(agent, after: isoDate("2026-12-11T11:00:00Z"), records: [old], used: []) == nil)
-        #expect(WindowsBridge.cameBack(agent, after: isoDate("2026-12-11T09:00:00Z"), records: [old], used: []) == "block:x")
-    }
-
-    @Test func oneRecordIsNotClaimedTwice() throws {
-        let output = CommandResult(
-            exitCode: 0,
-            stdout: """
-                S snapshot.restored-20261211-120000.json {"ts":"2026-12-11T11:00:00-03:00","agents":[\
-                {"pid":1,"block":"block:a","session_id":"s1","cwd":"/c","args":"b1"},\
-                {"pid":2,"block":"block:b","session_id":"s2","cwd":"/c","args":"b1"}]}
-                B {"block":"block:n","session_id":"s9","cwd":"/c","source":"clear","args":"b1","ts":"2026-12-11T12:01:00-03:00"}
-                __end__
-                """)
-        let session = try #require(WindowsBridge.parseHistory(output).sessions.first)
-        #expect(session.agents.map(\.state) == [.returned, .notSeen])
-    }
-
-    @Test func emptySnapshotAndNoState() {
-        let empty = WindowsBridge.parseHistory(CommandResult(exitCode: 0, stdout: "__end__\n"))
-        #expect(empty.reachedLinux)
-        #expect(empty.sessions.isEmpty)
-        #expect(empty.problems.isEmpty)
-
-        let noAgents = WindowsBridge.parseHistory(
-            CommandResult(
-                exitCode: 0,
-                stdout: """
-                    S snapshot.json {"ts":"2026-12-11T11:00:00-03:00","agents":[]}
-                    __end__
-                    """))
-        #expect(noAgents.sessions.first?.agents.isEmpty == true)
-    }
-
-    @Test func badSnapshotIsReportedOthersStillRead() {
-        let parsed = WindowsBridge.parseHistory(
-            CommandResult(
-                exitCode: 0,
-                stdout: """
-                    S snapshot.restored-20261211-120000.json {"agents":[]}
-                    S snapshot.restored-20261211-130000.json {"ts":"not a date","agents":[]}
-                    S snapshot.json {"ts":"2026-12-11T11:00:00-03:00","agents":[]}
-                    __end__
-                    """))
-        #expect(parsed.sessions.count == 1)
-        #expect(
-            parsed.problems == [
-                "Não consegui ler snapshot.restored-20261211-120000.json",
-                "Hora inválida em snapshot.restored-20261211-130000.json",
-            ])
-    }
-
-    @Test func cutOutputIsReported() {
-        let parsed = WindowsBridge.parseHistory(CommandResult(exitCode: 1, stdout: "", stderr: "bash: jq: command not found"))
-        #expect(parsed.reachedLinux)
-        #expect(parsed.problems == ["O histórico veio pela metade (erro 1): bash: jq: command not found"])
-    }
-
-    @Test func unreachableLinux() {
-        let parsed = WindowsBridge.parseHistory(CommandResult(exitCode: 255, stderr: "Connection refused"))
-        #expect(!parsed.reachedLinux)
-        #expect(parsed.problems.count == 1)
-        #expect(WindowsBridge.parseHistory(CommandResult(exitCode: 0, timedOut: true)).reachedLinux == false)
-    }
-}
-
-@Suite struct GameHistoryDateTests {
-    @Test func restoredFileNameUsesSnapshotOffset() {
-        let tz = WindowsBridge.timeZone(ofISO: "2026-12-11T18:00:00-03:00")
-        #expect(tz?.secondsFromGMT() == -3 * 3600)
-        #expect(
-            WindowsBridge.restoredDate(fromFile: "snapshot.restored-20261211-184005.json", timeZone: tz)
-                == isoDate("2026-12-11T21:40:05Z"))
-    }
-
-    @Test func timeZones() {
-        #expect(WindowsBridge.timeZone(ofISO: "2026-12-11T18:00:00Z")?.secondsFromGMT() == 0)
-        #expect(WindowsBridge.timeZone(ofISO: "2026-12-11T18:00:00+05:30")?.secondsFromGMT() == 19800)
-        #expect(WindowsBridge.timeZone(ofISO: "2026-12-11T18:00:00") == nil)
-    }
-
-    @Test(arguments: [
-        "snapshot.json",
-        "snapshot.restored-2026121-184005.json",
-        "snapshot.restored-20261311-184005.json",
-        "snapshot.restored-20261231-256000.json",
-        "snapshot.restored-2026121a-184005.json",
-        "other-20261211-184005.json",
-    ])
-    func badRestoredNames(file: String) {
-        #expect(WindowsBridge.restoredDate(fromFile: file, timeZone: .gmt) == nil)
-    }
-}
+let parkedB1 = ParkedSession(
+    sessionID: "aa11bb22-1111-4222-8333-444455556666", shortID: "aa11bb22", name: "side-project-b1",
+    cwd: "C:\\Users\\dev\\code\\side-project")
+let parkedRev = ParkedSession(
+    sessionID: "cc33dd44-1111-4222-8333-444455556666", shortID: "cc33dd44", name: "side-project-rev",
+    cwd: "C:\\Users\\dev\\code\\side-project")
 
 @Suite struct GameHistoryStoreTests {
     func session(_ id: String, ended: Bool = true, returned: Bool = true) -> GameModeSession {
         let start = isoDate(id)
-        let agent = Agent(pid: 1, block: "block:a", claudeSessionID: "s", cwd: "/home/dev/code/kiwinotes", args: "b1")
+        let agent = Agent(pid: 1, block: "block:a", claudeSessionID: "s", cwd: "/Users/dev/code/side-project", args: "b1")
         return GameModeSession(
             id: id, startedAt: start, endedAt: ended ? start.addingTimeInterval(600) : nil,
             agents: [GameModeAgent(agent: agent, state: returned ? .returned : .pending)])
     }
 
-    @Test func fetchedWinsCachedKeptNewestFirst() {
-        let old = session("2026-12-01T10:00:00-03:00")
-        let waiting = session("2026-12-10T10:00:00-03:00", ended: false, returned: false)
-        let restored = session("2026-12-10T10:00:00-03:00")
-        let newest = session("2026-12-11T10:00:00-03:00")
+    @Test func aParkOpensASessionWithTheParkedAgentsPending() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let at = isoDate("2026-12-14T20:00:00Z")
+        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1, parkedRev]))
 
-        let merged = GameHistoryStore.merge(cached: [waiting, old], fetched: [newest, restored])
-        #expect(merged == [newest, restored, old])
+        let sessions = store.load()
+        #expect(sessions.count == 1)
+        let open = try #require(sessions.first)
+        #expect(open.isOpen)
+        #expect(open.startedAt == at)
+        #expect(open.agents.map(\.state) == [.pending, .pending])
+        #expect(open.agents.map(\.agent.name) == ["side-project-b1", "side-project-rev"])
+        #expect(open.agents.map(\.agent.project) == ["side-project", "side-project"])
+        #expect(open.agents[0].id == parkedB1.sessionID)
     }
 
-    @Test func openCopyOverwrittenByLaterDownIsClosed() {
-        let overwritten = session("2026-12-11T19:39:00-03:00", ended: false, returned: false)
-        #expect(overwritten.isOpen)
-        let newer = session("2026-12-11T21:00:00-03:00")
+    @Test func aSecondParkOfTheSameJournalAddsOnlyTheNewOnes() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let at = isoDate("2026-12-14T20:00:00Z")
+        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1]))
+        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1, parkedRev]))
+        #expect(store.load().count == 1)
+        #expect(store.load().first?.agents.map(\.id) == [parkedB1.sessionID, parkedRev.sessionID])
+    }
 
-        let merged = GameHistoryStore.merge(cached: [overwritten], fetched: [newer])
-        #expect(merged.map(\.id) == [newer.id, overwritten.id])
-        #expect(merged[1].endedWithoutRestore)
-        #expect(!merged[1].isOpen)
-        #expect(merged[1].agents.map(\.state) == [.pending])
+    @Test func aNewParkClosesAnOpenOneThatNeverCameBack() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        try store.recordPark(ParkedWindows(parkedAt: isoDate("2026-12-13T20:00:00Z"), sessions: [parkedB1]))
+        try store.recordPark(ParkedWindows(parkedAt: isoDate("2026-12-14T20:00:00Z"), sessions: [parkedRev]))
+        let sessions = store.load()
+        #expect(sessions.map(\.startedAt) == [isoDate("2026-12-14T20:00:00Z"), isoDate("2026-12-13T20:00:00Z")])
+        #expect(sessions[0].isOpen)
+        #expect(sessions[1].endedWithoutRestore)
+    }
+
+    @Test func theReturnMarksWhoCameBackAndEndsWhenEveryoneDid() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let at = isoDate("2026-12-14T20:00:00Z")
+        try store.recordPark(ParkedWindows(parkedAt: at, sessions: [parkedB1, parkedRev]))
+
+        try store.recordReturn(parkedAt: at, back: [parkedB1.sessionID], everyoneBack: false)
+        var open = try #require(store.load().first)
+        #expect(open.isOpen)
+        #expect(open.agents.map(\.state) == [.returned, .pending])
+
+        let end = isoDate("2026-12-14T23:00:00Z")
+        try store.recordReturn(parkedAt: at, back: [parkedRev.sessionID], everyoneBack: true, at: end)
+        open = try #require(store.load().first)
+        #expect(open.endedAt == end)
+        #expect(open.returnedCount == 2)
+    }
+
+    @Test func aReturnWithoutItsParkChangesNothing() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        try store.recordReturn(parkedAt: Date(), back: [parkedB1.sessionID], everyoneBack: true)
+        #expect(store.load().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.url.path))
+    }
+
+    @Test func theHistoryKeepsTheLimit() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let base = isoDate("2026-01-01T00:00:00Z")
+        for day in 0..<(GameHistoryStore.limit + 3) {
+            try store.recordPark(ParkedWindows(parkedAt: base.addingTimeInterval(Double(day) * 86_400), sessions: [parkedB1]))
+        }
+        let sessions = store.load()
+        #expect(sessions.count == GameHistoryStore.limit)
+        #expect(sessions.first?.startedAt == base.addingTimeInterval(Double(GameHistoryStore.limit + 2) * 86_400))
+    }
+
+    @Test func theFileIsPrivate() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        try store.save([session("2026-12-11T10:00:00-03:00")])
+        let manager = FileManager.default
+        #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
+        #expect(try manager.attributesOfItem(atPath: store.url.deletingLastPathComponent().path)[.posixPermissions] as? Int == 0o700)
     }
 
     @Test func oldCopyWithoutNewFieldLoads() throws {
@@ -224,12 +123,6 @@ func tempStore() -> GameHistoryStore {
         #expect(loaded.count == 1)
         #expect(loaded.first?.isOpen == true)
         #expect(loaded.first?.endedWithoutRestore == false)
-    }
-
-    @Test func mergeKeepsTheLimit() {
-        let many = (1...9).map { session("2026-12-0\($0)T10:00:00-03:00") }
-        let merged = GameHistoryStore.merge(cached: many, fetched: [], limit: 3)
-        #expect(merged.map(\.id) == ["2026-12-09T10:00:00-03:00", "2026-12-08T10:00:00-03:00", "2026-12-07T10:00:00-03:00"])
     }
 
     @Test func saveAndLoad() throws {
@@ -250,96 +143,45 @@ func tempStore() -> GameHistoryStore {
     }
 }
 
-@Suite struct GameHistoryBridgeTests {
-    @Test func codeModeReadsWSLAndSavesCopy() async throws {
-        let store = tempStore()
-        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
-        let fake = FakeRunner(["win": historyOutput])
+@Suite struct GameHistoryFromTheModeSwitchTests {
+    @Test func gameModeWritesTheHistoryAndCodeModeClosesIt() async throws {
+        let b1 = SimSession.alive("aa11bb22", "side-project-b1")
+        let sleepy = SimSession.asleep("ee55ff66", "web-server-b2")
+        let sim = WindowsSim(sessions: [b1, sleepy], seats: ["aa11bb22": "b1"])
+        let parked = try tempParkedStore()
+        let history = tempStore()
+        defer { try? FileManager.default.removeItem(at: history.url.deletingLastPathComponent()) }
+        let bridge = sim.bridge(store: parked) { $0.historyStore = history }
 
-        let history = await WindowsBridge(runner: fake).gameHistory(store: store)
-        #expect(!history.fromCache)
-        #expect(history.problems.isEmpty)
-        #expect(history.sessions.count == 2)
-        #expect(store.load() == history.sessions)
-        #expect(fake.hostsCalled == ["win"])
-        let command = try #require(fake.recorded.first?.last)
-        #expect(command.hasSuffix("| base64 -d | bash"))
+        _ = await collect(bridge.switchMode(to: .game(now: true)))
+        let open = try #require(await bridge.gameHistory().sessions.first)
+        #expect(open.isOpen)
+        #expect(open.agents.map(\.agent.name) == ["side-project-b1", "web-server-b2"])
+        #expect(open.agents.allSatisfy { $0.state == .pending })
+
+        _ = await collect(bridge.switchMode(to: .code))
+        let closed = try #require(await bridge.gameHistory().sessions.first)
+        #expect(closed.endedAt != nil)
+        #expect(closed.returnedCount == 2)
+        #expect(await bridge.gameHistory().sessions.count == 1)
     }
 
-    @Test func gameModeShowsTheMacCopy() async throws {
-        let store = tempStore()
-        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
-        _ = await WindowsBridge(runner: FakeRunner(["win": historyOutput])).gameHistory(store: store)
-
-        let history = await WindowsBridge(runner: FakeRunner([:])).gameHistory(store: store)
-        #expect(history.fromCache)
-        #expect(history.sessions.count == 2)
-        #expect(history.problems.count == 1)
+    @Test func aCancelledGameModeLeavesNoHistory() async throws {
+        let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1")])
+        sim.set { $0.sessions[0].busyPolls = Int.max }
+        let parked = try tempParkedStore()
+        let history = tempStore()
+        let bridge = sim.bridge(store: parked) { $0.historyStore = history }
+        let task = Task { await collect(bridge.switchMode(to: .game(now: false))) }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        _ = await task.value
+        #expect(history.load().isEmpty)
     }
 
-    @Test func withoutStore() async {
-        let history = await WindowsBridge(runner: FakeRunner(["win": historyOutput])).gameHistory(store: nil)
-        #expect(history.sessions.count == 2)
-        #expect(!history.fromCache)
-    }
-}
-
-@Suite struct GameHistoryScriptTests {
-    @Test func scriptReadsStateFolder() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-state-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let state = root.appending(path: "pc-agents")
-        try FileManager.default.createDirectory(at: state.appending(path: "blocks"), withIntermediateDirectories: true)
-
-        try Data(
-            """
-            {
-              "ts": "2026-12-11T18:00:00-03:00",
-              "agents": [{"pid": 1, "block": "block:a", "session_id": "s-b1", "cwd": "/home/dev/code/kiwinotes", "args": "b1"}]
-            }
-            """.utf8
-        ).write(to: state.appending(path: "snapshot.restored-20261211-184005.json"))
-        try Data(#"{"ts":"2026-12-11T21:00:00-03:00","agents":[]}"#.utf8).write(to: state.appending(path: "snapshot.json"))
-        try Data("broken {".utf8).write(to: state.appending(path: "snapshot.restored-20261210-090000.json"))
-        try Data(
-            #"{"block":"block:n1","session_id":"s-b1","cwd":"/home/dev/code/kiwinotes","source":"resume","args":"b1","ts":"2026-12-11T18:40:07-03:00"}"#
-                .appending("\n").utf8
-        )
-        .write(to: state.appending(path: "blocks/block_n1.json"))
-        try Data(#"{"block":"block:n2","session_id":"s2","cwd":"/x","source":"startup","args":"rev","ts":"2026-12-11T18:41:00-03:00"}"#.utf8)
-            .write(to: state.appending(path: "blocks/block_n2.json"))
-
-        let result = await ProcessRunner().run(
-            "/usr/bin/env", ["XDG_STATE_HOME=\(root.path)", "/bin/bash", "-c", WindowsBridge.historyCommand],
-            timeout: .seconds(10))
-        #expect(result.succeeded, "\(result.stderr)")
-
-        let lines = result.stdout.split(separator: "\n").map(String.init)
-        #expect(lines.last == "__end__")
-        #expect(lines.filter { $0.hasPrefix("S ") }.count == 2)
-        #expect(lines.filter { $0.hasPrefix("B ") }.count == 2)
-        #expect(lines.first?.hasPrefix("S snapshot.restored-20261211-184005.json {") == true)
-
-        let parsed = WindowsBridge.parseHistory(result)
-        #expect(parsed.problems.isEmpty)
-        #expect(parsed.sessions.map(\.id) == ["2026-12-11T21:00:00-03:00", "2026-12-11T18:00:00-03:00"])
-        #expect(parsed.sessions.last?.agents.map(\.state) == [.returned])
-    }
-
-    @Test func scriptWithoutStateFolder() async {
-        let result = await ProcessRunner().run(
-            "/usr/bin/env", ["XDG_STATE_HOME=/nonexistent-\(UUID().uuidString)", "/bin/bash", "-c", WindowsBridge.historyCommand],
-            timeout: .seconds(10))
-        #expect(result.succeeded)
-        #expect(result.stdout == "__end__\n")
-    }
-}
-
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_LIVE"] == "1"))
-struct GameHistoryLiveTests {
-    @Test func realHistory() async {
-        let history = await WindowsBridge().gameHistory(store: nil)
-        #expect(!history.fromCache, "\(history.problems)")
-        #expect(history.problems.isEmpty, "\(history.problems)")
+    @Test func theHistoryIsReadWithoutTalkingToTheWindows() async {
+        let runner = FakeRunner([:])
+        _ = await WindowsBridge(runner: runner).gameHistory()
+        #expect(runner.recorded.isEmpty)
     }
 }
