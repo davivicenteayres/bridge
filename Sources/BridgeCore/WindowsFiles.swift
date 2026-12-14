@@ -5,6 +5,11 @@ public struct WindowsFiles: Sendable {
     public struct RemoteFile: Sendable, Equatable {
         public var sha256: String
         public var size: Int
+
+        public init(sha256: String, size: Int) {
+            self.sha256 = sha256
+            self.size = size
+        }
     }
 
     public enum Problem: Error, Sendable, Equatable, CustomStringConvertible {

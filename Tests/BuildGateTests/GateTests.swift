@@ -189,7 +189,7 @@ struct Harness {
     }
 
     @Test func gameModeAnswersWithoutAFinger() async throws {
-        let h = try Harness(fetch: .failure(.windowsInGameMode))
+        let h = try Harness(fetch: .failure(.windowsUnreachable))
         defer { h.cleanup() }
         #expect(await h.service.handle(message(), in: channel) == .refused("gameMode"))
         #expect(h.auth.asked.isEmpty)
@@ -308,57 +308,6 @@ final class ScriptedSubprocess: Subprocess {
         let output = answers.first { all.contains($0.match) }?.output ?? ProcessOutput(exitCode: 0)
         for line in output.stdout.split(separator: "\n") { onLine?(String(line)) }
         return output
-    }
-}
-
-@Suite struct SourceMirrorTests {
-    func mirror(_ answers: [(String, ProcessOutput)]) throws -> (SourceMirror, ScriptedSubprocess, String) {
-        let dir = try tempDir()
-        let sub = ScriptedSubprocess(answers)
-        return (SourceMirror(root: dir, subprocess: sub), sub, dir)
-    }
-
-    @Test func gameModeWhenSshWinFails() async throws {
-        let (m, sub, dir) = try mirror([("win true", ProcessOutput(exitCode: 255, stderr: "Connection refused"))])
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        await #expect(throws: SourceMirror.FetchError.windowsInGameMode) {
-            try await m.fetch(repo: "kiwinotes", source: "code/kiwinotes", commit: sha)
-        }
-        #expect(sub.seen.count == 1)
-    }
-
-    @Test func fetchesPinsAndDescribes() async throws {
-        let (m, sub, dir) = try mirror([
-            ("log -1", ProcessOutput(exitCode: 0, stdout: "\(sha)\u{0}Fix sync\u{0}Davi\u{0}2026-12-11T19:00:00-03:00\n"))
-        ])
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        let got = try await m.fetch(repo: "kiwinotes", source: "code/kiwinotes", commit: sha)
-        #expect(got == SourceMirror.CommitInfo(sha: sha, subject: "Fix sync", author: "Davi", date: "2026-12-11T19:00:00-03:00"))
-
-        let commands = sub.seen.map { ([$0.executable] + $0.arguments).joined(separator: " ") }
-        #expect(commands[0] == "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=5 win true")
-        #expect(commands[1] == "/usr/bin/git init --quiet --bare \(dir)/kiwinotes.git")
-        #expect(commands[2].contains("fetch --quiet --no-tags --prune --force win:code/kiwinotes +refs/heads/*:refs/heads/* +HEAD:refs/kb/windows-head"))
-        #expect(commands[2].contains("-c core.hooksPath=/dev/null -c transfer.fsckObjects=true"))
-        #expect(sub.seen[2].environment?["GIT_SSH_COMMAND"] == "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=5")
-        #expect(commands[3].hasSuffix("cat-file -e \(sha)^{commit}"))
-        #expect(commands.last!.hasSuffix("update-ref refs/kb/\(sha) \(sha)"))
-    }
-
-    @Test func commitMissing() async throws {
-        let (m, _, dir) = try mirror([("cat-file", ProcessOutput(exitCode: 128, stderr: "fatal: Not a valid object name"))])
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        await #expect(throws: SourceMirror.FetchError.commitNotFound) {
-            try await m.fetch(repo: "kiwinotes", source: "code/kiwinotes", commit: sha)
-        }
-    }
-
-    @Test func fetchFails() async throws {
-        let (m, _, dir) = try mirror([(" fetch ", ProcessOutput(exitCode: 128, stderr: "fatal: 'code/x' does not appear to be a git repository\n"))])
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        await #expect(throws: SourceMirror.FetchError.fetchFailed("fatal: 'code/x' does not appear to be a git repository")) {
-            try await m.fetch(repo: "kiwinotes", source: "code/x", commit: sha)
-        }
     }
 }
 

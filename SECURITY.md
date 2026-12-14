@@ -12,7 +12,9 @@ A Kiwi Bridge roda no Mac de uma pessoa e mexe em dois computadores dela: o Mac 
 
 ## 1. Nenhuma porta aberta no Mac
 
-O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh windows` que a pessoa já configurou, com `BatchMode=yes`: sem senha digitada, sem chave nova, sem servidor no Mac. O código que vai e volta numa travessia também anda assim: num `git bundle` por `scp`, nunca pelo GitHub. A única exceção que sobrou é o build pedido por agente (§3), que ainda busca o código pelo `ssh win` do WSL.
+O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh windows` que a pessoa já configurou, com `BatchMode=yes`: sem senha digitada, sem chave nova, sem servidor no Mac. O código que vai e volta numa travessia, e o que o build pedido por agente busca (§3), também anda assim: num `git bundle` por `scp`, nunca pelo GitHub.
+
+**Essa conexão entra no Windows como administrador** (decisão do dono no T2143; levantamento no #2156 do Channels). O OpenSSH do Windows dá o token completo a quem é admin, e a chave do Mac está no `administrators_authorized_keys`. Então quem tiver a chave do Mac tem admin no Windows, e a travessia move a chave dos agentes no Channels (`.kiwi`) e a conversa (`.claude`) por essa sessão de admin. Guardar a chave do Mac é guardar o Windows. Pra mudar isso, uma conta só dos agentes, sem admin, é o caminho que o levantamento recomenda.
 
 ## 2. Nenhuma credencial passa pelo app
 
@@ -29,7 +31,7 @@ Um agente pode pedir pelo Channels que o Mac rode um build. Nada roda sem passar
 2. **Validade:** pedido com mais de 30 minutos é recusado.
 3. **Quem pede:** só agentes autorizados por canal e por chave. A primeira vez de um agente num canal pede a digital da pessoa pra entrar na lista.
 4. **O quê:** só os comandos de uma lista fechada por repo, em `/usr/local/etc/kiwibridge/commands.json`, com dono `root`. Mudar a lista pede a senha de admin; ela nunca fica no repo.
-5. **Qual código:** um commit exato, buscado do WSL do Windows (`ssh win`; passar pro Windows nativo é outra tarefa) pra um espelho em `/Users/Shared/kiwibridge/mirrors`, que o executor só lê.
+5. **Qual código:** um commit exato, num espelho em `/Users/Shared/kiwibridge/mirrors`, que o executor só lê. **Quem baixa e quem confere é o processo do dono** (o app ou o `kb-gate`), nunca o `kiwibuild`: o Windows nativo empacota num `git bundle` só os commits que faltam no espelho, o bundle vem por `scp` e só fica se o hash bater, e entra com `transfer.fsckObjects`, sem hooks, num lugar à parte (`refs/kb-incoming`). A lista de branches que vem do Windows é texto de fora: só nomes de branch limpos e shas de 40 hex passam, e só `refs/heads/*` muda, numa transação. Os `refs/kb/<sha>` de builds antigos nunca saem. Que o commit está num branch se confere no espelho do Mac, não pela palavra do Windows. O `kb-run-build`, que roda como `kiwibuild`, só depende do `BuildGateCore` (sem `ssh`, sem código do Windows), e o `repo / static` confere isso.
 6. **A digital:** Touch ID só por biometria (sem cair pra senha), com o que vai rodar escrito no pedido: repo, commit e comando.
 7. **Como roda:** pelo `sudo`, como o usuário `kiwibuild`, que não é admin, não tem shell, fica fora do grupo `staff` e não lê a pasta pessoal da pessoa. A regra do `sudo` deixa rodar **só** o `/usr/local/libexec/kiwibridge/kb-run-build`, com dono `root` e sem argumentos (o pedido entra pela entrada padrão).
 8. **Isolado:** clone novo do commit a cada build (nada que um build deixa, nem hook do git, chega no próximo), `PATH` fixo, grupo de processos próprio, tempo máximo por repo, um build por vez no Mac.

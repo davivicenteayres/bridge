@@ -71,7 +71,7 @@ public struct GateRecord: Sendable, Equatable, Codable, Identifiable {
         case "unknownCommand": "comando fora da lista"
         case "agentDenied": "agente não autorizado"
         case "allowlist": "não consegui guardar a autorização"
-        case "gameMode": "Windows em modo jogo"
+        case "gameMode": "o Windows não respondeu"
         case "fetch": "não consegui trazer o commit do Windows"
         case "denied": "negado no Mac"
         default: code

@@ -53,6 +53,14 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
    ```sh
    cp ~/Library/Application\ Support/KiwiBridge/game-history.json /tmp/kb-teste/ 2>/dev/null; true
    ```
+8. **Os testes ao vivo do código** (repo de teste em `.kiwibridge\live-*` no Windows, apagado no fim;
+   cada teste confere que a pasta `.kiwibridge` não ficou):
+   ```sh
+   KIWIBRIDGE_LIVE=1 swift test --filter 'WindowsCommandsLiveTests|WindowsFilesLiveTests|SourceMirrorLiveTests'
+   ```
+   O `SourceMirrorLiveTests` (T2212) é o build gate buscando o código sem WSL: espelho de um repo de teste,
+   a segunda busca sem nada novo, um branch apagado no Windows que sai do espelho sem levar o
+   `refs/kb/<sha>`, e a pasta que não existe.
 
 ## 1. Ver os agentes (só leitura)
 
