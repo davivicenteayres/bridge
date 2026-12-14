@@ -4,6 +4,7 @@ import SwiftUI
 enum Computer: String, CaseIterable, Identifiable {
     case mac, windows
     var id: Self { self }
+    var device: SessionDevice { self == .mac ? .mac : .windows }
 
     var name: String {
         switch self {
@@ -53,10 +54,10 @@ struct AgentsView: View {
                 .glassEffect(in: .rect(cornerRadius: 12))
             }
             ComputerSection(
-                computer: .mac, isHere: true, subtitle: macSubtitle, agents: model.macAgents?.agents ?? [], empty: macEmpty,
+                computer: .mac, isHere: true, subtitle: macSubtitle, empty: macEmpty,
                 presets: presets, sessions: model.sessions(on: .mac), onAdd: { adding = true }, onSession: { opening = .mac })
             ComputerSection(
-                computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: [], empty: windowsEmpty,
+                computer: .windows, isHere: false, subtitle: windowsSubtitle, empty: windowsEmpty,
                 presets: presets, sessions: model.sessions(on: .windows), onAdd: nil,
                 onSession: model.mode == .code ? { opening = .windows } : nil)
         }
@@ -81,11 +82,11 @@ struct AgentsView: View {
 
     private var macSubtitle: String {
         guard let list = model.macAgents else { return "procurando…" }
-        return list.agents.isEmpty ? "nenhum agente" : Format.plural(list.agents.count, "agente", "agentes")
+        return list.agents.isEmpty ? "nenhuma sessão" : Format.plural(list.agents.count, "sessão", "sessões")
     }
 
     private var macEmpty: String {
-        model.macAgents == nil ? "Procurando os agentes deste Mac…" : "Nenhum agente aqui."
+        model.macAgents == nil ? "Procurando as sessões deste Mac…" : "Nenhuma sessão em segundo plano aqui."
     }
 
     private var windowsSubtitle: String {
@@ -113,15 +114,16 @@ struct ComputerSection: View {
     let computer: Computer
     let isHere: Bool
     let subtitle: String
-    let agents: [Agent]
     let empty: String
     let presets: [Preset]
     var sessions: BackgroundSessionList?
     let onAdd: (() -> Void)?
     var onSession: (() -> Void)?
 
+    private var agents: [Agent] { (sessions?.sessions ?? []).compactMap { Agent(session: $0, on: computer.device) } }
+
     private var background: [BackgroundSession] {
-        (sessions?.sessions ?? []).filter { $0.kind == .background }
+        (sessions?.sessions ?? []).filter { $0.kind == .background && Agent(session: $0, on: computer.device) == nil }
             .sorted { ($0.label.localizedLowercase, $0.startedAt) < ($1.label.localizedLowercase, $1.startedAt) }
     }
 
@@ -172,7 +174,7 @@ struct ComputerSection: View {
             if !background.isEmpty || sessions?.problem != nil {
                 Divider()
                 HStack(spacing: 8) {
-                    Text("Em segundo plano").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(agents.isEmpty ? "Em segundo plano" : "Outras sessões").font(.caption.bold()).foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
                         Text(problem).font(.caption).foregroundStyle(.orange).lineLimit(2)
                     }
@@ -248,19 +250,21 @@ struct AgentRow: View {
                 .help(link.says)
             }
             Button {
-                model.openInRex(agent, on: computer)
+                model.openAgent(agent, on: computer)
             } label: {
                 if showsTask {
-                    Image(systemName: "arrow.up.forward.app")
+                    Image(systemName: computer == .mac ? "terminal" : "doc.on.doc")
                 } else {
-                    Label("Abrir no Rex", systemImage: "arrow.up.forward.app")
+                    Label(computer == .mac ? "Abrir no terminal" : "Copiar comando", systemImage: computer == .mac ? "terminal" : "doc.on.doc")
                 }
             }
             .buttonStyle(.glass)
             .controlSize(.small)
-            .accessibilityLabel("Abrir no Rex")
-            .disabled(agent.rexSessionID == nil)
-            .help("Mostra a aba \(agent.rexWindow ?? "") da sessão \(agent.rexSession ?? "") no Rex")
+            .accessibilityLabel(computer == .mac ? "Abrir no terminal" : "Copiar o comando que abre a sessão")
+            .help(
+                computer == .mac
+                    ? "Abre a sessão no terminal padrão. Fechar o terminal não fecha a sessão."
+                    : "Copia o claude attach pra colar no terminal do Windows")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
@@ -268,7 +272,7 @@ struct AgentRow: View {
             Button("Copiar a pasta") { copy(agent.cwd) }
             if !agent.claudeSessionID.isEmpty {
                 Button("Copiar sessão do Claude") { copy(agent.claudeSessionID) }
-                Button("Copiar comando de retomar") { copy("ccd \(agent.args) --resume \(agent.claudeSessionID)") }
+                Button("Copiar comando de retomar") { copy("claude --resume \(agent.claudeSessionID)") }
             }
         }
     }

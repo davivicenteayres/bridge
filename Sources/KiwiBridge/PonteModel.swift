@@ -50,7 +50,7 @@ struct CrossingRun {
 
 extension AppModel {
     var windowsCrossable: [Agent] {
-        (windowsSessions?.sessions ?? []).compactMap(Agent.init(windowsSession:))
+        (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
     }
 
     var windowsPonteAgents: [PonteAgent] {

@@ -36,14 +36,27 @@ private func tempURL(_ name: String) -> URL {
                 shortID: "3f2a9c1e", sessionID: id, name: "b1-web-server", cwd: #"C:\Users\dev\code\web-server"#, kind: kind, state: state,
                 pid: pid, startedAt: Date())
         }
-        let asleep = try #require(Agent(windowsSession: session()))
+        let asleep = try #require(Agent(session: session(), on: .windows))
         #expect(asleep.pid == 0 && asleep.claudeSessionID == sessionID && asleep.block == "win-bg:3f2a9c1e")
         #expect(asleep.rexWindow == "b1-web-server" && asleep.project == "web-server")
-        #expect(Agent(windowsSession: session(pid: 4242))?.pid == 4242)
-        #expect(Agent(windowsSession: session(.interactive)) == nil)
-        #expect(Agent(windowsSession: session(id: nil)) == nil)
-        #expect(Agent(windowsSession: session(state: .failed)) == nil)
-        #expect(Agent(windowsSession: session(state: .stopped)) == nil)
+        #expect(Agent(session: session(pid: 4242), on: .windows)?.pid == 4242)
+        #expect(Agent(session: session(.interactive), on: .windows) == nil)
+        #expect(Agent(session: session(id: nil), on: .windows) == nil)
+        #expect(Agent(session: session(state: .failed), on: .windows) == nil)
+        #expect(Agent(session: session(state: .stopped), on: .windows) == nil)
+    }
+
+    @Test func anAgentPerBackgroundSessionOfTheMacWithItsTimeOnlyWhileAlive() throws {
+        let started = Date(timeIntervalSinceNow: -125)
+        let alive = BackgroundSession(
+            shortID: "5af853de", sessionID: sessionID, name: "b2-side-project", cwd: "/Users/dev/code/side-project", kind: .background,
+            state: .working, pid: 915, startedAt: started)
+        let agent = try #require(Agent(session: alive, on: .mac))
+        #expect(agent.block == "mac-bg:5af853de" && agent.pid == 915 && agent.project == "side-project")
+        #expect((125...130).contains(agent.runningSeconds ?? 0))
+        var asleep = alive
+        asleep.pid = nil
+        #expect(Agent(session: asleep, on: .mac)?.runningSeconds == nil)
     }
 
     @Test func channelAsksOnlyForTheAliasAndKeepsCodeAndRoom() async throws {

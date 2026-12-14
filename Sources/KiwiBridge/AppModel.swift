@@ -9,16 +9,21 @@ final class AppModel {
     let isDemo: Bool
 
     private(set) var status: BridgeStatus?
-    private(set) var macAgents: AgentList?
     private(set) var macSeats: ChannelSeats?
     private(set) var windowsSeatsRead: WindowsSeatsRead = .off
     var windowsSeats: ChannelSeats? { windowsSeatsRead.seats }
     private(set) var macSessions: BackgroundSessionList?
     private(set) var windowsSessions: BackgroundSessionList?
 
+    var macAgents: AgentList? {
+        macSessions.map { list in
+            AgentList(agents: list.sessions.compactMap { Agent(session: $0, on: .mac) }, problems: list.problem.map { [$0] } ?? [])
+        }
+    }
+
     var windowsAgents: [Agent] {
         guard mode == .code else { return [] }
-        return (windowsSessions?.sessions ?? []).compactMap(Agent.init(windowsSession:))
+        return (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
     }
     private(set) var sessionNotice: String?
     private var sessionsRead: [Computer: Date] = [:]
@@ -95,8 +100,7 @@ final class AppModel {
 
     private func refreshMacAgents() async {
         async let seats = service.macSeats()
-        async let sessions = freshSessions(on: .mac, kept: macSessions)
-        macAgents = await service.macAgents()
+        async let sessions = service.backgroundSessions(on: .mac)
         macSeats = await seats
         macSessions = await sessions
         launched = service.launchedPresets()
@@ -207,8 +211,12 @@ final class AppModel {
         return modeRun?.result?.ok == true
     }
 
-    func openInRex(_ agent: Agent, on computer: Computer) {
-        Task { _ = await service.openInRex(agent, on: computer) }
+    func openAgent(_ agent: Agent, on computer: Computer) {
+        guard let session = sessions(on: computer)?.sessions.first(where: { $0.sessionID == agent.claudeSessionID }) else {
+            sessionNotice = SessionAttach.Failure.notASession.description
+            return
+        }
+        openSession(session, on: computer)
     }
 
     private func freshSessions(on computer: Computer, kept: BackgroundSessionList?) async -> BackgroundSessionList {
@@ -278,7 +286,7 @@ final class AppModel {
     }
 
     func openForTrust(folder: String, on computer: Computer) -> String {
-        let command = SessionLaunch.trustCommand(device: computer == .mac ? .mac : .windows, folder: folder)
+        let command = SessionLaunch.trustCommand(device: computer.device, folder: folder)
         switch computer {
         case .windows:
             NSPasteboard.general.clearContents()
