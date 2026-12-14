@@ -162,19 +162,6 @@ private func agent(pid: Int, session: String = "") -> Agent {
         #expect(await LocalChannels(kiwiPath: nil, runner: runner).seats() == nil)
         #expect(runner.calls.isEmpty)
     }
-
-    @Test func theWindowsSideAsksTheKiwiOfTheWSL() async {
-        let runner = ScriptedRunner([.init(target: "win", prefix: "PATH=", answers: [CommandResult(exitCode: 0, stdout: seatsOutput)])])
-        let seats = await WindowsBridge(runner: runner).channelSeats()
-        #expect(seats?.seats.map(\.handle) == ["wren", "owl", "finch"])
-        #expect(runner.calls.count == 1)
-        #expect(runner.calls[0].hasSuffix("kiwi seat list --json"))
-    }
-
-    @Test func aWindowsThatDoesNotAnswerIsNoChannels() async {
-        let runner = ScriptedRunner([.init(target: "win", prefix: "PATH=", answers: [CommandResult(exitCode: 255, stderr: "Connection refused")])])
-        #expect(await WindowsBridge(runner: runner).channelSeats() == nil)
-    }
 }
 
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_KIWI"] != nil))

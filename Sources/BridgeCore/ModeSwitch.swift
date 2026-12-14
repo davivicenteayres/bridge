@@ -133,6 +133,7 @@ struct ModeRun: Sendable {
             emit(.step(.releaseSeats, seatProblems.isEmpty ? .done(nil) : .warning(seatProblems.joined(separator: "; "))))
         }
 
+        recordHistory { try $0.recordReturn(parkedAt: parked.parkedAt, back: Set(back.map(\.sessionID)), everyoneBack: left.isEmpty) }
         let remaining = left + stillHeld
         do {
             if remaining.isEmpty { try store.clear() } else { try store.save(ParkedWindows(parkedAt: parked.parkedAt, sessions: remaining)) }
@@ -183,6 +184,9 @@ struct ModeRun: Sendable {
             }
             emit(.step(.stopSessions, problems.isEmpty ? .done("\(alive.count) paradas") : .warning(problems.joined(separator: "; "))))
         }
+
+        let done = parked
+        recordHistory { try $0.recordPark(done) }
 
         emit(.step(.stopSupervisor, .running))
         if let error = await sessions.stopAll() { return fail(.stopSupervisor, error.description) }
@@ -299,6 +303,16 @@ struct ModeRun: Sendable {
             return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: o modo código devolve")
         }
         return (false, "Cancelado: nenhuma sessão foi parada")
+    }
+
+    func recordHistory(_ write: (GameHistoryStore) throws -> Void) {
+        guard let store = config.historyStore else { return }
+        do {
+            try write(store)
+        } catch {
+            // O histórico só mostra o que aconteceu: falhar ao gravá-lo não desfaz nem trava a troca de modo.
+            emit(.output(.stopSupervisor, "não gravei o histórico do modo jogo: \(error)"))
+        }
     }
 
     func fail(_ step: ModeStep, _ message: String) -> (Bool, String) {

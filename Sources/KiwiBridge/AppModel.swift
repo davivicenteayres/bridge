@@ -9,13 +9,17 @@ final class AppModel {
     let isDemo: Bool
 
     private(set) var status: BridgeStatus?
-    private(set) var agents: AgentList?
     private(set) var macAgents: AgentList?
     private(set) var macSeats: ChannelSeats?
     private(set) var windowsSeatsRead: WindowsSeatsRead = .off
     var windowsSeats: ChannelSeats? { windowsSeatsRead.seats }
     private(set) var macSessions: BackgroundSessionList?
     private(set) var windowsSessions: BackgroundSessionList?
+
+    var windowsAgents: [Agent] {
+        guard mode == .code else { return [] }
+        return (windowsSessions?.sessions ?? []).compactMap(Agent.init(windowsSession:))
+    }
     private(set) var sessionNotice: String?
     private var sessionsRead: [Computer: Date] = [:]
     static let sessionsEvery: TimeInterval = 60
@@ -74,16 +78,13 @@ final class AppModel {
         case .code:
             async let seats = service.windowsSeats()
             async let sessions = freshSessions(on: .windows, kept: windowsSessions)
-            agents = await service.agents()
             windowsSeatsRead = await seats
             windowsSessions = await sessions
         case .game:
-            agents = AgentList(agents: [])
             windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         case .offline, .unknown:
-            agents = nil
             windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil

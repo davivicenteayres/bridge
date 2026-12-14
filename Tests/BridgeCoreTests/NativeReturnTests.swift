@@ -123,6 +123,27 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
     }
 
+    @Test func aCleanMacSendsJustTheBranchWithoutAWipCommit() async throws {
+        let (world, engine, dir, _) = try await arrived()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        _ = try await world.git("git add -A && git commit -qm more")
+        let macHead = try await world.git("git rev-parse HEAD")
+        let code = try await world.ops.commitOnMac(world.agent)
+        #expect(code.wip == nil)
+        #expect(code.base == macHead)
+
+        let back = await engine.sendBack(world.agent.sessionID)
+        #expect(back.failureValue == nil, "\(String(describing: back.failureValue))")
+        #expect(try await world.windowsGit("git symbolic-ref --short HEAD") == "t12-fix")
+        #expect(try await world.windowsGit("git rev-parse HEAD") == macHead)
+        #expect(try await world.windowsGit("git log -1 --format=%s") == "more")
+        #expect(try await world.windowsGit("git status --porcelain").isEmpty)
+        #expect(try await world.git("git rev-parse HEAD") == macHead)
+    }
+
     @Test func aWindowsFolderFromAnotherRepoIsRefusedBeforeAnythingStops() async throws {
         let (world, engine, dir, _) = try await arrived()
         defer {
@@ -147,7 +168,7 @@ import Testing
         }
         _ = try await world.windowsGit("echo w > w.txt && git add w.txt && git commit -qm 'só no windows'")
         let back = await engine.sendBack(world.agent.sessionID)
-        #expect(back.failureValue == .refused(LiveCrossingOps.windowsAhead("t12-fix"), twin: false))
+        #expect(back.failureValue == .refused(MacCrossingSide.windowsAhead("t12-fix"), twin: false))
         #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
     }
 }

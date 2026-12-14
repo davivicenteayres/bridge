@@ -2,7 +2,7 @@ import Foundation
 
 extension NativeCrossingOps {
     func macConversation(_ a: CrossingAgent) -> String {
-        "\(macSide.onMac(".claude/projects"))/\(LiveCrossingOps.claudeProjectFolder(a.macFolder))/\(a.sessionID).jsonl"
+        "\(macSide.onMac(".claude/projects"))/\(MacCrossingSide.claudeProjectFolder(a.macFolder))/\(a.sessionID).jsonl"
     }
 
     func macAlive(_ pid: Int) async -> Bool {
@@ -16,23 +16,23 @@ extension NativeCrossingOps {
         guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta da sessão no Windows.", twin: false) }
         let fm = FileManager.default
         for file in r.files where !file.optional && !fm.fileExists(atPath: file.macPath) {
-            throw .refused("Não achei no Mac \(LiveCrossingOps.what(file.kind)) do \(a.handle) (\(file.macPath)).", twin: false)
+            throw .refused("Não achei no Mac \(MacCrossingSide.what(file.kind)) do \(a.handle) (\(file.macPath)).", twin: false)
         }
         let head = await macSide.git(a, ["symbolic-ref", "-q", "--short", "HEAD"])
         let branch = Self.trimmed(head)
-        guard head.succeeded, LiveCrossingOps.isBranch(branch) else {
+        guard head.succeeded, MacCrossingSide.isBranch(branch) else {
             throw .refused("O projeto no Mac não está num branch (HEAD solto): ponha num branch antes de mandar.", twin: false)
         }
         for file in r.files where file.kind == .key || file.kind == .conversation {
             switch await windows.info(file.windowsPath) {
             case .failure(let problem): throw .refused("Não consegui olhar o Windows: \(problem)", twin: false)
-            case .success(.some): throw .refused("O Windows já tem \(LiveCrossingOps.what(file.kind)) do \(a.handle): nunca duas cópias.", twin: false)
+            case .success(.some): throw .refused("O Windows já tem \(MacCrossingSide.what(file.kind)) do \(a.handle): nunca duas cópias.", twin: false)
             case .success(nil): break
             }
         }
         let status = await windows.git(["status", "--porcelain"], in: folder)
         if status.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe mais no Windows.", twin: false) }
-        guard status.succeeded else { throw .refused("Não consegui olhar o Windows: \(LiveCrossingOps.why(status))", twin: false) }
+        guard status.succeeded else { throw .refused("Não consegui olhar o Windows: \(MacCrossingSide.why(status))", twin: false) }
         guard Self.trimmed(status).isEmpty else {
             throw .refused("O repo no Windows (\(folder)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
         }
@@ -40,18 +40,18 @@ extension NativeCrossingOps {
         let theirs = await windows.git(["rev-parse", "-q", "--verify", "refs/heads/\(branch)"], in: folder)
         guard theirs.succeeded else { return }
         let sha = Self.trimmed(theirs)
-        guard LiveCrossingOps.isSHA(sha) else { throw .refused("Não consegui ler o branch \(branch) no Windows.", twin: false) }
+        guard MacCrossingSide.isSHA(sha) else { throw .refused("Não consegui ler o branch \(branch) no Windows.", twin: false) }
         let behind = await macSide.git(a, ["merge-base", "--is-ancestor", sha, "refs/heads/\(branch)"])
         switch behind.exitCode {
         case 0: return
-        case 1, 128: throw .refused(LiveCrossingOps.windowsAhead(branch), twin: false)
-        default: throw .refused("Não consegui comparar o branch \(branch) do Windows com o do Mac: \(LiveCrossingOps.why(behind))", twin: false)
+        case 1, 128: throw .refused(MacCrossingSide.windowsAhead(branch), twin: false)
+        default: throw .refused("Não consegui comparar o branch \(branch) do Windows com o do Mac: \(MacCrossingSide.why(behind))", twin: false)
         }
     }
 
     public func holdSeatOnMac(_ a: CrossingAgent) async throws(CrossingError) -> String? {
         let r = await macSide.local(macSide.mac.kiwi, ["seat", "hold", "-c", a.macAlias, "--as", a.handle], timeout: .seconds(30))
-        guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui segurar o assento no Mac: \(LiveCrossingOps.why(r))") }
+        guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui segurar o assento no Mac: \(MacCrossingSide.why(r))") }
         let token = r.stdout.split(whereSeparator: \.isNewline).last.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         guard CrossingAgent.isToken(token), token.count >= 20 else { throw .failedBack(.stopOnMac, "o kiwi do Mac não devolveu o token do assento") }
         return token
@@ -64,7 +64,7 @@ extension NativeCrossingOps {
             "/bin/sh",
             ["-c", Self.withToken, macSide.mac.kiwi, "seat", "bind", "--harness", "claude", "--session", a.sessionID, "-c", a.macAlias, "--as", a.handle],
             stdin: Data((token + "\n").utf8), timeout: .seconds(30), onLine: nil)
-        guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui devolver o assento no Mac: \(LiveCrossingOps.why(r))") }
+        guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui devolver o assento no Mac: \(MacCrossingSide.why(r))") }
     }
 
     public func pauseOnMac(_ r: CrossingRecord) async throws(CrossingError) {
@@ -98,7 +98,7 @@ extension NativeCrossingOps {
     func deliver(_ a: CrossingAgent, _ code: CodeSnapshot, folder: String, into ref: String) async throws(CrossingError) {
         if await windows.git(["cat-file", "-e", "\(code.tip)^{commit}"], in: folder).succeeded {
             let made = await windows.git(["update-ref", ref, code.tip], in: folder)
-            guard made.succeeded else { throw .failedBack(.sendCode, LiveCrossingOps.why(made)) }
+            guard made.succeeded else { throw .failedBack(.sendCode, MacCrossingSide.why(made)) }
             return
         }
         guard Self.trimmed(await macSide.git(a, ["rev-parse", "refs/heads/\(code.branch)"])) == code.tip else {
@@ -107,7 +107,7 @@ extension NativeCrossingOps {
         let refs = await windows.git(["for-each-ref", "--format=%(objectname)", "refs/heads", "refs/remotes", "refs/tags"], in: folder)
         var not: [String] = []
         for sha in Set(refs.stdout.split(whereSeparator: \.isNewline).map(String.init)).sorted()
-        where not.count < 50 && LiveCrossingOps.isSHA(sha) {
+        where not.count < 50 && MacCrossingSide.isSHA(sha) {
             if await macSide.git(a, ["cat-file", "-e", "\(sha)^{commit}"]).succeeded { not.append("^\(sha)") }
         }
         let local = "\(scratch)/kb-\(a.sessionID)-volta.bundle"
@@ -116,7 +116,7 @@ extension NativeCrossingOps {
         let made = await macSide.git(a, ["bundle", "create", local, "refs/heads/\(code.branch)"] + not, timeout: .seconds(300))
         guard made.succeeded else {
             try? fm.removeItem(atPath: local)
-            throw .failedBack(.sendCode, "não consegui empacotar o código no Mac: \(LiveCrossingOps.why(made))")
+            throw .failedBack(.sendCode, "não consegui empacotar o código no Mac: \(MacCrossingSide.why(made))")
         }
         let remote = ".kiwibridge/\(a.sessionID)-volta.bundle"
         let sent = await windows.upload(local, to: remote, replace: true)
@@ -124,7 +124,7 @@ extension NativeCrossingOps {
         if let sent { throw .failedBack(.sendCode, "o código não chegou ao Windows: \(sent)") }
         let fetched = await windows.fetchBundle(folder: folder, bundle: remote, branch: code.branch, into: ref)
         _ = await windows.remove(remote)
-        guard fetched.succeeded else { throw .failedBack(.sendCode, "não consegui levar o código pro Windows: \(LiveCrossingOps.why(fetched))") }
+        guard fetched.succeeded else { throw .failedBack(.sendCode, "não consegui levar o código pro Windows: \(MacCrossingSide.why(fetched))") }
     }
 
     public func sendCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
@@ -142,9 +142,9 @@ extension NativeCrossingOps {
         let head = Self.trimmed(symbolic.succeeded ? symbolic : await g(["rev-parse", "HEAD"]))
         let before = await g(["rev-parse", "-q", "--verify", "refs/heads/\(code.branch)"])
         let was = MacCheckout(head: head, branchWas: before.succeeded ? Self.trimmed(before) : nil)
-        guard LiveCrossingOps.isCheckout(was) else { throw await drop("saída inesperada do git no Windows") }
+        guard MacCrossingSide.isCheckout(was) else { throw await drop("saída inesperada do git no Windows") }
         if let earlier = was.branchWas, await g(["merge-base", "--is-ancestor", earlier, code.tip]).exitCode != 0 {
-            throw await drop(LiveCrossingOps.windowsAhead(code.branch))
+            throw await drop(MacCrossingSide.windowsAhead(code.branch))
         }
         let status = await g(["status", "--porcelain"])
         guard status.succeeded, Self.trimmed(status).isEmpty else { throw await drop("o repo no Windows ganhou mudanças sem commit no meio da volta") }
@@ -156,14 +156,14 @@ extension NativeCrossingOps {
             let r = await g(args)
             if !r.succeeded {
                 try? await undoSendCode(a, code, was)
-                throw .failedBack(.sendCode, "git \(args[0]) falhou no Windows: \(LiveCrossingOps.why(r))")
+                throw .failedBack(.sendCode, "git \(args[0]) falhou no Windows: \(MacCrossingSide.why(r))")
             }
         }
         return was
     }
 
     public func undoSendCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) {
-        guard let folder = a.windowsFolder, LiveCrossingOps.isCheckout(was) else {
+        guard let folder = a.windowsFolder, MacCrossingSide.isCheckout(was) else {
             throw .failedBack(.sendCode, "não sei como o repo do Windows estava")
         }
         let branchRef = "refs/heads/\(code.branch)"
@@ -179,7 +179,7 @@ extension NativeCrossingOps {
         var problems: [String] = []
         for args in steps {
             let r = await windows.git(args, in: folder)
-            if !r.succeeded { problems.append("git \(args[0]): \(LiveCrossingOps.why(r))") }
+            if !r.succeeded { problems.append("git \(args[0]): \(MacCrossingSide.why(r))") }
         }
         _ = await windows.git(["update-ref", "-d", macSide.incomingRef(a)], in: folder)
         if !problems.isEmpty {
@@ -189,7 +189,7 @@ extension NativeCrossingOps {
 
     public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         guard file.kind == .conversation else { return try await moveToWindows(file) }
-        let step = LiveCrossingOps.step(file.kind)
+        let step = MacCrossingSide.step(file.kind)
         guard FileManager.default.fileExists(atPath: file.macPath) else { throw .failed(step, "não achei no Mac pra levar: \(file.macPath)") }
         switch await windows.upload(file.macPath, to: file.windowsPath, replace: false) {
         case nil: return true

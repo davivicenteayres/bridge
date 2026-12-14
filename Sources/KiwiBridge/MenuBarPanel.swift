@@ -19,8 +19,8 @@ struct MenuBarPanel: View {
             if let m = model.status?.windowsMemory {
                 LabeledContent("RAM livre", value: "\(Format.gb(m.freeBytes)) de \(Format.gbWhole(m.totalBytes))")
             }
-            if model.mode == .code, let list = model.agents {
-                LabeledContent("Agentes", value: "\(list.agents.count) em \(Format.plural(list.groups.count, "sessão", "sessões"))")
+            if model.mode == .code, model.windowsSessions != nil {
+                LabeledContent("Sessões", value: "\(model.windowsAgents.count) em segundo plano")
             }
 
             if let request = gate.current {

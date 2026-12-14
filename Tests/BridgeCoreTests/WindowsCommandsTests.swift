@@ -58,7 +58,7 @@ struct CommandsJob: Decodable, Equatable {
         let tip = String(repeating: "a", count: 40), have = String(repeating: "b", count: 40)
         let runner = ScriptedCommands([("windows", CommandResult(exitCode: 0, stdout: "tip=\(tip)\nexcluded=1\n"))])
         let r = await commands(runner).bundle(folder: "C:\\x", branch: "t12-fix", haves: [have], to: ".kiwibridge/s.bundle")
-        #expect(LiveCrossingOps.fields(r.stdout)["tip"] == [tip])
+        #expect(MacCrossingSide.fields(r.stdout)["tip"] == [tip])
         #expect(try job(#require(runner.calls.first)) == CommandsJob(op: "bundle", dir: "C:\\x", branch: "t12-fix", haves: [have], out: ".kiwibridge/s.bundle"))
     }
 

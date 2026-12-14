@@ -288,7 +288,7 @@ struct NativeWorld {
         return (CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), stayHere: { StayHereList() }), dir)
     }
 
-    var macConversation: String { "\(mac.home)/.claude/projects/\(LiveCrossingOps.claudeProjectFolder(agent.macFolder))/\(agent.sessionID).jsonl" }
+    var macConversation: String { "\(mac.home)/.claude/projects/\(MacCrossingSide.claudeProjectFolder(agent.macFolder))/\(agent.sessionID).jsonl" }
     func onWindows(_ path: String) -> Bool { FileManager.default.fileExists(atPath: windows.path(path)) }
     func git(_ script: String) async throws -> String { try await Self.sh(agent.macFolder, script) }
     func windowsGit(_ script: String) async throws -> String { try await Self.sh(windows.repo, script) }
@@ -375,6 +375,26 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(try await world.git("git symbolic-ref --short HEAD") == "main")
         #expect(try await world.git("git status --porcelain").isEmpty)
         #expect(try await world.windowsGit("git status --porcelain") == "M a.txt\n?? b.txt")
+    }
+
+    @Test func theUndoPutsAnExistingMacBranchBackWhereItWas() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        _ = try await world.git("git branch t12-fix main")
+        let before = try await world.git("git rev-parse t12-fix")
+        world.mac.state.withLock { $0.failsResume = true }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        guard case .failed(.startOnMac, _) = result.failureValue else {
+            Issue.record("devia falhar no startOnMac: \(String(describing: result.failureValue))")
+            return
+        }
+        #expect(try await world.git("git rev-parse t12-fix") == before)
+        #expect(try await world.git("git symbolic-ref --short HEAD") == "main")
+        #expect(try await world.git("git status --porcelain").isEmpty)
+        #expect(try await world.git("git for-each-ref refs/kiwibridge").isEmpty)
     }
 
     @Test func aClaudeThatDoesNotCloseStopsTheCrossingBeforeAnyFileMoves() async throws {
@@ -485,7 +505,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
         _ = try await world.git("git checkout -q -b t12-fix && echo mac > m.txt && git add m.txt && git commit -qm 'só no mac' && git checkout -q main")
-        await #expect(throws: CrossingError.refused(LiveCrossingOps.losesCommits("t12-fix"), twin: false)) {
+        await #expect(throws: CrossingError.refused(MacCrossingSide.losesCommits("t12-fix"), twin: false)) {
             _ = try await world.ops.preflight(world.agent)
         }
     }

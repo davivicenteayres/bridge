@@ -237,6 +237,16 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(!sim.log.contains { $0.hasPrefix("kiwi") || $0.hasPrefix("claude stop") })
     }
 
+    @Test func anOldJournalThatWasOpenBecomesPrivate() throws {
+        let store = try tempParkedStore()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: store.url.deletingLastPathComponent()) }
+        try manager.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #expect(manager.createFile(atPath: store.url.path, contents: Data("{}".utf8), attributes: [.posixPermissions: 0o644]))
+        try store.save(ParkedWindows(sessions: []))
+        #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
+    }
+
     @Test func journalFolderIsPrivateEvenIfItExisted() throws {
         let store = try tempParkedStore()
         let dir = store.url.deletingLastPathComponent()
@@ -410,21 +420,5 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(why.hasPrefix("Não consegui ler o diário do modo jogo"))
         #expect(sim.log.isEmpty)
         #expect(store.exists)
-    }
-}
-
-@Suite struct ParkedModeStatusTests {
-    @Test func journalDecidesTheMode() async throws {
-        let store = try tempParkedStore()
-        var config = BridgeConfig()
-        config.parkedStore = store
-        let wslOn = WindowsBridge(config: config, runner: FakeRunner(["windows": windowsOn, "win": freeOutput]))
-        #expect(await wslOn.status().mode == .code)
-        try store.save(ParkedWindows(sessions: []))
-        #expect(await wslOn.status().mode == .game)
-        #expect(await WindowsBridge(config: config, runner: FakeRunner(["windows": windowsOff])).status().mode == .game)
-        try store.clear()
-        #expect(await WindowsBridge(config: config, runner: FakeRunner(["windows": windowsOff])).status().mode == .code)
-        #expect(await WindowsBridge(config: config, runner: FakeRunner([:])).status().mode == .offline)
     }
 }

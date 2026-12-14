@@ -44,9 +44,9 @@ struct WindowsCommandsLiveTests {
             #expect(kiwi.succeeded || kiwi.exitCode == WindowsCommands.programMissing, "\(kiwi.exitCode)")
 
             let full = await commands.bundle(folder: repo, branch: "t1-fix", haves: [], to: "\(folder)/full.bundle")
-            #expect(LiveCrossingOps.fields(full.stdout)["tip"] == [tip], "\(full.stderr)")
+            #expect(MacCrossingSide.fields(full.stdout)["tip"] == [tip], "\(full.stderr)")
             let part = await commands.bundle(folder: repo, branch: "t1-fix", haves: [base, String(repeating: "0", count: 40)], to: "\(folder)/part.bundle")
-            #expect(LiveCrossingOps.fields(part.stdout)["excluded"] == ["1"], "\(part.stderr)")
+            #expect(MacCrossingSide.fields(part.stdout)["excluded"] == ["1"], "\(part.stderr)")
             let fullSize = try #require(try await files.info("\(folder)/full.bundle").get()).size
             let partSize = try #require(try await files.info("\(folder)/part.bundle").get()).size
             #expect(partSize * 10 < fullSize, "\(partSize) \(fullSize)")

@@ -79,7 +79,7 @@ public struct WindowsParkedStore: Sendable {
             guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
                 throw CocoaError(.fileWriteUnknown)
             }
-            _ = try fm.replaceItemAt(url, withItemAt: temp)
+            _ = try fm.replaceItemAt(url, withItemAt: temp, options: .usingNewMetadataOnly)
         } catch {
             throw .unwritable(url.path)
         }

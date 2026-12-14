@@ -9,10 +9,10 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
 - **O ok do dono vem antes**, passo a passo, nos pontos marcados com 🔑. Um ok vale só pro passo
   dele.
 - **Agente de teste, canal de teste, projeto de teste.** Nenhum agente de verdade atravessa. Nomes
-  usados aqui: canal `kb-teste`, projeto `kb-smoke` (`~/code/kb-smoke` no WSL, com uma pasta no Mac
+  usados aqui: canal `kb-teste`, projeto `kb-smoke` (`C:\Users\<você>\code\kb-smoke` no Windows, com uma pasta no Mac
   ligada a ele em Ajustes, T1068), agente `b1` com o preset Builder.
 - **Saídas de comando ficam fora do repo** (o repo é público): `/tmp/kb-teste/` no Mac.
-- Antes de mexer em qualquer coisa fora do repo (`pc-agents`, `~/.zshrc`, Windows), **o que vai mudar
+- Antes de mexer em qualquer coisa fora do repo (`~/.zshrc`, Windows), **o que vai mudar
   é explicado no canal**.
 - Se algo sair do roteiro, **para e avisa no canal** antes de tentar consertar ao vivo.
 
@@ -20,10 +20,8 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
 
 | Passo | Por quê |
 |---|---|
-| 🔑 0.3 Ligar o modo código (`win up` pelo app) | O Windows é dele; pode estar jogando. |
+| 🔑 0.3 Ligar o modo código (pelo app ou `kb-mode code`) | O Windows é dele; pode estar jogando. |
 | 🔑 0.4 Criar o canal e o agente de teste | Um agente novo num canal do Channels. |
-| 🔑 2.3 Instalar o `pc-agents` novo no WSL | Muda um arquivo fora do repo, usado pelo `win`. |
-| 🔑 3.1 Mover o assento do agente de teste à mão (T819) | Mexe na chave do agente e no assento. |
 | 🔑 4.6 Derrubar a rede no meio da travessia | Quebra uma travessia de propósito. |
 | 🔑 7.1 Desligar tudo | Para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
 
@@ -38,8 +36,8 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
 2. **Windows sem responder** (com ele ainda desligado ou dormindo): abrir a Bridge. Conferir que ela
    diz que o Windows não responde, que as abas continuam respondendo ao clique, e que "Trazer pra cá"
    e "+ Agente" no Windows dizem por que não dá. Print. → caixa **"Com o Windows sem responder"**.
-3. 🔑 **Ligar o modo código** pelo botão da Ponte (o mesmo caminho do `win up`). Conferir `ssh win true`
-   e `.build/debug/kb-status`.
+3. 🔑 **Ligar o modo código** pelo botão da Ponte. Conferir `.build/debug/kb-status` (modo código e a
+   memória do Windows).
 4. 🔑 **Canal e agente de teste:** criar o canal `kb-teste`. No Windows, abrir o `b1` como sessão em
    segundo plano pela "Nova sessão" da Bridge (nome `b1-kb-smoke`, pasta `C:\Users\<você>\code\kb-smoke`)
    e entrar no canal com ele. Abrir uma task de teste pra ele (`T1 Teste da travessia`), com um
@@ -51,10 +49,9 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
    `ssh windows 'exit 5'; echo $?` dá `5`, e
    `ssh windows 'Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell | Select-Object -ExpandProperty DefaultShell'`
    mostra o `powershell.exe`. Se der `cmd`, pare: os scripts do Windows não rodam.
-7. **Cópias de segurança (fora do repo):**
+7. **Cópias de segurança (fora do repo):** o histórico do modo jogo, se existir.
    ```sh
-   ssh win 'cp ~/.local/bin/pc-agents ~/.local/bin/pc-agents.bak-$(date +%Y%m%d)'
-   ssh win 'cp ~/.local/state/pc-agents/snapshot.json ~/pc-agents-snapshot.bak.json 2>/dev/null; true'
+   cp ~/Library/Application\ Support/KiwiBridge/game-history.json /tmp/kb-teste/ 2>/dev/null; true
    ```
 
 ## 1. Ver os agentes (só leitura)
@@ -63,36 +60,24 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
    e o estado vêm do `kiwi seat list --json` (T965). Se o T965 ainda não estiver no `kiwi` dos dois
    computadores, anotar que essas duas colunas ficam pra depois. → caixa **"abas no topo… com
    personagem, preset, projeto, tarefa e estado"**.
-2. `.build/debug/kb-agents` lista os mesmos agentes do Windows que o `win ls`.
+2. `.build/debug/kb-agents` lista as mesmas sessões em segundo plano do Windows que a aba Agentes.
 
-## 2. T824: `pc-agents rodar` e `soltar`
+## 2. Sessão nova e "+ Agente"
 
-1. **Ler o `pc-agents` no WSL (só leitura)** e responder, no thread do T824:
-   - o `down` monta o retrato pelos processos vivos ou pelos `blocks/`?
-   - o Program Resume do Rex reabre o `claude` depois de reiniciar? (se sim, o `soltar` precisa fechar
-     a aba);
-   - como o `down` avisa os agentes? (o "Desligar tudo" do Mac manda uma linha pelo Rex só pra quem
-     está `busy`; igualar os dois).
-2. Escrever o `rodar PROJ ABA` (lê `{"cmd","convite"}` na entrada) e o `soltar SESSÃO` (sai 0, 3 ou 4)
-   numa cópia **fora do repo**, e testar no Docker: `scripts/check-agents-script.sh <cópia>`. Postar o
-   diff no canal.
-3. 🔑 Instalar a cópia no WSL (a de antes fica em `.bak-…`).
-4. **"+ Agente" no Windows** com um preset **editado no app** (ex.: Builder com esforço médio): abre
-   uma aba no Rex do WSL, na sessão `kb-smoke`. Conferir no `ps` do WSL que o `claude` saiu com
-   `--effort medium`.
-5. **"+ Agente" no Mac** com um preset **criado no app**: abre aba no Rex do Mac. → caixa **"+ Agente
-   liga… no Mac e no Windows"**.
-6. `pc-agents soltar <sessão>` num agente de teste parado: sai 0 e some do retrato. Num que ainda roda:
-   sai 3. Numa sessão que não existe: sai 4.
+1. **"+ Sessão" no Windows** com um preset **editado no app** (ex.: Builder com esforço médio), numa
+   pasta de teste: a sessão aparece na aba Agentes do Windows, em "Em segundo plano", e no
+   `kb-agents`. Conferir que o `claude agents --json --all` do Windows mostra a sessão.
+2. **"+ Agente" no Mac** com um preset **criado no app**: abre aba no Rex do Mac (até o T2194). → caixa
+   **"+ Agente liga… no Mac e no Windows"**.
+3. Parar a sessão de teste do passo 1 pela linha dela na aba Agentes e conferir que ela some do
+   `claude agents` do Windows.
 
-## 3. T819: o assento à mão
+## 3. O assento (só leitura)
 
-1. 🔑 Com o `b1` de teste parado no Windows, seguir os comandos do T819 (#840/#849): `kiwi seat hold`
-   no WSL, mover o `.jsonl`, a chave e o cursor pro Mac (**mover**: conferir que sumiram do WSL),
-   `claude --resume` no Mac e `kiwi join` caindo em "resumed". Ele posta no `kb-teste` com o mesmo
-   nome.
-2. Voltar à mão (`seat bind` com o token) e conferir o mesmo no Windows. Se algo aqui não bater com o
-   motor (T960/T1041), **parar** e corrigir o motor antes do passo 4.
+1. Com o `b1` de teste rodando no Windows, o assento dele aparece no `kiwi seat list --json` do
+   Windows (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" seat list --json'`) com a sessão
+   do Claude dele. A Ponte depende disso; se o `kiwi` do Windows não tiver o `seat list`, anotar e
+   parar antes do passo 4.
 
 ## 4. Ida: "Trazer pra cá" (T960 + T1037)
 
@@ -136,7 +121,7 @@ propósito no projeto). Guardar as duas saídas no Mac.
    **"O Mac não dorme enquanto houver agente migrado…"**.
 4. **Nunca sai daqui:** marcar a pasta do Mac de um segundo projeto de teste em Ajustes → "Nunca sai
    daqui". Pôr um agente de teste nele e tentar "Mandar pro Windows". A Bridge recusa e diz por quê.
-   No WSL, nenhum arquivo novo desse projeto nem `.jsonl` dessa sessão. → caixa **"Nenhum arquivo nem
+   No Windows, nenhum arquivo novo desse projeto nem `.jsonl` dessa sessão. → caixa **"Nenhum arquivo nem
    conversa de projeto marcado…"**.
 
 ## 6. O "!" na aba Agentes
@@ -156,11 +141,14 @@ propósito no projeto). Guardar as duas saídas no Mac.
 2. Na Ponte, **"Desligar tudo"**. Conferir:
    - quem estava `busy` recebeu uma linha no Rex e parou quando ficou `idle`;
    - `~/Library/Application Support/KiwiBridge/parked.json` com modo `600` e uma entrada por agente;
-   - nenhum `claude` vivo no Mac (`pgrep -x claude`), WSL desligado, Windows em modo jogo.
+   - nenhum `claude` vivo no Mac (`pgrep -x claude`), nenhuma sessão viva no `claude agents` do
+     Windows, Windows em modo jogo;
+   - a aba Histórico com uma entrada aberta, com as sessões do Windows esperando.
    → caixa **"Desligar tudo estaciona todos os agentes dos dois computadores num ponto seguro"**.
 3. **"Retomar":** cada agente volta na mesma sessão do Rex e na mesma aba, com a **mesma** conversa (o
-   `sessionId` bate com `sessoes-antes.tsv`) e o preset certo. Os do Windows voltam pelo
-   `pc-agents restore`. O `parked.json` fica vazio.
+   `sessionId` bate com `sessoes-antes.tsv`) e o preset certo. Os do Windows voltam pelo modo código
+   (`claude --resume … --bg`) e só depois ganham o assento de volta. O `parked.json` fica vazio, o
+   `game-mode/windows-parked.json` some, e a entrada do Histórico fecha com todos de volta.
 
 ## 8. Fim
 
@@ -181,13 +169,13 @@ propósito no projeto). Guardar as duas saídas no Mac.
 |---|---|
 | Abas no topo… personagem, preset, projeto, tarefa e estado | 1.1 |
 | Os 6 presets do `ccd`… (já marcada) | — |
-| "+ Agente" liga… no Mac e no Windows | 2.4, 2.5 |
+| "+ Agente" liga… no Mac e no Windows | 2.1, 2.2 |
 | "Trazer pra cá" traz… conversa e código | 4.2 |
 | Depois de mover, posta com o mesmo nome | 4.3 |
 | "Mandar pro Windows" devolve do mesmo jeito | 5.1 |
 | O commit WIP não aparece no GitHub nem no histórico | 4.5 |
 | Se cair no meio, volta na origem, nunca duas cópias | 4.4, 4.6 |
-| `win down` + `win up` não reabre quem veio pro Mac | 4.7 |
+| Modo jogo + modo código não reabre quem veio pro Mac | 4.7 |
 | Mais agentes do que cabem: quem vem, quem fica | 4.9 |
 | Windows sem responder: o app diz e não trava | 0.2 |
 | O "!" na aba Agentes abre o Channels | 6.1 |

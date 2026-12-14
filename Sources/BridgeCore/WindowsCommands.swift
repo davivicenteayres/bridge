@@ -44,7 +44,7 @@ public struct WindowsCommands: Sendable {
             var haves: [String]
             var out: String
         }
-        guard Self.folderProblem(folder) == nil, LiveCrossingOps.isBranch(branch), haves.allSatisfy(LiveCrossingOps.isSHA), WindowsFiles.isValid(path)
+        guard Self.folderProblem(folder) == nil, MacCrossingSide.isBranch(branch), haves.allSatisfy(MacCrossingSide.isSHA), WindowsFiles.isValid(path)
         else { return CommandResult(exitCode: 2, stderr: "pedido de bundle inválido") }
         return await send(Job(dir: folder, branch: branch, haves: Array(haves.prefix(50)), out: path), timeout: bundleTimeout)
     }
@@ -57,7 +57,7 @@ public struct WindowsCommands: Sendable {
             var branch: String
             var ref: String
         }
-        guard Self.folderProblem(folder) == nil, LiveCrossingOps.isBranch(branch), LiveCrossingOps.isBranch(ref), ref.hasPrefix("refs/kiwibridge/"),
+        guard Self.folderProblem(folder) == nil, MacCrossingSide.isBranch(branch), MacCrossingSide.isBranch(ref), ref.hasPrefix("refs/kiwibridge/"),
             WindowsFiles.isValid(path)
         else { return CommandResult(exitCode: 2, stderr: "pedido de fetch inválido") }
         return await send(Job(dir: folder, bundle: path, branch: branch, ref: ref), timeout: bundleTimeout)
@@ -92,7 +92,7 @@ public struct WindowsCommands: Sendable {
         let r = await send(Job(alias: alias), timeout: timeout)
         if r.exitCode == Self.noChannel { return .success(nil) }
         guard r.succeeded else {
-            return .failure(CrossingAgentProblem(.windows, "não consegui ler o Channels do Windows (\(LiveCrossingOps.why(r)))"))
+            return .failure(CrossingAgentProblem(.windows, "não consegui ler o Channels do Windows (\(MacCrossingSide.why(r)))"))
         }
         let values = PowerShell.keyValues(r.stdout)
         guard let code = values["code"], let roomId = values["room"], CrossingAgent.isToken(code), CrossingAgent.isToken(roomId) else {

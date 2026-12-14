@@ -13,7 +13,7 @@ struct ProjectFoldersSection: View {
             .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/project-folders.json"))
 
     private var projects: [String] {
-        let live = (model.agents?.agents ?? []).map(\.project)
+        let live = model.windowsAgents.map(\.project)
         return Set(live + folders.keys).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 

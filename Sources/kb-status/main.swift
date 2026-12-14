@@ -14,12 +14,11 @@ if json {
 
     switch status.mode {
     case .offline: print("Windows: fora do ar")
-    case .code: print("WSL: ligado (modo código)")
-    case .game: print("WSL: desligado (modo jogo)")
-    case .unknown: print("WSL: não sei")
+    case .code: print("Windows: modo código")
+    case .game: print("Windows: modo jogo (sessões guardadas)")
+    case .unknown: print("Windows: não sei o modo")
     }
     if let m = status.windowsMemory { print("Windows: \(gb(m.freeBytes)) livres de \(gb(m.totalBytes))") }
-    if let m = status.wslMemory { print("memória do WSL: \(gb(m.usedBytes)) usados de \(gb(m.totalBytes))") }
     for problem in status.problems { print("problema: \(problem)") }
     print(String(format: "(em %.1f s)", status.elapsedSeconds))
 }

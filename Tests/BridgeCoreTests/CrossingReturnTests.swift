@@ -233,8 +233,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
     }
 }
 
-@Suite struct LiveReturnOpsTests {
-    let content = Data("{\"type\":\"user\",\"message\":\"de volta\"}\n".utf8)
+@Suite struct MacReturnSideTests {
 
     func home() throws -> String {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kb-home-\(UUID().uuidString)").path
@@ -242,53 +241,9 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         return dir
     }
 
-    @Test func fileGoesToTheWindowsCheckedAndLeavesTheMac() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let macPath = "\(home)/.kiwi/identities/room/b1.json"
-        try PrivateFile.write(content, to: macPath)
-        let runner = ScriptedCommands([("base64 -d", CommandResult(exitCode: 0, stdout: LiveCrossingOps.sha256(content) + "\n"))])
-        let file = CrossingFile(kind: .key, windowsPath: ".kiwi/identities/room/b1.json", macPath: macPath)
-
-        #expect(try await liveOps(runner, home: home).moveToWindows(file))
-        #expect(!FileManager.default.fileExists(atPath: macPath))
-        let call = try #require(runner.calls.first)
-        #expect(call.stdin == Data(content.base64EncodedString().utf8))
-        #expect(call.arguments.last?.contains("[ -e \"$f\" ] && exit 5") == true)
-    }
-
-    @Test func aCursorMayLandOnAnOldOneAndAMissingOptionalIsSkipped() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let macPath = "\(home)/.kiwi/cursors/side-project/b1"
-        try PrivateFile.write(content, to: macPath)
-        let runner = ScriptedCommands([("base64 -d", CommandResult(exitCode: 0, stdout: LiveCrossingOps.sha256(content)))])
-        let ops = liveOps(runner, home: home)
-        #expect(try await ops.moveToWindows(CrossingFile(kind: .cursor, windowsPath: ".kiwi/cursors/side-project/b1", macPath: macPath, optional: true)))
-        #expect(runner.calls.first?.arguments.last?.contains("exit 5") == false)
-        #expect(try await !ops.moveToWindows(CrossingFile(kind: .seen, windowsPath: ".kiwi/x.seen", macPath: macPath + ".seen", optional: true)))
-    }
-
-    @Test func aWrongHashOnTheWindowsKeepsTheMacCopy() async throws {
-        let home = try home()
-        defer { try? FileManager.default.removeItem(atPath: home) }
-        let macPath = "\(home)/c.jsonl"
-        try PrivateFile.write(content, to: macPath)
-        let runner = ScriptedCommands([
-            ("base64 -d", CommandResult(exitCode: 0, stdout: String(repeating: "0", count: 64))),
-            ("rm -f", CommandResult(exitCode: 0)),
-        ])
-        await #expect(throws: CrossingError.self) {
-            _ = try await liveOps(runner, home: home).moveToWindows(CrossingFile(kind: .conversation, windowsPath: "/w/c.jsonl", macPath: macPath))
-        }
-        #expect(FileManager.default.fileExists(atPath: macPath))
-        #expect(runner.calls.last?.arguments.last?.contains("rm -f") == true)
-    }
-
     @Test func pauseWaitsForTheClaudeOnTheMacToClose() async throws {
         let gone = ScriptedCommands([("pkill", CommandResult(exitCode: 0)), ("pgrep", CommandResult(exitCode: 1))])
-        var record = CrossingRecord(agent: returningAgent)
-        record.macHandle = "block:7"
+        let record = CrossingRecord(agent: returningAgent)
         try await liveOps(gone, home: "/tmp").pauseOnMac(record)
         let pattern = "resum[e] \(returningAgent.sessionID)"
         #expect(gone.calls.map(\.arguments) == [["-TERM", "-f", pattern], ["-f", pattern]])
@@ -318,16 +273,14 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         try write(780, returningAgent.sessionID)
 
         let runner = PausingMac(stopsAfterTerm: true)
-        var ops = LiveCrossingOps(
-            bridge: WindowsBridge(config: BridgeConfig(), runner: runner), runner: runner, mac: MacPaths(home: home), launcher: RecordingLauncher())
+        var ops = MacCrossingSide(runner: runner, mac: MacPaths(home: home))
         ops.waitTries = 3
         ops.waitStep = .milliseconds(1)
         try await ops.pauseOnMac(CrossingRecord(agent: returningAgent))
         #expect(runner.killed == [777])
 
         let stuck = PausingMac(stopsAfterTerm: false)
-        var stuckOps = LiveCrossingOps(
-            bridge: WindowsBridge(config: BridgeConfig(), runner: stuck), runner: stuck, mac: MacPaths(home: home), launcher: RecordingLauncher())
+        var stuckOps = MacCrossingSide(runner: stuck, mac: MacPaths(home: home))
         stuckOps.waitTries = 3
         stuckOps.waitStep = .milliseconds(1)
         await #expect(throws: CrossingError.failedBack(.stopOnMac, "o Claude do b1 ainda roda no Mac: feche a aba dele e tente de novo")) {
@@ -336,24 +289,13 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(stuck.killed == [777])
     }
 
-    @Test func startsOnTheWindowsWithResumeAndTheReturnPrompt() async throws {
-        let runner = ScriptedCommands([("", CommandResult(exitCode: 0, stdout: "ok\n"))])
-        try? await liveOps(runner, home: "/tmp").startOnWindows(returningAgent)
-        let sent = runner.calls.map { ($0.arguments.joined(separator: " ") + String(decoding: $0.stdin ?? Data(), as: UTF8.self)) }.joined()
-        #expect(sent.contains("--resume"))
-        #expect(sent.contains(returningAgent.sessionID))
-        #expect(sent.contains("de volta do Mac pro Windows"))
-
-        await #expect(throws: CrossingError.self) { try await liveOps(runner, home: "/tmp").startOnWindows(crossingAgent) }
-    }
-
     @Test func checkoutsFromTheWindowsAreChecked() {
         let sha = String(repeating: "a", count: 40)
-        #expect(LiveCrossingOps.isCheckout(MacCheckout(head: "refs/heads/t12-fix", branchWas: sha)))
-        #expect(LiveCrossingOps.isCheckout(MacCheckout(head: sha)))
-        #expect(!LiveCrossingOps.isCheckout(MacCheckout(head: "refs/heads/x;rm -rf ~")))
-        #expect(!LiveCrossingOps.isCheckout(MacCheckout(head: "")))
-        #expect(!LiveCrossingOps.isCheckout(MacCheckout(head: sha, branchWas: "$(id)")))
+        #expect(MacCrossingSide.isCheckout(MacCheckout(head: "refs/heads/t12-fix", branchWas: sha)))
+        #expect(MacCrossingSide.isCheckout(MacCheckout(head: sha)))
+        #expect(!MacCrossingSide.isCheckout(MacCheckout(head: "refs/heads/x;rm -rf ~")))
+        #expect(!MacCrossingSide.isCheckout(MacCheckout(head: "")))
+        #expect(!MacCrossingSide.isCheckout(MacCheckout(head: sha, branchWas: "$(id)")))
     }
 }
 
@@ -377,122 +319,5 @@ final class PausingMac: CommandRunner {
         case "/usr/bin/pgrep": return CommandResult(exitCode: 1)
         default: return CommandResult(exitCode: 0)
         }
-    }
-}
-
-struct LocalWSL: CommandRunner {
-    let home: String
-    let ssh: String
-    func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
-        guard executable == ssh, let script = arguments.last else {
-            return await LimitedRunner().run(executable, arguments, stdin: stdin, timeout: timeout, onLine: onLine)
-        }
-        return await LimitedRunner().run(
-            "/usr/bin/env", ["HOME=\(home)", "GIT_CONFIG_NOSYSTEM=1", "/bin/bash", "-c", script], stdin: stdin, timeout: timeout, onLine: onLine)
-    }
-}
-
-extension CrossingCodeTests {
-    struct Arrived: Sendable {
-        let root: String
-        let macBase: String
-    }
-
-    static let arrived = Task { () async throws -> Arrived in
-        let tester = CrossingCodeTests()
-        let (root, windows, mac, code) = try await tester.repos()
-        for dir in [windows, mac] { _ = try await tester.sh(dir, "git config user.name dev && git config user.email dev@example.invalid") }
-        try tester.linkWSL(root)
-        let (ops, agent) = tester.returning(root)
-        _ = try await ops.bringCode(agent, code)
-        _ = try await tester.sh(windows, "git update-ref refs/kiwibridge/travessia/\(agent.sessionID) \(code.wip!) && git reset -q --hard \(code.base)")
-        _ = try await tester.sh(mac, "git add -A && git commit -qm 'mac work' && echo three >> a.txt && echo c > c.txt")
-        return Arrived(root: root, macBase: try await tester.sh(mac, "git rev-parse HEAD"))
-    }
-
-    func returning(_ root: String) -> (LiveCrossingOps, CrossingAgent) {
-        let windows = "\(root)/windows"
-        var agent = returningAgent
-        agent.macFolder = "\(root)/mac"
-        var config = BridgeConfig()
-        config.historyStore = nil
-        let runner = LocalWSL(home: "\(root)/wsl", ssh: config.sshPath)
-        var ops = LiveCrossingOps(
-            bridge: WindowsBridge(config: config, runner: runner), runner: runner, mac: MacPaths(home: "/tmp"), launcher: RecordingLauncher())
-        ops.codeSource = { _ in windows }
-        return (ops, agent)
-    }
-
-    func afterArrival() async throws -> (root: String, windows: String, mac: String, ops: LiveCrossingOps, agent: CrossingAgent, macBase: String) {
-        let base = try await Self.arrived.value
-        let root = try Self.copy(base.root)
-        try FileManager.default.removeItem(atPath: "\(root)/wsl")
-        try linkWSL(root)
-        let (ops, agent) = returning(root)
-        return (root, "\(root)/windows", "\(root)/mac", ops, agent, base.macBase)
-    }
-
-    func linkWSL(_ root: String) throws {
-        try FileManager.default.createDirectory(atPath: "\(root)/wsl/code", withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: "\(root)/wsl/code/side-project", withDestinationPath: "\(root)/windows")
-    }
-
-    @Test func codeGoesBackUncommittedAndTheMacIsLeftClean() async throws {
-        let (root, windows, mac, ops, agent, macBase) = try await afterArrival()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        let record = CrossingRecord(agent: agent)
-
-        try await ops.returnPreflight(record)
-        let code = try await ops.commitOnMac(agent)
-        #expect(code.branch == "t12-fix" && code.base == macBase && code.wip != nil)
-
-        let was = try await ops.sendCode(agent, code)
-        #expect(was.head == "refs/heads/t12-fix")
-        #expect(try await sh(windows, "git rev-parse HEAD") == macBase)
-        #expect(try await sh(windows, "cat a.txt") == "one\ntwo\nthree")
-        #expect(try await sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
-        #expect(try await sh(windows, "git for-each-ref refs/kiwibridge/chegada").isEmpty)
-
-        try await ops.undoSendCode(agent, code, was)
-        #expect(try await sh(windows, "git rev-parse HEAD") == was.branchWas)
-        #expect(try await sh(windows, "git status --porcelain").isEmpty)
-
-        _ = try await ops.sendCode(agent, code)
-        let warnings = await ops.finishReturn(agent, code)
-        #expect(warnings.isEmpty)
-        #expect(try await sh(mac, "git rev-parse HEAD") == macBase)
-        #expect(try await sh(mac, "git status --porcelain").isEmpty)
-        #expect(try await sh(mac, "git rev-parse refs/kiwibridge/travessia/\(agent.sessionID)") == code.wip)
-        #expect(try await sh(windows, "git for-each-ref refs/kiwibridge").isEmpty)
-        #expect(try await sh(windows, "git status --porcelain") == "M a.txt\n?? c.txt")
-    }
-
-    @Test func windowsCommitsAreNeverDropped() async throws {
-        let (root, windows, _, ops, agent, _) = try await afterArrival()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        _ = try await sh(windows, "echo w > w.txt && git add w.txt && git commit -qm only-on-windows")
-        await #expect(throws: CrossingError.refused(LiveCrossingOps.windowsAhead("t12-fix"), twin: false)) {
-            try await ops.returnPreflight(CrossingRecord(agent: agent))
-        }
-    }
-
-    @Test func aDirtyWindowsCheckoutIsRefused() async throws {
-        let (root, windows, _, ops, agent, _) = try await afterArrival()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        _ = try await sh(windows, "echo x > x.txt")
-        await #expect(throws: CrossingError.self) { try await ops.returnPreflight(CrossingRecord(agent: agent)) }
-    }
-
-    @Test func cleanMacSendsJustTheBranch() async throws {
-        let (root, windows, mac, ops, agent, macBase) = try await afterArrival()
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        _ = try await sh(mac, "git add -A && git commit -qm more")
-        let code = try await ops.commitOnMac(agent)
-        #expect(code.wip == nil)
-        _ = try await ops.sendCode(agent, code)
-        #expect(try await sh(windows, "git rev-parse HEAD") == code.base)
-        #expect(code.base != macBase)
-        #expect(try await sh(windows, "git status --porcelain").isEmpty)
-        #expect(await ops.finishReturn(agent, code).isEmpty)
     }
 }

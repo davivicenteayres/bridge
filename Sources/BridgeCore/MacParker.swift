@@ -310,7 +310,7 @@ public struct MacParker: Sendable {
         var failures: [String: LaunchFailure] = [:]
         let launcher = MacLauncher(rexPath: rexPath, runner: runner)
         for agent in parked where !running.contains(agent.claudeSessionID) {
-            let tab = agent.tab.flatMap { WindowsAgentLaunch.isValidTab($0) ? $0 : nil }
+            let tab = agent.tab.flatMap { AgentNames.isValidTab($0) ? $0 : nil }
             let launch = MacAgentLaunch(
                 folder: agent.folder, tab: tab, preset: Self.preset(for: agent, among: presets),
                 extra: ["--resume", agent.claudeSessionID], session: agent.rexSession)

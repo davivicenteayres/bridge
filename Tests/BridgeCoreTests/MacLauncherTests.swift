@@ -128,63 +128,6 @@ private let clients = ok(#"{"clients":[{"client_id":"client:app","info":{"kind":
         #expect(script.contains("do script \"\(MacLauncher.appleScriptEscaped(line))\""))
     }
 
-    @Test func anArrivingAgentOpensInItsProjectsSessionAndCanBeClosed() async throws {
-        let fake = RexFake([
-            "ls": lsWithProject, "session": inspectWS,
-            "window": ok(#"{"window_id":"window:9","block_ids":["block:new"]}"#),
-            "client": clients, "-C": ok("{}"), "block": ok(""),
-        ])
-        let launcher = MacLauncher(rexPath: "/rex", runner: fake)
-        let arguments = builder.arguments(extra: ["--resume", "sess-1", "A Kiwi Bridge te trouxe do Windows pro Mac. It's here."])
-        let handle = try await launcher.launch(folder: folder, tab: "exp1", program: "claude", arguments: arguments)
-
-        #expect(handle == "rex:block:new")
-        let window = try #require(fake.call("window"))
-        #expect(Array(window.prefix(7)) == ["window", "new", "-s", "session:ws", "exp1", "-c", folder])
-        let line = try #require(window.last)
-        #expect(line.hasPrefix("claude "))
-        #expect(line.contains(#"--mcp-config "$HOME/.claude/ccd-mcp.json""#))
-        #expect(line.hasSuffix(#"--resume sess-1 'A Kiwi Bridge te trouxe do Windows pro Mac. It'\''s here.'"#))
-
-        await launcher.stop(handle)
-        #expect(fake.call("block") == ["block", "close", "block:new"])
-    }
-
-    @Test func anArrivingAgentKeepsItsTabNameWhenFree() async throws {
-        let fake = RexFake([
-            "ls": lsWithProject, "session": inspectWS,
-            "window": ok(#"{"window_id":"window:9","block_ids":["block:new"]}"#), "client": clients, "-C": ok("{}"),
-        ])
-        _ = try await MacLauncher(rexPath: "/rex", runner: fake).launch(folder: folder, tab: "b1", program: "claude", arguments: ["--resume", "s"])
-        #expect(fake.call("window")?[4] == "b1-2")
-        #expect(MacLauncher.freeTab("b1", taken: ["B1", "b1-2"]) == "b1-3")
-        #expect(MacLauncher.freeTab("rev", taken: ["b1"]) == "rev")
-    }
-
-    @Test func withoutRexAnArrivalIsRefusedAndNothingRuns() async {
-        let fake = RexFake([:])
-        await #expect(throws: CrossingError.self) {
-            _ = try await MacLauncher(rexPath: nil, runner: fake).launch(folder: folder, tab: "b1", program: "claude", arguments: [])
-        }
-        #expect(fake.recorded.isEmpty)
-    }
-
-    @Test func anArrivalWithoutAPaneToCloseFails() async {
-        let fake = RexFake(["ls": lsWithProject, "session": inspectWS, "window": ok(#"{"window_id":"window:9"}"#), "client": clients, "-C": ok("{}")])
-        do {
-            _ = try await MacLauncher(rexPath: "/rex", runner: fake).launch(folder: folder, tab: "exp1", program: "claude", arguments: [])
-            Issue.record("devia ter recusado")
-        } catch {
-            #expect(error.description.contains("não disse qual"))
-        }
-    }
-
-    @Test func stoppingAnUnknownHandleRunsNothing() async {
-        let fake = RexFake([:])
-        await MacLauncher(rexPath: "/rex", runner: fake).stop("pid:42")
-        #expect(fake.recorded.isEmpty)
-    }
-
     @Test func appleScriptEscapingRoundTrips() async throws {
         let tricky = #"a "b" \c 'd' $(e)"#
         let script = "return \"\(MacLauncher.appleScriptEscaped(tricky))\""
