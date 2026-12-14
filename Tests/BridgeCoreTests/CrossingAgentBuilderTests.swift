@@ -4,63 +4,84 @@ import Testing
 
 private let sessionID = "3f2a9c1e-0b4d-4f6a-9b8c-9d0e1f2a3b4c"
 
-private let kiwiConfig = """
-    {
-      "channels": {
-        "team": {"code": "mc2-CODE_1", "roomId": "room0123", "as": "b1", "epoch": 3,
-                 "keys": ["SECRET-KEY-A", "SECRET-KEY-B"], "signedKeys": ["SECRET-SIGNED"], "ownerPk": "PK"},
-        "other": {"code": "mc2-OTHER", "roomId": "room9999", "keys": ["SECRET-KEY-C"]}
-      },
-      "bindings": {
-        "/home/dev/code/web-server": [
-          {"alias": "other", "as": "rev", "session": "aaaa", "pid": 4242},
-          {"alias": "team", "as": "b1", "session": "\(sessionID)", "pid": 4242, "harness": "claude"}
-        ],
-        "/home/dev/code/side": {"alias": "team", "as": "exp", "session": "held", "pid": 7, "hold": "x"}
-      }
-    }
-    """
-
-private func agent(session: String = sessionID, cwd: String = "/home/dev/code/work/web-server", args: String = "b1", tab: String? = "b1") -> Agent {
-    Agent(pid: 4242, block: "block:w1", claudeSessionID: session, cwd: cwd, args: args, rexWindow: tab)
+private func agent(
+    session: String = sessionID, cwd: String = #"C:\Users\dev\code\work\web-server"#, args: String = "", tab: String? = "b1-web-server",
+    pid: Int = 0
+) -> Agent {
+    Agent(pid: pid, block: "win-bg:3f2a9c1e", claudeSessionID: session, cwd: cwd, args: args, rexWindow: tab)
 }
+
+private let seat = ChannelSeat(channel: "team", handle: "b1", folder: #"C:\Users\dev\code\work\web-server"#, session: sessionID, running: false)
 
 private func tempURL(_ name: String) -> URL {
     FileManager.default.temporaryDirectory.appending(path: "kb-t1068-\(UUID().uuidString)-\(name)")
 }
 
 @Suite struct CrossingAgentBuilderTests {
-    @Test func theScriptOnlyLetsCodeAndRoomOut() async throws {
-        let home = tempURL("home")
-        try FileManager.default.createDirectory(at: home.appending(path: ".kiwi"), withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: home) }
-        try Data(kiwiConfig.utf8).write(to: home.appending(path: ".kiwi/config.json"))
-
-        func run(_ script: String) async throws -> String {
-            try await TestProcess.run(
-                "/bin/bash", ["-c", script],
-                environment: ["HOME": home.path, "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
-            ).out
-        }
-
-        let found = try await run(CrossingAgentBuilder.seatScript(sessionID: sessionID, pid: 4242))
-        #expect(!found.contains("SECRET"))
-        #expect(try CrossingAgentBuilder.parseSeat(found) == WindowsChannelSeat(alias: "team", handle: "b1", code: "mc2-CODE_1", roomId: "room0123"))
-        let byPid = try await run(CrossingAgentBuilder.seatScript(sessionID: "nope", pid: 4242))
-        #expect(try CrossingAgentBuilder.parseSeat(byPid)?.handle == "rev")
-        #expect(try CrossingAgentBuilder.parseSeat(try await run(CrossingAgentBuilder.seatScript(sessionID: "held", pid: 1))) == nil)
-        #expect(try CrossingAgentBuilder.parseSeat(try await run(CrossingAgentBuilder.seatScript(sessionID: "zzz", pid: 1))) == nil)
+    @Test func windowsFoldersGiveTheSameProjectAsLinux() {
+        #expect(agent(cwd: #"C:\Users\dev\code\work\web-server"#).project == "work/web-server")
+        #expect(agent(cwd: #"c:\users\Dev\Code\side-project"#).project == "side-project")
+        #expect(agent(cwd: #"D:\src\web-server"#).project == "web-server")
+        #expect(agent(cwd: #"C:\Users\dev"#).project == "dev")
+        #expect(agent(cwd: "/home/dev/code/work/web-server").project == "work/web-server")
+        #expect(agent(cwd: #"C:\Users\dev\code\x"#).isWindowsPath && !agent(cwd: "/home/dev/code/x").isWindowsPath)
     }
 
-    @Test func saysWhenJqIsMissing() {
-        #expect(throws: CrossingAgentProblem(.windows, "falta o jq no Linux do Windows (sudo apt install jq)")) {
-            try CrossingAgentBuilder.parseSeat(#"{"found":false,"nojq":true}"#)
+    @Test func anAgentPerBackgroundSessionOfTheWindows() throws {
+        func session(_ kind: BackgroundSession.Kind = .background, id: String? = sessionID, state: BackgroundSession.State = .done, pid: Int? = nil)
+            -> BackgroundSession
+        {
+            BackgroundSession(
+                shortID: "3f2a9c1e", sessionID: id, name: "b1-web-server", cwd: #"C:\Users\dev\code\web-server"#, kind: kind, state: state,
+                pid: pid, startedAt: Date())
         }
+        let asleep = try #require(Agent(windowsSession: session()))
+        #expect(asleep.pid == 0 && asleep.claudeSessionID == sessionID && asleep.block == "win-bg:3f2a9c1e")
+        #expect(asleep.rexWindow == "b1-web-server" && asleep.project == "web-server")
+        #expect(Agent(windowsSession: session(pid: 4242))?.pid == 4242)
+        #expect(Agent(windowsSession: session(.interactive)) == nil)
+        #expect(Agent(windowsSession: session(id: nil)) == nil)
+        #expect(Agent(windowsSession: session(state: .failed)) == nil)
+        #expect(Agent(windowsSession: session(state: .stopped)) == nil)
     }
 
-    @Test func parseRefusesWhatItDoesntKnow() {
-        #expect(throws: CrossingAgentProblem.self) { try CrossingAgentBuilder.parseSeat("not json") }
-        #expect(throws: CrossingAgentProblem.self) { try CrossingAgentBuilder.parseSeat(#"{"found":true,"alias":"team","handle":"b1"}"#) }
+    @Test func channelAsksOnlyForTheAliasAndKeepsCodeAndRoom() async throws {
+        let fake = FakeRunner(["windows": CommandResult(exitCode: 0, stdout: "code=mc2-CODE_1\r\nroom=room0123\r\nkeys=SECRET\r\n")])
+        let found = await WindowsCommands(bridge: WindowsBridge(runner: fake)).channel("team")
+        #expect(found == .success(WindowsCommands.Channel(code: "mc2-CODE_1", roomId: "room0123")))
+        let line = try #require(fake.stdins.first.flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) })
+        let job = String(decoding: try #require(Data(base64Encoded: line.trimmingCharacters(in: .whitespacesAndNewlines))), as: UTF8.self)
+        #expect(job == #"{"alias":"team","op":"channel"}"#)
+        #expect(fake.recorded.first?.last == WindowsCommands.command)
+    }
+
+    @Test func channelRefusesWhatItDoesntKnow() async {
+        func ask(_ answer: CommandResult, alias: String = "team") async -> (Result<WindowsCommands.Channel?, CrossingAgentProblem>, FakeRunner) {
+            let fake = FakeRunner(["windows": answer])
+            return (await WindowsCommands(bridge: WindowsBridge(runner: fake)).channel(alias), fake)
+        }
+        #expect(await ask(CommandResult(exitCode: 3)).0 == .success(nil))
+        let (bad, badFake) = await ask(CommandResult(exitCode: 0), alias: "-c x")
+        #expect(bad == .failure(CrossingAgentProblem(.windows, "o canal dele no Windows tem um nome inválido")))
+        #expect(badFake.recorded.isEmpty)
+        for odd in ["code=a b\nroom=r1", "code=ok\nroom=", "room=r1", "code=-x\nroom=r1", "{\"code\":\"ok\"}"] {
+            #expect(await ask(CommandResult(exitCode: 0, stdout: odd)).0 == .failure(CrossingAgentProblem(.windows, "o canal dele no Windows está sem código ou sala")))
+        }
+        guard case .failure(let unreadable) = await ask(CommandResult(exitCode: 6, stderr: "config.json do kiwi ilegível")).0 else {
+            Issue.record("should fail")
+            return
+        }
+        #expect(unreadable.kind == .windows && unreadable.description.hasPrefix("não consegui ler o Channels do Windows"))
+    }
+
+    @Test func theWindowsScriptReadsKeysCaseSensitiveAndSaysNothingElse() {
+        let script = WindowsCommands.script
+        let branch = String(script[script.range(of: "'channel' {")!.lowerBound..<script.range(of: "'alive' {")!.lowerBound])
+        #expect(branch.contains("JavaScriptSerializer") && !branch.contains("ConvertFrom-Json"))
+        #expect(branch.contains("$channels.ContainsKey($job.alias)"))
+        let printed = branch.split(separator: "\n").dropFirst().filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("'") }
+        #expect(printed.map { $0.trimmingCharacters(in: .whitespaces) } == ["'code=' + $c['code']", "'room=' + $c['roomId']"])
+        #expect(!branch.contains("$_") && branch.contains("config.json do kiwi ilegível"))
     }
 
     @Test func macAliasBySameRoom() {
@@ -70,13 +91,20 @@ private func tempURL(_ name: String) -> URL {
         #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: nil) == nil)
     }
 
-    @Test func presetFromTheRole() {
-        #expect(CrossingAgentBuilder.preset(for: agent(args: "b1"), among: Preset.builtIns)?.id == "builder")
-        #expect(CrossingAgentBuilder.preset(for: agent(args: "", tab: "rev2"), among: Preset.builtIns)?.id == "reviewer")
-        var edited = Preset.builtIns[1]
-        edited.effort = .max
-        #expect(CrossingAgentBuilder.preset(for: agent(), among: [edited])?.effort == .max)
-        #expect(CrossingAgentBuilder.preset(for: agent(args: "", tab: "foo"), among: Preset.builtIns) == nil)
+    @Test func presetFromTheShortcutThenTheSeatRole() {
+        #expect(CrossingAgentBuilder.preset(for: agent(), seat: nil, among: Preset.builtIns)?.id == "builder")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "rev-web-server"), seat: nil, among: Preset.builtIns)?.id == "reviewer")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "b-web-server"), seat: nil, among: Preset.builtIns)?.id == "builder")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "REV2-web-server"), seat: nil, among: Preset.builtIns)?.id == "reviewer")
+        var reviewer = seat
+        reviewer.role = "reviewer"
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "web-server"), seat: reviewer, among: Preset.builtIns)?.id == "reviewer")
+        var mine = Preset.builtIns[1]
+        mine.id = "mine"
+        mine.shortcut = "zz"
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "zz-web-server"), seat: reviewer, among: Preset.builtIns + [mine])?.id == "mine")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "web-server"), seat: seat, among: Preset.builtIns) == nil)
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: nil), seat: nil, among: Preset.builtIns) == nil)
     }
 
     @Test func guessesBySameFolderName() {
@@ -85,26 +113,27 @@ private func tempURL(_ name: String) -> URL {
         #expect(ProjectFoldersStore.guess(project: "side-project", macAgents: mac) == nil)
     }
 
-    let seatAnswer = CommandResult(exitCode: 0, stdout: #"{"found":true,"alias":"team","handle":"b1","code":"mc2-CODE_1","roomId":"room0123"}"#)
+    let seatAnswer = CommandResult(exitCode: 0, stdout: "code=mc2-CODE_1\r\nroom=room0123\r\n")
 
     func builder(_ answer: CommandResult, folders: [String: String]) throws -> (CrossingAgentBuilder, FakeRunner) {
         let store = ProjectFoldersStore(url: tempURL("folders.json"))
         for (k, v) in folders { try store.set(k, macFolder: v) }
         let macConfig = tempURL("config.json")
         try Data(#"{"channels":{"equipe":{"roomId":"room0123"}}}"#.utf8).write(to: macConfig)
-        let fake = FakeRunner(["win": answer])
+        let fake = FakeRunner(["windows": answer])
         return (CrossingAgentBuilder(windows: WindowsBridge(runner: fake), folders: store, macKiwiConfig: macConfig), fake)
     }
 
     @Test func buildsEverythingTheEngineNeeds() async throws {
         let (b, fake) = try builder(seatAnswer, folders: ["work/web-server": "/Users/dev/src/web-server"])
-        let crossing = try await b.build(agent(), presets: Preset.builtIns, stayHere: StayHereList()).get()
+        let crossing = try await b.build(agent(), seat: seat, presets: Preset.builtIns, stayHere: StayHereList()).get()
         #expect(
             crossing
                 == CrossingAgent(
                     handle: "b1", channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe",
-                    sessionID: sessionID, pid: 4242, project: "work/web-server", macFolder: "/Users/dev/src/web-server",
-                    tab: "b1", preset: Preset.builtIns[1], neverLeaves: false))
+                    sessionID: sessionID, pid: 0, project: "work/web-server", macFolder: "/Users/dev/src/web-server",
+                    tab: "b1-web-server", preset: Preset.builtIns[1], neverLeaves: false, windowsFolder: #"C:\Users\dev\code\work\web-server"#))
+        #expect(crossing.problem == nil)
         #expect(fake.recorded.count == 1)
     }
 
@@ -112,12 +141,12 @@ private func tempURL(_ name: String) -> URL {
         let (b, _) = try builder(seatAnswer, folders: ["work/web-server": "/Users/dev/src/web-server"])
         var stay = StayHereList()
         stay.add("/Users/dev/src")
-        #expect(try await b.build(agent(), presets: Preset.builtIns, stayHere: stay).get().neverLeaves)
+        #expect(try await b.build(agent(), seat: seat, presets: Preset.builtIns, stayHere: stay).get().neverLeaves)
     }
 
     @Test func saysWhyItCantMove() async throws {
         let (noFolder, fake) = try builder(seatAnswer, folders: [:])
-        let missing = await noFolder.build(agent(), presets: [], stayHere: StayHereList())
+        let missing = await noFolder.build(agent(), seat: seat, presets: [], stayHere: StayHereList())
         #expect(
             missing
                 == .failure(
@@ -125,23 +154,28 @@ private func tempURL(_ name: String) -> URL {
                         .noMacFolder(project: "work/web-server"), "o projeto work/web-server ainda não tem pasta no Mac (escolha em Ajustes)")))
         #expect(fake.recorded.isEmpty)
 
-        let (b, _) = try builder(CommandResult(exitCode: 0, stdout: #"{"found":false}"#), folders: ["work/web-server": "/x/web-server"])
+        let (b, noSeatFake) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
         #expect(
-            await b.build(agent(), presets: [], stayHere: StayHereList())
+            await b.build(agent(), seat: nil, presets: [], stayHere: StayHereList())
                 == .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels")))
+        #expect(noSeatFake.recorded.isEmpty)
+        let (gone, _) = try builder(CommandResult(exitCode: 3), folders: ["work/web-server": "/x/web-server"])
         #expect(
-            await b.build(agent(session: ""), presets: [], stayHere: StayHereList())
+            await gone.build(agent(), seat: seat, presets: [], stayHere: StayHereList())
+                == .failure(CrossingAgentProblem(.notMovable, "o canal dele não está no kiwi do Windows")))
+        #expect(
+            await b.build(agent(session: ""), seat: seat, presets: [], stayHere: StayHereList())
                 == .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele")))
 
         let (inChannel, _) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
         #expect(
-            await inChannel.build(agent(args: "", tab: "foo"), presets: Preset.builtIns, stayHere: StayHereList())
+            await inChannel.build(agent(tab: "foo"), seat: seat, presets: Preset.builtIns, stayHere: StayHereList())
                 == .failure(
                     CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")))
 
         let (down, _) = try builder(
             CommandResult(exitCode: 255, stderr: "ssh: connect to host x port 22: Operation timed out"), folders: ["work/web-server": "/x/web-server"])
-        guard case .failure(let p) = await down.build(agent(), presets: [], stayHere: StayHereList()) else { Issue.record("should fail"); return }
+        guard case .failure(let p) = await down.build(agent(), seat: seat, presets: [], stayHere: StayHereList()) else { Issue.record("should fail"); return }
         #expect(p.kind == .windows)
         #expect(p.description.hasPrefix("não consegui ler o Channels do Windows"))
     }
@@ -158,14 +192,14 @@ private func tempURL(_ name: String) -> URL {
     @Test func resolverMovesWhoCanAndRefusesTheRest() async throws {
         let (b, _) = try builder(seatAnswer, folders: ["work/web-server": "/Users/dev/src/web-server"])
         let ok = LiveCrossingResolver(builder: b, presets: { Preset.builtIns }, stayHere: { StayHereList() })
-        #expect(try await ok.resolve(agent(), seat: nil).get().handle == "b1")
+        #expect(try await ok.resolve(agent(), seat: seat).get().handle == "b1")
 
         var marked = StayHereList()
         marked.add("/Users/dev/src/web-server")
         let list = marked
         let protected = LiveCrossingResolver(builder: b, presets: { Preset.builtIns }, stayHere: { list })
         #expect(
-            await protected.resolve(agent(), seat: nil)
+            await protected.resolve(agent(), seat: seat)
                 == .failure(CrossingRefusal("a pasta dele no Mac (/Users/dev/src/web-server) está marcada \"nunca sai daqui\"")))
 
         let unreadable = LiveCrossingResolver(
@@ -174,7 +208,7 @@ private func tempURL(_ name: String) -> URL {
                 throw StayHereStore.LoadError(why: "corrompido")
             })
         #expect(
-            await unreadable.resolve(agent(), seat: nil)
+            await unreadable.resolve(agent(), seat: seat)
                 == .failure(CrossingRefusal("não consegui ler a lista de projetos que nunca saem daqui, então ninguém muda de computador")))
     }
 }

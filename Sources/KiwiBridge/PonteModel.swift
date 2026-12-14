@@ -49,8 +49,12 @@ struct CrossingRun {
 }
 
 extension AppModel {
+    var windowsCrossable: [Agent] {
+        (windowsSessions?.sessions ?? []).compactMap(Agent.init(windowsSession:))
+    }
+
     var windowsPonteAgents: [PonteAgent] {
-        (agents?.agents ?? []).map { agent in
+        windowsCrossable.map { agent in
             var cannot: String?
             if case .failure(let refusal)? = crossingAgents[agent.id] { cannot = refusal.reason }
             return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot)
@@ -77,7 +81,7 @@ extension AppModel {
         arrived = await service.arrivedCrossings()
         if !isDemo { sleepGuard.update(migratedAgents: arrived.count) }
 
-        let listed = agents?.agents ?? []
+        let listed = windowsCrossable
         let known = Set(crossingAgents.keys), now = Set(listed.map(\.id))
         let stale = resolvedAt.map { Date().timeIntervalSince($0) > 60 } ?? true
         guard force || stale || known != now, crossing?.isRunning != true else { return }

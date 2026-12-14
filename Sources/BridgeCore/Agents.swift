@@ -16,11 +16,33 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
     public var id: String { block }
 
     public var project: String {
+        if isWindowsPath {
+            let parts = cwd.split(whereSeparator: { $0 == "\\" || $0 == "/" })
+            if parts.count >= 5, parts[1].lowercased() == "users", parts[3].lowercased() == "code" {
+                return parts[4...].joined(separator: "/")
+            }
+            return parts.count > 1 ? parts.last.map(String.init) ?? cwd : cwd
+        }
         let parts = cwd.split(separator: "/", omittingEmptySubsequences: true)
         if parts.count >= 4, parts[0] == "home", parts[2] == "code" {
             return parts[3...].joined(separator: "/")
         }
         return parts.last.map(String.init) ?? cwd
+    }
+
+    public var isWindowsPath: Bool {
+        let chars = Array(cwd)
+        return chars.count >= 3 && chars[0].isASCII && chars[0].isLetter && chars[1] == ":" && chars[2] == "\\"
+    }
+
+    public static let windowsSessionPrefix = "win-bg:"
+
+    public init?(windowsSession session: BackgroundSession) {
+        guard session.kind == .background, let sessionID = session.sessionID, session.state != .failed, session.state != .stopped
+        else { return nil }
+        self.init(
+            pid: session.pid ?? 0, block: Self.windowsSessionPrefix + (session.shortID ?? sessionID), claudeSessionID: sessionID,
+            cwd: session.cwd, args: "", source: "claude --bg", rexWindow: session.name)
     }
 
     public var displayCwd: String {

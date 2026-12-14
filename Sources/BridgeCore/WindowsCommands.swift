@@ -18,6 +18,7 @@ public struct WindowsCommands: Sendable {
     static let folderMissing: Int32 = 126
     static let noBranch: Int32 = 4
     static let bundleFailed: Int32 = 5
+    static let noChannel: Int32 = 3
 
     public func run(_ program: Program, _ arguments: [String], in folder: String?, token: String? = nil, timeout: Duration? = nil) async
         -> CommandResult
@@ -61,6 +62,29 @@ public struct WindowsCommands: Sendable {
         case "0": return false
         default: return nil
         }
+    }
+
+    public struct Channel: Sendable, Equatable {
+        public var code: String
+        public var roomId: String
+    }
+
+    public func channel(_ alias: String) async -> Result<Channel?, CrossingAgentProblem> {
+        struct Job: Encodable {
+            var op = "channel"
+            var alias: String
+        }
+        guard CrossingAgent.isToken(alias) else { return .failure(CrossingAgentProblem(.windows, "o canal dele no Windows tem um nome inválido")) }
+        let r = await send(Job(alias: alias), timeout: timeout)
+        if r.exitCode == Self.noChannel { return .success(nil) }
+        guard r.succeeded else {
+            return .failure(CrossingAgentProblem(.windows, "não consegui ler o Channels do Windows (\(LiveCrossingOps.why(r)))"))
+        }
+        let values = PowerShell.keyValues(r.stdout)
+        guard let code = values["code"], let roomId = values["room"], CrossingAgent.isToken(code), CrossingAgent.isToken(roomId) else {
+            return .failure(CrossingAgentProblem(.windows, "o canal dele no Windows está sem código ou sala"))
+        }
+        return .success(Channel(code: code, roomId: roomId))
     }
 
     func send<J: Encodable>(_ job: J, timeout: Duration) async -> CommandResult {
@@ -146,6 +170,26 @@ public struct WindowsCommands: Sendable {
             if ($r.code -ne 0) { exit 5 }
             'tip=' + $tip.out.Trim()
             'excluded=' + $not.Count
+          }
+          'channel' {
+            $path = Join-Path $env:USERPROFILE '.kiwi\\config.json'
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { exit 3 }
+            try {
+              Add-Type -AssemblyName System.Web.Extensions
+              $json = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+              $json.MaxJsonLength = [int]::MaxValue
+              $cfg = $json.DeserializeObject([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8))
+            } catch {
+              [Console]::Error.WriteLine('config.json do kiwi ilegível')
+              exit 6
+            }
+            if (-not ($cfg -is [Collections.IDictionary])) { [Console]::Error.WriteLine('config.json do kiwi ilegível'); exit 6 }
+            $channels = $cfg['channels']
+            if (-not ($channels -is [Collections.IDictionary]) -or -not $channels.ContainsKey($job.alias)) { exit 3 }
+            $c = $channels[$job.alias]
+            if (-not ($c -is [Collections.IDictionary])) { exit 3 }
+            'code=' + $c['code']
+            'room=' + $c['roomId']
           }
           'alive' {
             if (Get-Process -Id ([int]$job.pid) -ErrorAction SilentlyContinue) { 'alive=1' } else { 'alive=0' }
