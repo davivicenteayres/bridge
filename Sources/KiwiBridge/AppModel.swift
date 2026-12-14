@@ -13,6 +13,11 @@ final class AppModel {
     private(set) var macAgents: AgentList?
     private(set) var macSeats: ChannelSeats?
     private(set) var windowsSeats: ChannelSeats?
+    private(set) var macSessions: BackgroundSessionList?
+    private(set) var windowsSessions: BackgroundSessionList?
+    private(set) var sessionNotice: String?
+    private var sessionsRead: [Computer: Date] = [:]
+    static let sessionsEvery: TimeInterval = 30
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
     var modeRun: ModeRunState?
@@ -67,14 +72,20 @@ final class AppModel {
         switch status.mode {
         case .code:
             async let seats = service.windowsSeats()
+            async let sessions = freshSessions(on: .windows, kept: windowsSessions)
             agents = await service.agents()
             windowsSeats = await seats
+            windowsSessions = await sessions
         case .game:
             agents = AgentList(agents: [])
             windowsSeats = nil
+            windowsSessions = nil
+            sessionsRead[.windows] = nil
         case .offline, .unknown:
             agents = nil
             windowsSeats = nil
+            windowsSessions = nil
+            sessionsRead[.windows] = nil
         }
         await mac
         await refreshPonte()
@@ -82,8 +93,10 @@ final class AppModel {
 
     private func refreshMacAgents() async {
         async let seats = service.macSeats()
+        async let sessions = freshSessions(on: .mac, kept: macSessions)
         macAgents = await service.macAgents()
         macSeats = await seats
+        macSessions = await sessions
         launched = service.launchedPresets()
         switch service.parkedMac() {
         case .success(let list): (parked, parkedProblem) = (list, nil)
@@ -195,6 +208,46 @@ final class AppModel {
     func openInRex(_ agent: Agent, on computer: Computer) {
         Task { _ = await service.openInRex(agent, on: computer) }
     }
+
+    private func freshSessions(on computer: Computer, kept: BackgroundSessionList?) async -> BackgroundSessionList {
+        if let kept, let read = sessionsRead[computer], Date().timeIntervalSince(read) < Self.sessionsEvery { return kept }
+        sessionsRead[computer] = Date()
+        return await service.backgroundSessions(on: computer)
+    }
+
+    func sessions(on computer: Computer) -> BackgroundSessionList? {
+        switch computer {
+        case .mac: macSessions
+        case .windows: windowsSessions
+        }
+    }
+
+    func openSession(_ session: BackgroundSession, on computer: Computer) {
+        guard let id = session.attachID, let command = SessionAttach.command(id: id) else {
+            sessionNotice = SessionAttach.Failure.notASession.description
+            return
+        }
+        switch computer {
+        case .windows:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(command, forType: .string)
+            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver a sessão \(session.label)."
+        case .mac:
+            guard !isDemo else {
+                sessionNotice = "Na demonstração nada abre. No app de verdade, a sessão \(session.label) abriria no terminal padrão."
+                return
+            }
+            switch service.attachFile(for: id) {
+            case .success(let file):
+                NSWorkspace.shared.open(file)
+                sessionNotice = nil
+            case .failure(let failure):
+                sessionNotice = failure.description
+            }
+        }
+    }
+
+    func dismissSessionNotice() { sessionNotice = nil }
 }
 
 struct ModeRunState: Equatable {
