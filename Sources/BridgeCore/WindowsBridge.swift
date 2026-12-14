@@ -5,6 +5,7 @@ public struct BridgeConfig: Sendable {
     public var linuxHost = "win"
     public var distro = "Ubuntu-24.04"
     public var sshPath = "/usr/bin/ssh"
+    public var scpPath = "/usr/bin/scp"
     public var connectTimeoutSeconds = 4
     public var commandTimeout: Duration = .milliseconds(4500)
     public var wslStartTimeout: Duration = .seconds(60)

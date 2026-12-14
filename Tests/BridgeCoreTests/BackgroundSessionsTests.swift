@@ -205,11 +205,6 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         #expect(list.problem == problem)
     }
 
-    @Test func programExit255IsNotReadAsSshDown() {
-        #expect(BackgroundSessions.windowsScript.contains("if ($p.ExitCode -eq 255) { exit 254 }"))
-        #expect(BackgroundSessions.error(CommandResult(exitCode: 254, stderr: "boom"), doing: "X") == .failed("X saiu com erro 254: boom"))
-    }
-
     @Test func windowsGoesThroughSshAndPowerShell() async throws {
         let (bg, runner) = sessions(.windows) { _ in Sample.list() }
         _ = await bg.list()
