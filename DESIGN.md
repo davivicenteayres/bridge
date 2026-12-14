@@ -59,6 +59,8 @@ O fundo da ficha é a cor do papel a 12%. O estado aparece no personagem:
 
 Quando o Channels diz onde está o pedido ou a tarefa do agente, a linha ganha um botão de vidro com o balão de conversa (`bubble.left.and.text.bubble.right`): "Abrir a pergunta #57 no Channels" ou "Abrir a tarefa T12 no Channels". O selo "precisa de você" abre o mesmo pedido. Sem essa informação o botão não aparece, e o selo abre só o app.
 
+Embaixo dos agentes de cada computador vem o bloco **"Em segundo plano"**, com as sessões que rodam sem janela: nome, pasta e um selo com o estado ("trabalhando" em verde, "precisa de você" em laranja, "esperando", "dormindo" e "parada" em cinza, "falhou" em vermelho). "Dormindo" é normal, não é erro. No Mac, o botão do terminal abre a sessão no terminal padrão; no Windows, o botão copia o comando pra colar lá. O bloco só aparece quando há sessão ou um problema pra contar.
+
 ## 6. As palavras da tela
 
 - **A máquina se chama "Windows"**, nunca "PC". O Mac é "Mac".
