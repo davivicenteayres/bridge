@@ -204,13 +204,13 @@ propósito no projeto). Guardar as duas saídas no Mac.
 Roteiro do T2304 pras caixas do spec #1511 que só fecham com os dois computadores de verdade. Ele usa
 as regras do dia, o 🔑 e o passo 0 do começo deste arquivo. **Ainda não rodou.**
 
-**Antes de começar, as quatro coisas abaixo precisam estar de pé.** Se faltar alguma, o roteiro não começa:
+**Antes de começar, as coisas abaixo precisam estar de pé.** Se faltar alguma, o roteiro não começa:
 - **O `kiwi` com release depois da v2026.12.9, no Mac e no Windows.** O `kiwi-windows-x64.exe` da
   v2026.12.9 sai calado com código 0 em todo comando (#1613, #1651). O conserto está no `main` do
   Channels, e o roteiro espera o release. Conferir com o passo 0.5: as duas versões são iguais e
   maiores que 2026.12.9.
 - **O Windows liberado pelo dono** (#2237). Hoje ele está fechado pra agentes.
-- **O #18 (T2194, Mac sem Rex) no `main`.** Sem ele, o Mac ainda abre agentes pelo Rex.
+- ~~O #18 (T2194, Mac sem Rex) no `main`~~: feito (`6ea7e88`).
 - **O membro próprio da Bridge no canal (T1897)**, só pro aviso do passo R3.2. Sem ele, a caixa do
   aviso fica aberta e o resto do R3 roda igual.
 
@@ -226,12 +226,14 @@ Sessão de teste nunca é agente de verdade.
 | 🔑 R3.1 "Liberar o Windows" | Muda o estado do Windows (`kb-mode game`). |
 | 🔑 R3.4 "Religar o Windows" | Muda o estado do Windows (`kb-mode code`). |
 | 🔑 R4.1 e R4.3, as travessias | Movem o `b1` de teste, com a chave dele no Channels, de um computador pro outro. |
+| 🔑 R5.1, o app de release | Abre uma janela na tela do dono (#1766). |
 | 🔑 R5.2, as 5 sessões | Cinco sessões de teste no Mac, em Haiku, pesam na máquina dele. |
 
 ## R1. Mac sem Rex: abrir, ver, abrir no terminal, fechar o terminal
 
-1. **Sem Rex:** `pgrep -fl -i rex` não mostra o Rex da Bridge (ele pode estar aberto pra outra coisa;
-   a Bridge não fala com ele). Em Ajustes não tem mais a linha "Rex".
+1. **Sem Rex:** o Rex pode continuar aberto (os agentes do canal rodam nele). A prova é que **nenhuma
+   aba nova abre no Rex durante o R1**: a sessão roda em segundo plano, e o único terminal que abre é
+   o do R1.4, no terminal padrão. Em Ajustes não tem mais a linha "Rex".
 2. **"+ Sessão" no Mac**, com o preset Builder, na pasta `/private/tmp/kb-r-1` (criar antes com
    `mkdir -p /private/tmp/kb-r-1`) e nome `b1-kb-r1`. Se a pasta for um repo, a Bridge pede pra
    confiar nela primeiro ("Abrir no terminal pra aceitar"), e esse passo é da pessoa.
@@ -302,16 +304,27 @@ commitada de propósito. Guardar no Mac o `git status --porcelain` e o `git rev-
      do Windows.
 3. 🔑 **"Mandar pro Windows":** as mesmas conferências ao contrário. No Mac, a conversa e o
    `~/.claude/jobs/<id>` somem, e o commit WIP fica fora do branch.
-4. **Pasta de outro repo (T2180):** pôr na pasta do Mac ligada ao `kb-smoke` um `git init` com um commit
-   que não tem nada a ver, e tentar "Trazer pra cá". A Bridge recusa com "A pasta do Mac é de outro
-   repo", antes de segurar o assento, e o `b1` continua rodando no Windows. Desfazer: voltar a pasta do
-   Mac ao que era.
+4. **Pasta de outro repo (T2180)**, com o `b1` de volta no Windows (depois do R4.3). `P` é a pasta do Mac
+   ligada ao `kb-smoke` em Ajustes:
+   ```sh
+   P="$HOME/code/kb-smoke"   # a pasta ligada em Ajustes
+   git -C "$P" rev-parse HEAD > /tmp/kb-teste/r4-head-antes.txt
+   mv "$P" "$P.real"
+   mkdir "$P" && git -C "$P" init -q -b main && echo outro > "$P/outro.txt"      && git -C "$P" add -A && git -C "$P" -c user.name=dev -c user.email=dev@example.invalid commit -qm outro
+   ```
+   Tentar **"Trazer pra cá"** o `b1`. A Bridge recusa com "A pasta do Mac é de outro repo", antes de
+   segurar o assento, e o `b1` continua rodando no Windows (com pid no `claude agents` de lá). Desfazer:
+   ```sh
+   rm -rf "$P" && mv "$P.real" "$P"
+   [ "$(git -C "$P" rev-parse HEAD)" = "$(cat /tmp/kb-teste/r4-head-antes.txt)" ] && echo "pasta de volta"
+   ```
 → caixa **"Passar uma sessão do Windows pro Mac pela Bridge, sem Rex"**.
 
 ## R5. O peso da Bridge, em build de release
 
-1. **Build de release:** `scripts/build-app.sh` (release é o padrão) e abrir o
-   `build/Kiwi Bridge.app`. Fechar a Bridge de debug, se estiver aberta.
+1. 🔑 **Build de release:** `scripts/build-app.sh` (release é o padrão). **Abrir o `build/Kiwi Bridge.app`
+   põe uma janela na tela do dono** (#1766): avisar no canal antes e só abrir com o ok dele. Fechar a
+   Bridge de debug, se estiver aberta.
 2. **Medir** a Bridge (o processo `KiwiBridge`, sem contar as sessões do Claude), por 5 min, parado na
    aba Agentes, e de novo com 5 sessões de teste no Mac:
    ```sh
@@ -327,7 +340,9 @@ commitada de propósito. Guardar no Mac o `git status --porcelain` e o `git rev-
 
 ## R6. Os testes ao vivo do código
 
-Cada um apaga o que criou e confere no fim. Rodar com o Windows em modo código:
+Cada um apaga o que criou e confere no fim. Rodar com o Windows em modo código. **O `swift test`
+compila a suíte inteira no Mac do dono:** leva alguns minutos e esquenta a máquina, então avisar no
+canal antes (hoje ninguém roda a suíte inteira nele).
 ```sh
 KIWIBRIDGE_LIVE=1 swift test --filter LiveTests
 KIWIBRIDGE_KIWI="$HOME/.kiwi/bin/kiwi" swift test --filter ChannelsLiveTests
