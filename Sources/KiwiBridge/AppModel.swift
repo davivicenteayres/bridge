@@ -135,9 +135,14 @@ final class AppModel {
 
     var channelsConnected: Bool { macSeats != nil || windowsSeats != nil }
 
-    func openChannels() {
+    func openChannels(at link: ChannelsLink? = nil) {
         guard !isDemo, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.kiwiinit.channels") else { return }
-        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        let configuration = NSWorkspace.OpenConfiguration()
+        if let link {
+            NSWorkspace.shared.open([link.url], withApplicationAt: app, configuration: configuration)
+        } else {
+            NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+        }
     }
 
     func loadPresets() -> (presets: [Preset], problem: String?) {
