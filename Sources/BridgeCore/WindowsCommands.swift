@@ -244,7 +244,7 @@ public struct WindowsCommands: Sendable {
           'mirror' {
             $git = Find 'git'
             if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
-            $src = Join-Path $env:USERPROFILE ($job.src -replace '/', '\')
+            $src = Join-Path $env:USERPROFILE ($job.src -replace '/', '\\')
             if (-not (Test-Path -LiteralPath $src -PathType Container)) { [Console]::Error.WriteLine('a pasta do repo não existe no Windows'); exit 126 }
             $refs = Run $git 'for-each-ref "--format=%(objectname) %(refname)" refs/heads/' $src $null
             if ($refs.code -ne 0) { [Console]::Error.Write($refs.err); exit 7 }
@@ -259,7 +259,7 @@ public struct WindowsCommands: Sendable {
             $count = Run $git ('rev-list --count --branches ' + ($not -join ' ')) $src $null
             if ($count.code -ne 0) { [Console]::Error.Write($count.err); exit 5 }
             if ($count.out.Trim() -eq '0') { exit 9 }
-            $out = Join-Path $env:USERPROFILE ($job.out -replace '/', '\')
+            $out = Join-Path $env:USERPROFILE ($job.out -replace '/', '\\')
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
             $r = Run $git ("bundle create `"$out`" --branches " + ($not -join ' ')) $src $null
             [Console]::Error.Write($r.err)

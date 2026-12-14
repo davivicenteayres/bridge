@@ -70,6 +70,15 @@ struct CommandsJob: Decodable, Equatable {
         #expect(sent == CommandsJob(op: "mirror", haves: Array(haves.prefix(100)), out: ".kiwibridge/g.bundle", src: "code/side-project"))
     }
 
+    @Test(arguments: [("WindowsCommands", WindowsCommands.script), ("WindowsFiles", WindowsFiles.script)])
+    func everySlashInAWindowsPathBecomesABackslash(name: String, script: String) {
+        let replaces = script.components(separatedBy: "-replace '/', ").dropFirst()
+        #expect(!replaces.isEmpty, "\(name)")
+        for rest in replaces {
+            #expect(rest.hasPrefix("'\\')"), "\(name): -replace '/', \(rest.prefix(8))")
+        }
+    }
+
     @Test func theBranchListFromTheWindowsKeepsOnlyCleanBranches() {
         let a = String(repeating: "a", count: 40), b = String(repeating: "b", count: 40)
         let out = [
