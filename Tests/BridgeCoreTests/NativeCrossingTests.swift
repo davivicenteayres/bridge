@@ -377,6 +377,26 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(try await world.windowsGit("git status --porcelain") == "M a.txt\n?? b.txt")
     }
 
+    @Test func theUndoPutsAnExistingMacBranchBackWhereItWas() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        _ = try await world.git("git branch t12-fix main")
+        let before = try await world.git("git rev-parse t12-fix")
+        world.mac.state.withLock { $0.failsResume = true }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        guard case .failed(.startOnMac, _) = result.failureValue else {
+            Issue.record("devia falhar no startOnMac: \(String(describing: result.failureValue))")
+            return
+        }
+        #expect(try await world.git("git rev-parse t12-fix") == before)
+        #expect(try await world.git("git symbolic-ref --short HEAD") == "main")
+        #expect(try await world.git("git status --porcelain").isEmpty)
+        #expect(try await world.git("git for-each-ref refs/kiwibridge").isEmpty)
+    }
+
     @Test func aClaudeThatDoesNotCloseStopsTheCrossingBeforeAnyFileMoves() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
