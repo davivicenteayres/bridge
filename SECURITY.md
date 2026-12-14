@@ -52,6 +52,8 @@ A Ponte leva um agente do Windows pro Mac e de volta. O agente continua sendo o 
 
 Tudo que vem do Windows, de um pedido no Channels ou de um arquivo de configuração passa por validação antes de entrar numa linha de shell ou num caminho: ids de sessão, nomes de projeto, de aba e de branch, commits (40 hexadecimais) e apelidos de canal. O resto vai entre aspas simples. O que aparece na caixa do Touch ID também é limpo, porque o assunto e o autor de um commit vêm do repo.
 
+O link que o `kiwi seat list` traz pra abrir o Channels num pedido ou numa tarefa também é texto de fora, e no Windows chega pelo `ssh`. A Bridge nunca monta esse link nem muda nada nele. Só abre o que tem exatamente a forma `kiwi://open/<32 hexadecimais>`, com no máximo um `?ask=N` ou `?task=T7`, e entrega ao app do Channels pelo identificador dele, não a quem estiver registrado pro esquema `kiwi`. Qualquer outro texto fica sem botão.
+
 ## 6. O que fica no Mac
 
 Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, de qual preset veio cada aba, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
