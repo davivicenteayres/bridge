@@ -31,6 +31,7 @@ struct AgentsView: View {
     @Environment(AppModel.self) private var model
     @State private var presets: [Preset] = Preset.builtIns
     @State private var adding = false
+    @State private var opening: Computer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -53,10 +54,11 @@ struct AgentsView: View {
             }
             ComputerSection(
                 computer: .mac, isHere: true, subtitle: macSubtitle, agents: model.macAgents?.agents ?? [], empty: macEmpty,
-                presets: presets, sessions: model.sessions(on: .mac), onAdd: { adding = true })
+                presets: presets, sessions: model.sessions(on: .mac), onAdd: { adding = true }, onSession: { opening = .mac })
             ComputerSection(
                 computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: model.agents?.agents ?? [], empty: windowsEmpty,
-                presets: presets, sessions: model.sessions(on: .windows), onAdd: nil)
+                presets: presets, sessions: model.sessions(on: .windows), onAdd: nil,
+                onSession: model.mode == .code ? { opening = .windows } : nil)
         }
         .task {
             presets = model.loadPresets().presets
@@ -64,6 +66,9 @@ struct AgentsView: View {
         }
         .sheet(isPresented: $adding) {
             AddAgentSheet()
+        }
+        .sheet(item: $opening) { computer in
+            NewSessionSheet(computer: computer)
         }
     }
 
@@ -113,6 +118,7 @@ struct ComputerSection: View {
     let presets: [Preset]
     var sessions: BackgroundSessionList?
     let onAdd: (() -> Void)?
+    var onSession: (() -> Void)?
 
     private var background: [BackgroundSession] {
         (sessions?.sessions ?? []).filter { $0.kind == .background }
@@ -137,6 +143,11 @@ struct ComputerSection: View {
                         .background(.green.opacity(0.14), in: .capsule)
                 }
                 Spacer(minLength: 0)
+                if let onSession {
+                    Button("Sessão", systemImage: "plus", action: onSession)
+                        .buttonStyle(.glass)
+                        .help("Abre uma sessão em segundo plano neste \(computer.name), a partir de um preset, sem janela")
+                }
                 if let onAdd {
                     Button("Agente", systemImage: "plus", action: onAdd)
                         .buttonStyle(.glass)
@@ -169,7 +180,7 @@ struct ComputerSection: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                ForEach(Array(background.enumerated()), id: \.offset) { _, session in
+                ForEach(background, id: \.rowID) { session in
                     Divider()
                     SessionRow(session: session, computer: computer)
                 }

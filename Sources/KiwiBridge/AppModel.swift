@@ -248,6 +248,51 @@ final class AppModel {
     }
 
     func dismissSessionNotice() { sessionNotice = nil }
+
+    enum SessionStartOutcome: Equatable {
+        case started
+        case refused(String)
+        case needsTrust
+        case failed(String)
+    }
+
+    func startSession(_ new: NewSession) async -> SessionStartOutcome {
+        let computer: Computer = new.device == .mac ? .mac : .windows
+        let listed = await service.backgroundSessions(on: computer)
+        let tools = new.device == .mac ? service.leanToolsFile() : nil
+        switch SessionLaunch.request(new, among: listed.sessions, mcpConfig: tools) {
+        case .failure(let refusal): return .refused(refusal.description)
+        case .success(let request):
+            switch await service.startSession(request, on: computer) {
+            case .success(let started):
+                sessionsRead[computer] = nil
+                sessionNotice = "A sessão \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                Task { await refresh() }
+                return .started
+            case .failure(let error):
+                return SessionLaunch.needsTrust(error) ? .needsTrust : .failed(error.description)
+            }
+        }
+    }
+
+    func openForTrust(folder: String, on computer: Computer) -> String {
+        let command = SessionLaunch.trustCommand(device: computer == .mac ? .mac : .windows, folder: folder)
+        switch computer {
+        case .windows:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(command, forType: .string)
+            return "Copiei o comando. Cole no terminal do Windows, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
+        case .mac:
+            guard !isDemo else { return "Na demonstração nada abre." }
+            switch service.trustFile(folder: folder) {
+            case .success(let file):
+                NSWorkspace.shared.open(file)
+                return "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir a sessão."
+            case .failure(let failure):
+                return failure.description
+            }
+        }
+    }
 }
 
 struct ModeRunState: Equatable {
