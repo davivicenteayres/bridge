@@ -45,7 +45,11 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
    task de teste pra ele (`T1 Teste da travessia`), com um checkpoint.
 5. **Versões:** `kiwi --version` no Mac e no WSL (a travessia confere; se não baterem, ela cai no
    gêmeo). `claude --version` nos dois.
-6. **Cópias de segurança (fora do repo):**
+6. **O `ssh windows` cai no PowerShell** (a Bridge depende disso pra ler o código de saída dos scripts):
+   `ssh windows 'exit 5'; echo $?` dá `5`, e
+   `ssh windows 'Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell | Select-Object -ExpandProperty DefaultShell'`
+   mostra o `powershell.exe`. Se der `cmd`, pare: os scripts do Windows não rodam.
+7. **Cópias de segurança (fora do repo):**
    ```sh
    ssh win 'cp ~/.local/bin/pc-agents ~/.local/bin/pc-agents.bak-$(date +%Y%m%d)'
    ssh win 'cp ~/.local/state/pc-agents/snapshot.json ~/pc-agents-snapshot.bak.json 2>/dev/null; true'

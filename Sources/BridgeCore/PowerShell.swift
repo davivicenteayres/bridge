@@ -2,8 +2,10 @@ import Foundation
 
 enum PowerShell {
     static func commandLine(_ script: String) -> String {
-        "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(encode(script)); exit $LASTEXITCODE"
+        "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(encode(script)); \(exitLine)"
     }
+
+    static let exitLine = "if ($LASTEXITCODE -eq 255) { exit 254 }; exit $LASTEXITCODE"
 
     static func encode(_ script: String) -> String {
         let full = "$ProgressPreference='SilentlyContinue'\n" + script

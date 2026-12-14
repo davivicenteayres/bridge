@@ -224,9 +224,18 @@ struct WindowsFilesTests {
     }
 
     @Test func theExitCodeSurvivesTheShellThatSshOpensOnWindows() {
-        #expect(WindowsFiles.command.hasPrefix("powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "))
-        #expect(WindowsFiles.command.hasSuffix("; exit $LASTEXITCODE"))
-        #expect(BackgroundSessions.windowsCommand.hasSuffix("; exit $LASTEXITCODE"))
+        let line = PowerShell.commandLine("exit 5")
+        #expect(
+            line
+                == "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(PowerShell.encode("exit 5")); if ($LASTEXITCODE -eq 255) { exit 254 }; exit $LASTEXITCODE"
+        )
+        #expect(WindowsFiles.command.hasSuffix("; if ($LASTEXITCODE -eq 255) { exit 254 }; exit $LASTEXITCODE"))
+        #expect(BackgroundSessions.windowsCommand.hasSuffix("; if ($LASTEXITCODE -eq 255) { exit 254 }; exit $LASTEXITCODE"))
+    }
+
+    @Test func a255FromWindowsIsNotMistakenForSshFailing() {
+        #expect(WindowsFiles.problem(CommandResult(exitCode: 254), path: "a") == .failed("O Windows saiu com erro 254"))
+        #expect(WindowsFiles.problem(CommandResult(exitCode: 255), path: "a") == .unreachable)
     }
 
     @Test func theScriptReadsAndWritesBytesNeverText() {
