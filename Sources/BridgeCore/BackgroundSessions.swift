@@ -268,13 +268,22 @@ public struct BackgroundSessions: Sendable {
         return .success(started)
     }
 
+    enum Program: String, Encodable {
+        case claude, kiwi
+    }
+
     func claude(_ arguments: [String], in folder: String?, timeout: Duration) async -> CommandResult {
+        await run(.claude, arguments, in: folder, timeout: timeout)
+    }
+
+    func run(_ program: Program, _ arguments: [String], in folder: String?, seatToken: String? = nil, timeout: Duration) async -> CommandResult {
         switch device {
         case .mac:
+            guard program == .claude, seatToken == nil else { return CommandResult(exitCode: -1, stderr: "só o Windows usa o kiwi por aqui") }
             return await bridge.runner.run(
                 "/bin/zsh", ["-l", "-c", Self.macScript, "kb-claude", folder ?? "~", config.macClaudePath] + arguments, timeout: timeout)
         case .windows:
-            guard let job = Self.windowsJob(commandLine: Self.windowsCommandLine(arguments), folder: folder) else {
+            guard let job = Self.windowsJob(program, commandLine: Self.windowsCommandLine(arguments), folder: folder, seatToken: seatToken) else {
                 return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows")
             }
             return await bridge.ssh(bridge.config.windowsHost, Self.windowsCommand, stdin: job, timeout: timeout)
@@ -283,14 +292,16 @@ public struct BackgroundSessions: Sendable {
 
     static let windowsCommand = PowerShell.commandLine(windowsScript)
 
-    static func windowsJob(commandLine: String, folder: String?) -> Data? {
+    static func windowsJob(_ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil) -> Data? {
         struct Job: Encodable {
+            var exe: Program
             var cmdline: String
             var dir: String?
+            var token: String?
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(Job(cmdline: commandLine, dir: folder)) else { return nil }
+        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken)) else { return nil }
         return Data((json.base64EncodedString() + "\n").utf8)
     }
 
@@ -306,12 +317,11 @@ public struct BackgroundSessions: Sendable {
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())) | ConvertFrom-Json
         if (-not $job.cmdline) { [Console]::Error.WriteLine('pedido vazio'); exit 2 }
-        $exe = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
-        if (-not $exe) {
-          $local = Join-Path $env:USERPROFILE '.local\\bin\\claude.exe'
-          if (Test-Path -LiteralPath $local -PathType Leaf) { $exe = $local }
-        }
-        if (-not $exe) { [Console]::Error.WriteLine('claude.exe não encontrado'); exit 127 }
+        if ($job.exe -eq 'kiwi') { $name = 'kiwi.exe'; $local = Join-Path $env:USERPROFILE '.kiwi\\bin\\kiwi.exe' }
+        else { $name = 'claude.exe'; $local = Join-Path $env:USERPROFILE '.local\\bin\\claude.exe' }
+        $exe = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
+        if (-not $exe -and (Test-Path -LiteralPath $local -PathType Leaf)) { $exe = $local }
+        if (-not $exe) { [Console]::Error.WriteLine("$name não encontrado"); exit 127 }
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $exe
         $psi.Arguments = $job.cmdline
@@ -322,6 +332,7 @@ public struct BackgroundSessions: Sendable {
           $psi.WorkingDirectory = $env:USERPROFILE
         }
         $psi.UseShellExecute = $false
+        if ($job.token) { $psi.EnvironmentVariables['KIWI_SEAT_TOKEN'] = $job.token }
         $psi.RedirectStandardInput = $true
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true

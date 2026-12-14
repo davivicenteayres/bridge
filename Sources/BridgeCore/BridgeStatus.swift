@@ -29,6 +29,7 @@ public struct BridgeStatus: Sendable, Codable, Equatable {
     public var windowsMemory: Memory?
     public var wslMemory: Memory?
     public var linuxReachable: Bool?
+    public var parked: Bool?
     public var problems: [String]
     public var checkedAt: Date
     public var elapsedSeconds: Double
@@ -61,7 +62,8 @@ public struct BridgeStatus: Sendable, Codable, Equatable {
     }
 
     public var mode: Mode {
-        switch (windows, wsl) {
+        if windows == .reachable, let parked { return parked ? .game : .code }
+        return switch (windows, wsl) {
         case (.unreachable, _): .offline
         case (.reachable, .running): .code
         case (.reachable, .stopped): .game

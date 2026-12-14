@@ -1,0 +1,139 @@
+import Foundation
+
+public struct ParkedSeat: Sendable, Codable, Equatable {
+    public var channel: String
+    public var handle: String
+    public var token: String?
+
+    public init(channel: String, handle: String, token: String? = nil) {
+        self.channel = channel
+        self.handle = handle
+        self.token = token
+    }
+}
+
+public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
+    public var sessionID: String
+    public var shortID: String?
+    public var name: String?
+    public var cwd: String
+    public var wasAsleep: Bool
+    public var seat: ParkedSeat?
+
+    public var id: String { sessionID }
+
+    public init(sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, wasAsleep: Bool, seat: ParkedSeat? = nil) {
+        self.sessionID = sessionID
+        self.shortID = shortID
+        self.name = name
+        self.cwd = cwd
+        self.wasAsleep = wasAsleep
+        self.seat = seat
+    }
+}
+
+public struct ParkedWindows: Sendable, Codable, Equatable {
+    public var version: Int
+    public var parkedAt: Date
+    public var sessions: [ParkedSession]
+
+    public static let currentVersion = 1
+
+    public init(parkedAt: Date = Date(), sessions: [ParkedSession]) {
+        self.version = Self.currentVersion
+        self.parkedAt = parkedAt
+        self.sessions = sessions
+    }
+}
+
+public struct WindowsParkedStore: Sendable {
+    public let url: URL
+
+    public init(url: URL = WindowsParkedStore.defaultURL) { self.url = url }
+
+    public static var defaultURL: URL {
+        URL.applicationSupportDirectory.appending(path: "KiwiBridge/windows-parked.json")
+    }
+
+    public var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    public func load() throws(WindowsParkedError) -> ParkedWindows? {
+        guard exists else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: url), let parked = try? decoder.decode(ParkedWindows.self, from: data),
+            parked.version == ParkedWindows.currentVersion
+        else { throw .unreadable(url.path) }
+        return parked
+    }
+
+    public func save(_ parked: ParkedWindows) throws(WindowsParkedError) {
+        let fm = FileManager.default
+        let dir = url.deletingLastPathComponent()
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let data = try encoder.encode(parked)
+            let temp = dir.appending(path: ".\(url.lastPathComponent).\(UUID().uuidString)")
+            guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            _ = try fm.replaceItemAt(url, withItemAt: temp)
+        } catch {
+            throw .unwritable(url.path)
+        }
+    }
+
+    public func clear() throws(WindowsParkedError) {
+        guard exists else { return }
+        do { try FileManager.default.removeItem(at: url) } catch { throw .unwritable(url.path) }
+    }
+}
+
+public enum WindowsParkedError: Error, Sendable, Equatable, CustomStringConvertible {
+    case unreadable(String)
+    case unwritable(String)
+
+    public var description: String {
+        switch self {
+        case .unreadable(let path): "Não consegui ler o diário do modo jogo (\(path)); nada foi retomado."
+        case .unwritable(let path): "Não consegui gravar o diário do modo jogo (\(path))."
+        }
+    }
+}
+
+extension BackgroundSessions {
+    public func seats() async -> Result<[ChannelSeat], SessionError> {
+        let result = await run(.kiwi, ChannelSeats.arguments, in: nil, timeout: config.listTimeout)
+        if let error = Self.error(result, doing: "A lista de assentos") { return .failure(error) }
+        guard let seats = ChannelSeats.parse(result, onlyRunning: false) else {
+            return .failure(.failed("O kiwi do \(device.label) respondeu num formato que não conheço."))
+        }
+        return .success(seats.seats)
+    }
+
+    public func holdSeat(_ seat: ParkedSeat, in folder: String) async -> Result<String, SessionError> {
+        if let problem = Self.seatProblem(seat) ?? folderProblem(folder) { return .failure(.invalid(problem)) }
+        let result = await run(.kiwi, ["-c", seat.channel, "--as", seat.handle, "seat", "hold"], in: folder, timeout: config.stopTimeout)
+        if let error = Self.error(result, doing: "Segurar o assento de @\(seat.handle)", folder: folder) { return .failure(error) }
+        let token = result.stdout.split(whereSeparator: \.isNewline).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        guard CrossingAgent.isToken(token), token.count >= 20 else { return .failure(.failed("O kiwi não devolveu o token do assento de @\(seat.handle).")) }
+        return .success(token)
+    }
+
+    public func bindSeat(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError? {
+        guard let token = seat.token, CrossingAgent.isToken(token) else { return .invalid("Assento de @\(seat.handle) sem token.") }
+        if let problem = Self.seatProblem(seat) ?? folderProblem(folder) { return .invalid(problem) }
+        guard Self.isValidSessionID(sessionID) else { return .invalid("Sessão inválida: \(sessionID)") }
+        let arguments = ["-c", seat.channel, "--as", seat.handle, "seat", "bind", "--harness", "claude", "--session", sessionID]
+        return Self.error(
+            await run(.kiwi, arguments, in: folder, seatToken: token, timeout: config.stopTimeout), doing: "Devolver o assento de @\(seat.handle)",
+            folder: folder)
+    }
+
+    static func seatProblem(_ seat: ParkedSeat) -> String? {
+        isValidShortID(seat.channel) && isValidShortID(seat.handle) ? nil : "Assento inválido: \(seat.channel) @\(seat.handle)"
+    }
+}

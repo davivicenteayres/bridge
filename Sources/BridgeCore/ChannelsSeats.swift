@@ -139,11 +139,11 @@ public struct ChannelSeats: Sendable, Equatable {
 
     static let arguments = ["seat", "list", "--json"]
 
-    public static func parse(_ result: CommandResult) -> ChannelSeats? {
+    public static func parse(_ result: CommandResult, onlyRunning: Bool = true) -> ChannelSeats? {
         guard result.succeeded, let data = result.stdout.data(using: .utf8),
             let file = try? JSONDecoder().decode(File.self, from: data), file.version == version
         else { return nil }
-        return ChannelSeats(seats: file.seats.filter(\.running))
+        return ChannelSeats(seats: onlyRunning ? file.seats.filter(\.running) : file.seats)
     }
 
     public func seat(of agent: Agent) -> ChannelSeat? {

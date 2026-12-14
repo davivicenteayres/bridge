@@ -2,7 +2,7 @@ import BridgeCore
 import Foundation
 
 let json = CommandLine.arguments.contains("--json")
-let status = await WindowsBridge().status()
+let status = await WindowsBridge(config: .live()).status()
 
 if json {
     let encoder = JSONEncoder()

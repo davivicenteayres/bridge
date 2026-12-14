@@ -13,10 +13,19 @@ public struct BridgeConfig: Sendable {
     public var agentsListTimeout: Duration = .seconds(15)
     public var pcAgentsPath = "~/.local/bin/pc-agents"
     public var historyStore: GameHistoryStore? = GameHistoryStore()
+    public var parkedStore: WindowsParkedStore?
+    public var turnWaitTimeout: Duration = .seconds(180)
+    public var turnPollInterval: Duration = .seconds(5)
     public var rexHost = "win"
     public var rexPath: String? = BridgeConfig.findRex()
 
     public init() {}
+
+    public static func live() -> BridgeConfig {
+        var config = BridgeConfig()
+        config.parkedStore = WindowsParkedStore()
+        return config
+    }
 
     public static func findRex() -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -76,6 +85,7 @@ public struct WindowsBridge: Sendable {
             linuxTask.cancel()
         }
 
+        if status.windows == .reachable, let store = config.parkedStore { status.parked = store.exists }
         status.checkedAt = checkedAt
         status.elapsedSeconds = (clock.now - start).seconds
         return status
