@@ -441,6 +441,46 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(!resumed.contains("--mcp-config") && resumed.contains("--strict-mcp-config"))
     }
 
+    @Test func aMacFolderFromAnotherRepoIsRefusedBeforeTheSeat() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        _ = try await world.git("rm -rf .git && git init -q -b main && git add -A && git commit -qm 'outro repo'")
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        guard case .refused(let why, _) = result.failureValue else {
+            Issue.record("devia recusar: \(String(describing: result.failureValue))")
+            return
+        }
+        #expect(why.hasPrefix("A pasta do Mac é de outro repo"))
+        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+    }
+
+    @Test func aShallowCloneIsRefusedWithItsReason() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        _ = try await NativeWorld.sh(
+            world.root, "rm -rf mac-repo && git clone -q --depth 1 -b t12-fix file://\(world.windows.repo) mac-repo && git -C mac-repo checkout -q -b main")
+        #expect(try await world.git("git rev-parse --is-shallow-repository") == "true")
+
+        do {
+            _ = try await world.ops.preflight(world.agent)
+            Issue.record("devia recusar o clone raso")
+        } catch {
+            #expect(error.description.hasPrefix("O repo do Mac é um clone raso"), "\(error)")
+        }
+        #expect(world.windows.log.isEmpty)
+    }
+
+    @Test func clonesOfTheSameRepoPassEvenWithAnOrphanBranch() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        _ = try await world.git(
+            "git checkout -q --orphan pages && git rm -rqf . && echo p > p.txt && git add p.txt && git commit -qm pages && git checkout -q main")
+        #expect(await world.ops.sameRepoProblem(world.agent, folder: nativeFolder, destination: "do Mac") == nil)
+    }
+
     @Test func aMacBranchAheadOfTheWindowsIsRefused() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
