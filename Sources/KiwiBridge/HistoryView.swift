@@ -80,8 +80,8 @@ struct FlowRow: View {
                     HStack(spacing: 8) {
                         Image(systemName: symbol(item.state)).foregroundStyle(color(item.state))
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(item.agent.rexWindow ?? item.agent.args).bold()
-                            Text(item.agent.rexSession ?? item.agent.project).font(.caption).foregroundStyle(.secondary)
+                            Text(item.agent.sessionName ?? item.agent.args).bold()
+                            Text(item.agent.groupName ?? item.agent.project).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
                         Text(label(item.state)).font(.caption).foregroundStyle(color(item.state))

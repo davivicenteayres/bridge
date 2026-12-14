@@ -25,6 +25,28 @@ let parkedRev = ParkedSession(
             agents: [GameModeAgent(agent: agent, state: returned ? .returned : .pending)])
     }
 
+    @Test func aHistoryWrittenWithTheOldRexNamesStillReadsAndIsWrittenWithTheNewOnes() throws {
+        let store = tempStore()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let old = """
+            [{"id":"parked-1797000000","startedAt":"2026-12-14T20:00:00Z","endedWithoutRestore":false,"agents":[{"state":"pending",
+            "agent":{"pid":0,"block":"win-bg:3f2a9c1e","claudeSessionID":"3f2a9c1e-1111-4222-8333-444455556666",
+            "cwd":"C:\\\\Users\\\\dev\\\\code\\\\web-server","args":"","source":"claude --bg","rexWindow":"b1-web-server",
+            "rexSession":"web-server","rexSessionID":"session:S1","rexWindowID":"window:W1"}}]}]
+            """
+        try Data(old.utf8).write(to: store.url)
+
+        let agent = try #require(store.load().first?.agents.first?.agent)
+
+        #expect(agent.sessionName == "b1-web-server" && agent.groupName == "web-server")
+        #expect(agent.groupID == "session:S1" && agent.tabID == "window:W1" && agent.project == "web-server")
+        try store.save(store.load())
+        let written = try String(contentsOf: store.url, encoding: .utf8)
+        #expect(written.contains("\"sessionName\" : \"b1-web-server\"") && !written.lowercased().contains("rex"))
+        #expect(store.load().first?.agents.first?.agent == agent)
+    }
+
     @Test func aParkOpensASessionWithTheParkedAgentsPending() throws {
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }

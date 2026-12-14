@@ -29,7 +29,7 @@ import Testing
     }
 
     @Test func anAgentIsCalledByItsTab() {
-        let named = Agent(pid: 1, block: "b", claudeSessionID: "s", cwd: "/x", args: "builder -n dudu", rexWindow: "dudu")
+        let named = Agent(pid: 1, block: "b", claudeSessionID: "s", cwd: "/x", args: "builder -n dudu", sessionName: "dudu")
         #expect(named.name == "dudu")
         #expect(named.role == .builder)
         let bare = Agent(pid: 1, block: "b", claudeSessionID: "s", cwd: "/x", args: "exp2")

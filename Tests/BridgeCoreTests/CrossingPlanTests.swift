@@ -8,7 +8,7 @@ private func agent(
 ) -> PonteAgent {
     let listed = Agent(
         pid: pid, block: "block:\(pid)", claudeSessionID: "sess-\(pid)", cwd: "/home/dev/code/side-project", args: name,
-        runningSeconds: minutes * 60, rexWindow: name)
+        runningSeconds: minutes * 60, sessionName: name)
     let seat = state.map {
         ChannelSeat(
             channel: "app", handle: "h\(pid)", folder: listed.cwd, pid: pid, state: $0,
@@ -117,7 +117,7 @@ private func agent(
         #expect(CrossingPlan.subject(["b1", "b2", "rev"]) == "O b1, o b2 e o rev")
     }
 
-    @Test func untilTheLiveResolverExistsEveryAgentIsRefused() async {
+    @Test func untilThereIsALiveResolverEveryAgentIsRefused() async {
         let result = await NoCrossingResolver().resolve(b1.agent, seat: b1.seat)
         #expect(result == .failure(CrossingRefusal(NoCrossingResolver.reason)))
     }

@@ -54,10 +54,10 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
 }
 
 extension Agent {
-    public var role: AgentRole? { AgentRole.of(args: args, tab: rexWindow) }
+    public var role: AgentRole? { AgentRole.of(args: args, tab: sessionName) }
 
     public var name: String {
-        if let tab = rexWindow, !tab.isEmpty { return tab }
+        if let tab = sessionName, !tab.isEmpty { return tab }
         return args.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "agente"
     }
 }
