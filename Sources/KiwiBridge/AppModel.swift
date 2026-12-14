@@ -12,7 +12,8 @@ final class AppModel {
     private(set) var agents: AgentList?
     private(set) var macAgents: AgentList?
     private(set) var macSeats: ChannelSeats?
-    private(set) var windowsSeats: ChannelSeats?
+    private(set) var windowsSeatsRead: WindowsSeatsRead = .off
+    var windowsSeats: ChannelSeats? { windowsSeatsRead.seats }
     private(set) var macSessions: BackgroundSessionList?
     private(set) var windowsSessions: BackgroundSessionList?
     private(set) var sessionNotice: String?
@@ -74,16 +75,16 @@ final class AppModel {
             async let seats = service.windowsSeats()
             async let sessions = freshSessions(on: .windows, kept: windowsSessions)
             agents = await service.agents()
-            windowsSeats = await seats
+            windowsSeatsRead = await seats
             windowsSessions = await sessions
         case .game:
             agents = AgentList(agents: [])
-            windowsSeats = nil
+            windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         case .offline, .unknown:
             agents = nil
-            windowsSeats = nil
+            windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         }

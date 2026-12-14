@@ -19,7 +19,7 @@ struct ReturnHandle: Sendable {
 let ponteSleepGuard = SleepGuard()
 
 private let liveEngine = CrossingEngine(
-    ops: LiveCrossingOps(bridge: WindowsBridge(), launcher: MacLauncher()), sleepGuard: ponteSleepGuard)
+    ops: NativeCrossingOps(bridge: BridgeConfig.live()), sleepGuard: ponteSleepGuard)
 
 extension WindowsBridge {
     func macPlace(agentPIDs: [Int]) async -> MacPlace {

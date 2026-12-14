@@ -7,7 +7,7 @@ protocol BridgeService: Sendable {
     func agents() async -> AgentList
     func macAgents() async -> AgentList
     func macSeats() async -> ChannelSeats?
-    func windowsSeats() async -> ChannelSeats?
+    func windowsSeats() async -> WindowsSeatsRead
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
@@ -48,7 +48,9 @@ extension WindowsBridge: BridgeService {
 
     func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
 
-    func windowsSeats() async -> ChannelSeats? { await channelSeats() }
+    func windowsSeats() async -> WindowsSeatsRead {
+        .from(await BackgroundSessions(device: .windows, bridge: config).seats())
+    }
 
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
         await MacLauncher(rexPath: config.rexPath).start(launch)
@@ -219,10 +221,10 @@ final class DemoService: BridgeService {
         return ChannelSeats(seats: Self.sampleMacSeats + Self.sampleSeats.filter { gone.contains($0.pid ?? 0) })
     }
 
-    func windowsSeats() async -> ChannelSeats? {
-        guard Self.hasChannels, await state.wslOn else { return nil }
+    func windowsSeats() async -> WindowsSeatsRead {
+        guard Self.hasChannels, await state.wslOn else { return .off }
         let gone = await state.crossedPIDs
-        return ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) })
+        return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
     }
 
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
@@ -255,7 +257,8 @@ final class DemoService: BridgeService {
         case .mac: return BackgroundSessionList(device: .mac, sessions: Self.sampleMacSessions)
         case .windows:
             guard await state.wslOn else { return BackgroundSessionList(device: .windows) }
-            return BackgroundSessionList(device: .windows, sessions: Self.sampleWindowsSessions)
+            let gone = await state.crossedPIDs
+            return BackgroundSessionList(device: .windows, sessions: Self.sampleWindowsSessions.filter { !gone.contains($0.pid ?? 0) })
         }
     }
 
@@ -339,13 +342,20 @@ extension DemoService {
     ]
 
     static let sampleWindowsSessions: [BackgroundSession] = [
-        BackgroundSession(
-            shortID: "4c86d518", name: "b1-kiwinotes", cwd: #"C:\Users\dev\code\kiwinotes"#, kind: .background, state: .blocked, pid: 6748,
-            status: .idle, startedAt: Date(timeIntervalSinceNow: -48 * 60)),
-        BackgroundSession(
-            shortID: "e2674301", name: "exp-kiwi-channels", cwd: #"C:\Users\dev\code\kiwi-channels"#, kind: .background, state: .done,
-            pid: 7012, status: .idle, startedAt: Date(timeIntervalSinceNow: -9 * 60)),
+        windowsSample("4c86d518", "b1-kiwinotes", "kiwinotes", pid: 2101, state: .working, status: .busy, minutes: 48),
+        windowsSample("8d1e0a27", "rev-kiwinotes", "kiwinotes", pid: 2188, state: .working, status: .busy, minutes: 35),
+        windowsSample("e2674301", "b2-kiwi-channels", "kiwi-channels", pid: 2290, state: .blocked, status: .waiting, minutes: 22),
+        windowsSample("b7f3c912", "exp-kiwi-channels", "kiwi-channels", pid: 2302, state: .done, status: .idle, minutes: 9),
     ]
+
+    static func windowsSample(
+        _ id: String, _ name: String, _ project: String, pid: Int, state: BackgroundSession.State, status: BackgroundSession.Status,
+        minutes: Double
+    ) -> BackgroundSession {
+        BackgroundSession(
+            shortID: id, sessionID: "\(id)-0000-4000-8000-000000000000", name: name, cwd: #"C:\Users\dev\code\"# + project,
+            kind: .background, state: state, pid: pid, status: status, startedAt: Date(timeIntervalSinceNow: -minutes * 60))
+    }
 
     static let sampleMacSeats: [ChannelSeat] = [
         ChannelSeat(

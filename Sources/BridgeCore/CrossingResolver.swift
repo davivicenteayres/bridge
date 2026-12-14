@@ -19,3 +19,35 @@ public struct NoCrossingResolver: CrossingResolver {
         .failure(CrossingRefusal(Self.reason))
     }
 }
+
+public enum WindowsSeatsRead: Sendable, Equatable {
+    case off
+    case read(ChannelSeats)
+    case unreadable(String)
+
+    public var seats: ChannelSeats? {
+        if case .read(let seats) = self { return seats }
+        return nil
+    }
+
+    public var refusal: CrossingRefusal? {
+        guard case .unreadable(let why) = self else { return nil }
+        return CrossingRefusal("não consegui ler os assentos do Windows (\(why)): ninguém muda de computador por enquanto")
+    }
+
+    public func seat(of agent: Agent) -> ChannelSeat? { seats?.seat(of: agent) }
+
+    public func resolve(
+        _ agent: Agent, with resolver: (Agent, ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
+    ) async -> Result<CrossingAgent, CrossingRefusal> {
+        if let refusal { return .failure(refusal) }
+        return await resolver(agent, seat(of: agent))
+    }
+
+    public static func from(_ result: Result<[ChannelSeat], SessionError>) -> WindowsSeatsRead {
+        switch result {
+        case .success(let seats): .read(ChannelSeats(seats: seats))
+        case .failure(let error): .unreadable(error.description)
+        }
+    }
+}
