@@ -141,26 +141,25 @@ final class DemoService: BridgeService {
                 continuation.yield(.plan(steps))
                 for step in steps {
                     continuation.yield(.step(step, .running))
-                    if step == .stopAgents, case .game(let now) = target, !now {
-                        continuation.yield(.output(step, "avisei 4 agente(s); esperando 20s…"))
+                    if step == .waitTurns, case .game(let now) = target, !now {
+                        continuation.yield(.output(step, "ainda trabalhando: side-project-b1"))
                         try? await Task.sleep(for: .seconds(2))
-                        continuation.yield(.output(step, "snapshot: 4 agente(s) em ~/.local/state/pc-agents/snapshot.json"))
                     }
-                    if step == .restoreAgents {
+                    if step == .resumeSessions {
                         for a in Self.sampleAgents {
                             try? await Task.sleep(for: .milliseconds(400))
-                            continuation.yield(
-                                .output(step, "retomado: \(a.rexSession ?? "")/\(a.rexWindow ?? "")  ccd \(a.args) --resume \(a.claudeSessionID)"))
+                            continuation.yield(.output(step, "retomada: \(a.rexSession ?? "")-\(a.rexWindow ?? "")"))
                         }
                     }
                     try? await Task.sleep(for: .milliseconds(700))
                     if Task.isCancelled { break }
                     let state: StepState =
                         switch step {
-                        case .waitLinux: .done("respondeu em 6 s")
-                        case .shutdownWSL: .done("memória livre em 3 s")
-                        case .connectRex: .done("Rex: Windows conectado")
-                        case .disconnectRex: .done("Rex: Windows desconectado")
+                        case .listSessions: .done("4 rodando, 1 dormindo")
+                        case .warnAgents: .skipped(ModeStep.demoNoWarning)
+                        case .holdSeats: .done("5 segurados")
+                        case .stopSessions: .done("4 paradas")
+                        case .resumeSessions: .done("5 de 5")
                         default: .done(nil)
                         }
                     continuation.yield(.step(step, state))

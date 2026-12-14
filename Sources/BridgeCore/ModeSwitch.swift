@@ -7,31 +7,35 @@ public enum ModeTarget: Sendable, Equatable {
 
 public enum ModeStep: String, Sendable, Codable, CaseIterable {
     case reachWindows
-    case startWSL
-    case waitLinux
-    case connectRex
-    case restoreAgents
-    case stopAgents
-    case shutdownWSL
-    case disconnectRex
+    case listSessions
+    case warnAgents
+    case waitTurns
+    case holdSeats
+    case stopSessions
+    case stopSupervisor
+    case resumeSessions
+    case releaseSeats
 
     public var title: String {
         switch self {
         case .reachWindows: "Alcançar o Windows"
-        case .startWSL: "Ligar o lado dos agentes"
-        case .waitLinux: "Esperar ele responder"
-        case .connectRex: "Conectar o Windows no Rex"
-        case .restoreAgents: "Retomar os agentes"
-        case .stopAgents: "Avisar os agentes e salvar"
-        case .shutdownWSL: "Liberar a memória do Windows"
-        case .disconnectRex: "Desconectar o Windows do Rex"
+        case .listSessions: "Ver as sessões abertas"
+        case .warnAgents: "Avisar os agentes"
+        case .waitTurns: "Esperar os turnos acabarem"
+        case .holdSeats: "Segurar os assentos no canal"
+        case .stopSessions: "Parar as sessões"
+        case .stopSupervisor: "Liberar a memória do Windows"
+        case .resumeSessions: "Retomar as sessões"
+        case .releaseSeats: "Devolver os assentos no canal"
         }
     }
 
+    public static let demoNoWarning = ModeRun.noWarning
+
     public static func plan(for target: ModeTarget) -> [ModeStep] {
         switch target {
-        case .code: [.reachWindows, .startWSL, .waitLinux, .connectRex, .restoreAgents]
-        case .game: [.reachWindows, .stopAgents, .shutdownWSL, .disconnectRex]
+        case .code: [.reachWindows, .resumeSessions, .releaseSeats]
+        case .game: [.reachWindows, .listSessions, .warnAgents, .waitTurns, .holdSeats, .stopSessions, .stopSupervisor]
         }
     }
 }
@@ -74,83 +78,235 @@ struct ModeRun: Sendable {
     let bridge: WindowsBridge
     let emit: @Sendable (ModeEvent) -> Void
     var config: BridgeConfig { bridge.config }
+    var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
+
+    static let resumeMessage =
+        "O Windows voltou do modo jogo. O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
+    static let noWarning = "O aviso pelo canal ainda não existe: a Bridge espera cada agente terminar o turno."
+    static let noKiwi = "Sem kiwi no Windows: nada acorda as sessões paradas."
 
     func toCode() async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-
-        emit(.step(.startWSL, .running))
-        let clock = ContinuousClock()
-        let start = clock.now
-        _ = await bridge.ssh(config.windowsHost, "wsl -d \(config.distro) -- true", timeout: config.wslStartTimeout)
-        emit(.step(.startWSL, .done(nil)))
-
-        emit(.step(.waitLinux, .running))
-        guard await waitForLinux() else {
-            let message = "O lado dos agentes ligou, mas não respondeu (ssh win, porta 2222)"
-            emit(.step(.waitLinux, .failed(message)))
-            return (false, message)
+        guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar o modo jogo") }
+        let loaded: ParkedWindows?
+        do { loaded = try store.load() } catch { return fail(.resumeSessions, error.description) }
+        guard let parked = loaded, !parked.sessions.isEmpty else {
+            emit(.step(.resumeSessions, .skipped("Nada guardado do modo jogo")))
+            emit(.step(.releaseSeats, .skipped("Nada guardado do modo jogo")))
+            do { try store.clear() } catch { return fail(.releaseSeats, error.description) }
+            return (true, "O Windows voltou ao trabalho")
         }
-        let seconds = Int((clock.now - start).seconds.rounded())
-        emit(.step(.waitLinux, .done("respondeu em \(seconds) s")))
 
-        await rexHost(connect: true)
+        emit(.step(.resumeSessions, .running))
+        var back: [ParkedSession] = []
+        var left: [ParkedSession] = []
+        var problems: [String] = []
+        for session in parked.sessions {
+            if Task.isCancelled {
+                left.append(session)
+                continue
+            }
+            let label = Self.label(session)
+            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: Self.resumeMessage)) {
+            case .success(let started):
+                emit(.output(.resumeSessions, "retomada: \(label)" + (started.note.map { " (\($0))" } ?? "")))
+                back.append(session)
+            case .failure(.stillRunning):
+                emit(.output(.resumeSessions, "já estava rodando: \(label)"))
+                back.append(session)
+            case .failure(let error):
+                problems.append("\(label): \(error)")
+                left.append(session)
+            }
+        }
+        let resumedText = "\(back.count) de \(parked.sessions.count)"
+        emit(.step(.resumeSessions, problems.isEmpty ? .done(resumedText) : .warning(problems.joined(separator: "; "))))
 
-        emit(.step(.restoreAgents, .running))
-        let restore = await bridge.ssh(
-            config.linuxHost, "\(config.pcAgentsPath) restore",
-            timeout: config.agentsTimeout, onLine: { emit(.output(.restoreAgents, $0)) })
+        let seated = back.filter { $0.seat?.token != nil }
+        var stillHeld: [ParkedSession] = []
+        if seated.isEmpty {
+            emit(.step(.releaseSeats, .skipped("Nenhum assento segurado")))
+        } else {
+            emit(.step(.releaseSeats, .running))
+            let (failed, seatProblems) = await Task { await releaseSeats(of: seated) }.value
+            stillHeld = failed
+            emit(.step(.releaseSeats, seatProblems.isEmpty ? .done(nil) : .warning(seatProblems.joined(separator: "; "))))
+        }
+
+        let remaining = left + stillHeld
+        do {
+            if remaining.isEmpty { try store.clear() } else { try store.save(ParkedWindows(parkedAt: parked.parkedAt, sessions: remaining)) }
+        } catch {
+            return (false, error.description)
+        }
         if Task.isCancelled { return (false, "Cancelado") }
-        guard restore.succeeded else {
-            let message = Self.failure("pc-agents restore", restore)
-            emit(.step(.restoreAgents, .failed(message)))
-            return (false, message)
-        }
-        emit(.step(.restoreAgents, .done(nil)))
-        return (true, "O Windows voltou ao trabalho: agentes retomados")
+        if !left.isEmpty { return (false, "\(left.count) sessão(ões) não voltaram; ficam guardadas pra tentar de novo") }
+        return (true, "O Windows voltou ao trabalho: \(back.count) sessão(ões) retomadas")
     }
 
     func toGame(now: Bool) async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
+        guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar o modo jogo") }
 
-        let status = await bridge.status()
-        if status.wsl == .running {
-            emit(.step(.stopAgents, .running))
-            let down = await bridge.ssh(
-                config.linuxHost, "\(config.pcAgentsPath) down\(now ? " --now" : "")",
-                timeout: config.agentsTimeout, onLine: { emit(.output(.stopAgents, $0)) })
-            if Task.isCancelled { return (false, "Cancelado") }
-            emit(.step(.stopAgents, down.succeeded ? .done(nil) : .warning(Self.failure("pc-agents down", down))))
+        emit(.step(.listSessions, .running))
+        let list = await sessions.list()
+        if let problem = list.problem { return fail(.listSessions, problem) }
+        let open = list.sessions.filter { $0.kind == .background && $0.sessionID != nil && $0.state != .failed && $0.state != .stopped }
+        let alive = open.filter(\.isAlive)
+        emit(.step(.listSessions, .done("\(alive.count) rodando, \(open.count - alive.count) dormindo")))
 
-            if let store = config.historyStore {
-                _ = await bridge.gameHistory(store: store, snapshotIsCurrent: true)
-            }
+        let earlier: ParkedWindows?
+        do { earlier = try store.load() } catch { return fail(.listSessions, error.description) }
+        var parked = earlier ?? ParkedWindows(sessions: [])
+        for session in open {
+            guard let sessionID = session.sessionID, !parked.sessions.contains(where: { $0.sessionID == sessionID }) else { continue }
+            parked.sessions.append(ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
+        }
+        do { try store.save(parked) } catch { return fail(.listSessions, error.description) }
 
-            emit(.step(.shutdownWSL, .running))
-            let clock = ContinuousClock()
-            let start = clock.now
-            let shutdown = await bridge.ssh(config.windowsHost, "wsl --shutdown", timeout: config.wslStartTimeout)
-            if Task.isCancelled { return (false, "Cancelado") }
-            guard shutdown.succeeded else {
-                let message = Self.failure("wsl --shutdown", shutdown)
-                emit(.step(.shutdownWSL, .failed(message)))
-                return (false, message)
-            }
-            let seconds = Int((clock.now - start).seconds.rounded())
-            emit(.step(.shutdownWSL, .done("memória livre em \(seconds) s")))
+        emit(.step(.warnAgents, .skipped(Self.noWarning)))
+        await waitTurns(of: alive, now: now)
+        if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
+
+        let start = parked
+        parked = await Task { await holdSeats(of: open, in: start, store: store) }.value
+        if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
+
+        if alive.isEmpty {
+            emit(.step(.stopSessions, .skipped("Nenhuma sessão rodando")))
         } else {
-            let why = status.wsl == .stopped ? "O Windows já estava livre" : "Não consegui ver se o Windows está livre ou trabalhando"
-            emit(.step(.stopAgents, .skipped(why)))
-            emit(.step(.shutdownWSL, .skipped(why)))
-            if status.wsl == .unknown { return (false, why) }
+            emit(.step(.stopSessions, .running))
+            var problems: [String] = []
+            for session in alive {
+                guard let shortID = session.shortID else { continue }
+                if let error = await sessions.stop(shortID) { problems.append("\(session.name ?? shortID): \(error)") }
+            }
+            emit(.step(.stopSessions, problems.isEmpty ? .done("\(alive.count) paradas") : .warning(problems.joined(separator: "; "))))
         }
 
-        await rexHost(connect: false)
+        emit(.step(.stopSupervisor, .running))
+        if let error = await sessions.stopAll() { return fail(.stopSupervisor, error.description) }
+        emit(.step(.stopSupervisor, .done(nil)))
 
-        let after = await bridge.status()
-        var message = "O Windows está livre"
-        if let m = after.windowsMemory { message += " · \(Self.gb(m.freeBytes)) livres de \(Self.gb(m.totalBytes))" }
+        var message = "O Windows está livre · \(parked.sessions.count) sessão(ões) guardadas"
+        if let m = await bridge.status().windowsMemory { message += " · \(Self.gb(m.freeBytes)) livres de \(Self.gb(m.totalBytes))" }
         return (true, message)
     }
+
+    func waitTurns(of alive: [BackgroundSession], now: Bool) async {
+        if now {
+            emit(.step(.waitTurns, .skipped("Desligando agora, sem esperar")))
+            return
+        }
+        let watched = Set(alive.compactMap(\.sessionID))
+        guard !watched.isEmpty else {
+            emit(.step(.waitTurns, .skipped("Nenhuma sessão rodando")))
+            return
+        }
+        emit(.step(.waitTurns, .running))
+        let clock = ContinuousClock()
+        let deadline = clock.now + config.turnWaitTimeout
+        var busy: [BackgroundSession] = []
+        repeat {
+            busy = await sessions.list().sessions.filter { $0.status == .busy && $0.sessionID.map(watched.contains) == true }
+            if busy.isEmpty || Task.isCancelled { break }
+            emit(.output(.waitTurns, "ainda trabalhando: " + busy.map { $0.name ?? $0.shortID ?? "?" }.joined(separator: ", ")))
+            try? await Task.sleep(for: config.turnPollInterval)
+        } while clock.now < deadline
+        if busy.isEmpty {
+            emit(.step(.waitTurns, .done(nil)))
+        } else {
+            let minutes = Int((config.turnWaitTimeout.seconds / 60).rounded())
+            emit(.step(.waitTurns, .warning("\(busy.count) ainda trabalhando depois de \(minutes) min: parando assim mesmo")))
+        }
+    }
+
+    func holdSeats(of open: [BackgroundSession], in start: ParkedWindows, store: WindowsParkedStore) async -> ParkedWindows {
+        var parked = start
+        guard !open.isEmpty else {
+            emit(.step(.holdSeats, .skipped("Nenhuma sessão aberta")))
+            return parked
+        }
+        emit(.step(.holdSeats, .running))
+        let seats: [ChannelSeat]
+        switch await sessions.seats() {
+        case .success(let found): seats = found
+        case .failure(.claudeMissing):
+            emit(.step(.holdSeats, .skipped(Self.noKiwi)))
+            return parked
+        case .failure(let error):
+            emit(.step(.holdSeats, .warning("Não li os assentos (\(error)): o canal pode acordar as sessões paradas.")))
+            return parked
+        }
+        var held = 0
+        var problems: [String] = []
+        for index in parked.sessions.indices where parked.sessions[index].seat?.token == nil {
+            let session = parked.sessions[index]
+            guard open.contains(where: { $0.sessionID == session.sessionID }),
+                let seat = seats.first(where: { $0.session == session.sessionID })
+            else { continue }
+            var parkedSeat = ParkedSeat(channel: seat.channel, handle: seat.handle)
+            switch await sessions.holdSeat(parkedSeat, in: session.cwd) {
+            case .success(let token):
+                parkedSeat.token = token
+                parked.sessions[index].seat = parkedSeat
+                do { try store.save(parked) } catch { problems.append(error.description) }
+                held += 1
+            case .failure(let error):
+                problems.append("@\(seat.handle): \(error)")
+            }
+        }
+        if !problems.isEmpty {
+            emit(.step(.holdSeats, .warning(problems.joined(separator: "; ") + " (o canal pode acordar essas sessões)")))
+        } else {
+            emit(.step(.holdSeats, held == 0 ? .skipped("Nenhuma sessão com assento no canal") : .done("\(held) segurados")))
+        }
+        return parked
+    }
+
+    func releaseSeats(of seated: [ParkedSession]) async -> (failed: [ParkedSession], problems: [String]) {
+        var failed: [ParkedSession] = []
+        var problems: [String] = []
+        for session in seated {
+            guard let seat = session.seat else { continue }
+            if let error = await sessions.bindSeat(seat, sessionID: session.sessionID, in: session.cwd) {
+                problems.append("@\(seat.handle): \(error)")
+                failed.append(session)
+            }
+        }
+        return (failed, problems)
+    }
+
+    func undoPark(_ parked: ParkedWindows, earlier: ParkedWindows?, store: WindowsParkedStore) async -> (Bool, String) {
+        let keep = Set((earlier?.sessions ?? []).map(\.sessionID))
+        let heldNow = parked.sessions.filter { !keep.contains($0.sessionID) && $0.seat?.token != nil }
+        let (failed, problems) = await releaseSeats(of: heldNow)
+        for session in heldNow where !failed.contains(where: { $0.sessionID == session.sessionID }) {
+            emit(.output(.holdSeats, "devolvido: @\(session.seat?.handle ?? Self.label(session))"))
+        }
+        let restored = (earlier?.sessions ?? []) + failed
+        do {
+            if restored.isEmpty && earlier == nil {
+                try store.clear()
+            } else {
+                try store.save(ParkedWindows(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
+            }
+        } catch {
+            return (false, "Cancelado, mas não regravei o diário do modo jogo: \(error)")
+        }
+        guard problems.isEmpty else {
+            emit(.step(.holdSeats, .warning(problems.joined(separator: "; "))))
+            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: o modo código devolve")
+        }
+        return (false, "Cancelado: nenhuma sessão foi parada")
+    }
+
+    func fail(_ step: ModeStep, _ message: String) -> (Bool, String) {
+        emit(.step(step, .failed(message)))
+        return (false, message)
+    }
+
+    static func label(_ session: ParkedSession) -> String { session.name ?? session.shortID ?? session.sessionID }
 
     func reachWindows() async -> Bool {
         emit(.step(.reachWindows, .running))
@@ -161,38 +317,6 @@ struct ModeRun: Sendable {
         }
         emit(.step(.reachWindows, .failed("Não alcancei o Windows. Ele está ligado e na mesma rede de casa?")))
         return false
-    }
-
-    func waitForLinux() async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now + config.linuxWaitTimeout
-        while clock.now < deadline, !Task.isCancelled {
-            if await bridge.ssh(config.linuxHost, "true", timeout: .seconds(5)).succeeded { return true }
-            try? await Task.sleep(for: .seconds(1))
-        }
-        return false
-    }
-
-    func rexHost(connect: Bool) async {
-        let step: ModeStep = connect ? .connectRex : .disconnectRex
-        emit(.step(step, .running))
-        guard let rex = config.rexPath else {
-            emit(.step(step, .warning("Não achei o comando rex neste Mac")))
-            return
-        }
-        let list = await bridge.runner.run(rex, ["client", "ls", "--json"], timeout: .seconds(5))
-        var ok = false
-        for client in Self.rexAppClients(list.stdout) {
-            let action = connect ? "client.host.connect" : "client.host.disconnect"
-            let result = await bridge.runner.run(rex, ["-C", client, "do", action, "host=win"], timeout: .seconds(10))
-            ok = ok || result.succeeded
-        }
-        if ok {
-            emit(.step(step, .done(connect ? "Rex: Windows conectado" : "Rex: Windows desconectado")))
-        } else {
-            let verb = connect ? "conectar" : "desconectar"
-            emit(.step(step, .warning("Rex: não consegui \(verb) o Windows (o Remote Control do Rex está ligado?)")))
-        }
     }
 
     static func rexAppClients(_ json: String) -> [String] {

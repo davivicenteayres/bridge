@@ -40,7 +40,7 @@ final class AppModel {
 
     init(demo: Bool) {
         isDemo = demo
-        service = demo ? DemoService() : WindowsBridge()
+        service = demo ? DemoService() : WindowsBridge(config: .live())
     }
 
     var mode: BridgeStatus.Mode? { status?.mode }

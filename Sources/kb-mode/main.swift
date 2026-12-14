@@ -12,7 +12,7 @@ default:
 }
 
 var ok = false
-for await event in WindowsBridge().switchMode(to: target) {
+for await event in WindowsBridge(config: .live()).switchMode(to: target) {
     switch event {
     case .plan(let steps): print("passos: " + steps.map(\.title).joined(separator: " → "))
     case .step(let step, .running): print("… \(step.title)")
