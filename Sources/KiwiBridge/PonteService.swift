@@ -133,11 +133,11 @@ extension DemoService {
                 record.phase = .arrived
                 record.done = done
                 record.arrivedAt = Date()
-                record.macHandle = "rex:block:x\(agent.pid)"
+                record.macHandle = "block:x\(agent.pid)"
                 let here = Agent(
                     pid: agent.pid, block: "block:x\(agent.pid)", claudeSessionID: "", cwd: agent.macFolder, args: "",
-                    runningSeconds: 0, rexSessionID: "session:x", rexSession: agent.project,
-                    rexWindowID: "window:x\(agent.pid)", rexWindow: agent.tab)
+                    runningSeconds: 0, groupID: "session:x", groupName: agent.project,
+                    tabID: "window:x\(agent.pid)", sessionName: agent.tab)
                 await state.arrive(record, here: here)
                 continuation.yield(.arrived(record))
             }

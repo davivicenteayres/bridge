@@ -8,10 +8,10 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
     public var args: String
     public var source: String?
     public var runningSeconds: Int?
-    public var rexSessionID: String?
-    public var rexSession: String?
-    public var rexWindowID: String?
-    public var rexWindow: String?
+    public var groupID: String?
+    public var groupName: String?
+    public var tabID: String?
+    public var sessionName: String?
 
     public var id: String { block }
 
@@ -46,7 +46,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         self.init(
             pid: session.pid ?? 0, block: prefix + (session.shortID ?? sessionID), claudeSessionID: sessionID,
             cwd: session.cwd, args: "", source: "claude --bg",
-            runningSeconds: session.pid == nil ? nil : max(0, Int(Date().timeIntervalSince(session.startedAt))), rexWindow: session.name)
+            runningSeconds: session.pid == nil ? nil : max(0, Int(Date().timeIntervalSince(session.startedAt))), sessionName: session.name)
     }
 
     public init?(terminalSession session: BackgroundSession) {
@@ -54,10 +54,37 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         self.init(
             pid: pid, block: Self.terminalSessionPrefix + (session.shortID ?? String(pid)), claudeSessionID: session.sessionID ?? "",
             cwd: session.cwd, args: "", source: "terminal", runningSeconds: max(0, Int(Date().timeIntervalSince(session.startedAt))),
-            rexWindow: session.name)
+            sessionName: session.name)
     }
 
     public var isInTerminal: Bool { block.hasPrefix(Self.terminalSessionPrefix) }
+
+    enum CodingKeys: String, CodingKey {
+        case pid, block, claudeSessionID, cwd, args, source, runningSeconds, groupID, groupName, tabID, sessionName
+    }
+
+    enum BeforeT2337Keys: String, CodingKey {
+        case groupID = "rexSessionID"
+        case groupName = "rexSession"
+        case tabID = "rexWindowID"
+        case sessionName = "rexWindow"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        let old = try decoder.container(keyedBy: BeforeT2337Keys.self)
+        pid = try keys.decode(Int.self, forKey: .pid)
+        block = try keys.decode(String.self, forKey: .block)
+        claudeSessionID = try keys.decode(String.self, forKey: .claudeSessionID)
+        cwd = try keys.decode(String.self, forKey: .cwd)
+        args = try keys.decode(String.self, forKey: .args)
+        source = try keys.decodeIfPresent(String.self, forKey: .source)
+        runningSeconds = try keys.decodeIfPresent(Int.self, forKey: .runningSeconds)
+        groupID = try keys.decodeIfPresent(String.self, forKey: .groupID) ?? old.decodeIfPresent(String.self, forKey: .groupID)
+        groupName = try keys.decodeIfPresent(String.self, forKey: .groupName) ?? old.decodeIfPresent(String.self, forKey: .groupName)
+        tabID = try keys.decodeIfPresent(String.self, forKey: .tabID) ?? old.decodeIfPresent(String.self, forKey: .tabID)
+        sessionName = try keys.decodeIfPresent(String.self, forKey: .sessionName) ?? old.decodeIfPresent(String.self, forKey: .sessionName)
+    }
 
     public var displayCwd: String {
         let parts = cwd.split(separator: "/", omittingEmptySubsequences: true)
@@ -68,7 +95,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
     public init(
         pid: Int, block: String, claudeSessionID: String, cwd: String, args: String,
         source: String? = nil, runningSeconds: Int? = nil,
-        rexSessionID: String? = nil, rexSession: String? = nil, rexWindowID: String? = nil, rexWindow: String? = nil
+        groupID: String? = nil, groupName: String? = nil, tabID: String? = nil, sessionName: String? = nil
     ) {
         self.pid = pid
         self.block = block
@@ -77,19 +104,19 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         self.args = args
         self.source = source
         self.runningSeconds = runningSeconds
-        self.rexSessionID = rexSessionID
-        self.rexSession = rexSession
-        self.rexWindowID = rexWindowID
-        self.rexWindow = rexWindow
+        self.groupID = groupID
+        self.groupName = groupName
+        self.tabID = tabID
+        self.sessionName = sessionName
     }
 }
 
 public struct AgentGroup: Sendable, Equatable, Identifiable {
-    public var rexSessionID: String?
+    public var groupID: String?
     public var name: String
     public var agents: [Agent]
 
-    public var id: String { rexSessionID ?? "name:\(name)" }
+    public var id: String { groupID ?? "name:\(name)" }
 }
 
 public struct AgentList: Sendable, Equatable {
@@ -107,19 +134,19 @@ public struct AgentList: Sendable, Equatable {
         var order: [String] = []
         var byKey: [String: AgentGroup] = [:]
         for agent in agents {
-            let name = agent.rexSession.flatMap { $0.isEmpty ? nil : $0 } ?? agent.project
-            let sessionID = agent.rexSessionID.flatMap { $0.isEmpty ? nil : $0 }
+            let name = agent.groupName.flatMap { $0.isEmpty ? nil : $0 } ?? agent.project
+            let sessionID = agent.groupID.flatMap { $0.isEmpty ? nil : $0 }
             let key = sessionID ?? "name:\(name)"
             if byKey[key] == nil {
                 order.append(key)
-                byKey[key] = AgentGroup(rexSessionID: sessionID, name: name, agents: [])
+                byKey[key] = AgentGroup(groupID: sessionID, name: name, agents: [])
             }
             byKey[key]!.agents.append(agent)
         }
         return order.compactMap { byKey[$0] }
             .map { group in
                 var g = group
-                g.agents.sort { ($0.rexWindow ?? $0.args, $0.pid) < ($1.rexWindow ?? $1.args, $1.pid) }
+                g.agents.sort { ($0.sessionName ?? $0.args, $0.pid) < ($1.sessionName ?? $1.args, $1.pid) }
                 return g
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

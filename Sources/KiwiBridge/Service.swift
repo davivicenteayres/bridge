@@ -113,7 +113,7 @@ final class DemoService: BridgeService {
                     if step == .resumeSessions {
                         for a in Self.sampleAgents {
                             try? await Task.sleep(for: .milliseconds(400))
-                            continuation.yield(.output(step, "retomada: \(a.rexSession ?? "")-\(a.rexWindow ?? "")"))
+                            continuation.yield(.output(step, "retomada: \(a.groupName ?? "")-\(a.sessionName ?? "")"))
                         }
                     }
                     try? await Task.sleep(for: .milliseconds(700))
@@ -151,7 +151,7 @@ final class DemoService: BridgeService {
                     if Task.isCancelled { break }
                     continuation.yield(.stopping(a))
                     try? await Task.sleep(for: .milliseconds(400))
-                    await self.state.park(ParkedSession(sessionID: "demo-\(a.block)", name: a.rexWindow, cwd: a.cwd))
+                    await self.state.park(ParkedSession(sessionID: "demo-\(a.block)", name: a.sessionName, cwd: a.cwd))
                     continuation.yield(.done(a, .parked))
                 }
                 continuation.finish()
@@ -235,20 +235,20 @@ final class DemoService: BridgeService {
     static let sampleAgents: [Agent] = [
         Agent(
             pid: 2101, block: "block:a1", claudeSessionID: "7f3c…b1", cwd: "/home/dev/code/kiwinotes", args: "b1",
-            source: "startup", runningSeconds: 42 * 60, rexSessionID: "session:kn", rexSession: "kiwinotes",
-            rexWindowID: "window:kn1", rexWindow: "b1"),
+            source: "startup", runningSeconds: 42 * 60, groupID: "session:kn", groupName: "kiwinotes",
+            tabID: "window:kn1", sessionName: "b1"),
         Agent(
             pid: 2188, block: "block:a2", claudeSessionID: "91aa…rv", cwd: "/home/dev/code/kiwinotes", args: "rev",
-            source: "resume", runningSeconds: 18 * 60, rexSessionID: "session:kn", rexSession: "kiwinotes",
-            rexWindowID: "window:kn2", rexWindow: "rev"),
+            source: "resume", runningSeconds: 18 * 60, groupID: "session:kn", groupName: "kiwinotes",
+            tabID: "window:kn2", sessionName: "rev"),
         Agent(
             pid: 2290, block: "block:a3", claudeSessionID: "c02e…b1", cwd: "/home/dev/code/kiwi-channels", args: "b1",
-            source: "startup", runningSeconds: 65 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
-            rexWindowID: "window:kc1", rexWindow: "b1"),
+            source: "startup", runningSeconds: 65 * 60, groupID: "session:kc", groupName: "kiwi-channels",
+            tabID: "window:kc1", sessionName: "b1"),
         Agent(
             pid: 2302, block: "block:a4", claudeSessionID: "5d17…ex", cwd: "/home/dev/code/kiwi-channels", args: "exp",
-            source: "startup", runningSeconds: 61 * 60, rexSessionID: "session:kc", rexSession: "kiwi-channels",
-            rexWindowID: "window:kc2", rexWindow: "exp"),
+            source: "startup", runningSeconds: 61 * 60, groupID: "session:kc", groupName: "kiwi-channels",
+            tabID: "window:kc2", sessionName: "exp"),
     ]
 }
 
@@ -290,7 +290,7 @@ extension DemoService {
 
     static func macSession(_ agent: Agent) -> BackgroundSession {
         BackgroundSession(
-            shortID: String(agent.claudeSessionID.prefix(8)), sessionID: agent.claudeSessionID, name: agent.rexWindow ?? agent.name,
+            shortID: String(agent.claudeSessionID.prefix(8)), sessionID: agent.claudeSessionID, name: agent.sessionName ?? agent.name,
             cwd: agent.cwd, kind: .background, state: .working, pid: agent.pid, status: .busy, startedAt: Date())
     }
 

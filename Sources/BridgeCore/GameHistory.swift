@@ -129,6 +129,6 @@ extension Agent {
     init(parked: ParkedSession) {
         self.init(
             pid: 0, block: Self.windowsSessionPrefix + (parked.shortID ?? parked.sessionID), claudeSessionID: parked.sessionID,
-            cwd: parked.cwd, args: "", source: "claude --bg", rexWindow: parked.name)
+            cwd: parked.cwd, args: "", source: "claude --bg", sessionName: parked.name)
     }
 }

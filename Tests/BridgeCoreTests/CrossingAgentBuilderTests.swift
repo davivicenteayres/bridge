@@ -9,7 +9,7 @@ private func agent(
     session: String = sessionID, cwd: String = #"C:\Users\dev\code\work\web-server"#, args: String = "", tab: String? = "b1-web-server",
     pid: Int = 0
 ) -> Agent {
-    Agent(pid: pid, block: "win-bg:3f2a9c1e", claudeSessionID: session, cwd: cwd, args: args, rexWindow: tab)
+    Agent(pid: pid, block: "win-bg:3f2a9c1e", claudeSessionID: session, cwd: cwd, args: args, sessionName: tab)
 }
 
 private let seat = ChannelSeat(channel: "team", handle: "b1", folder: #"C:\Users\dev\code\work\web-server"#, session: sessionID, running: false)
@@ -38,7 +38,7 @@ private func tempURL(_ name: String) -> URL {
         }
         let asleep = try #require(Agent(session: session(), on: .windows))
         #expect(asleep.pid == 0 && asleep.claudeSessionID == sessionID && asleep.block == "win-bg:3f2a9c1e")
-        #expect(asleep.rexWindow == "b1-web-server" && asleep.project == "web-server")
+        #expect(asleep.sessionName == "b1-web-server" && asleep.project == "web-server")
         #expect(Agent(session: session(pid: 4242), on: .windows)?.pid == 4242)
         #expect(Agent(session: session(.interactive), on: .windows) == nil)
         #expect(Agent(session: session(id: nil), on: .windows) == nil)

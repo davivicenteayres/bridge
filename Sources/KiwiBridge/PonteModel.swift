@@ -70,7 +70,7 @@ extension AppModel {
 
     var migrated: [(agent: Agent, record: CrossingRecord)] {
         (macAgents?.agents ?? []).compactMap { agent in
-            arrived.first { $0.macHandle?.replacingOccurrences(of: "rex:", with: "") == agent.block }.map { (agent, $0) }
+            arrived.first { $0.macHandle == agent.block }.map { (agent, $0) }
         }
     }
 

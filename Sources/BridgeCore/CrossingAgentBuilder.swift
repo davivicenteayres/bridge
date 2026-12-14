@@ -80,13 +80,13 @@ public struct CrossingAgentBuilder: Sendable {
     }
 
     public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset]) -> Preset? {
-        if let first = agent.rexWindow?.split(separator: "-").first.map({ $0.lowercased() }) {
+        if let first = agent.sessionName?.split(separator: "-").first.map({ $0.lowercased() }) {
             let bare = String(first.reversed().drop(while: { $0.isASCII && $0.isNumber }).reversed())
             for word in [first, bare] where !word.isEmpty {
                 if let byShortcut = presets.first(where: { !$0.shortcut.isEmpty && $0.shortcut.lowercased() == word }) { return byShortcut }
             }
         }
-        guard let role = seat?.role.flatMap(AgentRole.init(word:)) ?? AgentRole.of(args: agent.args, tab: agent.rexWindow) else { return nil }
+        guard let role = seat?.role.flatMap(AgentRole.init(word:)) ?? AgentRole.of(args: agent.args, tab: agent.sessionName) else { return nil }
         let builtIn = Preset.builtIns.first { $0.channelsRole == role.rawValue }
         return presets.first { $0.id == builtIn?.id } ?? builtIn
     }
@@ -110,7 +110,7 @@ public struct CrossingAgentBuilder: Sendable {
         let crossing = CrossingAgent(
             handle: seat.handle, channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias,
             sessionID: agent.claudeSessionID, pid: agent.pid, project: agent.project, macFolder: macFolder,
-            tab: agent.rexWindow ?? agent.name, preset: preset,
+            tab: agent.sessionName ?? agent.name, preset: preset,
             neverLeaves: stayHere.covering(macPath: macFolder) != nil, windowsFolder: agent.isWindowsPath ? agent.cwd : nil)
         if let problem = crossing.problem { return .failure(CrossingAgentProblem(.windows, problem)) }
         return .success(crossing)
