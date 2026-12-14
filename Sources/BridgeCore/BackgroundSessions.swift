@@ -1,0 +1,462 @@
+import Foundation
+
+public enum SessionDevice: String, Sendable, Equatable, CaseIterable {
+    case mac
+    case windows
+
+    public var label: String {
+        switch self {
+        case .mac: "Mac"
+        case .windows: "Windows"
+        }
+    }
+}
+
+public struct BackgroundSession: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        case interactive, background, other(String)
+
+        init(_ raw: String) {
+            switch raw {
+            case "interactive": self = .interactive
+            case "background": self = .background
+            default: self = .other(raw)
+            }
+        }
+    }
+
+    public enum State: Sendable, Equatable {
+        case working, blocked, done, failed, stopped, other(String)
+
+        init(_ raw: String) {
+            switch raw {
+            case "working": self = .working
+            case "blocked": self = .blocked
+            case "done": self = .done
+            case "failed": self = .failed
+            case "stopped": self = .stopped
+            default: self = .other(raw)
+            }
+        }
+    }
+
+    public enum Status: Sendable, Equatable {
+        case busy, waiting, idle, other(String)
+
+        init(_ raw: String) {
+            switch raw {
+            case "busy": self = .busy
+            case "waiting": self = .waiting
+            case "idle": self = .idle
+            default: self = .other(raw)
+            }
+        }
+    }
+
+    public var shortID: String?
+    public var sessionID: String?
+    public var name: String?
+    public var cwd: String
+    public var kind: Kind
+    public var state: State?
+    public var pid: Int?
+    public var status: Status?
+    public var waitingFor: String?
+    public var startedAt: Date
+
+    public init(
+        shortID: String? = nil, sessionID: String? = nil, name: String? = nil, cwd: String, kind: Kind, state: State? = nil,
+        pid: Int? = nil, status: Status? = nil, waitingFor: String? = nil, startedAt: Date
+    ) {
+        self.shortID = shortID
+        self.sessionID = sessionID
+        self.name = name
+        self.cwd = cwd
+        self.kind = kind
+        self.state = state
+        self.pid = pid
+        self.status = status
+        self.waitingFor = waitingFor
+        self.startedAt = startedAt
+    }
+
+    public var isAlive: Bool { pid != nil }
+
+    public var isAsleep: Bool {
+        guard kind == .background, pid == nil, let state else { return false }
+        return state == .working || state == .blocked || state == .done
+    }
+}
+
+public struct BackgroundSessionList: Sendable, Equatable {
+    public var device: SessionDevice
+    public var sessions: [BackgroundSession]
+    public var problem: String?
+
+    public init(device: SessionDevice, sessions: [BackgroundSession] = [], problem: String? = nil) {
+        self.device = device
+        self.sessions = sessions
+        self.problem = problem
+    }
+}
+
+public struct StartedSession: Sendable, Equatable {
+    public var shortID: String
+    public var name: String?
+    public var note: String?
+
+    public init(shortID: String, name: String? = nil, note: String? = nil) {
+        self.shortID = shortID
+        self.name = name
+        self.note = note
+    }
+
+    public var isCopy: Bool { note != nil }
+}
+
+public struct SessionStart: Sendable, Equatable {
+    public var name: String
+    public var folder: String
+    public var prompt: String
+    public var options: [String]
+
+    public init(name: String, folder: String, prompt: String, options: [String] = []) {
+        self.name = name
+        self.folder = folder
+        self.prompt = prompt
+        self.options = options
+    }
+}
+
+public struct SessionResume: Sendable, Equatable {
+    public var sessionID: String
+    public var folder: String?
+    public var message: String
+    public var options: [String]
+
+    public init(sessionID: String, folder: String? = nil, message: String, options: [String] = []) {
+        self.sessionID = sessionID
+        self.folder = folder
+        self.message = message
+        self.options = options
+    }
+}
+
+public enum SessionError: Error, Sendable, Equatable, CustomStringConvertible {
+    case invalid(String)
+    case unreachable
+    case claudeMissing
+    case folderMissing(String)
+    case stillRunning(String)
+    case notFound(String)
+    case timedOut(String)
+    case failed(String)
+
+    public var description: String {
+        switch self {
+        case .invalid(let why): why
+        case .unreachable: "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?"
+        case .claudeMissing: "Não achei o Claude Code nesse computador."
+        case .folderMissing(let folder): "A pasta \(folder) não existe nesse computador."
+        case .stillRunning(let id): "A sessão \(id) ainda está rodando: retomar agora criaria uma cópia."
+        case .notFound(let id): "Não achei a sessão \(id)."
+        case .timedOut(let what): "\(what) passou do tempo."
+        case .failed(let why): why
+        }
+    }
+}
+
+public struct BackgroundSessionsConfig: Sendable {
+    public var macClaudePath: String = BackgroundSessionsConfig.findClaude()
+    public var listTimeout: Duration = .seconds(15)
+    public var startTimeout: Duration = .seconds(90)
+    public var stopTimeout: Duration = .seconds(30)
+    public var stopAllTimeout: Duration = .seconds(60)
+
+    public init() {}
+
+    public static func findClaude() -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? "claude"
+    }
+}
+
+public struct BackgroundSessions: Sendable {
+    public let device: SessionDevice
+    public let config: BackgroundSessionsConfig
+    let bridge: WindowsBridge
+
+    public init(
+        device: SessionDevice, config: BackgroundSessionsConfig = BackgroundSessionsConfig(), bridge: BridgeConfig = BridgeConfig(),
+        runner: any CommandRunner = ProcessRunner()
+    ) {
+        self.device = device
+        self.config = config
+        self.bridge = WindowsBridge(config: bridge, runner: runner)
+    }
+
+    static let macFolderMissing: Int32 = 126
+    static let claudeNotFound: Int32 = 127
+    static let maxPrompt = 4000
+    static let maxOption = 4000
+    static let maxWindowsCommandLine = 24000
+    static let forbiddenOptions: Set<String> = [
+        "--bg", "--background", "-p", "--print", "--resume", "-r", "--continue", "-c", "--fork-session", "--name", "-n",
+    ]
+
+    public func list() async -> BackgroundSessionList {
+        let result = await claude(["agents", "--json", "--all"], in: nil, timeout: config.listTimeout)
+        if let error = Self.error(result, doing: "A lista de sessões") {
+            return BackgroundSessionList(device: device, problem: error.description)
+        }
+        guard let sessions = Self.parseList(result.stdout) else {
+            return BackgroundSessionList(device: device, problem: "O Claude Code do \(device.label) respondeu num formato que não conheço.")
+        }
+        return BackgroundSessionList(device: device, sessions: sessions)
+    }
+
+    public func start(_ request: SessionStart) async -> Result<StartedSession, SessionError> {
+        if let problem = Self.nameProblem(request.name) ?? folderProblem(request.folder) ?? Self.promptProblem(request.prompt)
+            ?? Self.optionsProblem(request.options)
+        {
+            return .failure(.invalid(problem))
+        }
+        let arguments = ["--bg", "--name", request.name] + request.options + [request.prompt]
+        return await launch(arguments, in: request.folder, doing: "Abrir a sessão")
+    }
+
+    public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid("Sessão inválida: \(request.sessionID)")) }
+        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) { return .failure(.invalid(problem)) }
+        let listed = await list()
+        if let problem = listed.problem { return .failure(.failed(problem)) }
+        let known = listed.sessions.first { $0.sessionID == request.sessionID }
+        if known?.isAlive == true { return .failure(.stillRunning(request.sessionID)) }
+        guard let folder = request.folder ?? known?.cwd else { return .failure(.notFound(request.sessionID)) }
+        if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
+        let arguments = ["--resume", request.sessionID, "--bg"] + request.options + [request.message]
+        return await launch(arguments, in: folder, doing: "Retomar a sessão")
+    }
+
+    public func stop(_ id: String) async -> SessionError? {
+        guard Self.isValidShortID(id) else { return .invalid("Sessão inválida: \(id)") }
+        return Self.error(await claude(["stop", id], in: nil, timeout: config.stopTimeout), doing: "Parar a sessão")
+    }
+
+    public func stopAll() async -> SessionError? {
+        Self.error(await claude(["daemon", "stop", "--any"], in: nil, timeout: config.stopAllTimeout), doing: "Desligar as sessões")
+    }
+
+    func launch(_ arguments: [String], in folder: String, doing what: String) async -> Result<StartedSession, SessionError> {
+        if device == .windows, Self.windowsCommandLine(arguments).count > Self.maxWindowsCommandLine {
+            return .failure(.invalid("O comando ficou grande demais pro Windows; encurte o prompt ou as opções."))
+        }
+        let result = await claude(arguments, in: folder, timeout: config.startTimeout)
+        if let error = Self.error(result, doing: what, folder: folder) { return .failure(error) }
+        guard let started = Self.parseStarted(result.stdout) else {
+            return .failure(.failed("\(what): o Claude Code não disse qual sessão abriu."))
+        }
+        return .success(started)
+    }
+
+    func claude(_ arguments: [String], in folder: String?, timeout: Duration) async -> CommandResult {
+        switch device {
+        case .mac:
+            return await bridge.runner.run(
+                "/bin/zsh", ["-l", "-c", Self.macScript, "kb-claude", folder ?? "~", config.macClaudePath] + arguments, timeout: timeout)
+        case .windows:
+            let script = Self.windowsScript(commandLine: Self.windowsCommandLine(arguments), folder: folder)
+            return await bridge.ssh(bridge.config.windowsHost, PowerShell.commandLine(script), timeout: timeout)
+        }
+    }
+
+    static let macScript = #"""
+        dir=$1; shift
+        [ "$dir" = "~" ] && dir=$HOME
+        cd -- "$dir" 2>/dev/null || exit 126
+        exec "$@"
+        """#
+
+    static func windowsScript(commandLine: String, folder: String?) -> String {
+        struct Job: Encodable {
+            var cmdline: String
+            var dir: String?
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let job = (try? encoder.encode(Job(cmdline: commandLine, dir: folder))) ?? Data("{}".utf8)
+        return """
+            $ErrorActionPreference = 'Stop'
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+            $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(job.base64EncodedString())')) | ConvertFrom-Json
+            $exe = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
+            if (-not $exe) {
+              $local = Join-Path $env:USERPROFILE '.local\\bin\\claude.exe'
+              if (Test-Path -LiteralPath $local -PathType Leaf) { $exe = $local }
+            }
+            if (-not $exe) { [Console]::Error.WriteLine('claude.exe não encontrado'); exit 127 }
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $exe
+            $psi.Arguments = $job.cmdline
+            if ($job.dir) {
+              if (-not (Test-Path -LiteralPath $job.dir -PathType Container)) { [Console]::Error.WriteLine('pasta não existe'); exit 126 }
+              $psi.WorkingDirectory = $job.dir
+            } else {
+              $psi.WorkingDirectory = $env:USERPROFILE
+            }
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardInput = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+            $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $p.StandardInput.Close()
+            $err = $p.StandardError.ReadToEndAsync()
+            $out = $p.StandardOutput.ReadToEnd()
+            $p.WaitForExit()
+            [Console]::Out.Write($out)
+            [Console]::Error.Write($err.Result)
+            exit $p.ExitCode
+            """
+    }
+
+    static func windowsCommandLine(_ arguments: [String]) -> String {
+        arguments.map(windowsQuote).joined(separator: " ")
+    }
+
+    static func windowsQuote(_ argument: String) -> String {
+        let special: Set<Character> = [" ", "\t", "\n", "\u{0B}", "\""]
+        if !argument.isEmpty, !argument.contains(where: special.contains) { return argument }
+        var quoted = "\""
+        var backslashes = 0
+        for character in argument {
+            if character == "\\" {
+                backslashes += 1
+                continue
+            }
+            if character == "\"" {
+                quoted += String(repeating: "\\", count: backslashes * 2 + 1) + "\""
+            } else {
+                quoted += String(repeating: "\\", count: backslashes) + String(character)
+            }
+            backslashes = 0
+        }
+        return quoted + String(repeating: "\\", count: backslashes * 2) + "\""
+    }
+
+    static func error(_ result: CommandResult, doing what: String, folder: String? = nil) -> SessionError? {
+        if result.timedOut { return .timedOut(what) }
+        switch result.exitCode {
+        case 0: return nil
+        case WindowsBridge.sshConnectionFailed: return .unreachable
+        case claudeNotFound: return .claudeMissing
+        case macFolderMissing: return .folderMissing(folder ?? "?")
+        default:
+            var why = "\(what) saiu com erro \(result.exitCode)"
+            if let detail = WindowsBridge.firstLine(result.stderr) ?? WindowsBridge.firstLine(result.stdout) { why += ": \(detail)" }
+            return .failed(why)
+        }
+    }
+
+    struct RawSession: Decodable {
+        var id: String?
+        var sessionId: String?
+        var name: String?
+        var cwd: String
+        var kind: String
+        var state: String?
+        var pid: Int?
+        var status: String?
+        var waitingFor: String?
+        var startedAt: Double
+
+        var session: BackgroundSession {
+            BackgroundSession(
+                shortID: id, sessionID: sessionId, name: name, cwd: cwd, kind: .init(kind), state: state.map(BackgroundSession.State.init),
+                pid: pid, status: status.map(BackgroundSession.Status.init), waitingFor: waitingFor,
+                startedAt: Date(timeIntervalSince1970: startedAt / 1000))
+        }
+    }
+
+    static func parseList(_ output: String) -> [BackgroundSession]? {
+        let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("[") }) else { return nil }
+        let json = lines[start...].joined(separator: "\n")
+        guard let raw = JSONDecoder.lenient([Lenient<RawSession>].self, from: Data(json.utf8)) else { return nil }
+        return raw.values().map(\.session)
+    }
+
+    static func parseStarted(_ output: String) -> StartedSession? {
+        var started: StartedSession?
+        var notes: [String] = []
+        for line in output.split(whereSeparator: \.isNewline) {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.lowercased().hasPrefix("note:") {
+                notes.append(String(text.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+                continue
+            }
+            let parts = text.split(separator: "·").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard started == nil, parts.count >= 2, parts[0] == "backgrounded", isValidShortID(parts[1]) else { continue }
+            started = StartedSession(shortID: parts[1], name: parts.count > 2 && !parts[2].isEmpty ? parts[2] : nil)
+        }
+        if !notes.isEmpty { started?.note = notes.joined(separator: " ") }
+        return started
+    }
+
+    static func nameProblem(_ name: String) -> String? {
+        isValidShortID(name) ? nil : "Nome de sessão inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
+    }
+
+    func folderProblem(_ folder: String) -> String? {
+        let bad = "Pasta inválida: \(folder)"
+        guard !folder.isEmpty, folder.count <= 1024, !Self.hasControl(folder, allowing: []) else { return bad }
+        switch device {
+        case .mac:
+            guard folder.hasPrefix("/") else { return bad }
+            return folder.split(separator: "/").contains("..") ? bad : nil
+        case .windows:
+            let chars = Array(folder)
+            guard chars.count >= 3, chars[0].isASCII, chars[0].isLetter, chars[1] == ":", chars[2] == "\\" || chars[2] == "/",
+                !folder.contains("\"")
+            else { return bad }
+            return folder.split(whereSeparator: { $0 == "\\" || $0 == "/" }).contains("..") ? bad : nil
+        }
+    }
+
+    static func promptProblem(_ prompt: String) -> String? {
+        if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "O recado da sessão está vazio." }
+        if prompt.count > maxPrompt { return "O recado da sessão passou de \(maxPrompt) caracteres." }
+        if prompt.hasPrefix("-") { return "O recado da sessão não pode começar com -." }
+        if hasControl(prompt, allowing: ["\n", "\t"]) { return "O recado da sessão tem um caractere de controle." }
+        return nil
+    }
+
+    static func optionsProblem(_ options: [String]) -> String? {
+        for option in options {
+            if forbiddenOptions.contains(option) || forbiddenOptions.contains(where: { option.hasPrefix($0 + "=") }) {
+                return "A opção \(option) é da Bridge, não do preset."
+            }
+            if option.count > maxOption || hasControl(option, allowing: ["\n", "\t"]) {
+                return "Uma opção do preset é longa demais ou tem caractere de controle."
+            }
+        }
+        return nil
+    }
+
+    static func hasControl(_ text: String, allowing allowed: Set<Character>) -> Bool {
+        text.contains { character in
+            !allowed.contains(character) && character.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        }
+    }
+
+    static func isValidShortID(_ id: String) -> Bool {
+        guard let first = id.first, first.isASCII, first.isLetter || first.isNumber, id.count <= 64 else { return false }
+        return id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+    }
+
+    static func isValidSessionID(_ id: String) -> Bool {
+        WindowsBridge.isValidSessionID(id)
+    }
+}
