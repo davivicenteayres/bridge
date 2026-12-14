@@ -258,7 +258,7 @@ struct AgentStateBadge: View {
                 badge
             }
             .buttonStyle(.plain)
-            .help(needsHelp)
+            .help(seat.needsPersonHint)
             .accessibilityLabel("Precisa de você. \(seat.opens?.says ?? "Abrir o Channels")")
         } else {
             badge.help(help)
@@ -300,11 +300,6 @@ struct AgentStateBadge: View {
     }
 
     private var ran: String { "Rodando há \(Format.running(running))." }
-
-    private var needsHelp: String {
-        let question = seat.gate?.ask.map { " (pergunta #\($0))" } ?? ""
-        return "Espera uma resposta sua no canal \(seat.channel)\(question). Clique pra abrir \(seat.opens == nil ? "o Channels" : "a pergunta no Channels")."
-    }
 
     private var help: String {
         switch state {

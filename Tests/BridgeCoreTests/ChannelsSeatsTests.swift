@@ -59,6 +59,24 @@ private func agent(pid: Int, session: String = "") -> Agent {
         #expect(ChannelsLink("kiwi://open/\(tag)")?.target == .channel)
     }
 
+    @Test func theHintOfASeatThatNeedsYouSaysWhatItsLinkOpens() throws {
+        let tag = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+        let waits = ChannelSeat.Gate(kind: "decision", by: "owner")
+        let onTask = ChannelSeat(channel: "app", handle: "owl", folder: "", state: .waiting, gate: waits, link: "kiwi://open/\(tag)?task=T7")
+        let onChannel = ChannelSeat(channel: "app", handle: "owl", folder: "", state: .waiting, gate: waits, link: "kiwi://open/\(tag)")
+        let onAsk = ChannelSeat(
+            channel: "app", handle: "owl", folder: "", state: .waiting, gate: .init(kind: "decision", ask: 31, by: "owner"),
+            link: "kiwi://open/\(tag)?ask=31")
+        let noLink = ChannelSeat(channel: "app", handle: "owl", folder: "", state: .waiting, gate: .init(kind: "decision", ask: 31, by: "owner"))
+
+        #expect(onTask.needsPerson)
+        #expect(onTask.needsPersonHint == "Espera uma resposta sua no canal app. Clique pra abrir a tarefa T7 no Channels.")
+        #expect(onTask.opens?.says == "Abrir a tarefa T7 no Channels")
+        #expect(onChannel.needsPersonHint == "Espera uma resposta sua no canal app. Clique pra abrir o canal no Channels.")
+        #expect(onAsk.needsPersonHint == "Espera uma resposta sua no canal app (pergunta #31). Clique pra abrir a pergunta #31 no Channels.")
+        #expect(noLink.needsPersonHint == "Espera uma resposta sua no canal app (pergunta #31). Clique pra abrir o Channels.")
+    }
+
     @Test func aKiwiWithoutTheLinkOpensNothing() throws {
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: seatsOutput))).seats
 

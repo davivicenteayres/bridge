@@ -84,6 +84,12 @@ public struct ChannelSeat: Sendable, Equatable, Decodable {
 
     public var opens: ChannelsLink? { link.flatMap(ChannelsLink.init(_:)) }
 
+    public var needsPersonHint: String {
+        let question = gate?.ask.map { " (pergunta #\($0))" } ?? ""
+        let opening = opens.map { "\($0.what) no Channels" } ?? "o Channels"
+        return "Espera uma resposta sua no canal \(channel)\(question). Clique pra abrir \(opening)."
+    }
+
     public var agentRole: AgentRole? { role.flatMap(AgentRole.init(rawValue:)) }
 }
 
@@ -111,13 +117,15 @@ public struct ChannelsLink: Sendable, Equatable {
         }
     }
 
-    public var says: String {
+    public var what: String {
         switch target {
-        case .ask(let number): "Abrir a pergunta #\(number) no Channels"
-        case .task(let id): "Abrir a tarefa \(id) no Channels"
-        case .channel: "Abrir o canal no Channels"
+        case .ask(let number): "a pergunta #\(number)"
+        case .task(let id): "a tarefa \(id)"
+        case .channel: "o canal"
         }
     }
+
+    public var says: String { "Abrir \(what) no Channels" }
 }
 
 public struct ChannelSeats: Sendable, Equatable {
