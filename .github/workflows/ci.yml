@@ -34,6 +34,8 @@ jobs:
         run: scripts/check-action-pins.sh
       - name: forbidden
         run: scripts/check-forbidden.sh
+      - name: privileged deps
+        run: scripts/check-privileged-deps.sh
       - name: agent trailer
         if: github.event_name == 'pull_request'
         env:

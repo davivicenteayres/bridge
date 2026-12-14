@@ -15,6 +15,7 @@ struct CommandsJob: Decodable, Equatable {
     var pid: Int?
     var bundle: String?
     var ref: String?
+    var src: String?
 }
 
 @Suite struct WindowsCommandsTests {
@@ -52,6 +53,40 @@ struct CommandsJob: Decodable, Equatable {
         #expect(await c.bundle(folder: "C:\\x", branch: "main", haves: [], to: "../a.bundle").exitCode == 2)
         #expect(await c.isRunning(pid: 1) == nil)
         #expect(runner.calls.isEmpty)
+    }
+
+    @Test func theMirrorJobTakesAPathInsideTheProfileAndCapsTheHaves() async throws {
+        let runner = ScriptedCommands([("windows", CommandResult(exitCode: 0))])
+        let c = commands(runner)
+        for source in ["../x", "C:\\x", "code\\x", "/code/x", "-code", "code/a b", "code/~x"] {
+            #expect(await c.mirrorBundle(source: source, haves: [], to: ".kiwibridge/g.bundle").exitCode == 2, "\(source)")
+        }
+        #expect(await c.mirrorBundle(source: "code/x", haves: ["HEAD"], to: ".kiwibridge/g.bundle").exitCode == 2)
+        #expect(runner.calls.isEmpty)
+
+        let haves = (0..<150).map { String(format: "%040x", $0) }
+        _ = await c.mirrorBundle(source: "code/side-project", haves: haves, to: ".kiwibridge/g.bundle")
+        let sent = try job(try #require(runner.calls.first))
+        #expect(sent == CommandsJob(op: "mirror", haves: Array(haves.prefix(100)), out: ".kiwibridge/g.bundle", src: "code/side-project"))
+    }
+
+    @Test(arguments: [("WindowsCommands", WindowsCommands.script), ("WindowsFiles", WindowsFiles.script)])
+    func everySlashInAWindowsPathBecomesABackslash(name: String, script: String) {
+        let replaces = script.components(separatedBy: "-replace '/', ").dropFirst()
+        #expect(!replaces.isEmpty, "\(name)")
+        for rest in replaces {
+            #expect(rest.hasPrefix("'\\')"), "\(name): -replace '/', \(rest.prefix(8))")
+        }
+    }
+
+    @Test func theBranchListFromTheWindowsKeepsOnlyCleanBranches() {
+        let a = String(repeating: "a", count: 40), b = String(repeating: "b", count: 40)
+        let out = [
+            "branch=\(a) refs/heads/main", "branch=\(b) refs/heads/t12/fix", "branch=\(a) refs/heads/../evil", "branch=\(a) refs/heads/-x",
+            "branch=\(a) refs/tags/v1", "branch=HEAD refs/heads/x", "branch=\(a.uppercased()) refs/heads/y", "branch=\(a) refs/heads/a b",
+            "branch=\(a) refs/heads/café", "tip=\(a)", "",
+        ].joined(separator: "\r\n")
+        #expect(WindowsCommands.mirrorBranches(out) == ["main": a, "t12/fix": b])
     }
 
     @Test func theBundleJobCarriesTheHavesAndAnswersWithTheTip() async throws {

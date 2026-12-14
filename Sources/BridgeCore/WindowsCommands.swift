@@ -19,6 +19,8 @@ public struct WindowsCommands: Sendable {
     static let noBranch: Int32 = 4
     static let bundleFailed: Int32 = 5
     static let noChannel: Int32 = 3
+    public static let notARepo: Int32 = 7
+    public static let nothingNew: Int32 = 9
 
     public func run(_ program: Program, _ arguments: [String], in folder: String?, token: String? = nil, timeout: Duration? = nil) async
         -> CommandResult
@@ -61,6 +63,31 @@ public struct WindowsCommands: Sendable {
             WindowsFiles.isValid(path)
         else { return CommandResult(exitCode: 2, stderr: "pedido de fetch inválido") }
         return await send(Job(dir: folder, bundle: path, branch: branch, ref: ref), timeout: bundleTimeout)
+    }
+
+    public func mirrorBundle(source: String, haves: [String], to path: String) async -> CommandResult {
+        struct Job: Encodable {
+            var op = "mirror"
+            var src: String
+            var haves: [String]
+            var out: String
+        }
+        guard WindowsFiles.isValid(source), haves.allSatisfy(MacCrossingSide.isSHA), WindowsFiles.isValid(path)
+        else { return CommandResult(exitCode: 2, stderr: "pedido de espelho inválido") }
+        return await send(Job(src: source, haves: Array(haves.prefix(100)), out: path), timeout: bundleTimeout)
+    }
+
+    public static func mirrorBranches(_ output: String) -> [String: String] {
+        var branches: [String: String] = [:]
+        for line in PowerShell.lines(output) where line.hasPrefix("branch=") {
+            let parts = line.dropFirst("branch=".count).split(separator: " ", omittingEmptySubsequences: true)
+            guard parts.count == 2, parts[1].hasPrefix("refs/heads/") else { continue }
+            let sha = String(parts[0])
+            let name = String(parts[1].dropFirst("refs/heads/".count))
+            guard MacCrossingSide.isSHA(sha), MacCrossingSide.isBranch(name) else { continue }
+            branches[name] = sha
+        }
+        return branches
     }
 
     public func isRunning(pid: Int) async -> Bool? {
@@ -211,6 +238,30 @@ public struct WindowsCommands: Sendable {
             $b = Join-Path $env:USERPROFILE ($job.bundle -replace '/', '\\')
             if (-not (Test-Path -LiteralPath $b -PathType Leaf)) { [Console]::Error.WriteLine('o pacote do código não está no Windows'); exit 8 }
             $r = Run $git ("-c transfer.fsckObjects=true fetch --quiet --no-tags `"$b`" +refs/heads/$($job.branch):$($job.ref)") $dir $null
+            [Console]::Error.Write($r.err)
+            if ($r.code -ne 0) { exit 5 }
+          }
+          'mirror' {
+            $git = Find 'git'
+            if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
+            $src = Join-Path $env:USERPROFILE ($job.src -replace '/', '\\')
+            if (-not (Test-Path -LiteralPath $src -PathType Container)) { [Console]::Error.WriteLine('a pasta do repo não existe no Windows'); exit 126 }
+            $refs = Run $git 'for-each-ref "--format=%(objectname) %(refname)" refs/heads/' $src $null
+            if ($refs.code -ne 0) { [Console]::Error.Write($refs.err); exit 7 }
+            foreach ($line in ($refs.out -split "`n")) {
+              $l = $line.Trim()
+              if ($l) { [Console]::Out.WriteLine('branch=' + $l) }
+            }
+            $not = @()
+            foreach ($h in $job.haves) {
+              if ((Run $git "cat-file -e $h^{commit}" $src $null).code -eq 0) { $not += "^$h" }
+            }
+            $count = Run $git ('rev-list --count --branches ' + ($not -join ' ')) $src $null
+            if ($count.code -ne 0) { [Console]::Error.Write($count.err); exit 5 }
+            if ($count.out.Trim() -eq '0') { exit 9 }
+            $out = Join-Path $env:USERPROFILE ($job.out -replace '/', '\\')
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
+            $r = Run $git ("bundle create `"$out`" --branches " + ($not -join ' ')) $src $null
             [Console]::Error.Write($r.err)
             if ($r.code -ne 0) { exit 5 }
           }

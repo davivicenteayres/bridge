@@ -111,7 +111,7 @@ public actor BuildGateService {
 
         let info: SourceMirror.CommitInfo
         do { info = try await fetcher.fetch(repo: request.repo, source: repo.source, commit: request.commit) } catch {
-            return await refuse(message, channel, error == .windowsInGameMode ? "gameMode" : "fetch", "Não rodei: \(error).")
+            return await refuse(message, channel, error == .windowsUnreachable ? "gameMode" : "fetch", "Não rodei: \(error).")
         }
 
         onEvent?(.checked(channel: channel.alias, seq: message.seq, commit: info, argv: argv))

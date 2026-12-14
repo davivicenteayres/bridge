@@ -27,13 +27,13 @@ let package = Package(
 
         .target(name: "BuildGateCore"),
         .target(name: "BuildGate", dependencies: [
-            "BuildGateCore",
+            "BridgeCore", "BuildGateCore",
             .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
         ]),
         .executableTarget(name: "kb-run-build", dependencies: ["BuildGateCore"]),
         .executableTarget(name: "kb-gate", dependencies: ["BuildGate", "BuildGateCore"]),
         .testTarget(name: "BuildGateTests", dependencies: [
-            "BuildGate", "BuildGateCore", .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
+            "BridgeCore", "BuildGate", "BuildGateCore", .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
         ]),
     ]
 )
