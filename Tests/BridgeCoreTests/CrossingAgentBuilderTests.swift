@@ -165,21 +165,25 @@ private func tempURL(_ name: String) -> URL {
         #expect(noSeatFake.recorded.isEmpty)
         let (gone, _) = try builder(CommandResult(exitCode: 3), folders: ["work/web-server": "/x/web-server"])
         #expect(
-            await gone.build(agent(), seat: seat, presets: [], stayHere: StayHereList())
+            await gone.build(agent(), seat: seat, presets: Preset.builtIns, stayHere: StayHereList())
                 == .failure(CrossingAgentProblem(.notMovable, "o canal dele não está no kiwi do Windows")))
         #expect(
             await b.build(agent(session: ""), seat: seat, presets: [], stayHere: StayHereList())
                 == .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele")))
 
-        let (inChannel, _) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
+        let (inChannel, inChannelFake) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
         #expect(
             await inChannel.build(agent(tab: "foo"), seat: seat, presets: Preset.builtIns, stayHere: StayHereList())
                 == .failure(
                     CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")))
+        #expect(inChannelFake.recorded.isEmpty)
 
         let (down, _) = try builder(
             CommandResult(exitCode: 255, stderr: "ssh: connect to host x port 22: Operation timed out"), folders: ["work/web-server": "/x/web-server"])
-        guard case .failure(let p) = await down.build(agent(), seat: seat, presets: [], stayHere: StayHereList()) else { Issue.record("should fail"); return }
+        guard case .failure(let p) = await down.build(agent(), seat: seat, presets: Preset.builtIns, stayHere: StayHereList()) else {
+            Issue.record("should fail")
+            return
+        }
         #expect(p.kind == .windows)
         #expect(p.description.hasPrefix("não consegui ler o Channels do Windows"))
     }

@@ -61,6 +61,9 @@ public struct CrossingAgentBuilder: Sendable {
         self.macKiwiConfig = macKiwiConfig
     }
 
+    static let noPreset = CrossingAgentProblem(
+        .notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")
+
     func windowsChannel(_ alias: String) async throws(CrossingAgentProblem) -> WindowsCommands.Channel {
         switch await WindowsCommands(bridge: windows).channel(alias) {
         case .failure(let problem): throw problem
@@ -100,19 +103,16 @@ public struct CrossingAgentBuilder: Sendable {
         guard let seat else {
             return .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels"))
         }
+        guard let preset = Self.preset(for: agent, seat: seat, among: presets) else { return .failure(Self.noPreset) }
         let channel: WindowsCommands.Channel
         do { channel = try await windowsChannel(seat.channel) } catch { return .failure(error) }
         let macAlias = Self.macAlias(roomId: channel.roomId, config: try? Data(contentsOf: macKiwiConfig)) ?? seat.channel
         let crossing = CrossingAgent(
             handle: seat.handle, channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias,
             sessionID: agent.claudeSessionID, pid: agent.pid, project: agent.project, macFolder: macFolder,
-            tab: agent.rexWindow ?? agent.name, preset: Self.preset(for: agent, seat: seat, among: presets),
+            tab: agent.rexWindow ?? agent.name, preset: preset,
             neverLeaves: stayHere.covering(macPath: macFolder) != nil, windowsFolder: agent.isWindowsPath ? agent.cwd : nil)
         if let problem = crossing.problem { return .failure(CrossingAgentProblem(.windows, problem)) }
-        if crossing.preset == nil {
-            return .failure(
-                CrossingAgentProblem(.notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer"))
-        }
         return .success(crossing)
     }
 }
