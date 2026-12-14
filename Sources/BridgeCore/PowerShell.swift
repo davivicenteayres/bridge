@@ -2,7 +2,7 @@ import Foundation
 
 enum PowerShell {
     static func commandLine(_ script: String) -> String {
-        "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(encode(script))"
+        "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(encode(script)); exit $LASTEXITCODE"
     }
 
     static func encode(_ script: String) -> String {
