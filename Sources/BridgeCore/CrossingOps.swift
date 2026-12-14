@@ -139,6 +139,22 @@ public struct LiveCrossingOps: CrossingOps {
             throw .refused("O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.", twin: false)
         }
 
+        try await macChecks(a)
+
+        if let why = await macBranchProblem(a, branch: branch) { throw .refused(why, twin: false) }
+
+        let macKey = onMac(keyPath(a))
+        let macConversation = "\(onMac(".claude/projects"))/\(Self.claudeProjectFolder(a.macFolder))/\(a.sessionID).jsonl"
+        let macCursor = onMac(cursorPath(a.macAlias, a))
+        return [
+            CrossingFile(kind: .conversation, windowsPath: conversation, macPath: macConversation),
+            CrossingFile(kind: .key, windowsPath: key, macPath: macKey),
+            CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macCursor, optional: true),
+            CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macCursor + ".seen", optional: true),
+        ]
+    }
+
+    func macChecks(_ a: CrossingAgent) async throws(CrossingError) {
         let fm = FileManager.default
         let macKey = onMac(keyPath(a))
         if fm.fileExists(atPath: macKey) {
@@ -156,17 +172,6 @@ public struct LiveCrossingOps: CrossingOps {
         guard status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw .refused("O repo no Mac tem mudanças sem commit em \(a.macFolder): o código que vem do Windows precisa de um checkout limpo.", twin: false)
         }
-
-        if let why = await macBranchProblem(a, branch: branch) { throw .refused(why, twin: false) }
-
-        let macConversation = "\(projects)/\(Self.claudeProjectFolder(a.macFolder))/\(a.sessionID).jsonl"
-        let macCursor = onMac(cursorPath(a.macAlias, a))
-        return [
-            CrossingFile(kind: .conversation, windowsPath: conversation, macPath: macConversation),
-            CrossingFile(kind: .key, windowsPath: key, macPath: macKey),
-            CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macCursor, optional: true),
-            CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macCursor + ".seen", optional: true),
-        ]
     }
 
     func kiwiAs(_ a: CrossingAgent) -> String { "-c \(Preset.shellQuote(a.windowsAlias)) --as \(Preset.shellQuote(a.handle))" }
@@ -274,6 +279,12 @@ public struct LiveCrossingOps: CrossingOps {
     }
 
     public func bringCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
+        try await placeCode(a, code) { await fetchBranch(a, code.branch, into: incomingRef(a)) }
+    }
+
+    func placeCode(
+        _ a: CrossingAgent, _ code: CodeSnapshot, fetch: () async throws(CrossingError) -> CommandResult
+    ) async throws(CrossingError) -> MacCheckout {
         let symbolic = await git(a, ["symbolic-ref", "-q", "HEAD"])
         let head: String
         if symbolic.succeeded {
@@ -286,8 +297,8 @@ public struct LiveCrossingOps: CrossingOps {
         let was = await git(a, ["rev-parse", "-q", "--verify", "refs/heads/\(code.branch)"])
         let checkout = MacCheckout(head: head, branchWas: was.succeeded ? was.stdout.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
 
-        let fetch = await fetchBranch(a, code.branch, into: incomingRef(a))
-        guard fetch.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetch))") }
+        let fetched = try await fetch()
+        guard fetched.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetched))") }
         let got = await git(a, ["rev-parse", incomingRef(a)])
         guard got.succeeded, got.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == code.tip else {
             _ = await git(a, ["update-ref", "-d", incomingRef(a)])

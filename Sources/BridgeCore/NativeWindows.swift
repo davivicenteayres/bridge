@@ -1,0 +1,61 @@
+import Foundation
+
+public protocol NativeWindows: Sendable {
+    func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult
+    func git(_ arguments: [String], in folder: String) async -> CommandResult
+    func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult
+
+    func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem>
+    func download(_ path: String, to local: String, replace: Bool) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem>
+    func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem?
+    func remove(_ path: String) async -> WindowsFiles.Problem?
+    func removeJob(_ shortID: String) async -> WindowsFiles.Problem?
+
+    func isRunning(pid: Int) async -> Bool?
+    func sessions() async -> BackgroundSessionList
+    func stop(_ shortID: String) async -> SessionError?
+    func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError>
+}
+
+public struct LiveNativeWindows: NativeWindows {
+    let commands: WindowsCommands
+    let files: WindowsFiles
+    let claude: BackgroundSessions
+
+    public init(bridge: BridgeConfig = BridgeConfig(), runner: any CommandRunner = ProcessRunner()) {
+        let windows = WindowsBridge(config: bridge, runner: runner)
+        commands = WindowsCommands(bridge: windows)
+        files = WindowsFiles(bridge: windows)
+        claude = BackgroundSessions(device: .windows, bridge: bridge, runner: runner)
+    }
+
+    public func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult {
+        await commands.run(.kiwi, arguments, in: folder, token: token)
+    }
+
+    public func git(_ arguments: [String], in folder: String) async -> CommandResult {
+        await commands.run(.git, arguments, in: folder)
+    }
+
+    public func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
+        await commands.bundle(folder: folder, branch: branch, haves: haves, to: path)
+    }
+
+    public func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> { await files.info(path) }
+
+    public func download(_ path: String, to local: String, replace: Bool) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> {
+        await files.download(path, to: local, replace: replace)
+    }
+
+    public func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem? {
+        await files.upload(local, to: path, replace: replace)
+    }
+
+    public func remove(_ path: String) async -> WindowsFiles.Problem? { await files.remove(path) }
+    public func removeJob(_ shortID: String) async -> WindowsFiles.Problem? { await files.removeJob(shortID) }
+
+    public func isRunning(pid: Int) async -> Bool? { await commands.isRunning(pid: pid) }
+    public func sessions() async -> BackgroundSessionList { await claude.list() }
+    public func stop(_ shortID: String) async -> SessionError? { await claude.stop(shortID) }
+    public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> { await claude.resume(request) }
+}
