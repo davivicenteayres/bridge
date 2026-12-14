@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import BridgeCore
 
@@ -186,6 +187,29 @@ private func tempURL(_ name: String) -> URL {
         }
         #expect(p.kind == .windows)
         #expect(p.description.hasPrefix("não consegui ler o Channels do Windows"))
+    }
+
+    @Test func unreadSeatsAreNotTheSameAsNoSeat() async {
+        let asked = Mutex<[ChannelSeat?]>([])
+        let resolver: (Agent, ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> = { _, seat in
+            asked.withLock { $0.append(seat) }
+            return .failure(CrossingRefusal("resolver"))
+        }
+        let unreadable = WindowsSeatsRead.from(.failure(.failed("A lista de assentos saiu com erro 1: boom")))
+        #expect(
+            await unreadable.resolve(agent(), with: resolver)
+                == .failure(
+                    CrossingRefusal(
+                        "não consegui ler os assentos do Windows (A lista de assentos saiu com erro 1: boom): ninguém muda de computador por enquanto")))
+        #expect(asked.withLock { $0.isEmpty })
+        #expect(unreadable.seats == nil)
+
+        let read = WindowsSeatsRead.from(.success([seat]))
+        #expect(await read.resolve(agent(), with: resolver) == .failure(CrossingRefusal("resolver")))
+        #expect(await WindowsSeatsRead.from(.success([])).resolve(agent(), with: resolver) == .failure(CrossingRefusal("resolver")))
+        #expect(await WindowsSeatsRead.off.resolve(agent(), with: resolver) == .failure(CrossingRefusal("resolver")))
+        #expect(asked.withLock { $0 } == [seat, nil, nil])
+        #expect(read.refusal == nil && WindowsSeatsRead.off.refusal == nil)
     }
 
     @Test func foldersStoreSetsAndForgets() throws {

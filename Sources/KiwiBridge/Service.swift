@@ -7,7 +7,7 @@ protocol BridgeService: Sendable {
     func agents() async -> AgentList
     func macAgents() async -> AgentList
     func macSeats() async -> ChannelSeats?
-    func windowsSeats() async -> ChannelSeats?
+    func windowsSeats() async -> WindowsSeatsRead
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
@@ -48,9 +48,8 @@ extension WindowsBridge: BridgeService {
 
     func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
 
-    func windowsSeats() async -> ChannelSeats? {
-        guard case .success(let seats) = await BackgroundSessions(device: .windows, bridge: config).seats() else { return nil }
-        return ChannelSeats(seats: seats)
+    func windowsSeats() async -> WindowsSeatsRead {
+        .from(await BackgroundSessions(device: .windows, bridge: config).seats())
     }
 
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {
@@ -222,10 +221,10 @@ final class DemoService: BridgeService {
         return ChannelSeats(seats: Self.sampleMacSeats + Self.sampleSeats.filter { gone.contains($0.pid ?? 0) })
     }
 
-    func windowsSeats() async -> ChannelSeats? {
-        guard Self.hasChannels, await state.wslOn else { return nil }
+    func windowsSeats() async -> WindowsSeatsRead {
+        guard Self.hasChannels, await state.wslOn else { return .off }
         let gone = await state.crossedPIDs
-        return ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) })
+        return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
     }
 
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure> {

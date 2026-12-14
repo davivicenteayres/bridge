@@ -87,7 +87,7 @@ extension AppModel {
         guard force || stale || known != now, crossing?.isRunning != true else { return }
         var resolved: [String: Result<CrossingAgent, CrossingRefusal>] = [:]
         for agent in listed {
-            resolved[agent.id] = await service.resolveCrossing(agent, seat: windowsSeats?.seat(of: agent))
+            resolved[agent.id] = await windowsSeatsRead.resolve(agent, with: service.resolveCrossing)
         }
         crossingAgents = resolved
         resolvedAt = Date()
@@ -122,7 +122,7 @@ extension AppModel {
                 }
                 crossing?.states[agent.id] = .crossing(CrossingStep.preflight.title)
                 let move: CrossingAgent
-                switch await service.resolveCrossing(agent.agent, seat: agent.seat) {
+                switch await windowsSeatsRead.resolve(agent.agent, with: service.resolveCrossing) {
                 case .success(let fresh): move = fresh
                 case .failure(let refusal):
                     crossing?.states[agent.id] = .returned(refusal.reason)
