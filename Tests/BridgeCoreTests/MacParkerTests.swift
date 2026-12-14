@@ -91,16 +91,27 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(try store.load()?.sessions.first?.seat == nil)
     }
 
-    @Test func aTurnThatEndsIsAwaitedAndOneThatDoesNotStaysOn() async throws {
-        let mac = MacSim(sessions: [.alive("cc33cc33", "b1-a", busyPolls: 3), .alive("dd44dd44", "b2-b", busy: true)])
+    @Test func aTurnThatEndsIsAwaitedThenStopped() async throws {
+        let mac = MacSim(sessions: [.alive("cc33cc33", "b1-a", busyPolls: 3)])
         let store = try tempParkedStore()
 
-        let result = await outcomes(mac.parker(store: store, wait: .milliseconds(200)), await mac.agents())
+        let result = await outcomes(mac.parker(store: store, wait: .seconds(60)), await mac.agents())
 
-        #expect(result["mac-bg:cc33cc33"] == .parked)
+        #expect(result == ["mac-bg:cc33cc33": .parked])
+        #expect(mac.log.contains("claude stop cc33cc33"))
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["cc33cc33"])
+    }
+
+    @Test func aTurnThatDoesNotEndKeepsTheSessionOnWhileTheOthersPark() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("dd44dd44", "b2-b", busy: true)])
+        let store = try tempParkedStore()
+
+        let result = await outcomes(mac.parker(store: store, wait: .milliseconds(50)), await mac.agents())
+
+        #expect(result["mac-bg:aa11aa11"] == .parked)
         #expect(result["mac-bg:dd44dd44"] == .leftRunning(MacParker.stillWorking))
-        #expect(mac.log.contains("claude stop cc33cc33") && !mac.log.contains("claude stop dd44dd44"))
-        #expect(try store.load()?.sessions.map(\.shortID) == ["cc33cc33"])
+        #expect(mac.log.contains("claude stop aa11aa11") && !mac.log.contains("claude stop dd44dd44"))
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
     }
 
     @Test func nowStopsABusySessionWithoutWaiting() async throws {
