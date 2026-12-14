@@ -68,7 +68,7 @@ final class WindowsSim: CommandRunner {
 
     func set(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
 
-    func bridge(store: WindowsParkedStore?, _ tweak: (inout BridgeConfig) -> Void = { _ in }) -> WindowsBridge {
+    func bridge(store: ParkedSessionsStore?, _ tweak: (inout BridgeConfig) -> Void = { _ in }) -> WindowsBridge {
         var config = BridgeConfig()
         config.historyStore = nil
         config.parkedStore = store
@@ -95,7 +95,7 @@ final class WindowsSim: CommandRunner {
         }
     }
 
-    private func answer(_ job: Job, _ argv: [String], _ s: inout State) -> CommandResult {
+    func answer(_ job: Job, _ argv: [String], _ s: inout State) -> CommandResult {
         if job.exe == "kiwi" {
             if s.kiwi != CommandResult(exitCode: 0) { return s.kiwi }
             if argv == ["seat", "list", "--json"] {
@@ -136,9 +136,9 @@ final class WindowsSim: CommandRunner {
     }
 }
 
-func tempParkedStore() throws -> WindowsParkedStore {
+func tempParkedStore() throws -> ParkedSessionsStore {
     let dir = FileManager.default.temporaryDirectory.appending(path: "kb-parked-\(UUID().uuidString)")
-    return WindowsParkedStore(url: dir.appending(path: "windows-parked.json"))
+    return ParkedSessionsStore(url: dir.appending(path: "windows-parked.json"))
 }
 
 func position(_ log: [String], _ prefix: String) -> Int {
@@ -226,7 +226,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func cancelBeforeTheHoldsKeepsTheEarlierJournal() async throws {
         let store = try tempParkedStore()
         let old = ParkedSession(sessionID: "old-session", name: "web-server-b2", cwd: sleepy.cwd)
-        try store.save(ParkedWindows(sessions: [old]))
+        try store.save(ParkedSessions(sessions: [old]))
         let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)], seats: ["aa11bb22": "b1"])
         let run = ModeRun(bridge: sim.bridge(store: store) { $0.turnWaitTimeout = .seconds(300) }, emit: { _ in })
         let task = Task { await run.toGame(now: false) }
@@ -243,7 +243,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         defer { try? manager.removeItem(at: store.url.deletingLastPathComponent()) }
         try manager.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         #expect(manager.createFile(atPath: store.url.path, contents: Data("{}".utf8), attributes: [.posixPermissions: 0o644]))
-        try store.save(ParkedWindows(sessions: []))
+        try store.save(ParkedSessions(sessions: []))
         #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
     }
 
@@ -251,9 +251,9 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let store = try tempParkedStore()
         let dir = store.url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
-        try store.save(ParkedWindows(sessions: []))
+        try store.save(ParkedSessions(sessions: []))
         #expect(try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as? Int == 0o700)
-        #expect(WindowsParkedStore.defaultURL.path.hasSuffix("KiwiBridge/game-mode/windows-parked.json"))
+        #expect(ParkedSessionsStore.defaultURL.path.hasSuffix("KiwiBridge/game-mode/windows-parked.json"))
     }
 
     @Test func nowSkipsTheWait() async throws {
@@ -321,7 +321,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func secondGameKeepsTheFirstJournal() async throws {
         let store = try tempParkedStore()
         try store.save(
-            ParkedWindows(sessions: [
+            ParkedSessions(sessions: [
                 ParkedSession(
                     sessionID: sleepy.sessionID, name: "web-server-b2", cwd: sleepy.cwd,
                     seat: ParkedSeat(channel: "x", handle: "b2", token: "tok-old-0123456789abcdef"))
@@ -336,12 +336,12 @@ func position(_ log: [String], _ prefix: String) -> Int {
 }
 
 @Suite struct BackToCodeTests {
-    func parkedSim() throws -> (WindowsSim, WindowsParkedStore) {
+    func parkedSim() throws -> (WindowsSim, ParkedSessionsStore) {
         let b1 = SimSession.asleep("aa11bb22", "side-project-b1")
         let sleepy = SimSession.asleep("ee55ff66", "web-server-b2")
         let store = try tempParkedStore()
         try store.save(
-            ParkedWindows(sessions: [
+            ParkedSessions(sessions: [
                 ParkedSession(
                     sessionID: b1.sessionID, shortID: b1.shortID, name: b1.name, cwd: b1.cwd,
                     seat: ParkedSeat(channel: "side-project", handle: "b1", token: "tok-b1-0123456789abcdef")),

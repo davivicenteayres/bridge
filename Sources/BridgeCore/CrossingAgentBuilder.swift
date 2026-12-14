@@ -79,7 +79,7 @@ public struct CrossingAgentBuilder: Sendable {
         return root.channels.first { $0.value.value?.roomId == roomId }?.key
     }
 
-    static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset]) -> Preset? {
+    public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset]) -> Preset? {
         if let first = agent.rexWindow?.split(separator: "-").first.map({ $0.lowercased() }) {
             let bare = String(first.reversed().drop(while: { $0.isASCII && $0.isNumber }).reversed())
             for word in [first, bare] where !word.isEmpty {

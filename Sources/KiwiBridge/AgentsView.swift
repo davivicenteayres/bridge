@@ -31,7 +31,6 @@ enum Computer: String, CaseIterable, Identifiable {
 struct AgentsView: View {
     @Environment(AppModel.self) private var model
     @State private var presets: [Preset] = Preset.builtIns
-    @State private var adding = false
     @State private var opening: Computer?
 
     var body: some View {
@@ -55,18 +54,14 @@ struct AgentsView: View {
             }
             ComputerSection(
                 computer: .mac, isHere: true, subtitle: macSubtitle, empty: macEmpty,
-                presets: presets, sessions: model.sessions(on: .mac), onAdd: { adding = true }, onSession: { opening = .mac })
+                presets: presets, sessions: model.sessions(on: .mac), onSession: { opening = .mac })
             ComputerSection(
                 computer: .windows, isHere: false, subtitle: windowsSubtitle, empty: windowsEmpty,
-                presets: presets, sessions: model.sessions(on: .windows), onAdd: nil,
+                presets: presets, sessions: model.sessions(on: .windows),
                 onSession: model.mode == .code ? { opening = .windows } : nil)
         }
         .task {
             presets = model.loadPresets().presets
-            if model.isDemo, CommandLine.arguments.contains("--demo-add-agent") { adding = true }
-        }
-        .sheet(isPresented: $adding) {
-            AddAgentSheet()
         }
         .sheet(item: $opening) { computer in
             NewSessionSheet(computer: computer)
@@ -117,7 +112,6 @@ struct ComputerSection: View {
     let empty: String
     let presets: [Preset]
     var sessions: BackgroundSessionList?
-    let onAdd: (() -> Void)?
     var onSession: (() -> Void)?
 
     private var agents: [Agent] { (sessions?.sessions ?? []).compactMap { Agent(session: $0, on: computer.device) } }
@@ -149,11 +143,6 @@ struct ComputerSection: View {
                     Button("Sessão", systemImage: "plus", action: onSession)
                         .buttonStyle(.glass)
                         .help("Abre uma sessão em segundo plano neste \(computer.name), a partir de um preset, sem janela")
-                }
-                if let onAdd {
-                    Button("Agente", systemImage: "plus", action: onAdd)
-                        .buttonStyle(.glass)
-                        .help("Liga um agente neste \(computer.name) a partir de um preset, numa aba nova do Rex")
                 }
             }
             .padding(.horizontal, 16)

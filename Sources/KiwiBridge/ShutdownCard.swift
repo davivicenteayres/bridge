@@ -153,8 +153,9 @@ struct ShutdownCard: View {
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
         if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
-        parts.append("Isso inclui os agentes do Channels que rodam aqui, o lead e os builders também.")
-        parts.append("Quem está trabalhando recebe um aviso e tem até 3 min pra parar; quem não parar fica ligado. Com \"agora\", todos param na hora.")
+        parts.append("São as sessões em segundo plano (claude --bg), inclusive as do Channels.")
+        parts.append("O assento de cada uma no canal fica guardado e volta no \"Retomar\".")
+        parts.append("Quem está no meio de um turno tem até 3 min pra terminar; quem não terminar fica ligado. Com \"agora\", todos param na hora.")
         return parts.joined(separator: "\n\n")
     }
 }
@@ -198,7 +199,7 @@ struct ParkRunPanel: View {
 
     private func label(_ state: ParkRunState.RowState) -> String {
         switch state {
-        case .waiting: "avisado, terminando o passo"
+        case .waiting: "terminando o turno"
         case .working: run.kind == .resume ? "voltando…" : "parando…"
         case .parked: "estacionado"
         case .resumed: "voltou"

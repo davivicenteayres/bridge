@@ -1,129 +1,5 @@
 import Foundation
 
-public struct ClaudeSessionInfo: Sendable, Equatable, Decodable {
-    public var pid: Int?
-    public var sessionId: String?
-    public var cwd: String?
-    public var status: String?
-    public var name: String?
-
-    public init(pid: Int? = nil, sessionId: String? = nil, cwd: String? = nil, status: String? = nil, name: String? = nil) {
-        self.pid = pid
-        self.sessionId = sessionId
-        self.cwd = cwd
-        self.status = status
-        self.name = name
-    }
-
-    public var isIdle: Bool { status == "idle" }
-
-    public static var defaultFolder: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/sessions")
-    }
-
-    public static func read(pid: Int, in folder: URL = defaultFolder) -> ClaudeSessionInfo? {
-        guard let data = try? Data(contentsOf: folder.appending(path: "\(pid).json")),
-            let info = try? JSONDecoder().decode(ClaudeSessionInfo.self, from: data),
-            info.pid == nil || info.pid == pid
-        else { return nil }
-        return info
-    }
-
-    public static func all(in folder: URL = defaultFolder) -> [Int: ClaudeSessionInfo] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        var out: [Int: ClaudeSessionInfo] = [:]
-        for name in names where name.hasSuffix(".json") {
-            guard let pid = Int(name.dropLast(5)), let info = read(pid: pid, in: folder) else { continue }
-            out[pid] = info
-        }
-        return out
-    }
-}
-
-public struct ParkedAgent: Sendable, Equatable, Codable, Identifiable {
-    public var claudeSessionID: String
-    public var folder: String
-    public var rexSession: String?
-    public var tab: String?
-    public var presetID: String?
-    public var name: String?
-    public var parkedAt: Date
-
-    public var id: String { claudeSessionID }
-
-    public init(
-        claudeSessionID: String, folder: String, rexSession: String? = nil, tab: String? = nil,
-        presetID: String? = nil, name: String? = nil, parkedAt: Date = Date()
-    ) {
-        self.claudeSessionID = claudeSessionID
-        self.folder = folder
-        self.rexSession = rexSession
-        self.tab = tab
-        self.presetID = presetID
-        self.name = name
-        self.parkedAt = parkedAt
-    }
-}
-
-public struct ParkedStore: Sendable {
-    public let url: URL
-
-    public init(url: URL = ParkedStore.defaultURL) { self.url = url }
-
-    public static var defaultURL: URL {
-        URL.applicationSupportDirectory.appending(path: "KiwiBridge/parked.json")
-    }
-
-    public struct LoadError: Error, Equatable, CustomStringConvertible {
-        public var why: String
-        public var description: String { "Não consegui ler os agentes estacionados do Mac (\(why))." }
-    }
-
-    public func load() throws(LoadError) -> [ParkedAgent] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([ParkedAgent].self, from: Data(contentsOf: url))
-        } catch {
-            throw LoadError(why: error.localizedDescription)
-        }
-    }
-
-    public func save(_ agents: [ParkedAgent]) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(agents)
-        let tmp = url.deletingLastPathComponent().appending(path: ".parked-\(UUID().uuidString).json")
-        guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        do {
-            _ = try fm.replaceItemAt(url, withItemAt: tmp)
-        } catch {
-            try? fm.removeItem(at: tmp)
-            throw error
-        }
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-    }
-
-    public func upsert(_ agent: ParkedAgent) throws {
-        var all = (try? load()) ?? []
-        all.removeAll { $0.claudeSessionID == agent.claudeSessionID }
-        all.append(agent)
-        try save(all)
-    }
-
-    public func remove(sessionIDs: Set<String>) throws {
-        guard !sessionIDs.isEmpty else { return }
-        let all = try load()
-        try save(all.filter { !sessionIDs.contains($0.claudeSessionID) })
-    }
-}
-
 public enum ParkOutcome: Sendable, Equatable {
     case parked
     case leftRunning(String)
@@ -137,191 +13,261 @@ public enum ParkEvent: Sendable, Equatable {
 }
 
 public struct MacParker: Sendable {
-    public var rexPath: String?
-    public var sessionsFolder: URL
-    public var store: ParkedStore
-    public var launched: LaunchedAgentsStore
+    public var store: ParkedSessionsStore
     public var waitLimit: Duration
     public var pollEvery: Duration
-    public var exitLimit: Duration
-    let runner: any CommandRunner
+    let sessions: BackgroundSessions
 
     public init(
-        rexPath: String? = BridgeConfig.findRex(),
-        sessionsFolder: URL = ClaudeSessionInfo.defaultFolder,
-        store: ParkedStore = ParkedStore(),
-        launched: LaunchedAgentsStore = LaunchedAgentsStore(),
+        store: ParkedSessionsStore = ParkedSessionsStore(url: ParkedSessionsStore.macURL),
         waitLimit: Duration = .seconds(180),
         pollEvery: Duration = .seconds(2),
-        exitLimit: Duration = .seconds(15),
+        config: BackgroundSessionsConfig = BackgroundSessionsConfig(),
         runner: any CommandRunner = ProcessRunner()
     ) {
-        self.rexPath = rexPath
-        self.sessionsFolder = sessionsFolder
         self.store = store
-        self.launched = launched
         self.waitLimit = waitLimit
         self.pollEvery = pollEvery
-        self.exitLimit = exitLimit
-        self.runner = runner
+        self.sessions = BackgroundSessions(device: .mac, config: config, runner: runner)
     }
 
-    public static let warning = "[Kiwi Bridge] Desligar tudo: termine o passo atual, salve o checkpoint e pare. Você volta depois com --resume."
+    public static let resumeMessage =
+        "O Mac voltou do \"Desligar tudo\". O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
+    static let stillWorking = "Continuou trabalhando depois do aviso. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim."
+    static let cancelled = "Cancelado. Ficou ligado."
 
-    public func park(_ agents: [Agent], now: Bool, onEvent: @Sendable (ParkEvent) -> Void = { _ in }) async -> [String: ParkOutcome] {
+    struct Open: Sendable {
+        let agent: Agent
+        let session: BackgroundSession
+        let parked: ParkedSession
+    }
+
+    public func park(_ agents: [Agent], now: Bool, onEvent: @escaping @Sendable (ParkEvent) -> Void = { _ in }) async -> [String: ParkOutcome] {
         onEvent(.found(agents))
-        let presets = launched.load()
         var outcomes: [String: ParkOutcome] = [:]
+        func finish(_ agent: Agent, _ outcome: ParkOutcome) {
+            outcomes[agent.block] = outcome
+            onEvent(.done(agent, outcome))
+        }
 
-        var pending: [(Agent, ClaudeSessionInfo)] = []
+        let list = await sessions.list()
+        if let problem = list.problem {
+            for agent in agents { finish(agent, .leftRunning(problem)) }
+            return outcomes
+        }
+        var open: [Open] = []
         for agent in agents {
-            guard let info = ClaudeSessionInfo.read(pid: agent.pid, in: sessionsFolder),
-                let sid = info.sessionId, !sid.isEmpty
+            guard
+                let session = list.sessions.first(where: {
+                    $0.kind == .background && $0.sessionID == agent.claudeSessionID && $0.state != .failed && $0.state != .stopped
+                }),
+                let sessionID = session.sessionID
             else {
-                let outcome = ParkOutcome.leftRunning("Não achei a conversa dele, então não daria pra retomar. Ficou ligado.")
-                outcomes[agent.block] = outcome
-                onEvent(.done(agent, outcome))
+                finish(agent, .leftRunning("Não achei a sessão em segundo plano dele. Ficou como estava."))
                 continue
             }
-            if !now, !info.isIdle {
-                if await warn(agent) {
-                    onEvent(.waiting(agent))
-                } else {
-                    let outcome = ParkOutcome.leftRunning("Estava trabalhando e não consegui avisar pelo Rex. Ficou ligado.")
-                    outcomes[agent.block] = outcome
-                    onEvent(.done(agent, outcome))
-                    continue
-                }
-            }
-            pending.append((agent, info))
+            open.append(
+                Open(
+                    agent: agent, session: session, parked: ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
+            )
+        }
+        guard !open.isEmpty else { return outcomes }
+
+        let earlier: ParkedSessions?
+        do { earlier = try store.load() } catch {
+            for item in open { finish(item.agent, .leftRunning(error.description)) }
+            return outcomes
+        }
+        var journal = earlier ?? ParkedSessions(sessions: [])
+        for item in open where !journal.sessions.contains(where: { $0.sessionID == item.parked.sessionID }) {
+            journal.sessions.append(item.parked)
+        }
+        do { try store.save(journal) } catch {
+            for item in open { finish(item.agent, .leftRunning(error.description)) }
+            return outcomes
         }
 
-        let clock = ContinuousClock()
-        let deadline = clock.now + waitLimit
-        while !pending.isEmpty {
-            if Task.isCancelled { break }
-            var still: [(Agent, ClaudeSessionInfo)] = []
-            for (agent, last) in pending {
-                let info = ClaudeSessionInfo.read(pid: agent.pid, in: sessionsFolder) ?? last
-                if now || info.isIdle {
-                    let outcome = await stop(agent, info: info, presetID: presets[agent.block], onEvent: onEvent)
-                    outcomes[agent.block] = outcome
-                    onEvent(.done(agent, outcome))
-                } else {
-                    still.append((agent, info))
-                }
+        var ready = open
+        if !now {
+            let busy = await waitTurns(of: open, onEvent: onEvent)
+            if Task.isCancelled {
+                restore(earlier)
+                for item in open { finish(item.agent, .leftRunning(Self.cancelled)) }
+                return outcomes
             }
-            pending = still
-            if pending.isEmpty { break }
-            if clock.now >= deadline {
-                for (agent, _) in pending {
-                    let outcome = ParkOutcome.leftRunning("Continuou trabalhando depois do aviso. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim.")
-                    outcomes[agent.block] = outcome
-                    onEvent(.done(agent, outcome))
-                }
-                break
-            }
-            try? await Task.sleep(for: pollEvery)
+            for item in busy { finish(item.agent, .leftRunning(Self.stillWorking)) }
+            ready = open.filter { item in !busy.contains { $0.parked.sessionID == item.parked.sessionID } }
+            journal.sessions.removeAll { parked in busy.contains { $0.parked.sessionID == parked.sessionID } }
+            try? store.save(journal)
         }
+
+        let start = journal
+        let toHold = ready
+        let held = await Task { await holdSeats(of: toHold, in: start) }.value
+        journal = held.journal
+        for (item, why) in held.refused { finish(item.agent, .leftRunning(why)) }
+        ready = held.ready
         if Task.isCancelled {
-            for (agent, _) in pending where outcomes[agent.block] == nil {
-                let outcome = ParkOutcome.leftRunning("Cancelado. Ficou ligado.")
-                outcomes[agent.block] = outcome
-                onEvent(.done(agent, outcome))
-            }
+            let heldJournal = journal
+            let back = await Task { await undoPark(heldJournal, earlier: earlier) }.value
+            for item in ready { finish(item.agent, .leftRunning(back ?? Self.cancelled)) }
+            return outcomes
         }
+
+        let toStop = ready
+        let stopJournal = journal
+        let stopped = await Task { await stop(toStop, journal: stopJournal, onEvent: onEvent) }.value
+        for (item, outcome) in stopped { finish(item.agent, outcome) }
         return outcomes
     }
 
-    func warn(_ agent: Agent) async -> Bool {
-        guard let rex = rexPath else { return false }
-        let sent = await runner.run(rex, ["send", "-b", agent.block, Self.warning], timeout: .seconds(10))
-        guard sent.succeeded else { return false }
-        return await runner.run(rex, ["send-key", "-b", agent.block, "enter"], timeout: .seconds(10)).succeeded
-    }
-
-    func stop(_ agent: Agent, info: ClaudeSessionInfo, presetID: String?, onEvent: @Sendable (ParkEvent) -> Void) async -> ParkOutcome {
-        onEvent(.stopping(agent))
-        let entry = ParkedAgent(
-            claudeSessionID: info.sessionId ?? "", folder: agent.cwd.isEmpty ? (info.cwd ?? "") : agent.cwd,
-            rexSession: agent.rexSession, tab: agent.rexWindow, presetID: presetID, name: info.name)
-        do {
-            try store.upsert(entry)
-        } catch {
-            return .leftRunning("Não consegui gravar o retrato (\(error.localizedDescription)). Ficou ligado.")
-        }
-
-        _ = await runner.run("/bin/kill", ["-TERM", String(agent.pid)], timeout: .seconds(5))
+    func waitTurns(of open: [Open], onEvent: @Sendable (ParkEvent) -> Void) async -> [Open] {
+        var busy = open.filter { $0.session.status == .busy }
+        for item in busy { onEvent(.waiting(item.agent)) }
         let clock = ContinuousClock()
-        let deadline = clock.now + exitLimit
-        while await isAlive(agent.pid) {
-            if clock.now >= deadline {
-                try? store.remove(sessionIDs: [entry.claudeSessionID])
-                return .leftRunning("Não fechou depois do pedido pra parar. Ficou ligado.")
+        let deadline = clock.now + waitLimit
+        while !busy.isEmpty, !Task.isCancelled, clock.now < deadline {
+            try? await Task.sleep(for: pollEvery)
+            let fresh = await sessions.list()
+            guard fresh.problem == nil else { continue }
+            busy = busy.filter { item in fresh.sessions.first { $0.sessionID == item.parked.sessionID }?.status == .busy }
+        }
+        return busy
+    }
+
+    struct Held: Sendable {
+        var journal: ParkedSessions
+        var ready: [Open]
+        var refused: [(Open, String)]
+    }
+
+    func holdSeats(of ready: [Open], in start: ParkedSessions) async -> Held {
+        var held = Held(journal: start, ready: [], refused: [])
+        guard !ready.isEmpty else { return held }
+        let seats: [ChannelSeat]
+        switch await sessions.seats() {
+        case .success(let found): seats = found
+        case .failure(.claudeMissing): seats = []
+        case .failure(let error):
+            held.refused = ready.map { ($0, "Não li os assentos do canal (\(error)). Ficou ligado, pra o canal não acordar uma sessão parada.") }
+            held.journal.sessions.removeAll { parked in ready.contains { $0.parked.sessionID == parked.sessionID } }
+            try? store.save(held.journal)
+            return held
+        }
+        for item in ready {
+            guard let seat = seats.first(where: { $0.session == item.parked.sessionID }) else {
+                held.ready.append(item)
+                continue
             }
-            try? await Task.sleep(for: .milliseconds(500))
-        }
-        if let rex = rexPath {
-            _ = await runner.run(rex, ["block", "close", agent.block], timeout: .seconds(10))
-        }
-        return .parked
-    }
-
-    func isAlive(_ pid: Int) async -> Bool {
-        await runner.run("/bin/kill", ["-0", String(pid)], timeout: .seconds(5)).succeeded
-    }
-
-    public static func preset(for agent: ParkedAgent, among presets: [Preset]) -> Preset {
-        if let id = agent.presetID, let p = presets.first(where: { $0.id == id }) { return p }
-        if let role = agent.tab.flatMap({ AgentRole(word: $0) }),
-            let p = presets.first(where: { $0.builtIn && $0.channelsRole == role.rawValue })
-                ?? Preset.builtIns.first(where: { $0.channelsRole == role.rawValue })
-        {
-            return p
-        }
-        return Preset.blank(id: "parked", name: "Retomado")
-    }
-
-    func isClaude(_ pid: Int) async -> Bool {
-        let ps = await runner.run("/bin/ps", ["-o", "comm=", "-p", String(pid)], timeout: .seconds(5))
-        let name = ps.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ps.succeeded && URL(fileURLWithPath: name).lastPathComponent == "claude"
-    }
-
-    public func alreadyRunning(_ parked: [ParkedAgent]) async -> Set<String> {
-        let wanted = Set(parked.map(\.claudeSessionID))
-        var running: Set<String> = []
-        for (pid, info) in ClaudeSessionInfo.all(in: sessionsFolder) {
-            guard let sid = info.sessionId, wanted.contains(sid) else { continue }
-            if await isClaude(pid) { running.insert(sid) }
-        }
-        return running
-    }
-
-    public func resume(presets: [Preset], onResumed: @Sendable (ParkedAgent, Result<MacLaunched, LaunchFailure>) -> Void = { _, _ in }) async -> [String:
-        LaunchFailure]
-    {
-        let parked: [ParkedAgent]
-        do { parked = try store.load() } catch {
-            return ["": LaunchFailure(error.description)]
-        }
-        let running = await alreadyRunning(parked)
-        var back: Set<String> = running
-        var failures: [String: LaunchFailure] = [:]
-        let launcher = MacLauncher(rexPath: rexPath, runner: runner)
-        for agent in parked where !running.contains(agent.claudeSessionID) {
-            let tab = agent.tab.flatMap { AgentNames.isValidTab($0) ? $0 : nil }
-            let launch = MacAgentLaunch(
-                folder: agent.folder, tab: tab, preset: Self.preset(for: agent, among: presets),
-                extra: ["--resume", agent.claudeSessionID], session: agent.rexSession)
-            let result = await launcher.start(launch)
-            switch result {
-            case .success: back.insert(agent.claudeSessionID)
-            case .failure(let f): failures[agent.claudeSessionID] = f
+            var parkedSeat = ParkedSeat(channel: seat.channel, handle: seat.handle)
+            switch await sessions.holdSeat(parkedSeat, in: item.parked.cwd) {
+            case .success(let token):
+                parkedSeat.token = token
+                if let index = held.journal.sessions.firstIndex(where: { $0.sessionID == item.parked.sessionID }) {
+                    held.journal.sessions[index].seat = parkedSeat
+                }
+                do {
+                    try store.save(held.journal)
+                    held.ready.append(item)
+                } catch {
+                    _ = await sessions.bindSeat(parkedSeat, sessionID: item.parked.sessionID, in: item.parked.cwd)
+                    held.refused.append((item, error.description))
+                }
+            case .failure(let error):
+                held.journal.sessions.removeAll { $0.sessionID == item.parked.sessionID }
+                try? store.save(held.journal)
+                held.refused.append((item, "Não consegui segurar o assento de @\(seat.handle) (\(error)). Ficou ligado."))
             }
-            onResumed(agent, result)
         }
-        try? store.remove(sessionIDs: back)
+        return held
+    }
+
+    func stop(_ ready: [Open], journal start: ParkedSessions, onEvent: @Sendable (ParkEvent) -> Void) async -> [(Open, ParkOutcome)] {
+        var journal = start
+        var outcomes: [(Open, ParkOutcome)] = []
+        for item in ready {
+            onEvent(.stopping(item.agent))
+            guard item.session.isAlive, let shortID = item.session.shortID else {
+                outcomes.append((item, .parked))
+                continue
+            }
+            guard let error = await sessions.stop(shortID) else {
+                outcomes.append((item, .parked))
+                continue
+            }
+            let seat = journal.sessions.first { $0.sessionID == item.parked.sessionID }?.seat
+            if let seat { _ = await sessions.bindSeat(seat, sessionID: item.parked.sessionID, in: item.parked.cwd) }
+            journal.sessions.removeAll { $0.sessionID == item.parked.sessionID }
+            try? store.save(journal)
+            outcomes.append((item, .leftRunning("Não consegui parar (\(error)). Ficou ligado.")))
+        }
+        if journal.sessions.isEmpty { try? store.clear() }
+        return outcomes
+    }
+
+    func undoPark(_ journal: ParkedSessions, earlier: ParkedSessions?) async -> String? {
+        let keep = Set((earlier?.sessions ?? []).map(\.sessionID))
+        var failed: [ParkedSession] = []
+        for session in journal.sessions where !keep.contains(session.sessionID) {
+            guard let seat = session.seat, seat.token != nil else { continue }
+            if await sessions.bindSeat(seat, sessionID: session.sessionID, in: session.cwd) != nil { failed.append(session) }
+        }
+        let restored = (earlier?.sessions ?? []) + failed
+        do {
+            if restored.isEmpty, earlier == nil {
+                try store.clear()
+            } else {
+                try store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? journal.parkedAt, sessions: restored))
+            }
+        } catch {
+            return "Cancelado, mas não regravei o diário: \(error)"
+        }
+        return failed.isEmpty ? nil : "Cancelado, mas \(failed.count) assento(s) ficaram segurados: o Retomar devolve."
+    }
+
+    func restore(_ earlier: ParkedSessions?) {
+        do {
+            if let earlier { try store.save(earlier) } else { try store.clear() }
+        } catch {
+            // Ninguém foi parado nem teve o assento segurado: um diário que sobrou só lista sessões vivas, e o Retomar pula as que estão rodando.
+        }
+    }
+
+    public func parked() throws(ParkedSessionsError) -> [ParkedSession] { try store.load()?.sessions ?? [] }
+
+    public func resume() async -> [String: String] {
+        let loaded: ParkedSessions?
+        do { loaded = try store.load() } catch { return ["": error.description] }
+        guard let journal = loaded, !journal.sessions.isEmpty else { return [:] }
+        var failures: [String: String] = [:]
+        var back: [ParkedSession] = []
+        var left: [ParkedSession] = []
+        for session in journal.sessions {
+            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: Self.resumeMessage)) {
+            case .success, .failure(.stillRunning): back.append(session)
+            case .failure(let error):
+                failures[session.sessionID] = error.description
+                left.append(session)
+            }
+        }
+        let seated = back.filter { $0.seat?.token != nil }
+        let stillHeld = await Task { await bindSeats(of: seated) }.value
+        for (session, error) in stillHeld { failures[session.sessionID] = "Voltou, mas o assento não: \(error)" }
+        let remaining = left + stillHeld.map(\.0)
+        do {
+            if remaining.isEmpty { try store.clear() } else { try store.save(ParkedSessions(parkedAt: journal.parkedAt, sessions: remaining)) }
+        } catch {
+            failures[""] = error.description
+        }
         return failures
+    }
+
+    func bindSeats(of seated: [ParkedSession]) async -> [(ParkedSession, SessionError)] {
+        var failed: [(ParkedSession, SessionError)] = []
+        for session in seated {
+            guard let seat = session.seat else { continue }
+            if let error = await sessions.bindSeat(seat, sessionID: session.sessionID, in: session.cwd) { failed.append((session, error)) }
+        }
+        return failed
     }
 }

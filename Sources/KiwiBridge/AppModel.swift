@@ -31,9 +31,8 @@ final class AppModel {
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
     var modeRun: ModeRunState?
-    private(set) var launched: [String: String] = [:]
     var parkRun: ParkRunState?
-    private(set) var parked: [ParkedAgent] = []
+    private(set) var parked: [ParkedSession] = []
     private(set) var parkedProblem: String?
 
     var macPlace: MacPlace?
@@ -103,7 +102,6 @@ final class AppModel {
         async let sessions = service.backgroundSessions(on: .mac)
         macSeats = await seats
         macSessions = await sessions
-        launched = service.launchedPresets()
         switch service.parkedMac() {
         case .success(let list): (parked, parkedProblem) = (list, nil)
         case .failure(let error): (parked, parkedProblem) = ([], error.description)
@@ -132,13 +130,13 @@ final class AppModel {
         var run = ParkRunState(kind: .resume)
         run.rows = parked.map {
             ParkRunState.Row(
-                id: $0.claudeSessionID, tab: $0.tab ?? "agente", project: $0.rexSession ?? URL(fileURLWithPath: $0.folder).lastPathComponent, state: .working)
+                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "sessão", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
         }
         parkRun = run
-        let presets = loadPresets().presets
         Task {
-            let failures = await service.resumeMac(presets: presets)
-            parkRun?.finishResume(failures: failures.mapValues(\.description))
+            let failures = await service.resumeMac()
+            parkRun?.finishResume(failures: failures)
+            if let problem = failures[""] { parkedProblem = problem }
             await refreshMacAgents()
             try? await Task.sleep(for: .seconds(3))
             await refreshMacAgents()
@@ -172,26 +170,7 @@ final class AppModel {
     }
 
     func preset(of agent: Agent, on computer: Computer, among presets: [Preset]) -> Preset? {
-        guard computer == .mac, let id = launched[agent.block] else { return nil }
-        return presets.first { $0.id == id }
-    }
-
-    func startMacAgent(_ launch: MacAgentLaunch) async -> String? {
-        switch await service.startMacAgent(launch) {
-        case .failure(let failure):
-            return failure.description
-        case .success(let done):
-            if case .rex(_, _, let block?) = done.place {
-                let alive = Set((macAgents?.agents ?? []).map(\.block))
-                service.recordLaunch(block: block, presetID: launch.preset.id, alive: alive)
-            }
-            Task {
-                await refreshMacAgents()
-                try? await Task.sleep(for: .seconds(3))
-                await refreshMacAgents()
-            }
-            return nil
-        }
+        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets)
     }
 
     func switchMode(to target: ModeTarget) {

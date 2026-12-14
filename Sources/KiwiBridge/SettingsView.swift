@@ -13,7 +13,6 @@ struct SettingsView: View {
             Form {
                 Section("Conexões (as mesmas da função win)") {
                     LabeledContent("Windows", value: "ssh \(config.windowsHost)")
-                    LabeledContent("Rex", value: config.rexPath ?? "não achei")
                 }
                 Section {
                     Toggle("Ponte ao vivo (em teste)", isOn: $liveCrossing)

@@ -168,6 +168,7 @@ public enum SessionError: Error, Sendable, Equatable, CustomStringConvertible {
 
 public struct BackgroundSessionsConfig: Sendable {
     public var macClaudePath: String = BackgroundSessionsConfig.findClaude()
+    public var macKiwiPath: String = LocalChannels.findKiwi() ?? "kiwi"
     public var listTimeout: Duration = .seconds(15)
     public var startTimeout: Duration = .seconds(90)
     public var stopTimeout: Duration = .seconds(30)
@@ -278,8 +279,13 @@ public struct BackgroundSessions: Sendable {
 
     func run(_ program: Program, _ arguments: [String], in folder: String?, seatToken: String? = nil, timeout: Duration) async -> CommandResult {
         switch device {
+        case .mac where program == .kiwi:
+            let marker = seatToken == nil ? [] : ["--token"]
+            return await bridge.runner.run(
+                "/bin/sh", ["-c", Self.macKiwiScript, "kb-kiwi", folder ?? "~"] + marker + [config.macKiwiPath] + arguments,
+                stdin: seatToken.map { Data(($0 + "\n").utf8) }, timeout: timeout, onLine: nil)
         case .mac:
-            guard program == .claude, seatToken == nil else { return CommandResult(exitCode: -1, stderr: "só o Windows usa o kiwi por aqui") }
+            guard seatToken == nil else { return CommandResult(exitCode: -1, stderr: "o token do assento só vai pro kiwi") }
             return await bridge.runner.run(
                 "/bin/zsh", ["-l", "-c", Self.macScript, "kb-claude", folder ?? "~", config.macClaudePath] + arguments, timeout: timeout)
         case .windows:
@@ -309,6 +315,19 @@ public struct BackgroundSessions: Sendable {
         dir=$1; shift
         [ "$dir" = "~" ] && dir=$HOME
         cd -- "$dir" 2>/dev/null || exit 126
+        exec "$@"
+        """#
+
+    static let macKiwiScript = #"""
+        dir=$1; shift
+        [ "$dir" = "~" ] && dir=$HOME
+        cd -- "$dir" 2>/dev/null || exit 126
+        if [ "$1" = "--token" ]; then
+          shift
+          IFS= read -r KIWI_SEAT_TOKEN || exit 2
+          export KIWI_SEAT_TOKEN
+        fi
+        [ -x "$1" ] || command -v -- "$1" >/dev/null 2>&1 || exit 127
         exec "$@"
         """#
 
