@@ -113,7 +113,7 @@ final class DemoService: BridgeService {
                     if step == .resumeSessions {
                         for a in Self.sampleAgents {
                             try? await Task.sleep(for: .milliseconds(400))
-                            continuation.yield(.output(step, "retomada: \(a.groupName ?? "")-\(a.sessionName ?? "")"))
+                            continuation.yield(.output(step, "retomada: \(a.project)-\(a.sessionName ?? a.args)"))
                         }
                     }
                     try? await Task.sleep(for: .milliseconds(700))
@@ -235,20 +235,16 @@ final class DemoService: BridgeService {
     static let sampleAgents: [Agent] = [
         Agent(
             pid: 2101, block: "block:a1", claudeSessionID: "7f3c…b1", cwd: "/home/dev/code/kiwinotes", args: "b1",
-            source: "startup", runningSeconds: 42 * 60, groupID: "session:kn", groupName: "kiwinotes",
-            tabID: "window:kn1", sessionName: "b1"),
+            source: "startup", runningSeconds: 42 * 60, sessionName: "b1"),
         Agent(
             pid: 2188, block: "block:a2", claudeSessionID: "91aa…rv", cwd: "/home/dev/code/kiwinotes", args: "rev",
-            source: "resume", runningSeconds: 18 * 60, groupID: "session:kn", groupName: "kiwinotes",
-            tabID: "window:kn2", sessionName: "rev"),
+            source: "resume", runningSeconds: 18 * 60, sessionName: "rev"),
         Agent(
             pid: 2290, block: "block:a3", claudeSessionID: "c02e…b1", cwd: "/home/dev/code/kiwi-channels", args: "b1",
-            source: "startup", runningSeconds: 65 * 60, groupID: "session:kc", groupName: "kiwi-channels",
-            tabID: "window:kc1", sessionName: "b1"),
+            source: "startup", runningSeconds: 65 * 60, sessionName: "b1"),
         Agent(
             pid: 2302, block: "block:a4", claudeSessionID: "5d17…ex", cwd: "/home/dev/code/kiwi-channels", args: "exp",
-            source: "startup", runningSeconds: 61 * 60, groupID: "session:kc", groupName: "kiwi-channels",
-            tabID: "window:kc2", sessionName: "exp"),
+            source: "startup", runningSeconds: 61 * 60, sessionName: "exp"),
     ]
 }
 
