@@ -181,6 +181,7 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
 
 extension CrossingRecord {
     public func brought(_ here: Agent) -> Bool {
+        if here.isInTerminal { return false }
         if !here.claudeSessionID.isEmpty, here.claudeSessionID == agent.sessionID { return true }
         guard let macHandle, !macHandle.isEmpty else { return false }
         return here.block == Agent.macSessionPrefix + macHandle

@@ -402,6 +402,15 @@ func liveOps(_ runner: ScriptedCommands, home: String) -> MacCrossingSide {
         #expect(CrossingRecord.migrated([mac("", conversation: "")], arrived: [arrived(handle: "")]).isEmpty)
     }
 
+    @Test func theSameConversationOpenInATerminalIsNotOfferedTheWayBack() {
+        let open = Agent(
+            pid: 3102, block: Agent.terminalSessionPrefix + "7f3c2a10", claudeSessionID: crossingAgent.sessionID,
+            cwd: "/Users/dev/code/side-project", args: "")
+
+        #expect(CrossingRecord.migrated([open], arrived: [arrived(handle: "7f3c2a10")]).isEmpty)
+        #expect(!arrived(handle: "7f3c2a10").brought(open))
+    }
+
     @Test func aMacSessionThatDidNotCrossIsNotMigrated() {
         let local = mac("0b9e4d21", conversation: "0b9e4d21-0000-4000-8000-000000000000")
 
