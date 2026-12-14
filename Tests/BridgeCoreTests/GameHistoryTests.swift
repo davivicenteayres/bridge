@@ -117,6 +117,17 @@ let parkedRev = ParkedSession(
         #expect(try manager.contentsOfDirectory(atPath: folder.path) == ["game-history.json"])
     }
 
+    @Test func anOldFileThatWasOpenBecomesPrivate() throws {
+        let manager = FileManager.default
+        let store = tempStore()
+        defer { try? manager.removeItem(at: store.url.deletingLastPathComponent()) }
+        try manager.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #expect(manager.createFile(atPath: store.url.path, contents: Data("[]".utf8), attributes: [.posixPermissions: 0o644]))
+        try store.save([session("2026-12-11T10:00:00-03:00")])
+        #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
+        #expect(store.load().count == 1)
+    }
+
     @Test func oldCopyWithoutNewFieldLoads() throws {
         let store = tempStore()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }

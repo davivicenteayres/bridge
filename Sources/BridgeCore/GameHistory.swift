@@ -94,7 +94,7 @@ public struct GameHistoryStore: Sendable {
         guard fm.createFile(atPath: temp.path, contents: try encoder.encode(sessions), attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        _ = try fm.replaceItemAt(url, withItemAt: temp)
+        _ = try fm.replaceItemAt(url, withItemAt: temp, options: .usingNewMetadataOnly)
     }
 
     public func recordPark(_ parked: ParkedWindows) throws {

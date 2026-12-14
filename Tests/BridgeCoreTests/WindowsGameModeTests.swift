@@ -237,6 +237,16 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(!sim.log.contains { $0.hasPrefix("kiwi") || $0.hasPrefix("claude stop") })
     }
 
+    @Test func anOldJournalThatWasOpenBecomesPrivate() throws {
+        let store = try tempParkedStore()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: store.url.deletingLastPathComponent()) }
+        try manager.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #expect(manager.createFile(atPath: store.url.path, contents: Data("{}".utf8), attributes: [.posixPermissions: 0o644]))
+        try store.save(ParkedWindows(sessions: []))
+        #expect(try manager.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int == 0o600)
+    }
+
     @Test func journalFolderIsPrivateEvenIfItExisted() throws {
         let store = try tempParkedStore()
         let dir = store.url.deletingLastPathComponent()
