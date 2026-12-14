@@ -40,11 +40,13 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
    e "+ Agente" no Windows dizem por que não dá. Print. → caixa **"Com o Windows sem responder"**.
 3. 🔑 **Ligar o modo código** pelo botão da Ponte (o mesmo caminho do `win up`). Conferir `ssh win true`
    e `.build/debug/kb-status`.
-4. 🔑 **Canal e agente de teste:** criar o canal `kb-teste`. No WSL, abrir o `b1` no projeto `kb-smoke`
-   (pelo `ccd b1` de hoje ou, depois do passo 2, pelo "+ Agente") e entrar no canal com ele. Abrir uma
-   task de teste pra ele (`T1 Teste da travessia`), com um checkpoint.
-5. **Versões:** `kiwi --version` no Mac e no WSL (a travessia confere; se não baterem, ela cai no
-   gêmeo). `claude --version` nos dois.
+4. 🔑 **Canal e agente de teste:** criar o canal `kb-teste`. No Windows, abrir o `b1` como sessão em
+   segundo plano pela "Nova sessão" da Bridge (nome `b1-kb-smoke`, pasta `C:\Users\<você>\code\kb-smoke`)
+   e entrar no canal com ele. Abrir uma task de teste pra ele (`T1 Teste da travessia`), com um
+   checkpoint. Na Ponte ele aparece com o preset Builder (o `b1-` do nome).
+5. **Versões:** `kiwi --version` no Mac e no Windows
+   (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" --version'`; a travessia confere, e se não
+   baterem ela cai no gêmeo). `claude --version` nos dois.
 6. **O `ssh windows` cai no PowerShell** (a Bridge depende disso pra ler o código de saída dos scripts):
    `ssh windows 'exit 5'; echo $?` dá `5`, e
    `ssh windows 'Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell | Select-Object -ExpandProperty DefaultShell'`
@@ -94,8 +96,9 @@ passos. O roteiro é só texto: nada aqui roda sozinho.
 
 ## 4. Ida: "Trazer pra cá" (T960 + T1037)
 
-Antes, no WSL: `git -C ~/code/kb-smoke status --porcelain > ~/kb-status-antes.txt` e
-`git -C ~/code/kb-smoke rev-parse HEAD` (com uma mudança não commitada de propósito no projeto).
+Antes, no Windows: `ssh windows 'git -C $env:USERPROFILE\code\kb-smoke status --porcelain'` e
+`ssh windows 'git -C $env:USERPROFILE\code\kb-smoke rev-parse HEAD'` (com uma mudança não commitada de
+propósito no projeto). Guardar as duas saídas no Mac.
 
 1. Na Ponte, **"Trazer pra cá"** o `b1` de teste. Acompanhar os passos (conferindo → liberando o
    Windows).
@@ -104,16 +107,17 @@ Antes, no WSL: `git -C ~/code/kb-smoke status --porcelain > ~/kb-status-antes.tx
    pra cá traz… com a conversa e o código"**.
 3. **Canal:** ele posta no `kb-teste` com o mesmo `@nome` e segue a T1. → caixa **"posta no canal com
    o mesmo nome"**.
-4. **Nada ficou no Windows:** o `.jsonl` e a chave sumiram do WSL. Nenhum `claude` com essa sessão no
-   WSL. No Mac, só um: `grep -l <sessão> ~/.claude/sessions/*.json` aponta pra um pid vivo.
-5. **WIP fora do histórico:** `git log --oneline -5` no Mac e no WSL sem commit WIP no branch;
+4. **Nada ficou no Windows:** o `.jsonl` (`%USERPROFILE%\.claude\projects\…`) e a chave
+   (`%USERPROFILE%\.kiwi\identities\…`) sumiram de lá, e o `claude agents --json --all` do Windows não
+   tem mais a sessão. No Mac, só um: o `claude agents --json --all` do Mac mostra a sessão uma vez.
+5. **WIP fora do histórico:** `git log --oneline -5` no Mac e no Windows sem commit WIP no branch;
    `git ls-remote origin` sem a ref de travessia. → caixa **"O commit WIP não aparece no GitHub nem no
    histórico"**.
 6. 🔑 **Cair no meio:** trazer de novo (depois de mandar de volta, passo 5) e desligar o Wi-Fi do Mac
-   durante "Trazendo o código". Conferir que o agente volta a rodar no Windows, que o Mac não tem
-   `claude` com essa sessão, e que o `.jsonl` existe só no WSL. → caixa **"Se a travessia cair no
+   durante "Trazendo o código". Conferir que o agente volta a rodar no Windows (`claude agents` de lá),
+   que o Mac não tem a sessão, e que o `.jsonl` existe só no Windows. → caixa **"Se a travessia cair no
    meio…"**.
-7. **`win down` + `win up`** com o agente no Mac: o `win up` não reabre o `b1` no Windows. → caixa
+7. **Modo jogo + modo código** com o agente no Mac: o modo código não retoma o `b1` no Windows. → caixa
    **"Depois de trazer agentes pro Mac…"**.
 8. **Não dormir:** `pmset -g assertions | grep "Kiwi Bridge"` mostra a trava ("1 agente veio de outro
    computador").

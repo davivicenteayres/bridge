@@ -65,7 +65,9 @@ private func tempURL(_ name: String) -> URL {
         #expect(bad == .failure(CrossingAgentProblem(.windows, "o canal dele no Windows tem um nome inválido")))
         #expect(badFake.recorded.isEmpty)
         for odd in ["code=a b\nroom=r1", "code=ok\nroom=", "room=r1", "code=-x\nroom=r1", "{\"code\":\"ok\"}"] {
-            #expect(await ask(CommandResult(exitCode: 0, stdout: odd)).0 == .failure(CrossingAgentProblem(.windows, "o canal dele no Windows está sem código ou sala")))
+            #expect(
+                await ask(CommandResult(exitCode: 0, stdout: odd)).0
+                    == .failure(CrossingAgentProblem(.windows, "o canal dele no Windows está sem código ou sala")))
         }
         guard case .failure(let unreadable) = await ask(CommandResult(exitCode: 6, stderr: "config.json do kiwi ilegível")).0 else {
             Issue.record("should fail")

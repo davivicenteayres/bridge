@@ -17,7 +17,7 @@ O Mac sempre chama o Windows, nunca o contrário. Tudo vai pelas conexões `ssh`
 ## 2. Nenhuma credencial passa pelo app
 
 - O app não guarda nem pede senha, chave de `ssh`, token de nuvem ou chave de API.
-- Do `kiwi` do Windows saem só o assento do agente, o código e a sala do canal: um `jq` escolhe esses campos **lá**, e as chaves do canal ao lado deles não chegam ao Mac.
+- Do `kiwi` do Windows saem só o assento do agente, o código e a sala do canal: o script do Windows lê o `config.json` do `kiwi` **lá** e imprime só esses dois campos do canal pedido (nem um erro ecoa o arquivo), e as chaves do canal ao lado deles não chegam ao Mac. O Mac confere os dois pelo formato antes de usar.
 - Do `kiwi` do Mac, o app lê só os apelidos dos canais, as salas e os assentos.
 - A única chave que anda é a identidade de um agente numa travessia (§4), e ela é movida, nunca copiada.
 
