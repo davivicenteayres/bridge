@@ -13,6 +13,9 @@ protocol BridgeService: Sendable {
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
+    func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError>
+    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure>
+    func leanToolsFile() -> String?
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure>
     var presetStore: PresetStore { get }
     func launchedPresets() -> [String: String]
@@ -91,6 +94,19 @@ extension WindowsBridge: BridgeService {
 
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> {
         SessionAttach.write(claudePath: BackgroundSessionsConfig().macClaudePath, id: id)
+    }
+
+    func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
+        await BackgroundSessions(device: computer == .mac ? .mac : .windows, bridge: config).start(request)
+    }
+
+    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> {
+        SessionLaunch.writeTrust(claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
+    }
+
+    func leanToolsFile() -> String? {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/ccd-mcp.json").path
+        return FileManager.default.isReadableFile(atPath: file) ? file : nil
     }
 }
 
@@ -245,6 +261,15 @@ final class DemoService: BridgeService {
     }
 
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+
+    func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
+        try? await Task.sleep(for: .milliseconds(900))
+        return .success(StartedSession(shortID: "0a1b2c3d", name: request.name))
+    }
+
+    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+
+    func leanToolsFile() -> String? { nil }
 
     func history() async -> GameHistory {
         let now = Date()
