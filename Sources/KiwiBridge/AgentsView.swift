@@ -77,6 +77,8 @@ struct AgentsView: View {
 
     private var macSubtitle: String {
         guard let list = model.macAgents else { return "procurando…" }
+        let open = model.macTerminalAgents.count
+        if open > 0 { return "\(Format.plural(list.agents.count, "sessão", "sessões")) · \(open) num terminal" }
         return list.agents.isEmpty ? "nenhuma sessão" : Format.plural(list.agents.count, "sessão", "sessões")
     }
 
@@ -114,10 +116,14 @@ struct ComputerSection: View {
     var sessions: BackgroundSessionList?
     var onSession: (() -> Void)?
 
-    private var agents: [Agent] { (sessions?.sessions ?? []).compactMap { Agent(session: $0, on: computer.device) } }
+    private var groups: SessionGroups { SessionGroups(sessions?.sessions ?? [], on: computer.device) }
+
+    private var agents: [Agent] { groups.agents }
+
+    private var inTerminal: [Agent] { Self.sorted(groups.inTerminal) }
 
     private var background: [BackgroundSession] {
-        (sessions?.sessions ?? []).filter { $0.kind == .background && Agent(session: $0, on: computer.device) == nil }
+        groups.others
             .sorted { ($0.label.localizedLowercase, $0.startedAt) < ($1.label.localizedLowercase, $1.startedAt) }
     }
 
@@ -148,14 +154,28 @@ struct ComputerSection: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
 
-            if agents.isEmpty, background.isEmpty, sessions?.problem == nil {
+            if agents.isEmpty, inTerminal.isEmpty, background.isEmpty, sessions?.problem == nil {
                 Divider()
                 Text(empty)
                     .foregroundStyle(.secondary)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                ForEach(sorted) { agent in
+                ForEach(Self.sorted(agents)) { agent in
+                    Divider()
+                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
+                }
+            }
+            if !inTerminal.isEmpty {
+                Divider()
+                Text("Abertas num terminal")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help("Sessões abertas numa janela de terminal: só pra ver. O \"Desligar tudo\" não mexe nelas.")
+                ForEach(inTerminal) { agent in
                     Divider()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
                 }
@@ -182,9 +202,9 @@ struct ComputerSection: View {
 
     @Environment(AppModel.self) private var model
 
-    private var showsTask: Bool { agents.contains { model.seat(of: $0, on: computer) != nil } }
+    private var showsTask: Bool { (agents + inTerminal).contains { model.seat(of: $0, on: computer) != nil } }
 
-    private var sorted: [Agent] {
+    private static func sorted(_ agents: [Agent]) -> [Agent] {
         agents.sorted {
             ($0.project.localizedLowercase, $0.name.localizedLowercase, $0.pid) < ($1.project.localizedLowercase, $1.name.localizedLowercase, $1.pid)
         }
@@ -238,22 +258,24 @@ struct AgentRow: View {
                 .accessibilityLabel(link.says)
                 .help(link.says)
             }
-            Button {
-                model.openAgent(agent, on: computer)
-            } label: {
-                if showsTask {
-                    Image(systemName: computer == .mac ? "terminal" : "doc.on.doc")
-                } else {
-                    Label(computer == .mac ? "Abrir no terminal" : "Copiar comando", systemImage: computer == .mac ? "terminal" : "doc.on.doc")
+            if !agent.isInTerminal {
+                Button {
+                    model.openAgent(agent, on: computer)
+                } label: {
+                    if showsTask {
+                        Image(systemName: computer == .mac ? "terminal" : "doc.on.doc")
+                    } else {
+                        Label(computer == .mac ? "Abrir no terminal" : "Copiar comando", systemImage: computer == .mac ? "terminal" : "doc.on.doc")
+                    }
                 }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .accessibilityLabel(computer == .mac ? "Abrir no terminal" : "Copiar o comando que abre a sessão")
+                .help(
+                    computer == .mac
+                        ? "Abre a sessão no terminal padrão. Fechar o terminal não fecha a sessão."
+                        : "Copia o claude attach pra colar no terminal do Windows")
             }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .accessibilityLabel(computer == .mac ? "Abrir no terminal" : "Copiar o comando que abre a sessão")
-            .help(
-                computer == .mac
-                    ? "Abre a sessão no terminal padrão. Fechar o terminal não fecha a sessão."
-                    : "Copia o claude attach pra colar no terminal do Windows")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)

@@ -17,9 +17,11 @@ final class AppModel {
 
     var macAgents: AgentList? {
         macSessions.map { list in
-            AgentList(agents: list.sessions.compactMap { Agent(session: $0, on: .mac) }, problems: list.problem.map { [$0] } ?? [])
+            AgentList(agents: SessionGroups(list.sessions, on: .mac).agents, problems: list.problem.map { [$0] } ?? [])
         }
     }
+
+    var macTerminalAgents: [Agent] { macSessions.map { SessionGroups($0.sessions, on: .mac).inTerminal } ?? [] }
 
     var windowsAgents: [Agent] {
         guard mode == .code else { return [] }
@@ -114,7 +116,7 @@ final class AppModel {
         guard !isParking, !isSwitching else { return }
         if mode == .code { switchMode(to: .game(now: now)) }
         let mac = macAgents?.agents ?? []
-        parkRun = ParkRunState(kind: .park(now: now))
+        parkRun = ParkRunState(kind: .park(now: now), leftOpen: macTerminalAgents.count)
         let stream = service.parkMac(mac, now: now)
         Task {
             for await event in stream { parkRun?.apply(event) }

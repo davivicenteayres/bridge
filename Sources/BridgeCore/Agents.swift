@@ -37,6 +37,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
 
     public static let windowsSessionPrefix = "win-bg:"
     public static let macSessionPrefix = "mac-bg:"
+    public static let terminalSessionPrefix = "mac-term:"
 
     public init?(session: BackgroundSession, on device: SessionDevice) {
         guard session.kind == .background, let sessionID = session.sessionID, session.state != .failed, session.state != .stopped
@@ -47,6 +48,16 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
             cwd: session.cwd, args: "", source: "claude --bg",
             runningSeconds: session.pid == nil ? nil : max(0, Int(Date().timeIntervalSince(session.startedAt))), rexWindow: session.name)
     }
+
+    public init?(terminalSession session: BackgroundSession) {
+        guard session.kind == .interactive, let pid = session.pid, session.state != .failed, session.state != .stopped else { return nil }
+        self.init(
+            pid: pid, block: Self.terminalSessionPrefix + (session.shortID ?? String(pid)), claudeSessionID: session.sessionID ?? "",
+            cwd: session.cwd, args: "", source: "terminal", runningSeconds: max(0, Int(Date().timeIntervalSince(session.startedAt))),
+            rexWindow: session.name)
+    }
+
+    public var isInTerminal: Bool { block.hasPrefix(Self.terminalSessionPrefix) }
 
     public var displayCwd: String {
         let parts = cwd.split(separator: "/", omittingEmptySubsequences: true)
@@ -112,5 +123,17 @@ public struct AgentList: Sendable, Equatable {
                 return g
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+public struct SessionGroups: Sendable, Equatable {
+    public var agents: [Agent]
+    public var inTerminal: [Agent]
+    public var others: [BackgroundSession]
+
+    public init(_ sessions: [BackgroundSession], on device: SessionDevice) {
+        agents = sessions.compactMap { Agent(session: $0, on: device) }
+        inTerminal = device == .mac ? sessions.compactMap(Agent.init(terminalSession:)) : []
+        others = sessions.filter { $0.kind == .background && Agent(session: $0, on: device) == nil }
     }
 }

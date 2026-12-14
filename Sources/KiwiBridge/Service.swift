@@ -275,6 +275,9 @@ extension DemoService {
         macSample("1d0e5a80", "lead-kiwibridge", pid: 801, state: .blocked, status: .waiting, minutes: 192),
         macSample("6b2f9c41", "rel-kiwibridge", pid: 815, state: .done, status: .idle, minutes: 47),
         macSample("72264f7c", "rev-kiwibridge", pid: nil, state: .done, status: nil, minutes: 180),
+        BackgroundSession(
+            shortID: "9a3e7b12", sessionID: "9a3e7b12-0000-4000-8000-000000000000", name: "b1-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
+            kind: .interactive, state: .working, pid: 822, status: .busy, startedAt: Date(timeIntervalSinceNow: -95 * 60)),
     ]
 
     static func macSample(
@@ -315,6 +318,9 @@ extension DemoService {
         ChannelSeat(
             channel: "kiwibridge", handle: "swift", folder: "/Users/dev/code/kiwibridge", pid: 815, role: "releaser",
             state: .idle),
+        ChannelSeat(
+            channel: "kiwibridge", handle: "otter", folder: "/Users/dev/code/kiwibridge", pid: 822, role: "builder",
+            state: .working, task: .init(id: "T41", title: "Agentes: sessões do Mac")),
     ]
 }
 

@@ -255,3 +255,51 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(missing == .failure(.claudeMissing))
     }
 }
+
+@Suite struct MacTerminalSessionsTests {
+    static func session(_ id: String, _ kind: BackgroundSession.Kind, pid: Int? = 901, state: BackgroundSession.State = .working) -> BackgroundSession {
+        BackgroundSession(
+            shortID: id, sessionID: "\(id)-1111-4222-8333-444455556666", name: "b1-side-project", cwd: "/Users/dev/code/side-project", kind: kind,
+            state: state, pid: pid, startedAt: Date(timeIntervalSinceNow: -60))
+    }
+
+    @Test func aSessionOpenInATerminalIsShownButIsNotAnAgentToPark() throws {
+        let sessions = [Self.session("aa11aa11", .interactive), Self.session("bb22bb22", .background), Self.session("cc33cc33", .interactive, pid: nil)]
+
+        let mac = SessionGroups(sessions, on: .mac)
+
+        #expect(mac.agents.map(\.block) == ["mac-bg:bb22bb22"])
+        let open = try #require(mac.inTerminal.first)
+        #expect(mac.inTerminal.count == 1 && open.block == "mac-term:aa11aa11" && open.isInTerminal)
+        #expect(open.pid == 901 && open.project == "side-project" && open.rexWindow == "b1-side-project")
+        #expect(mac.agents.allSatisfy { !$0.isInTerminal })
+        #expect(SessionGroups(sessions, on: .windows).inTerminal.isEmpty)
+        #expect(SessionGroups([Self.session("dd44dd44", .interactive, state: .stopped)], on: .mac).inTerminal.isEmpty)
+    }
+
+    @Test func theParkLeavesASessionOpenInATerminalAlone() async throws {
+        var open = SimSession.alive("aa11aa11", "b1-web-server")
+        open.kind = "interactive"
+        let mac = MacSim(sessions: [open, .alive("bb22bb22", "b2-web-server")])
+        let store = try tempParkedStore()
+        let list = await BackgroundSessions(device: .mac, runner: mac).list().sessions
+        let groups = SessionGroups(list, on: .mac)
+        #expect(groups.inTerminal.count == 1)
+
+        let result = await mac.parker(store: store).park(groups.agents + groups.inTerminal, now: true)
+
+        #expect(result["mac-bg:bb22bb22"] == .parked)
+        guard case .leftRunning? = result["mac-term:aa11aa11"] else {
+            Issue.record("a sessão do terminal não podia ser estacionada: \(result)")
+            return
+        }
+        #expect(!mac.log.contains("claude stop aa11aa11"))
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["bb22bb22"])
+    }
+
+    @Test func theCardCountsTheSessionsLeftOpenInATerminal() {
+        #expect(MacParker.leftOpenNote(0) == nil)
+        #expect(MacParker.leftOpenNote(1) == "1 sessão aberta num terminal ficou ligada.")
+        #expect(MacParker.leftOpenNote(3) == "3 sessões abertas num terminal ficaram ligadas.")
+    }
+}

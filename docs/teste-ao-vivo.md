@@ -145,7 +145,8 @@ propósito no projeto). Guardar as duas saídas no Mac.
      entrada por sessão `--bg` do Mac e o token de quem tem assento; no `kiwi seat list --json` do
      Mac, esses assentos aparecem segurados;
    - nenhuma sessão `--bg` viva no `claude agents` do Mac nem no do Windows, Windows em modo jogo.
-     As sessões numa janela de terminal (fora do `--bg`) continuam como estavam;
+     As sessões numa janela de terminal (fora do `--bg`) continuam como estavam, e o cartão diz
+     quantas ficaram ligadas;
    - a aba Histórico com uma entrada aberta, com as sessões do Windows esperando.
    → caixa **"Desligar tudo estaciona todos os agentes dos dois computadores num ponto seguro"**.
 3. **"Retomar":** cada sessão volta em segundo plano (`claude --resume … --bg`) com a **mesma**

@@ -36,6 +36,14 @@ public struct MacParker: Sendable {
     static let stillWorking = "Continuou trabalhando depois do aviso. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim."
     static let cancelled = "Cancelado. Ficou ligado."
 
+    public static func leftOpenNote(_ inTerminal: Int) -> String? {
+        switch inTerminal {
+        case ...0: nil
+        case 1: "1 sessão aberta num terminal ficou ligada."
+        default: "\(inTerminal) sessões abertas num terminal ficaram ligadas."
+        }
+    }
+
     struct Open: Sendable {
         let agent: Agent
         let session: BackgroundSession
