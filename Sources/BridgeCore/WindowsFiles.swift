@@ -21,7 +21,7 @@ public struct WindowsFiles: Sendable {
             case .invalidPath(let path): "Caminho inválido pro Windows: \(path)"
             case .unreachable: "O Windows não respondeu."
             case .timedOut: "O Windows demorou demais."
-            case .exists(let path): "Já existe no Windows: \(path)"
+            case .exists(let path): "Já existe: \(path)"
             case .missing(let path): "Não achei: \(path)"
             case .changed(let path): "\(path) chegou diferente do que saiu (o hash não confere)."
             case .failed(let why): why
@@ -54,7 +54,7 @@ public struct WindowsFiles: Sendable {
         return .success(RemoteFile(sha256: sha, size: size))
     }
 
-    public func download(_ path: String, to local: String) async -> Result<RemoteFile?, Problem> {
+    public func download(_ path: String, to local: String, replace: Bool) async -> Result<RemoteFile?, Problem> {
         guard Self.isValid(path) else { return .failure(.invalidPath(path)) }
         guard local.hasPrefix("/") else { return .failure(.failed("Caminho do Mac inválido: \(local)")) }
         let remote: RemoteFile
@@ -80,16 +80,18 @@ public struct WindowsFiles: Sendable {
             try? fm.removeItem(atPath: tmp)
             return .failure(.changed(path))
         }
-        guard chmod(tmp, 0o600) == 0, rename(tmp, local) == 0 else {
+        guard chmod(tmp, 0o600) == 0, (replace ? rename(tmp, local) : renamex_np(tmp, local, UInt32(RENAME_EXCL))) == 0 else {
+            let exists = errno == EEXIST
             let why = String(cString: strerror(errno))
             try? fm.removeItem(atPath: tmp)
-            return .failure(.failed("Não consegui gravar \(local) no Mac: \(why)"))
+            return .failure(exists ? .exists(local) : .failed("Não consegui gravar \(local) no Mac: \(why)"))
         }
         return .success(remote)
     }
 
     public func upload(_ local: String, to path: String, replace: Bool) async -> Problem? {
         guard Self.isValid(path) else { return .invalidPath(path) }
+        guard local.hasPrefix("/") else { return .failed("Caminho do Mac inválido: \(local)") }
         guard let sha = Self.sha256(ofFile: local) else { return .missing(local) }
         let tmp = "\(path).kb-\(Self.tag())"
         let made = await script(["op": "folder", "path": path])
@@ -156,7 +158,7 @@ public struct WindowsFiles: Sendable {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard !path.isEmpty, path.count <= 400, !parts.isEmpty else { return false }
         return parts.allSatisfy { part in
-            !part.isEmpty && part != "." && part != ".." && !part.hasPrefix("-")
+            !part.isEmpty && part != "." && part != ".." && !part.hasPrefix("-") && !part.hasPrefix("~")
                 && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-~+@".contains($0)) }
         }
     }

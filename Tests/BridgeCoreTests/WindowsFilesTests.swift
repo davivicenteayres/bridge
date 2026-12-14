@@ -110,7 +110,7 @@ struct WindowsFilesTests {
         try FileManager.default.createDirectory(atPath: (disk.path(rel) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         #expect(FileManager.default.createFile(atPath: disk.path(rel), contents: data))
 
-        let got = try await files(disk).download(rel, to: "\(mac)/projects/x.jsonl").get()
+        let got = try await files(disk).download(rel, to: "\(mac)/projects/x.jsonl", replace: false).get()
         #expect(got == WindowsFiles.RemoteFile(sha256: FakeWindowsDisk.sha(data), size: data.count))
         #expect(FileManager.default.contents(atPath: "\(mac)/projects/x.jsonl") == data)
         let mode = try FileManager.default.attributesOfItem(atPath: "\(mac)/projects/x.jsonl")[.posixPermissions] as? Int
@@ -126,16 +126,38 @@ struct WindowsFilesTests {
         defer { try? FileManager.default.removeItem(atPath: mac) }
         #expect(FileManager.default.createFile(atPath: disk.path("a.jsonl"), contents: Self.bytes(4096)))
         disk.tamperNextCopy()
-        let result = await files(disk).download("a.jsonl", to: "\(mac)/a.jsonl")
+        let result = await files(disk).download("a.jsonl", to: "\(mac)/a.jsonl", replace: false)
         #expect(result == .failure(.changed("a.jsonl")))
         #expect(try FileManager.default.contentsOfDirectory(atPath: mac).isEmpty)
+    }
+
+    @Test func aDownloadNeverOverwritesOnTheMacUnlessAsked() async throws {
+        let disk = try FakeWindowsDisk()
+        let mac = try scratch()
+        defer { try? FileManager.default.removeItem(atPath: mac) }
+        let old = Self.bytes(1000)
+        #expect(FileManager.default.createFile(atPath: disk.path("c.jsonl"), contents: Self.bytes(5000)))
+        #expect(FileManager.default.createFile(atPath: "\(mac)/c.jsonl", contents: old))
+
+        #expect(await files(disk).download("c.jsonl", to: "\(mac)/c.jsonl", replace: false) == .failure(.exists("\(mac)/c.jsonl")))
+        #expect(FileManager.default.contents(atPath: "\(mac)/c.jsonl") == old)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: mac) == ["c.jsonl"])
+
+        #expect(try await files(disk).download("c.jsonl", to: "\(mac)/c.jsonl", replace: true).get() != nil)
+        #expect(FileManager.default.contents(atPath: "\(mac)/c.jsonl") == Self.bytes(5000))
+    }
+
+    @Test func anUploadNeedsAnAbsoluteMacPath() async throws {
+        let disk = try FakeWindowsDisk()
+        #expect(await files(disk).upload("host:file", to: "a.jsonl", replace: false) == .failed("Caminho do Mac inválido: host:file"))
+        #expect(disk.recorded.isEmpty)
     }
 
     @Test func aMissingFileIsNilNotAnError() async throws {
         let disk = try FakeWindowsDisk()
         let mac = try scratch()
         defer { try? FileManager.default.removeItem(atPath: mac) }
-        #expect(try await files(disk).download(".kiwi/cursors/kb-teste/b1", to: "\(mac)/b1").get() == nil)
+        #expect(try await files(disk).download(".kiwi/cursors/kb-teste/b1", to: "\(mac)/b1", replace: false).get() == nil)
         #expect(try await files(disk).info(".kiwi/cursors/kb-teste/b1").get() == nil)
     }
 
@@ -197,7 +219,8 @@ struct WindowsFilesTests {
     }
 
     @Test(arguments: [
-        "", "/etc/passwd", "C:/Windows", "a/../b", "./a", "a//b", "-rf", "a/-x", "a b", "a\\b", "a;b", "a*", "a?", "a[1]", "$HOME/a", "a\"b", "a\nb",
+        "", "/etc/passwd", "C:/Windows", "a/../b", "./a", "a//b", "-rf", "a/-x", "a b", "a\\b", "a;b", "a*", "a?", "a[1]", "$HOME/a", "a\"b", "a\nb", "~/x",
+        "a/~/b", "~", "a/~x",
     ])
     func pathsThatCouldLeaveTheProfileOrConfuseScpAreRefused(path: String) async throws {
         let disk = try FakeWindowsDisk()
@@ -210,7 +233,7 @@ struct WindowsFilesTests {
             ".claude/projects/C--Users-dev-code-side-project/4c86d518-b982-4015-a022-6f47f914e501.jsonl",
             ".kiwi/identities/0123456789abcdef0123456789abcdef/b1.json",
             ".kiwi/cursors/kb-teste/b1.seen",
-            ".kiwi/cursors/~2e~/b~40~x",
+            ".kiwi/cursors/kb-teste/b~40~x",
             ".kiwibridge/tmp/T1810.bundle",
         ] {
             #expect(WindowsFiles.isValid(path), "\(path)")

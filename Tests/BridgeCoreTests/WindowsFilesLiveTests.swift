@@ -21,9 +21,9 @@ struct WindowsFilesLiveTests {
             #expect(try await files.info("\(folder)/a.jsonl").get() == WindowsFiles.RemoteFile(sha256: sha, size: data.count))
             let again = await files.upload("\(mac)/out.bin", to: "\(folder)/a.jsonl", replace: false)
             #expect(again == .exists("\(folder)/a.jsonl"), "\(String(describing: again))")
-            #expect(try await files.download("\(folder)/a.jsonl", to: "\(mac)/back/a.jsonl").get()?.sha256 == sha)
+            #expect(try await files.download("\(folder)/a.jsonl", to: "\(mac)/back/a.jsonl", replace: false).get()?.sha256 == sha)
             #expect(FileManager.default.contents(atPath: "\(mac)/back/a.jsonl") == data)
-            #expect(try await files.download("\(folder)/none.jsonl", to: "\(mac)/none").get() == nil)
+            #expect(try await files.download("\(folder)/none.jsonl", to: "\(mac)/none", replace: false).get() == nil)
             #expect(await files.remove("\(folder)/a.jsonl") == nil)
             #expect(try await files.info("\(folder)/a.jsonl").get() == nil)
         } catch {
