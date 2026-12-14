@@ -31,6 +31,7 @@ struct AgentsView: View {
     @Environment(AppModel.self) private var model
     @State private var presets: [Preset] = Preset.builtIns
     @State private var adding = false
+    @State private var opening: Computer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -39,12 +40,25 @@ struct AgentsView: View {
             if !problems.isEmpty {
                 ProblemsBox(problems: problems)
             }
+            if let notice = model.sessionNotice {
+                HStack(spacing: 10) {
+                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    Text(notice).font(.callout)
+                    Spacer(minLength: 0)
+                    Button("Fechar") { model.dismissSessionNotice() }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                }
+                .padding(12)
+                .glassEffect(in: .rect(cornerRadius: 12))
+            }
             ComputerSection(
                 computer: .mac, isHere: true, subtitle: macSubtitle, agents: model.macAgents?.agents ?? [], empty: macEmpty,
-                presets: presets, onAdd: { adding = true })
+                presets: presets, sessions: model.sessions(on: .mac), onAdd: { adding = true }, onSession: { opening = .mac })
             ComputerSection(
                 computer: .windows, isHere: false, subtitle: windowsSubtitle, agents: model.agents?.agents ?? [], empty: windowsEmpty,
-                presets: presets, onAdd: nil)
+                presets: presets, sessions: model.sessions(on: .windows), onAdd: nil,
+                onSession: model.mode == .code ? { opening = .windows } : nil)
         }
         .task {
             presets = model.loadPresets().presets
@@ -52,6 +66,9 @@ struct AgentsView: View {
         }
         .sheet(isPresented: $adding) {
             AddAgentSheet()
+        }
+        .sheet(item: $opening) { computer in
+            NewSessionSheet(computer: computer)
         }
     }
 
@@ -99,7 +116,14 @@ struct ComputerSection: View {
     let agents: [Agent]
     let empty: String
     let presets: [Preset]
+    var sessions: BackgroundSessionList?
     let onAdd: (() -> Void)?
+    var onSession: (() -> Void)?
+
+    private var background: [BackgroundSession] {
+        (sessions?.sessions ?? []).filter { $0.kind == .background }
+            .sorted { ($0.label.localizedLowercase, $0.startedAt) < ($1.label.localizedLowercase, $1.startedAt) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -119,6 +143,11 @@ struct ComputerSection: View {
                         .background(.green.opacity(0.14), in: .capsule)
                 }
                 Spacer(minLength: 0)
+                if let onSession {
+                    Button("Sessão", systemImage: "plus", action: onSession)
+                        .buttonStyle(.glass)
+                        .help("Abre uma sessão em segundo plano neste \(computer.name), a partir de um preset, sem janela")
+                }
                 if let onAdd {
                     Button("Agente", systemImage: "plus", action: onAdd)
                         .buttonStyle(.glass)
@@ -138,6 +167,22 @@ struct ComputerSection: View {
                 ForEach(sorted) { agent in
                     Divider()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
+                }
+            }
+            if !background.isEmpty || sessions?.problem != nil {
+                Divider()
+                HStack(spacing: 8) {
+                    Text("Em segundo plano").font(.caption.bold()).foregroundStyle(.secondary)
+                    if let problem = sessions?.problem {
+                        Text(problem).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                ForEach(background, id: \.rowID) { session in
+                    Divider()
+                    SessionRow(session: session, computer: computer)
                 }
             }
         }
@@ -306,6 +351,96 @@ struct AgentStateBadge: View {
         case .working: "Trabalhando no canal \(seat.channel). \(ran)"
         case .waiting: "Espera algo que não depende de você\(seat.gate?.text.map { ": \($0)" } ?? ""). \(ran)"
         case .idle: "Sem tarefa no canal \(seat.channel). \(ran)"
+        }
+    }
+}
+
+struct SessionRow: View {
+    @Environment(AppModel.self) private var model
+    let session: BackgroundSession
+    let computer: Computer
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "rectangle.dashed")
+                .foregroundStyle(.secondary)
+                .frame(width: 34)
+                .accessibilityHidden(true)
+            Text(session.label).bold().lineLimit(1)
+                .frame(width: 204, alignment: .leading)
+                .help(session.shortID.map { "Sessão \($0)" } ?? "")
+            Text(session.folderName).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(session.cwd)
+            Label(session.shown.title, systemImage: symbol)
+                .font(.caption.bold())
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .foregroundStyle(color)
+                .background(color.opacity(0.14), in: .capsule)
+                .help(stateHelp)
+            Button {
+                model.openSession(session, on: computer)
+            } label: {
+                Image(systemName: computer == .mac ? "terminal" : "doc.on.doc")
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .disabled(session.attachID == nil)
+            .accessibilityLabel(openLabel)
+            .help(openHelp)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+    }
+
+    private var symbol: String {
+        switch session.shown {
+        case .working: "play.fill"
+        case .waiting: "hourglass"
+        case .needsYou: "exclamationmark"
+        case .asleep: "moon.fill"
+        case .stopped: "stop.fill"
+        case .failed: "xmark"
+        case .unknown: "questionmark"
+        }
+    }
+
+    private var color: Color {
+        switch session.shown {
+        case .working: .green
+        case .needsYou: .orange
+        case .failed: .red
+        case .waiting, .asleep, .stopped, .unknown: .secondary
+        }
+    }
+
+    private var stateHelp: String {
+        switch session.shown {
+        case .working: "Está no meio de um turno."
+        case .waiting: "Terminou o turno e espera a próxima mensagem."
+        case .needsYou: "Parou numa pergunta ou num pedido de permissão. Abra a sessão pra responder."
+        case .asleep: "Ficou parada e o Claude Code encerrou o processo pra poupar a máquina. Ela volta de onde parou quando alguém abre ou responde."
+        case .stopped: "Foi parada. A conversa está guardada."
+        case .failed: "O processo caiu. A conversa está guardada."
+        case .unknown: "O Claude Code não disse o estado desta sessão."
+        }
+    }
+
+    private var openLabel: String {
+        switch computer {
+        case .mac: "Abrir a sessão \(session.label) no terminal"
+        case .windows: "Copiar o comando que abre a sessão \(session.label) no Windows"
+        }
+    }
+
+    private var openHelp: String {
+        guard let id = session.attachID else { return "Esta sessão não tem um id que a Bridge reconheça." }
+        switch computer {
+        case .mac:
+            return "Abre a sessão no terminal padrão deste Mac (claude attach \(id)). Fechar a janela não fecha a sessão."
+        case .windows:
+            return "Copia o comando claude attach \(id), pra você colar no terminal do Windows."
         }
     }
 }

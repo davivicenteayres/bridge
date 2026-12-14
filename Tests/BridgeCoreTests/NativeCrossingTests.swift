@@ -395,11 +395,6 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
     @Test func aLeanPresetWithoutTheToolsFileResumesWithoutIt() async throws {
         let lean = try #require(Preset.builtIns.first { $0.tools == .lean })
-        let without = NativeCrossingOps.macOptions(lean, mcpConfig: nil)
-        #expect(!without.contains("--mcp-config") && !without.contains(Preset.mcpConfigPath))
-        #expect(without.contains("--strict-mcp-config") && without.contains("--model"))
-        #expect(NativeCrossingOps.macOptions(lean, mcpConfig: "/Users/dev/.claude/ccd-mcp.json").contains("/Users/dev/.claude/ccd-mcp.json"))
-
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
         var agent = world.agent

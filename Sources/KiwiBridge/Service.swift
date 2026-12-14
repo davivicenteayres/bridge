@@ -11,6 +11,11 @@ protocol BridgeService: Sendable {
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool
+    func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
+    func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
+    func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError>
+    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure>
+    func leanToolsFile() -> String?
     func startMacAgent(_ launch: MacAgentLaunch) async -> Result<MacLaunched, LaunchFailure>
     var presetStore: PresetStore { get }
     func launchedPresets() -> [String: String]
@@ -81,6 +86,27 @@ extension WindowsBridge: BridgeService {
         case .mac: await local.openInRex(agent)
         case .windows: await openInRex(agent)
         }
+    }
+
+    func backgroundSessions(on computer: Computer) async -> BackgroundSessionList {
+        await BackgroundSessions(device: computer == .mac ? .mac : .windows, bridge: config).list()
+    }
+
+    func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> {
+        SessionAttach.write(claudePath: BackgroundSessionsConfig().macClaudePath, id: id)
+    }
+
+    func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
+        await BackgroundSessions(device: computer == .mac ? .mac : .windows, bridge: config).start(request)
+    }
+
+    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> {
+        SessionLaunch.writeTrust(claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
+    }
+
+    func leanToolsFile() -> String? {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/ccd-mcp.json").path
+        return FileManager.default.isReadableFile(atPath: file) ? file : nil
     }
 }
 
@@ -225,6 +251,26 @@ final class DemoService: BridgeService {
 
     func openInRex(_ agent: Agent, on computer: Computer) async -> Bool { true }
 
+    func backgroundSessions(on computer: Computer) async -> BackgroundSessionList {
+        switch computer {
+        case .mac: return BackgroundSessionList(device: .mac, sessions: Self.sampleMacSessions)
+        case .windows:
+            guard await state.wslOn else { return BackgroundSessionList(device: .windows) }
+            return BackgroundSessionList(device: .windows, sessions: Self.sampleWindowsSessions)
+        }
+    }
+
+    func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+
+    func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
+        try? await Task.sleep(for: .milliseconds(900))
+        return .success(StartedSession(shortID: "0a1b2c3d", name: request.name))
+    }
+
+    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+
+    func leanToolsFile() -> String? { nil }
+
     func history() async -> GameHistory {
         let now = Date()
         func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
@@ -282,6 +328,24 @@ extension DemoService {
         ChannelSeat(
             channel: "kiwi-channels", handle: "heron", folder: "/home/dev/code/kiwi-channels", pid: 2302, role: "explorer",
             state: .idle),
+    ]
+
+    static let sampleMacSessions: [BackgroundSession] = [
+        BackgroundSession(
+            shortID: "5af853de", name: "b2-kiwibridge", cwd: "/Users/dev/code/kiwibridge", kind: .background, state: .working, pid: 915,
+            status: .busy, startedAt: Date(timeIntervalSinceNow: -22 * 60)),
+        BackgroundSession(
+            shortID: "72264f7c", name: "rev-kiwibridge", cwd: "/Users/dev/code/kiwibridge", kind: .background, state: .done,
+            startedAt: Date(timeIntervalSinceNow: -3 * 3600)),
+    ]
+
+    static let sampleWindowsSessions: [BackgroundSession] = [
+        BackgroundSession(
+            shortID: "4c86d518", name: "b1-kiwinotes", cwd: #"C:\Users\dev\code\kiwinotes"#, kind: .background, state: .blocked, pid: 6748,
+            status: .idle, startedAt: Date(timeIntervalSinceNow: -48 * 60)),
+        BackgroundSession(
+            shortID: "e2674301", name: "exp-kiwi-channels", cwd: #"C:\Users\dev\code\kiwi-channels"#, kind: .background, state: .done,
+            pid: 7012, status: .idle, startedAt: Date(timeIntervalSinceNow: -9 * 60)),
     ]
 
     static let sampleMacSeats: [ChannelSeat] = [
