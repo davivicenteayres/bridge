@@ -17,7 +17,7 @@ final class AppModel {
     private(set) var windowsSessions: BackgroundSessionList?
     private(set) var sessionNotice: String?
     private var sessionsRead: [Computer: Date] = [:]
-    static let sessionsEvery: TimeInterval = 30
+    static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
     var modeRun: ModeRunState?
