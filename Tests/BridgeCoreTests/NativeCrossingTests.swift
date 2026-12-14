@@ -132,7 +132,8 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções")")
+        let job = FileManager.default.fileExists(atPath: path(".claude/jobs/7f3c2a10/state.json"))
+        note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções") \(job ? "com" : "sem") jobs")
         state.withLock { s in
             s.session.pid = 5151
             s.running = [5151]
@@ -327,7 +328,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(!log.contains("remove \(nativeConversation)"), "a conversa nunca sai do Windows antes do --resume no Mac")
         #expect(!log.contains { $0.hasPrefix("removeJob") })
         #expect(log.contains("upload \(nativeKey)"))
-        let back = indexes(log, ["upload \(nativeKey)", "git reset", "resume windows sem opções", "kiwi seat bind +token"])
+        let back = indexes(log, ["upload \(nativeKey)", "git reset", "resume windows sem opções com jobs", "kiwi seat bind +token"])
         #expect(!back.contains(-1) && back == back.sorted(), "\(log)")
 
         #expect(world.onWindows(nativeConversation) && world.onWindows(nativeKey) && world.onWindows(nativeCursor))
@@ -375,6 +376,37 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         var none = world.agent
         none.windowsFolder = nil
         await #expect(throws: CrossingError.self) { _ = try await world.ops.preflight(none) }
+    }
+
+    @Test func aConversationAlreadyOnTheMacIsRefusedBeforeAnythingStops() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let other = "\(world.mac.home)/.claude/projects/-Users-dev-elsewhere/\(world.agent.sessionID).jsonl"
+        try FileManager.default.createDirectory(atPath: (other as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        #expect(FileManager.default.createFile(atPath: other, contents: Data("antiga".utf8)))
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = await engine.cross(world.agent)
+        #expect(result.failureValue == .refused("O Mac já tem uma cópia da conversa \(crossingAgent.sessionID): nunca duas cópias.", twin: false))
+        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(FileManager.default.contents(atPath: other) == Data("antiga".utf8))
+    }
+
+    @Test func aLeanPresetWithoutTheToolsFileResumesWithoutIt() async throws {
+        let lean = try #require(Preset.builtIns.first { $0.tools == .lean })
+        let without = NativeCrossingOps.macOptions(lean, mcpConfig: nil)
+        #expect(!without.contains("--mcp-config") && !without.contains(Preset.mcpConfigPath))
+        #expect(without.contains("--strict-mcp-config") && without.contains("--model"))
+        #expect(NativeCrossingOps.macOptions(lean, mcpConfig: "/Users/dev/.claude/ccd-mcp.json").contains("/Users/dev/.claude/ccd-mcp.json"))
+
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        var agent = world.agent
+        agent.preset = lean
+        _ = try await world.ops.startOnMac(agent, prompt: "chegou")
+        let resumed = world.mac.state.withLock { $0.resumedWith }
+        #expect(!resumed.contains("--mcp-config") && resumed.contains("--strict-mcp-config"))
     }
 
     @Test func aMacBranchAheadOfTheWindowsIsRefused() async throws {

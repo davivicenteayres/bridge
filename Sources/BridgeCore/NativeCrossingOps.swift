@@ -296,7 +296,8 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func startOnMac(_ a: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
-        let options = a.preset?.arguments(mcpConfig: macSide.onMac(".claude/ccd-mcp.json")) ?? []
+        let tools = macSide.onMac(".claude/ccd-mcp.json")
+        let options = a.preset.map { Self.macOptions($0, mcpConfig: FileManager.default.fileExists(atPath: tools) ? tools : nil) } ?? []
         switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options)) {
         case .failure(let problem):
             throw .failed(.startOnMac, problem.description)
@@ -306,6 +307,11 @@ public struct NativeCrossingOps: CrossingOps {
         case .success(let started):
             return started.shortID
         }
+    }
+
+    static func macOptions(_ preset: Preset, mcpConfig: String?) -> [String] {
+        guard preset.tools == .lean, mcpConfig == nil else { return preset.arguments(mcpConfig: mcpConfig ?? Preset.mcpConfigPath) }
+        return preset.arguments().filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
     }
 
     public func stopOnMac(_ handle: String) async { _ = await macSessions.stop(handle) }
