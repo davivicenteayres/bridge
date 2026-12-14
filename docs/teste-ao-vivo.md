@@ -4,6 +4,9 @@ Roteiro em ordem para provar a Kiwi Bridge 2 (spec #689) com o Windows de verdad
 o que roda, o que conferir e qual caixa do "Done when" ele prova. A tabela no fim liga as caixas aos
 passos. O roteiro é só texto: nada aqui roda sozinho.
 
+Duas partes: os passos 0 a 8 provam o spec #689. A parte **"Sem Rex e sem WSL (spec #1511)"**, no
+fim, prova o spec #1511 e usa o passo 0 daqui.
+
 ## Regras do dia
 
 - **O ok do dono vem antes**, passo a passo, nos pontos marcados com 🔑. Um ok vale só pro passo
@@ -191,3 +194,169 @@ propósito no projeto). Guardar as duas saídas no Mac.
 | Nenhuma porta nova no Mac | 8.1 |
 | "Nunca sai daqui": recusa e diz por quê | 5.4 |
 | O Mac não dorme com agente migrado, e volta a poder dormir | 4.8, 5.3 |
+
+# Sem Rex e sem WSL (spec #1511)
+
+Roteiro do T2304 pras caixas do spec #1511 que só fecham com os dois computadores de verdade. Ele usa
+as regras do dia, o 🔑 e o passo 0 do começo deste arquivo. **Ainda não rodou.**
+
+**Antes de começar, as quatro coisas abaixo precisam estar de pé.** Se faltar alguma, o roteiro não começa:
+- **O `kiwi` com release depois da v2026.12.9, no Mac e no Windows.** O `kiwi-windows-x64.exe` da
+  v2026.12.9 sai calado com código 0 em todo comando (#1613, #1651). O conserto está no `main` do
+  Channels, e o roteiro espera o release. Conferir com o passo 0.5: as duas versões são iguais e
+  maiores que 2026.12.9.
+- **O Windows liberado pelo dono** (#2237). Hoje ele está fechado pra agentes.
+- **O #18 (T2194, Mac sem Rex) no `main`.** Sem ele, o Mac ainda abre agentes pelo Rex.
+- **O membro próprio da Bridge no canal (T1897)**, só pro aviso do passo R3.2. Sem ele, a caixa do
+  aviso fica aberta e o resto do R3 roda igual.
+
+Nomes usados aqui: o canal `kb-teste` e o agente `b1` de teste do passo 0.4. As pastas de teste são
+`/private/tmp/kb-r-<n>` no Mac e `%TEMP%\kb-r-<n>` no Windows. Saídas vão pra `/tmp/kb-teste/` no Mac.
+Sessão de teste nunca é agente de verdade.
+
+## O que precisa do ok do dono (parte #1511)
+
+| Passo | Por quê |
+|---|---|
+| 🔑 R2 (cada passo) | Abre, mostra e para sessões no Windows dele, e o R2.3 é ele quem faz, no Windows. |
+| 🔑 R3.1 "Liberar o Windows" | Muda o estado do Windows (`kb-mode game`). |
+| 🔑 R3.4 "Religar o Windows" | Muda o estado do Windows (`kb-mode code`). |
+| 🔑 R4.1 e R4.3, as travessias | Movem o `b1` de teste, com a chave dele no Channels, de um computador pro outro. |
+| 🔑 R5.2, as 5 sessões | Cinco sessões de teste no Mac, em Haiku, pesam na máquina dele. |
+
+## R1. Mac sem Rex: abrir, ver, abrir no terminal, fechar o terminal
+
+1. **Sem Rex:** `pgrep -fl -i rex` não mostra o Rex da Bridge (ele pode estar aberto pra outra coisa;
+   a Bridge não fala com ele). Em Ajustes não tem mais a linha "Rex".
+2. **"+ Sessão" no Mac**, com o preset Builder, na pasta `/private/tmp/kb-r-1` (criar antes com
+   `mkdir -p /private/tmp/kb-r-1`) e nome `b1-kb-r1`. Se a pasta for um repo, a Bridge pede pra
+   confiar nela primeiro ("Abrir no terminal pra aceitar"), e esse passo é da pessoa.
+3. **Aparece na lista:** a sessão aparece na aba Agentes do Mac, e
+   `claude agents --json --all | jq -c 'select(.name=="b1-kb-r1") | {id, pid, state}'` (um JSON por
+   linha) mostra o mesmo id, com pid.
+4. **Abrir no terminal:** o botão do terminal na linha dela abre o terminal padrão do Mac com
+   `claude attach <id>`. Mandar uma mensagem curta e ver a resposta.
+5. **Fechar o terminal e a sessão continuar:** fechar a janela (⌘W, sem `/exit`). Depois de 10 s,
+   o mesmo `claude agents` ainda mostra a sessão com o **mesmo pid**, e a aba Agentes também.
+   Abrir de novo pelo botão: a conversa do passo 4 está lá.
+6. **Limpar:** `claude stop <id>`, conferir que ela some do `claude agents`, e apagar a pasta
+   `/private/tmp/kb-r-1`. Apagar também a conversa da sessão de teste em `~/.claude/projects/`, na pasta
+   com `kb-r-1` no nome, e o `~/.claude/jobs/<id>`.
+→ caixa **"No Mac, sem Rex: abrir uma sessão em segundo plano pela Bridge…"**.
+
+## R2. Windows sem WSL e sem Rex: o mesmo (🔑 a cada passo)
+
+1. 🔑 **Sem WSL:** `ssh windows 'wsl --list --running'` não tem nada rodando (ou o WSL nem existe).
+   Nenhum comando da Bridge passa pelo WSL.
+2. 🔑 **"+ Sessão" no Windows**, com o preset Builder, numa pasta de teste
+   (`ssh windows 'New-Item -ItemType Directory -Force "$env:TEMP\kb-r-2" | Select-Object -ExpandProperty FullName'`)
+   e nome `b1-kb-r2`. A sessão aparece na aba Agentes do Windows e no
+   `ssh windows 'claude agents --json --all'`, com pid. Ela fica viva depois que o `ssh` acaba.
+3. 🔑 **Abrir no terminal do Windows (o dono, sentado no Windows):** o botão da linha copia
+   `claude attach <id>`. O dono cola no terminal padrão do Windows 11 e manda uma mensagem curta.
+   Depois fecha a janela sem `/exit`.
+4. 🔑 **A sessão continua:** 10 s depois, o `claude agents --json --all` do Windows mostra a sessão
+   com o **mesmo pid**. A aba Agentes também.
+5. 🔑 **Limpar:** parar pela linha dela na aba Agentes e conferir que ela some do `claude agents` do
+   Windows. Apagar a pasta `%TEMP%\kb-r-2`, a conversa da sessão em `%USERPROFILE%\.claude\projects\`, na pasta
+   com `kb-r-2` no nome, e o `%USERPROFILE%\.claude\jobs\<id>`.
+→ caixa **"No Windows, sem WSL e sem Rex: o mesmo…"**.
+
+## R3. O novo modo jogo: desligar e retomar pela Bridge, com aviso antes
+
+Com o `b1` de teste rodando no Windows, em segundo plano e no canal `kb-teste`.
+
+1. 🔑 Na Ponte, **"Liberar o Windows"** (o modo jogo com aviso, nunca o "agora").
+2. **O aviso:** antes de parar, o `b1` recebe no `kb-teste` uma mensagem do membro da Bridge
+   (`@bridge`), nunca no nome de uma pessoa (#1894). Depende do T1897; sem ele, anotar e seguir.
+3. **Assento segurado antes do stop:** no `kiwi seat list --json` do Windows, o assento do `b1`
+   aparece segurado. O `claude agents --json --all` de lá não tem pid pra ele, e o
+   `game-mode/windows-parked.json` do Mac tem a entrada dele com o token (`600`). **A armadilha do
+   #1933:** mandar uma mensagem pro `b1` no `kb-teste` e esperar 1 min. Ele **não** acorda (sem pid no
+   `claude agents`). A aba Histórico tem uma entrada aberta.
+4. 🔑 **"Religar o Windows":** o `b1` volta com `claude --resume <id> --bg`, com o **mesmo** id e o
+   preset dele, e só depois o assento é devolvido. Ele responde à mensagem do passo 3 com o mesmo
+   `@nome`. O `windows-parked.json` some e a entrada do Histórico fecha.
+5. **O mesmo no Mac:** o "Desligar tudo" e o "Retomar" do passo 7, com as sessões `--bg` do Mac.
+→ caixa **"Desligar e retomar as sessões de um dispositivo pela Bridge (o novo modo jogo)…"**.
+
+## R4. Travessia Windows→Mac e volta, sem Rex
+
+Com o `b1` de teste no Windows, em `C:\Users\<você>\code\kb-smoke` (passo 0.4), com uma mudança não
+commitada de propósito. Guardar no Mac o `git status --porcelain` e o `git rev-parse HEAD` de lá
+(como no passo 4), e o SHA-256 da conversa:
+`ssh windows 'Get-FileHash -Algorithm SHA256 "$env:USERPROFILE\.claude\projects\<pasta do kb-smoke>\<sessão>.jsonl"'`.
+
+1. 🔑 Na Ponte, **"Trazer pra cá"** o `b1`. Nada passa pelo Rex nem pelo WSL.
+2. **Conferir no Mac:**
+   - O `claude agents --json --all` do Mac mostra o `b1` uma vez, com o **mesmo** id e o preset dele.
+     O do Windows não tem mais a sessão, e o `%USERPROFILE%\.claude\jobs\<id>` sumiu de lá.
+   - A conversa chegou na pasta codificada do Mac com o mesmo SHA-256. O `git status --porcelain` e o
+     HEAD batem com os de antes.
+   - O `b1` posta no `kb-teste` com o mesmo `@nome` e cita a task.
+   - O assento dele está no `kiwi seat list --json` do Mac, e a chave dele no Channels (`.kiwi`) saiu
+     do Windows.
+3. 🔑 **"Mandar pro Windows":** as mesmas conferências ao contrário. No Mac, a conversa e o
+   `~/.claude/jobs/<id>` somem, e o commit WIP fica fora do branch.
+4. **Pasta de outro repo (T2180):** pôr na pasta do Mac ligada ao `kb-smoke` um `git init` com um commit
+   que não tem nada a ver, e tentar "Trazer pra cá". A Bridge recusa com "A pasta do Mac é de outro
+   repo", antes de segurar o assento, e o `b1` continua rodando no Windows. Desfazer: voltar a pasta do
+   Mac ao que era.
+→ caixa **"Passar uma sessão do Windows pro Mac pela Bridge, sem Rex"**.
+
+## R5. O peso da Bridge, em build de release
+
+1. **Build de release:** `scripts/build-app.sh` (release é o padrão) e abrir o
+   `build/Kiwi Bridge.app`. Fechar a Bridge de debug, se estiver aberta.
+2. **Medir** a Bridge (o processo `KiwiBridge`, sem contar as sessões do Claude), por 5 min, parado na
+   aba Agentes, e de novo com 5 sessões de teste no Mac:
+   ```sh
+   pid=$(pgrep -x KiwiBridge)
+   for i in $(seq 60); do ps -o rss=,%cpu= -p "$pid"; sleep 5; done > /tmp/kb-teste/peso-parado.txt
+   awk '{m+=$1; c+=$2} END {printf "%.0f MB, %.2f%% CPU\n", m/NR/1024, c/NR}' /tmp/kb-teste/peso-parado.txt
+   ```
+   🔑 As 5 sessões: "+ Sessão" 5 vezes, em Haiku, nas pastas `/private/tmp/kb-r-5-1` a `-5`. Repetir a
+   medida com `peso-5.txt`. **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+3. **Limpar:** `claude stop` nas 5 sessões. Apagar as pastas, a conversa de cada uma em
+   `~/.claude/projects/` e os `~/.claude/jobs/<id>`. Fechar o app de release.
+→ caixa **"CPU e memória do gerenciamento da Bridge abaixo do teto…"**.
+
+## R6. Os testes ao vivo do código
+
+Cada um apaga o que criou e confere no fim. Rodar com o Windows em modo código:
+```sh
+KIWIBRIDGE_LIVE=1 swift test --filter LiveTests
+KIWIBRIDGE_KIWI="$HOME/.kiwi/bin/kiwi" swift test --filter ChannelsLiveTests
+```
+
+| Suite | O que prova |
+|---|---|
+| `LiveTests` | O status real do Windows em menos de 5 s |
+| `WindowsCommandsLiveTests` | O git nativo, o bundle só do que falta, o `fetch` do bundle e o `channel` do `kiwi` |
+| `WindowsFilesLiveTests` | O `scp` com hash nos dois sentidos, sem cair em cima de outro |
+| `BackgroundSessionsLiveTests` | `--bg`, lista, `stop` e `--resume` no Mac e no Windows |
+| `SourceMirrorLiveTests` | O build gate busca o código do Windows sem WSL (T2212) |
+| `ChannelsLiveTests` | Cada assento do Mac aponta pro pid da sessão dele |
+
+Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
+`ssh windows 'Get-ChildItem $env:TEMP -Filter kb-* -Directory'` não tem nada.
+
+## R7. Fim
+
+1. O passo 8 (portas) e a limpeza do canal e do agente de teste.
+2. Postar no thread do #1511 o resultado de cada caixa e os números do R5. Nada do usuário do
+   Windows nem caminho com ele.
+
+## Caixas do "Done when" (#1511) e o passo que prova cada uma
+
+| Caixa | Passo |
+|---|---|
+| Relatório da exploração (T1539) (já marcada) | — |
+| Relatório da análise de stack (T1555) (já marcada) | — |
+| Escolhas técnicas fechadas, sem nenhum [aberto] | — (edição do spec, não é teste) |
+| No Mac, sem Rex: abrir, ver na lista, abrir no terminal, fechar e continuar viva | R1 |
+| No Windows, sem WSL e sem Rex: o mesmo, com o ok do dono | R2 |
+| Desligar e retomar pela Bridge (o novo modo jogo), com aviso pelo `kiwi` | R3 (aviso: R3.2, depende do T1897) |
+| Passar uma sessão do Windows pro Mac pela Bridge, sem Rex | R4 |
+| CPU e memória abaixo do teto, parado e com 5 sessões | R5 |
+| `docs/codigo.md`, `SECURITY.md` e `docs/teste-ao-vivo.md` sem Rex e sem WSL | — (revisão dos docs depois do #18) |
