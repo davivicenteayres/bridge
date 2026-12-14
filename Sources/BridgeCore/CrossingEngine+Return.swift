@@ -63,7 +63,15 @@ extension CrossingEngine {
         }
         onEvent?(.stepDone(.preflight))
 
-        try await backStep(.stopOnMac, &r, onEvent) { r in try await self.ops.pauseOnMac(r) }
+        try await backStep(.stopOnMac, &r, onEvent) { r in
+            r.back!.macSeatToken = try await self.ops.holdSeatOnMac(a)
+            try? self.store.save(r)
+            do { try await self.ops.pauseOnMac(r) } catch {
+                if let token = r.back!.macSeatToken { try? await self.ops.bindSeatOnMac(a, token: token) }
+                r.back!.macSeatToken = nil
+                throw error
+            }
+        }
         try await backStep(.commitWork, &r, onEvent) { r in r.back!.code = try await self.ops.commitOnMac(a) }
         try await backStep(.sendCode, &r, onEvent) { r in r.back!.windowsCheckout = try await self.ops.sendCode(a, r.back!.code!) }
         for name in [ReturnStep.moveConversation, .moveKey, .moveCursor] {
@@ -124,7 +132,13 @@ extension CrossingEngine {
                 case .preflight, .cleanUp:
                     break
                 case .stopOnMac:
-                    r.macHandle = try await ops.startOnMac(a, prompt: a.stayedPrompt)
+                    let started: Result<String, CrossingError>
+                    do { started = .success(try await ops.startOnMac(a, prompt: a.stayedPrompt)) } catch { started = .failure(error) }
+                    if let token = back.macSeatToken {
+                        try await ops.bindSeatOnMac(a, token: token)
+                        back.macSeatToken = nil
+                    }
+                    r.macHandle = try started.get()
                 case .commitWork:
                     if let code = back.code { try await ops.undoCommitOnMac(a, code) }
                 case .sendCode:

@@ -27,7 +27,7 @@ import Testing
         let order = indexes(
             log, ["fetch", "upload \(nativeConversation)", "upload \(nativeKey)", "kiwi seat bind +token", "resume windows com opções sem jobs mac=1"])
         #expect(!order.contains(-1) && order == order.sorted(), "\(log)")
-        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)", "mac stop"])
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)", "mac seat hold", "mac stop"])
 
         #expect(FileManager.default.contents(atPath: world.windows.path(nativeConversation)) == NativeWorld.conversationBytes)
         #expect(world.onWindows(nativeKey) && world.onWindows(nativeCursor) && world.onWindows(".claude/jobs/7f3c2a10"))
@@ -76,6 +76,7 @@ import Testing
 
         let mac = world.mac.state.withLock { $0 }
         #expect(mac.resumes == 2 && mac.alive)
+        #expect(Array(mac.log.suffix(4)) == ["mac seat hold", "mac stop", "mac resume \(world.agent.macFolder)", "mac seat bind +token"])
         #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", world.agent.stayedPrompt])
     }
 
@@ -101,6 +102,25 @@ import Testing
         #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
         #expect(world.mac.state.withLock { $0.alive })
         #expect(FileManager.default.fileExists(atPath: world.macConversation))
+    }
+
+    @Test func aMacSessionThatDoesNotStopGetsItsSeatBackAndNothingMoves() async throws {
+        let (world, engine, dir, before) = try await arrived()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        world.mac.state.withLock { $0.ignoresStop = true }
+
+        let back = await engine.sendBack(world.agent.sessionID)
+        guard case .failedBack(.stopOnMac, _) = back.failureValue else {
+            Issue.record("devia falhar no stopOnMac: \(String(describing: back.failureValue))")
+            return
+        }
+        #expect(Array(world.mac.log.dropFirst()) == ["mac seat hold", "mac stop", "mac seat bind +token"])
+        #expect(Array(world.windows.log.dropFirst(before)) == ["kiwi --version"])
+        #expect(FileManager.default.fileExists(atPath: world.macConversation))
+        #expect(FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
     }
 
     @Test func aWindowsBranchAheadOfTheMacIsRefused() async throws {

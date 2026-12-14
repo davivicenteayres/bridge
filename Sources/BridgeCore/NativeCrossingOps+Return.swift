@@ -48,6 +48,24 @@ extension NativeCrossingOps {
         }
     }
 
+    public func holdSeatOnMac(_ a: CrossingAgent) async throws(CrossingError) -> String? {
+        let r = await macSide.local(macSide.mac.kiwi, ["seat", "hold", "-c", a.macAlias, "--as", a.handle], timeout: .seconds(30))
+        guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui segurar o assento no Mac: \(LiveCrossingOps.why(r))") }
+        let token = r.stdout.split(whereSeparator: \.isNewline).last.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard CrossingAgent.isToken(token), token.count >= 20 else { throw .failedBack(.stopOnMac, "o kiwi do Mac não devolveu o token do assento") }
+        return token
+    }
+
+    static let withToken = #"IFS= read -r KIWI_SEAT_TOKEN && export KIWI_SEAT_TOKEN && exec "$0" "$@""#
+
+    public func bindSeatOnMac(_ a: CrossingAgent, token: String) async throws(CrossingError) {
+        let r = await macSide.runner.run(
+            "/bin/sh",
+            ["-c", Self.withToken, macSide.mac.kiwi, "seat", "bind", "--harness", "claude", "--session", a.sessionID, "-c", a.macAlias, "--as", a.handle],
+            stdin: Data((token + "\n").utf8), timeout: .seconds(30), onLine: nil)
+        guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui devolver o assento no Mac: \(LiveCrossingOps.why(r))") }
+    }
+
     public func pauseOnMac(_ r: CrossingRecord) async throws(CrossingError) {
         let a = r.agent
         let listed = await macSessions.list()

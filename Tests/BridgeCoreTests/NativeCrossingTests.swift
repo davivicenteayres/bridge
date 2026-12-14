@@ -165,6 +165,7 @@ final class FakeMac: CommandRunner {
         var alive = false
         var listed = false
         var failsResume = false
+        var ignoresStop = false
         var resumedWith: [String] = []
         var resumes = 0
     }
@@ -180,9 +181,18 @@ final class FakeMac: CommandRunner {
         if executable == "/bin/ps" { return CommandResult(exitCode: state.withLock { $0.alive } ? 0 : 1, stdout: "claude") }
         if executable == "\(home)/.kiwi/bin/kiwi" {
             if arguments == ["--version"] { return CommandResult(exitCode: 0, stdout: "2026.12.10\n") }
+            if arguments.starts(with: ["seat", "hold"]) {
+                state.withLock { $0.log.append("mac seat hold") }
+                return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_macmacmacmacmacmacmacmac\n")
+            }
             let bound = state.withLock { $0.alive }
             let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
             return CommandResult(exitCode: 0, stdout: #"{"version":1,"seats":[\#(bound ? seat : "")]}"#)
+        }
+        if executable == "/bin/sh", arguments.count > 4, arguments[2] == "\(home)/.kiwi/bin/kiwi", arguments[3] == "seat" {
+            let token = stdin.flatMap { String(data: $0, encoding: .utf8) } == "tok_macmacmacmacmacmacmacmac\n"
+            state.withLock { $0.log.append("mac seat \(arguments[4])\(token ? " +token" : "")") }
+            return CommandResult(exitCode: 0)
         }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
         let claude = Array(arguments.dropFirst(6))
@@ -208,7 +218,7 @@ final class FakeMac: CommandRunner {
         case "stop":
             return state.withLock { s in
                 s.log.append("mac stop")
-                s.alive = false
+                if !s.ignoresStop { s.alive = false }
                 return CommandResult(exitCode: 0)
             }
         default:

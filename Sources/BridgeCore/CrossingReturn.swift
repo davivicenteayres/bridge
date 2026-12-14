@@ -42,6 +42,7 @@ public struct WayBack: Sendable, Codable, Equatable {
     public var code: CodeSnapshot?
     public var windowsCheckout: MacCheckout?
     public var moved: [CrossingFile.Kind] = []
+    public var macSeatToken: String?
     public var startedAt: Date
 
     public init(startedAt: Date = Date()) { self.startedAt = startedAt }

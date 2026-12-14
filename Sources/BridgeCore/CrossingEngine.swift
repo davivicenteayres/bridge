@@ -28,6 +28,8 @@ public protocol CrossingOps: Sendable {
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError)
+    func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
+    func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError)
     func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError)
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
     func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError)
@@ -40,6 +42,8 @@ public protocol CrossingOps: Sendable {
 
 extension CrossingOps {
     public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool { try await moveToWindows(file) }
+    public func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? { nil }
+    public func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) {}
 }
 
 public actor CrossingEngine {
