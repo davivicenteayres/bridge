@@ -200,7 +200,7 @@ public struct BackgroundSessions: Sendable {
     static let claudeNotFound: Int32 = 127
     static let maxPrompt = 4000
     static let maxOption = 4000
-    static let maxWindowsCommandLine = 24000
+    static let maxWindowsCommandLine = 30000
     static let forbiddenOptions: Set<String> = [
         "--bg", "--background", "-p", "--print", "--resume", "-r", "--continue", "-c", "--fork-session", "--name", "-n",
     ]
@@ -223,7 +223,7 @@ public struct BackgroundSessions: Sendable {
             return .failure(.invalid(problem))
         }
         let arguments = ["--bg", "--name", request.name] + request.options + [request.prompt]
-        return await launch(arguments, in: request.folder, doing: "Abrir a sessão")
+        return await launch(arguments, in: request.folder, doing: "Abrir a sessão") { $0.name == request.name && $0.isAlive }
     }
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
@@ -236,7 +236,7 @@ public struct BackgroundSessions: Sendable {
         guard let folder = request.folder ?? known?.cwd else { return .failure(.notFound(request.sessionID)) }
         if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
         let arguments = ["--resume", request.sessionID, "--bg"] + request.options + [request.message]
-        return await launch(arguments, in: folder, doing: "Retomar a sessão")
+        return await launch(arguments, in: folder, doing: "Retomar a sessão") { $0.sessionID == request.sessionID && $0.isAlive }
     }
 
     public func stop(_ id: String) async -> SessionError? {
@@ -248,11 +248,19 @@ public struct BackgroundSessions: Sendable {
         Self.error(await claude(["daemon", "stop", "--any"], in: nil, timeout: config.stopAllTimeout), doing: "Desligar as sessões")
     }
 
-    func launch(_ arguments: [String], in folder: String, doing what: String) async -> Result<StartedSession, SessionError> {
-        if device == .windows, Self.windowsCommandLine(arguments).count > Self.maxWindowsCommandLine {
+    func launch(
+        _ arguments: [String], in folder: String, doing what: String, opened: (BackgroundSession) -> Bool
+    ) async -> Result<StartedSession, SessionError> {
+        if device == .windows, Self.windowsCommandLine(arguments).utf16.count > Self.maxWindowsCommandLine {
             return .failure(.invalid("O comando ficou grande demais pro Windows; encurte o prompt ou as opções."))
         }
         let result = await claude(arguments, in: folder, timeout: config.startTimeout)
+        if result.timedOut {
+            if let session = await list().sessions.first(where: opened), let shortID = session.shortID {
+                return .success(StartedSession(shortID: shortID, name: session.name))
+            }
+            return .failure(.failed("\(what) passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."))
+        }
         if let error = Self.error(result, doing: what, folder: folder) { return .failure(error) }
         guard let started = Self.parseStarted(result.stdout) else {
             return .failure(.failed("\(what): o Claude Code não disse qual sessão abriu."))
@@ -266,9 +274,24 @@ public struct BackgroundSessions: Sendable {
             return await bridge.runner.run(
                 "/bin/zsh", ["-l", "-c", Self.macScript, "kb-claude", folder ?? "~", config.macClaudePath] + arguments, timeout: timeout)
         case .windows:
-            let script = Self.windowsScript(commandLine: Self.windowsCommandLine(arguments), folder: folder)
-            return await bridge.ssh(bridge.config.windowsHost, PowerShell.commandLine(script), timeout: timeout)
+            guard let job = Self.windowsJob(commandLine: Self.windowsCommandLine(arguments), folder: folder) else {
+                return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows")
+            }
+            return await bridge.ssh(bridge.config.windowsHost, Self.windowsCommand, stdin: job, timeout: timeout)
         }
+    }
+
+    static let windowsCommand = PowerShell.commandLine(windowsScript)
+
+    static func windowsJob(commandLine: String, folder: String?) -> Data? {
+        struct Job: Encodable {
+            var cmdline: String
+            var dir: String?
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let json = try? encoder.encode(Job(cmdline: commandLine, dir: folder)) else { return nil }
+        return Data((json.base64EncodedString() + "\n").utf8)
     }
 
     static let macScript = #"""
@@ -278,49 +301,41 @@ public struct BackgroundSessions: Sendable {
         exec "$@"
         """#
 
-    static func windowsScript(commandLine: String, folder: String?) -> String {
-        struct Job: Encodable {
-            var cmdline: String
-            var dir: String?
+    static let windowsScript = """
+        $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())) | ConvertFrom-Json
+        if (-not $job.cmdline) { [Console]::Error.WriteLine('pedido vazio'); exit 2 }
+        $exe = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
+        if (-not $exe) {
+          $local = Join-Path $env:USERPROFILE '.local\\bin\\claude.exe'
+          if (Test-Path -LiteralPath $local -PathType Leaf) { $exe = $local }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let job = (try? encoder.encode(Job(cmdline: commandLine, dir: folder))) ?? Data("{}".utf8)
-        return """
-            $ErrorActionPreference = 'Stop'
-            [Console]::OutputEncoding = [Text.Encoding]::UTF8
-            $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(job.base64EncodedString())')) | ConvertFrom-Json
-            $exe = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
-            if (-not $exe) {
-              $local = Join-Path $env:USERPROFILE '.local\\bin\\claude.exe'
-              if (Test-Path -LiteralPath $local -PathType Leaf) { $exe = $local }
-            }
-            if (-not $exe) { [Console]::Error.WriteLine('claude.exe não encontrado'); exit 127 }
-            $psi = New-Object System.Diagnostics.ProcessStartInfo
-            $psi.FileName = $exe
-            $psi.Arguments = $job.cmdline
-            if ($job.dir) {
-              if (-not (Test-Path -LiteralPath $job.dir -PathType Container)) { [Console]::Error.WriteLine('pasta não existe'); exit 126 }
-              $psi.WorkingDirectory = $job.dir
-            } else {
-              $psi.WorkingDirectory = $env:USERPROFILE
-            }
-            $psi.UseShellExecute = $false
-            $psi.RedirectStandardInput = $true
-            $psi.RedirectStandardOutput = $true
-            $psi.RedirectStandardError = $true
-            $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
-            $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
-            $p = [System.Diagnostics.Process]::Start($psi)
-            $p.StandardInput.Close()
-            $err = $p.StandardError.ReadToEndAsync()
-            $out = $p.StandardOutput.ReadToEnd()
-            $p.WaitForExit()
-            [Console]::Out.Write($out)
-            [Console]::Error.Write($err.Result)
-            exit $p.ExitCode
-            """
-    }
+        if (-not $exe) { [Console]::Error.WriteLine('claude.exe não encontrado'); exit 127 }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $exe
+        $psi.Arguments = $job.cmdline
+        if ($job.dir) {
+          if (-not (Test-Path -LiteralPath $job.dir -PathType Container)) { [Console]::Error.WriteLine('pasta não existe'); exit 126 }
+          $psi.WorkingDirectory = $job.dir
+        } else {
+          $psi.WorkingDirectory = $env:USERPROFILE
+        }
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+        $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $p.StandardInput.Close()
+        $err = $p.StandardError.ReadToEndAsync()
+        $out = $p.StandardOutput.ReadToEnd()
+        $p.WaitForExit()
+        [Console]::Out.Write($out)
+        [Console]::Error.Write($err.Result)
+        exit $p.ExitCode
+        """
 
     static func windowsCommandLine(_ arguments: [String]) -> String {
         arguments.map(windowsQuote).joined(separator: " ")

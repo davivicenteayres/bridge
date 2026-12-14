@@ -7,6 +7,7 @@ final class CallRunner: CommandRunner {
     struct Call: Sendable {
         var executable: String
         var arguments: [String]
+        var stdin: Data?
     }
 
     private let answer: @Sendable (Call) -> CommandResult
@@ -20,7 +21,7 @@ final class CallRunner: CommandRunner {
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let call = Call(executable: executable, arguments: arguments)
+        let call = Call(executable: executable, arguments: arguments, stdin: stdin)
         calls.withLock { $0.append(call) }
         return answer(call)
     }
@@ -62,14 +63,9 @@ enum Sample {
 }
 
 func windowsJob(_ call: CallRunner.Call) throws -> WindowsJob {
-    let line = try #require(call.arguments.last)
-    let encoded = try #require(line.split(separator: " ").last)
-    let data = try #require(Data(base64Encoded: String(encoded)))
-    let script = try #require(String(data: data, encoding: .utf16LittleEndian))
-    let marker = "FromBase64String('"
-    let start = try #require(script.range(of: marker)).upperBound
-    let end = try #require(script[start...].firstIndex(of: "'"))
-    let json = try #require(Data(base64Encoded: String(script[start..<end])))
+    #expect(call.arguments.last == BackgroundSessions.windowsCommand)
+    let line = try #require(call.stdin.map { String(decoding: $0, as: UTF8.self) })
+    let json = try #require(Data(base64Encoded: line.trimmingCharacters(in: .whitespacesAndNewlines)))
     return try JSONDecoder().decode(WindowsJob.self, from: json)
 }
 
@@ -323,13 +319,50 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         #expect(runner.recorded.isEmpty)
     }
 
+    @Test func sshLineDoesNotGrowWithThePrompt() async throws {
+        var long = request
+        long.folder = #"C:\Users\dev\code\side-project"#
+        long.prompt = String(repeating: "ação ", count: 800)
+        let (bg, runner) = sessions(.windows) { _ in Sample.started }
+        _ = await bg.start(request.with(folder: long.folder))
+        _ = await bg.start(long)
+        #expect(runner.recorded[0].arguments == runner.recorded[1].arguments)
+        #expect(try #require(runner.recorded[1].arguments.last).count < 8191)
+        #expect(windowsArgv(try windowsJob(runner.recorded[1]).cmdline).last == long.prompt)
+    }
+
+    @Test func timeoutButTheSessionOpened() async {
+        let (bg, runner) = sessions(.mac) { call in
+            call.arguments.contains("agents") ? Sample.list(Sample.macWorking) : CommandResult(exitCode: 15, timedOut: true)
+        }
+        #expect(await bg.start(request) == .success(StartedSession(shortID: "5af853de", name: "side-project-b1")))
+        #expect(runner.recorded.count == 2)
+    }
+
+    @Test func timeoutAndNoSession() async {
+        let (bg, _) = sessions(.mac) { call in
+            call.arguments.contains("agents") ? Sample.list(Sample.macStopped) : CommandResult(exitCode: 15, timedOut: true)
+        }
+        #expect(
+            await bg.start(request)
+                == .failure(.failed("Abrir a sessão passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo.")))
+    }
+
     @Test func tooLongForWindows() async {
         var big = request
         big.folder = #"C:\w"#
-        big.options = Array(repeating: String(repeating: "\"", count: 3000), count: 5)
+        big.options = Array(repeating: String(repeating: "\"", count: 3000), count: 6)
         let (bg, runner) = sessions(.windows) { _ in Sample.started }
         #expect(await bg.start(big) == .failure(.invalid("O comando ficou grande demais pro Windows; encurte o prompt ou as opções.")))
         #expect(runner.recorded.isEmpty)
+    }
+}
+
+extension SessionStart {
+    func with(folder: String) -> SessionStart {
+        var copy = self
+        copy.folder = folder
+        return copy
     }
 }
 
