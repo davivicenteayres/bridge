@@ -93,6 +93,7 @@ public struct NativeCrossingOps: CrossingOps {
         }
 
         try await macSide.macChecks(a)
+        if let why = await sameRepoProblem(a, folder: folder, destination: "do Mac") { throw .refused(why, twin: false) }
         if let why = await branchProblem(a, folder: folder, branch: branch) { throw .refused(why, twin: false) }
 
         let cursor = macSide.cursorPath(a.windowsAlias, a)
@@ -105,6 +106,33 @@ public struct NativeCrossingOps: CrossingOps {
             CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macCursor, optional: true),
             CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macCursor + ".seen", optional: true),
         ]
+    }
+
+    static func roots(_ r: CommandResult) -> Set<String>? {
+        guard r.succeeded else { return nil }
+        let shas = r.stdout.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter(MacCrossingSide.isSHA)
+        return shas.isEmpty ? nil : Set(shas)
+    }
+
+    func sameRepoProblem(_ a: CrossingAgent, folder: String, destination: String) async -> String? {
+        async let macShallow = macSide.git(a, ["rev-parse", "--is-shallow-repository"])
+        async let windowsShallow = windows.git(["rev-parse", "--is-shallow-repository"], in: folder)
+        let (m, w) = await (macShallow, windowsShallow)
+        for (r, side) in [(m, "do Mac"), (w, "do Windows")] {
+            guard r.succeeded else { return "Não consegui olhar o repo \(side): \(MacCrossingSide.why(r))" }
+            if r.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "true" {
+                return
+                    "O repo \(side) é um clone raso: não dá pra conferir que é o mesmo repo dos dois lados. Rode `git fetch --unshallow` nele antes de mover."
+            }
+        }
+        async let macRoots = macSide.git(a, ["rev-list", "--max-parents=0", "--all"])
+        async let windowsRoots = windows.git(["rev-list", "--max-parents=0", "--all"], in: folder)
+        let (mr, wr) = await (macRoots, windowsRoots)
+        guard let mine = Self.roots(mr) else { return "Não consegui ler o começo do histórico do repo do Mac: \(MacCrossingSide.why(mr))" }
+        guard let theirs = Self.roots(wr) else { return "Não consegui ler o começo do histórico do repo do Windows: \(MacCrossingSide.why(wr))" }
+        guard mine.isDisjoint(with: theirs) else { return nil }
+        return
+            "A pasta \(destination) é de outro repo (nenhum commit inicial em comum com o do outro computador): confira a pasta escolhida pro projeto antes de mover."
     }
 
     func branchProblem(_ a: CrossingAgent, folder: String, branch: String) async -> String? {

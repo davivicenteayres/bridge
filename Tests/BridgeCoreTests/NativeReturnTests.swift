@@ -144,6 +144,22 @@ import Testing
         #expect(try await world.git("git rev-parse HEAD") == macHead)
     }
 
+    @Test func aWindowsFolderFromAnotherRepoIsRefusedBeforeAnythingStops() async throws {
+        let (world, engine, dir, _) = try await arrived()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        _ = try await world.windowsGit("rm -rf .git && git init -q -b main && git add -A && git commit -qm 'outro repo'")
+        let back = await engine.sendBack(world.agent.sessionID)
+        guard case .refused(let why, _) = back.failureValue else {
+            Issue.record("devia recusar: \(String(describing: back.failureValue))")
+            return
+        }
+        #expect(why.hasPrefix("A pasta do Windows é de outro repo"))
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
+    }
+
     @Test func aWindowsBranchAheadOfTheMacIsRefused() async throws {
         let (world, engine, dir, _) = try await arrived()
         defer {
