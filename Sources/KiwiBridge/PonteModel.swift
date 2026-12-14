@@ -69,9 +69,7 @@ extension AppModel {
     var migratedAgents: [Agent] { migrated.map(\.agent) }
 
     var migrated: [(agent: Agent, record: CrossingRecord)] {
-        (macAgents?.agents ?? []).compactMap { agent in
-            arrived.first { $0.macHandle == agent.block }.map { (agent, $0) }
-        }
+        CrossingRecord.migrated(macAgents?.agents ?? [], arrived: arrived)
     }
 
     var liveRefusal: String? { service.crossingRefusal }
