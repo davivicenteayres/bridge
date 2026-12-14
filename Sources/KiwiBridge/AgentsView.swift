@@ -191,6 +191,17 @@ struct AgentRow: View {
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     .help("Há quanto tempo este agente está rodando")
             }
+            if let link = seat?.opens {
+                Button {
+                    model.openChannels(at: link)
+                } label: {
+                    Image(systemName: "bubble.left.and.text.bubble.right")
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .accessibilityLabel(link.says)
+                .help(link.says)
+            }
             Button {
                 model.openInRex(agent, on: computer)
             } label: {
@@ -242,13 +253,13 @@ struct AgentStateBadge: View {
     var body: some View {
         if seat.needsPerson {
             Button {
-                model.openChannels()
+                model.openChannels(at: seat.opens)
             } label: {
                 badge
             }
             .buttonStyle(.plain)
-            .help(needsHelp)
-            .accessibilityLabel("Precisa de você. Abrir o Channels")
+            .help(seat.needsPersonHint)
+            .accessibilityLabel("Precisa de você. \(seat.opens?.says ?? "Abrir o Channels")")
         } else {
             badge.help(help)
         }
@@ -289,11 +300,6 @@ struct AgentStateBadge: View {
     }
 
     private var ran: String { "Rodando há \(Format.running(running))." }
-
-    private var needsHelp: String {
-        let question = seat.gate?.ask.map { " (pergunta #\($0))" } ?? ""
-        return "Espera uma resposta sua no canal \(seat.channel)\(question). Clique pra abrir o Channels."
-    }
 
     private var help: String {
         switch state {
