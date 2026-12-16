@@ -157,10 +157,22 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func giveSeatBack(_ a: CrossingAgent, token: String) async throws(CrossingError) {
-        let r = await windows.kiwi(
-            ["seat", "bind", "--harness", "claude", "--session", a.sessionID] + kiwiAs(a), in: try folder(a, .holdSeat), token: token)
-        guard r.succeeded else { throw .failed(.holdSeat, "não consegui devolver o assento no Windows: \(MacCrossingSide.why(r))") }
+        let folder = try folder(a, .holdSeat)
+        let r = await windows.kiwi(["seat", "bind", "--harness", "claude", "--session", a.sessionID] + kiwiAs(a), in: folder, token: token)
+        if r.succeeded { return }
+        let why = "não consegui devolver o assento no Windows: \(MacCrossingSide.why(r))"
+        guard Self.notHeld(r) else { throw .failed(.holdSeat, why) }
+        let listed = ChannelSeats.parse(await windows.kiwi(ChannelSeats.arguments, in: folder, token: nil))
+        guard let listed else { throw .failed(.holdSeat, "\(why) (e não consegui ler os assentos de lá pra conferir)") }
+        let seat = listed.seats.first { $0.channel == a.windowsAlias && $0.handle == a.handle }
+        switch seat?.session {
+        case a.sessionID?: return
+        case let other?: throw .failed(.holdSeat, "\(why) (o assento está com outra sessão: \(other))")
+        case nil: throw .failed(.holdSeat, "\(why) (o assento \(a.handle) não está com sessão nenhuma no Windows)")
+        }
     }
+
+    static func notHeld(_ r: CommandResult) -> Bool { (r.stderr + r.stdout).contains("isn't held") }
 
     public func stopAgent(_ a: CrossingAgent) async throws(CrossingError) {
         let found: BackgroundSession?
