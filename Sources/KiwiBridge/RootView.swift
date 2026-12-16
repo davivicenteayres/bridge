@@ -77,6 +77,10 @@ struct RootView: View {
             }
             .interactiveDismissDisabled()
         }
+        .sheet(item: Binding(get: { asking ? nil : model.pairRequest }, set: { _ in })) { request in
+            EloPairSheet(request: request)
+                .interactiveDismissDisabled()
+        }
         .onChange(of: gate.attention) {
             withAnimation(.smooth) { tab = .requests }
         }

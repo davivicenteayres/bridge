@@ -190,20 +190,24 @@ public actor EloConversation {
 
     let mac: any EloMac
     let keys: EloKeyStore
+    let pairings: EloPairings?
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
     private var badLines = 0
     public private(set) var windowsBridge: String?
 
-    public init(mac: any EloMac, keys: EloKeyStore = EloKeyStore(), now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(
+        mac: any EloMac, keys: EloKeyStore = EloKeyStore(), pairings: EloPairings? = nil, now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.mac = mac
         self.keys = keys
+        self.pairings = pairings
         self.now = now
     }
 
     public nonisolated func opening() -> String {
-        EloOut.line(EloOut.Hello(bridge: mac.bridgeVersion, actions: Self.served))
+        EloOut.line(EloOut.Hello(bridge: mac.bridgeVersion, actions: Self.served + (pairings == nil ? [] : [.eloPair])))
     }
 
     public func receive(_ line: String) async -> Reply {
@@ -249,6 +253,8 @@ public actor EloConversation {
             return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))
         case .eloChallenge(let asked):
             return await challenge(id, asked)
+        case .eloPair(let pair):
+            return await paired(id, pair)
         default:
             return EloOut.failure(id, .notServed)
         }
