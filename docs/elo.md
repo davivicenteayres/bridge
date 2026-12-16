@@ -89,7 +89,7 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
 - O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
 - `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
 - `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). `invite` segue a do convite (§5 do `SECURITY.md`): vira o primeiro prompt, não é gravado.
-- **Pelo elo, a Bridge nunca aceita sozinha os avisos do Claude Code** (pasta não confiada, ⚡), mesmo com o "sim" da primeira abertura. Se a sessão para num aviso, a resposta é `needs_person`: "Essa sessão precisa de você no Mac pra aceitar o aviso." O "sim" foi dado pra quem está no Mac.
+- **Os avisos do Claude Code (pasta não confiada, ⚡) seguem a resposta da primeira abertura** (escolha do dono, #3113). Com o "sim", a Bridge aceita sozinha também pelo elo, o que só chega aqui depois das duas portas de cima: preset marcado e pasta da lista. Com o "não", a sessão volta `needs_person`: "Essa sessão precisa de você no Mac pra aceitar o aviso." O botão da folha que aceita um aviso fica só no Mac.
 
 ## 5. Builds aprovados pelo Windows Hello
 
@@ -127,7 +127,7 @@ A `signature` vem em base64 padrão. Assinatura errada, `nonce` vencido ou já u
 
 ## 7. Em quem o Mac confia
 
-O elo entra no Windows pela mesma sessão `ssh` de admin de hoje (§1 do `SECURITY.md`). Do lado do Windows, **qualquer programa que roda como o usuário do Windows** consegue falar no pipe, ou clicar na Bridge do Windows. Por isso a defesa está no Mac: a lista fechada, o preset marcado, as pastas dos projetos, nenhum aceite sozinho, e o build só com a assinatura do Windows Hello, que pede a pessoa na frente do Windows. A caixa do Windows Hello não mostra o que assina; quem garante o que vai rodar é o resumo na tela da Bridge do Windows e o Mac remontando o texto com os dados dele.
+O elo entra no Windows pela mesma sessão `ssh` de admin de hoje (§1 do `SECURITY.md`). Do lado do Windows, **qualquer programa que roda como o usuário do Windows** consegue falar no pipe, ou clicar na Bridge do Windows. Por isso a defesa está no Mac: a lista fechada, o preset marcado, as pastas dos projetos, o aceite dos avisos só com o "sim" da pessoa, e o build só com a assinatura do Windows Hello, que pede a pessoa na frente do Windows. A caixa do Windows Hello não mostra o que assina; quem garante o que vai rodar é o resumo na tela da Bridge do Windows e o Mac remontando o texto com os dados dele.
 
 Cada ação que muda algo (§3, da `session.start` pra baixo) entra no histórico do Mac com "pelo Windows".
 
