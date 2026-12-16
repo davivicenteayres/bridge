@@ -126,6 +126,60 @@ private func contents(_ folder: URL) -> String {
     }
 }
 
+@Suite struct TokenFilterTests {
+    static let base64 = "Qm9yZ2Vz/aW5mT3JtYXRp+b24xMjM0NTY3OA=="
+    static let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    static let shortBase64 = "aB3dE5/gH7jK9mN1+pQ="
+
+    @Test(arguments: [base64, jwt, shortBase64, "token=\(base64)", "Bearer \(jwt)."])
+    func aTokenGoesAsOneBlock(_ secret: String) {
+        let text = LogText.scrub("o kiwi disse: \(secret) e parou", home: "/Users/dev")
+        #expect(!text.contains("Qm9y") && !text.contains("eyJ") && !text.contains("aB3d"), "\(text)")
+        #expect(!text.contains("aW5m") && !text.contains("dBjf") && !text.contains("gH7j"), "\(text)")
+        #expect(text.hasPrefix("o kiwi disse: ") && text.hasSuffix(" e parou"))
+    }
+
+    @Test(arguments: [
+        "~/code/side-project/Sources/BridgeCore/BridgeLog.swift", "/private/tmp/kb-r-12/notes2024.txt",
+        "4c86d518-b982-4015-a022-6f47f914e501", "git bundle T3177-filtro no Windows", "kiwibridge-demo-12345/stay-here.json",
+        "status do Windows → 0 em 846 ms", "C:\\code\\side-project\\README.md", "arquivo no Windows: info ~/code/work/web-server/.claude/x1.json",
+    ])
+    func pathsAndNamesStay(_ text: String) {
+        #expect(LogText.scrub(text, home: "/Users/dev") == text)
+    }
+
+    @Test func anErrorThatEchoesTheTokenMidSentenceLosesIt() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "bridge-log-\(UUID().uuidString)")
+        let log = BridgeLog(file: LogFile(folder: folder), toSystem: false, home: "/Users/dev")
+        let fake = CallRunner { _ in
+            CommandResult(exitCode: 1, stderr: "erro: o token \(Self.base64) não vale mais; o \(Self.jwt) também não\n")
+        }
+        _ = await LoggedRunner(fake, log: log).run("/usr/local/bin/kiwi", ["seat", "bind"], timeout: .seconds(1))
+        let text = try String(contentsOf: LogFile(folder: folder).url, encoding: .utf8)
+        #expect(text.contains("error assentos: kiwi seat bind → saiu com 1"))
+        #expect(text.contains("o token ‹\(Self.base64.count) caracteres› não vale mais"))
+        #expect(!text.contains("Qm9y") && !text.contains("eyJ"))
+    }
+}
+
+@Suite struct RoutineLogTests {
+    @Test func theRoutineCheckStaysOutOfTheFileUnlessItFails() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "bridge-log-\(UUID().uuidString)")
+        let log = BridgeLog(file: LogFile(folder: folder), toSystem: false, home: "/Users/dev")
+        await BridgeLog.$routine.withValue(true) {
+            log.write(.debug, .windows, "status do Windows → 0 em 800 ms")
+            log.write(.error, .windows, "status do Windows → saiu com 255 em 3.0 s")
+            log.write(.info, .ponte, "b1 · começa holdSeat")
+        }
+        log.write(.debug, .ponte, "git bundle main no Windows → 0 em 2.0 s")
+        let text = try String(contentsOf: LogFile(folder: folder).url, encoding: .utf8)
+        #expect(!text.contains("→ 0 em 800 ms"))
+        #expect(text.contains("error windows: status do Windows → saiu com 255"))
+        #expect(text.contains("info ponte: b1 · começa holdSeat"))
+        #expect(text.contains("debug ponte: git bundle main no Windows → 0"))
+    }
+}
+
 @Suite struct AppRunMarkerTests {
     private func marker() -> AppRunMarker {
         AppRunMarker(folder: FileManager.default.temporaryDirectory.appending(path: "bridge-run-\(UUID().uuidString)"))

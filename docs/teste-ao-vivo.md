@@ -27,7 +27,8 @@ fim, prova o spec #1511 e usa o passo 0 daqui.
   Cada comando que a Bridge roda aparece com o que rodou de verdade (`kiwi seat hold --as ‹2› no
   Windows`), o tempo e o código de saída. Cada passo da travessia aparece com o começo, o fim e o
   erro, e o fechamento da Bridge com o motivo. O mesmo vai pro arquivo
-  `~/Library/Logs/Bridge/bridge.log`, que fica pra ler depois de um fechamento inesperado. No `zsh`, o
+  `~/Library/Logs/Bridge/bridge.log`, que fica pra ler depois de um fechamento inesperado. A checagem
+  de cada 10 s só entra no arquivo quando dá erro; quando dá certo, aparece só no `log stream`. No `zsh`, o
   `log` sozinho é um comando do próprio shell: use `/usr/bin/log`. O `kb-status`, o `kb-agents` e o
   `kb-mode` escrevem no mesmo log (`KIWIBRIDGE_NO_LOG=1` desliga). A primeira
   linha depois de reabrir diz se a anterior fechou direito. Uma categoria só: `--predicate

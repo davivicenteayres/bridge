@@ -62,7 +62,7 @@ final class AppModel {
         pollTask = Task { [weak self] in
             if let self { self.recoveryProblems = await self.service.recoverCrossings() }
             while !Task.isCancelled {
-                await self?.refresh()
+                await BridgeLog.$routine.withValue(true) { await self?.refresh() }
                 try? await Task.sleep(for: interval)
             }
         }
