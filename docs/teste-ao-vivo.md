@@ -377,8 +377,20 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
 
 ## R7. Fim
 
-1. O passo 8 (portas) e a limpeza do canal e do agente de teste.
-2. Postar no thread do #1511 o resultado de cada caixa e os números do R5. Nada do usuário do
+1. 🔑 **"Parar" pela linha, com assento (T2498):** com o `b1` de teste de volta no Windows (fim do R4)
+   e no `kb-teste`, o botão de parar da linha dele na aba Agentes do Windows. A confirmação diz que o
+   assento de `@b1` no canal `kb-teste` fica livre e que o canal não acorda a sessão. Depois de
+   "Parar":
+   - o `claude agents --json --all` do Windows não tem mais o `b1`;
+   - no `kiwi seat list --all --json` do Windows, o assento do `b1` aparece sem sessão, sem pid e
+     sem `hold`;
+   - mandar uma mensagem pro `b1` no `kb-teste` e esperar 1 min: ele **não** acorda (continua fora
+     do `claude agents`).
+   Se a Bridge disser que o assento "ficou segurado", rodar no Windows o comando que ela mostra
+   (`& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" -c kb-teste --as b1 seat release --stale --force`, no
+   PowerShell: o `kiwi.exe` não está no `PATH` do Windows) e conferir de novo o `seat list`.
+2. O passo 8 (portas) e a limpeza do canal e do agente de teste.
+3. Postar no thread do #1511 o resultado de cada caixa e os números do R5. Nada do usuário do
    Windows nem caminho com ele.
 
 ## Caixas do "Done when" (#1511) e o passo que prova cada uma
