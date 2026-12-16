@@ -43,6 +43,13 @@ final class AppModel {
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
     var recoveryProblems: [String] = []
+    var stuckRecords: [CrossingRecord] = []
+    var stuckProblems: [String: [String]] = [:]
+    var stuckCrossings: [StuckCrossing] {
+        stuckRecords.map { StuckCrossing(record: $0, problems: stuckProblems[$0.agent.sessionID] ?? []) }
+    }
+    var stuckNotice: String?
+    var leavingStuck: String?
     var crossingCancel: (@Sendable () -> Void)?
     var resolvedAt: Date?
     let sleepGuard = ponteSleepGuard
@@ -69,11 +76,9 @@ final class AppModel {
         guard eloTask == nil else { return }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version)
-        let moves = EloMoves(target: AppEloMoves(model: self))
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
-            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac, moves: moves) },
-            onState: { changed.yield($0) })
+            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac) }, onState: { changed.yield($0) })
         eloTask = Task { [weak self] in
             async let running: Void = link.run()
             for await state in states {
@@ -88,7 +93,12 @@ final class AppModel {
         guard pollTask == nil else { return }
         setElo(EloSwitch.isOn())
         pollTask = Task { [weak self] in
-            if let self { self.recoveryProblems = await self.service.recoverCrossings() }
+            if let self {
+                let recovery = await self.service.recoverCrossings()
+                self.recoveryProblems = recovery.problems
+                self.stuckProblems = Dictionary(recovery.stuck.map { ($0.id, $0.problems) }, uniquingKeysWith: { a, _ in a })
+                self.stuckRecords = recovery.stuck.map(\.record)
+            }
             while !Task.isCancelled {
                 await BridgeLog.$routine.withValue(true) { await self?.refresh() }
                 try? await Task.sleep(for: interval)
