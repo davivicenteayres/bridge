@@ -35,7 +35,7 @@ extension AppModel {
         if !isDemo {
             let context = LAContext()
             do {
-                guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "registrar a chave do Windows Hello")
+                guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "registrar a chave do Windows Hello")
                 else { return }
             } catch {
                 // A cancel or a failed finger keeps the card open: the person can try again or decline.
