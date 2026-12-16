@@ -16,6 +16,7 @@ Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerS
   - Se outro programa já criou o nome, a Bridge do Windows não sobe o elo e diz isso na tela, sem tentar outro nome (o mesmo limite do §7).
 - **Caiu, o Mac religa**, esperando 2 s, 4 s, 8 s… até 60 s. A tela do Windows diz "O Mac não está ligado ao Windows" quando o pipe fica sem relé, como o spec pede.
 - O Mac em modo jogo continua com o elo: ele é leve e é por ele que o Windows diz "voltei".
+- **A porta continua do lado do Mac, mas quem pede passa a ser o Windows.** E fica uma sessão `ssh` de admin aberta no Windows o tempo todo, enquanto o elo estiver ligado (§1 do `SECURITY.md`).
 
 ## 2. As mensagens
 
@@ -80,6 +81,8 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 | `build.deny` | `{"request"}` | Recusa o pedido. Recusar não precisa de assinatura. |
 | `elo.pair` | `{"key","publicKey"}` | Pede pra registrar a chave do Windows Hello (§5). |
 
+A travessia pelo elo passa pelas mesmas travas dos botões do Mac: o "Ponte ao vivo" (`LiveCrossingSwitch`, desligado de fábrica) e o "nunca sai daqui" das pastas (`StayHere`). Com qualquer uma fechando, a resposta é `not_allowed` com a frase que a Ponte do Mac mostraria.
+
 Cada `session`/`request` é conferido pelo formato antes de qualquer coisa (id de sessão do Claude, UUID; pedido de build, o id do `kiwi`), e precisa existir no Mac naquela hora (`not_found`).
 
 ## 4. Abrir sessão pelo Windows
@@ -99,7 +102,7 @@ Escolha do dono (#2901): aprovar no Mac com Touch ID **ou** no Windows com Windo
 - `key`: o nome da chave, com a regra dos nomes de sessão (letras, números, `.`, `-`, `_`, até 64);
 - `publicKey`: a chave pública em SPKI DER, em base64 padrão, pedida explicitamente com `RetrievePublicKey(X509SubjectPublicKeyInfo)`.
 
-A Bridge do Mac mostra um cartão "A Bridge do Windows quer aprovar builds" com um código de 6 dígitos; a do Windows mostra o mesmo. **A conta do código:** SHA-256 dos bytes do SPKI DER, os 4 primeiros bytes como inteiro sem sinal big-endian, módulo 1 000 000, com zeros à esquerda até 6 dígitos. A pessoa confere e aceita **no Mac, com Touch ID**. Só então a chave entra em `~/Library/Application Support/KiwiBridge/elo-keys.json` (`600`). Os Ajustes do Mac listam a chave e tiram.
+Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonce` (32 bytes aleatórios, base64url sem `=`). A Bridge do Mac mostra um cartão "A Bridge do Windows quer aprovar builds" com um código de 6 dígitos; a do Windows mostra o mesmo. **A conta do código:** SHA-256 dos bytes do SPKI DER seguidos dos 32 bytes do `pairNonce`, os 4 primeiros bytes do hash como inteiro sem sinal big-endian, módulo 1 000 000, com zeros à esquerda até 6 dígitos. Como o `pairNonce` só existe depois que a chave chegou, ninguém escolhe uma chave que dê o código de outra. A pessoa confere e aceita **no Mac, com Touch ID**. Só então a chave entra em `~/Library/Application Support/KiwiBridge/elo-keys.json` (`600`). Os Ajustes do Mac listam a chave e tiram.
 
 **Aprovar.**
 1. O Windows manda `build.challenge` com o pedido. O Mac confere o pedido pelas mesmas portas do §3 do `SECURITY.md` (assinatura do `kiwi`, validade, quem pede, lista fechada) e devolve o resumo (repo, commit, comando) e um `nonce` de 32 bytes aleatórios, em **base64url sem `=`** (43 caracteres), que vale **uma vez, por 2 minutos**. É essa mesma forma que entra no texto assinado.
@@ -131,7 +134,21 @@ O elo entra no Windows pela mesma sessão `ssh` de admin de hoje (§1 do `SECURI
 
 Cada ação que muda algo (§3, da `session.start` pra baixo) entra no histórico do Mac com "pelo Windows".
 
-## 8. Onde está no código (lado do Mac)
+**Log (spec #2988):** uma linha do elo nunca vai inteira pro log, de nenhum dos dois lados. O log leva só o `type`, o `id`, a `action` e o `code` do erro. O `session.start` leva o convite, e o convite não entra em log.
+
+**[aberto] Um agente do Windows também é um programa desse usuário** (revisão #3118). Os agentes ⚡ do Windows rodam comando sem perguntar, então um agente com prompt injection consegue falar no pipe (ou criar o pipe antes da Bridge, com ela fechada) e pedir `session.stop`, `mac.park` ou uma travessia, que hoje só passam pela lista fechada. O `SECURITY.md` diz que agentes pedem, nunca mandam. Decisão do dono:
+- **A:** toda ação que muda algo no Mac pede o Windows Hello, pelo mesmo `challenge` → assinatura → `approve` do build, com o texto remontado pelo Mac (ação, sessão, `nonce`). As leituras ficam livres.
+- **B:** fica como está, e o §8 do `SECURITY.md` diz que um programa ou agente do Windows pode parar, estacionar e mover sessões do Mac.
+
+## 8. O que muda no `SECURITY.md` (no PR que liga o elo)
+
+- §1: a porta continua do lado do Mac, mas o Windows passa a pedir, e uma sessão `ssh` de admin fica aberta enquanto o elo está ligado.
+- §3.6: além do Touch ID, o Windows Hello, que aceita PIN e cuja caixa não mostra o que assina.
+- §5: os `args` do elo são texto de fora, conferidos como o resto.
+- §6: o `elo-keys.json` (`600`).
+- §8: os limites deste arquivo (§7): mesmo usuário no Windows, a caixa do Hello, a escolha A ou B.
+
+## 9. Onde está no código (lado do Mac)
 
 - `BridgeCore/EloProtocol.swift`: as mensagens (`Decodable`/`Encodable`), os limites e a conferência dos `args` de cada ação.
 - `BridgeCore/EloLink.swift`: o `ssh` de longa duração, o relé e a religação. Testado com um transporte falso de linhas.
