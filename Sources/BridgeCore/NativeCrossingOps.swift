@@ -281,7 +281,7 @@ public struct NativeCrossingOps: CrossingOps {
             return true
         }
         var replace = file.kind == .cursor || file.kind == .seen
-        if file.kind == .conversation, FileManager.default.fileExists(atPath: file.macPath), try await conversations(file) == .windowsAhead {
+        if file.kind == .conversation, FileManager.default.fileExists(atPath: file.macPath), try await conversationRelation(file) == .windowsAhead {
             replace = true
         }
         switch await windows.download(file.windowsPath, to: file.macPath, replace: replace) {
@@ -315,7 +315,7 @@ public struct NativeCrossingOps: CrossingOps {
         var uploaded = false
         if let there, there.sha256 != WindowsFiles.sha256(ofFile: file.macPath) {
             guard file.kind == .conversation else { throw .failed(step, "o Windows tem outro \(file.windowsPath): não troco") }
-            switch try await conversations(file) {
+            switch try await conversationRelation(file) {
             case .macAhead?:
                 if let problem = await windows.upload(file.macPath, to: file.windowsPath, replace: true) {
                     throw .failed(step, "não consegui levar ao Windows a conversa mais nova do Mac: \(problem)")
@@ -371,17 +371,7 @@ public struct NativeCrossingOps: CrossingOps {
 
     static let divergedWhy = "a conversa mudou no Mac e no Windows: não troco nenhuma das duas"
 
-    public func undoBlocker(_ r: CrossingRecord) async -> String? {
-        guard let file = r.files.first(where: { $0.kind == .conversation }) else { return nil }
-        do {
-            guard try await conversations(file) == .diverged else { return nil }
-        } catch {
-            return "Não desfiz nada: \(error.description)"
-        }
-        return "Não desfiz nada: a conversa do \(r.agent.handle) mudou no Mac e no Windows depois da travessia, e desfazer perderia turnos de um dos lados."
-    }
-
-    func conversations(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation? {
+    public func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation? {
         let step = MacCrossingSide.step(file.kind)
         let fm = FileManager.default
         guard let mac = fm.contents(atPath: file.macPath) else { return nil }

@@ -126,7 +126,7 @@ extension CrossingEngine {
         let running = ReturnStep.allCases.first { !back.done.contains($0) }
         let partial = running.map { [.preflight, .stopOnMac, .bindSeat, .cleanUp].contains($0) ? [] : [$0] } ?? []
         let steps = Array((back.done + partial).reversed())
-        if steps.contains(.moveConversation), let why = await ops.undoBlocker(r) { return [why] }
+        if steps.contains(.moveConversation), let why = await undoBlocker(r) { return [why] }
         for name in steps {
             onEvent?(.undoing(name))
             do {

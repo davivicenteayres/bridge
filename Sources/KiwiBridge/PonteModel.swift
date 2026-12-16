@@ -76,10 +76,7 @@ extension AppModel {
     func refreshPonte(force: Bool = false) async {
         macPlace = await service.macPlace()
         arrived = await service.arrivedCrossings()
-        let before = stuckCrossings
-        stuckCrossings = await service.stuckCrossings().map { record in
-            StuckCrossing(record: record, problems: before.first { $0.id == record.agent.sessionID }?.problems ?? [])
-        }
+        stuckRecords = await service.stuckCrossings()
         if !isDemo { sleepGuard.update(migratedAgents: arrived.count) }
 
         let listed = windowsCrossable
@@ -101,9 +98,7 @@ extension AppModel {
             let left = await service.leaveOnWindows(stuck.id)
             leavingStuck = nil
             stuckNotice = left.notice
-            if let i = stuckCrossings.firstIndex(where: { $0.id == stuck.id }), !left.problems.isEmpty {
-                stuckCrossings[i].problems = left.problems
-            }
+            if !left.problems.isEmpty { stuckProblems[stuck.id] = left.problems }
             await refreshPonte(force: true)
         }
     }

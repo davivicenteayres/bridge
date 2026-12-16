@@ -113,6 +113,25 @@ extension NativeWorld {
         #expect(world.onWindows(nativeKey) && world.onWindows(nativeCursor))
         #expect(!FileManager.default.fileExists(atPath: world.macKey))
         #expect(world.mac.log.contains("mac stop"))
+        let order = indexes(world.windows.log, ["upload \(nativeKey)", "resume windows", "kiwi seat bind +token"])
+        #expect(!order.contains(-1) && order == order.sorted(), "\(world.windows.log)")
+        #expect(store.load(world.agent.sessionID) == nil)
+    }
+
+    @Test func handingBackAConversationTheWindowsLostPutsTheMacCopyThere() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(try await world.stuckAfterStart(macAlive: true))
+        try FileManager.default.removeItem(atPath: world.windows.path(nativeConversation))
+
+        let left = await engine.leaveOnWindows(world.agent.sessionID)
+        #expect(left.problems.isEmpty && left.kept == nil)
+        #expect(world.contents(onWindows: nativeConversation) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(!FileManager.default.fileExists(atPath: dir.appending(path: "sobras").path))
+        #expect(world.windows.log.contains { $0.hasPrefix("resume windows") })
+        #expect(world.windows.log.contains("kiwi seat bind +token"))
         #expect(store.load(world.agent.sessionID) == nil)
     }
 

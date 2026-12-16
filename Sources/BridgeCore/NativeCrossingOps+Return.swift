@@ -194,7 +194,7 @@ extension NativeCrossingOps {
         switch await windows.upload(file.macPath, to: file.windowsPath, replace: false) {
         case nil: return true
         case .exists?:
-            switch try await conversations(file) {
+            switch try await conversationRelation(file) {
             case .same?: return true
             case .macAhead?:
                 if let problem = await windows.upload(file.macPath, to: file.windowsPath, replace: true) {

@@ -25,7 +25,7 @@ public protocol CrossingOps: Sendable {
 
     func seatBound(_ agent: CrossingAgent) async -> Bool
     func aliveOnMac(_ agent: CrossingAgent) async -> Bool?
-    func undoBlocker(_ record: CrossingRecord) async -> String?
+    func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation?
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 
@@ -200,16 +200,23 @@ public actor CrossingEngine {
     }
 
     private func undo(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {
+        await undoing(record, onEvent, keepDiverged: false).problems
+    }
+
+    private func undoing(
+        _ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?, keepDiverged: Bool
+    ) async -> (problems: [String], kept: String?) {
         var r = record
+        var kept: String?
         var problems: [String] = []
         let a = r.agent
         let running = CrossingStep.allCases.first { !r.done.contains($0) }
         let started = r.done + (running.map { r.phase == .crossing && $0 != .preflight && $0 != .stopAgent ? [$0] : [] } ?? [])
         let undone = Set(r.undone ?? [])
         let steps = started.reversed().filter { !undone.contains($0) }
-        if steps.contains(.moveConversation), let why = await ops.undoBlocker(r) {
+        if !keepDiverged, steps.contains(.moveConversation), let why = await undoBlocker(r) {
             try? store.save(r)
-            return [why]
+            return ([why], nil)
         }
         for name in steps {
             onEvent?(.undoing(name))
@@ -228,7 +235,11 @@ public actor CrossingEngine {
                 case .moveConversation, .moveKey, .moveCursor:
                     let kinds: [CrossingFile.Kind] = name == .moveConversation ? [.conversation] : name == .moveKey ? [.key] : [.cursor, .seen]
                     for file in r.files.reversed() where kinds.contains(file.kind) && r.moved.contains(file.kind) {
-                        _ = try await ops.moveToWindows(file)
+                        if keepDiverged, file.kind == .conversation, try await ops.conversationRelation(file) == .diverged {
+                            kept = try keepLeftover(file.macPath, sessionID: a.sessionID)
+                        } else {
+                            _ = try await ops.moveToWindows(file)
+                        }
                         r.moved.removeAll { $0 == file.kind }
                         try? store.save(r)
                     }
@@ -246,7 +257,7 @@ public actor CrossingEngine {
         } else {
             try? store.save(r)
         }
-        return problems
+        return (problems, kept)
     }
 
     public func recover(onEvent: (@Sendable (String, CrossingEvent) -> Void)? = nil) async -> [String: [String]] {
@@ -276,48 +287,36 @@ public actor CrossingEngine {
     }
 
     public func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows {
-        guard !busy.contains(sessionID), var r = store.load(sessionID), r.phase == .crossing else {
+        guard !busy.contains(sessionID), let r = store.load(sessionID), r.phase == .crossing else {
             return LeftOnWindows(kept: nil, problems: ["Essa travessia não está mais presa: abra a Ponte de novo."])
         }
         busy.insert(sessionID)
         defer { busy.remove(sessionID) }
-        var problems: [String] = []
-        if let handle = r.macHandle, !(r.undone ?? []).contains(.startOnMac) {
-            await ops.stopOnMac(handle)
-            r.undone = (r.undone ?? []) + [.startOnMac]
-            try? store.save(r)
-        }
-        for file in r.files.reversed() where file.kind != .conversation && r.moved.contains(file.kind) {
-            do {
-                _ = try await ops.moveToWindows(file)
-                r.moved.removeAll { $0 == file.kind }
-                try? store.save(r)
-            } catch {
-                problems.append(error.description)
-            }
-        }
-        var kept: String?
-        if let file = r.files.first(where: { $0.kind == .conversation }), r.moved.contains(.conversation) {
-            do {
-                kept = try keepLeftover(file.macPath, sessionID: sessionID)
-                r.moved.removeAll { $0 == .conversation }
-                try? store.save(r)
-            } catch {
-                problems.append("Não consegui guardar a conversa do Mac em \(leftovers.path): \(error.localizedDescription)")
-            }
-        }
-        if problems.isEmpty { store.delete(sessionID) }
+        let undone = await undoing(r, nil, keepDiverged: true)
         updateSleep()
-        return LeftOnWindows(kept: kept, problems: problems)
+        return LeftOnWindows(kept: undone.kept, problems: undone.problems)
     }
 
-    private func keepLeftover(_ path: String, sessionID: String) throws -> String? {
+    func undoBlocker(_ r: CrossingRecord) async -> String? {
+        guard let file = r.files.first(where: { $0.kind == .conversation }) else { return nil }
+        do {
+            guard try await ops.conversationRelation(file) == .diverged else { return nil }
+        } catch {
+            return "Não desfiz nada: \(error.description)"
+        }
+        return "Não desfiz nada: a conversa do \(r.agent.handle) mudou no Mac e no Windows depois da travessia, e desfazer perderia turnos de um dos lados."
+    }
+
+    private func keepLeftover(_ path: String, sessionID: String) throws(CrossingError) -> String? {
         let fm = FileManager.default
         guard fm.fileExists(atPath: path) else { return nil }
-        try fm.createDirectory(at: leftovers, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let stamp = Int(now().timeIntervalSince1970)
-        let destination = leftovers.appending(path: "\(sessionID)-\(stamp).jsonl")
-        try fm.moveItem(atPath: path, toPath: destination.path)
+        let destination = leftovers.appending(path: "\(sessionID)-\(Int(now().timeIntervalSince1970)).jsonl")
+        do {
+            try fm.createDirectory(at: leftovers, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try fm.moveItem(atPath: path, toPath: destination.path)
+        } catch {
+            throw .failed(.moveConversation, "não consegui guardar a conversa do Mac em \(leftovers.path): \(error.localizedDescription)")
+        }
         return destination.path
     }
 

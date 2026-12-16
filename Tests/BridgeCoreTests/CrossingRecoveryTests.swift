@@ -118,17 +118,29 @@ import Testing
         let ops = FakeCrossingOps()
         ops.state.withLock {
             $0.aliveOnMac = false
-            $0.blocker = "Não desfiz nada: a conversa mudou nos dois."
+            $0.relation = .diverged
         }
         let crossing = engine(ops, store)
         let result = await crossing.recover()
         #expect(ops.calls == ["alive?"])
-        #expect(result[crossingAgent.sessionID] == ["Não desfiz nada: a conversa mudou nos dois."])
+        #expect(result[crossingAgent.sessionID]?.first?.contains("mudou no Mac e no Windows") == true)
         #expect(store.load(crossingAgent.sessionID) == Self.startedOnMac())
         #expect(await crossing.stuck().map(\.agent.sessionID) == [crossingAgent.sessionID])
     }
 
-    @Test func leavingItOnTheWindowsKeepsTheMacConversationAndClearsTheRecord() async throws {
+    @Test func handingItBackToTheWindowsUndoesEverythingAndReturnsTheSeat() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(Self.startedOnMac())
+
+        let ops = FakeCrossingOps()
+        let left = await engine(ops, store).leaveOnWindows(crossingAgent.sessionID)
+        #expect(left.problems.isEmpty && left.kept == nil)
+        #expect(ops.calls == undoAll, "a conversa volta pro Windows, o assento é devolvido e o Windows religa")
+        #expect(store.load(crossingAgent.sessionID) == nil)
+    }
+
+    @Test func onlyAConversationThatChangedOnBothSidesIsKeptAside() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let macConversation = dir.appending(path: "mac/c.jsonl")
@@ -140,12 +152,13 @@ import Testing
         try store.save(record)
 
         let ops = FakeCrossingOps()
+        ops.state.withLock { $0.relation = .diverged }
         let leftovers = dir.appending(path: "sobras")
         let crossing = CrossingEngine(ops: ops, store: store, seatPoll: .milliseconds(5), leftovers: leftovers)
         let left = await crossing.leaveOnWindows(crossingAgent.sessionID)
 
         #expect(left.problems.isEmpty)
-        #expect(ops.calls == ["stopMac:block:4242", "toWindows:cursor", "toWindows:key"])
+        #expect(ops.calls == undoAll.filter { $0 != "toWindows:conversation" })
         let kept = try #require(left.kept)
         #expect(kept.hasPrefix(leftovers.path + "/\(crossingAgent.sessionID)-") && kept.hasSuffix(".jsonl"))
         #expect(FileManager.default.contents(atPath: kept) == turn)
@@ -155,16 +168,22 @@ import Testing
         #expect(await crossing.leaveOnWindows(crossingAgent.sessionID).problems.count == 1)
     }
 
-    @Test func aFileThatDoesNotGoBackKeepsTheRecord() async throws {
+    @Test func aSeatThatDoesNotGoBackKeepsTheRecordAndItsToken() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         try store.save(Self.startedOnMac())
 
-        let ops = FakeCrossingOps(failing: ["toWindows:key"])
+        let ops = FakeCrossingOps(failing: ["giveBack:tok-0123456789abcdefghij"])
         let left = await engine(ops, store).leaveOnWindows(crossingAgent.sessionID)
         #expect(left.problems.count == 1 && left.notice.hasPrefix("A travessia continua presa"))
         let kept = try #require(store.load(crossingAgent.sessionID))
-        #expect(kept.moved == [.key] && kept.undone == [.startOnMac])
+        #expect(kept.seatToken == "tok-0123456789abcdefghij")
+        #expect(kept.undone?.contains(.holdSeat) == false && kept.undone?.contains(.stopAgent) == true)
+
+        let retry = FakeCrossingOps()
+        #expect(await engine(retry, store).leaveOnWindows(crossingAgent.sessionID).problems.isEmpty)
+        #expect(retry.calls == ["giveBack:tok-0123456789abcdefghij"])
+        #expect(store.load(crossingAgent.sessionID) == nil)
     }
 
     @Test func theConversationRelationFollowsWhatOnlyGrew() {

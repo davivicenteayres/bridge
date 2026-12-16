@@ -660,7 +660,7 @@ struct StuckCrossingCard: View {
                 Button {
                     confirm = true
                 } label: {
-                    Label("Deixar como está no Windows", systemImage: "arrow.uturn.backward")
+                    Label("Devolver ao Windows", systemImage: "arrow.uturn.backward")
                 }
                 .buttonStyle(.glass)
                 .disabled(model.leavingStuck != nil)
@@ -669,8 +669,8 @@ struct StuckCrossingCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 14))
-        .confirmationDialog("Deixar o \(stuck.record.agent.handle) como está no Windows?", isPresented: $confirm) {
-            Button("Deixar como está no Windows") { model.leaveOnWindows(stuck) }
+        .confirmationDialog("Devolver o \(stuck.record.agent.handle) ao Windows?", isPresented: $confirm) {
+            Button("Devolver ao Windows") { model.leaveOnWindows(stuck) }
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {

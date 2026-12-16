@@ -43,7 +43,11 @@ final class AppModel {
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
     var recoveryProblems: [String] = []
-    var stuckCrossings: [StuckCrossing] = []
+    var stuckRecords: [CrossingRecord] = []
+    var stuckProblems: [String: [String]] = [:]
+    var stuckCrossings: [StuckCrossing] {
+        stuckRecords.map { StuckCrossing(record: $0, problems: stuckProblems[$0.agent.sessionID] ?? []) }
+    }
     var stuckNotice: String?
     var leavingStuck: String?
     var crossingCancel: (@Sendable () -> Void)?
@@ -66,7 +70,8 @@ final class AppModel {
             if let self {
                 let recovery = await self.service.recoverCrossings()
                 self.recoveryProblems = recovery.problems
-                self.stuckCrossings = recovery.stuck
+                self.stuckProblems = Dictionary(recovery.stuck.map { ($0.id, $0.problems) }, uniquingKeysWith: { a, _ in a })
+                self.stuckRecords = recovery.stuck.map(\.record)
             }
             while !Task.isCancelled {
                 await self?.refresh()
