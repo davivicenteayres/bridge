@@ -62,6 +62,7 @@ public actor EloPairings {
     let now: @Sendable () -> Date
     let onChange: @Sendable (EloPairCard?) -> Void
     private var pending: EloPairRequest?
+    private var clashed = false
 
     public init(
         keys: EloKeyStore = EloKeyStore(), now: @escaping @Sendable () -> Date = { Date() },
@@ -73,8 +74,10 @@ public actor EloPairings {
     }
 
     public func ask(key: String, spki: Data, pairNonce: Data = EloPairCode.newPairNonce()) -> String? {
+        if clashed { return nil }
         if current != nil {
             pending = nil
+            clashed = true
             onChange(.clash(UUID()))
             return nil
         }
@@ -101,6 +104,12 @@ public actor EloPairings {
         } catch {
             return .failed("Não consegui gravar a chave (\(error.localizedDescription)).")
         }
+    }
+
+    public func closeClash() {
+        guard clashed else { return }
+        clashed = false
+        onChange(nil)
     }
 
     public func decline(_ id: UUID) {

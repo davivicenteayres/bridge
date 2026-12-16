@@ -92,7 +92,7 @@ struct EloPairClashSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Fechar") { model.closeClash() }
+                Button("Fechar") { Task { await model.closeClash() } }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
             }

@@ -108,12 +108,34 @@ final class PairChanges: Sendable {
         }
     }
 
-    @Test func afterAClashAFreshAskOpensACardAgain() async throws {
+    @Test func whileTheClashCardIsOpenEveryAskIsRefusedAndNothingIsShown() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pairings = pairings()
+        let spki = try EloRSATests.data(EloRSATests.opensslSPKI)
+        _ = await pairings.ask(key: "first", spki: spki)
+        let first = try #require(await pairings.current)
+        _ = await pairings.ask(key: "second", spki: spki)
+        #expect(await pairings.ask(key: "third", spki: spki) == nil)
+        #expect(await pairings.ask(key: "fourth", spki: spki) == nil)
+        #expect(await pairings.current == nil)
+        #expect(await pairings.accept(first.id) == .gone)
+        #expect(store.load().isEmpty)
+        let seen = changes.seen.withLock { $0 }
+        #expect(seen.count == 2)
+        guard case .clash = seen.last else {
+            Issue.record("the clash card was replaced")
+            return
+        }
+    }
+
+    @Test func afterTheClashIsClosedAFreshAskOpensACardAgain() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let pairings = pairings()
         let spki = try EloRSATests.data(EloRSATests.opensslSPKI)
         _ = await pairings.ask(key: "first", spki: spki)
         _ = await pairings.ask(key: "second", spki: spki)
+        await pairings.closeClash()
+        #expect(changes.seen.withLock { $0 }.last == .some(nil))
         #expect(await pairings.ask(key: "again", spki: spki) != nil)
         let again = try #require(await pairings.current)
         #expect(await pairings.accept(again.id) == .added)

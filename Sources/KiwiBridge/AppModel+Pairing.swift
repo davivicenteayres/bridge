@@ -28,7 +28,6 @@ extension AppModel {
     }
 
     private func showPairing(_ card: EloPairCard?) {
-        if card == nil, case .clash = pairCard { return }
         pairCard = card
         guard case .asking(let request) = card else { return }
         eloNotice = nil
@@ -63,8 +62,8 @@ extension AppModel {
         registeredKeys = eloKeys.load()
     }
 
-    func closeClash() {
-        if case .clash = pairCard { pairCard = nil }
+    func closeClash() async {
+        await pairings.closeClash()
     }
 
     func declinePairing(_ request: EloPairRequest) async {
