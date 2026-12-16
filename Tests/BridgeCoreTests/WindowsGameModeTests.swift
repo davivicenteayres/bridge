@@ -46,6 +46,10 @@ final class WindowsSim: CommandRunner {
         var failBind = false
         var failDaemonStop = false
         var listFails = false
+        var failHold = false
+        var failStop = false
+        var refuseRm = false
+        var failRelease = false
     }
 
     struct Job: Decodable {
@@ -106,7 +110,13 @@ final class WindowsSim: CommandRunner {
                 }
                 return CommandResult(exitCode: 0, stdout: "{\"version\":1,\"seats\":[\(seats.joined(separator: ","))]}")
             }
-            if argv.suffix(2) == ["seat", "hold"] { return CommandResult(exitCode: 0, stdout: "held\ntok-\(argv[3])-0123456789abcdef\n") }
+            if argv.suffix(2) == ["seat", "hold"] {
+                if s.failHold { return CommandResult(exitCode: 1, stderr: "seat busy") }
+                return CommandResult(exitCode: 0, stdout: "held\ntok-\(argv[3])-0123456789abcdef\n")
+            }
+            if argv.suffix(2) == ["seat", "release"] {
+                return s.failRelease ? CommandResult(exitCode: 1, stderr: "release refused") : CommandResult(exitCode: 0)
+            }
             if argv.contains("bind") { return s.failBind ? CommandResult(exitCode: 1, stderr: "bind refused") : CommandResult(exitCode: 0) }
             return CommandResult(exitCode: 2, stderr: "unexpected kiwi \(argv)")
         }
@@ -119,8 +129,13 @@ final class WindowsSim: CommandRunner {
             }
             return CommandResult(exitCode: 0, stdout: out)
         case "stop":
+            if s.failStop { return CommandResult(exitCode: 1, stderr: "stop refused") }
             guard let i = s.sessions.firstIndex(where: { $0.shortID == argv[1] }) else { return CommandResult(exitCode: 1, stderr: "no session") }
             s.sessions[i].alive = false
+            return CommandResult(exitCode: 0)
+        case "rm":
+            if s.refuseRm { return CommandResult(exitCode: 1, stderr: "worktree has unpushed commits") }
+            s.sessions.removeAll { $0.shortID == argv[1] }
             return CommandResult(exitCode: 0)
         case "daemon":
             return s.failDaemonStop ? CommandResult(exitCode: 1, stderr: "daemon stuck") : CommandResult(exitCode: 0)

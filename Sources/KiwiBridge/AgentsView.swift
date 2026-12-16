@@ -408,7 +408,7 @@ struct SessionRow: View {
             .accessibilityLabel(openLabel)
             .help(openHelp)
             if SessionEnd.canEnd(session) {
-                EndSessionButton(session: session, computer: computer)
+                EndSessionButton(session: session, computer: computer, seat: model.seat(of: session, on: computer))
             }
         }
         .padding(.horizontal, 16)

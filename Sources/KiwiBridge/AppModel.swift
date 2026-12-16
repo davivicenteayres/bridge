@@ -152,6 +152,13 @@ final class AppModel {
         }
     }
 
+    func seat(of session: BackgroundSession, on computer: Computer) -> ChannelSeat? {
+        switch computer {
+        case .mac: macSeats?.seat(of: session)
+        case .windows: windowsSeats?.seat(of: session)
+        }
+    }
+
     var channelsConnected: Bool { macSeats != nil || windowsSeats != nil }
 
     func openChannels(at link: ChannelsLink? = nil) {

@@ -1,10 +1,25 @@
 import Foundation
 
 public enum SessionEnd {
-    public enum Outcome: Sendable, Equatable {
-        case removed
-        case stoppedButListed(String)
-        case failed(SessionError)
+    public struct Outcome: Sendable, Equatable {
+        public enum State: Sendable, Equatable {
+            case removed
+            case stoppedButListed(String)
+            case failed(SessionError)
+        }
+
+        public var state: State
+        public var freedSeat: String?
+        public var seatProblem: String?
+
+        public init(_ state: State, freedSeat: String? = nil, seatProblem: String? = nil) {
+            self.state = state
+            self.freedSeat = freedSeat
+            self.seatProblem = seatProblem
+        }
+
+        public static let removed = Outcome(.removed)
+        public static func failed(_ error: SessionError) -> Outcome { Outcome(.failed(error)) }
     }
 
     public struct Confirmation: Sendable, Equatable {
@@ -29,22 +44,32 @@ public enum SessionEnd {
             lines.append("A sessão já não está rodando no \(device.label). Ela sai da lista.")
         }
         lines.append("A conversa fica guardada: o claude --resume ainda acha a sessão.")
+        lines.append("Se ela abriu um worktree e não há nada sem push, o worktree sai junto.")
         if let seat {
-            lines.append("O assento de @\(seat.handle) no canal \(seat.channel) fica livre.")
+            lines.append("O assento de @\(seat.handle) no canal \(seat.channel) fica livre, e o canal não acorda a sessão.")
         }
         let verb = action(for: session)
         return Confirmation(title: "\(verb) a sessão \(session.label)?", action: verb, message: lines.joined(separator: " "))
     }
 
     public static func notice(_ outcome: Outcome, session: BackgroundSession, on device: SessionDevice) -> String {
-        switch outcome {
-        case .removed:
-            "A sessão \(session.label) saiu da lista do \(device.label)."
-        case .stoppedButListed(let why):
-            "A sessão \(session.label) parou, mas continua na lista: \(why)"
-        case .failed(let error):
-            "Não parei a sessão \(session.label): \(error.description)"
-        }
+        var text =
+            switch outcome.state {
+            case .removed: "A sessão \(session.label) saiu da lista do \(device.label)."
+            case .stoppedButListed(let why): "A sessão \(session.label) parou, mas continua na lista: \(why)"
+            case .failed(let error): "Não parei a sessão \(session.label): \(error.description)"
+            }
+        if let handle = outcome.freedSeat { text += " O assento de @\(handle) ficou livre." }
+        if let problem = outcome.seatProblem { text += " \(problem)" }
+        return text
+    }
+}
+
+extension ChannelSeats {
+    public func seat(of session: BackgroundSession) -> ChannelSeat? {
+        if let pid = session.pid, let seat = seats.first(where: { $0.pid == pid }) { return seat }
+        guard let sessionID = session.sessionID, !sessionID.isEmpty else { return nil }
+        return seats.first { $0.session == sessionID }
     }
 }
 
@@ -54,14 +79,67 @@ extension BackgroundSessions {
         return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: "Tirar a sessão da lista")
     }
 
+    public func releaseSeat(_ seat: ParkedSeat, in folder: String) async -> SessionError? {
+        guard let token = seat.token, CrossingAgent.isToken(token) else { return .invalid("Assento de @\(seat.handle) sem token.") }
+        if let problem = Self.seatProblem(seat) ?? folderProblem(folder) { return .invalid(problem) }
+        let arguments = ["-c", seat.channel, "--as", seat.handle, "seat", "release"]
+        return Self.error(
+            await run(.kiwi, arguments, in: folder, seatToken: token, timeout: config.stopTimeout), doing: "Soltar o assento de @\(seat.handle)",
+            folder: folder)
+    }
+
     public func end(_ session: BackgroundSession) async -> SessionEnd.Outcome {
         guard SessionEnd.canEnd(session), let id = session.attachID else {
             return .failed(.invalid("Essa sessão não tem um id que a Bridge reconheça."))
         }
-        if session.isAlive, let error = await stop(id) { return .failed(error) }
-        if let error = await remove(id) {
-            return session.isAlive ? .stoppedButListed(error.description) : .failed(error)
+        let held: ParkedSeat?
+        switch await holdSeat(of: session) {
+        case .success(let seat): held = seat
+        case .failure(let error): return .failed(error)
         }
-        return .removed
+        if session.isAlive, let error = await stop(id) {
+            await giveBack(held, to: session)
+            return .failed(error)
+        }
+        var outcome = SessionEnd.Outcome.removed
+        if let error = await remove(id) {
+            guard session.isAlive else {
+                await giveBack(held, to: session)
+                return .failed(error)
+            }
+            outcome.state = .stoppedButListed(error.description)
+        }
+        if let held {
+            if let error = await releaseSeat(held, in: session.cwd) {
+                outcome.seatProblem = "O assento de @\(held.handle) ficou segurado, sem sessão: \(error.description)"
+            } else {
+                outcome.freedSeat = held.handle
+            }
+        }
+        return outcome
+    }
+
+    func holdSeat(of session: BackgroundSession) async -> Result<ParkedSeat?, SessionError> {
+        let seat: ChannelSeat?
+        switch await seats() {
+        case .success(let all): seat = ChannelSeats(seats: all).seat(of: session)
+        case .failure(.claudeMissing): seat = nil
+        case .failure(let error):
+            return .failure(.failed("Não li os assentos do canal (\(error.description)). A sessão não parou, pra o canal não acordá-la depois."))
+        }
+        guard let seat else { return .success(nil) }
+        var parked = ParkedSeat(channel: seat.channel, handle: seat.handle)
+        switch await holdSeat(parked, in: session.cwd) {
+        case .success(let token):
+            parked.token = token
+            return .success(parked)
+        case .failure(let error):
+            return .failure(.failed("Não consegui segurar o assento de @\(seat.handle) (\(error.description)). A sessão não parou."))
+        }
+    }
+
+    func giveBack(_ held: ParkedSeat?, to session: BackgroundSession) async {
+        guard let held, let sessionID = session.sessionID else { return }
+        _ = await bindSeat(held, sessionID: sessionID, in: session.cwd)
     }
 }
