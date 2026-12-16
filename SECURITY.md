@@ -1,6 +1,6 @@
-# SECURITY.md: o modelo de confiança da Kiwi Bridge
+# SECURITY.md: o modelo de confiança da Bridge
 
-A Kiwi Bridge roda no Mac de uma pessoa e mexe em dois computadores dela: o Mac e um Windows. Ela liga e desliga agentes, troca o estado do Windows, roda builds que um agente pede e leva agentes de um computador pro outro. Este arquivo diz o que ela promete, como cumpre, e onde estão os limites. Mudança que mexe numa dessas promessas atualiza este arquivo no mesmo PR.
+A Bridge roda no Mac de uma pessoa e mexe em dois computadores dela: o Mac e um Windows. Ela liga e desliga agentes, troca o estado do Windows, roda builds que um agente pede e leva agentes de um computador pro outro. Este arquivo diz o que ela promete, como cumpre, e onde estão os limites. Mudança que mexe numa dessas promessas atualiza este arquivo no mesmo PR.
 
 ## Quem é quem
 

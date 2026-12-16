@@ -118,7 +118,7 @@ propósito no projeto). Guardar as duas saídas no Mac.
    meio…"**.
 7. **Modo jogo + modo código** com o agente no Mac: o modo código não retoma o `b1` no Windows. → caixa
    **"Depois de trazer agentes pro Mac…"**.
-8. **Não dormir:** `pmset -g assertions | grep "Kiwi Bridge"` mostra a trava ("1 agente veio de outro
+8. **Não dormir:** `pmset -g assertions | grep "Bridge: "` mostra a trava ("1 agente veio de outro
    computador").
 9. **Não cabe:** com 3 agentes de teste no Windows, "Trazer pra cá" quando o Mac diz que cabe menos.
    A tela mostra quem vem e quem fica; quem fica fica estacionado no Windows e retoma depois. Se a
@@ -131,7 +131,7 @@ propósito no projeto). Guardar as duas saídas no Mac.
    `git status`, mesmo nome no canal, nada sobrando no Mac. → caixa **"Mandar pro Windows devolve do
    mesmo jeito"**.
 2. O arquivo do token (`600`, fora do repo) foi apagado depois do `seat bind`.
-3. **Volta a dormir:** sem agente migrado, `pmset -g assertions` sem a trava da Kiwi Bridge. → caixa
+3. **Volta a dormir:** sem agente migrado, `pmset -g assertions` sem a trava da Bridge. → caixa
    **"O Mac não dorme enquanto houver agente migrado…"**.
 4. **Nunca sai daqui:** marcar a pasta do Mac de um segundo projeto de teste em Ajustes → "Nunca sai
    daqui". Pôr um agente de teste nele e tentar "Mandar pro Windows". A Bridge recusa e diz por quê.
@@ -346,7 +346,7 @@ commitada de propósito. Guardar no Mac o `git status --porcelain` e o `git rev-
 
 ## R5. O peso da Bridge, em build de release
 
-1. 🔑 **Build de release:** `scripts/build-app.sh` (release é o padrão). **Abrir o `build/Kiwi Bridge.app`
+1. 🔑 **Build de release:** `scripts/build-app.sh` (release é o padrão). **Abrir o `build/Bridge.app`
    põe uma janela na tela do dono** (#1766): avisar no canal antes e só abrir com o ok dele. Fechar a
    Bridge de debug, se estiver aberta.
 2. **Medir** a Bridge (o processo `KiwiBridge`, sem contar as sessões do Claude), por 5 min, parado na

@@ -1,6 +1,6 @@
 # DESIGN.md
 
-A fonte da verdade de como a Kiwi Bridge parece e fala. O desenho aprovado está em [`docs/design/bridge2/`](docs/design/bridge2/README.md) (protótipos em HTML, 1440×900, com uma imagem de cada tela); este arquivo diz como ele vira SwiftUI. Mudança visual ou de texto que foge daqui atualiza este arquivo no mesmo PR.
+A fonte da verdade de como a Bridge parece e fala. O desenho aprovado está em [`docs/design/bridge2/`](docs/design/bridge2/README.md) (protótipos em HTML, 1440×900, com uma imagem de cada tela); este arquivo diz como ele vira SwiftUI. Mudança visual ou de texto que foge daqui atualiza este arquivo no mesmo PR.
 
 Fontes no código: `Sources/KiwiBridge/CharacterFace.swift` (personagens e cores dos papéis), `RootView.swift` (abas e rodapé), `BridgeView.swift` (a Ponte), `AgentsView.swift` (a lista), `BridgeCore/Characters.swift` e `docs/design/bridge2/personagens.json` (os desenhos).
 

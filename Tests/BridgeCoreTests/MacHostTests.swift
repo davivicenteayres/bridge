@@ -87,7 +87,7 @@ final class FakeAssertions: SleepAssertions {
         guardian.update(migratedAgents: 0)
         #expect(!guardian.isHolding)
         guardian.update(migratedAgents: 0)
-        #expect(fake.events == ["hold Kiwi Bridge: 1 agente veio de outro computador", "release 7"])
+        #expect(fake.events == ["hold Bridge: 1 agente veio de outro computador", "release 7"])
     }
 
     @Test func releasesWhenGoneAway() {
@@ -96,6 +96,6 @@ final class FakeAssertions: SleepAssertions {
             let guardian = SleepGuard(assertions: fake)
             guardian.update(migratedAgents: 2)
         }
-        #expect(fake.events == ["hold Kiwi Bridge: 2 agentes vieram de outro computador", "release 7"])
+        #expect(fake.events == ["hold Bridge: 2 agentes vieram de outro computador", "release 7"])
     }
 }

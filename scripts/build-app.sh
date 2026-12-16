@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 CONFIG=${1:-release}
 swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
-APP="build/Kiwi Bridge.app"
-rm -rf "$APP"
+APP="build/Bridge.app"
+rm -rf "$APP" "build/Kiwi Bridge.app"
 mkdir -p build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
@@ -19,8 +19,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>com.kiwiinit.kiwibridge</string>
-  <key>CFBundleName</key><string>Kiwi Bridge</string>
-  <key>CFBundleDisplayName</key><string>Kiwi Bridge</string>
+  <key>CFBundleName</key><string>Bridge</string>
+  <key>CFBundleDisplayName</key><string>Bridge</string>
   <key>CFBundleExecutable</key><string>KiwiBridge</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>

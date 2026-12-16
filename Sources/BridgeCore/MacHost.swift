@@ -141,7 +141,7 @@ public final class SleepGuard: Sendable {
     public func update(migratedAgents count: Int) {
         held.withLock { held in
             if count > 0, held == nil {
-                held = assertions.hold(reason: "Kiwi Bridge: \(count == 1 ? "1 agente veio" : "\(count) agentes vieram") de outro computador")
+                held = assertions.hold(reason: "Bridge: \(count == 1 ? "1 agente veio" : "\(count) agentes vieram") de outro computador")
             } else if count <= 0, let id = held {
                 assertions.release(id)
                 held = nil

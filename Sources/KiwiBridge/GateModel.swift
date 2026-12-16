@@ -111,7 +111,7 @@ final class GateModel {
             return
         }
 
-        switch GateLock.acquire(owner: "Kiwi Bridge") {
+        switch GateLock.acquire(owner: "Bridge") {
         case .success(let l):
             lock = l
         case .failure(.heldBy(let who)):

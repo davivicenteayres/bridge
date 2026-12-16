@@ -145,12 +145,12 @@ func harnessWithEvents(fingers: [AuthResult] = [.approved], allowed: Bool = true
         defer { try? FileManager.default.removeItem(atPath: dir) }
         let url = URL(fileURLWithPath: "\(dir)/gate.lock")
 
-        var first: GateLock? = try GateLock.acquire(owner: "Kiwi Bridge", url: url).get()
+        var first: GateLock? = try GateLock.acquire(owner: "Bridge", url: url).get()
         guard case .failure(.heldBy(let who)) = GateLock.acquire(owner: "kb-gate", url: url) else {
             Issue.record("second gate got the lock")
             return
         }
-        #expect(who == "Kiwi Bridge (pid \(getpid()))")
+        #expect(who == "Bridge (pid \(getpid()))")
         #expect(first != nil)
 
         first = nil
