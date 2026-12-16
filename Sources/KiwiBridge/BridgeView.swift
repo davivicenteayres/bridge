@@ -16,6 +16,23 @@ struct BridgeView: View {
             if let run = model.crossing, !run.undoProblems.isEmpty {
                 ProblemsBox(problems: run.undoProblems)
             }
+            ForEach(model.stuckCrossings) { stuck in
+                StuckCrossingCard(stuck: stuck)
+            }
+            if let notice = model.stuckNotice {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Label(notice, systemImage: "checkmark.circle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Ok") { model.stuckNotice = nil }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                }
+                .padding(14)
+                .glassEffect(in: .rect(cornerRadius: 14))
+            }
 
             HStack(alignment: .top, spacing: 16) {
                 PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
@@ -58,6 +75,7 @@ struct PonteScene {
         var caption: String
         var asleep = false
         var alert = false
+        var inTerminal = false
         var style = Style.plain
     }
 
@@ -122,13 +140,20 @@ struct PonteScene {
         if kind == .crossing { return run?.direction == .toWindows ? "ficando livre" : "recebendo os agentes" }
         let power = place.state.onPower == false ? "na bateria" : "na tomada"
         let came = model.migratedAgents.count
-        if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(power), não dorme sozinho" }
-        return "\(power) · \(Format.gb(place.state.availableBytes)) livres"
+        let terminal = MacCard.count(background: 0, inTerminal: model.macTerminalAgents.count).map { "\($0) · " } ?? ""
+        if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(terminal)\(power), não dorme sozinho" }
+        let agents = MacCard.count(background: model.macAgents?.agents.count ?? 0, inTerminal: model.macTerminalAgents.count)
+        return (agents.map { "\($0) · " } ?? "") + "\(power) · \(Format.gb(place.state.availableBytes)) livres"
     }
 
     var macTokens: [Token] {
-        var tokens: [Token] = (model.macAgents?.agents ?? []).compactMap { agent in
+        let here = MacCard.agents(background: model.macAgents?.agents ?? [], inTerminal: model.macTerminalAgents)
+        var tokens: [Token] = here.compactMap { agent in
             var t = token(agent, seat: model.seat(of: agent, on: .mac), preset: model.preset(of: agent, on: .mac, among: Preset.builtIns)?.channelsRole)
+            if agent.isInTerminal {
+                t.inTerminal = true
+                return t
+            }
             if run?.direction == .toWindows {
                 switch run?.states[agent.id] {
                 case .arrived: return nil
@@ -140,7 +165,7 @@ struct PonteScene {
             return t
         }
         guard run?.direction == .toMac else { return tokens }
-        for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
+        for agent in run?.arrived ?? [] where !tokens.contains(where: { !$0.inTerminal && $0.name == agent.name && $0.caption == caption(agent.seat) }) {
             var t = token(agent.agent, seat: agent.seat, preset: nil)
             t.id = "arrived:\(agent.id)"
             tokens.append(t)
@@ -292,9 +317,25 @@ struct AgentToken: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
+            if token.inTerminal {
+                InTerminalBadge()
+            }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct InTerminalBadge: View {
+    var body: some View {
+        Label("no terminal", systemImage: "terminal")
+            .font(.caption2.bold())
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(.secondary.opacity(0.14), in: .capsule)
+            .fixedSize()
+            .help("Aberto numa janela de terminal deste Mac: fica aqui e não atravessa a Ponte")
     }
 }
 
@@ -487,6 +528,9 @@ struct BridgeColumn: View {
         } else {
             note("Leva menos de 1 minuto. Cada um continua de onde parou.")
         }
+        if let line = MacCard.stayLine(model.macTerminalAgents.map(\.name)) {
+            note(line)
+        }
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
                 .font(.caption)
@@ -587,6 +631,51 @@ struct ModeButtons: View {
         }
         .controlSize(compact ? .regular : .large)
         .disabled(model.isSwitching)
+    }
+}
+
+struct StuckCrossingCard: View {
+    @Environment(AppModel.self) private var model
+    let stuck: StuckCrossing
+    @State private var confirm = false
+
+    private var note: String { StuckCrossing.leaveNote(leftovers: model.service.leftoversFolder) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(stuck.title, systemImage: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+                .font(.headline)
+            Text(stuck.reached).font(.callout).foregroundStyle(.secondary)
+            ForEach(stuck.problems, id: \.self) { problem in
+                Text(problem).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer(minLength: 0)
+                if model.leavingStuck == stuck.id { ProgressView().controlSize(.small) }
+                Button {
+                    confirm = true
+                } label: {
+                    Label("Devolver ao Windows", systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.glass)
+                .disabled(model.leavingStuck != nil)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 14))
+        .confirmationDialog("Devolver o \(stuck.record.agent.handle) ao Windows?", isPresented: $confirm) {
+            Button("Devolver ao Windows") { model.leaveOnWindows(stuck) }
+            Button("Cancelar", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text(note)
+        }
     }
 }
 

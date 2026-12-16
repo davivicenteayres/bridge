@@ -1,3 +1,4 @@
+import AppKit
 import BridgeCore
 import SwiftUI
 
@@ -5,56 +6,165 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
+    @AppStorage(EloSwitch.key) private var elo = false
+    @State private var showsAutoAccept = false
     private let config = BridgeConfig()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Ajustes", subtitle: "Como o app chega no Windows, e o que nunca sai deste Mac")
+            PageHeader(title: "Ajustes", subtitle: SettingsTexts.subtitle)
 
-            Form {
-                Section("Conexões (as mesmas da função win)") {
-                    LabeledContent("Windows", value: "ssh \(config.windowsHost)")
-                }
-                Section {
-                    Toggle("Ponte ao vivo (em teste)", isOn: $liveCrossing)
-                        .disabled(model.isDemo)
-                    Text(
-                        model.isDemo
-                            ? "Na demonstração a Ponte funciona sempre, com um motor falso: nada sai de nenhum computador."
-                            : "Desligado, \"Trazer pra cá\" e \"Mandar pro Windows\" não fazem nada: \(LiveCrossingSwitch.offReason). "
-                                + "Ligado, esses botões movem os agentes de verdade entre o Windows e o Mac. "
-                                + "\"Só liberar o Windows\" e \"Desligar tudo\" funcionam dos dois jeitos."
-                    )
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                } header: {
-                    Text("Ponte")
-                }
-                Section {
-                    Toggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone)
-                        .disabled(model.isDemo)
-                    Text(AutoAccept.explanation.dropFirst().joined(separator: " "))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Sessões")
-                }
-                StayHereSection()
-                ProjectFoldersSection()
-                Section("Plano B") {
-                    Text("No terminal, `win up`, `win down`, `win status` e `win ls` continuam funcionando, e os atalhos do Windows também.")
-                        .foregroundStyle(.secondary)
-                }
-                if model.isDemo {
-                    Section("Demonstração") {
-                        Text("Aberto com --demo: os dados são falsos e nenhum botão mexe no Windows.")
-                            .foregroundStyle(.orange)
-                    }
+            SettingsCard("Sessões") {
+                SettingsToggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone, disabled: model.isDemo) {
+                    Text(SettingsTexts.sessions)
+                    Button("Saiba mais") { showsAutoAccept = true }
+                        .buttonStyle(.link)
+                        .foregroundStyle(.tint)
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(maxWidth: 640)
+            SettingsCard("Ponte") {
+                SettingsToggle("Ponte ao vivo (em teste)", isOn: $liveCrossing, disabled: model.isDemo) {
+                    Text(model.isDemo ? SettingsTexts.ponteDemo : SettingsTexts.ponte)
+                }
+            }
+            StayHereSection()
+            ProjectFoldersSection()
+            SettingsCard("Conexão com o Windows", note: SettingsTexts.connection) {
+                Text("ssh \(config.windowsHost)")
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
+            }
+            SettingsCard("Elo com o Windows") {
+                SettingsToggle("A Bridge do Windows pode pedir coisas a este Mac", isOn: $elo, disabled: model.isDemo) {
+                    Text(SettingsTexts.elo)
+                    if elo { Text(EloSwitch.says(model.eloState)) }
+                }
+            }
+            .onChange(of: elo) { _, on in model.setElo(on) }
+            SettingsCard("No terminal") {
+                Text(LocalizedStringKey(SettingsTexts.terminal))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            SettingsCard("Log", note: SettingsTexts.log) {
+                HStack(spacing: 12) {
+                    Text(Format.homeRelative(LogFile.standardFolder.path))
+                        .font(.body.monospaced())
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button("Abrir o log", action: openLog)
+                        .buttonStyle(.glass)
+                }
+            }
         }
+        .sheet(isPresented: $showsAutoAccept) {
+            AutoAcceptDetails { showsAutoAccept = false }
+        }
+    }
+}
+
+extension SettingsView {
+    private func openLog() {
+        let file = LogFile()
+        try? FileManager.default.createDirectory(at: file.folder, withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: file.url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file.url])
+        } else {
+            NSWorkspace.shared.open(file.folder)
+        }
+    }
+}
+
+struct SettingsCard<Content: View>: View {
+    let title: String
+    let note: String?
+    @ViewBuilder let content: Content
+
+    init(_ title: String, note: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.note = note
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.headline)
+            if let note {
+                Text(note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
+            Group(subviews: content) { rows in
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Divider() }
+                    row
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.top, 6)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(in: .rect(cornerRadius: 20))
+    }
+}
+
+struct SettingsToggle<Detail: View>: View {
+    let title: String
+    @Binding var isOn: Bool
+    let disabled: Bool
+    @ViewBuilder let detail: Detail
+
+    init(_ title: String, isOn: Binding<Bool>, disabled: Bool, @ViewBuilder detail: () -> Detail) {
+        self.title = title
+        self._isOn = isOn
+        self.disabled = disabled
+        self.detail = detail()
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                VStack(alignment: .leading, spacing: 2) { detail }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .disabled(disabled)
+        }
+    }
+}
+
+struct AutoAcceptDetails: View {
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(AutoAccept.question, systemImage: "hand.raised.fill")
+                .font(.title2.bold())
+            ForEach(AutoAccept.explanation, id: \.self) { paragraph in
+                Text(paragraph)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Fechar", action: close)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 540)
     }
 }

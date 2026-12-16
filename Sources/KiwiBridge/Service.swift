@@ -10,6 +10,7 @@ protocol BridgeService: Sendable {
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
+    func focusTerminal(pid: Int) async -> TerminalFocus.Outcome
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError>
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
@@ -25,7 +26,15 @@ protocol BridgeService: Sendable {
     func cross(_ agent: CrossingAgent) -> CrossingHandle
     func sendBack(_ sessionID: String) -> ReturnHandle
     func arrivedCrossings() async -> [CrossingRecord]
-    func recoverCrossings() async -> [String]
+    func recoverCrossings() async -> CrossingRecovery
+    func stuckCrossings() async -> [CrossingRecord]
+    func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows
+    var leftoversFolder: String { get }
+}
+
+struct CrossingRecovery: Sendable {
+    var problems: [String]
+    var stuck: [StuckCrossing]
 }
 
 extension BridgeService {
@@ -69,6 +78,8 @@ extension WindowsBridge: BridgeService {
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> {
         SessionAttach.write(claudePath: BackgroundSessionsConfig().macClaudePath, id: id)
     }
+
+    func focusTerminal(pid: Int) async -> TerminalFocus.Outcome { await TerminalFocuser().focus(pid: pid) }
 
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError> {
         var sessions = BackgroundSessionsConfig()
@@ -212,6 +223,7 @@ final class DemoService: BridgeService {
     }
 
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+    func focusTerminal(pid: Int) async -> TerminalFocus.Outcome { .invalid }
 
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError> {
         try? await Task.sleep(for: .milliseconds(900))
@@ -290,6 +302,9 @@ extension DemoService {
         BackgroundSession(
             shortID: "9a3e7b12", sessionID: "9a3e7b12-0000-4000-8000-000000000000", name: "b1-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
             kind: .interactive, state: .working, pid: 822, status: .busy, startedAt: Date(timeIntervalSinceNow: -95 * 60)),
+        BackgroundSession(
+            shortID: "3c5d8e21", sessionID: "3c5d8e21-0000-4000-8000-000000000000", name: "exp-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
+            kind: .interactive, state: .done, pid: 836, status: .idle, startedAt: Date(timeIntervalSinceNow: -40 * 60)),
     ]
 
     static func macSample(
@@ -342,7 +357,9 @@ actor DemoState {
     var crossedPIDs: Set<Int> { Set(crossed.map(\.record.agent.pid)) }
     var crossings = 0
     var ended: Set<String> = []
+    var leftStuck = false
     func end(_ rowID: String) { ended.insert(rowID) }
+    func leaveStuck() { leftStuck = true }
     func nextCrossing() -> Int { crossings += 1; return crossings }
     func arrive(_ record: CrossingRecord, here: Agent) { crossed.append((record, here)) }
     func leave(_ sessionID: String) -> CrossingRecord? {

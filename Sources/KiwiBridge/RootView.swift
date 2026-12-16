@@ -36,6 +36,7 @@ struct RootView: View {
     @State private var tab = AppTab.fromArguments
     @AppStorage(AutoAccept.key) private var acceptsAlone: Bool?
     @State private var askedInDemo = !CommandLine.arguments.contains("--demo-ask")
+    @State private var scroll = ScrollPosition(edge: .top)
 
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
@@ -55,11 +56,19 @@ struct RootView: View {
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollPosition($scroll)
+        .task {
+            guard model.isDemo, let y = Self.demoScroll else { return }
+            try? await Task.sleep(for: .seconds(1))
+            scroll.scrollTo(y: y)
+        }
+        .scrollEdgeEffectHidden()
+        .mask { EdgeFade() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatusFooter()
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial)
+                .contentShape(.rect)
         }
         .background { Backdrop() }
         .sheet(isPresented: .constant(asking)) {
@@ -72,6 +81,7 @@ struct RootView: View {
             withAnimation(.smooth) { tab = .requests }
         }
         .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 TabStrip(selection: $tab, badge: badge)
@@ -89,6 +99,12 @@ struct RootView: View {
                 .help("Olhar os computadores agora")
             }
         }
+    }
+
+    private static var demoScroll: CGFloat? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--demo-scroll"), i + 1 < args.count, let y = Double(args[i + 1]) else { return nil }
+        return CGFloat(y)
     }
 
     private func badge(_ tab: AppTab) -> Int {
@@ -180,6 +196,23 @@ struct StatusFooter: View {
         case .reachable: "Windows · conectado"
         case .unreachable: "Windows · fora do ar"
         case nil: "Windows · procurando…"
+        }
+    }
+}
+
+struct EdgeFade: View {
+    var fade: CGFloat = 24
+
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                Color.clear.frame(height: proxy.safeAreaInsets.top)
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                Color.clear.frame(height: proxy.safeAreaInsets.bottom)
+            }
+            .ignoresSafeArea()
         }
     }
 }

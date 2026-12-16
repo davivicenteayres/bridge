@@ -1,6 +1,7 @@
 import BridgeCore
 import Foundation
 
+BridgeLog.startForTool("kb-agents")
 let list = await BackgroundSessions(device: .windows, bridge: BridgeConfig()).list()
 if let problem = list.problem {
     print("problema: \(problem)")

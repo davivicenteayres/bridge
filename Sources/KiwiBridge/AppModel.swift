@@ -28,6 +28,7 @@ final class AppModel {
         return (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
     }
     private(set) var sessionNotice: String?
+    private(set) var terminalNotices: [String: String] = [:]
     private var sessionsRead: [Computer: Date] = [:]
     static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
@@ -42,11 +43,20 @@ final class AppModel {
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
     var recoveryProblems: [String] = []
+    var stuckRecords: [CrossingRecord] = []
+    var stuckProblems: [String: [String]] = [:]
+    var stuckCrossings: [StuckCrossing] {
+        stuckRecords.map { StuckCrossing(record: $0, problems: stuckProblems[$0.agent.sessionID] ?? []) }
+    }
+    var stuckNotice: String?
+    var leavingStuck: String?
     var crossingCancel: (@Sendable () -> Void)?
     var resolvedAt: Date?
     let sleepGuard = ponteSleepGuard
 
     private var pollTask: Task<Void, Never>?
+    private(set) var eloState: EloLink.State = .off
+    private var eloTask: Task<Void, Never>?
 
     init(demo: Bool) {
         isDemo = demo
@@ -56,12 +66,41 @@ final class AppModel {
     var mode: BridgeStatus.Mode? { status?.mode }
     var isSwitching: Bool { modeRun?.isRunning == true }
 
+    func setElo(_ on: Bool) {
+        guard on, !isDemo else {
+            eloTask?.cancel()
+            eloTask = nil
+            eloState = .off
+            return
+        }
+        guard eloTask == nil else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let mac = LiveEloMac(bridgeVersion: version)
+        let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
+        let link = EloLink(
+            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac) }, onState: { changed.yield($0) })
+        eloTask = Task { [weak self] in
+            async let running: Void = link.run()
+            for await state in states {
+                self?.eloState = state
+                if state == .off { break }
+            }
+            await running
+        }
+    }
+
     func startPolling(every interval: Duration = .seconds(10)) {
         guard pollTask == nil else { return }
+        setElo(EloSwitch.isOn())
         pollTask = Task { [weak self] in
-            if let self { self.recoveryProblems = await self.service.recoverCrossings() }
+            if let self {
+                let recovery = await self.service.recoverCrossings()
+                self.recoveryProblems = recovery.problems
+                self.stuckProblems = Dictionary(recovery.stuck.map { ($0.id, $0.problems) }, uniquingKeysWith: { a, _ in a })
+                self.stuckRecords = recovery.stuck.map(\.record)
+            }
             while !Task.isCancelled {
-                await self?.refresh()
+                await BridgeLog.$routine.withValue(true) { await self?.refresh() }
                 try? await Task.sleep(for: interval)
             }
         }
@@ -105,6 +144,8 @@ final class AppModel {
         let fresh = await sessions
         macSeats = (await seats)?.live(among: fresh.sessions)
         macSessions = fresh
+        let shown = Set(SessionGroups(fresh.sessions, on: .mac).inTerminal.map(\.id))
+        terminalNotices = terminalNotices.filter { shown.contains($0.key) }
         switch service.parkedMac() {
         case .success(let list): (parked, parkedProblem) = (list, nil)
         case .failure(let error): (parked, parkedProblem) = ([], error.description)
@@ -264,6 +305,15 @@ final class AppModel {
     }
 
     func dismissSessionNotice() { sessionNotice = nil }
+
+    func goToTerminal(_ agent: Agent) async {
+        guard agent.isInTerminal else { return }
+        guard !isDemo else {
+            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal dessa sessão viria pra frente."
+            return
+        }
+        terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
+    }
 
     enum SessionStartOutcome: Equatable {
         case started

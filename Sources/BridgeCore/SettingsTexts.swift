@@ -1,0 +1,33 @@
+public enum SettingsTexts {
+    public static let subtitle = "Como a Bridge trabalha, e o que nunca sai deste Mac"
+
+    public static let sessions =
+        "A Bridge responde sim por você quando o Claude Code pergunta se confia numa pasta nova ou mostra o aviso do ⚡."
+
+    public static let ponte =
+        "Liga de verdade o \"Trazer pra cá\" e o \"Mandar pro Windows\". \"Só liberar o Windows\" e \"Desligar tudo\" funcionam dos dois jeitos."
+
+    public static let ponteDemo = "Na demonstração a Ponte funciona sempre, com um motor falso: nada sai de nenhum computador."
+
+    public static let stayHere = "Os agentes dessas pastas, e das pastas dentro delas, não vão pra outro computador: nem os arquivos nem a conversa."
+
+    public static let stayHereEmpty = "Nenhuma pasta marcada. Os agentes de qualquer pasta podem ir pro Windows."
+
+    public static let projectFolders = "Onde fica, neste Mac, o repo de cada projeto do Windows. Sem pasta aqui, o agente não vem."
+
+    public static let projectFoldersEmpty = "Os projetos aparecem aqui quando houver agentes rodando no Windows."
+
+    public static let connection = "Como a Bridge chega no Windows."
+
+    public static let elo = "A Bridge do Windows vê este Mac e pede coisas pela conexão que o Mac abre. O que muda algo aqui pede o Windows Hello."
+
+    public static let terminal =
+        "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`."
+
+    public static let log = "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
+
+    public static let all = [
+        subtitle, sessions, ponte, ponteDemo, stayHere, stayHereEmpty, projectFolders, projectFoldersEmpty, connection, elo, terminal,
+        log,
+    ]
+}

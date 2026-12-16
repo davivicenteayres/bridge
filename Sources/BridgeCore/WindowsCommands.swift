@@ -35,7 +35,10 @@ public struct WindowsCommands: Sendable {
         if let folder, Self.folderProblem(folder) != nil { return CommandResult(exitCode: Self.folderMissing, stderr: "pasta inválida") }
         guard !arguments.contains(where: Self.hasControl) else { return CommandResult(exitCode: 2, stderr: "argumento inválido") }
         let job = Job(exe: program.rawValue, argline: BackgroundSessions.windowsCommandLine(arguments), dir: folder, token: token)
-        return await send(job, timeout: timeout ?? self.timeout)
+        let area: LogArea = program == .kiwi ? .assentos : .ponte
+        return await BridgeLog.doing(area, LogText.command(program.rawValue, arguments, home: NSHomeDirectory()) + " no Windows") {
+            await send(job, timeout: timeout ?? self.timeout)
+        }
     }
 
     public func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
@@ -48,7 +51,9 @@ public struct WindowsCommands: Sendable {
         }
         guard Self.folderProblem(folder) == nil, MacCrossingSide.isBranch(branch), haves.allSatisfy(MacCrossingSide.isSHA), WindowsFiles.isValid(path)
         else { return CommandResult(exitCode: 2, stderr: "pedido de bundle inválido") }
-        return await send(Job(dir: folder, branch: branch, haves: Array(haves.prefix(50)), out: path), timeout: bundleTimeout)
+        return await BridgeLog.doing(.ponte, "git bundle \(branch) no Windows") {
+            await send(Job(dir: folder, branch: branch, haves: Array(haves.prefix(50)), out: path), timeout: bundleTimeout)
+        }
     }
 
     public func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult {
@@ -62,7 +67,9 @@ public struct WindowsCommands: Sendable {
         guard Self.folderProblem(folder) == nil, MacCrossingSide.isBranch(branch), MacCrossingSide.isBranch(ref), ref.hasPrefix("refs/kiwibridge/"),
             WindowsFiles.isValid(path)
         else { return CommandResult(exitCode: 2, stderr: "pedido de fetch inválido") }
-        return await send(Job(dir: folder, bundle: path, branch: branch, ref: ref), timeout: bundleTimeout)
+        return await BridgeLog.doing(.ponte, "git fetch do bundle \(branch) no Windows") {
+            await send(Job(dir: folder, bundle: path, branch: branch, ref: ref), timeout: bundleTimeout)
+        }
     }
 
     public func mirrorBundle(source: String, haves: [String], to path: String) async -> CommandResult {

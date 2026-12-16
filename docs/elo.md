@@ -1,0 +1,182 @@
+# O elo: como a Bridge do Windows pede coisas pro Mac
+
+Spec #2818, passo 4. Escolha do dono (#2900): **o Windows chega no Mac pelo elo aberto pelo Mac.** Nenhuma porta nova no Mac e nenhuma chave do Mac no Windows. Este arquivo é o contrato entre as duas Bridges; o lado do Mac é Swift (`BridgeCore`), o do Windows é o Tauri (`tauri/`).
+
+## 1. O caminho
+
+```
+Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerShell, na sessão ssh)  ⇄  ssh  ⇄  Bridge do Mac
+```
+
+- **Quem abre é o Mac.** Com o elo ligado nos Ajustes do Mac, a Bridge do Mac roda `ssh -T windows` com `BatchMode=yes` e `ServerAliveInterval=15`, e o comando remoto é o relé: um script PowerShell que o Mac manda a cada conexão (`-EncodedCommand`, como os outros scripts de hoje). Nada é instalado no Windows pelo elo.
+- **O relé** se conecta ao pipe da Bridge do Windows como cliente (`NamedPipeClientStream`) e copia linhas nos dois sentidos, sem ler nem mudar nada. Sem a Bridge do Windows aberta, ele tenta de novo a cada 5 s. Ele não tem outra função.
+  - **Antes de copiar a primeira linha, o relé confere o dono do pipe** (`GetAccessControl().GetOwner(...)`) contra o usuário da sessão (`WindowsIdentity.GetCurrent().User`, o SID do usuário; não o `.Owner`, que numa sessão elevada é o grupo Administradores). Dono diferente: fecha e tenta de novo depois.
+  - Não usa `PipeOptions.CurrentUserOnly`: ele confere também a elevação, e o relé roda na sessão `ssh` elevada enquanto a Bridge do Windows não é elevada, então ele recusaria a Bridge certa. Ele também não existe no PowerShell 5.1 (.NET Framework).
+- **A Bridge do Windows é a dona do pipe.** Cria com `first_pipe_instance`, `reject_remote_clients` e `max_instances(1)`, e um DACL só com o usuário dela, sem herança (SDDL `D:P(A;;GA;;;<SID do usuário>)`).
+  - Se outro programa já criou o nome, a Bridge do Windows não sobe o elo e diz isso na tela, sem tentar outro nome (o mesmo limite do §7).
+  - Conferido no Windows (#3133): o relé roda no PowerShell 5.1 (o 7 não está instalado), a sessão `ssh` é elevada, e conferir o dono funciona. No Tauri, o DACL e o pipe com atributos de segurança são chamadas `unsafe`: ficam no crate `tauri/win-sys`, o único onde `unsafe` passa (#3140).
+- **Caiu, o Mac religa**, esperando 2 s, 4 s, 8 s… até 60 s. A tela do Windows diz "O Mac não está ligado ao Windows" quando o pipe fica sem relé, como o spec pede.
+- O Mac em modo jogo continua com o elo: ele é leve e é por ele que o Windows diz "voltei".
+- **A porta continua do lado do Mac, mas quem pede passa a ser o Windows.** E fica uma sessão `ssh` de admin aberta no Windows o tempo todo, enquanto o elo estiver ligado (§1 do `SECURITY.md`).
+
+## 2. As mensagens
+
+UTF-8, **um objeto JSON por linha**, no máximo 64 KiB por linha. Linha maior, JSON inválido ou campo com tipo errado: o Mac responde `bad_message` (quando dá pra saber o `id`) e não roda nada. Três linhas inválidas seguidas derrubam a conexão.
+
+Todo objeto tem `"elo": 1` e um `type`.
+
+**Apresentação.** Logo que conecta, o Mac manda a dele, e só atende depois da resposta do Windows:
+
+```json
+{"elo":1,"type":"hello","side":"mac","bridge":"0.1.0","actions":["mac.status","mac.sessions"]}
+{"elo":1,"type":"hello","side":"windows","bridge":"0.1.0"}
+```
+
+`actions` são as ações que este Mac atende. Um `elo` diferente de 1 fecha a conexão com `{"type":"bye","reason":"version"}`.
+
+**Pedido** (Windows → Mac):
+
+```json
+{"elo":1,"type":"request","id":"r-0007","action":"session.stop","args":{"session":"5af853de-38d0-483b-94c0-0f58eb87dc79"}}
+```
+
+- `id`: de 1 a 64 caracteres `[A-Za-z0-9_-]`, escolhido pelo Windows, único na conexão.
+- `args`: um objeto com a forma da ação (§3). Campo a mais ou a menos: `bad_args`.
+
+**Resposta** (Mac → Windows), uma por pedido:
+
+```json
+{"elo":1,"type":"response","id":"r-0007","ok":true,"result":{}}
+{"elo":1,"type":"response","id":"r-0007","ok":false,"error":{"code":"not_allowed","message":"Esse preset não pode ser aberto pelo Windows."}}
+```
+
+`message` é em português, pronta pra tela. Os `code`: `bad_message`, `bad_args`, `unknown_action`, `not_allowed`, `not_found`, `busy`, `needs_person`, `failed`.
+
+**Andamento** (Mac → Windows), só nas ações longas (travessia, estacionar), antes da resposta:
+
+```json
+{"elo":1,"type":"event","id":"r-0009","event":{"step":"copiando a conversa","done":2,"of":5}}
+```
+
+**Ordem:** o Mac atende um pedido por vez, na ordem em que chegam. Com 8 na fila, o 9º volta `busy` na hora.
+
+## 3. As ações (lista fechada)
+
+Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `SECURITY.md` e na versão do `hello`.
+
+**Leituras** (livres):
+
+| Ação | `args` | O que devolve |
+|---|---|---|
+| `mac.status` | `{}` | O que a Ponte mostra do Mac: tomada, tampa, monitor, memória, versão da Bridge. |
+| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, pasta, estado, desde quando. |
+| `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
+| `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
+| `mac.history` | `{}` | O histórico do modo jogo. |
+| `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
+
+**Ações que mudam algo** (escolha do dono, #3144: **cada uma pede o Windows Hello**). O pedido leva, além dos `args`, um `approval` (§5):
+
+| Ação | `args` | O que faz no Mac |
+|---|---|---|
+| `session.start` | `{"preset","folder","name"?,"join"}` | Abre uma sessão em segundo plano no Mac (§4). |
+| `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`, com o assento segurado antes). Só sessão em segundo plano. |
+| `mac.park` | `{}` | O "Desligar tudo" do Mac (`MacParker`). |
+| `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
+| `crossing.toWindows` | `{"session"}` | A Ponte manda essa sessão do Mac pro Windows (`CrossingEngine`). |
+| `crossing.toMac` | `{"session"}` | A Ponte traz essa sessão do Windows pro Mac (a volta). |
+| `build.approve` | `{"request"}` | Aprova um pedido de build, como o Touch ID no Mac. |
+| `build.deny` | `{"request"}` | Recusa um pedido de build. |
+
+**Registrar a chave** (`elo.pair`, `{"key","publicKey"}`) é a exceção: não tem chave registrada pra assinar, e quem aprova é a pessoa no Mac, com Touch ID (§5).
+
+A travessia pelo elo passa pelas mesmas travas dos botões do Mac: o "Ponte ao vivo" (`LiveCrossingSwitch`, desligado de fábrica) e o "nunca sai daqui" das pastas (`StayHere`). Com qualquer uma fechando, a resposta é `not_allowed` com a frase que a Ponte do Mac mostraria.
+
+Cada `session`/`request` é conferido pelo formato antes de qualquer coisa (id de sessão do Claude, UUID; pedido de build, o id do `kiwi`), e precisa existir no Mac naquela hora (`not_found`).
+
+## 4. Abrir sessão pelo Windows
+
+Regra do spec: **só com preset marcado "pode abrir de fora"**.
+
+- O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
+- `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
+- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando).
+- **O convite não é texto livre** (#3132, #3136). Pelo elo, o primeiro prompt de uma sessão é sempre um `kiwi join`, que o Mac monta. O Windows manda só as partes, em `join`: `{"code","nick","invite"}`.
+  - `code`: o código do canal (o que o `kiwi join` recebe), com a forma de token da Bridge (`CrossingAgent.isToken`: letras, números, `_`, `-`, até 200, sem começar com `-`), e **de um canal que o `kiwi` do Mac já conhece**, conferido pelo código → sala que a Bridge já lê (#3139, #3160). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá.
+  - `nick`: letras minúsculas, números e `-`, até 32.
+  - `invite`: o convite assinado, só `[A-Za-z0-9_-]`, até 4 096. Ele é um JSON em base64url com a sala dentro: o Mac decodifica e recusa se a sala do convite não for a do `code`, pra ninguém juntar um código conhecido com o convite de outro canal.
+  - O Mac monta a linha `kiwi join <code> --nick <nick> --invite <invite>`, e ela é o prompt inteiro. Parte fora da forma: `bad_args`. Canal que o `kiwi` do Mac não conhece, ou convite de outra sala: `not_allowed`. Como o convite colado no Mac (§5 do `SECURITY.md`), ele não é gravado nem vai pro log.
+- **Os avisos do Claude Code (pasta não confiada, ⚡) seguem a resposta da primeira abertura** (escolha do dono, #3113). Com o "sim", a Bridge aceita sozinha também pelo elo, o que só chega aqui depois das portas de cima: Windows Hello, preset marcado e pasta da lista. Com o "não", a sessão volta `needs_person`: "Essa sessão precisa de você no Mac pra aceitar o aviso." O botão da folha que aceita um aviso fica só no Mac.
+
+## 5. Aprovar pelo Windows Hello
+
+Escolhas do dono: build aprovado no Mac com Touch ID **ou** no Windows com Windows Hello (#2901), e **toda ação que muda algo no Mac pede o Windows Hello** (#3144). O Mac só aceita um sim assinado pela chave do Windows Hello que ele registrou.
+
+**Registrar a chave (uma vez).** A Bridge do Windows cria uma chave no Windows Hello (`KeyCredentialManager`, RSA 2048) e manda `elo.pair`:
+- `key`: o nome da chave, com a regra dos nomes de sessão (letras, números, `.`, `-`, `_`, até 64);
+- `publicKey`: a chave pública em SPKI DER, em base64 padrão, pedida explicitamente com `RetrievePublicKey(X509SubjectPublicKeyInfo)`.
+
+Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonce` (32 bytes aleatórios, base64url sem `=`). A Bridge do Mac mostra um cartão "A Bridge do Windows quer controlar este Mac" com um código de 6 dígitos; a do Windows mostra o mesmo. **A conta do código:** SHA-256 dos bytes do SPKI DER seguidos dos 32 bytes do `pairNonce`, os 4 primeiros bytes do hash como inteiro sem sinal big-endian, módulo 1 000 000, com zeros à esquerda até 6 dígitos. Como o `pairNonce` só existe depois que a chave chegou, ninguém escolhe uma chave que dê o código de outra. A pessoa confere e aceita **no Mac, com Touch ID**. Só então a chave entra em `~/Library/Application Support/KiwiBridge/elo-keys.json` (`600`). Os Ajustes do Mac listam a chave e tiram. Sem chave registrada, toda ação que muda algo volta `not_allowed`.
+
+**Aprovar uma ação.**
+1. O Windows manda `elo.challenge` com a `action` e os `args` que vai pedir. O Mac confere os `args` como no pedido de verdade (forma, existência, preset, pasta, canal; num build, as portas do §3 do `SECURITY.md`) e devolve:
+   - `nonce`: 32 bytes aleatórios em **base64url sem `=`** (43 caracteres), que vale **uma vez, por 2 minutos**, e só pra essa ação com esses `args`;
+   - `summary`: as linhas que a Bridge do Windows mostra antes de pedir o Hello, em português (num build: repo, commit e comando, que vêm do Mac).
+2. **A Bridge do Windows mostra o `summary` e só então pede o Windows Hello**, porque a caixa do Hello não mostra o que assina. Ela assina este texto, em UTF-8, com `\n` no fim de cada linha:
+   ```
+   kiwibridge-elo-action-v1
+   action:<ação>
+   <arg>:<valor>
+   nonce:<nonce>
+   ```
+   - O valor é a string que chegou, **exatamente igual**, sem normalizar (nada de NFC/NFD nem de resolver link no `folder`). Um valor com `\n` ou outro caractere de controle já é `bad_args` no `elo.challenge`.
+   - Uma linha por arg, em **ordem dos bytes do nome** (`folder` < `join.code` < `join.invite.sha256` < `join.nick` < `name` < `preset`), pra Rust e Swift ordenarem igual. Um arg dentro de outro vira `pai.filho` (`join.code`, `join.invite`, `join.nick`). Arg opcional ausente não tem linha. `mac.park` e `mac.resume` não têm nenhuma.
+   - O `join.invite` entra como `join.invite.sha256:<SHA-256 do convite, 64 hex minúsculos>`, não o texto inteiro.
+   - Num build, entram também as linhas que vêm do Mac, depois dos args: `repo:`, `commit:` (40 hex) e `command:`.
+3. Manda o pedido com `"approval":{"key","nonce","signature"}` (`signature` em base64 padrão). O Mac remonta o texto **com os `args` do pedido conferidos e os dados dele**, nunca com um texto do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e só então roda.
+
+O `elo.challenge` é livre, então o Mac guarda **no máximo 8 `nonce` abertos** por conexão (o mais velho sai quando chega o 9º) e apaga todos quando a conexão cai.
+
+Assinatura errada, `nonce` vencido, já usado ou de outra ação ou outros `args`, chave não registrada, ou pedido que muda algo sem `approval`: `not_allowed`, e nada roda.
+
+**O algoritmo ainda é uma suposição:** a documentação do `RequestSignAsync` não diz qual é, e o RSA 2048 com PKCS#1 v1.5 e SHA-256 (o Windows faz o hash dos dados) é o que os exemplos usam. O runner do CI não tem Windows Hello. Antes do PR das chaves, um teste ao vivo de uma linha no Windows, com o ok do dono, confirma o algoritmo.
+
+## 6. O que fica de fora de propósito
+
+- **Comando livre, arquivo livre, ler tela de sessão, mandar texto pra sessão:** não existem no elo.
+- **Credenciais:** nada de chave, token ou convite volta pelo elo. O `mac.seats` não traz tokens.
+- **Mudar Ajustes, presets ou a lista de pastas do Mac:** só no Mac.
+- **O Windows chamar o Mac sem a Bridge do Mac aberta:** não dá. É o limite que o spec aceita.
+
+## 7. Em quem o Mac confia
+
+O elo entra no Windows pela mesma sessão `ssh` de admin de hoje (§1 do `SECURITY.md`). Do lado do Windows, **qualquer programa que roda como o usuário do Windows** consegue falar no pipe, criar o pipe antes da Bridge (com ela fechada), ou clicar na Bridge do Windows. **Os agentes do Windows também são programas desse usuário**, e os ⚡ rodam comando sem perguntar (#3118). O `SECURITY.md` diz que agentes pedem, nunca mandam.
+
+Por isso a defesa está no Mac (escolha do dono, #3144):
+- as leituras são livres, e não trazem token, chave nem convite;
+- **toda ação que muda algo pede o Windows Hello**, com o texto remontado pelo Mac e um `nonce` de uso único: um agente consegue pedir, mas só a pessoa na frente do Windows aprova;
+- e, depois disso, as travas de cada ação: a lista fechada, o preset marcado, as pastas dos projetos, o canal que o Mac conhece, o "Ponte ao vivo", o "nunca sai daqui", e o aceite dos avisos só com o "sim" da pessoa.
+
+O que sobra: a caixa do Windows Hello não mostra o que assina, então quem garante o que vai rodar é o `summary` na tela da Bridge do Windows. Um programa que controla a tela do Windows consegue mostrar um resumo e pedir a assinatura de outro; o Hello ainda pede a pessoa, mas ela confia no que vê. E o Windows Hello aceita PIN, não só biometria.
+
+Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
+
+**Log (spec #2988):** uma linha do elo nunca vai inteira pro log, de nenhum dos dois lados. O log leva só o `type`, o `id`, a `action` e o `code` do erro. O `session.start` leva o convite, e o convite não entra em log.
+
+## 8. O que muda no `SECURITY.md` (no PR que liga o elo)
+
+- §1: a porta continua do lado do Mac, mas o Windows passa a pedir, e uma sessão `ssh` de admin fica aberta enquanto o elo está ligado.
+- §3.6: além do Touch ID, o Windows Hello, que aceita PIN e cuja caixa não mostra o que assina.
+- §5: os `args` do elo são texto de fora, conferidos como o resto; o convite pelo elo é montado pelo Mac.
+- §6: o `elo-keys.json` (`600`).
+- §8: os limites do §7 deste arquivo.
+
+## 9. Onde está no código (lado do Mac)
+
+- `BridgeCore/EloProtocol.swift` (T2975): as mensagens que chegam, os limites e a conferência estrita dos `args` de cada ação (campo a mais ou a menos é `bad_args`), inclusive os de dentro do `elo.challenge` e o `approval`.
+- `BridgeCore/EloHandler.swift` (T2975): o que o Mac responde. `EloConversation` faz a apresentação, conta as linhas ruins seguidas e atende a lista; `EloOut` são as formas das respostas, sem token, link nem pasta de assento. Por enquanto atende só as leituras (`mac.status`, `mac.sessions`, `mac.seats`, `mac.history`); uma ação que muda algo sem `approval` volta `not_allowed`, e o resto volta `unknown_action` ("ainda não atende").
+- `BridgeCore/EloLink.swift` (T3188): o relé (`EloRelay`), o `ssh` de longa duração (`ProcessEloTransport`, que escreve numa fila serial própria, uma linha inteira por vez, e ao fechar espera até 3 s o `ssh` sair sozinho pra não perder a última linha), o leitor de linhas que para de guardar ao passar de 64 KiB (`EloLineReader`), e o `EloLink`, que fala primeiro, atende um pedido por vez na ordem, responde `busy` ao 9º que espera e religa esperando 2 s, 4 s… até 60 s (volta a 2 s depois de uma conexão que chegou ao `hello`). `LiveEloMac` liga as leituras às peças do Mac. Testado com um transporte falso e com `/bin/cat`.
+- `BridgeCore/EloSwitch.swift` (T3188): o interruptor "Elo com o Windows" dos Ajustes (desligado de fábrica) e a frase de cada estado.
+- `BridgeCore/EloApproval.swift` (T3191): o texto assinado (`EloApproval.body`/`text`, args em ordem dos bytes do nome, `join.invite.sha256`, as linhas do Mac depois), o `nonce` (32 bytes em base64url) e os `nonce` abertos (`EloNonces`: 8 por conexão, 2 min, presos ao texto, gastos na primeira tentativa, certa ou errada). `Elo.Checked` é o que a área devolve: o `summary` e as linhas extras do texto.
+- `BridgeCore/EloKeys.swift` (T3191): o `elo-keys.json` (`EloKeyStore`, `600`; só chave pública) e a conferência RSA (`EloRSA`: só SPKI de RSA de 2048 a 4096 bits, sem byte a mais).
+- `BridgeCore/EloConversation+Approval.swift` (T3191): o portão. `checked(_:)` pergunta à área de cada ação (uma linha por área); `challenge` devolve o `nonce` e o `summary`; `refusal` roda antes do `switch` de toda ação que muda algo e só deixa passar com `approval`, área concordando de novo, `nonce` certo e assinatura certa.
