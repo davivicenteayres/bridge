@@ -25,6 +25,8 @@ public struct BridgeLog: Sendable {
 
     @TaskLocal public static var context: LogContext?
 
+    @TaskLocal public static var routine = false
+
     public static func doing<T: Sendable>(_ area: LogArea, _ text: String, _ body: () async -> T) async -> T {
         await $context.withValue(LogContext(area, text)) { await body() }
     }
@@ -68,6 +70,7 @@ public struct BridgeLog: Sendable {
             case .error: logger.error("\(clean, privacy: .public)")
             }
         }
+        guard level != .debug || !Self.routine else { return }
         file?.append("\(LogFile.stamp(Date())) \(level.rawValue) \(area.rawValue): \(clean)")
     }
 
@@ -107,12 +110,25 @@ public enum LogText {
         out = out.replacing(/[A-Za-z]:\\[Uu]sers\\[^\\\s"']+/) { _ in "%USERPROFILE%" }
         out = out.replacing(/\/[Uu]sers\/[^\/\s"']+/) { _ in "/Users/‹pessoa›" }
         out = out.replacing(/\/home\/[^\/\s"']+/) { _ in "/home/‹pessoa›" }
-        out = out.replacing(/[A-Za-z0-9_\-+=]{20,}/) { match in
+        out = out.replacing(/[A-Za-z0-9_\-+\/=.]{20,}/) { match in
             let text = String(match.output)
-            let looksRandom = text.contains(where: \.isNumber) && text.contains(where: \.isLetter)
-            return isSessionID(text) || !looksRandom ? text : "‹\(text.count) caracteres›"
+            if looksLikeSecret(text) { return "‹\(text.count) caracteres›" }
+            return text.replacing(/[A-Za-z0-9_\-+=]{20,}/) { piece in
+                let part = String(piece.output)
+                return looksLikeSecret(part) ? "‹\(part.count) caracteres›" : part
+            }
         }
         return out
+    }
+
+    static func looksLikeSecret(_ text: String) -> Bool {
+        if isSessionID(text) { return false }
+        if text.wholeMatch(of: /[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}=*\.?/) != nil { return true }
+        let digits = text.count(where: \.isNumber)
+        let upper = text.count(where: \.isUppercase)
+        let lower = text.count(where: \.isLowercase)
+        if !text.contains("/"), !text.contains(".") { return digits > 0 && upper + lower > 0 }
+        return digits >= 2 && upper >= 3 && lower >= 3 && Double(upper) >= Double(upper + lower) * 0.2
     }
 
     public static func homeRelative(_ text: String, home: String) -> String {
