@@ -193,7 +193,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let resume = try #require(mac.log.firstIndex { $0.hasPrefix("claude --resume") })
         let bind = try #require(mac.log.firstIndex { $0.contains("seat bind") })
         #expect(resume < bind)
-        #expect(mac.log[resume].contains(MacParker.resumeMessage))
+        #expect(mac.log[resume].contains("O Mac voltou do \"Desligar tudo\". O seu assento no canal volta em instantes"))
         #expect(mac.log[bind].hasSuffix("--session aa11aa11-1111-4222-8333-444455556666 [token tok-gentle-otter-0123456789abcdef]"))
         #expect(try store.load() == nil)
     }

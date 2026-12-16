@@ -61,8 +61,17 @@ public struct GameHistory: Sendable, Equatable {
 }
 
 extension WindowsBridge {
-    public func gameHistory() async -> GameHistory {
-        GameHistory(sessions: config.historyStore?.load() ?? [])
+    public func gameHistory(now: Date = Date()) async -> GameHistory {
+        guard let history = config.historyStore else { return GameHistory(sessions: []) }
+        var problems: [String] = []
+        if let parked = config.parkedStore, !parked.exists {
+            do {
+                try history.closeOpen(at: now)
+            } catch {
+                problems.append("Não consegui fechar as entradas abertas do histórico: \(error.localizedDescription)")
+            }
+        }
+        return GameHistory(sessions: history.load(), problems: problems)
     }
 }
 
@@ -120,6 +129,19 @@ public struct GameHistoryStore: Sendable {
         }
         if everyoneBack { sessions[index].endedAt = at }
         try save(sessions)
+    }
+
+    public func closeOpen(at: Date) throws {
+        var sessions = load()
+        var changed = false
+        for index in sessions.indices where sessions[index].isOpen {
+            sessions[index].endedAt = max(at, sessions[index].startedAt)
+            for agent in sessions[index].agents.indices where sessions[index].agents[agent].state == .pending {
+                sessions[index].agents[agent].state = .notSeen
+            }
+            changed = true
+        }
+        if changed { try save(sessions) }
     }
 
     static func id(_ date: Date) -> String { "parked-\(Int(date.timeIntervalSince1970.rounded(.down)))" }

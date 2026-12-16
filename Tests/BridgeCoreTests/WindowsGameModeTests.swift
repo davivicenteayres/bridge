@@ -380,11 +380,14 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(log.filter { $0.contains("seat bind") }.count == 1)
     }
 
-    @Test func resumeMessageSaysTheSeatComesBackSoon() async throws {
+    @Test func onlyASessionWithASeatHearsAboutTheSeat() async throws {
         let (sim, store) = try parkedSim()
         _ = await collect(sim.bridge(store: store).switchMode(to: .code))
-        #expect(ModeRun.resumeMessage.contains("assento") && ModeRun.resumeMessage.contains("espere"))
-        #expect(sim.log.contains { $0.hasPrefix("claude --resume aa11bb22-") && $0.hasSuffix("--bg \(ModeRun.resumeMessage)") })
+        let seated = try #require(sim.log.first { $0.hasPrefix("claude --resume aa11bb22-") })
+        let seatless = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
+        #expect(seated.contains("--bg O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
+        #expect(seatless.contains("--bg O Windows voltou do modo jogo. "))
+        #expect(!seatless.contains("assento") && !seatless.contains("kiwi") && !seatless.contains("canal"))
     }
 
     @Test func failedResumeStaysInTheJournal() async throws {

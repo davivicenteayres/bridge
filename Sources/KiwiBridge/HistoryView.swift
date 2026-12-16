@@ -54,7 +54,10 @@ struct GameModeCard: View {
     }
 
     private var title: String {
-        guard let end = session.endedAt else { return "Desde \(Format.day(session.startedAt)) · o Windows ainda está livre" }
+        guard let end = session.endedAt else {
+            if session.isOpen { return "Desde \(Format.day(session.startedAt)) · o Windows ainda está livre" }
+            return "\(Format.day(session.startedAt)) · terminou sem retomar"
+        }
         return "\(Format.day(session.startedAt)) → \(Format.day(end)) · \(Format.span(session.startedAt, end))"
     }
 

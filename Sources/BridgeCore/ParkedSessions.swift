@@ -28,6 +28,12 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
         self.cwd = cwd
         self.seat = seat
     }
+
+    public func resumeMessage(after opening: String) -> String {
+        seat == nil
+            ? "\(opening) Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
+            : "\(opening) O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
+    }
 }
 
 public struct ParkedSessions: Sendable, Codable, Equatable {
