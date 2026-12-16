@@ -62,8 +62,7 @@ extension AppModel {
     }
 
     var plan: CrossingPlan {
-        CrossingPlan.make(
-            agents: windowsPonteAgents, fits: macPlace?.capacity.fits ?? 0, notReady: macPlace?.state.notReady, picked: picked)
+        CrossingPlan.make(agents: windowsPonteAgents, notReady: macPlace?.state.notReady)
     }
 
     var migratedAgents: [Agent] { migrated.map(\.agent) }
@@ -75,7 +74,7 @@ extension AppModel {
     var liveRefusal: String? { service.crossingRefusal }
 
     func refreshPonte(force: Bool = false) async {
-        macPlace = await service.macPlace(agentPIDs: (macAgents?.agents ?? []).map(\.pid))
+        macPlace = await service.macPlace()
         arrived = await service.arrivedCrossings()
         if !isDemo { sleepGuard.update(migratedAgents: arrived.count) }
 
@@ -89,19 +88,6 @@ extension AppModel {
         }
         crossingAgents = resolved
         resolvedAt = Date()
-        if let picked, picked.isDisjoint(with: now) { self.picked = nil }
-    }
-
-    func togglePick(_ agent: PonteAgent) {
-        let plan = self.plan
-        var ids = picked ?? Set(plan.coming.map(\.id))
-        if ids.contains(agent.id) {
-            ids.remove(agent.id)
-        } else {
-            if ids.count >= plan.fits, let last = plan.coming.last(where: { ids.contains($0.id) }) { ids.remove(last.id) }
-            ids.insert(agent.id)
-        }
-        picked = ids
     }
 
     func bringHere() {
@@ -139,7 +125,6 @@ extension AppModel {
             }
             let everyone = crossing?.arrived.count == coming.count
             crossing?.finished = true
-            picked = nil
             if everyone, mode == .code {
                 crossing?.freedWindows = true
                 switchMode(to: .game(now: false))

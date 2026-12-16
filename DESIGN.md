@@ -71,7 +71,7 @@ Na **primeira abertura**, antes de qualquer coisa, o app pergunta **"A Bridge po
 - **Nada de termo de máquina na tela:** sem "WSL", "ssh", "modo jogo" ou "modo código". O Windows está **livre** ou **trabalhando**. Os botões são **"Liberar o Windows"** e **"Religar o Windows"**; as mensagens de fim, "O Windows está livre · 26,6 GB livres de 31,8 GB" e "O Windows voltou ao trabalho: agentes retomados". Num erro, o detalhe técnico vai entre parênteses no fim ("o Windows não respondeu (ssh win, porta 2222)"). Só os Ajustes mostram as conexões como são.
 - **Do ponto de vista de quem está no Mac:** "Trazer pra cá" (Windows → Mac) e "Mandar pro Windows" (Mac → Windows).
 - **O botão diz quantos vão**, e a linha de baixo diz quem fica e por quê, completando "O b1 fica no Windows: …".
-- **Capacidade é estimativa:** "cabem ~3", "cabe ~1", "não cabe mais nenhum".
+- **Sem limite de quantos vêm** (o dono, #2855 e #2860): a Ponte traz todos os agentes que podem atravessar, com ou sem tarefa. A memória livre do Mac aparece só como informação ("na tomada · 8,5 GB livres"). Fica no Windows só quem não pode atravessar ("nunca sai daqui", sem canal ou sem preset), com o motivo; com o Mac na bateria, ninguém vem e a Ponte diz por quê.
 - **Preset que age sem pedir confirmação leva o selo ⚡**, visível antes de ligar o agente. Preset novo nasce sem ele.
 - **Erros dizem o que aconteceu e o que fazer**, numa frase, sem culpar a pessoa: "O Mac está na bateria. Ligue na tomada pra trazer agentes."
 - Tempos e tamanhos no jeito brasileiro: "26,6 GB", "0,7 s", "há 3 min".

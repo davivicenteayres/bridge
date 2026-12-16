@@ -41,7 +41,6 @@ final class AppModel {
     var crossingAgents: [String: Result<CrossingAgent, CrossingRefusal>] = [:]
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
-    var picked: Set<String>?
     var recoveryProblems: [String] = []
     var crossingCancel: (@Sendable () -> Void)?
     var resolvedAt: Date?

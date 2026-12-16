@@ -3,7 +3,6 @@ import Foundation
 
 struct MacPlace: Sendable, Equatable {
     var state: MacHostState
-    var capacity: MacCapacity
 }
 
 struct CrossingHandle: Sendable {
@@ -22,11 +21,8 @@ private let liveEngine = CrossingEngine(
     ops: NativeCrossingOps(bridge: BridgeConfig.live()), sleepGuard: ponteSleepGuard)
 
 extension WindowsBridge {
-    func macPlace(agentPIDs: [Int]) async -> MacPlace {
-        let state = MacHost.current()
-        return MacPlace(
-            state: state,
-            capacity: MacCapacity.estimate(available: state.availableBytes, measured: MacHost.residentBytes(pids: agentPIDs)))
+    func macPlace() async -> MacPlace {
+        MacPlace(state: MacHost.current())
     }
 
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
@@ -78,16 +74,12 @@ extension DemoService {
         return args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
     }
 
-    func macPlace(agentPIDs: [Int]) async -> MacPlace {
-        let fits = Self.argument("--demo-fits").flatMap(Int.init) ?? 3
-        let here = await state.crossed.count
-        return MacPlace(
+    func macPlace() async -> MacPlace {
+        MacPlace(
             state: MacHostState(
                 onPower: !CommandLine.arguments.contains("--demo-battery"), lidOpen: true,
                 externalDisplay: CommandLine.arguments.contains("--demo-no-monitor") ? false : nil,
-                memory: Memory(usedBytes: 9_500_000_000, totalBytes: 17_179_869_184), availableBytes: 8_500_000_000),
-            capacity: MacCapacity.estimate(
-                available: MacCapacity.reserve + UInt64(max(0, fits - here)) * MacCapacity.defaultPerAgent))
+                memory: Memory(usedBytes: 9_500_000_000, totalBytes: 17_179_869_184), availableBytes: 8_500_000_000))
     }
 
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {

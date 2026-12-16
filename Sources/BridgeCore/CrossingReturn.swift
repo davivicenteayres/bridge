@@ -61,7 +61,7 @@ extension CrossingAgent {
         """
         A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
         O código chegou como estava, com as mudanças ainda sem commit. Teu assento no canal já está ligado a esta sessão, \
-        como \(handle): não precisa de `kiwi join`. Siga a tua tarefa de onde parou; caminhos do Mac nas mensagens \
+        como \(handle): não precisa de `kiwi join`. Continue de onde parou; caminhos do Mac nas mensagens \
         recentes agora ficam nesta pasta.
         """
     }
@@ -70,7 +70,7 @@ extension CrossingAgent {
         """
         A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em \(macFolder), \
         com o código como estava. Rode daqui `kiwi join \(channelCode)` pra retomar teu assento no canal como \(handle) \
-        e siga a tua tarefa de onde parou.
+        e continue de onde parou.
         """
     }
 }

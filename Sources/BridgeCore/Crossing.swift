@@ -61,7 +61,7 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
         O código chegou como estava, com as mudanças ainda sem commit. Antes de qualquer outra coisa, rode daqui \
         `kiwi join \(channelCode)` pra retomar teu assento no canal como \(handle): é a mesma chave, então não precisa de convite. \
-        Depois siga a tua tarefa de onde parou; caminhos do Windows (\(windowsFolder == nil ? "/home/…" : "C:\\…")) nas mensagens antigas agora ficam nesta pasta.
+        Depois continue de onde parou; caminhos do Windows (\(windowsFolder == nil ? "/home/…" : "C:\\…")) nas mensagens antigas agora ficam nesta pasta.
         """
     }
 }
