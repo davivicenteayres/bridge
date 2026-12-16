@@ -189,6 +189,7 @@ public actor EloConversation {
     public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory]
 
     let mac: any EloMac
+    let sessions: (any EloSessions)?
     let keys: EloKeyStore
     let now: @Sendable () -> Date
     var nonces = EloNonces()
@@ -196,14 +197,18 @@ public actor EloConversation {
     private var badLines = 0
     public private(set) var windowsBridge: String?
 
-    public init(mac: any EloMac, keys: EloKeyStore = EloKeyStore(), now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(
+        mac: any EloMac, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.mac = mac
+        self.sessions = sessions
         self.keys = keys
         self.now = now
     }
 
     public nonisolated func opening() -> String {
-        EloOut.line(EloOut.Hello(bridge: mac.bridgeVersion, actions: Self.served))
+        EloOut.line(EloOut.Hello(bridge: mac.bridgeVersion, actions: Self.served + (sessions == nil ? [] : Self.sessionsServed)))
     }
 
     public func receive(_ line: String) async -> Reply {
@@ -247,6 +252,8 @@ public actor EloConversation {
         case .macHistory:
             let history = await mac.history()
             return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))
+        case .macPresets, .sessionStart, .sessionStop:
+            return await sessionsAnswer(request)
         case .eloChallenge(let asked):
             return await challenge(id, asked)
         default:

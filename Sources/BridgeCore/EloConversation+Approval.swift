@@ -18,6 +18,7 @@ extension EloConversation {
 
     func checked(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
         switch command {
+        case .sessionStart, .sessionStop: await sessionsCheck(command)
         default: .failure(.notServed)
         }
     }
