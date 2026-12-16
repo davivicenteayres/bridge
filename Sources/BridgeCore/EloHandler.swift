@@ -189,12 +189,17 @@ public actor EloConversation {
     public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory]
 
     let mac: any EloMac
+    let keys: EloKeyStore
+    let now: @Sendable () -> Date
+    var nonces = EloNonces()
     private var greeted = false
     private var badLines = 0
     public private(set) var windowsBridge: String?
 
-    public init(mac: any EloMac) {
+    public init(mac: any EloMac, keys: EloKeyStore = EloKeyStore(), now: @escaping @Sendable () -> Date = { Date() }) {
         self.mac = mac
+        self.keys = keys
+        self.now = now
     }
 
     public nonisolated func opening() -> String {
@@ -229,7 +234,7 @@ public actor EloConversation {
 
     private func answer(_ request: Elo.Request) async -> String {
         let id = request.id
-        if request.command.action.changesTheMac, request.approval == nil { return EloOut.failure(id, .noApproval) }
+        if request.command.action.changesTheMac, let refusal = await refusal(request) { return EloOut.failure(id, refusal) }
         switch request.command {
         case .macStatus:
             return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host()))
@@ -242,6 +247,8 @@ public actor EloConversation {
         case .macHistory:
             let history = await mac.history()
             return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))
+        case .eloChallenge(let asked):
+            return await challenge(id, asked)
         default:
             return EloOut.failure(id, .notServed)
         }
