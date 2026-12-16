@@ -33,7 +33,7 @@ public struct MacParker: Sendable {
 
     public static let resumeMessage =
         "O Mac voltou do \"Desligar tudo\". O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
-    static let stillWorking = "Continuou trabalhando depois do aviso. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim."
+    static let stillWorking = "Não terminou o turno a tempo. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim."
     static let cancelled = "Cancelado. Ficou ligado."
 
     public static func leftOpenNote(_ inTerminal: Int) -> String? {

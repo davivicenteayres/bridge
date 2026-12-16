@@ -121,7 +121,6 @@ final class DemoService: BridgeService {
                     let state: StepState =
                         switch step {
                         case .listSessions: .done("4 rodando, 1 dormindo")
-                        case .warnAgents: .skipped(ModeStep.demoNoWarning)
                         case .holdSeats: .done("5 segurados")
                         case .stopSessions: .done("4 paradas")
                         case .resumeSessions: .done("5 de 5")

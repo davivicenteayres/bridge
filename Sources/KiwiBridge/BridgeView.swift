@@ -541,7 +541,7 @@ struct BridgeColumn: View {
     private func freeButton(prominent: Bool) -> some View {
         Menu {
             Button("Estacionar quem está lá e liberar") { confirmFree = .game(now: false) }
-            Button("Liberar agora, sem avisar os agentes") { confirmFree = .game(now: true) }
+            Button("Liberar agora, parando no meio") { confirmFree = .game(now: true) }
         } label: {
             Label(prominent ? "Liberar o Windows" : "Só liberar o Windows", systemImage: "gamecontroller")
         }
@@ -569,8 +569,8 @@ struct BridgeColumn: View {
         if n == 0 { return "Nenhum agente está rodando lá. A memória do Windows fica livre." }
         let agents = Format.plural(n, "agente fica estacionado", "agentes ficam estacionados")
         return target == .game(now: true)
-            ? "\(agents) sem aviso, e a memória do Windows fica livre já."
-            : "\(agents): eles recebem um aviso, têm 20 s pra salvar e retomam quando o Windows voltar ao trabalho."
+            ? "\(agents) agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já."
+            : "\(agents): eles esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min) e retomam quando o Windows voltar ao trabalho."
     }
 
     private func note(_ text: String) -> some View {
@@ -604,7 +604,7 @@ struct ModeButtons: View {
                     Label("Agora", systemImage: "bolt.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                .help("Libera o Windows sem esperar os 20 s dos agentes")
+                .help("Libera o Windows já: os agentes param no meio do que estiverem fazendo")
             case .game:
                 Button {
                     model.switchMode(to: .code)

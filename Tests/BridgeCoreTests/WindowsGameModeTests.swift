@@ -159,10 +159,9 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let store = try tempParkedStore()
         let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: false)))
 
-        #expect(events.first == .plan([.reachWindows, .listSessions, .warnAgents, .waitTurns, .holdSeats, .stopSessions, .stopSupervisor]))
+        #expect(events.first == .plan([.reachWindows, .listSessions, .waitTurns, .holdSeats, .stopSessions, .stopSupervisor]))
         let states = finalStates(events)
         #expect(states[.listSessions] == .done("2 rodando, 1 dormindo"))
-        #expect(states[.warnAgents] == .skipped(ModeRun.noWarning))
         #expect(states[.waitTurns] == .done(nil))
         #expect(states[.holdSeats] == .done("2 segurados"))
         #expect(states[.stopSessions] == .done("2 paradas"))
@@ -270,6 +269,18 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(finalStates(events)[.waitTurns] == .warning("1 ainda trabalhando depois de 0 min: parando assim mesmo"))
         #expect(sim.log.contains("claude stop aa11bb22"))
         guard case .finished(true, _)? = events.last else { Issue.record("should finish ok"); return }
+    }
+
+    @Test func theTurnWaitInMinutesFollowsTheConfig() {
+        var config = BridgeConfig()
+        #expect(config.turnWaitMinutes == 3)
+        config.turnWaitTimeout = .seconds(300)
+        #expect(config.turnWaitMinutes == 5)
+    }
+
+    @Test func gameModeHasNoWarningStep() {
+        #expect(ModeStep.plan(for: .game(now: false)).map(\.title).allSatisfy { !$0.contains("Avisar") })
+        #expect(ModeStep.plan(for: .game(now: true)) == ModeStep.plan(for: .game(now: false)))
     }
 
     @Test func noKiwiOnWindowsSkipsTheSeats() async throws {

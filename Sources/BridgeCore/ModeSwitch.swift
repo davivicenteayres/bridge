@@ -8,7 +8,6 @@ public enum ModeTarget: Sendable, Equatable {
 public enum ModeStep: String, Sendable, Codable, CaseIterable {
     case reachWindows
     case listSessions
-    case warnAgents
     case waitTurns
     case holdSeats
     case stopSessions
@@ -20,7 +19,6 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
         switch self {
         case .reachWindows: "Alcançar o Windows"
         case .listSessions: "Ver as sessões abertas"
-        case .warnAgents: "Avisar os agentes"
         case .waitTurns: "Esperar os turnos acabarem"
         case .holdSeats: "Segurar os assentos no canal"
         case .stopSessions: "Parar as sessões"
@@ -30,12 +28,10 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
         }
     }
 
-    public static let demoNoWarning = ModeRun.noWarning
-
     public static func plan(for target: ModeTarget) -> [ModeStep] {
         switch target {
         case .code: [.reachWindows, .resumeSessions, .releaseSeats]
-        case .game: [.reachWindows, .listSessions, .warnAgents, .waitTurns, .holdSeats, .stopSessions, .stopSupervisor]
+        case .game: [.reachWindows, .listSessions, .waitTurns, .holdSeats, .stopSessions, .stopSupervisor]
         }
     }
 }
@@ -82,7 +78,6 @@ struct ModeRun: Sendable {
 
     static let resumeMessage =
         "O Windows voltou do modo jogo. O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
-    static let noWarning = "O aviso pelo canal ainda não existe: a Bridge espera cada agente terminar o turno."
     static let noKiwi = "Sem kiwi no Windows: nada acorda as sessões paradas."
 
     func toCode() async -> (Bool, String) {
@@ -165,7 +160,6 @@ struct ModeRun: Sendable {
         }
         do { try store.save(parked) } catch { return fail(.listSessions, error.description) }
 
-        emit(.step(.warnAgents, .skipped(Self.noWarning)))
         await waitTurns(of: alive, now: now)
         if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
 
@@ -220,8 +214,7 @@ struct ModeRun: Sendable {
         if busy.isEmpty {
             emit(.step(.waitTurns, .done(nil)))
         } else {
-            let minutes = Int((config.turnWaitTimeout.seconds / 60).rounded())
-            emit(.step(.waitTurns, .warning("\(busy.count) ainda trabalhando depois de \(minutes) min: parando assim mesmo")))
+            emit(.step(.waitTurns, .warning("\(busy.count) ainda trabalhando depois de \(config.turnWaitMinutes) min: parando assim mesmo")))
         }
     }
 
