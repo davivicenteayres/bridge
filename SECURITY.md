@@ -106,7 +106,7 @@ Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, u
 ## 8. Limites conhecidos
 
 - **Revogar o Windows no Channels** pode cortar um agente que foi pro Mac: a chave dele nasceu lá.
-- **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join`). Sozinho ele não abre nada sem a chave do membro.
+- **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join <código> --as <nome>`). Sozinho ele não abre nada sem a chave do membro. O `--as` é o que faz o `kiwi` usar a chave que a travessia levou: sem ele, o `kiwi` inventa outro nome e pede uma entrada nova ao dono (T3346).
 - **Depois da volta**, o `kiwi` do Mac guarda um registro velho do assento do agente. Ele não serve pra nada sem a chave, e a Bridge não limpa porque a limpeza do `kiwi` soltaria os de outros agentes também.
 - **O `ssh`** confia nas chaves e no `known_hosts` que a pessoa configurou. A Bridge não muda nenhum dos dois.
 
