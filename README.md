@@ -36,7 +36,7 @@ open "build/Bridge.app" --args --demo --section bridge --demo-bring
 ```
 
 - `--section agents|bridge|presets|requests|history|settings` abre numa aba.
-- Na Ponte: `--demo-bring`, `--demo-send`, `--demo-cancel`, `--demo-fail`, `--demo-stall`, `--demo-offline`, `--demo-battery`, `--demo-no-monitor`.
+- Na Ponte: `--demo-bring`, `--demo-send`, `--demo-cancel`, `--demo-fail`, `--demo-stall`, `--demo-offline`, `--demo-battery`, `--demo-no-monitor`, `--demo-stuck` (uma travessia presa, com o botão "Devolver ao Windows").
 - Agentes: `--demo-no-channels` (sem o Channels).
 - Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
 - `--demo-switch` toca a troca de modo do Windows.
