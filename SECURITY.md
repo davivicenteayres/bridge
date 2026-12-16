@@ -86,6 +86,13 @@ O comando que a Bridge copia pro PowerShell leva a pasta entre aspas simples. O 
 
 Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`), os diários do modo jogo e do "Desligar tudo" do Mac (`game-mode/windows-parked.json` e `game-mode/mac-parked.json`, `600`, numa pasta própria que a Bridge deixa em `700` a cada gravação, com o token de cada assento segurado, apagado quando a sessão volta) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
 
+### O log (T3058)
+
+A Bridge escreve o que faz no log do sistema (subsistema `com.kiwiinit.kiwibridge`) e numa cópia em `~/Library/Logs/Bridge/` (`bridge.log`, `600`, que gira a cada 2 MB ou 1 dia e guarda as 3 anteriores; mais `aberta.json`, que diz se a última abertura fechou direito). Pra os agentes acharem erro durante os testes, os dois são lidos sem senha (`log stream`, o arquivo), então **nada de segredo entra**:
+- **De um comando entram só a forma, o tempo e o código de saída.** Ficam o programa, os subcomandos antes da primeira opção, os nomes das opções, os ids de sessão e as pastas. Todo o resto vira `‹N›`, com N o tamanho: o valor de cada opção, o convite, a mensagem pro agente e o pedido codificado do PowerShell. A entrada (`stdin`, por onde vai o token do assento) e a saída do comando nunca entram. De um erro entra só a primeira linha do `stderr`.
+- **Todo texto passa por um filtro antes de ser escrito.** A pasta pessoal vira `~`, e outras pastas de pessoas viram `/Users/‹pessoa›` e `%USERPROFILE%`. Qualquer sequência de 20 ou mais letras e números misturados (o formato de um token) vira `‹N caracteres›`, menos o id de sessão. Por isso o log não usa o `.private` do `Logger`: o filtro já tira o nome da pessoa, e o resto fica legível no `log stream`.
+- Os testes (`BridgeLogTests`) passam um token e um convite pelos caminhos de verdade (sessão nova no Mac e no Windows, `kiwi seat hold` e `seat bind`, erro da travessia) e conferem que nenhum dos dois chega ao arquivo.
+
 ## 7. O repo é público
 
 Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, usuário do Windows, caminho de credencial, nome de empresa ou de projeto de trabalho. Não existe uma lista dessas palavras em lugar nenhum: quem escreve confere, e a revisão de cada PR confere de novo (linhas, mensagens, autor e o que aparece nas imagens). O CI nunca fala com o Windows e não recebe segredo nenhum.

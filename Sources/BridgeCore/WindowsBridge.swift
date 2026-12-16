@@ -58,7 +58,9 @@ public struct WindowsBridge: Sendable {
         let start = clock.now
         let checkedAt = Date()
 
-        let windows = await ssh(config.windowsHost, PowerShell.commandLine(Self.statusScript))
+        let windows = await BridgeLog.doing(.windows, "status do Windows") {
+            await ssh(config.windowsHost, PowerShell.commandLine(Self.statusScript))
+        }
         var status = Self.parseWindows(windows)
         if status.windows == .reachable, let store = config.parkedStore { status.parked = store.exists }
         status.checkedAt = checkedAt

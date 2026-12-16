@@ -1,0 +1,245 @@
+import Foundation
+import Synchronization
+import os
+
+public enum LogArea: String, Sendable, CaseIterable {
+    case sessoes, ponte, windows, assentos, pedidos, app
+}
+
+public enum LogLevel: String, Sendable {
+    case debug, info, error
+}
+
+public struct LogContext: Sendable {
+    public var area: LogArea
+    public var text: String
+
+    public init(_ area: LogArea, _ text: String) {
+        self.area = area
+        self.text = text
+    }
+}
+
+public struct BridgeLog: Sendable {
+    public static let subsystem = "com.kiwiinit.kiwibridge"
+
+    @TaskLocal public static var context: LogContext?
+
+    public static func doing<T: Sendable>(_ area: LogArea, _ text: String, _ body: () async -> T) async -> T {
+        await $context.withValue(LogContext(area, text)) { await body() }
+    }
+
+    private static let active = Mutex<BridgeLog?>(nil)
+
+    public static var current: BridgeLog? { active.withLock { $0 } }
+
+    public static func start(_ log: BridgeLog) {
+        active.withLock { $0 = log }
+    }
+
+    public static func startForTool(_ name: String) {
+        guard ProcessInfo.processInfo.environment["KIWIBRIDGE_NO_LOG"] == nil else { return }
+        start(BridgeLog(file: LogFile()))
+        let arguments = CommandLine.arguments.dropFirst().joined(separator: " ")
+        write(.info, .app, arguments.isEmpty ? "\(name) começou" : "\(name) começou: \(arguments)")
+    }
+
+    public static func write(_ level: LogLevel, _ area: LogArea, _ text: String) {
+        current?.write(level, area, text)
+    }
+
+    public let file: LogFile?
+    public let toSystem: Bool
+    public let home: String
+
+    public init(file: LogFile?, toSystem: Bool = true, home: String = NSHomeDirectory()) {
+        self.file = file
+        self.toSystem = toSystem
+        self.home = home
+    }
+
+    public func write(_ level: LogLevel, _ area: LogArea, _ text: String) {
+        let clean = LogText.scrub(text, home: home)
+        if toSystem {
+            let logger = Logger(subsystem: Self.subsystem, category: area.rawValue)
+            switch level {
+            case .debug: logger.debug("\(clean, privacy: .public)")
+            case .info: logger.info("\(clean, privacy: .public)")
+            case .error: logger.error("\(clean, privacy: .public)")
+            }
+        }
+        file?.append("\(LogFile.stamp(Date())) \(level.rawValue) \(area.rawValue): \(clean)")
+    }
+
+    public func command(
+        _ executable: String, _ arguments: [String], hadInput: Bool, result: CommandResult, elapsed: Duration
+    ) {
+        let context = Self.context
+        let area = context?.area ?? LogArea.forCommand(executable)
+        let line = context?.text ?? LogText.command(executable, arguments, home: home)
+        let input = hadInput ? " (com entrada)" : ""
+        let time = LogText.duration(elapsed)
+        if result.succeeded {
+            write(.debug, area, "\(line)\(input) → 0 em \(time)")
+            return
+        }
+        let end = result.timedOut ? "passou do tempo" : "saiu com \(result.exitCode)"
+        let why = LogText.firstLine(result.stderr).map { ": \($0)" } ?? ""
+        write(.error, area, "\(line)\(input) → \(end) em \(time)\(why)")
+    }
+}
+
+extension LogArea {
+    public static func forCommand(_ executable: String) -> LogArea {
+        switch (executable as NSString).lastPathComponent {
+        case "ssh", "scp": .windows
+        case "kiwi", "kiwi.exe": .assentos
+        case "claude", "claude.exe": .sessoes
+        case "git": .ponte
+        default: .app
+        }
+    }
+}
+
+public enum LogText {
+    public static func scrub(_ text: String, home: String) -> String {
+        var out = homeRelative(text, home: home)
+        out = out.replacing(/[A-Za-z]:\\[Uu]sers\\[^\\\s"']+/) { _ in "%USERPROFILE%" }
+        out = out.replacing(/\/[Uu]sers\/[^\/\s"']+/) { _ in "/Users/‹pessoa›" }
+        out = out.replacing(/\/home\/[^\/\s"']+/) { _ in "/home/‹pessoa›" }
+        out = out.replacing(/[A-Za-z0-9_\-+=]{20,}/) { match in
+            let text = String(match.output)
+            let looksRandom = text.contains(where: \.isNumber) && text.contains(where: \.isLetter)
+            return isSessionID(text) || !looksRandom ? text : "‹\(text.count) caracteres›"
+        }
+        return out
+    }
+
+    public static func homeRelative(_ text: String, home: String) -> String {
+        guard home.count > 1 else { return text }
+        let base = home.hasSuffix("/") ? String(home.dropLast()) : home
+        return text.replacing(base, with: "~")
+    }
+
+    public static func command(_ executable: String, _ arguments: [String], home: String) -> String {
+        var parts = [(executable as NSString).lastPathComponent]
+        var words = 0
+        var sawFlag = false
+        for argument in arguments {
+            if isFlag(argument) {
+                parts.append(argument.contains("=") ? "\(argument.prefix { $0 != "=" })=‹…›" : argument)
+                sawFlag = true
+            } else if !sawFlag, words < 3, isWord(argument) {
+                parts.append(argument)
+                words += 1
+            } else if isSessionID(argument) {
+                parts.append(argument)
+            } else if isPath(argument) {
+                parts.append(homeRelative(argument, home: home))
+            } else {
+                parts.append("‹\(argument.count)›")
+            }
+        }
+        return parts.joined(separator: " ")
+    }
+
+    public static func duration(_ elapsed: Duration) -> String {
+        let seconds = elapsed.seconds
+        if seconds < 1 { return "\(Int((seconds * 1000).rounded())) ms" }
+        return String(format: "%.1f s", seconds)
+    }
+
+    public static func firstLine(_ text: String) -> String? {
+        let line = text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(200)) }
+        return line.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    }
+
+    static func isFlag(_ s: String) -> Bool {
+        s.wholeMatch(of: /--?[A-Za-z][A-Za-z0-9-]{0,40}(=.*)?/) != nil
+    }
+
+    static func isWord(_ s: String) -> Bool {
+        s.wholeMatch(of: /[a-z]{2,16}(-[a-z]{2,16})?/) != nil
+    }
+
+    static func isSessionID(_ s: String) -> Bool {
+        s.wholeMatch(of: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/) != nil
+    }
+
+    static func isPath(_ s: String) -> Bool {
+        (s.hasPrefix("/") || s.hasPrefix("~/")) && s.count <= 300 && !s.contains(where: \.isWhitespace) && !s.contains("..")
+    }
+}
+
+public final class LogFile: Sendable {
+    public let url: URL
+    public let maxBytes: Int
+    public let keep: Int
+    public let maxAge: TimeInterval
+    private let state = Mutex<(handle: FileHandle?, bytes: Int, opened: Date?)>((nil, 0, nil))
+
+    public static var standardFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Bridge", directoryHint: .isDirectory)
+    }
+
+    public init(folder: URL = LogFile.standardFolder, maxBytes: Int = 2_000_000, keep: Int = 3, maxAge: TimeInterval = 86_400) {
+        self.url = folder.appending(path: "bridge.log")
+        self.maxBytes = maxBytes
+        self.keep = keep
+        self.maxAge = maxAge
+    }
+
+    public var folder: URL { url.deletingLastPathComponent() }
+
+    public func append(_ line: String, now: Date = Date()) {
+        let data = Data((line + "\n").utf8)
+        state.withLock { s in
+            if s.handle == nil { open(&s, now: now) }
+            if let opened = s.opened, s.bytes + data.count > maxBytes || now.timeIntervalSince(opened) > maxAge {
+                try? s.handle?.close()
+                s.handle = nil
+                rotate()
+                open(&s, now: now)
+            }
+            guard let handle = s.handle else { return }
+            do {
+                try handle.write(contentsOf: data)
+                s.bytes += data.count
+            } catch {
+                // A full disk or a removed folder must not stop the app: the line is lost, the next one reopens.
+                try? handle.close()
+                s.handle = nil
+            }
+        }
+    }
+
+    private func open(_ s: inout (handle: FileHandle?, bytes: Int, opened: Date?), now: Date) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+        s.bytes = values?.fileSize ?? 0
+        s.opened = values?.creationDate ?? now
+        let fd = Darwin.open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        s.handle = fd < 0 ? nil : FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    private func rotate() {
+        let fm = FileManager.default
+        func old(_ n: Int) -> URL { folder.appending(path: "bridge.\(n).log") }
+        try? fm.removeItem(at: old(keep))
+        for n in stride(from: keep - 1, through: 1, by: -1) where fm.fileExists(atPath: old(n).path) {
+            try? fm.moveItem(at: old(n), to: old(n + 1))
+        }
+        try? fm.moveItem(at: url, to: old(1))
+    }
+
+    public var files: [URL] {
+        [url]
+            + (1...max(keep, 1)).map { folder.appending(path: "bridge.\($0).log") }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    static func stamp(_ date: Date) -> String {
+        date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true).timeZone(separator: .omitted))
+    }
+}

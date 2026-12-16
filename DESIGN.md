@@ -87,7 +87,7 @@ Toda tela nova tem um caminho no `--demo` que chega nela sem tocar em computador
 ## 8. Ajustes
 
 - **Um cartão de vidro por grupo**, no molde do Histórico e dos Presets: cantos 20, título do cartão em `.headline`, uma frase de apoio em `.callout` `.secondary` e as linhas separadas por uma divisória fina. Nada do cinza do formulário padrão do macOS. A tela rola inteira, na largura das outras abas, e nada fica atrás do rodapé.
-- **Os grupos, nesta ordem:** "Sessões" ("Aceitar sozinha os avisos do Claude Code"), "Ponte" ("Ponte ao vivo (em teste)"), "Nunca sai daqui", "Pastas dos projetos", "Conexão com o Windows" e "No terminal".
+- **Os grupos, nesta ordem:** "Sessões" ("Aceitar sozinha os avisos do Claude Code"), "Ponte" ("Ponte ao vivo (em teste)"), "Nunca sai daqui", "Pastas dos projetos", "Conexão com o Windows", "No terminal" e "Log" (a pasta do log e o botão "Abrir o log", que mostra o arquivo no Finder).
 - **Interruptor à direita**, com o nome à esquerda e uma frase embaixo dizendo o que ele liga. A explicação longa não vai na tela: "Saiba mais" abre a mesma da primeira abertura.
 - **A conexão aparece como ela é** (`ssh windows`, em monoespaçado): é o único lugar da tela com termo de máquina (§6).
 - "No terminal" diz numa frase o que dá pra fazer fora da Bridge (`claude agents`, `claude --resume`). Os textos ficam em `SettingsTexts`, com teste: curtos e sem o `win` de antes. Prints, claro e escuro, em `docs/design/ajustes/`.

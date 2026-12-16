@@ -2,6 +2,7 @@ import Foundation
 
 extension CrossingEngine {
     public func sendBack(_ sessionID: String, onEvent: (@Sendable (ReturnEvent) -> Void)? = nil) async -> Result<CrossingRecord, CrossingError> {
+        let onEvent = CrossingLog.loggedReturn(store.load(sessionID)?.agent.handle ?? sessionID, onEvent)
         guard !busy.contains(sessionID), var record = store.load(sessionID) else {
             let error = CrossingError.refused(
                 busy.contains(sessionID) ? "Esse agente já está mudando de computador." : "Esse agente não veio do Windows pela Ponte: não há o que devolver.",
@@ -171,9 +172,11 @@ extension CrossingEngine {
     }
 
     func recoverReturn(_ record: CrossingRecord) async -> [String] {
+        let log = CrossingLog.loggedReturn(record.agent.handle)
+        BridgeLog.write(.info, .ponte, "\(record.agent.handle) · a volta ficou pela metade: terminando ou desfazendo")
         if record.back?.done.contains(.startOnWindows) == true {
-            return await finishBack(record, nil)
+            return await finishBack(record, log)
         }
-        return await undoBack(record, nil)
+        return await undoBack(record, log)
     }
 }

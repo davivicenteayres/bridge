@@ -133,8 +133,11 @@ public struct WindowsFiles: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
-        return await bridge.ssh(
-            bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
+        let path = job["path"].map { LogText.homeRelative($0, home: NSHomeDirectory()) } ?? ""
+        return await BridgeLog.doing(.ponte, "arquivo no Windows: \(job["op"] ?? "?") \(path)") {
+            await bridge.ssh(
+                bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
+        }
     }
 
     func scp(from source: String, to destination: String) async -> CommandResult {

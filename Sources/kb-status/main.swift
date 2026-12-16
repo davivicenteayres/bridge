@@ -1,6 +1,7 @@
 import BridgeCore
 import Foundation
 
+BridgeLog.startForTool("kb-status")
 let json = CommandLine.arguments.contains("--json")
 let status = await WindowsBridge(config: .live()).status()
 

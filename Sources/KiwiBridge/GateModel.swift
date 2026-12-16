@@ -1,4 +1,5 @@
 import AppKit
+import BridgeCore
 import BuildGate
 import BuildGateCore
 import Foundation
@@ -166,6 +167,7 @@ final class GateModel {
             problem = text
         case .event(let event):
             problem = nil
+            if let line = Self.logLine(event) { BridgeLog.write(.info, .pedidos, line) }
             let ended = activity.apply(event)
             if ended, let store {
                 try? store.save(activity)
@@ -181,6 +183,19 @@ final class GateModel {
             default:
                 break
             }
+        }
+    }
+
+    static func logLine(_ event: GateEvent) -> String? {
+        switch event {
+        case .received(let channel, let seq, let from, _): "pedido \(channel)#\(seq) de \(from)"
+        case .checked(let channel, let seq, let commit, _): "pedido \(channel)#\(seq) conferido: commit \(commit.sha.prefix(12))"
+        case .waitingForFinger(let channel, let seq, let reason): "pedido \(channel)#\(seq) esperando o Touch ID: \(reason)"
+        case .started(let channel, let seq): "pedido \(channel)#\(seq) começou o build"
+        case .building: nil
+        case .finished(let channel, let seq, let outcome):
+            "pedido \(channel)#\(seq) terminou: \(outcome.timedOut ? "passou do tempo" : "saiu com \(outcome.exitCode)") em \(LogText.duration(outcome.duration))"
+        case .refused(let channel, let seq, let why): "pedido \(channel)#\(seq) recusado: \(why)"
         }
     }
 
