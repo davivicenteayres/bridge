@@ -44,6 +44,11 @@ public enum WindowsSeatsRead: Sendable, Equatable {
         return await resolver(agent, seat(of: agent))
     }
 
+    public func live(among sessions: [BackgroundSession]) -> WindowsSeatsRead {
+        guard case .read(let seats) = self else { return self }
+        return .read(seats.live(among: sessions))
+    }
+
     public static func from(_ result: Result<[ChannelSeat], SessionError>) -> WindowsSeatsRead {
         switch result {
         case .success(let seats): .read(ChannelSeats(seats: seats))

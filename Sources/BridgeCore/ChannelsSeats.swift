@@ -137,17 +137,22 @@ public struct ChannelSeats: Sendable, Equatable {
 
     public static let version = 1
 
-    static let arguments = ["seat", "list", "--json"]
+    static let arguments = ["seat", "list", "--all", "--json"]
 
-    public static func parse(_ result: CommandResult, onlyRunning: Bool = true) -> ChannelSeats? {
+    public static func parse(_ result: CommandResult) -> ChannelSeats? {
         guard result.succeeded, let data = result.stdout.data(using: .utf8),
             let file = try? JSONDecoder().decode(File.self, from: data), file.version == version
         else { return nil }
-        return ChannelSeats(seats: onlyRunning ? file.seats.filter(\.running) : file.seats)
+        return ChannelSeats(seats: file.seats)
+    }
+
+    public func live(among sessions: [BackgroundSession]) -> ChannelSeats {
+        let alive = Set(sessions.filter(\.isAlive).compactMap(\.sessionID).filter { !$0.isEmpty })
+        return ChannelSeats(seats: seats.filter { $0.running || $0.session.map(alive.contains) == true })
     }
 
     public func seat(of agent: Agent) -> ChannelSeat? {
-        seats.first { $0.pid == agent.pid }
+        seats.first { $0.running && $0.pid == agent.pid }
             ?? (agent.claudeSessionID.isEmpty ? nil : seats.first { $0.session == agent.claudeSessionID })
     }
 

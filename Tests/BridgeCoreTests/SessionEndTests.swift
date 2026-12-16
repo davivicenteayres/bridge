@@ -27,7 +27,7 @@ import Testing
         #expect(try await end("aa11bb22", on: sim) == SessionEnd.Outcome(.removed, freedSeat: "b1"))
         #expect(
             Self.steps(sim.log) == [
-                "kiwi seat list --json",
+                "kiwi seat list --all --json",
                 "kiwi -c side-project --as b1 seat hold",
                 "claude stop aa11bb22",
                 "claude rm aa11bb22",
@@ -36,12 +36,29 @@ import Testing
         #expect(sim.sessions.isEmpty)
     }
 
+    @Test func onWindowsASeatKiwiCallsStoppedIsStillFoundByItsSession() async throws {
+        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
+        sim.set {
+            $0.kiwiSeesRunning = false
+            $0.otherSeats = [#"{"channel":"side-project","handle":"old","pid":4242,"session":"0f0f0f0f-1111-4222-8333-444455556666","running":false}"#]
+        }
+        #expect(try await end("aa11bb22", on: sim) == SessionEnd.Outcome(.removed, freedSeat: "b1"))
+        #expect(
+            Self.steps(sim.log) == [
+                "kiwi seat list --all --json",
+                "kiwi -c side-project --as b1 seat hold",
+                "claude stop aa11bb22",
+                "claude rm aa11bb22",
+                "kiwi -c side-project --as b1 seat release [token tok-b1-0123456789abcdef]",
+            ])
+    }
+
     @Test func onTheMacTheTokenGoesInOnStdinNeverOnTheLine() async throws {
         let mac = MacSim(sessions: [b1], seats: ["aa11bb22": "b1"])
         #expect(try await end("aa11bb22", on: mac, device: .mac) == SessionEnd.Outcome(.removed, freedSeat: "b1"))
         #expect(
             Self.steps(mac.log) == [
-                "kiwi seat list --json",
+                "kiwi seat list --all --json",
                 "kiwi -c side-project --as b1 seat hold",
                 "claude stop aa11bb22",
                 "claude rm aa11bb22",
@@ -66,20 +83,20 @@ import Testing
         let outcome = try await end("aa11bb22", on: sim)
         guard case .failed(.failed(let why)) = outcome.state else { Issue.record("should fail: \(outcome)"); return }
         #expect(why.hasPrefix("Não li os assentos do canal"))
-        #expect(Self.steps(sim.log) == ["kiwi seat list --json"])
+        #expect(Self.steps(sim.log) == ["kiwi seat list --all --json"])
     }
 
     @Test func withoutKiwiOnTheComputerTheSessionStillStops() async throws {
         let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
         sim.set { $0.kiwi = CommandResult(exitCode: 127) }
         #expect(try await end("aa11bb22", on: sim) == .removed)
-        #expect(Self.steps(sim.log) == ["kiwi seat list --json", "claude stop aa11bb22", "claude rm aa11bb22"])
+        #expect(Self.steps(sim.log) == ["kiwi seat list --all --json", "claude stop aa11bb22", "claude rm aa11bb22"])
     }
 
     @Test func aSessionWithoutASeatIsNeitherHeldNorReleased() async throws {
         let sim = WindowsSim(sessions: [b1])
         #expect(try await end("aa11bb22", on: sim) == .removed)
-        #expect(Self.steps(sim.log) == ["kiwi seat list --json", "claude stop aa11bb22", "claude rm aa11bb22"])
+        #expect(Self.steps(sim.log) == ["kiwi seat list --all --json", "claude stop aa11bb22", "claude rm aa11bb22"])
     }
 
     @Test func whenTheStopFailsTheSeatGoesBackToTheSession() async throws {

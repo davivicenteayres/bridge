@@ -86,10 +86,12 @@ fim, prova o spec #1511 e usa o passo 0 daqui.
 
 ## 3. O assento (só leitura)
 
-1. Com o `b1` de teste rodando no Windows, o assento dele aparece no `kiwi seat list --json` do
-   Windows (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" seat list --json'`) com a sessão
-   do Claude dele. A Ponte depende disso; se o `kiwi` do Windows não tiver o `seat list`, anotar e
-   parar antes do passo 4.
+1. Com o `b1` de teste rodando no Windows, o assento dele aparece no `kiwi seat list --all --json`
+   do Windows (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" seat list --all --json'`) com a
+   sessão do Claude dele. O `kiwi.exe` diz `"running": false` até pra sessão viva e, sem `--all`, a
+   lista vem vazia (T2709): a Bridge conta o assento como vivo pelo `session`, que é o `sessionId`
+   da sessão viva no `claude agents --json --all`. Conferir que os dois batem. A Ponte depende
+   disso; se o `kiwi` do Windows não tiver o `seat list`, anotar e parar antes do passo 4.
 
 ## 4. Ida: "Trazer pra cá" (T960 + T1037)
 
@@ -295,7 +297,7 @@ só então para.
    Bridge segura o assento e para a sessão: o `b1` **não** é parado no meio da resposta. (A espera
    tem teto de 3 min; passou disso, a Bridge para assim mesmo e o passo diz quem ainda trabalhava. O
    `Start-Sleep 60` fica abaixo do teto.)
-3. **Assento segurado antes do stop:** no `kiwi seat list --json` do Windows
+3. **Assento segurado antes do stop:** no `kiwi seat list --all --json` do Windows
    (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" seat list --all --json'`), o assento do `b1`
    aparece segurado. O `claude agents --json --all` de lá não tem pid pra ele, e o
    `game-mode/windows-parked.json` do Mac tem a entrada dele com o token (`600`). **A armadilha do

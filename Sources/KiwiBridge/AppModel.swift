@@ -84,8 +84,9 @@ final class AppModel {
         case .code:
             async let seats = service.windowsSeats()
             async let sessions = freshSessions(on: .windows, kept: windowsSessions)
-            windowsSeatsRead = await seats
-            windowsSessions = await sessions
+            let fresh = await sessions
+            windowsSeatsRead = (await seats).live(among: fresh.sessions)
+            windowsSessions = fresh
         case .game:
             windowsSeatsRead = .off
             windowsSessions = nil
@@ -102,8 +103,9 @@ final class AppModel {
     private func refreshMacAgents() async {
         async let seats = service.macSeats()
         async let sessions = service.backgroundSessions(on: .mac)
-        macSeats = await seats
-        macSessions = await sessions
+        let fresh = await sessions
+        macSeats = (await seats)?.live(among: fresh.sessions)
+        macSessions = fresh
         switch service.parkedMac() {
         case .success(let list): (parked, parkedProblem) = (list, nil)
         case .failure(let error): (parked, parkedProblem) = ([], error.description)

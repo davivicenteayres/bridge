@@ -19,7 +19,8 @@ private func agent(pid: Int, session: String = "") -> Agent {
     @Test func readsWhatTheCommandPrints() throws {
         let seats = try #require(ChannelSeats.parse(CommandResult(exitCode: 0, stdout: seatsOutput)))
 
-        #expect(seats.seats.map(\.handle) == ["wren", "owl", "finch"])
+        #expect(seats.seats.map(\.handle) == ["wren", "owl", "finch", "heron"])
+        #expect(!seats.seats[3].running)
         let wren = seats.seats[0]
         #expect(
             wren
@@ -149,12 +150,58 @@ private func agent(pid: Int, session: String = "") -> Agent {
     }
 }
 
+@Suite struct LiveSeatsTests {
+    static let kite = "aaaa1111-1111-4222-8333-444455556666"
+    static let nap = "bbbb2222-1111-4222-8333-444455556666"
+
+    static let all = ChannelSeats.parse(
+        CommandResult(
+            exitCode: 0,
+            stdout: #"{"version":1,"seats":["#
+                + #"{"channel":"app","handle":"old","pid":4242,"session":"cccc3333-1111-4222-8333-444455556666","running":false},"#
+                + #"{"channel":"app","handle":"wren","pid":295,"session":"sess-a","running":true},"#
+                + #"{"channel":"app","handle":"kite","pid":4242,"session":"\#(kite)","running":false},"#
+                + #"{"channel":"app","handle":"nap","pid":77,"session":"\#(nap)","running":false}]}"#))
+
+    static func session(_ id: String, pid: Int?) -> BackgroundSession {
+        BackgroundSession(
+            shortID: String(id.prefix(8)), sessionID: id, name: "app", cwd: "/home/dev/code/app", kind: .background,
+            state: pid == nil ? .done : .working, pid: pid, status: pid == nil ? nil : .idle, startedAt: Date())
+    }
+
+    static let sessions = [session(kite, pid: 4242), session(nap, pid: nil)]
+
+    @Test func aSeatIsLiveWhenKiwiSaysSoOrWhenItsSessionIsAlive() throws {
+        let live = try #require(Self.all).live(among: Self.sessions)
+        #expect(live.seats.map(\.handle) == ["wren", "kite"])
+    }
+
+    @Test func theSameProcessIdIsNotEnoughForASeatKiwiCallsStopped() throws {
+        let all = try #require(Self.all)
+        #expect(all.seat(of: Self.sessions[0])?.handle == "kite")
+        #expect(
+            all.live(among: Self.sessions).seat(of: Agent(pid: 4242, block: "b", claudeSessionID: Self.kite, cwd: "/home/dev/code/app", args: ""))?.handle
+                == "kite")
+        #expect(all.seat(of: Agent(pid: 4242, block: "b", claudeSessionID: "", cwd: "/home/dev/code/app", args: "")) == nil)
+        #expect(all.seat(of: Agent(pid: 295, block: "b", claudeSessionID: "", cwd: "/home/dev/code/app", args: ""))?.handle == "wren")
+    }
+
+    @Test func theWindowsListKeepsOnlyTheLiveSeats() throws {
+        let read = WindowsSeatsRead.read(try #require(Self.all)).live(among: Self.sessions)
+        #expect(read.seats?.seats.map(\.handle) == ["wren", "kite"])
+        #expect(WindowsSeatsRead.unreadable("down").live(among: Self.sessions) == .unreadable("down"))
+        #expect(WindowsSeatsRead.off.live(among: Self.sessions) == .off)
+    }
+}
+
 @Suite struct ChannelsReadersTests {
     @Test func theMacAsksItsOwnKiwi() async {
-        let runner = ScriptedRunner([.init(target: "/x/kiwi", prefix: "seat list --json", answers: [CommandResult(exitCode: 0, stdout: seatsOutput)])])
+        let runner = ScriptedRunner([
+            .init(target: "/x/kiwi", prefix: "seat list --all --json", answers: [CommandResult(exitCode: 0, stdout: seatsOutput)])
+        ])
         let seats = await LocalChannels(kiwiPath: "/x/kiwi", runner: runner).seats()
-        #expect(seats?.seats.count == 3)
-        #expect(runner.calls == ["/x/kiwi: seat list --json"])
+        #expect(seats?.seats.count == 4)
+        #expect(runner.calls == ["/x/kiwi: seat list --all --json"])
     }
 
     @Test func withoutKiwiNothingRuns() async {
@@ -168,8 +215,9 @@ private func agent(pid: Int, session: String = "") -> Agent {
 struct ChannelsLiveTests {
     @Test func aSeatOfAMacSessionHasThatSessionsPid() async throws {
         let kiwi = try #require(ProcessInfo.processInfo.environment["KIWIBRIDGE_KIWI"])
-        let seats = try #require(await LocalChannels(kiwiPath: kiwi).seats())
-        let agents = await BackgroundSessions(device: .mac).list().sessions.compactMap { Agent(session: $0, on: .mac) }
+        let sessions = await BackgroundSessions(device: .mac).list().sessions
+        let seats = try #require(await LocalChannels(kiwiPath: kiwi).seats()).live(among: sessions)
+        let agents = sessions.compactMap { Agent(session: $0, on: .mac) }
 
         for agent in agents {
             if let seat = seats.seat(of: agent) {

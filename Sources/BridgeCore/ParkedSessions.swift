@@ -115,7 +115,7 @@ extension BackgroundSessions {
     public func seats() async -> Result<[ChannelSeat], SessionError> {
         let result = await run(.kiwi, ChannelSeats.arguments, in: nil, timeout: config.listTimeout)
         if let error = Self.error(result, doing: "A lista de assentos") { return .failure(error) }
-        guard let seats = ChannelSeats.parse(result, onlyRunning: false) else {
+        guard let seats = ChannelSeats.parse(result) else {
             return .failure(.failed("O kiwi do \(device.label) respondeu num formato que não conheço."))
         }
         return .success(seats.seats)
