@@ -63,6 +63,8 @@ Embaixo dos agentes de cada computador vem o bloco **"Em segundo plano"**, com a
 
 O botão **"Sessão +"** de cada computador abre a folha "Nova sessão no Mac" (ou "no Windows"): preset, pasta, nome (automático, do atalho do preset e da pasta) e o convite do canal. O botão principal diz "Abrir". Se o Claude Code ainda não conhece a pasta, a folha explica e oferece "Abrir no terminal pra aceitar" (no Windows, "Copiar o comando pra colar no PowerShell do Windows"), e o botão principal vira "Tentar de novo".
 
+A mesma área da folha serve pro aviso do modo sem confirmação: quando o Claude Code daquele computador ainda não teve esse aviso aceito, a folha diz por quê, o que o aceite libera e que um preset sem o ⚡ não precisa dele, com o mesmo botão (terminal no Mac, copiar pro PowerShell no Windows).
+
 ## 6. As palavras da tela
 
 - **A máquina se chama "Windows"**, nunca "PC". O Mac é "Mac".
