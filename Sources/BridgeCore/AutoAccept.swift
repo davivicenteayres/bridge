@@ -1,15 +1,16 @@
 import Foundation
 
 public enum AutoAccept {
-    public static let key = "aceitaSozinha"
+    public static let key = "aceitaAvisos"
 
-    public static let question = "A Bridge pode confiar sozinha nas pastas?"
+    public static let question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
 
-    public static let explanation =
-        "Antes de abrir uma sessão numa pasta nova, o Claude Code pergunta se você confia nela. "
-        + "Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). "
-        + "Com o sim, a Bridge responde por você em toda pasta que você mandar abrir, no Mac e no Windows. "
-        + "Com o não, a Bridge mostra um botão \"Confiar na pasta\" a cada pasta nova, e você decide na hora."
+    public static let explanation = [
+        "O Claude Code faz duas perguntas antes de abrir certas sessões em segundo plano, e a Bridge pode responder sim por você.",
+        "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
+        "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todas as sessões ⚡ daquele computador: elas rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
+        "Com o sim, a Bridge aceita os dois sozinha, no Mac e no Windows. Com o não, ela mostra um botão a cada vez, e você decide na hora.",
+    ]
 
     public static let changeLater = "Dá pra trocar depois em Ajustes."
 
@@ -24,9 +25,11 @@ public enum AutoAccept {
     public static func set(_ on: Bool, in defaults: UserDefaults = .standard) {
         defaults.set(on, forKey: key)
     }
-}
 
-public enum FolderTrust {
+    public static func steps(in defaults: UserDefaults = .standard) -> Set<SessionLaunch.PersonStep> {
+        isOn(in: defaults) ? Set(SessionLaunch.PersonStep.allCases) : []
+    }
+
     public enum Outcome: Sendable, Equatable {
         case accepted
         case notAccepted
@@ -48,11 +51,12 @@ public enum FolderTrust {
 
     static let script = #"""
         settle=$1
-        shift
+        yes=$2
+        shift 2
         screen=/usr/bin/screen
-        name=kb-trust-$$-$RANDOM
-        dump=$(/usr/bin/mktemp -t kb-trust) || exit 5
-        pidfile=$(/usr/bin/mktemp -t kb-trust) || exit 5
+        name=kb-accept-$$-$RANDOM
+        dump=$(/usr/bin/mktemp -t kb-accept) || exit 5
+        pidfile=$(/usr/bin/mktemp -t kb-accept) || exit 5
         finish() {
           local n=0 pid=$(<$pidfile)
           $screen -S $name -p 0 -X stuff $'\003' >/dev/null 2>&1
@@ -78,12 +82,21 @@ public enum FolderTrust {
           fi
           local n=0
           while [[ ! -s $dump ]] && (( ++n <= 10 )); do /bin/sleep 0.1; done
-          if /usr/bin/grep -a -q -E '^[[:space:]]*[^[:space:]]+[[:space:]]+Yes, I trust' $dump; then
+          local yl=$(/usr/bin/grep -a -m 1 -F -- "$yes" $dump)
+          if [[ -z $yl ]]; then
+            at=none
+            return
+          fi
+          local nl=$(/usr/bin/grep -a -m 1 -F -- "No, exit" $dump)
+          local yp=${yl%%$yes*} np=${nl%%No, exit*}
+          yp=${yp//[[:space:]]/}
+          np=${np//[[:space:]]/}
+          if (( ${#yp} > ${#np} )); then
             at=yes
-          elif /usr/bin/grep -a -q -E '^[[:space:]]*[^[:space:]]+[[:space:]]+No, exit' $dump; then
+          elif (( ${#np} > ${#yp} )); then
             at=no
           else
-            at=none
+            at=unsure
           fi
         }
         tries=0
@@ -103,7 +116,7 @@ public enum FolderTrust {
           /bin/sleep $settle
           look
           [[ $at == gone ]] && exit 5
-          [[ $at == none ]] && exit 3
+          [[ $at == none || $at == unsure ]] && exit 3
           [[ $at != $before ]] && continue
           [[ $at == yes ]] && break
           (( ++moves > 3 )) && exit 3
@@ -127,19 +140,22 @@ public enum FolderTrust {
         $exe = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
         if (-not $exe) { $exe = Join-Path $env:USERPROFILE '.local\bin\claude.exe' }
         Set-Location -LiteralPath FOLDER
-        & $exe --settings '{\"disableAllHooks\":true}'
+        & $exe OPTIONS --settings '{\"disableAllHooks\":true}'
         """#
 
-    static func arguments(settle: String = settleSeconds, command: [String]) -> [String] {
-        ["-f", "-c", script, "kb-trust", settle] + command
+    static func arguments(for step: SessionLaunch.PersonStep, settle: String = settleSeconds, command: [String]) -> [String] {
+        ["-f", "-c", script, "kb-accept", settle, step.yesText] + command
     }
 
-    static func macCommand(folder: String, claudePath: String) -> [String] {
-        ["/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-trust", folder, claudePath] + claudeOptions
+    static func macCommand(for step: SessionLaunch.PersonStep, folder: String, claudePath: String) -> [String] {
+        ["/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-accept", folder, claudePath] + step.claudeArguments + claudeOptions
     }
 
-    static func windowsCommand(folder: String, bridge: BridgeConfig) -> [String] {
-        let script = windowsScript.replacingOccurrences(of: "FOLDER", with: PowerShell.singleQuoted(folder))
+    static func windowsCommand(for step: SessionLaunch.PersonStep, folder: String, bridge: BridgeConfig) -> [String] {
+        let script =
+            windowsScript
+            .replacingOccurrences(of: " OPTIONS", with: step.claudeArguments.map { " \($0)" }.joined())
+            .replacingOccurrences(of: "FOLDER", with: PowerShell.singleQuoted(folder))
         return [
             bridge.sshPath, "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=\(bridge.connectTimeoutSeconds)", bridge.windowsHost,
             "powershell -NoProfile -EncodedCommand \(PowerShell.encode(script))",
@@ -159,15 +175,14 @@ public enum FolderTrust {
 }
 
 extension BackgroundSessions {
-    public func trust(_ folder: String) async -> FolderTrust.Outcome {
+    public func accept(_ step: SessionLaunch.PersonStep, in folder: String) async -> AutoAccept.Outcome {
         guard folderProblem(folder) == nil else { return .invalid }
         let command: [String]
         switch device {
-        case .mac: command = FolderTrust.macCommand(folder: folder, claudePath: config.macClaudePath)
-        case .windows: command = FolderTrust.windowsCommand(folder: folder, bridge: bridge.config)
+        case .mac: command = AutoAccept.macCommand(for: step, folder: folder, claudePath: config.macClaudePath)
+        case .windows: command = AutoAccept.windowsCommand(for: step, folder: folder, bridge: bridge.config)
         }
-        let result = await bridge.runner.run(
-            FolderTrust.shellPath, FolderTrust.arguments(command: command), timeout: FolderTrust.timeout)
-        return FolderTrust.outcome(result)
+        let result = await bridge.runner.run(AutoAccept.shellPath, AutoAccept.arguments(for: step, command: command), timeout: AutoAccept.timeout)
+        return AutoAccept.outcome(result)
     }
 }

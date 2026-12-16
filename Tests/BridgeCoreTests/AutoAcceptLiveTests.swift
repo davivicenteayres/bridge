@@ -3,13 +3,13 @@ import Testing
 @testable import BridgeCore
 
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["KIWIBRIDGE_LIVE"] == "1"), .serialized)
-struct FolderTrustLiveTests {
+struct AutoAcceptLiveTests {
     let tag = String(UUID().uuidString.prefix(8)).lowercased()
     let settings = #"{"permissions":{"allow":["Bash(echo oi)"]}}"#
 
     func sessions(_ device: SessionDevice, trusting: Bool) -> BackgroundSessions {
         var config = BackgroundSessionsConfig()
-        config.trustFolders = trusting
+        config.accepts = trusting ? [.trustFolder] : []
         return BackgroundSessions(device: device, config: config)
     }
 
