@@ -40,6 +40,7 @@ public enum TerminalFocus {
             case cannotPickTab
             case noPermission
             case tabNotFound
+            case sessionNotShown
         }
 
         public var says: String? {
@@ -49,6 +50,8 @@ public enum TerminalFocus {
             case .appOnly(let app, .noPermission):
                 "Trouxe o \(app.name) pra frente. Pra ir na aba, a Bridge precisa da permissão de Automação (Ajustes do Sistema › Privacidade e Segurança › Automação)."
             case .appOnly(let app, .tabNotFound): "Trouxe o \(app.name) pra frente, mas não achei a aba dessa sessão."
+            case .appOnly(let app, .sessionNotShown):
+                "Trouxe o \(app.name) pra frente, mas ele não aceitou mudar de sessão. Pra isso, ligue o Remote Control nos ajustes do app do \(app.name)."
             case .gone: "Essa sessão fechou."
             case .noApp: "Não achei a janela de terminal dessa sessão."
             case .invalid: "Essa sessão não tem um processo que a Bridge reconheça."
@@ -101,6 +104,14 @@ public enum TerminalFocus {
         let name = URL(fileURLWithPath: bundle).deletingPathExtension().lastPathComponent
         guard !name.isEmpty else { return nil }
         return .other(name: name, bundle: bundle)
+    }
+
+    public static func executablePath(of pid: Int) -> String? {
+        guard let pid = Int32(exactly: pid), pid > 1 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = buffer.withUnsafeMutableBytes { proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
+        guard length > 0 else { return nil }
+        return String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
     }
 
     static func isTTY(_ text: String) -> Bool {
@@ -200,10 +211,15 @@ public enum TerminalFocus {
 public struct TerminalFocuser: Sendable {
     let runner: any CommandRunner
     let timeout: Duration
+    let executablePath: @Sendable (Int) -> String?
 
-    public init(runner: any CommandRunner = ProcessRunner(), timeout: Duration = .seconds(5)) {
+    public init(
+        runner: any CommandRunner = ProcessRunner(), timeout: Duration = .seconds(5),
+        executablePath: @escaping @Sendable (Int) -> String? = TerminalFocus.executablePath(of:)
+    ) {
         self.runner = runner
         self.timeout = timeout
+        self.executablePath = executablePath
     }
 
     public func focus(pid: Int) async -> TerminalFocus.Outcome {
@@ -213,7 +229,12 @@ public struct TerminalFocuser: Sendable {
         switch TerminalFocus.lookup(pid: pid, in: TerminalFocus.rows(fromPS: ps.stdout)) {
         case .gone: return .gone
         case .noApp: return .noApp
-        case .found(let place): return await focus(place)
+        case .found(var place):
+            guard let owner = place.chain.last, let path = executablePath(owner), let app = TerminalFocus.app(for: path) else {
+                return .noApp
+            }
+            place.app = app
+            return await focus(place)
         }
     }
 
@@ -226,7 +247,11 @@ public struct TerminalFocuser: Sendable {
         case .rex(let cli):
             let found = await rexFocus(cli: cli, chain: place.chain)
             await bringForward(place.app)
-            return found ? .focused(place.app) : .appOnly(place.app, .tabNotFound)
+            switch found {
+            case .shown: return .focused(place.app)
+            case .notShown: return .appOnly(place.app, .sessionNotShown)
+            case .notFound: return .appOnly(place.app, .tabNotFound)
+            }
         case .other:
             await bringForward(place.app)
             return .appOnly(place.app, .cannotPickTab)
@@ -253,20 +278,25 @@ public struct TerminalFocuser: Sendable {
         }
     }
 
-    func rexFocus(cli: String, chain: [Int]) async -> Bool {
-        guard let sessions: TerminalFocus.RexSessions = await rexJSON(cli, ["ls", "--json", "--short=false"]) else { return false }
+    enum RexFound {
+        case shown, notShown, notFound
+    }
+
+    func rexFocus(cli: String, chain: [Int]) async -> RexFound {
+        guard let sessions: TerminalFocus.RexSessions = await rexJSON(cli, ["ls", "--json", "--short=false"]) else { return .notFound }
         for session in sessions.sessions where TerminalFocus.isRexID(session.id, kind: "session") {
             let listed: TerminalFocus.RexBlocks? = await rexJSON(cli, ["block", "ls", "-s", session.id, "--json", "--short=false"])
             for block in listed?.blocks ?? [] where TerminalFocus.isRexID(block.id, kind: "block") {
                 guard block.flavor?.hasSuffix(".terminal.shell") ?? true else { continue }
                 let process: TerminalFocus.RexProcess? = await rexJSON(cli, ["block", "call", "-b", block.id, "process"])
                 guard let process, process.holds(chain) else { continue }
-                _ = await runner.run(cli, ["do", "session.select", "session_id=\(session.id)"], timeout: timeout)
                 let focused = await runner.run(cli, ["focus", "-s", session.id, block.id], timeout: timeout)
-                return focused.succeeded
+                guard focused.succeeded else { return .notFound }
+                let selected = await runner.run(cli, ["do", "session.select", "session_id=\(session.id)"], timeout: timeout)
+                return selected.succeeded ? .shown : .notShown
             }
         }
-        return false
+        return .notFound
     }
 
     func rexJSON<T: Decodable>(_ cli: String, _ arguments: [String]) async -> T? {

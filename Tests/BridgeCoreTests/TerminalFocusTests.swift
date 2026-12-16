@@ -35,6 +35,10 @@ import Testing
         }
     }
 
+    static func focuser(_ runner: CallRunner, real: String) -> TerminalFocuser {
+        TerminalFocuser(runner: runner) { $0 == 700 ? real : nil }
+    }
+
     static func commands(_ runner: CallRunner) -> [String] {
         runner.recorded.map { ([$0.executable.split(separator: "/").last.map(String.init) ?? ""] + $0.arguments).joined(separator: " ") }
     }
@@ -67,7 +71,7 @@ import Testing
 
     @Test func aSessionWhoseProcessIsGoneSaysItClosed() async {
         let runner = Self.runner(ps: Self.ps(Self.terminalApp))
-        let outcome = await TerminalFocuser(runner: runner).focus(pid: 4242)
+        let outcome = await Self.focuser(runner, real: Self.terminalApp).focus(pid: 4242)
         #expect(outcome == .gone)
         #expect(outcome.says == "Essa sessão fechou.")
         #expect(Self.commands(runner) == ["ps -axo pid=,ppid=,tty=,comm="])
@@ -81,20 +85,20 @@ import Testing
     @Test func aSessionUnderTmuxHasNoAppToBringForward() async {
         let ps = "  1 0 ?? /sbin/launchd\n 50 1 ?? tmux\n 51 50 ttys004 -zsh\n 52 51 ttys004 claude\n"
         let runner = Self.runner(ps: ps)
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 52) == .noApp)
+        #expect(await Self.focuser(runner, real: Self.terminalApp).focus(pid: 52) == .noApp)
         #expect(Self.commands(runner).count == 1)
     }
 
     @Test func pidsThatAreNotAProcessNeverReachPS() async {
         let runner = Self.runner(ps: "")
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 0) == .invalid)
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 1) == .invalid)
+        #expect(await Self.focuser(runner, real: Self.terminalApp).focus(pid: 0) == .invalid)
+        #expect(await Self.focuser(runner, real: Self.terminalApp).focus(pid: 1) == .invalid)
         #expect(runner.recorded.isEmpty)
     }
 
     @Test func theTerminalScriptPicksTheTabByItsTTY() async throws {
         let runner = Self.runner(ps: Self.ps(Self.terminalApp))
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 712) == .focused(.terminal))
+        #expect(await Self.focuser(runner, real: Self.terminalApp).focus(pid: 712) == .focused(.terminal))
         let call = try #require(runner.recorded.last)
         #expect(call.executable == "/usr/bin/osascript")
         #expect(call.arguments.first == "-e")
@@ -107,7 +111,7 @@ import Testing
 
     @Test func theITermScriptPicksTheSessionByItsTTY() async throws {
         let runner = Self.runner(ps: Self.ps(Self.iTermServer, tty: "ttys012"))
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 712) == .focused(.iTerm))
+        #expect(await Self.focuser(runner, real: Self.iTermServer).focus(pid: 712) == .focused(.iTerm))
         let script = try #require(runner.recorded.last?.arguments.last)
         #expect(script.contains(#"tell application id "com.googlecode.iterm2""#))
         #expect(script.contains(#"if tty of s is "/dev/ttys012" then"#))
@@ -123,7 +127,7 @@ import Testing
 
     @Test func aTabThatIsNotThereStillBringsTheAppForward() async {
         let runner = Self.runner(ps: Self.ps(Self.terminalApp), osascript: CommandResult(exitCode: 0, stdout: "none\n"))
-        let outcome = await TerminalFocuser(runner: runner).focus(pid: 712)
+        let outcome = await Self.focuser(runner, real: Self.terminalApp).focus(pid: 712)
         #expect(outcome == .appOnly(.terminal, .tabNotFound))
         #expect(outcome.says == "Trouxe o Terminal pra frente, mas não achei a aba dessa sessão.")
     }
@@ -131,7 +135,7 @@ import Testing
     @Test func withoutAutomationPermissionTheAppStillComesForward() async {
         let denied = CommandResult(exitCode: 1, stderr: "execution error: Not authorized to send Apple events to Terminal. (-1743)")
         let runner = Self.runner(ps: Self.ps(Self.terminalApp), osascript: denied)
-        let outcome = await TerminalFocuser(runner: runner).focus(pid: 712)
+        let outcome = await Self.focuser(runner, real: Self.terminalApp).focus(pid: 712)
         #expect(outcome == .appOnly(.terminal, .noPermission))
         #expect(outcome.says?.contains("Automação") == true)
         #expect(Self.commands(runner).last == "open -b com.apple.Terminal")
@@ -139,16 +143,17 @@ import Testing
 
     @Test func anotherTerminalOnlyComesForward() async {
         let runner = Self.runner(ps: Self.ps("/Applications/Ghostty.app/Contents/MacOS/ghostty"))
-        let outcome = await TerminalFocuser(runner: runner).focus(pid: 712)
+        let outcome = await Self.focuser(runner, real: "/Applications/Ghostty.app/Contents/MacOS/ghostty").focus(pid: 712)
         #expect(outcome == .appOnly(.other(name: "Ghostty", bundle: "/Applications/Ghostty.app"), .cannotPickTab))
         #expect(outcome.says == "Trouxe o Ghostty pra frente. Nele eu não sei escolher a aba.")
         #expect(Self.commands(runner) == ["ps -axo pid=,ppid=,tty=,comm=", "open -a /Applications/Ghostty.app"])
     }
 
-    static func rexRunner(holder: String, process: String) -> CallRunner {
+    static func rexRunner(holder: String, process: String, selects: Bool = true) -> CallRunner {
         CallRunner { call in
             let args = call.arguments
             switch (call.executable, args.first) {
+            case (rexCLI, "do"): return CommandResult(exitCode: selects ? 0 : 1, stderr: selects ? "" : "Error: remote control is off")
             case ("/bin/ps", _): return CommandResult(exitCode: 0, stdout: ps(rexCLI))
             case (rexCLI, "ls"):
                 return CommandResult(
@@ -171,7 +176,7 @@ import Testing
     @Test func inRexTheSessionAndTheBlockThatHoldTheProcessAreShown() async {
         let process = #"{"last_exit":null,"child":{"pid":710,"name":"login"},"foreground":{"pid":712,"name":"2.1.348"},"ancestors":[]}"#
         let runner = Self.rexRunner(holder: Self.rexSession, process: process)
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 712) == .focused(.rex(cli: Self.rexCLI)))
+        #expect(await Self.focuser(runner, real: Self.rexCLI).focus(pid: 712) == .focused(.rex(cli: Self.rexCLI)))
         #expect(
             Self.commands(runner) == [
                 "ps -axo pid=,ppid=,tty=,comm=",
@@ -180,8 +185,8 @@ import Testing
                 "rex block call -b \(Self.otherBlock) process",
                 "rex block ls -s \(Self.rexSession) --json --short=false",
                 "rex block call -b \(Self.rexBlock) process",
-                "rex do session.select session_id=\(Self.rexSession)",
                 "rex focus -s \(Self.rexSession) \(Self.rexBlock)",
+                "rex do session.select session_id=\(Self.rexSession)",
                 "open -b com.superlogical.rex",
             ])
     }
@@ -189,12 +194,12 @@ import Testing
     @Test func inRexABusyShellStillMatchesByItsLogin() async {
         let process = #"{"child":{"pid":710},"foreground":{"pid":713}}"#
         let runner = Self.rexRunner(holder: Self.rexSession, process: process)
-        #expect(await TerminalFocuser(runner: runner).focus(pid: 712) == .focused(.rex(cli: Self.rexCLI)))
+        #expect(await Self.focuser(runner, real: Self.rexCLI).focus(pid: 712) == .focused(.rex(cli: Self.rexCLI)))
     }
 
     @Test func inRexWithoutTheBlockTheAppStillComesForward() async {
         let runner = Self.rexRunner(holder: "session:none", process: "{}")
-        let outcome = await TerminalFocuser(runner: runner).focus(pid: 712)
+        let outcome = await Self.focuser(runner, real: Self.rexCLI).focus(pid: 712)
         #expect(outcome == .appOnly(.rex(cli: Self.rexCLI), .tabNotFound))
         #expect(Self.commands(runner).last == "open -b com.superlogical.rex")
         #expect(!Self.commands(runner).contains { $0.hasPrefix("rex focus") })
@@ -206,5 +211,34 @@ import Testing
         #expect(!TerminalFocus.isRexID(Self.rexBlock, kind: "session"))
         #expect(!TerminalFocus.isRexID("block:x", kind: "block"))
         #expect(!TerminalFocus.isRexID("--json", kind: "block"))
+    }
+
+    @Test func whenTheRexAppRefusesToShowTheSessionTheRowSaysWhatIsMissing() async {
+        let process = #"{"child":{"pid":710},"foreground":{"pid":712}}"#
+        let runner = Self.rexRunner(holder: Self.rexSession, process: process, selects: false)
+        let outcome = await Self.focuser(runner, real: Self.rexCLI).focus(pid: 712)
+        #expect(outcome == .appOnly(.rex(cli: Self.rexCLI), .sessionNotShown))
+        #expect(outcome.says?.contains("Remote Control") == true)
+        #expect(Self.commands(runner).last == "open -b com.superlogical.rex")
+    }
+
+    @Test func theTerminalIsTheRealProgramNotWhatItsNameClaims() async {
+        let runner = Self.rexRunner(holder: Self.rexSession, process: "{}")
+        let outcome = await Self.focuser(runner, real: "/Users/dev/tmp/not-rex").focus(pid: 712)
+        #expect(outcome == .noApp)
+        #expect(Self.commands(runner) == ["ps -axo pid=,ppid=,tty=,comm="])
+    }
+
+    @Test func theRexThatRunsIsTheOneAtTheRealPath() async {
+        let real = "/Users/dev/Library/Application Support/com.superlogical.rex/RexServer/Versions/2275/Rex Server.app/Contents/MacOS/rex"
+        let runner = Self.rexRunner(holder: Self.rexSession, process: "{}")
+        #expect(await Self.focuser(runner, real: real).focus(pid: 712) == .appOnly(.rex(cli: real), .tabNotFound))
+        #expect(runner.recorded.dropFirst().first?.executable == real)
+    }
+
+    @Test func readsTheRealPathOfARunningProgram() {
+        #expect(TerminalFocus.executablePath(of: Int(getpid())) != nil)
+        #expect(TerminalFocus.executablePath(of: 1) == nil)
+        #expect(TerminalFocus.executablePath(of: 0) == nil)
     }
 }
