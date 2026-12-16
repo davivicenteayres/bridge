@@ -279,7 +279,7 @@ só então para.
    Logo em seguida, 🔑 na Ponte, **"Liberar o Windows"** (o normal, nunca o "agora").
 2. **Sem aviso, esperando o turno:** o passo "Avisar os agentes" aparece pulado. Nenhuma mensagem
    chega ao `b1` no `kb-teste`, nem de `@bridge` nem no nome de uma pessoa. O passo "Esperar os
-   turnos" mostra "ainda trabalhando: b1" até o `pronto` dele aparecer no `kb-teste`, e só depois a
+   turnos acabarem" mostra "ainda trabalhando: b1" até o `pronto` dele aparecer no `kb-teste`, e só depois a
    Bridge segura o assento e para a sessão: o `b1` **não** é parado no meio da resposta. (A espera
    tem teto de 3 min; passou disso, a Bridge para assim mesmo e o passo diz quem ainda trabalhava. O
    `Start-Sleep 60` fica abaixo do teto.)
