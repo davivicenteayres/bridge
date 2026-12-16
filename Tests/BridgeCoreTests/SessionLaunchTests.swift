@@ -180,22 +180,44 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
                 .hasSuffix("\(quote)\(quote)'; claude --dangerously-skip-permissions") == true)
     }
 
-    @Test func aQuotedPowerShellStringHasNoLoneQuoteInside() {
-        let text = "a'b\u{2018}c\u{2019}d\u{201A}e\u{201B}f\u{201C}g\u{201D}h\"i`$(x)"
-        let inside = String(PowerShell.singleQuoted(text).dropFirst().dropLast())
+    static func loneQuotes(in quoted: String) -> Int {
+        let inside = Array(quoted.unicodeScalars.dropFirst().dropLast())
         var lone = 0
         var run = 0
-        for character in inside + " " {
-            if PowerShell.singleQuotes.contains(character) {
+        for scalar in inside + [" "] {
+            if PowerShell.singleQuotes.contains(scalar) {
                 run += 1
             } else {
                 if run % 2 == 1 { lone += 1 }
                 run = 0
             }
         }
-        #expect(lone == 0)
-        #expect(inside.contains("\u{201C}g\u{201D}h\"i`$(x)"))
+        return lone
+    }
+
+    @Test func aQuotedPowerShellStringHasNoLoneQuoteInside() {
+        let text = "a'b\u{2018}c\u{2019}d\u{201A}e\u{201B}f\u{201C}g\u{201D}h\"i`$(x)"
+        let quoted = PowerShell.singleQuoted(text)
+
+        #expect(Self.loneQuotes(in: quoted) == 0)
+        #expect(quoted.contains("\u{201C}g\u{201D}h\"i`$(x)"))
         #expect(PowerShell.singleQuoted("") == "''")
+        #expect(Self.loneQuotes(in: "'a\u{2019}; calc; \u{2019}'") == 2)
+    }
+
+    @Test(arguments: ["'", "\u{2018}", "\u{2019}", "\u{201A}", "\u{201B}"])
+    func aQuoteGluedToACombiningAccentIsStillDoubled(quote: String) {
+        let folder = "C:\\a\(quote)\u{0301}; calc; \(quote)\u{0301}"
+        let quoted = PowerShell.singleQuoted(folder)
+
+        #expect(Self.loneQuotes(in: quoted) == 0)
+        #expect(quoted.unicodeScalars.filter { PowerShell.singleQuotes.contains($0) }.count == 6)
+        #expect(Array(quoted.unicodeScalars) == Array("'C:\\a\(quote)\(quote)\u{0301}; calc; \(quote)\(quote)\u{0301}'".unicodeScalars))
+        #expect(SessionLaunch.command(for: .trustFolder, device: .windows, folder: folder).map(Self.commandQuotes) == 6)
+    }
+
+    static func commandQuotes(_ command: String) -> Int {
+        command.unicodeScalars.filter { PowerShell.singleQuotes.contains($0) }.count
     }
 
     @Test func aFolderWithAControlCharacterOrEmptyMakesNoCommand() {

@@ -75,8 +75,7 @@ public enum SessionAttach {
 
     public static func macScript(claudePath: String, id: String) -> String? {
         guard isShortID(id) else { return nil }
-        let quoted = "'" + claudePath.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        return "#!/bin/zsh\nexec \(quoted) attach \(id)\n"
+        return "#!/bin/zsh\nexec \(Preset.singleQuoted(claudePath)) attach \(id)\n"
     }
 
     public static func write(claudePath: String, id: String, in folder: URL = defaultFolder, now: Date = Date()) -> Result<URL, Failure> {

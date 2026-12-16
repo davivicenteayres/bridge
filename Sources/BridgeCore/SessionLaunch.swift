@@ -151,9 +151,8 @@ public enum SessionLaunch {
 
     public static func script(for step: PersonStep, claudePath: String, folder: String) -> String? {
         guard folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
-        let quote = { (text: String) in "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let claude = ([quote(claudePath)] + step.claudeArguments).joined(separator: " ")
-        return "#!/bin/zsh\ncd -- \(quote(folder)) && exec \(claude)\n"
+        let claude = ([Preset.singleQuoted(claudePath)] + step.claudeArguments).joined(separator: " ")
+        return "#!/bin/zsh\ncd -- \(Preset.singleQuoted(folder)) && exec \(claude)\n"
     }
 
     public static func write(
