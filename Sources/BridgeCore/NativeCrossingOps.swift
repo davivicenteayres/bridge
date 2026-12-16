@@ -181,7 +181,10 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func restartAgent(_ a: CrossingAgent) async throws(CrossingError) {
         let request = SessionResume(sessionID: a.sessionID, folder: try folder(a, .stopAgent), message: Self.stayedMessage)
-        if case .failure(let problem) = await windows.resume(request) {
+        switch await windows.resume(request) {
+        case .success, .failure(.stillRunning):
+            return
+        case .failure(let problem):
             throw .failed(.stopAgent, "não consegui retomar a sessão no Windows: \(problem)")
         }
     }
@@ -218,13 +221,17 @@ public struct NativeCrossingOps: CrossingOps {
         return out
     }
 
-    public func undoCommit(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) {
-        guard let wip = code.wip else { return }
+    public func undoCommit(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> String? {
+        guard let wip = code.wip else { return nil }
         let folder = try folder(a, .commitWork)
         let now = try? await sha(["rev-parse", "HEAD"], in: folder, .commitWork)
-        guard now == wip else { throw .failed(.commitWork, "não desfiz o commit WIP no Windows: o branch andou") }
+        guard now == wip else {
+            return "O branch \(code.branch) do Windows andou depois da travessia: o trabalho novo ficou, "
+                + "e o commit WIP dela (\(wip.prefix(10))) ficou no histórico."
+        }
         let r = await windows.git(["reset", "-q", "--mixed", code.base], in: folder)
         guard r.succeeded else { throw .failed(.commitWork, "não consegui desfazer o commit WIP no Windows: \(MacCrossingSide.why(r))") }
+        return nil
     }
 
     public func bringCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {

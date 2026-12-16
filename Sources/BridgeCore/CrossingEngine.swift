@@ -11,7 +11,7 @@ public protocol CrossingOps: Sendable {
     func restartAgent(_ agent: CrossingAgent) async throws(CrossingError)
 
     func commitWork(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
-    func undoCommit(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError)
+    func undoCommit(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> String?
 
     func bringCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout
     func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError)
@@ -200,14 +200,16 @@ public actor CrossingEngine {
     }
 
     private func undo(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {
-        await undoing(record, onEvent, keepDiverged: false).problems
+        let undone = await undoing(record, onEvent, keepDiverged: false)
+        return undone.problems + undone.warnings
     }
 
     private func undoing(
         _ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?, keepDiverged: Bool
-    ) async -> (problems: [String], kept: String?) {
+    ) async -> (problems: [String], kept: String?, warnings: [String]) {
         var r = record
         var kept: String?
+        var warnings: [String] = []
         var problems: [String] = []
         let a = r.agent
         let running = CrossingStep.allCases.first { !r.done.contains($0) }
@@ -216,7 +218,7 @@ public actor CrossingEngine {
         let steps = started.reversed().filter { !undone.contains($0) }
         if !keepDiverged, steps.contains(.moveConversation), let why = await undoBlocker(r) {
             try? store.save(r)
-            return ([why], nil)
+            return ([why], nil, [])
         }
         for name in steps {
             onEvent?(.undoing(name))
@@ -229,7 +231,7 @@ public actor CrossingEngine {
                 case .stopAgent:
                     try await ops.restartAgent(a)
                 case .commitWork:
-                    if let code = r.code { try await ops.undoCommit(a, code) }
+                    if let code = r.code, let warning = try await ops.undoCommit(a, code) { warnings.append(warning) }
                 case .bringCode:
                     if let code = r.code, let was = r.macCheckout { try await ops.undoBringCode(a, code, was) }
                 case .moveConversation, .moveKey, .moveCursor:
@@ -257,7 +259,7 @@ public actor CrossingEngine {
         } else {
             try? store.save(r)
         }
-        return (problems, kept)
+        return (problems, kept, warnings)
     }
 
     public func recover(onEvent: (@Sendable (String, CrossingEvent) -> Void)? = nil) async -> [String: [String]] {
@@ -294,7 +296,7 @@ public actor CrossingEngine {
         defer { busy.remove(sessionID) }
         let undone = await undoing(r, nil, keepDiverged: true)
         updateSleep()
-        return LeftOnWindows(kept: undone.kept, problems: undone.problems)
+        return LeftOnWindows(kept: undone.kept, problems: undone.problems, warnings: undone.warnings)
     }
 
     func undoBlocker(_ r: CrossingRecord) async -> String? {

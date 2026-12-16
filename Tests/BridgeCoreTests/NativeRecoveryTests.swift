@@ -118,6 +118,32 @@ extension NativeWorld {
         #expect(store.load(world.agent.sessionID) == nil)
     }
 
+    @Test func anAgentAlreadyRunningOnTheWindowsIsHandedBackWithoutASecondCopy() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var record = try await world.stuckAfterStart(macAlive: false, windowsTurn: true)
+        let base = try await world.windowsGit("git rev-parse HEAD")
+        let wip = try await world.windowsGit("git add -A && git commit -qm wip && git rev-parse HEAD")
+        let later = try await world.windowsGit("echo depois >> a.txt && git commit -qam depois && git rev-parse HEAD")
+        record.code = CodeSnapshot(branch: "t12-fix", base: base, wip: wip)
+        try store.save(record)
+        world.windows.state.withLock { s in
+            s.session.pid = 5151
+            s.running = [5151]
+        }
+
+        let left = await engine.leaveOnWindows(world.agent.sessionID)
+        #expect(left.problems.isEmpty, "\(left.problems)")
+        #expect(left.warnings.count == 1 && left.warnings[0].contains("andou depois da travessia"))
+        #expect(left.kept != nil)
+        #expect(world.windows.state.withLock { $0.session.pid } == 5151, "não abre uma segunda cópia")
+        #expect(try await world.windowsGit("git rev-parse HEAD") == later)
+        #expect(world.windows.log.contains("kiwi seat bind +token"))
+        #expect(store.load(world.agent.sessionID) == nil)
+    }
+
     @Test func handingBackAConversationTheWindowsLostPutsTheMacCopyThere() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }

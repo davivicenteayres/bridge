@@ -13,6 +13,7 @@ final class FakeCrossingOps: CrossingOps {
         var versions = ("2026.12.9", "2026.12.9")
         var aliveOnMac: Bool? = true
         var relation: ConversationRelation?
+        var commitWarning: String?
     }
     let state = Mutex(State())
     var calls: [String] { state.withLock { $0.calls } }
@@ -61,7 +62,10 @@ final class FakeCrossingOps: CrossingOps {
         try call("commit", .commitWork)
         return CodeSnapshot(branch: "t1-x", base: String(repeating: "a", count: 40), wip: String(repeating: "b", count: 40))
     }
-    func undoCommit(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) { try call("undoCommit", .commitWork) }
+    func undoCommit(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> String? {
+        try call("undoCommit", .commitWork)
+        return state.withLock { $0.commitWarning }
+    }
     func bringCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
         try call("bring", .bringCode)
         return MacCheckout(head: "refs/heads/main")

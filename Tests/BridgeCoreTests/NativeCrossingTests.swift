@@ -154,6 +154,7 @@ final class FakeNativeWindows: NativeWindows {
         return state.withLock { s in
             s.resumedWith = request.options + [request.message]
             guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
+            guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
             s.running = [5151]

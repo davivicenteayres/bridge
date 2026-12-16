@@ -168,6 +168,20 @@ import Testing
         #expect(await crossing.leaveOnWindows(crossingAgent.sessionID).problems.count == 1)
     }
 
+    @Test func aWindowsBranchThatMovedIsAWarningNotAStuckCard() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(Self.startedOnMac())
+
+        let ops = FakeCrossingOps()
+        ops.state.withLock { $0.commitWarning = "O branch t1-x do Windows andou depois da travessia." }
+        let left = await engine(ops, store).leaveOnWindows(crossingAgent.sessionID)
+        #expect(left.problems.isEmpty)
+        #expect(left.warnings == ["O branch t1-x do Windows andou depois da travessia."])
+        #expect(left.notice.hasPrefix("Pronto") && left.notice.hasSuffix("andou depois da travessia."))
+        #expect(store.load(crossingAgent.sessionID) == nil)
+    }
+
     @Test func aSeatThatDoesNotGoBackKeepsTheRecordAndItsToken() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
