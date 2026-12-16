@@ -14,7 +14,7 @@ struct KiwiBridgeApp: App {
     }
 
     var body: some Scene {
-        Window("Kiwi Bridge", id: "main") {
+        Window("Bridge", id: "main") {
             RootView()
                 .environment(model)
                 .environment(gate)
@@ -58,7 +58,7 @@ struct KiwiBridgeApp: App {
                     Image(systemName: menuBarSymbol)
                 }
             }
-            .accessibilityLabel("Kiwi Bridge")
+            .accessibilityLabel("Bridge")
         }
         .menuBarExtraStyle(.window)
     }

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 seconds=${1:-10}
 scripts/build-app.sh release
-bin="build/Kiwi Bridge.app/Contents/MacOS/KiwiBridge"
+bin="build/Bridge.app/Contents/MacOS/KiwiBridge"
 log=$(mktemp -t kiwibridge-smoke)
 "$bin" --demo >"$log" 2>&1 &
 pid=$!

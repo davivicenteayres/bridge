@@ -2,7 +2,7 @@
 
 O mapa do repo: o que cada pasta e cada arquivo principal faz, e como construir e testar. As regras de como trabalhar aqui estão no [`AGENTS.md`](../AGENTS.md); o que é o app, no [`README.md`](../README.md).
 
-O nome que a pessoa vê é **Kiwi Bridge** (app, Dock, menu, janela, textos). Pasta, repo, targets, módulos e bundle id ficam `kiwibridge`/`KiwiBridge`/`BridgeCore`.
+O nome que a pessoa vê é **Bridge**, "a Bridge" (app instalado `build/Bridge.app`, Finder, Dock, menu, janela, textos e recados pros agentes; T2753). O repo continua Kiwi Bridge (`kiwibridge`). Ficam como estão, de propósito: o bundle id `com.kiwiinit.kiwibridge` (trocar zera os Ajustes, as respostas da primeira abertura e as permissões do macOS), o executável e o processo `KiwiBridge`, targets e módulos (`KiwiBridge`, `BridgeCore`), a pasta `~/Library/Application Support/KiwiBridge` e o usuário `kiwibuild` do build gate.
 
 ## Pastas e arquivos
 - `Sources/BridgeCore`: camada sem tela. Fala com o Windows pela conexão `ssh windows` que já existe (cai no PowerShell; sem WSL desde o T1812) e devolve structs Swift. Não abre porta no Mac.
@@ -55,8 +55,8 @@ swift build
 swift test                       # sem rede, usa o runner falso
 KIWIBRIDGE_LIVE=1 swift test     # inclui os testes que falam com o Windows de verdade (rede de casa)
 .build/debug/kb-status           # status ao vivo
-scripts/build-app.sh             # gera "build/Kiwi Bridge.app" (sem projeto do Xcode)
-open "build/Kiwi Bridge.app" --args --demo
+scripts/build-app.sh             # gera "build/Bridge.app" (sem projeto do Xcode)
+open "build/Bridge.app" --args --demo
 ```
 
 ## O que o CI roda
