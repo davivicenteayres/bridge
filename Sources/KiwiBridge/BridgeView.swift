@@ -407,7 +407,7 @@ struct BridgeColumn: View {
             .buttonStyle(.glassProminent)
             .tint(.green)
             .controlSize(.extraLarge)
-            .disabled(model.liveRefusal != nil)
+            .disabled(model.liveRefusal != nil || !model.busy.canCross)
             .help("Traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
             if let refusal = model.liveRefusal { switchedOff(refusal) }
         } else if let blocked = plan.blocked {
@@ -521,7 +521,7 @@ struct BridgeColumn: View {
         .buttonStyle(.glassProminent)
         .tint(.green)
         .controlSize(.extraLarge)
-        .disabled(model.liveRefusal != nil || came.isEmpty)
+        .disabled(model.liveRefusal != nil || !model.busy.canCross || came.isEmpty)
         .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
         if let refusal = model.liveRefusal {
             switchedOff(refusal)
