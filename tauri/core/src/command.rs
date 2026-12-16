@@ -1,0 +1,333 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::process::{ChildStdin, Command};
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandResult {
+    pub exit_code: i32,
+    pub stdout: String,
+    pub stderr: String,
+    pub timed_out: bool,
+}
+
+impl CommandResult {
+    pub fn success(stdout: impl Into<String>) -> Self {
+        Self {
+            exit_code: 0,
+            stdout: stdout.into(),
+            stderr: String::new(),
+            timed_out: false,
+        }
+    }
+
+    pub fn failure(exit_code: i32, stderr: impl Into<String>) -> Self {
+        Self {
+            exit_code,
+            stdout: String::new(),
+            stderr: stderr.into(),
+            timed_out: false,
+        }
+    }
+
+    pub const fn succeeded(&self) -> bool {
+        self.exit_code == 0 && !self.timed_out
+    }
+}
+
+pub type LineSink = Arc<dyn Fn(&str) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct CommandRequest {
+    pub executable: String,
+    pub arguments: Vec<String>,
+    pub stdin: Option<Vec<u8>>,
+    pub timeout: Duration,
+    pub on_line: Option<LineSink>,
+}
+
+impl CommandRequest {
+    pub fn new<A: Into<String>>(
+        executable: impl Into<String>,
+        arguments: impl IntoIterator<Item = A>,
+        timeout: Duration,
+    ) -> Self {
+        Self {
+            executable: executable.into(),
+            arguments: arguments.into_iter().map(Into::into).collect(),
+            stdin: None,
+            timeout,
+            on_line: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.stdin = Some(bytes.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_lines(mut self, sink: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        self.on_line = Some(Arc::new(sink));
+        self
+    }
+}
+
+pub type CommandFuture<'a> = Pin<Box<dyn Future<Output = CommandResult> + Send + 'a>>;
+
+pub trait CommandRunner: Send + Sync {
+    fn run(&self, request: CommandRequest) -> CommandFuture<'_>;
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProcessRunner;
+
+impl CommandRunner for ProcessRunner {
+    fn run(&self, request: CommandRequest) -> CommandFuture<'_> {
+        Box::pin(run_process(request))
+    }
+}
+
+async fn run_process(request: CommandRequest) -> CommandResult {
+    let mut command = Command::new(&request.executable);
+    command
+        .args(&request.arguments)
+        .stdin(if request.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            return CommandResult::failure(
+                -1,
+                format!("não consegui rodar {}: {error}", request.executable),
+            );
+        }
+    };
+    let input = child.stdin.take().zip(request.stdin);
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let sink = request.on_line.as_ref();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    let finished = {
+        let work = async {
+            let ((), (), (), status) = tokio::join!(
+                feed(input),
+                drain(stdout, &mut out, sink),
+                drain(stderr, &mut err, sink),
+                child.wait(),
+            );
+            status
+        };
+        tokio::time::timeout(request.timeout, work).await
+    };
+    let (exit_code, timed_out) = match finished {
+        Ok(Ok(status)) => (status.code().unwrap_or(-1), false),
+        Ok(Err(_)) => (-1, false),
+        Err(_) => {
+            child.kill().await.ok();
+            (-1, true)
+        }
+    };
+    CommandResult {
+        exit_code,
+        stdout: String::from_utf8_lossy(&out).into_owned(),
+        stderr: String::from_utf8_lossy(&err).into_owned(),
+        timed_out,
+    }
+}
+
+async fn feed(input: Option<(ChildStdin, Vec<u8>)>) {
+    if let Some((mut pipe, bytes)) = input
+        && pipe.write_all(&bytes).await.is_ok()
+    {
+        pipe.shutdown().await.ok();
+    }
+}
+
+async fn drain<R: AsyncRead + Unpin>(
+    reader: Option<R>,
+    all: &mut Vec<u8>,
+    sink: Option<&LineSink>,
+) {
+    let Some(mut reader) = reader else {
+        return;
+    };
+    let mut pending = Vec::new();
+    let mut chunk = [0_u8; 8192];
+    loop {
+        let read = match reader.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(read) => read,
+        };
+        let Some(bytes) = chunk.get(..read) else {
+            break;
+        };
+        all.extend_from_slice(bytes);
+        let Some(sink) = sink else {
+            continue;
+        };
+        pending.extend_from_slice(bytes);
+        while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = pending.drain(..=end).collect();
+            sink(&clean_line(&line));
+        }
+    }
+    if let Some(sink) = sink
+        && !pending.is_empty()
+    {
+        sink(&clean_line(&pending));
+    }
+}
+
+fn clean_line(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.strip_suffix('\n').unwrap_or(&text);
+    text.strip_suffix('\r').unwrap_or(text).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use super::{CommandRequest, CommandResult, CommandRunner, ProcessRunner, clean_line};
+
+    const LONG: Duration = Duration::from_secs(30);
+
+    fn echo(text: &str) -> CommandRequest {
+        if cfg!(windows) {
+            CommandRequest::new("cmd", ["/c", &format!("echo {text}")], LONG)
+        } else {
+            CommandRequest::new("/bin/echo", [text], LONG)
+        }
+    }
+
+    fn shell(script: &str) -> CommandRequest {
+        if cfg!(windows) {
+            CommandRequest::new("cmd", ["/c", script], LONG)
+        } else {
+            CommandRequest::new("/bin/sh", ["-c", script], LONG)
+        }
+    }
+
+    fn copy_stdin() -> CommandRequest {
+        if cfg!(windows) {
+            CommandRequest::new("findstr", ["^"], LONG)
+        } else {
+            CommandRequest::new("/bin/cat", Vec::<String>::new(), LONG)
+        }
+    }
+
+    fn sleep_ten_seconds() -> CommandRequest {
+        if cfg!(windows) {
+            CommandRequest::new(
+                "powershell",
+                ["-NoProfile", "-Command", "Start-Sleep -Seconds 10"],
+                LONG,
+            )
+        } else {
+            CommandRequest::new("/bin/sleep", ["10"], LONG)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_command_that_works_gives_its_output_and_exit_zero() {
+        let result = ProcessRunner.run(echo("ponte")).await;
+        assert!(result.succeeded(), "{result:?}");
+        assert_eq!(result.stdout.trim_end(), "ponte");
+        assert_eq!(result.stderr, "");
+    }
+
+    #[tokio::test]
+    async fn a_command_that_fails_keeps_its_exit_code_and_stderr() {
+        let result = ProcessRunner.run(shell("echo falhou 1>&2&& exit 7")).await;
+        assert!(!result.succeeded());
+        assert_eq!(result.exit_code, 7);
+        assert_eq!(result.stderr.trim_end(), "falhou");
+        assert!(!result.timed_out);
+    }
+
+    #[tokio::test]
+    async fn a_program_that_does_not_exist_is_a_failure_that_says_so() {
+        let request = CommandRequest::new("nao-existe-este-programa", ["x"], LONG);
+        let result = ProcessRunner.run(request).await;
+        assert_eq!(result.exit_code, -1);
+        assert!(
+            result
+                .stderr
+                .starts_with("não consegui rodar nao-existe-este-programa: "),
+            "{result:?}"
+        );
+        assert!(!result.timed_out);
+    }
+
+    #[tokio::test]
+    async fn stdin_reaches_the_command() {
+        let result = ProcessRunner
+            .run(copy_stdin().with_stdin("uma linha\noutra linha\n"))
+            .await;
+        assert!(result.succeeded(), "{result:?}");
+        let lines: Vec<&str> = result.stdout.lines().collect();
+        assert_eq!(lines, ["uma linha", "outra linha"]);
+    }
+
+    #[tokio::test]
+    async fn a_command_slower_than_the_timeout_is_killed() {
+        let mut request = sleep_ten_seconds();
+        request.timeout = Duration::from_millis(300);
+        let started = Instant::now();
+        let result = ProcessRunner.run(request).await;
+        assert!(result.timed_out, "{result:?}");
+        assert!(!result.succeeded());
+        assert!(started.elapsed() < Duration::from_secs(8));
+    }
+
+    #[tokio::test]
+    async fn each_line_is_handed_over_without_the_line_ending() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let request = shell("echo um&& echo dois").with_lines(move |line| {
+            sink.lock().unwrap().push(line.to_owned());
+        });
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded(), "{result:?}");
+        assert_eq!(*seen.lock().unwrap(), ["um", "dois"]);
+        assert_eq!(result.stdout.lines().collect::<Vec<_>>(), ["um", "dois"]);
+    }
+
+    #[test]
+    fn a_line_loses_only_its_ending() {
+        assert_eq!(clean_line(b"texto\r\n"), "texto");
+        assert_eq!(clean_line(b"texto\n"), "texto");
+        assert_eq!(clean_line(b"texto"), "texto");
+        assert_eq!(clean_line(b" com espaco \n"), " com espaco ");
+    }
+
+    #[test]
+    fn success_needs_exit_zero_and_no_timeout() {
+        assert!(CommandResult::success("ok").succeeded());
+        assert!(!CommandResult::failure(1, "erro").succeeded());
+        let mut late = CommandResult::success("");
+        late.timed_out = true;
+        assert!(!late.succeeded());
+    }
+}

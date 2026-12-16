@@ -45,9 +45,19 @@ O nome que a pessoa vê é **Bridge**, "a Bridge" (app instalado `build/Bridge.a
   - `Tests/BuildGateTests`: git e processos de verdade onde dá; kiwi, Touch ID e Windows falsos. O `SourceMirrorLiveTests` só roda com `KIWIBRIDGE_LIVE=1`, num repo de teste no Windows.
 - `scripts/check-privileged-deps.sh` (T2212): o passo `privileged deps` do `repo / static`. Falha se o `kb-run-build`, que roda como `kiwibuild`, ganhar dependência além do `BuildGateCore`, ou se o `BuildGateCore` ganhar alguma.
 - `scripts/merge-pr.sh` (T2378): o merge de todo PR (`AGENTS.md`). Confere o head, monta o squash com o título, os assuntos dos commits (sem os merges do `main`) e os trailers do commit do head no último parágrafo, e roda o `gh pr merge --squash --auto --match-head-commit`. Testado com um `gh` falso no `MergeScriptTests`.
-- `scripts/check-forbidden.sh` (T1196): o passo `forbidden` do `repo / static`. Recusa em `Sources` e `Tests` o que o `AGENTS.md` proíbe (`Any`, `try!`, `as!`, `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `swift-format-ignore`) e diz arquivo e linha.
+- `scripts/check-forbidden.sh` (T1196): o passo `forbidden` do `repo / static`. Recusa em `Sources` e `Tests` o que o `AGENTS.md` proíbe (`Any`, `try!`, `as!`, `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `swift-format-ignore`) e diz arquivo e linha. Na pasta `tauri` (T2910), recusa no Rust os atributos que calam o compilador ou o clippy (`allow`, `expect`), o `rustfmt::skip` e o `unsafe`, e na tela `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `oxlint-disable` e `eslint-disable`; não olha `target`, `node_modules` nem `dist`.
 - `scripts/check-agent-trailer.sh BASE [HEAD]` (T1194): confere o trailer `Agent:` em cada commit de `BASE..HEAD` (merges também), pelo `git interpret-trailers --parse`, e diz qual commit falhou. Aceita qualquer pessoa no formato; `--person NOME` (ou `AGENT_TRAILER_PERSON`) exige uma. O CI roda só no intervalo do PR: a história de antes não tem o trailer. `-h` mostra o uso.
 - `scripts/changelog.sh [--write]` (T1197): o `CHANGELOG.md` a partir dos PRs que entraram no `main` (`gh pr list`), com título e link, agrupados pelo dia do merge, o mais novo em cima. Só conta o PR cujo commit está no `HEAD`. Sem PR, fica só o cabeçalho. Se o `gh` falha, não mexe no arquivo. `--write` grava; sem ele, imprime.
+- `tauri/` (T2910, spec #2818): a base nova da Bridge, em Tauri 2, que roda no Windows e no Mac. Sai primeiro no Windows; a Bridge do Mac continua sendo a SwiftUI de `Sources/KiwiBridge` até o dono decidir trocar. Por enquanto é só a base: uma janela que diz "Bridge" e em que computador a pessoa está.
+  - `Cargo.toml`: o workspace do Rust, com os lints que valem pros dois crates (`unsafe` proibido; `unwrap`, `expect`, `panic!`, `todo!`, `dbg!` e `#[allow]` negados) e o perfil de release enxuto. `clippy.toml` libera `unwrap`, `expect` e `panic!` só nos testes. `rust-toolchain.toml` fixa a versão do Rust; `Cargo.lock` vai no repo.
+  - `core/` (crate `bridge-core`): o núcleo sem janela, sem nada do Tauri, pra testar em segundos.
+    - `command.rs`: o `CommandRunner` (trait), irmão do de `Sources/BridgeCore/CommandRunner.swift`: programa, argumentos, entrada padrão, tempo limite e uma função que recebe cada linha. O `ProcessRunner` roda o processo de verdade pelo `tokio`, sem abrir janela de console no Windows, e mata o processo quando o tempo acaba ou quando quem pediu desiste. Programa que não existe vira um resultado com saída `-1` e o motivo, nunca um pânico.
+    - `fake.rs`: o `FakeRunner` dos testes. Responde por uma função (`new`) ou por uma fila (`in_order`), guarda cada chamada (`calls`) e entrega as linhas a quem pediu. Código que roda `ssh`, `kiwi`, `claude` ou PowerShell recebe um `&dyn CommandRunner` e é testado com ele.
+    - `computer.rs`: `Computer` (`Mac` ou `Windows`), com `current()` (este computador) e `other()` (o outro). Vai pra tela como `"mac"` ou `"windows"`.
+  - `src-tauri/` (crate `bridge-app`, executável `bridge`): a casca do Tauri. `src/main.rs` registra os comandos que a tela chama (hoje só `this_computer`) e abre a janela; `tauri.conf.json` tem o nome (`Bridge`), o identificador `com.kiwiinit.bridge` (diferente do `com.kiwiinit.kiwibridge` da SwiftUI, pra as duas não dividirem pasta nem ajustes), a janela e a regra de conteúdo (CSP); `capabilities/default.json` não dá nenhuma permissão de plugin à janela; `icons/` saiu do `Resources/AppIcon-flat.png` com o `tauri icon`.
+  - `src/` (a tela, TypeScript e React, montada pelo Vite): `computer.ts` chama o núcleo e confere a resposta antes de virar tipo; `Home.tsx` é a tela; `App.tsx` liga os dois. Os testes (`*.test.ts[x]`) rodam no `bun test`, sem janela.
+  - `package.json`: `bun run check` (formato com `oxfmt`, `oxlint`, `tsc` e `bun test`), `bun run build` (Vite, gera `dist/`) e `bun run tauri` (a CLI do Tauri). Versões exatas, com o `bun.lock` no repo.
+- `scripts/smoke-tauri.ps1` e `scripts/smoke-tauri.sh` (T2910): abrem a Bridge em Tauri já montada, esperam 10 s de pé, tiram uma imagem da tela (`tauri/target/smoke/`) e pedem pra fechar. No Windows o script também lê a janela pela acessibilidade do sistema e só passa se ela disser "Bridge" e "Você está no Windows.", o que prova o caminho inteiro (núcleo, comando, tela). Só rodam no CI.
 
 ## Build e testes
 ```sh
@@ -69,6 +79,22 @@ scripts/check-agent-trailer.sh BASE HEAD      # repo / static, só em PR: a linh
 swift build && swift test                     # test / unit
 scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
 ```
+
+A Bridge em Tauri (`tauri / windows` e `tauri / macos`, em máquinas do GitHub), de dentro de `tauri/`:
+```sh
+bun install --frozen-lockfile
+bun run check                                                       # formato, lint, tipos e testes da tela
+bun run build                                                       # a tela em dist/ (o crate do app precisa dela pra compilar)
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+bun run tauri build --bundles nsis                                  # no macOS: --bundles app
+../scripts/smoke-tauri.ps1                                          # no macOS: ../scripts/smoke-tauri.sh
+```
+- O Rust instalado pelo `rustup` não entra no `PATH` sozinho: chame `~/.cargo/bin/cargo` ou ponha `~/.cargo/bin` no `PATH` do comando.
+- No Mac de trabalho, rode só o que é rápido e não abre janela: `bun run check`, `cargo fmt --all --check` e, só do núcleo, `cargo clippy -p bridge-core --all-targets --locked -- -D warnings` e `cargo test -p bridge-core --locked`. O crate do app (que compila o Tauri inteiro), o build e o smoke ficam com o CI.
+- A imagem da janela de cada rodada fica 7 dias no artefato `tauri-windows-window` ou `tauri-macos-window`.
+- O cache do `cargo` (`~/.cargo` e `tauri/target`) troca quando muda o `Cargo.lock` ou o `rust-toolchain.toml`.
 - Runner `xcode-27` com o **Xcode 27.2 fixo** (`DEVELOPER_DIR` no topo do `ci.yml`): o mesmo Swift e o mesmo `swift format` dos Macs. Subir de Xcode é mudar essa linha, num PR. `scripts/ci-toolchain.sh` imprime as versões e falha se esse Xcode não existir na máquina.
-- O `ci-ok` só passa com `repo / static`, `test / unit` e `build / app` em `success`.
+- O `ci-ok` só passa com `repo / static`, `test / unit`, `build / app`, `tauri / windows` e `tauri / macos` em `success`.
 - `git config blame.ignoreRevsFile .git-blame-ignore-revs` faz o `git blame` pular o commit que só formatou.
