@@ -52,6 +52,14 @@ public enum SessionEnd {
         return Confirmation(title: "\(verb) a sessão \(session.label)?", action: verb, message: lines.joined(separator: " "))
     }
 
+    public static func releaseCommand(_ seat: ParkedSeat) -> String {
+        "kiwi -c \(seat.channel) --as \(seat.handle) seat release --stale --force"
+    }
+
+    static func stuckSeat(_ seat: ParkedSeat, on device: SessionDevice, why: SessionError) -> String {
+        "O assento de @\(seat.handle) ficou segurado, sem sessão (\(why.description)). Pra soltar, rode no \(device.label): \(releaseCommand(seat))"
+    }
+
     public static func notice(_ outcome: Outcome, session: BackgroundSession, on device: SessionDevice) -> String {
         var text =
             switch outcome.state {
@@ -111,7 +119,7 @@ extension BackgroundSessions {
         }
         if let held {
             if let error = await releaseSeat(held, in: session.cwd) {
-                outcome.seatProblem = "O assento de @\(held.handle) ficou segurado, sem sessão: \(error.description)"
+                outcome.seatProblem = SessionEnd.stuckSeat(held, on: device, why: error)
             } else {
                 outcome.freedSeat = held.handle
             }

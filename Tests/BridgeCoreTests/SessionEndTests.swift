@@ -124,7 +124,17 @@ import Testing
         let outcome = try await end("aa11bb22", on: sim)
         #expect(outcome.state == .removed)
         #expect(outcome.freedSeat == nil)
-        #expect(outcome.seatProblem == "O assento de @b1 ficou segurado, sem sessão: Soltar o assento de @b1 saiu com erro 1: release refused")
+        #expect(
+            outcome.seatProblem
+                == "O assento de @b1 ficou segurado, sem sessão (Soltar o assento de @b1 saiu com erro 1: release refused). "
+                + "Pra soltar, rode no Windows: kiwi -c side-project --as b1 seat release --stale --force")
+    }
+
+    @Test func onTheMacTheStuckSeatSaysToReleaseItThere() async throws {
+        let mac = MacSim(sessions: [b1], seats: ["aa11bb22": "b1"])
+        mac.sim.set { $0.failRelease = true }
+        let outcome = try await end("aa11bb22", on: mac, device: .mac)
+        #expect(outcome.seatProblem?.hasSuffix("Pra soltar, rode no Mac: kiwi -c side-project --as b1 seat release --stale --force") == true)
     }
 
     @Test(arguments: [
