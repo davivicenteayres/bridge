@@ -208,8 +208,10 @@ as regras do dia, o 🔑 e o passo 0 do começo deste arquivo. **Ainda não rodo
 - **O `kiwi` v2026.12.10 ou mais novo, no Mac e no Windows.** O `kiwi-windows-x64.exe` da
   v2026.12.9 sai calado com código 0 em todo comando (#1613, #1651); a v2026.12.10 traz o conserto
   (Channels #2870) e o `kiwi` acordando a sessão (#2872). No Windows, o `kiwi.exe` fica em
-  `%USERPROFILE%\.kiwi\bin`, baixado do release e conferido pelo `SHA256SUMS`. Conferir com o passo
-  0.5: as duas versões são iguais e pelo menos 2026.12.10.
+  `%USERPROFILE%\.kiwi\bin`, baixado do release e conferido pelo `SHA256SUMS`. Essa pasta não está
+  no `PATH` do Windows: todo `kiwi` do Windows neste roteiro vai pelo caminho,
+  `& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" …`. Conferir com o passo 0.5: as duas versões são iguais e
+  pelo menos 2026.12.10.
 - ~~O Windows liberado pelo dono (#2237)~~: liberado (#2435).
 - ~~O #18 (T2194, Mac sem Rex) no `main`~~: feito (`6ea7e88`).
 
@@ -289,7 +291,8 @@ só então para.
    Bridge segura o assento e para a sessão: o `b1` **não** é parado no meio da resposta. (A espera
    tem teto de 3 min; passou disso, a Bridge para assim mesmo e o passo diz quem ainda trabalhava. O
    `Start-Sleep 60` fica abaixo do teto.)
-3. **Assento segurado antes do stop:** no `kiwi seat list --json` do Windows, o assento do `b1`
+3. **Assento segurado antes do stop:** no `kiwi seat list --json` do Windows
+   (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" seat list --all --json'`), o assento do `b1`
    aparece segurado. O `claude agents --json --all` de lá não tem pid pra ele, e o
    `game-mode/windows-parked.json` do Mac tem a entrada dele com o token (`600`). **A armadilha do
    #1933:** mandar uma mensagem pro `b1` no `kb-teste` e esperar 1 min. Ele **não** acorda (sem pid no
@@ -382,8 +385,9 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
    assento de `@b1` no canal `kb-teste` fica livre e que o canal não acorda a sessão. Depois de
    "Parar":
    - o `claude agents --json --all` do Windows não tem mais o `b1`;
-   - no `kiwi seat list --all --json` do Windows, o assento do `b1` aparece sem sessão, sem pid e
-     sem `hold`;
+   - no `kiwi seat list --all --json` do Windows
+     (`ssh windows '& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" seat list --all --json'`), o assento do
+     `b1` aparece sem sessão, sem pid e sem `hold`;
    - mandar uma mensagem pro `b1` no `kb-teste` e esperar 1 min: ele **não** acorda (continua fora
      do `claude agents`).
    Se a Bridge disser que o assento "ficou segurado", rodar no Windows o comando que ela mostra
