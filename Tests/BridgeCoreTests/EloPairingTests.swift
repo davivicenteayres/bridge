@@ -24,8 +24,8 @@ import Testing
 }
 
 final class PairChanges: Sendable {
-    let seen = Mutex<[EloPairRequest?]>([])
-    func record(_ request: EloPairRequest?) { seen.withLock { $0.append(request) } }
+    let seen = Mutex<[EloPairCard?]>([])
+    func record(_ card: EloPairCard?) { seen.withLock { $0.append(card) } }
 }
 
 @Suite struct EloPairingsTests {
@@ -53,7 +53,7 @@ final class PairChanges: Sendable {
         #expect(await pairings.accept(asked.id) == .added)
         #expect(store.key(named: "windows-hello")?.publicKey == spki.base64EncodedString())
         #expect(await pairings.current == nil)
-        #expect(changes.seen.withLock { $0 } == [asked, nil])
+        #expect(changes.seen.withLock { $0 } == [.asking(asked), nil])
         let mode = try FileManager.default.attributesOfItem(atPath: store.url.path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
     }
@@ -87,21 +87,59 @@ final class PairChanges: Sendable {
         #expect(await pairings.current == asked)
         clock.advance(EloPairings.lifetime + 1)
         await pairings.expire(asked.id)
-        #expect(changes.seen.withLock { $0 } == [asked, nil])
+        #expect(changes.seen.withLock { $0 } == [.asking(asked), nil])
     }
 
-    @Test func aNewAskReplacesTheOldCard() async throws {
+    @Test func aSecondAskWhileACardIsOpenClosesBothAndAddsNothing() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pairings = pairings()
+        let spki = try EloRSATests.data(EloRSATests.opensslSPKI)
+        #expect(await pairings.ask(key: "first", spki: spki) != nil)
+        let first = try #require(await pairings.current)
+        #expect(await pairings.ask(key: "second", spki: spki) == nil)
+        #expect(await pairings.current == nil)
+        #expect(await pairings.accept(first.id) == .gone)
+        #expect(store.load().isEmpty)
+        let seen = changes.seen.withLock { $0 }
+        #expect(seen.count == 2)
+        guard case .clash = seen.last else {
+            Issue.record("the card did not say two asks came at once")
+            return
+        }
+    }
+
+    @Test func afterAClashAFreshAskOpensACardAgain() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let pairings = pairings()
         let spki = try EloRSATests.data(EloRSATests.opensslSPKI)
         _ = await pairings.ask(key: "first", spki: spki)
-        let first = try #require(await pairings.current)
         _ = await pairings.ask(key: "second", spki: spki)
-        #expect(await pairings.accept(first.id) == .gone)
-        let second = try #require(await pairings.current)
-        #expect(second.key == "second")
-        #expect(await pairings.accept(second.id) == .added)
-        #expect(store.load().map(\.name) == ["second"])
+        #expect(await pairings.ask(key: "again", spki: spki) != nil)
+        let again = try #require(await pairings.current)
+        #expect(await pairings.accept(again.id) == .added)
+        #expect(store.load().map(\.name) == ["again"])
+    }
+
+    @Test func anAskAfterTheOldCardExpiredIsNotAClash() async throws {
+        let pairings = pairings()
+        let spki = try EloRSATests.data(EloRSATests.opensslSPKI)
+        _ = await pairings.ask(key: "first", spki: spki)
+        clock.advance(EloPairings.lifetime + 1)
+        #expect(await pairings.ask(key: "second", spki: spki) != nil)
+        #expect(await pairings.current?.key == "second")
+    }
+
+    @Test func theCardSaysWhenItReplacesARegisteredKey() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let added = clock.now().addingTimeInterval(-86_400)
+        try store.add(EloKey(name: "windows-hello", publicKey: "AAAA", addedAt: added))
+        let pairings = pairings()
+        let spki = try EloRSATests.data(EloRSATests.opensslSPKI)
+        _ = await pairings.ask(key: "windows-hello", spki: spki)
+        #expect(await pairings.current?.replaces == added)
+        await pairings.decline(try #require(await pairings.current).id)
+        _ = await pairings.ask(key: "other", spki: spki)
+        #expect(await pairings.current?.replaces == nil)
     }
 }
 
@@ -148,6 +186,20 @@ final class PairChanges: Sendable {
         let line = await talk.receive(Self.pair(spki)).lines.first
         #expect(try EloConversationTests.answer(line).error?.code == "bad_args")
         #expect(await pairings.current == nil)
+    }
+
+    @Test func aSecondPairWhileTheCardIsOpenIsNotAllowedAndClosesIt() async throws {
+        let pairings = EloPairings(keys: EloKeyStore(url: folder.appending(path: "elo-keys.json")))
+        let talk = await talk(pairings)
+        let first = await talk.receive(Self.pair(EloRSATests.opensslSPKI)).lines.first
+        #expect(try EloConversationTests.answer(first).ok)
+        let second = await talk.receive(Self.pair(EloRSATests.opensslSPKI)).lines.first
+        #expect(try EloConversationTests.answer(second).error?.code == "not_allowed")
+        #expect(await pairings.current == nil)
+    }
+
+    @Test func theCodeIsShownInTwoGroupsOfThree() {
+        #expect(EloPairCode.shown("023652") == "023 652")
     }
 
     @Test func withoutPairingTheMacDoesNotServeIt() async throws {

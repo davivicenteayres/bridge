@@ -7,13 +7,27 @@ public struct EloPairRequest: Sendable, Equatable, Identifiable {
     public let publicKey: String
     public let code: String
     public let askedAt: Date
+    public let replaces: Date?
 
-    public init(id: UUID = UUID(), key: String, publicKey: String, code: String, askedAt: Date) {
+    public init(id: UUID = UUID(), key: String, publicKey: String, code: String, askedAt: Date, replaces: Date? = nil) {
         self.id = id
         self.key = key
         self.publicKey = publicKey
         self.code = code
         self.askedAt = askedAt
+        self.replaces = replaces
+    }
+}
+
+public enum EloPairCard: Sendable, Equatable, Identifiable {
+    case asking(EloPairRequest)
+    case clash(UUID)
+
+    public var id: UUID {
+        switch self {
+        case .asking(let request): request.id
+        case .clash(let id): id
+        }
     }
 }
 
@@ -23,6 +37,10 @@ public enum EloPairCode {
         let number = hash.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
         let digits = String(number % 1_000_000)
         return String(repeating: "0", count: 6 - digits.count) + digits
+    }
+
+    public static func shown(_ code: String) -> String {
+        "\(code.prefix(3)) \(code.dropFirst(3))"
     }
 
     public static func newPairNonce() -> Data {
@@ -42,23 +60,29 @@ public actor EloPairings {
 
     let keys: EloKeyStore
     let now: @Sendable () -> Date
-    let onChange: @Sendable (EloPairRequest?) -> Void
+    let onChange: @Sendable (EloPairCard?) -> Void
     private var pending: EloPairRequest?
 
     public init(
         keys: EloKeyStore = EloKeyStore(), now: @escaping @Sendable () -> Date = { Date() },
-        onChange: @escaping @Sendable (EloPairRequest?) -> Void = { _ in }
+        onChange: @escaping @Sendable (EloPairCard?) -> Void = { _ in }
     ) {
         self.keys = keys
         self.now = now
         self.onChange = onChange
     }
 
-    public func ask(key: String, spki: Data, pairNonce: Data = EloPairCode.newPairNonce()) -> String {
+    public func ask(key: String, spki: Data, pairNonce: Data = EloPairCode.newPairNonce()) -> String? {
+        if current != nil {
+            pending = nil
+            onChange(.clash(UUID()))
+            return nil
+        }
         let request = EloPairRequest(
-            key: key, publicKey: spki.base64EncodedString(), code: EloPairCode.code(spki: spki, pairNonce: pairNonce), askedAt: now())
+            key: key, publicKey: spki.base64EncodedString(), code: EloPairCode.code(spki: spki, pairNonce: pairNonce), askedAt: now(),
+            replaces: keys.key(named: key)?.addedAt)
         pending = request
-        onChange(request)
+        onChange(.asking(request))
         return EloApproval.base64URL(pairNonce)
     }
 

@@ -10,22 +10,27 @@ extension AppModel {
     func watchPairings() {
         let changes = pairChangesStream
         Task { [weak self] in
-            for await request in changes {
-                self?.showPairing(request)
+            for await card in changes {
+                self?.showPairing(card)
             }
         }
         if isDemo, CommandLine.arguments.contains("--demo-keys") {
             try? eloKeys.add(EloKey(name: "windows-hello", publicKey: "AAAA", addedAt: Date().addingTimeInterval(-3 * 3600)))
             registeredKeys = eloKeys.load()
         }
-        if isDemo, CommandLine.arguments.contains("--demo-pair") {
-            Task { _ = await pairings.ask(key: "windows-hello", spki: Data(repeating: 7, count: 294)) }
+        if isDemo, CommandLine.arguments.contains("--demo-pair") || CommandLine.arguments.contains("--demo-pair-clash") {
+            let clash = CommandLine.arguments.contains("--demo-pair-clash")
+            Task {
+                _ = await pairings.ask(key: "windows-hello", spki: Data(repeating: 7, count: 294))
+                if clash { _ = await pairings.ask(key: "windows-hello", spki: Data(repeating: 8, count: 294)) }
+            }
         }
     }
 
-    private func showPairing(_ request: EloPairRequest?) {
-        pairRequest = request
-        guard let request else { return }
+    private func showPairing(_ card: EloPairCard?) {
+        if card == nil, case .clash = pairCard { return }
+        pairCard = card
+        guard case .asking(let request) = card else { return }
         eloNotice = nil
         let pairings = pairings
         Task {
@@ -39,7 +44,10 @@ extension AppModel {
         if !isDemo {
             let context = LAContext()
             do {
-                guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "registrar a chave do Windows Hello")
+                guard
+                    try await context.evaluatePolicy(
+                        .deviceOwnerAuthenticationWithBiometrics,
+                        localizedReason: "registrar a chave do Windows Hello com o código \(EloPairCode.shown(request.code))")
                 else { return }
             } catch {
                 // A cancel or a failed finger keeps the card open: the person can try again or decline.
@@ -53,6 +61,10 @@ extension AppModel {
         case .failed(let why): eloNotice = why
         }
         registeredKeys = eloKeys.load()
+    }
+
+    func closeClash() {
+        if case .clash = pairCard { pairCard = nil }
     }
 
     func declinePairing(_ request: EloPairRequest) async {

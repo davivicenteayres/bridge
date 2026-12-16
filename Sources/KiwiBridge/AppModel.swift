@@ -59,8 +59,8 @@ final class AppModel {
     private var eloTask: Task<Void, Never>?
     let eloKeys: EloKeyStore
     let pairings: EloPairings
-    let pairChangesStream: AsyncStream<EloPairRequest?>
-    var pairRequest: EloPairRequest?
+    let pairChangesStream: AsyncStream<EloPairCard?>
+    var pairCard: EloPairCard?
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
@@ -68,7 +68,7 @@ final class AppModel {
         isDemo = demo
         service = demo ? DemoService() : WindowsBridge(config: .live())
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
-        let (changes, changed) = AsyncStream.makeStream(of: EloPairRequest?.self)
+        let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
         pairChangesStream = changes
         pairings = EloPairings(keys: eloKeys, onChange: { changed.yield($0) })
         registeredKeys = eloKeys.load()

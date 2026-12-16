@@ -207,7 +207,7 @@ struct EloKeysRows: View {
                     .accessibilityLabel("Tirar a chave \(key.name)")
             }
         }
-        if let notice = model.eloNotice, model.pairRequest == nil {
+        if let notice = model.eloNotice, model.pairCard == nil {
             Text(notice).font(.callout).foregroundStyle(.secondary)
         }
     }

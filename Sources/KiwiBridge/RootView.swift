@@ -77,8 +77,8 @@ struct RootView: View {
             }
             .interactiveDismissDisabled()
         }
-        .sheet(item: Binding(get: { asking ? nil : model.pairRequest }, set: { _ in })) { request in
-            EloPairSheet(request: request)
+        .sheet(isPresented: Binding(get: { !asking && model.pairCard != nil }, set: { _ in })) {
+            EloPairCardView()
                 .interactiveDismissDisabled()
         }
         .onChange(of: gate.attention) {

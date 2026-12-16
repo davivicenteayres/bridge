@@ -111,7 +111,7 @@ Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, u
 - **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join`). Sozinho ele não abre nada sem a chave do membro.
 - **Depois da volta**, o `kiwi` do Mac guarda um registro velho do assento do agente. Ele não serve pra nada sem a chave, e a Bridge não limpa porque a limpeza do `kiwi` soltaria os de outros agentes também.
 - **O `ssh`** confia nas chaves e no `known_hosts` que a pessoa configurou. A Bridge não muda nenhum dos dois.
-- **O código de 6 dígitos do registro** é a única coisa que liga a chave que chega ao Windows da pessoa. Quem aceita sem conferir os dois códigos pode registrar a chave de outro programa que fale pelo elo.
+- **O código de 6 dígitos do registro** é a única coisa que liga a chave que chega ao Windows da pessoa. Quem aceita sem conferir os dois códigos pode registrar a chave de outro programa que fale pelo elo. Pra o código não trocar enquanto a pessoa confere, um segundo pedido com um cartão aberto fecha os dois e nada é registrado, e o código também aparece na caixa do Touch ID.
 - **O Windows Hello aceita o PIN**, e a caixa dele não mostra o que assina. A Bridge do Windows mostra o `summary` antes, mas um programa que já roda como a pessoa no Windows pode pedir o Hello com outro texto.
 
 ## Achou um problema?

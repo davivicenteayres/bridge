@@ -30,6 +30,9 @@ public enum SettingsTexts {
 
     public static let eloPairCheck = "Confira se o Windows mostra o mesmo código. Se não for igual, recuse."
 
+    public static let eloPairClash =
+        "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows."
+
     public static let terminal =
         "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`."
 
@@ -37,6 +40,6 @@ public enum SettingsTexts {
 
     public static let all = [
         subtitle, sessions, ponte, ponteDemo, stayHere, stayHereEmpty, projectFolders, projectFoldersEmpty, connection, elo, eloKeysEmpty,
-        eloPairTitle, eloPair, eloPairCheck, terminal, log,
+        eloPairTitle, eloPair, eloPairCheck, eloPairClash, terminal, log,
     ]
 }

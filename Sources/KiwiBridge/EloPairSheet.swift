@@ -1,6 +1,17 @@
 import BridgeCore
 import SwiftUI
 
+struct EloPairCardView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        switch model.pairCard {
+        case .asking(let request): EloPairSheet(request: request).id(request.id)
+        case .clash, nil: EloPairClashSheet()
+        }
+    }
+}
+
 struct EloPairSheet: View {
     @Environment(AppModel.self) private var model
     let request: EloPairRequest
@@ -15,7 +26,7 @@ struct EloPairSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 6) {
-                Text(Self.spaced(request.code))
+                Text(EloPairCode.shown(request.code))
                     .font(.system(size: 44, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .textSelection(.enabled)
@@ -27,6 +38,13 @@ struct EloPairSheet: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 16))
+            if let replaces = request.replaces {
+                Text(
+                    "Substitui a chave \"\(request.key)\" registrada em \(replaces.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Format.locale)))."
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
             Label(SettingsTexts.eloPairCheck, systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(.orange)
@@ -59,8 +77,28 @@ struct EloPairSheet: View {
         .padding(28)
         .frame(width: 520)
     }
+}
 
-    static func spaced(_ code: String) -> String {
-        "\(code.prefix(3)) \(code.dropFirst(3))"
+struct EloPairClashSheet: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(SettingsTexts.eloPairTitle, systemImage: "exclamationmark.triangle.fill")
+                .font(.title2.bold())
+                .foregroundStyle(.orange)
+            Text(SettingsTexts.eloPairClash)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Fechar") { model.closeClash() }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+        }
+        .padding(28)
+        .frame(width: 520)
     }
 }
