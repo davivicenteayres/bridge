@@ -69,10 +69,17 @@ final class AppModel {
         guard eloTask == nil else { return }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version)
+        let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
-            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac) },
-            onState: { [weak self] state in Task { @MainActor in self?.eloState = state } })
-        eloTask = Task { await link.run() }
+            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac) }, onState: { changed.yield($0) })
+        eloTask = Task { [weak self] in
+            async let running: Void = link.run()
+            for await state in states {
+                self?.eloState = state
+                if state == .off { break }
+            }
+            await running
+        }
     }
 
     func startPolling(every interval: Duration = .seconds(10)) {

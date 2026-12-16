@@ -103,12 +103,14 @@ public struct ProcessEloTransport: EloTransport {
 final class ProcessEloPipe: EloPipe {
     let incoming: AsyncStream<EloLineEvent>
     private let input: FileHandle
-    private let state: Mutex<(process: Process, closed: Bool)>
+    private let writes = DispatchQueue(label: "com.kiwiinit.kiwibridge.elo.write")
+    private let onQueue: Mutex<(process: Process, inputClosed: Bool)>
+    private let closing = Mutex(false)
 
     private init(incoming: AsyncStream<EloLineEvent>, input: FileHandle, process: sending Process) {
         self.incoming = incoming
         self.input = input
-        state = Mutex((process, false))
+        onQueue = Mutex((process, false))
     }
 
     static func start(_ executable: String, _ arguments: [String]) -> ProcessEloPipe? {
@@ -153,10 +155,38 @@ final class ProcessEloPipe: EloPipe {
     }
 
     func send(_ line: String) {
-        let closed = state.withLock { $0.closed }
-        guard !closed else { return }
         let data = Data((line + "\n").utf8)
-        let fd = input.fileDescriptor
+        writes.async { [self] in
+            onQueue.withLock { s in
+                guard !s.inputClosed else { return }
+                Self.writeAll(data, to: input.fileDescriptor)
+            }
+        }
+    }
+
+    func close() {
+        let first = closing.withLock { closing in
+            guard !closing else { return false }
+            closing = true
+            return true
+        }
+        guard first else { return }
+        writes.async { [self] in
+            onQueue.withLock { s in
+                s.inputClosed = true
+                try? input.close()
+            }
+        }
+        writes.asyncAfter(deadline: .now() + Self.exitGrace) { [self] in
+            onQueue.withLock { s in
+                if s.process.isRunning { s.process.terminate() }
+            }
+        }
+    }
+
+    static let exitGrace: TimeInterval = 3
+
+    static func writeAll(_ data: Data, to fd: Int32) {
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             guard var p = raw.baseAddress else { return }
             var left = raw.count
@@ -170,17 +200,6 @@ final class ProcessEloPipe: EloPipe {
                 left -= n
             }
         }
-    }
-
-    func close() {
-        let first = state.withLock { s in
-            guard !s.closed else { return false }
-            s.closed = true
-            if s.process.isRunning { s.process.terminate() }
-            return true
-        }
-        guard first else { return }
-        try? input.close()
     }
 }
 

@@ -247,4 +247,41 @@ struct GatedMac: EloMac {
         let fresh = try #require(UserDefaults(suiteName: "elo-\(UUID().uuidString)"))
         #expect(!EloSwitch.isOn(in: fresh))
     }
+
+    @Test func linesSentAtTheSameTimeNeverMix() async throws {
+        let pipe = try #require(await ProcessEloTransport(executable: "/bin/cat", arguments: []).connect())
+        let letters = Array("abcdefghijklmnopqrst")
+        await withTaskGroup(of: Void.self) { group in
+            for letter in letters {
+                group.addTask { pipe.send(String(repeating: letter, count: 30_000)) }
+            }
+        }
+        let watchdog = Task {
+            try? await Task.sleep(for: .seconds(10))
+            pipe.close()
+        }
+        var seen: [Character] = []
+        for await event in pipe.incoming {
+            guard case .line(let line) = event, let first = line.first else {
+                Issue.record("veio \(event)")
+                break
+            }
+            #expect(line.count == 30_000)
+            #expect(line.allSatisfy { $0 == first })
+            seen.append(first)
+            if seen.count == letters.count { break }
+        }
+        #expect(Set(seen) == Set(letters))
+        pipe.close()
+        watchdog.cancel()
+    }
+
+    @Test func aLineSentRightBeforeClosingStillGoesOut() async throws {
+        let pipe = try #require(await ProcessEloTransport(executable: "/bin/cat", arguments: []).connect())
+        pipe.send("bye")
+        pipe.close()
+        var events: [EloLineEvent] = []
+        for await event in pipe.incoming { events.append(event) }
+        #expect(events == [.line("bye")])
+    }
 }
