@@ -1,0 +1,189 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+extension NativeWorld {
+    var macKey: String { "\(mac.home)/\(nativeKey)" }
+    var macCursor: String { "\(mac.home)/\(nativeCursor)" }
+    static let macTurn = Data("{\"turno\":\"feito no Mac\"}\r\n".utf8)
+    static let windowsTurn = Data("{\"turno\":\"feito no Windows\"}\r\n".utf8)
+
+    func stuckAfterStart(macAlive: Bool, windowsTurn: Bool = false) async throws -> CrossingRecord {
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: (macConversation as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        #expect(fm.createFile(atPath: macConversation, contents: Self.conversationBytes + Self.macTurn))
+        for (windowsPath, macPath) in [(nativeKey, macKey), (nativeCursor, macCursor)] {
+            try fm.createDirectory(atPath: (macPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try fm.moveItem(atPath: windows.path(windowsPath), toPath: macPath)
+        }
+        if windowsTurn {
+            #expect(fm.createFile(atPath: windows.path(nativeConversation), contents: Self.conversationBytes + Self.windowsTurn))
+        }
+        windows.state.withLock { s in
+            s.session.pid = nil
+            s.running = []
+        }
+        mac.state.withLock { s in
+            s.alive = macAlive
+            s.listed = true
+        }
+        var r = CrossingRecord(agent: agent)
+        r.files = [
+            CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: macConversation),
+            CrossingFile(kind: .key, windowsPath: nativeKey, macPath: macKey),
+            CrossingFile(kind: .cursor, windowsPath: nativeCursor, macPath: macCursor, optional: true),
+        ]
+        r.done = CrossingRecoveryTests.untilStart
+        r.seatToken = "tok_abcdefghijklmnopqrstuvwxyz"
+        r.code = CodeSnapshot(branch: "t12-fix", base: try await windowsGit("git rev-parse HEAD"))
+        r.moved = [.conversation, .key, .cursor]
+        r.macHandle = "7f3c2a10"
+        return r
+    }
+
+    func recoveryEngine() throws -> (CrossingEngine, CrossingStore, URL) {
+        let (store, dir) = try tempCrossingStore()
+        let engine = CrossingEngine(
+            ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), stayHere: { StayHereList() },
+            leftovers: dir.appending(path: "sobras"))
+        return (engine, store, dir)
+    }
+
+    func contents(onWindows path: String) -> Data? { FileManager.default.contents(atPath: windows.path(path)) }
+}
+
+@Suite struct NativeRecoveryTests {
+    @Test func aBridgeThatClosedAfterTheMacResumedFinishesTheCrossing() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(try await world.stuckAfterStart(macAlive: true))
+
+        let result = await engine.recover()
+        #expect(result[world.agent.sessionID] == [])
+        #expect(store.load(world.agent.sessionID)?.phase == .arrived)
+        #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(!world.onWindows(nativeConversation))
+        #expect(!world.windows.log.contains { $0.hasPrefix("resume windows") || $0.hasPrefix("upload") || $0.hasPrefix("kiwi seat bind") })
+        #expect(!world.mac.log.contains("mac stop"))
+    }
+
+    @Test func whenTheMacSessionDiedTheUndoTakesTheMacTurnBack() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(try await world.stuckAfterStart(macAlive: false))
+
+        let result = await engine.recover()
+        #expect(result[world.agent.sessionID] == [])
+        #expect(world.contents(onWindows: nativeConversation) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(world.onWindows(nativeKey) && world.onWindows(nativeCursor))
+        #expect(!FileManager.default.fileExists(atPath: world.macConversation))
+        let order = indexes(world.windows.log, ["upload \(nativeConversation)", "resume windows", "kiwi seat bind +token"])
+        #expect(!order.contains(-1) && order == order.sorted(), "\(world.windows.log)")
+        #expect(store.load(world.agent.sessionID) == nil)
+    }
+
+    @Test func aConversationThatChangedOnBothSidesStopsTheUndoBeforeAnything() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(try await world.stuckAfterStart(macAlive: false, windowsTurn: true))
+
+        let result = await engine.recover()
+        #expect(result[world.agent.sessionID]?.first?.contains("mudou no Mac e no Windows") == true)
+        #expect(!world.windows.log.contains { $0.hasPrefix("resume windows") || $0.hasPrefix("upload") || $0.hasPrefix("kiwi seat bind") })
+        #expect(!world.mac.log.contains("mac stop"))
+        #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(await engine.stuck().count == 1)
+
+        let again = await engine.recover()
+        #expect(again == result, "abrir de novo não refaz nada")
+        #expect(!world.windows.log.contains { $0.hasPrefix("resume windows") })
+
+        let left = await engine.leaveOnWindows(world.agent.sessionID)
+        #expect(left.problems.isEmpty)
+        let kept = try #require(left.kept)
+        #expect(FileManager.default.contents(atPath: kept) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(world.contents(onWindows: nativeConversation) == NativeWorld.conversationBytes + NativeWorld.windowsTurn)
+        #expect(world.onWindows(nativeKey) && world.onWindows(nativeCursor))
+        #expect(!FileManager.default.fileExists(atPath: world.macKey))
+        #expect(world.mac.log.contains("mac stop"))
+        let order = indexes(world.windows.log, ["upload \(nativeKey)", "resume windows", "kiwi seat bind +token"])
+        #expect(!order.contains(-1) && order == order.sorted(), "\(world.windows.log)")
+        #expect(store.load(world.agent.sessionID) == nil)
+    }
+
+    @Test func anAgentAlreadyRunningOnTheWindowsIsHandedBackWithoutASecondCopy() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var record = try await world.stuckAfterStart(macAlive: false, windowsTurn: true)
+        let base = try await world.windowsGit("git rev-parse HEAD")
+        let wip = try await world.windowsGit("git add -A && git commit -qm wip && git rev-parse HEAD")
+        let later = try await world.windowsGit("echo depois >> a.txt && git commit -qam depois && git rev-parse HEAD")
+        record.code = CodeSnapshot(branch: "t12-fix", base: base, wip: wip)
+        try store.save(record)
+        world.windows.state.withLock { s in
+            s.session.pid = 5151
+            s.running = [5151]
+        }
+
+        let left = await engine.leaveOnWindows(world.agent.sessionID)
+        #expect(left.problems.isEmpty, "\(left.problems)")
+        #expect(left.warnings.count == 1 && left.warnings[0].contains("andou depois da travessia"))
+        #expect(left.kept != nil)
+        #expect(world.windows.state.withLock { $0.session.pid } == 5151, "não abre uma segunda cópia")
+        #expect(try await world.windowsGit("git rev-parse HEAD") == later)
+        #expect(world.windows.log.contains("kiwi seat bind +token"))
+        #expect(store.load(world.agent.sessionID) == nil)
+    }
+
+    @Test func handingBackAConversationTheWindowsLostPutsTheMacCopyThere() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try store.save(try await world.stuckAfterStart(macAlive: true))
+        try FileManager.default.removeItem(atPath: world.windows.path(nativeConversation))
+
+        let left = await engine.leaveOnWindows(world.agent.sessionID)
+        #expect(left.problems.isEmpty && left.kept == nil)
+        #expect(world.contents(onWindows: nativeConversation) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(!FileManager.default.fileExists(atPath: dir.appending(path: "sobras").path))
+        #expect(world.windows.log.contains { $0.hasPrefix("resume windows") })
+        #expect(world.windows.log.contains("kiwi seat bind +token"))
+        #expect(store.load(world.agent.sessionID) == nil)
+    }
+
+    @Test func aReturnThatFindsAnOlderCopyOnTheWindowsReplacesIt() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let file = CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: world.macConversation)
+        try FileManager.default.createDirectory(atPath: (world.macConversation as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        #expect(FileManager.default.createFile(atPath: world.macConversation, contents: NativeWorld.conversationBytes + NativeWorld.macTurn))
+
+        #expect(try await world.ops.sendToWindows(file))
+        #expect(world.contents(onWindows: nativeConversation) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+
+        #expect(FileManager.default.createFile(atPath: world.windows.path(nativeConversation), contents: NativeWorld.windowsTurn))
+        await #expect(throws: CrossingError.self) { _ = try await world.ops.sendToWindows(file) }
+        #expect(world.contents(onWindows: nativeConversation) == NativeWorld.windowsTurn)
+    }
+
+    @Test func aMacCopyThatIsBehindTheWindowsIsReplacedOnTheWayIn() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let file = CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: world.macConversation)
+        try FileManager.default.createDirectory(atPath: (world.macConversation as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        #expect(FileManager.default.createFile(atPath: world.macConversation, contents: NativeWorld.conversationBytes.prefix(10)))
+
+        #expect(try await world.ops.moveToMac(file))
+        #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
+    }
+}
