@@ -108,7 +108,10 @@ final class FakeNativeWindows: NativeWindows {
     func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem? {
         note("upload \(path)")
         let fm = FileManager.default
-        if fm.fileExists(atPath: self.path(path)), !replace { return .exists(path) }
+        if fm.fileExists(atPath: self.path(path)) {
+            guard replace else { return .exists(path) }
+            try? fm.removeItem(atPath: self.path(path))
+        }
         try? fm.createDirectory(atPath: (self.path(path) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         do { try fm.copyItem(atPath: local, toPath: self.path(path)) } catch { return .failed("cópia") }
         return nil
@@ -151,6 +154,7 @@ final class FakeNativeWindows: NativeWindows {
         return state.withLock { s in
             s.resumedWith = request.options + [request.message]
             guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
+            guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
             s.running = [5151]

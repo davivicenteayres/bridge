@@ -171,6 +171,7 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
     public var arrivedAt: Date?
     public var warnings: [String] = []
     public var back: WayBack?
+    public var undone: [CrossingStep]?
 
     public init(agent: CrossingAgent, startedAt: Date = Date()) {
         self.agent = agent

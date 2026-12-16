@@ -43,6 +43,13 @@ final class AppModel {
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
     var recoveryProblems: [String] = []
+    var stuckRecords: [CrossingRecord] = []
+    var stuckProblems: [String: [String]] = [:]
+    var stuckCrossings: [StuckCrossing] {
+        stuckRecords.map { StuckCrossing(record: $0, problems: stuckProblems[$0.agent.sessionID] ?? []) }
+    }
+    var stuckNotice: String?
+    var leavingStuck: String?
     var crossingCancel: (@Sendable () -> Void)?
     var resolvedAt: Date?
     let sleepGuard = ponteSleepGuard
@@ -86,7 +93,12 @@ final class AppModel {
         guard pollTask == nil else { return }
         setElo(EloSwitch.isOn())
         pollTask = Task { [weak self] in
-            if let self { self.recoveryProblems = await self.service.recoverCrossings() }
+            if let self {
+                let recovery = await self.service.recoverCrossings()
+                self.recoveryProblems = recovery.problems
+                self.stuckProblems = Dictionary(recovery.stuck.map { ($0.id, $0.problems) }, uniquingKeysWith: { a, _ in a })
+                self.stuckRecords = recovery.stuck.map(\.record)
+            }
             while !Task.isCancelled {
                 await BridgeLog.$routine.withValue(true) { await self?.refresh() }
                 try? await Task.sleep(for: interval)
