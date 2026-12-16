@@ -76,8 +76,7 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
-    static let resumeMessage =
-        "O Windows voltou do modo jogo. O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
+    static let resumeOpening = "O Windows voltou do modo jogo."
     static let noKiwi = "Sem kiwi no Windows: nada acorda as sessões paradas."
 
     func toCode() async -> (Bool, String) {
@@ -89,6 +88,7 @@ struct ModeRun: Sendable {
             emit(.step(.resumeSessions, .skipped("Nada guardado do modo jogo")))
             emit(.step(.releaseSeats, .skipped("Nada guardado do modo jogo")))
             do { try store.clear() } catch { return fail(.releaseSeats, error.description) }
+            recordHistory { try $0.closeOpen(at: Date()) }
             return (true, "O Windows voltou ao trabalho")
         }
 
@@ -102,7 +102,8 @@ struct ModeRun: Sendable {
                 continue
             }
             let label = Self.label(session)
-            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: Self.resumeMessage)) {
+            let message = session.resumeMessage(after: Self.resumeOpening)
+            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message)) {
             case .success(let started):
                 emit(.output(.resumeSessions, "retomada: \(label)" + (started.note.map { " (\($0))" } ?? "")))
                 back.append(session)

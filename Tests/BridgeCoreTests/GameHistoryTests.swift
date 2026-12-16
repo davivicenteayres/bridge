@@ -239,6 +239,82 @@ let parkedRev = ParkedSession(
         #expect(history.load().isEmpty)
     }
 
+    @Test func anEmptyGameModeClosesWhenTheWindowsGoesBackToCode() async throws {
+        let sim = WindowsSim(sessions: [])
+        let parked = try tempParkedStore()
+        let history = tempStore()
+        defer { try? FileManager.default.removeItem(at: history.url.deletingLastPathComponent()) }
+        let bridge = sim.bridge(store: parked) { $0.historyStore = history }
+
+        _ = await collect(bridge.switchMode(to: .game(now: false)))
+        #expect(history.load().first?.isOpen == true)
+
+        _ = await collect(bridge.switchMode(to: .code))
+        let entry = try #require(history.load().first)
+        #expect(!entry.isOpen)
+        #expect(entry.endedAt != nil)
+    }
+
+    func openEntry(_ id: String, pending: Bool) -> GameModeSession {
+        let agent = Agent(pid: 0, block: "win-bg:aa11bb22", claudeSessionID: "aa11bb22-1111", cwd: "C:\\Users\\dev\\code\\side-project", args: "")
+        return GameModeSession(
+            id: id, startedAt: isoDate("2026-12-11T22:39:25Z"), endedAt: nil,
+            agents: pending ? [GameModeAgent(agent: agent, state: .pending)] : [])
+    }
+
+    @Test func seeingTheWindowsInCodeModeClosesAnOpenEntryAtThatTime() async throws {
+        let parked = try tempParkedStore()
+        let history = tempStore()
+        defer { try? FileManager.default.removeItem(at: history.url.deletingLastPathComponent()) }
+        let done = GameModeSession(
+            id: "done", startedAt: isoDate("2026-12-11T20:00:00Z"), endedAt: isoDate("2026-12-11T20:10:00Z"), agents: [])
+        let gaveUp = GameModeSession(
+            id: "gave-up", startedAt: isoDate("2026-12-11T21:00:00Z"), endedAt: nil, endedWithoutRestore: true, agents: [])
+        try history.save([openEntry("open", pending: true), gaveUp, done])
+        var config = BridgeConfig()
+        config.parkedStore = parked
+        config.historyStore = history
+        let seen = isoDate("2026-12-15T23:30:00Z")
+
+        let read = await WindowsBridge(config: config, runner: FakeRunner([:])).gameHistory(now: seen)
+
+        #expect(read.problems.isEmpty)
+        let closed = try #require(read.sessions.first { $0.id == "open" })
+        #expect(closed.endedAt == seen)
+        #expect(closed.agents.map(\.state) == [.notSeen])
+        #expect(read.sessions.first { $0.id == "gave-up" } == gaveUp)
+        #expect(read.sessions.first { $0.id == "done" } == done)
+        #expect(history.load() == read.sessions)
+    }
+
+    @Test func anOpenEntryStaysOpenWhileTheWindowsIsInGameMode() async throws {
+        let parked = try tempParkedStore()
+        try parked.save(ParkedSessions(sessions: [parkedB1]))
+        let history = tempStore()
+        defer { try? FileManager.default.removeItem(at: history.url.deletingLastPathComponent()) }
+        try history.save([openEntry("open", pending: true)])
+        var config = BridgeConfig()
+        config.parkedStore = parked
+        config.historyStore = history
+
+        let read = await WindowsBridge(config: config, runner: FakeRunner([:])).gameHistory()
+
+        #expect(read.sessions.first?.isOpen == true)
+        #expect(read.sessions.first?.agents.map(\.state) == [.pending])
+    }
+
+    @Test func withoutADiaryTheModeIsUnknownAndNothingCloses() async throws {
+        let history = tempStore()
+        defer { try? FileManager.default.removeItem(at: history.url.deletingLastPathComponent()) }
+        try history.save([openEntry("open", pending: false)])
+        var config = BridgeConfig()
+        config.historyStore = history
+
+        let read = await WindowsBridge(config: config, runner: FakeRunner([:])).gameHistory()
+
+        #expect(read.sessions.first?.isOpen == true)
+    }
+
     @Test func theHistoryIsReadWithoutTalkingToTheWindows() async {
         let runner = FakeRunner([:])
         _ = await WindowsBridge(runner: runner).gameHistory()

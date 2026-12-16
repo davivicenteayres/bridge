@@ -31,8 +31,7 @@ public struct MacParker: Sendable {
         self.sessions = BackgroundSessions(device: .mac, config: config, runner: runner)
     }
 
-    public static let resumeMessage =
-        "O Mac voltou do \"Desligar tudo\". O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
+    static let resumeOpening = "O Mac voltou do \"Desligar tudo\"."
     static let stillWorking = "Não terminou o turno a tempo. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim."
     static let cancelled = "Cancelado. Ficou ligado."
 
@@ -251,7 +250,8 @@ public struct MacParker: Sendable {
         var back: [ParkedSession] = []
         var left: [ParkedSession] = []
         for session in journal.sessions {
-            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: Self.resumeMessage)) {
+            let message = session.resumeMessage(after: Self.resumeOpening)
+            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message)) {
             case .success, .failure(.stillRunning): back.append(session)
             case .failure(let error):
                 failures[session.sessionID] = error.description
