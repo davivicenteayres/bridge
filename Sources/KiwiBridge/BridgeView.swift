@@ -381,7 +381,7 @@ struct BridgeColumn: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 54)
-        .disabled(model.isSwitching)
+        .disabled(!model.busy.canSwitchMode)
         .confirmationDialog(
             "Liberar o Windows?",
             isPresented: Binding(
@@ -630,7 +630,7 @@ struct ModeButtons: View {
             }
         }
         .controlSize(compact ? .regular : .large)
-        .disabled(model.isSwitching)
+        .disabled(!model.busy.canSwitchMode)
     }
 }
 

@@ -106,7 +106,7 @@ struct ShutdownCard: View {
                 .disabled(macCount + windowsCount == 0)
             }
             .controlSize(.large)
-            .disabled(model.isParking || model.isSwitching)
+            .disabled(!model.busy.canPark)
 
             if let problem = model.parkedProblem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
