@@ -48,6 +48,8 @@ final class AppModel {
     let sleepGuard = ponteSleepGuard
 
     private var pollTask: Task<Void, Never>?
+    private(set) var eloState: EloLink.State = .off
+    private var eloTask: Task<Void, Never>?
 
     init(demo: Bool) {
         isDemo = demo
@@ -57,8 +59,25 @@ final class AppModel {
     var mode: BridgeStatus.Mode? { status?.mode }
     var isSwitching: Bool { modeRun?.isRunning == true }
 
+    func setElo(_ on: Bool) {
+        guard on, !isDemo else {
+            eloTask?.cancel()
+            eloTask = nil
+            eloState = .off
+            return
+        }
+        guard eloTask == nil else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let mac = LiveEloMac(bridgeVersion: version)
+        let link = EloLink(
+            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac) },
+            onState: { [weak self] state in Task { @MainActor in self?.eloState = state } })
+        eloTask = Task { await link.run() }
+    }
+
     func startPolling(every interval: Duration = .seconds(10)) {
         guard pollTask == nil else { return }
+        setElo(EloSwitch.isOn())
         pollTask = Task { [weak self] in
             if let self { self.recoveryProblems = await self.service.recoverCrossings() }
             while !Task.isCancelled {

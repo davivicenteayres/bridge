@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
+    @AppStorage(EloSwitch.key) private var elo = false
     @State private var showsAutoAccept = false
     private let config = BridgeConfig()
 
@@ -33,6 +34,13 @@ struct SettingsView: View {
                     .font(.body.monospaced())
                     .textSelection(.enabled)
             }
+            SettingsCard("Elo com o Windows") {
+                SettingsToggle("A Bridge do Windows pode pedir coisas a este Mac", isOn: $elo, disabled: model.isDemo) {
+                    Text(SettingsTexts.elo)
+                    if elo { Text(EloSwitch.says(model.eloState)) }
+                }
+            }
+            .onChange(of: elo) { _, on in model.setElo(on) }
             SettingsCard("No terminal") {
                 Text(LocalizedStringKey(SettingsTexts.terminal))
                     .font(.callout)
