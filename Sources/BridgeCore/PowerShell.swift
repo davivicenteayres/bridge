@@ -5,6 +5,12 @@ enum PowerShell {
         "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(encode(script)); \(exitLine)"
     }
 
+    static let singleQuotes: Set<Character> = ["'", "\u{2018}", "\u{2019}", "\u{201A}", "\u{201B}"]
+
+    static func singleQuoted(_ text: String) -> String {
+        "'" + String(text.flatMap { singleQuotes.contains($0) ? [$0, $0] : [$0] }) + "'"
+    }
+
     static let exitLine = "if ($LASTEXITCODE -eq 255) { exit 254 }; exit $LASTEXITCODE"
 
     static func encode(_ script: String) -> String {

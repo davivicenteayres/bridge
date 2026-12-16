@@ -267,7 +267,7 @@ final class AppModel {
     }
 
     func open(_ step: SessionLaunch.PersonStep, folder: String, on computer: Computer) -> String {
-        let command = SessionLaunch.command(for: step, device: computer.device, folder: folder)
+        guard let command = SessionLaunch.command(for: step, device: computer.device, folder: folder) else { return SessionLaunch.badFolder }
         switch computer {
         case .windows:
             NSPasteboard.general.clearContents()

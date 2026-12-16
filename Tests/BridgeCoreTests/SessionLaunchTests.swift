@@ -166,4 +166,44 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         #expect(why.contains("todas as sessões sem confirmação desse computador"))
         #expect(why.contains("preset sem o ⚡"))
     }
+
+    @Test(arguments: ["'", "\u{2018}", "\u{2019}", "\u{201A}", "\u{201B}"])
+    func everyQuoteThatPowerShellReadsAsSingleIsDoubled(quote: String) {
+        let folder = "C:\\Users\\dev\\it\(quote)s code\(quote); calc \(quote)"
+
+        #expect(PowerShell.singleQuoted(folder) == "'C:\\Users\\dev\\it\(quote)\(quote)s code\(quote)\(quote); calc \(quote)\(quote)'")
+        #expect(
+            SessionLaunch.command(for: .trustFolder, device: .windows, folder: folder)
+                == "Set-Location -LiteralPath 'C:\\Users\\dev\\it\(quote)\(quote)s code\(quote)\(quote); calc \(quote)\(quote)'; claude")
+        #expect(
+            SessionLaunch.command(for: .acceptBypass, device: .windows, folder: folder)?
+                .hasSuffix("\(quote)\(quote)'; claude --dangerously-skip-permissions") == true)
+    }
+
+    @Test func aQuotedPowerShellStringHasNoLoneQuoteInside() {
+        let text = "a'b\u{2018}c\u{2019}d\u{201A}e\u{201B}f\u{201C}g\u{201D}h\"i`$(x)"
+        let inside = String(PowerShell.singleQuoted(text).dropFirst().dropLast())
+        var lone = 0
+        var run = 0
+        for character in inside + " " {
+            if PowerShell.singleQuotes.contains(character) {
+                run += 1
+            } else {
+                if run % 2 == 1 { lone += 1 }
+                run = 0
+            }
+        }
+        #expect(lone == 0)
+        #expect(inside.contains("\u{201C}g\u{201D}h\"i`$(x)"))
+        #expect(PowerShell.singleQuoted("") == "''")
+    }
+
+    @Test func aFolderWithAControlCharacterOrEmptyMakesNoCommand() {
+        for device in SessionDevice.allCases {
+            #expect(SessionLaunch.command(for: .trustFolder, device: device, folder: "") == nil)
+            #expect(SessionLaunch.command(for: .acceptBypass, device: device, folder: "C:\\Users\\dev\ncalc") == nil)
+            #expect(SessionLaunch.command(for: .acceptBypass, device: device, folder: "/Users/dev/a\u{1B}b") == nil)
+        }
+        #expect(SessionLaunch.badFolder.contains("pasta"))
+    }
 }

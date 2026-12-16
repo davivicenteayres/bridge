@@ -68,6 +68,8 @@ Uma sessão nova em segundo plano recebe o convite do canal como primeiro prompt
 
 O mesmo vale pro aviso do modo sem confirmação: um preset que age sem pedir confirmação só abre em segundo plano depois que a pessoa aceitar uma vez, no terminal daquele computador, o aviso do `claude --dangerously-skip-permissions`. A Bridge reconhece o erro, diz o que o aceite libera (toda sessão sem confirmação daquele computador passa a rodar comandos e mexer em arquivos sem perguntar) e mostra o passo: no Mac abre o terminal, no Windows copia o comando. Ela **nunca** aceita no lugar da pessoa nem escreve no `~/.claude.json`.
 
+O comando que a Bridge copia pro PowerShell leva a pasta entre aspas simples. O PowerShell lê cinco caracteres como aspa simples (`'` e as tipográficas `‘ ’ ‚ ‛`, que o macOS pode pôr sozinho no lugar do `'`), e a Bridge dobra os cinco, pra uma pasta com qualquer um deles não fechar a string e virar outro comando na linha que a pessoa cola. Pasta vazia ou com caractere de controle não vira comando.
+
 ## 6. O que fica no Mac
 
 Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`), os diários do modo jogo e do "Desligar tudo" do Mac (`game-mode/windows-parked.json` e `game-mode/mac-parked.json`, `600`, numa pasta própria que a Bridge deixa em `700` a cada gravação, com o token de cada assento segurado, apagado quando a sessão volta) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
