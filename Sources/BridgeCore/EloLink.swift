@@ -57,7 +57,6 @@ public enum EloRelay {
     public static let script = #"""
         $ErrorActionPreference = 'Stop'
         $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
-        $in = [Console]::OpenStandardInput()
         $out = [Console]::OpenStandardOutput()
         while ($true) {
           $pipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'kiwibridge-elo', [System.IO.Pipes.PipeDirection]::InOut, [System.IO.Pipes.PipeOptions]::Asynchronous)
@@ -67,11 +66,25 @@ public enum EloRelay {
           $pipe.Dispose()
           Start-Sleep -Seconds 5
         }
-        $up = $in.CopyToAsync($pipe)
-        $down = $pipe.CopyToAsync($out)
-        [void][Threading.Tasks.Task]::WaitAny(@($up, $down))
-        $pipe.Dispose()
+        $down = [PowerShell]::Create()
+        $null = $down.AddScript('param($pipe, $out) $buf = New-Object byte[] 65536; try { while (($n = $pipe.Read($buf, 0, $buf.Length)) -gt 0) { $out.Write($buf, 0, $n); $out.Flush() } } finally { [Environment]::Exit(0) }').AddArgument($pipe).AddArgument($out)
+        $null = $down.BeginInvoke()
+        try { foreach ($line in $input) { $b = [Text.Encoding]::ASCII.GetBytes($line + "`n"); $pipe.Write($b, 0, $b.Length); $pipe.Flush() } } finally { $pipe.Dispose() }
+        [Environment]::Exit(0)
         """#
+
+    public static func asciiOnly(_ line: String) -> String {
+        var out = String.UnicodeScalarView()
+        for unit in line.utf16 {
+            if unit < 0x80, let scalar = Unicode.Scalar(unit) {
+                out.append(scalar)
+            } else {
+                out.append(contentsOf: "\\u".unicodeScalars)
+                out.append(contentsOf: String(unit, radix: 16).leftPadded(to: 4).unicodeScalars)
+            }
+        }
+        return String(out)
+    }
 
     public static func sshArguments(_ config: BridgeConfig) -> [String] {
         [
@@ -104,13 +117,13 @@ final class ProcessEloPipe: EloPipe {
     let incoming: AsyncStream<EloLineEvent>
     private let input: FileHandle
     private let writes = DispatchQueue(label: "com.kiwiinit.kiwibridge.elo.write")
-    private let onQueue: Mutex<(process: Process, inputClosed: Bool)>
-    private let closing = Mutex(false)
+    private let inputClosed = Mutex(false)
+    private let life: Mutex<(process: Process, closing: Bool)>
 
     private init(incoming: AsyncStream<EloLineEvent>, input: FileHandle, process: sending Process) {
         self.incoming = incoming
         self.input = input
-        onQueue = Mutex((process, false))
+        life = Mutex((process, false))
     }
 
     static func start(_ executable: String, _ arguments: [String]) -> ProcessEloPipe? {
@@ -155,30 +168,30 @@ final class ProcessEloPipe: EloPipe {
     }
 
     func send(_ line: String) {
-        let data = Data((line + "\n").utf8)
+        let data = Data((EloRelay.asciiOnly(line) + "\n").utf8)
         writes.async { [self] in
-            onQueue.withLock { s in
-                guard !s.inputClosed else { return }
+            inputClosed.withLock { closed in
+                guard !closed else { return }
                 Self.writeAll(data, to: input.fileDescriptor)
             }
         }
     }
 
     func close() {
-        let first = closing.withLock { closing in
-            guard !closing else { return false }
-            closing = true
+        let first = life.withLock { s in
+            guard !s.closing else { return false }
+            s.closing = true
             return true
         }
         guard first else { return }
         writes.async { [self] in
-            onQueue.withLock { s in
-                s.inputClosed = true
+            inputClosed.withLock { closed in
+                closed = true
                 try? input.close()
             }
         }
-        writes.asyncAfter(deadline: .now() + Self.exitGrace) { [self] in
-            onQueue.withLock { s in
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.exitGrace) { [self] in
+            life.withLock { s in
                 if s.process.isRunning { s.process.terminate() }
             }
         }
@@ -329,4 +342,10 @@ public struct LiveEloMac: EloMac {
     public func sessions() async -> BackgroundSessionList { await BackgroundSessions(device: .mac).list() }
     public func seats() async -> ChannelSeats? { await LocalChannels().seats() }
     public func history() async -> GameHistory { GameHistory(sessions: GameHistoryStore().load()) }
+}
+
+extension String {
+    fileprivate func leftPadded(to width: Int) -> String {
+        String(repeating: "0", count: Swift.max(0, width - count)) + self
+    }
 }
