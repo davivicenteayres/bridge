@@ -14,6 +14,7 @@ Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerS
   - Não usa `PipeOptions.CurrentUserOnly`: ele confere também a elevação, e o relé roda na sessão `ssh` elevada enquanto a Bridge do Windows não é elevada, então ele recusaria a Bridge certa. Ele também não existe no PowerShell 5.1 (.NET Framework).
 - **A Bridge do Windows é a dona do pipe.** Cria com `first_pipe_instance`, `reject_remote_clients` e `max_instances(1)`, e um DACL só com o usuário dela, sem herança (SDDL `D:P(A;;GA;;;<SID do usuário>)`).
   - Se outro programa já criou o nome, a Bridge do Windows não sobe o elo e diz isso na tela, sem tentar outro nome (o mesmo limite do §7).
+  - Conferido no Windows (#3133): o relé roda no PowerShell 5.1 (o 7 não está instalado), a sessão `ssh` é elevada, e conferir o dono funciona. No Tauri, o DACL e o pipe com atributos de segurança são chamadas `unsafe`: ficam no crate `tauri/win-sys`, o único onde `unsafe` passa (#3140).
 - **Caiu, o Mac religa**, esperando 2 s, 4 s, 8 s… até 60 s. A tela do Windows diz "O Mac não está ligado ao Windows" quando o pipe fica sem relé, como o spec pede.
 - O Mac em modo jogo continua com o elo: ele é leve e é por ele que o Windows diz "voltei".
 - **A porta continua do lado do Mac, mas quem pede passa a ser o Windows.** E fica uma sessão `ssh` de admin aberta no Windows o tempo todo, enquanto o elo estiver ligado (§1 do `SECURITY.md`).
@@ -70,7 +71,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
-| `session.start` | `{"preset","folder","name"?,"invite"?}` | Abre uma sessão em segundo plano no Mac (§4). |
+| `session.start` | `{"preset","folder","name"?,"join"}` | Abre uma sessão em segundo plano no Mac (§4). |
 | `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`, com o assento segurado antes). Só sessão em segundo plano. |
 | `mac.park` | `{}` | O "Desligar tudo" do Mac (`MacParker`). |
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
@@ -91,7 +92,12 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 - O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
 - `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
-- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). `invite` segue a do convite (§5 do `SECURITY.md`): vira o primeiro prompt, não é gravado.
+- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando).
+- **O convite não é texto livre** (#3132, #3136). Pelo elo, o primeiro prompt de uma sessão é sempre um convite do Kiwi, que o Mac monta. O Windows manda só as partes, em `join`: `{"room","nick","invite"}`.
+  - `room`: 32 hexadecimais minúsculos, e **uma sala que o `kiwi` do Mac já conhece** (a Bridge já lê as salas). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá (#3139).
+  - `nick`: letras minúsculas, números e `-`, até 32.
+  - `invite`: o convite assinado, só `[A-Za-z0-9_-]`, até 4 096.
+  - O Mac monta a linha `kiwi join <room> --nick <nick> --invite <invite>` e ela é o prompt inteiro. Qualquer outra coisa: `bad_args`. Como no convite colado no Mac (§5 do `SECURITY.md`), ele não é gravado nem vai pro log.
 - **Os avisos do Claude Code (pasta não confiada, ⚡) seguem a resposta da primeira abertura** (escolha do dono, #3113). Com o "sim", a Bridge aceita sozinha também pelo elo, o que só chega aqui depois das duas portas de cima: preset marcado e pasta da lista. Com o "não", a sessão volta `needs_person`: "Essa sessão precisa de você no Mac pra aceitar o aviso." O botão da folha que aceita um aviso fica só no Mac.
 
 ## 5. Builds aprovados pelo Windows Hello
@@ -136,9 +142,10 @@ Cada ação que muda algo (§3, da `session.start` pra baixo) entra no históric
 
 **Log (spec #2988):** uma linha do elo nunca vai inteira pro log, de nenhum dos dois lados. O log leva só o `type`, o `id`, a `action` e o `code` do erro. O `session.start` leva o convite, e o convite não entra em log.
 
-**[aberto] Um agente do Windows também é um programa desse usuário** (revisão #3118). Os agentes ⚡ do Windows rodam comando sem perguntar, então um agente com prompt injection consegue falar no pipe (ou criar o pipe antes da Bridge, com ela fechada) e pedir `session.stop`, `mac.park` ou uma travessia, que hoje só passam pela lista fechada. O `SECURITY.md` diz que agentes pedem, nunca mandam. Decisão do dono:
+**[aberto] Um agente do Windows também é um programa desse usuário** (revisão #3118). Os agentes ⚡ do Windows rodam comando sem perguntar, então um agente com prompt injection consegue falar no pipe (ou criar o pipe antes da Bridge, com ela fechada) e pedir `session.stop`, `mac.park` ou uma travessia, que hoje só passam pela lista fechada. E pedir um `session.start` num preset ⚡ marcado, que com o "sim" da primeira abertura roda sem perguntar; o convite montado pelo Mac, numa sala que o Mac já conhece (§4), é o que impede que esse primeiro prompt seja qualquer coisa. O `SECURITY.md` diz que agentes pedem, nunca mandam. Decisão do dono:
 - **A:** toda ação que muda algo no Mac pede o Windows Hello, pelo mesmo `challenge` → assinatura → `approve` do build, com o texto remontado pelo Mac (ação, sessão, `nonce`). As leituras ficam livres.
-- **B:** fica como está, e o §8 do `SECURITY.md` diz que um programa ou agente do Windows pode parar, estacionar e mover sessões do Mac.
+- **C:** um Windows Hello libera as ações que mudam algo por 15 minutos; depois disso, pede de novo.
+- **B:** fica como está, e o §8 do `SECURITY.md` diz o que isso libera: um programa ou agente do Windows pode parar, estacionar e mover sessões do Mac, e abrir uma sessão ⚡ (num canal que o Mac já conhece) que roda sem perguntar.
 
 ## 8. O que muda no `SECURITY.md` (no PR que liga o elo)
 
