@@ -15,8 +15,8 @@ struct NewSessionSheet: View {
     @State private var invite = ""
     @State private var starting = false
     @State private var problem: String?
-    @State private var needsTrust = false
-    @State private var trustNote: String?
+    @State private var step: SessionLaunch.PersonStep?
+    @State private var stepNote: String?
 
     private var preset: Preset? { presets.first { $0.id == presetID } }
     private var device: SessionDevice { computer == .mac ? .mac : .windows }
@@ -82,20 +82,17 @@ struct NewSessionSheet: View {
             }
             .formStyle(.columns)
 
-            if needsTrust {
+            if let step {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(
-                        "O Claude Code ainda não conhece essa pasta no \(computer.name). Ele só abre em segundo plano depois que você aceitar a pasta uma vez.",
-                        systemImage: "hand.raised.fill"
-                    )
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Button(computer == .mac ? "Abrir no terminal pra aceitar" : "Copiar o comando pra colar no PowerShell do Windows") {
-                        trustNote = model.openForTrust(folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
+                    Label(step.why(on: device), systemImage: "hand.raised.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(step.button(on: device)) {
+                        stepNote = model.open(step, folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
                     }
                     .buttonStyle(.glass)
-                    if let trustNote {
-                        Text(trustNote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let stepNote {
+                        Text(stepNote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else if let shown = presetProblem ?? problem {
@@ -114,7 +111,7 @@ struct NewSessionSheet: View {
                     if starting {
                         ProgressView().controlSize(.small).padding(.horizontal, 12)
                     } else {
-                        Text(needsTrust ? "Tentar de novo" : "Abrir")
+                        Text(step == nil ? "Abrir" : "Tentar de novo")
                     }
                 }
                 .buttonStyle(.glassProminent)
@@ -155,9 +152,12 @@ struct NewSessionSheet: View {
             starting = false
             switch outcome {
             case .started: dismiss()
-            case .needsTrust: needsTrust = true
+            case .needsPerson(let needed):
+                if step != needed { stepNote = nil }
+                step = needed
             case .refused(let why), .failed(let why):
-                needsTrust = false
+                step = nil
+                stepNote = nil
                 problem = why
             }
         }

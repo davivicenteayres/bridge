@@ -257,6 +257,11 @@ Sessão de teste nunca é agente de verdade.
    (`ssh windows 'New-Item -ItemType Directory -Force "$env:TEMP\kb-r-2" | Select-Object -ExpandProperty FullName'`)
    e nome `b1-kb-r2`. A sessão aparece na aba Agentes do Windows e no
    `ssh windows 'claude agents --json --all'`, com pid. Ela fica viva depois que o `ssh` acaba.
+   **Na primeira vez num Windows**, o preset Builder (que age sem pedir confirmação) é recusado pelo
+   Claude Code de lá, e a folha mostra o passo do aviso: "Copiar o comando pra colar no PowerShell do
+   Windows". O dono cola no terminal do Windows, aceita o aviso do `claude --dangerously-skip-permissions`,
+   sai com `/exit` e clica "Tentar de novo". Esse aceite vale pra todas as sessões sem confirmação
+   daquele Windows e fica; não entra na limpeza.
 3. 🔑 **Abrir no terminal do Windows (o dono, sentado no Windows):** o botão da linha copia
    `claude attach <id>`. O dono cola no terminal padrão do Windows 11 e manda uma mensagem curta.
    Depois fecha a janela sem `/exit`.

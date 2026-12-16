@@ -11,7 +11,7 @@ protocol BridgeService: Sendable {
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError>
-    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure>
+    func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
@@ -73,8 +73,8 @@ extension WindowsBridge: BridgeService {
         await BackgroundSessions(device: computer.device, bridge: config).start(request)
     }
 
-    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> {
-        SessionLaunch.writeTrust(claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
+    func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure> {
+        SessionLaunch.write(step, claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
     }
 
     func leanToolsFile() -> String? {
@@ -207,7 +207,7 @@ final class DemoService: BridgeService {
         return .success(StartedSession(shortID: "0a1b2c3d", name: request.name))
     }
 
-    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+    func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
 
     func leanToolsFile() -> String? { nil }
 
