@@ -16,6 +16,8 @@ O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh wi
 
 **O elo é a exceção de quem pede, não de quem abre** (T3188). Com o "Elo com o Windows" ligado nos Ajustes (desligado de fábrica), o Mac mantém aberta uma sessão `ssh windows` e, por ela, a Bridge do Windows passa a pedir coisas ao Mac, de uma lista fechada (`docs/elo.md`, e o §5 abaixo). Continua sem porta no Mac e sem chave do Mac no Windows, mas enquanto o elo está ligado fica uma sessão de admin aberta no Windows o tempo todo.
 
+**Pelo elo, nada muda no Mac sem o Windows Hello** (o dono, #3144; T3191). Ler é livre; toda ação que muda algo passa por um portão só, antes de rodar. O pedido precisa de um `approval` assinado pela chave do Windows Hello que este Mac registrou (`elo-keys.json`, §6). O Mac remonta o texto assinado com os `args` conferidos e os dados dele, nunca com um texto do Windows, e confere a assinatura (RSA PKCS#1 v1.5 com SHA-256, chave RSA de 2048 a 4096 bits). O `nonce` é dele, de 32 bytes, vale uma vez, por 2 minutos, só pra aquela ação com aqueles `args`, e some quando a conexão cai (no máximo 8 abertos). Sem chave registrada, nada que muda o Mac passa.
+
 **Essa conexão entra no Windows como administrador** (decisão do dono no T2143; levantamento no #2156 do Channels). O OpenSSH do Windows dá o token completo a quem é admin, e a chave do Mac está no `administrators_authorized_keys`. Então quem tiver a chave do Mac tem admin no Windows, e a travessia move a chave dos agentes no Channels (`.kiwi`) e a conversa (`.claude`) por essa sessão de admin. Guardar a chave do Mac é guardar o Windows. Pra mudar isso, uma conta só dos agentes, sem admin, é o caminho que o levantamento recomenda.
 
 ## 2. Nenhuma credencial passa pelo app
