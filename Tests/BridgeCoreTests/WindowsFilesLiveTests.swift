@@ -30,13 +30,7 @@ struct WindowsFilesLiveTests {
             failure = error
         }
         #expect(await files.removeFolder(folder) == nil)
-        let left = await files.bridge.ssh(
-            files.bridge.config.windowsHost,
-            PowerShell.commandLine(
-                "$k = Join-Path $env:USERPROFILE '.kiwibridge'; if ((Test-Path $k) -and -not (Get-ChildItem -Force $k)) { Remove-Item $k }; 'left=' + (Test-Path $k)"
-            ),
-            timeout: .seconds(30))
-        #expect(PowerShell.keyValues(left.stdout)["left"] == "False")
+        #expect(await LiveLeftovers.left(folder, on: files.bridge) == "False")
         if let failure { throw failure }
     }
 }

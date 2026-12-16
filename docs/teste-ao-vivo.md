@@ -355,7 +355,9 @@ commitada de propósito. Guardar no Mac o `git status --porcelain` e o `git rev-
 
 ## R6. Os testes ao vivo do código
 
-Cada um apaga o que criou e confere no fim. Rodar com o Windows em modo código. **O `swift test`
+Cada um apaga o que criou e confere no fim que a pasta dele sumiu. As suítes rodam em paralelo, então
+nenhuma confere a `.kiwibridge` inteira: quem vê pasta de outra ainda em uso falharia sem motivo (T2574).
+A conferência da pasta inteira é a do "Depois" abaixo, com tudo terminado. Rodar com o Windows em modo código. **O `swift test`
 compila a suíte inteira no Mac do dono:** leva alguns minutos e esquenta a máquina, então avisar no
 canal antes (hoje ninguém roda a suíte inteira nele).
 ```sh
