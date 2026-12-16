@@ -82,9 +82,13 @@ jobs:
           - name: windows
             os: windows-latest
             bundle: nsis
+            developer_dir: ""
           - name: macos
-            os: xcode-27
+            os: macos-latest
             bundle: app
+            developer_dir: /Applications/Xcode.app/Contents/Developer
+    env:
+      DEVELOPER_DIR: ${{ matrix.developer_dir }}
     defaults:
       run:
         shell: bash
@@ -106,6 +110,7 @@ jobs:
           key: tauri-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
       - name: toolchain
         run: |
+          if [ "$RUNNER_OS" = macOS ]; then sw_vers; xcodebuild -version; fi
           rustup toolchain install
           rustc --version
           cargo clippy --version

@@ -80,7 +80,7 @@ swift build && swift test                     # test / unit
 scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
 ```
 
-A Bridge em Tauri (`tauri / windows` numa máquina `windows-latest` e `tauri / macos` no mesmo runner `xcode-27` dos jobs de Swift), de dentro de `tauri/`:
+A Bridge em Tauri (`tauri / windows` numa máquina `windows-latest` e `tauri / macos` numa `macos-latest`), de dentro de `tauri/`:
 ```sh
 bun install --frozen-lockfile
 bun run check                                                       # formato, lint, tipos e testes da tela
