@@ -1,3 +1,4 @@
+import AppKit
 import BridgeCore
 import SwiftUI
 
@@ -38,9 +39,31 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            SettingsCard("Log", note: SettingsTexts.log) {
+                HStack(spacing: 12) {
+                    Text(Format.homeRelative(LogFile.standardFolder.path))
+                        .font(.body.monospaced())
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button("Abrir o log", action: openLog)
+                        .buttonStyle(.glass)
+                }
+            }
         }
         .sheet(isPresented: $showsAutoAccept) {
             AutoAcceptDetails { showsAutoAccept = false }
+        }
+    }
+}
+
+extension SettingsView {
+    private func openLog() {
+        let file = LogFile()
+        try? FileManager.default.createDirectory(at: file.folder, withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: file.url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file.url])
+        } else {
+            NSWorkspace.shared.open(file.folder)
         }
     }
 }

@@ -15,6 +15,24 @@ fim, prova o spec #1511 e usa o passo 0 daqui.
   usados aqui: canal `kb-teste`, projeto `kb-smoke` (`C:\Users\<você>\code\kb-smoke` no Windows, com uma pasta no Mac
   ligada a ele em Ajustes, T1068), agente `b1` com o preset Builder.
 - **Saídas de comando ficam fora do repo** (o repo é público): `/tmp/kb-teste/` no Mac.
+- **O log da Bridge fica aberto o teste inteiro** (T3058), em segundo plano, e o relatório leva os
+  trechos de cada passo:
+
+  ```sh
+  mkdir -p /tmp/kb-teste
+  /usr/bin/log stream --level debug --style compact \
+    --predicate 'subsystem == "com.kiwiinit.kiwibridge"' > /tmp/kb-teste/bridge-stream.log 2>&1 &
+  ```
+
+  Cada comando que a Bridge roda aparece com o que rodou de verdade (`kiwi seat hold --as ‹2› no
+  Windows`), o tempo e o código de saída. Cada passo da travessia aparece com o começo, o fim e o
+  erro, e o fechamento da Bridge com o motivo. O mesmo vai pro arquivo
+  `~/Library/Logs/Bridge/bridge.log`, que fica pra ler depois de um fechamento inesperado. No `zsh`, o
+  `log` sozinho é um comando do próprio shell: use `/usr/bin/log`. O `kb-status`, o `kb-agents` e o
+  `kb-mode` escrevem no mesmo log (`KIWIBRIDGE_NO_LOG=1` desliga). A primeira
+  linha depois de reabrir diz se a anterior fechou direito. Uma categoria só: `--predicate
+  'subsystem == "com.kiwiinit.kiwibridge" AND category == "ponte"'` (as outras são `sessoes`,
+  `windows`, `assentos`, `pedidos` e `app`). O `--demo` não escreve log.
 - Antes de mexer em qualquer coisa fora do repo (`~/.zshrc`, Windows), **o que vai mudar
   é explicado no canal**.
 - Se algo sair do roteiro, **para e avisa no canal** antes de tentar consertar ao vivo.

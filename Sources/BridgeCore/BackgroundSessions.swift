@@ -292,6 +292,16 @@ public struct BackgroundSessions: Sendable {
     }
 
     func run(_ program: Program, _ arguments: [String], in folder: String?, seatToken: String? = nil, timeout: Duration) async -> CommandResult {
+        let area: LogArea = program == .kiwi ? .assentos : .sessoes
+        let text = LogText.command(program.rawValue, arguments, home: NSHomeDirectory()) + " no \(device.label)"
+        return await BridgeLog.doing(area, text) {
+            await runUnlogged(program, arguments, in: folder, seatToken: seatToken, timeout: timeout)
+        }
+    }
+
+    private func runUnlogged(_ program: Program, _ arguments: [String], in folder: String?, seatToken: String?, timeout: Duration) async
+        -> CommandResult
+    {
         switch device {
         case .mac where program == .kiwi:
             let marker = seatToken == nil ? [] : ["--token"]

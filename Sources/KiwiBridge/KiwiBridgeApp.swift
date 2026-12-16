@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct KiwiBridgeApp: App {
+    @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
     @State private var model = AppModel(demo: Self.isDemo)
     @State private var gate = GateModel(demo: Self.isDemo)
 

@@ -22,7 +22,10 @@ public enum SettingsTexts {
     public static let terminal =
         "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`."
 
+    public static let log = "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
+
     public static let all = [
         subtitle, sessions, ponte, ponteDemo, stayHere, stayHereEmpty, projectFolders, projectFoldersEmpty, connection, terminal,
+        log,
     ]
 }

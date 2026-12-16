@@ -74,6 +74,7 @@ public actor CrossingEngine {
     }
 
     public func cross(_ agent: CrossingAgent, onEvent: (@Sendable (CrossingEvent) -> Void)? = nil) async -> Result<CrossingRecord, CrossingError> {
+        let onEvent = CrossingLog.logged(agent.handle, onEvent)
         var record = CrossingRecord(agent: agent, startedAt: now())
         guard !busy.contains(agent.sessionID), store.load(agent.sessionID) == nil else {
             let error = CrossingError.refused("Esse agente já está atravessando, ou já está no Mac.", twin: false)
@@ -219,7 +220,8 @@ public actor CrossingEngine {
             let id = record.agent.sessionID
             switch record.phase {
             case .crossing:
-                result[id] = await undo(record) { onEvent?(id, $0) }
+                BridgeLog.write(.info, .ponte, "\(record.agent.handle) · a travessia ficou pela metade: desfazendo")
+                result[id] = await undo(record, CrossingLog.logged(record.agent.handle) { onEvent?(id, $0) })
             case .returning:
                 result[id] = await recoverReturn(record)
             case .arrived:

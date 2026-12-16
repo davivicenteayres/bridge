@@ -1,6 +1,7 @@
 import BridgeCore
 import Foundation
 
+BridgeLog.startForTool("kb-mode")
 let args = Array(CommandLine.arguments.dropFirst())
 let target: ModeTarget
 switch args.first {

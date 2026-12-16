@@ -43,6 +43,19 @@ public struct ProcessRunner: CommandRunner {
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
+        guard let log = BridgeLog.current else {
+            return await runUnlogged(executable, arguments, stdin: stdin, timeout: timeout, onLine: onLine)
+        }
+        let start = ContinuousClock.now
+        let result = await runUnlogged(executable, arguments, stdin: stdin, timeout: timeout, onLine: onLine)
+        log.command(executable, arguments, hadInput: stdin != nil, result: result, elapsed: ContinuousClock.now - start)
+        return result
+    }
+
+    private func runUnlogged(
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
+        onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult {
         let box = ProcessBox(executable: executable, arguments: arguments, stdin: stdin)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -53,6 +66,26 @@ public struct ProcessRunner: CommandRunner {
         } onCancel: {
             box.kill()
         }
+    }
+}
+
+public struct LoggedRunner: CommandRunner {
+    public let base: any CommandRunner
+    public let log: BridgeLog
+
+    public init(_ base: any CommandRunner, log: BridgeLog) {
+        self.base = base
+        self.log = log
+    }
+
+    public func run(
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
+        onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult {
+        let start = ContinuousClock.now
+        let result = await base.run(executable, arguments, stdin: stdin, timeout: timeout, onLine: onLine)
+        log.command(executable, arguments, hadInput: stdin != nil, result: result, elapsed: ContinuousClock.now - start)
+        return result
     }
 }
 
