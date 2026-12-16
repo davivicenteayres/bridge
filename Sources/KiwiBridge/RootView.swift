@@ -68,6 +68,7 @@ struct RootView: View {
             StatusFooter()
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
+                .contentShape(.rect)
         }
         .background { Backdrop() }
         .sheet(isPresented: .constant(asking)) {
