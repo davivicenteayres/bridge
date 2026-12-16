@@ -3,7 +3,7 @@ import Synchronization
 import os
 
 public enum LogArea: String, Sendable, CaseIterable {
-    case sessoes, ponte, windows, assentos, pedidos, app
+    case sessoes, ponte, windows, assentos, pedidos, app, elo
 }
 
 public enum LogLevel: String, Sendable {
