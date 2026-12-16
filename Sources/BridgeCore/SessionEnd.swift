@@ -82,7 +82,7 @@ public enum SessionEnd {
 
 extension ChannelSeats {
     public func seat(of session: BackgroundSession) -> ChannelSeat? {
-        if let pid = session.pid, let seat = seats.first(where: { $0.pid == pid }) { return seat }
+        if let pid = session.pid, let seat = seats.first(where: { $0.running && $0.pid == pid }) { return seat }
         guard let sessionID = session.sessionID, !sessionID.isEmpty else { return nil }
         return seats.first { $0.session == sessionID }
     }

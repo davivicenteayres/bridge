@@ -50,6 +50,8 @@ final class WindowsSim: CommandRunner {
         var failStop = false
         var refuseRm = false
         var failRelease = false
+        var kiwiSeesRunning = true
+        var otherSeats: [String] = []
     }
 
     struct Job: Decodable {
@@ -102,13 +104,15 @@ final class WindowsSim: CommandRunner {
     func answer(_ job: Job, _ argv: [String], _ s: inout State) -> CommandResult {
         if job.exe == "kiwi" {
             if s.kiwi != CommandResult(exitCode: 0) { return s.kiwi }
-            if argv == ["seat", "list", "--json"] {
-                let seats = s.sessions.compactMap { session in
+            if argv == ["seat", "list", "--json"] || argv == ["seat", "list", "--all", "--json"] {
+                let seats = s.sessions.compactMap { session -> (json: String, running: Bool)? in
                     s.seats[session.shortID].map {
-                        "{\"channel\":\"side-project\",\"handle\":\"\($0)\",\"session\":\"\(session.sessionID)\",\"running\":\(session.alive)}"
+                        let running = s.kiwiSeesRunning && session.alive
+                        return ("{\"channel\":\"side-project\",\"handle\":\"\($0)\",\"session\":\"\(session.sessionID)\",\"running\":\(running)}", running)
                     }
                 }
-                return CommandResult(exitCode: 0, stdout: "{\"version\":1,\"seats\":[\(seats.joined(separator: ","))]}")
+                let listed = (s.otherSeats.map { ($0, false) } + seats).filter { argv.contains("--all") || $0.running }.map(\.json)
+                return CommandResult(exitCode: 0, stdout: "{\"version\":1,\"seats\":[\(listed.joined(separator: ","))]}")
             }
             if argv.suffix(2) == ["seat", "hold"] {
                 if s.failHold { return CommandResult(exitCode: 1, stderr: "seat busy") }
@@ -201,6 +205,20 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(polls.last.map { $0 < position(log, "kiwi -c") } == true)
         #expect(!log.contains("claude stop 99887766") && !log.contains("claude stop 12121212"))
         #expect(sim.bridge(store: store).config.parkedStore?.exists == true)
+    }
+
+    @Test func theSeatsAreHeldEvenWhenKiwiCallsThemStopped() async throws {
+        let sim = WindowsSim(sessions: [b1, rev], seats: ["aa11bb22": "b1", "cc33dd44": "rev"])
+        sim.set {
+            $0.kiwiSeesRunning = false
+            $0.otherSeats = [#"{"channel":"side-project","handle":"old","pid":4242,"session":"0f0f0f0f-1111-4222-8333-444455556666","running":false}"#]
+        }
+        let store = try tempParkedStore()
+        let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
+
+        #expect(finalStates(events)[.holdSeats] == .done("2 segurados"))
+        #expect(try #require(try store.load()).sessions.compactMap(\.seat?.handle) == ["b1", "rev"])
+        #expect(!sim.log.contains { $0.contains("--as old") })
     }
 
     @Test func journalComesBeforeAnyStop() async throws {
