@@ -236,8 +236,9 @@ Sessão de teste nunca é agente de verdade.
    aba nova abre no Rex durante o R1**: a sessão roda em segundo plano, e o único terminal que abre é
    o do R1.4, no terminal padrão. Em Ajustes não tem mais a linha "Rex".
 2. **"+ Sessão" no Mac**, com o preset Builder, na pasta `/private/tmp/kb-r-1` (criar antes com
-   `mkdir -p /private/tmp/kb-r-1`) e nome `b1-kb-r1`. Se a pasta for um repo, a Bridge pede pra
-   confiar nela primeiro ("Abrir no terminal pra aceitar"), e esse passo é da pessoa.
+   `mkdir -p /private/tmp/kb-r-1`) e nome `b1-kb-r1`. Se o Claude Code ainda não conhece a pasta
+   (um repo novo, por exemplo): com o "sim" da pergunta da primeira abertura a sessão abre do mesmo
+   jeito, uns 10 s mais devagar; com o "não", a folha mostra "Confiar na pasta e abrir".
 3. **Aparece na lista:** a sessão aparece na aba Agentes do Mac, e
    `claude agents --json --all | jq -c 'select(.name=="b1-kb-r1") | {id, pid, state}'` (um JSON por
    linha) mostra o mesmo id, com pid.
@@ -374,6 +375,7 @@ KIWIBRIDGE_KIWI="$HOME/.kiwi/bin/kiwi" swift test --filter ChannelsLiveTests
 | `WindowsCommandsLiveTests` | O git nativo, o bundle só do que falta, o `fetch` do bundle e o `channel` do `kiwi` |
 | `WindowsFilesLiveTests` | O `scp` com hash nos dois sentidos, sem cair em cima de outro |
 | `BackgroundSessionsLiveTests` | `--bg`, lista, `stop` e `--resume` no Mac e no Windows |
+| `FolderTrustLiveTests` | Um repo novo, com permissões próprias, é recusado sem o sim e abre com ele, no Mac e no Windows (T2642) |
 | `SourceMirrorLiveTests` | O build gate busca o código do Windows sem WSL (T2212) |
 | `ChannelsLiveTests` | Cada assento do Mac aponta pro pid da sessão dele |
 

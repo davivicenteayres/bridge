@@ -17,6 +17,8 @@ struct NewSessionSheet: View {
     @State private var problem: String?
     @State private var step: SessionLaunch.PersonStep?
     @State private var stepNote: String?
+    @State private var triedTrust = false
+    @AppStorage(AutoAccept.key) private var acceptsAlone = false
 
     private var preset: Preset? { presets.first { $0.id == presetID } }
     private var device: SessionDevice { computer == .mac ? .mac : .windows }
@@ -82,11 +84,23 @@ struct NewSessionSheet: View {
             }
             .formStyle(.columns)
 
-            if let step {
+            if step == .trustFolder, !triedTrust {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(step.why(on: device), systemImage: "hand.raised.fill")
+                    Label(SessionLaunch.trustWhy(on: device), systemImage: "hand.raised.fill")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
+                    Button(SessionLaunch.trustButton) { start(trusting: true) }
+                        .buttonStyle(.glass)
+                        .disabled(starting)
+                }
+            } else if let step {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(
+                        step == .trustFolder ? "\(SessionLaunch.trustFailed(on: device)) \(step.why(on: device))" : step.why(on: device),
+                        systemImage: "hand.raised.fill"
+                    )
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                     Button(step.button(on: device)) {
                         stepNote = model.open(step, folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
                     }
@@ -139,7 +153,7 @@ struct NewSessionSheet: View {
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
     }
 
-    private func start() {
+    private func start(trusting: Bool = false) {
         guard let preset else { return }
         let typed = folder.trimmingCharacters(in: .whitespaces)
         let path = computer == .mac ? (typed as NSString).expandingTildeInPath : typed
@@ -148,12 +162,13 @@ struct NewSessionSheet: View {
         starting = true
         problem = nil
         Task {
-            let outcome = await model.startSession(new)
+            let outcome = await model.startSession(new, trusting: trusting)
             starting = false
             switch outcome {
             case .started: dismiss()
             case .needsPerson(let needed):
                 if step != needed { stepNote = nil }
+                triedTrust = trusting || acceptsAlone
                 step = needed
             case .refused(let why), .failed(let why):
                 step = nil

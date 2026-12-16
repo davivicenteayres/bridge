@@ -129,8 +129,31 @@ public enum SessionLaunch {
     }
 
     public static func needsTrust(_ error: SessionError) -> Bool {
-        guard case .failed(let why) = error else { return false }
+        guard case .failed(let why) = error, !isHomeFolder(error) else { return false }
         return why.localizedCaseInsensitiveContains("not trusted")
+    }
+
+    public static func isHomeFolder(_ error: SessionError) -> Bool {
+        guard case .failed(let why) = error else { return false }
+        return why.localizedCaseInsensitiveContains("home directory")
+    }
+
+    public static func homeFolder(on device: SessionDevice) -> String {
+        "O Claude Code não guarda confiança pra pasta pessoal do \(device.label), então não abre sessão em segundo plano nela. Escolha a pasta de um projeto."
+    }
+
+    public static func explain(_ error: SessionError, on device: SessionDevice) -> String {
+        isHomeFolder(error) ? homeFolder(on: device) : error.description
+    }
+
+    public static func trustWhy(on device: SessionDevice) -> String {
+        "O Claude Code ainda não conhece essa pasta no \(device.label). Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece."
+    }
+
+    public static let trustButton = "Confiar na pasta e abrir"
+
+    public static func trustFailed(on device: SessionDevice) -> String {
+        "A Bridge tentou aceitar a pasta por você no \(device.label) e não conseguiu."
     }
 
     public static func needsBypassAccept(_ error: SessionError) -> Bool {

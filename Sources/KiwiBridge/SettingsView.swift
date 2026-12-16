@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
+    @AppStorage(AutoAccept.key) private var acceptsAlone = false
     private let config = BridgeConfig()
 
     var body: some View {
@@ -28,6 +29,15 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 } header: {
                     Text("Ponte")
+                }
+                Section {
+                    Toggle("Confiar sozinha nas pastas", isOn: $acceptsAlone)
+                        .disabled(model.isDemo)
+                    Text(AutoAccept.explanation)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Sessões")
                 }
                 StayHereSection()
                 ProjectFoldersSection()
