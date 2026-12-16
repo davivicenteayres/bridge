@@ -152,6 +152,13 @@ final class AppModel {
         }
     }
 
+    func seat(of session: BackgroundSession, on computer: Computer) -> ChannelSeat? {
+        switch computer {
+        case .mac: macSeats?.seat(of: session)
+        case .windows: windowsSeats?.seat(of: session)
+        }
+    }
+
     var channelsConnected: Bool { macSeats != nil || windowsSeats != nil }
 
     func openChannels(at link: ChannelsLink? = nil) {
@@ -192,8 +199,25 @@ final class AppModel {
         return modeRun?.result?.ok == true
     }
 
+    func session(of agent: Agent, on computer: Computer) -> BackgroundSession? {
+        guard !agent.isInTerminal, !agent.claudeSessionID.isEmpty else { return nil }
+        return sessions(on: computer)?.sessions.first { $0.sessionID == agent.claudeSessionID }
+    }
+
+    func endSession(_ session: BackgroundSession, on computer: Computer) async {
+        let outcome = await service.endSession(session, on: computer)
+        sessionNotice = SessionEnd.notice(outcome, session: session, on: computer.device)
+        let fresh = await service.backgroundSessions(on: computer)
+        sessionsRead[computer] = Date()
+        switch computer {
+        case .mac: macSessions = fresh
+        case .windows where mode == .code: windowsSessions = fresh
+        case .windows: break
+        }
+    }
+
     func openAgent(_ agent: Agent, on computer: Computer) {
-        guard let session = sessions(on: computer)?.sessions.first(where: { $0.sessionID == agent.claudeSessionID }) else {
+        guard let session = session(of: agent, on: computer) else {
             sessionNotice = SessionAttach.Failure.notASession.description
             return
         }
