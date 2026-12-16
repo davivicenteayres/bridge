@@ -262,7 +262,7 @@ public actor EloLink {
         let worker = Task {
             var greeted = false
             for await line in work {
-                let reply = await talk.receive(line)
+                let reply = await talk.receive(line, emit: { pipe.send($0) })
                 for out in reply.lines { pipe.send(out) }
                 pending.withLock { $0 -= 1 }
                 if !greeted, let bridge = await talk.windowsBridge {

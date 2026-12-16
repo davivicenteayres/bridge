@@ -19,8 +19,20 @@ report "try!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])try!' Sourc
 report "as!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])as!' Sources Tests | cut -d: -f1,2)
 report "Any" < <(grep -rnw --include='*.swift' -e 'Any' Sources Tests | cut -d: -f1,2)
 report "waitUntilExit no teste (use TestProcess.run)" < <(grep -rnF --include='*.swift' -e 'waitUntilExit' Tests | grep -v '/TestProcess\.swift:' | cut -d: -f1,2)
+where="Sources e Tests"
+if [ -d tauri ]; then
+    where="Sources, Tests e tauri"
+    rust() { grep -rn --include='*.rs' --exclude-dir=target --exclude-dir=node_modules --exclude-dir=gen "$@" tauri | cut -d: -f1,2; }
+    screen() { grep -rn --include='*.ts' --include='*.tsx' --exclude-dir=dist --exclude-dir=node_modules --exclude-dir=target "$@" tauri | cut -d: -f1,2; }
+    report "atributo que cala o compilador ou o clippy" < <(rust -E -e '#!?\[[^]]*(allow|expect)[[:space:]]*\(')
+    report "rustfmt::skip" < <(rust -F -e 'rustfmt::skip')
+    report "unsafe" < <(rust -w -e 'unsafe')
+    for token in '@ts-ignore' '@ts-expect-error' '@ts-nocheck' 'oxlint-disable' 'eslint-disable'; do
+        report "$token" < <(screen -F -e "$token")
+    done
+fi
 if [ "$found" -gt 0 ]; then
     echo "check-forbidden: $found uso(s) do que o AGENTS.md proíbe. JSON vira struct Decodable; estado entre threads vai num Mutex." >&2
     exit 1
 fi
-echo "check-forbidden: nada proibido em Sources e Tests"
+echo "check-forbidden: nada proibido em $where"

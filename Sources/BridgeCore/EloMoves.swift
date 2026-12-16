@@ -1,0 +1,163 @@
+import Foundation
+
+public enum EloMove: Sendable, Equatable {
+    case park
+    case resume
+    case toWindows(session: String)
+    case toMac(session: String)
+
+    init?(_ command: Elo.Command) {
+        switch command {
+        case .macPark: self = .park
+        case .macResume: self = .resume
+        case .crossingToWindows(let session): self = .toWindows(session: session)
+        case .crossingToMac(let session): self = .toMac(session: session)
+        default: return nil
+        }
+    }
+
+    var crosses: Bool {
+        switch self {
+        case .park, .resume: false
+        case .toWindows, .toMac: true
+        }
+    }
+}
+
+public struct EloProgress: Sendable, Equatable, Encodable {
+    public var step: String
+    public var done: Int
+    public var of: Int
+
+    public init(step: String, done: Int, of: Int) {
+        self.step = step
+        self.done = done
+        self.of = of
+    }
+}
+
+public struct EloMoved: Sendable, Equatable, Encodable {
+    public var done: [String]
+    public var problems: [String]
+
+    public init(done: [String] = [], problems: [String] = []) {
+        self.done = done
+        self.problems = problems
+    }
+}
+
+public struct EloMoveSubject: Sendable, Equatable {
+    public var name: String
+    public var project: String
+    public var macFolder: String?
+
+    public init(name: String, project: String, macFolder: String?) {
+        self.name = name
+        self.project = project
+        self.macFolder = macFolder
+    }
+}
+
+public protocol EloMoveTarget: Sendable {
+    func parkCount() async -> Int
+    func resumeCount() async -> Int
+    func subject(_ move: EloMove) async -> Result<EloMoveSubject, Elo.Failure>
+    func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure>
+}
+
+public struct EloMoves: Sendable {
+    let target: any EloMoveTarget
+    let liveCrossing: @Sendable () -> Bool
+    let stayHere: @Sendable () throws -> StayHereList
+
+    public init(
+        target: any EloMoveTarget, liveCrossing: @escaping @Sendable () -> Bool = { LiveCrossingSwitch.isOn() },
+        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() }
+    ) {
+        self.target = target
+        self.liveCrossing = liveCrossing
+        self.stayHere = stayHere
+    }
+
+    public func check(_ move: EloMove) async -> Result<[String], Elo.Failure> {
+        switch move {
+        case .park:
+            let n = await target.parkCount()
+            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há sessão rodando no Mac pra desligar.")) }
+            return .success(["Desligar tudo no Mac: \(Self.sessions(n)) param num ponto seguro."])
+        case .resume:
+            let n = await target.resumeCount()
+            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há sessão desligada no Mac pra religar.")) }
+            return .success(["Religar o Mac: \(Self.sessions(n)) voltam de onde pararam."])
+        case .toWindows(let session), .toMac(let session):
+            guard WindowsBridge.isValidSessionID(session) else { return .failure(.badArgs) }
+            if !liveCrossing() {
+                return .failure(Elo.Failure(.notAllowed, "A Ponte está travada: \(LiveCrossingSwitch.offReason)."))
+            }
+            let subject: EloMoveSubject
+            switch await target.subject(move) {
+            case .success(let found): subject = found
+            case .failure(let failure): return .failure(failure)
+            }
+            if let refusal = stayHereRefusal(subject) { return .failure(refusal) }
+            let way = move == .toWindows(session: session) ? "do Mac pro Windows" : "do Windows pro Mac"
+            return .success(["\(subject.name) (\(subject.project)) vai \(way)."])
+        }
+    }
+
+    public func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
+        if case .failure(let failure) = await check(move) { return .failure(failure) }
+        return await target.run(move, progress: progress)
+    }
+
+    private func stayHereRefusal(_ subject: EloMoveSubject) -> Elo.Failure? {
+        let list: StayHereList
+        do {
+            list = try stayHere()
+        } catch {
+            return Elo.Failure(.notAllowed, "Não consegui ler a lista \"nunca sai daqui\": ninguém muda de computador até ela voltar.")
+        }
+        guard let folder = subject.macFolder, let why = list.refusal(handle: subject.name, macFolder: folder) else { return nil }
+        return Elo.Failure(.notAllowed, why)
+    }
+
+    public static func notHere(_ move: EloMove) -> Elo.Failure {
+        if case .toMac = move { return Elo.Failure(.notFound, "Essa sessão não está no Windows agora.") }
+        return Elo.Failure(.notFound, "Essa sessão não está no Mac agora.")
+    }
+
+    static func sessions(_ n: Int) -> String {
+        n == 1 ? "1 sessão" : "\(n) sessões"
+    }
+}
+
+extension EloMoved {
+    public static func resumed(_ parked: [ParkedSession], failures: [String: String]) -> EloMoved {
+        var moved = EloMoved()
+        for session in parked {
+            let name = session.name ?? session.shortID ?? session.sessionID
+            if let why = failures[session.sessionID] { moved.problems.append("\(name): \(why)") } else { moved.done.append(name) }
+        }
+        if let why = failures[""] { moved.problems.append(why) }
+        return moved
+    }
+}
+
+public struct MacBusy: Sendable, Equatable {
+    public var switching: Bool
+    public var parking: Bool
+    public var crossing: Bool
+    public var elo: EloMove?
+
+    public init(switching: Bool = false, parking: Bool = false, crossing: Bool = false, elo: EloMove? = nil) {
+        self.switching = switching
+        self.parking = parking
+        self.crossing = crossing
+        self.elo = elo
+    }
+
+    public var canCross: Bool { !crossing && !switching && elo == nil }
+    public var canPark: Bool { !parking && !switching && elo == nil }
+    public var canSwitchMode: Bool { !switching && elo == nil }
+    public var canStartElo: Bool { !crossing && !parking && !switching && elo == nil }
+}

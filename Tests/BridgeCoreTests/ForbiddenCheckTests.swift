@@ -70,4 +70,41 @@ struct ForbiddenCheckTests {
         }
         #expect(result.output.contains("6 uso(s)"))
     }
+
+    static let tauriFolders = ["Sources/X", "Tests/Y", "tauri/core/src", "tauri/src", "tauri/target/debug", "tauri/node_modules/pkg"]
+
+    @Test func passesCleanTauriCode() async throws {
+        let result = try await run(
+            [
+                "tauri/core/src/a.rs": "#![cfg_attr(not(debug_assertions), windows_subsystem = \"windows\")]\nlet unsafe_code = value.expect(\"x\");\n",
+                "tauri/src/a.tsx": "export const a: unknown = 1;\n",
+            ], folders: Self.tauriFolders)
+        #expect(result.status == 0)
+        #expect(result.output.contains("Sources, Tests e tauri"))
+    }
+
+    @Test func namesEachForbiddenUseInTauri() async throws {
+        let silencers = ["#[al" + "low(dead_code)]", "#![ex" + "pect(clippy::unwrap_used)]", "#[cfg_attr(test, al" + "low(unused))]"]
+        let rust = silencers.joined(separator: "\n") + "\nfn a() { un" + "safe {} }\n#[rustfmt::" + "skip]\n"
+        let screen = "// @ts-" + "ignore\n// @ts-" + "expect-error x\n// @ts-" + "nocheck\n// oxlint-" + "disable-next-line\n// eslint-" + "disable\n"
+        let result = try await run(
+            [
+                "tauri/core/src/a.rs": rust,
+                "tauri/src/b.tsx": screen,
+                "tauri/target/debug/c.rs": rust,
+                "tauri/node_modules/pkg/d.ts": screen,
+            ], folders: Self.tauriFolders)
+        #expect(result.status == 1)
+        for line in 1...3 {
+            #expect(result.output.contains("a.rs:\(line): atributo que cala"))
+        }
+        #expect(result.output.contains("a.rs:4: un" + "safe"))
+        #expect(result.output.contains("a.rs:5: rustfmt::" + "skip"))
+        for line in 1...5 {
+            #expect(result.output.contains("b.tsx:\(line): "))
+        }
+        #expect(!result.output.contains("c.rs"))
+        #expect(!result.output.contains("d.ts"))
+        #expect(result.output.contains("10 uso(s)"))
+    }
 }

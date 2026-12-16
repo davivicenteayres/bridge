@@ -189,6 +189,7 @@ public actor EloConversation {
     public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory]
 
     let mac: any EloMac
+    let moves: EloMoves?
     let keys: EloKeyStore
     let pairings: EloPairings?
     let now: @Sendable () -> Date
@@ -198,19 +199,24 @@ public actor EloConversation {
     public private(set) var windowsBridge: String?
 
     public init(
-        mac: any EloMac, keys: EloKeyStore = EloKeyStore(), pairings: EloPairings? = nil, now: @escaping @Sendable () -> Date = { Date() }
+        mac: any EloMac, moves: EloMoves? = nil, keys: EloKeyStore = EloKeyStore(), pairings: EloPairings? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
+        self.moves = moves
         self.keys = keys
         self.pairings = pairings
         self.now = now
     }
 
     public nonisolated func opening() -> String {
-        EloOut.line(EloOut.Hello(bridge: mac.bridgeVersion, actions: Self.served + (pairings == nil ? [] : [.eloPair])))
+        EloOut.line(
+            EloOut.Hello(
+                bridge: mac.bridgeVersion,
+                actions: Self.served + (moves == nil ? [] : Self.movesServed) + (pairings == nil ? [] : [.eloPair])))
     }
 
-    public func receive(_ line: String) async -> Reply {
+    public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
         switch Elo.parse(line) {
         case .otherVersion:
             return Reply([EloOut.line(EloOut.Bye(reason: "version"))], close: true)
@@ -225,7 +231,7 @@ public actor EloConversation {
         case .request(let request):
             guard greeted else { return bad(request.id, .notGreeted) }
             badLines = 0
-            return Reply([await answer(request)])
+            return Reply([await answer(request, emit: emit)])
         }
     }
 
@@ -236,7 +242,7 @@ public actor EloConversation {
         return Reply([answer, EloOut.line(EloOut.Bye(reason: "bad_messages"))], close: true)
     }
 
-    private func answer(_ request: Elo.Request) async -> String {
+    private func answer(_ request: Elo.Request, emit: (@Sendable (String) -> Void)?) async -> String {
         let id = request.id
         if request.command.action.changesTheMac, let refusal = await refusal(request) { return EloOut.failure(id, refusal) }
         switch request.command {
@@ -253,6 +259,8 @@ public actor EloConversation {
             return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))
         case .eloChallenge(let asked):
             return await challenge(id, asked)
+        case .macPark, .macResume, .crossingToWindows, .crossingToMac:
+            return await move(request, emit: emit)
         case .eloPair(let pair):
             return await paired(id, pair)
         default:

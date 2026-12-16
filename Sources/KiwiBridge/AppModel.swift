@@ -87,10 +87,11 @@ final class AppModel {
         guard eloTask == nil else { return }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version)
+        let moves = EloMoves(target: AppEloMoves(model: self))
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
-            conversation: { [keys = eloKeys, pairings] in EloConversation(mac: mac, keys: keys, pairings: pairings) },
+            conversation: { [keys = eloKeys, pairings] in EloConversation(mac: mac, moves: moves, keys: keys, pairings: pairings) },
             onState: { changed.yield($0) })
         eloTask = Task { [weak self] in
             async let running: Void = link.run()
@@ -168,8 +169,22 @@ final class AppModel {
 
     var isParking: Bool { parkRun?.isRunning == true }
 
+    private(set) var eloMove: EloMove?
+
+    var busy: MacBusy {
+        MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true, elo: eloMove)
+    }
+
+    func beginEloMove(_ move: EloMove) -> Bool {
+        guard busy.canStartElo else { return false }
+        eloMove = move
+        return true
+    }
+
+    func endEloMove() { eloMove = nil }
+
     func shutdownAll(now: Bool) {
-        guard !isParking, !isSwitching else { return }
+        guard busy.canPark else { return }
         if mode == .code { switchMode(to: .game(now: now)) }
         let mac = macAgents?.agents ?? []
         parkRun = ParkRunState(kind: .park(now: now), leftOpen: macTerminalAgents.count)
@@ -182,7 +197,7 @@ final class AppModel {
     }
 
     func resumeAll() {
-        guard !isParking, !isSwitching else { return }
+        guard busy.canPark else { return }
         if mode == .game { switchMode(to: .code) }
         guard !parked.isEmpty else { return }
         var run = ParkRunState(kind: .resume)
@@ -239,13 +254,13 @@ final class AppModel {
     }
 
     func switchMode(to target: ModeTarget) {
-        guard !isSwitching else { return }
+        guard busy.canSwitchMode else { return }
         Task { await runSwitch(to: target) }
     }
 
     @discardableResult
     func runSwitch(to target: ModeTarget) async -> Bool {
-        guard !isSwitching else { return false }
+        guard busy.canSwitchMode else { return false }
         modeRun = ModeRunState(target: target)
         for await event in service.switchMode(to: target) {
             modeRun?.apply(event)
