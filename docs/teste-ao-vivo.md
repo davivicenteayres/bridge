@@ -387,7 +387,8 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
    - mandar uma mensagem pro `b1` no `kb-teste` e esperar 1 min: ele **não** acorda (continua fora
      do `claude agents`).
    Se a Bridge disser que o assento "ficou segurado", rodar no Windows o comando que ela mostra
-   (`kiwi -c kb-teste --as b1 seat release --stale --force`) e conferir de novo o `seat list`.
+   (`& "$env:USERPROFILE\.kiwi\bin\kiwi.exe" -c kb-teste --as b1 seat release --stale --force`, no
+   PowerShell: o `kiwi.exe` não está no `PATH` do Windows) e conferir de novo o `seat list`.
 2. O passo 8 (portas) e a limpeza do canal e do agente de teste.
 3. Postar no thread do #1511 o resultado de cada caixa e os números do R5. Nada do usuário do
    Windows nem caminho com ele.

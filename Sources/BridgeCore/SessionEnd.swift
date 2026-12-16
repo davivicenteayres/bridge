@@ -52,12 +52,19 @@ public enum SessionEnd {
         return Confirmation(title: "\(verb) a sessão \(session.label)?", action: verb, message: lines.joined(separator: " "))
     }
 
-    public static func releaseCommand(_ seat: ParkedSeat) -> String {
-        "kiwi -c \(seat.channel) --as \(seat.handle) seat release --stale --force"
+    public static func releaseCommand(_ seat: ParkedSeat, on device: SessionDevice) -> String {
+        let kiwi =
+            switch device {
+            case .mac: "kiwi"
+            case .windows: #"& "$env:USERPROFILE\.kiwi\bin\kiwi.exe""#
+            }
+        return "\(kiwi) -c \(seat.channel) --as \(seat.handle) seat release --stale --force"
     }
 
     static func stuckSeat(_ seat: ParkedSeat, on device: SessionDevice, why: SessionError) -> String {
-        "O assento de @\(seat.handle) ficou segurado, sem sessão (\(why.description)). Pra soltar, rode no \(device.label): \(releaseCommand(seat))"
+        let place = device == .windows ? "no PowerShell do Windows" : "no terminal do Mac"
+        return "O assento de @\(seat.handle) ficou segurado, sem sessão (\(why.description)). Pra soltar, rode \(place): "
+            + releaseCommand(seat, on: device)
     }
 
     public static func notice(_ outcome: Outcome, session: BackgroundSession, on device: SessionDevice) -> String {
