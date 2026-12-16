@@ -9,7 +9,15 @@ import Testing
     static let nonce = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA"
 
     static func text(_ command: Elo.Command, _ checked: Elo.Checked = Elo.Checked(summary: [])) -> String {
-        EloApproval.text(body: EloApproval.body(command, checked: checked), nonce: nonce)
+        EloApproval.text(body: EloApproval.body(command, checked: checked) ?? "", nonce: nonce)
+    }
+
+    @Test func aLineBreakOrOtherControlInANameOrValueMakesNoText() {
+        let stop = Elo.Command.sessionStop(session: Self.session)
+        #expect(EloApproval.body(stop, checked: Elo.Checked(summary: [], signed: [Elo.Line("commit", "a\nb")])) == nil)
+        #expect(EloApproval.body(stop, checked: Elo.Checked(summary: [], signed: [Elo.Line("commit", "a\u{0}b")])) == nil)
+        #expect(EloApproval.body(stop, checked: Elo.Checked(summary: [], signed: [Elo.Line("re\npo", "x")])) == nil)
+        #expect(EloApproval.body(stop, checked: Elo.Checked(summary: [], signed: [Elo.Line("repo", "dev/side-project")])) != nil)
     }
 
     @Test func aStopIsTheActionTheSessionAndTheNonce() {
@@ -350,6 +358,18 @@ struct TestHelloKey {
         clock.advance(121)
         let request = try Self.approved("session.stop", Self.stopArgs, nonce: nonce, signature: try key.sign(stopText(nonce)))
         #expect(await refusal(talk, request) == .notAllowed)
+    }
+
+    @Test func aControlCharacterFromTheAreaIsBadArgsInTheChallengeAndTheRequest() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let key = try TestHelloKey()
+        let talk = try await talk(registering: key)
+        let dirty: EloConversation.Check = { _ in .success(Elo.Checked(summary: [], signed: [Elo.Line("commit", "a\nb")])) }
+        let line = await talk.challenge("c-1", .sessionStop(session: Self.session), checking: dirty)
+        #expect(try EloConversationTests.answer(line).error?.code == "bad_args")
+        let nonce = try await nonce(talk)
+        let request = try Self.approved("session.stop", Self.stopArgs, nonce: nonce, signature: try key.sign(stopText(nonce)))
+        #expect(await talk.refusal(request, checking: dirty)?.code == .badArgs)
     }
 
     @Test func theAreaChecksAgainBeforeTheGateOpens() async throws {

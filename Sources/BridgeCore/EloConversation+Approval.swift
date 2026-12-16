@@ -32,7 +32,8 @@ extension EloConversation {
         case .failure(let failure):
             return EloOut.failure(id, failure)
         case .success(let checked):
-            let nonce = nonces.issue(for: EloApproval.body(asked, checked: checked), at: now())
+            guard let body = EloApproval.body(asked, checked: checked) else { return EloOut.failure(id, .badArgs) }
+            let nonce = nonces.issue(for: body, at: now())
             return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary))
         }
     }
@@ -48,7 +49,7 @@ extension EloConversation {
         case .failure(let failure): return failure
         case .success(let value): checked = value
         }
-        let body = EloApproval.body(request.command, checked: checked)
+        guard let body = EloApproval.body(request.command, checked: checked) else { return .badArgs }
         guard nonces.spend(approval.nonce, for: body, at: now()) else { return .badApproval }
         guard let key = keys.key(named: approval.key), let spki = Data(base64Encoded: key.publicKey),
             let signature = Data(base64Encoded: approval.signature),

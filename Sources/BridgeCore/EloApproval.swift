@@ -50,9 +50,14 @@ public enum EloApproval {
         return lines.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
     }
 
-    public static func body(_ command: Elo.Command, checked: Elo.Checked) -> String {
+    public static func body(_ command: Elo.Command, checked: Elo.Checked) -> String? {
         let lines = [Elo.Line("action", command.action.rawValue)] + args(of: command) + checked.signed
+        guard lines.allSatisfy({ isClean($0.name) && isClean($0.value) }) else { return nil }
         return header + "\n" + lines.map { "\($0.name):\($0.value)\n" }.joined()
+    }
+
+    static func isClean(_ text: String) -> Bool {
+        !text.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 
     public static func text(body: String, nonce: String) -> String {
