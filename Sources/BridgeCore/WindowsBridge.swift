@@ -13,6 +13,8 @@ public struct BridgeConfig: Sendable {
 
     public init() {}
 
+    public var turnWaitMinutes: Int { Int((turnWaitTimeout.seconds / 60).rounded()) }
+
     public static func live() -> BridgeConfig {
         var config = BridgeConfig()
         config.parkedStore = ParkedSessionsStore()

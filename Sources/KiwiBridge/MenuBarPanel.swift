@@ -48,7 +48,7 @@ struct MenuBarPanel: View {
                 ModeRunPanel(run: run, compact: true)
             } else if let confirm = confirmGame {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(confirm == .game(now: true) ? "Liberar o Windows agora, sem avisar os agentes?" : "Avisar os agentes e liberar o Windows em 20 s?")
+                    Text(confirmText(confirm))
                         .font(.callout)
                     HStack {
                         Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
@@ -76,6 +76,12 @@ struct MenuBarPanel: View {
         .padding(16)
         .frame(width: 320)
         .animation(.smooth, value: gate.current)
+    }
+
+    private func confirmText(_ target: ModeTarget) -> String {
+        target == .game(now: true)
+            ? "Liberar o Windows agora? Os agentes param no meio do que estiverem fazendo."
+            : "Liberar o Windows? Os agentes esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min)."
     }
 
     private var modeTitle: String {
