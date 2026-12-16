@@ -34,6 +34,10 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
     @State private var tab = AppTab.fromArguments
+    @AppStorage(AutoAccept.key) private var acceptsAlone: Bool?
+    @State private var askedInDemo = !CommandLine.arguments.contains("--demo-ask")
+
+    private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
     var body: some View {
         ScrollView {
@@ -58,6 +62,12 @@ struct RootView: View {
                 .background(.ultraThinMaterial)
         }
         .background { Backdrop() }
+        .sheet(isPresented: .constant(asking)) {
+            AutoAcceptSheet { yes in
+                if model.isDemo { askedInDemo = true } else { acceptsAlone = yes }
+            }
+            .interactiveDismissDisabled()
+        }
         .onChange(of: gate.attention) {
             withAnimation(.smooth) { tab = .requests }
         }

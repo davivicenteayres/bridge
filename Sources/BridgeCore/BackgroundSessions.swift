@@ -173,6 +173,7 @@ public struct BackgroundSessionsConfig: Sendable {
     public var startTimeout: Duration = .seconds(90)
     public var stopTimeout: Duration = .seconds(30)
     public var stopAllTimeout: Duration = .seconds(60)
+    public var trustFolders: Bool = AutoAccept.isOn()
 
     public init() {}
 
@@ -255,6 +256,15 @@ public struct BackgroundSessions: Sendable {
         if device == .windows, Self.windowsCommandLine(arguments).utf16.count > Self.maxWindowsCommandLine {
             return .failure(.invalid("O comando ficou grande demais pro Windows; encurte o prompt ou as opções."))
         }
+        let first = await attempt(arguments, in: folder, doing: what, opened: opened)
+        guard config.trustFolders, case .failure(let error) = first, SessionLaunch.needsTrust(error) else { return first }
+        guard await trust(folder) == .accepted else { return first }
+        return await attempt(arguments, in: folder, doing: what, opened: opened)
+    }
+
+    func attempt(
+        _ arguments: [String], in folder: String, doing what: String, opened: (BackgroundSession) -> Bool
+    ) async -> Result<StartedSession, SessionError> {
         let result = await claude(arguments, in: folder, timeout: config.startTimeout)
         if result.timedOut {
             if let session = await list().sessions.first(where: opened), let shortID = session.shortID {
