@@ -130,3 +130,34 @@ public struct EloMoves: Sendable {
         n == 1 ? "1 sessão" : "\(n) sessões"
     }
 }
+
+extension EloMoved {
+    public static func resumed(_ parked: [ParkedSession], failures: [String: String]) -> EloMoved {
+        var moved = EloMoved()
+        for session in parked {
+            let name = session.name ?? session.shortID ?? session.sessionID
+            if let why = failures[session.sessionID] { moved.problems.append("\(name): \(why)") } else { moved.done.append(name) }
+        }
+        if let why = failures[""] { moved.problems.append(why) }
+        return moved
+    }
+}
+
+public struct MacBusy: Sendable, Equatable {
+    public var switching: Bool
+    public var parking: Bool
+    public var crossing: Bool
+    public var elo: EloMove?
+
+    public init(switching: Bool = false, parking: Bool = false, crossing: Bool = false, elo: EloMove? = nil) {
+        self.switching = switching
+        self.parking = parking
+        self.crossing = crossing
+        self.elo = elo
+    }
+
+    public var canCross: Bool { !crossing && !switching && elo == nil }
+    public var canPark: Bool { !parking && !switching && elo == nil }
+    public var canSwitchMode: Bool { !switching && elo == nil }
+    public var canStartElo: Bool { !crossing && !parking && !switching && elo == nil }
+}

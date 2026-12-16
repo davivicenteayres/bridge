@@ -180,7 +180,8 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
   - `mac.park` e `mac.resume` dizem quantas sessões param ou voltam; sem nenhuma, a resposta é `not_found`.
   - Na travessia, ele confere a forma do id, o "Ponte ao vivo" (travado: `not_allowed` com a frase da Ponte), a sessão no lado certo (`not_found`) e o "nunca sai daqui" (ou a lista que não abre: ninguém atravessa).
   - O `run` confere de novo e roda. Cada passo vira um `event` (`step`, `done`, `of`) antes da resposta, pelo `emit` que o `EloLink` passa ao `receive`.
-  - No app, o `AppEloMoves` chama as mesmas peças dos botões: `MacParker` pelo `parkMac`, `resumeMac`, `cross` e `sendBack` do serviço. Ele recusa com `busy` enquanto a tela já desliga, religa ou atravessa.
+  - No app, o `AppEloMoves` chama as mesmas peças dos botões: `MacParker` pelo `parkMac`, `resumeMac`, `cross` e `sendBack` do serviço.
+  - A tela e o elo nunca mexem ao mesmo tempo: o `MacBusy` junta a troca de modo, o desligar ou religar, a travessia da tela e o move do elo (`AppModel.eloMove`). O elo recusa com `busy` enquanto a tela mexe, e os botões da Ponte, o "Desligar tudo" e a troca de modo ficam parados enquanto o elo mexe.
   - **Ainda não ligado no app:** o `AppModel` passa o `EloMoves` à conversa só quando o portão do T3191 confere a assinatura do Windows Hello. Antes disso, uma aprovação de forma certa e assinatura falsa passaria.
   - O `mac.park` pelo elo só estaciona o Mac. Ele não troca o modo do Windows como o "Desligar tudo" da tela, porque quem pede é o próprio Windows.
 - `BridgeCore/EloSwitch.swift` (T3188): o interruptor "Elo com o Windows" dos Ajustes (desligado de fábrica) e a frase de cada estado.

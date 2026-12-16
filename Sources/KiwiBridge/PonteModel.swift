@@ -104,7 +104,7 @@ extension AppModel {
     }
 
     func bringHere() {
-        guard crossing?.isRunning != true, !isSwitching, liveRefusal == nil else { return }
+        guard busy.canCross, liveRefusal == nil else { return }
         let coming = plan.coming.filter { agent in
             if case .success? = crossingAgents[agent.id] { true } else { false }
         }
@@ -158,7 +158,7 @@ extension AppModel {
     }
 
     func sendToWindows() {
-        guard crossing?.isRunning != true, !isSwitching, liveRefusal == nil else { return }
+        guard busy.canCross, liveRefusal == nil else { return }
         let going = migrated.map { (agent: PonteAgent(agent: $0.agent, seat: seat(of: $0.agent, on: .mac)), session: $0.record.agent.sessionID) }
         guard !going.isEmpty else { return }
         crossing = CrossingRun(agents: going.map(\.agent), direction: .toWindows)

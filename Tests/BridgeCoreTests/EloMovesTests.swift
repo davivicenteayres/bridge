@@ -144,3 +144,30 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(await moves.check(.resume) == .success(["Religar o Mac: 3 sessões voltam de onde pararam."]))
     }
 }
+
+@Suite struct EloMoveAppRulesTests {
+    @Test func aNamedSessionThatFailedIsNeverCountedAsBack() {
+        let parked = [
+            ParkedSession(sessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", shortID: "5af853de", name: "b1", cwd: "/Users/dev/code/side-project"),
+            ParkedSession(sessionID: "0f0f0f0f-1111-4222-8333-444455556666", shortID: "0f0f0f0f", name: "b2", cwd: "/Users/dev/code/web-server"),
+        ]
+        let moved = EloMoved.resumed(parked, failures: ["5af853de-38d0-483b-94c0-0f58eb87dc79": "a sessão não voltou", "": "o diário não salvou"])
+        #expect(moved.done == ["b2"])
+        #expect(moved.problems == ["b1: a sessão não voltou", "o diário não salvou"])
+    }
+
+    @Test func whileTheEloMovesTheScreenStartsNothing() {
+        let busy = MacBusy(elo: .toWindows(session: "5af853de-38d0-483b-94c0-0f58eb87dc79"))
+        #expect(!busy.canCross)
+        #expect(!busy.canPark)
+        #expect(!busy.canSwitchMode)
+        #expect(!busy.canStartElo)
+    }
+
+    @Test func whileTheScreenMovesTheEloWaits() {
+        #expect(!MacBusy(crossing: true).canStartElo)
+        #expect(!MacBusy(parking: true).canStartElo)
+        #expect(!MacBusy(switching: true).canStartElo)
+        #expect(MacBusy().canStartElo && MacBusy().canCross && MacBusy().canPark && MacBusy().canSwitchMode)
+    }
+}

@@ -30,7 +30,7 @@ struct KiwiBridgeApp: App {
                         for _ in 0..<40 where model.plan.coming.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
                         model.bringHere()
                         if CommandLine.arguments.contains("--demo-send") {
-                            for _ in 0..<200 where model.crossing?.isRunning != false || model.isSwitching || model.mode != .game {
+                            for _ in 0..<200 where model.crossing?.isRunning != false || !model.busy.canSwitchMode || model.mode != .game {
                                 try? await Task.sleep(for: .milliseconds(150))
                             }
                             model.dismissCrossing()

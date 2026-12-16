@@ -30,10 +30,13 @@ final class AppEloMoves: EloMoveTarget {
 
     func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
         guard let model else { return .failure(Elo.Failure(.failed, "A Bridge do Mac está fechando.")) }
-        guard !model.isParking, !model.isSwitching, model.crossing?.isRunning != true else {
+        guard model.beginEloMove(move) else {
             return .failure(Elo.Failure(.busy, "O Mac já está desligando, religando ou atravessando alguém. Tente de novo daqui a pouco."))
         }
-        defer { Task { await model.refresh() } }
+        defer {
+            model.endEloMove()
+            Task { await model.refresh() }
+        }
         switch move {
         case .park: return await park(model, progress)
         case .resume: return await resume(model)
@@ -68,9 +71,8 @@ final class AppEloMoves: EloMoveTarget {
     }
 
     private func resume(_ model: AppModel) async -> Result<EloMoved, Elo.Failure> {
-        let names = model.parked.map { $0.name ?? $0.shortID ?? $0.sessionID }
-        let failures = await model.service.resumeMac()
-        return .success(EloMoved(done: names.filter { failures[$0] == nil }, problems: failures.map { "\($0.key): \($0.value)" }.sorted()))
+        let parked = model.parked
+        return .success(.resumed(parked, failures: await model.service.resumeMac()))
     }
 
     private func toMac(
