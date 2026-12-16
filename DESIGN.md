@@ -11,13 +11,15 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 ## 2. Estrutura
 
 - **Abas no topo**, em cápsula de vidro, sem barra lateral: `Agentes` · `Ponte` · `Presets` · `Pedidos` · `Histórico` · `Ajustes`. O app abre em `Agentes`.
-- **Rodapé:** o estado da conexão com o Windows ("Windows · conectado · visto agora"), o selo "Demonstração" no `--demo` e o selo "Channels conectado" quando há Kiwi Channels.
+- **Rodapé:** o estado da conexão com o Windows ("Windows · conectado · visto agora"), o selo "Demonstração" no `--demo` e o selo "Channels conectado" quando há Kiwi Channels. Fica direto sobre o fundo, sem faixa nem linha.
+- **Sem linha divisória** embaixo das abas nem em cima do rodapé (o dono, #2924): o fundo roxo vai inteiro até as abas, parado ou rolando. O que rola por baixo das abas e do rodapé some num esmaecido de 24 pontos (`EdgeFade`, a máscara da rolagem no `RootView`), no lugar da borda da barra da janela e do efeito de borda da rolagem, que ficam desligados.
 - **Menu da barra:** ícone em modelo (preto no transparente, `Resources/menubar.png`), com o estado e os botões "Liberar o Windows" e "Religar o Windows".
 - **Um cartão por computador.** Cada um com o desenho do tipo dele, dos SF Symbols (`laptopcomputer`, `desktopcomputer`, `pc`, `server.rack`, `cloud`). Nunca o logo da Apple nem da Microsoft. O computador onde a pessoa está leva o selo "você está aqui".
 
 ## 3. Vidro, forma e tipo
 
 - **Vidro:** `glassEffect` do SwiftUI nos cartões e nas cápsulas, nunca um desfoque feito à mão. Cantos: `20` nos cartões grandes, `18` nos cartões de computador, `16` e `12` nos menores; cápsula (`.capsule`) nas abas, selos e botões.
+- **Nada de faixa de material na largura toda** (`.ultraThinMaterial` atrás de uma barra): a beirada dela vira linha. Barra e rodapé ficam sobre o fundo; se um texto precisar de apoio, ganha uma cápsula de vidro pequena.
 - **Vidro com estado:** `.regular.tint(cor.opacity(…))` só quando o cartão diz um estado (o pedido de build na fase dele, a troca que deu certo ou falhou, o agente selecionado).
 - **Botões:** cápsula; o principal da tela é um só e diz quantos agentes vão ("Mandar 3 pro Windows").
 - **Tipo:** a fonte do sistema. Título da tela em `.largeTitle`, títulos de cartão em `.title`/`.headline`, texto de apoio em `.callout`, legendas e avisos em `.caption`. `.monospaced` só pra coisa de máquina que a pessoa copia (um comando, um commit).
