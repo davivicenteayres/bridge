@@ -31,6 +31,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
+  <key>NSAppleEventsUsageDescription</key><string>Pra levar você até a aba do terminal onde uma sessão roda.</string>
 </dict>
 </plist>
 PLIST
