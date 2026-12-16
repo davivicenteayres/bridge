@@ -72,26 +72,91 @@ public enum SessionLaunch {
         return preset.arguments().filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
     }
 
+    public enum PersonStep: Sendable, Equatable, CaseIterable {
+        case trustFolder
+        case acceptBypass
+
+        var claudeArguments: [String] {
+            switch self {
+            case .trustFolder: []
+            case .acceptBypass: ["--dangerously-skip-permissions"]
+            }
+        }
+
+        var fileName: String {
+            switch self {
+            case .trustFolder: "confiar.command"
+            case .acceptBypass: "aceitar.command"
+            }
+        }
+
+        public func why(on device: SessionDevice) -> String {
+            switch self {
+            case .trustFolder:
+                "O Claude Code ainda não conhece essa pasta no \(device.label). Ele só abre em segundo plano depois que você aceitar a pasta uma vez."
+            case .acceptBypass:
+                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
+            }
+        }
+
+        public func button(on device: SessionDevice) -> String {
+            switch device {
+            case .mac: "Abrir no terminal pra aceitar"
+            case .windows: "Copiar o comando pra colar no PowerShell do Windows"
+            }
+        }
+
+        public func copied() -> String {
+            switch self {
+            case .trustFolder: "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
+            case .acceptBypass:
+                "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão."
+            }
+        }
+
+        public func opened() -> String {
+            switch self {
+            case .trustFolder: "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir a sessão."
+            case .acceptBypass:
+                "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão."
+            }
+        }
+    }
+
+    public static func personStep(for error: SessionError) -> PersonStep? {
+        if needsBypassAccept(error) { return .acceptBypass }
+        return needsTrust(error) ? .trustFolder : nil
+    }
+
     public static func needsTrust(_ error: SessionError) -> Bool {
         guard case .failed(let why) = error else { return false }
         return why.localizedCaseInsensitiveContains("not trusted")
     }
 
-    public static func trustCommand(device: SessionDevice, folder: String) -> String {
+    public static func needsBypassAccept(_ error: SessionError) -> Bool {
+        guard case .failed(let why) = error, why.localizedCaseInsensitiveContains("disclaimer") else { return false }
+        return why.localizedCaseInsensitiveContains("bypassPermissions") || why.localizedCaseInsensitiveContains("skip-permissions")
+    }
+
+    public static func command(for step: PersonStep, device: SessionDevice, folder: String) -> String {
+        let claude = (["claude"] + step.claudeArguments).joined(separator: " ")
         switch device {
-        case .mac: "cd -- \(Preset.shellQuote(folder)) && claude"
-        case .windows: "Set-Location -LiteralPath '\(folder.replacingOccurrences(of: "'", with: "''"))'; claude"
+        case .mac: return "cd -- \(Preset.shellQuote(folder)) && \(claude)"
+        case .windows: return "Set-Location -LiteralPath '\(folder.replacingOccurrences(of: "'", with: "''"))'; \(claude)"
         }
     }
 
-    public static func trustScript(claudePath: String, folder: String) -> String? {
+    public static func script(for step: PersonStep, claudePath: String, folder: String) -> String? {
         guard folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
         let quote = { (text: String) in "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        return "#!/bin/zsh\ncd -- \(quote(folder)) && exec \(quote(claudePath))\n"
+        let claude = ([quote(claudePath)] + step.claudeArguments).joined(separator: " ")
+        return "#!/bin/zsh\ncd -- \(quote(folder)) && exec \(claude)\n"
     }
 
-    public static func writeTrust(claudePath: String, folder: String, in directory: URL = SessionAttach.defaultFolder) -> Result<URL, SessionAttach.Failure> {
-        guard let script = trustScript(claudePath: claudePath, folder: folder) else { return .failure(.notASession) }
-        return SessionAttach.save(script, as: "confiar.command", in: directory)
+    public static func write(
+        _ step: PersonStep, claudePath: String, folder: String, in directory: URL = SessionAttach.defaultFolder
+    ) -> Result<URL, SessionAttach.Failure> {
+        guard let script = script(for: step, claudePath: claudePath, folder: folder) else { return .failure(.notASession) }
+        return SessionAttach.save(script, as: step.fileName, in: directory)
     }
 }

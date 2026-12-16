@@ -82,16 +82,17 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     }
 
     @Test func theTrustCommandOpensClaudeInTheFolderAndNothingElse() {
-        #expect(SessionLaunch.trustCommand(device: .mac, folder: "/Users/dev/code/side-project") == "cd -- /Users/dev/code/side-project && claude")
-        #expect(SessionLaunch.trustCommand(device: .mac, folder: "/Users/dev/it's; here") == "cd -- '/Users/dev/it'\\''s; here' && claude")
         #expect(
-            SessionLaunch.trustCommand(device: .windows, folder: #"C:\Users\dev\code\it's"#)
+            SessionLaunch.command(for: .trustFolder, device: .mac, folder: "/Users/dev/code/side-project") == "cd -- /Users/dev/code/side-project && claude")
+        #expect(SessionLaunch.command(for: .trustFolder, device: .mac, folder: "/Users/dev/it's; here") == "cd -- '/Users/dev/it'\\''s; here' && claude")
+        #expect(
+            SessionLaunch.command(for: .trustFolder, device: .windows, folder: #"C:\Users\dev\code\it's"#)
                 == #"Set-Location -LiteralPath 'C:\Users\dev\code\it''s'; claude"#)
         #expect(
-            SessionLaunch.trustScript(claudePath: "/usr/local/bin/claude", folder: "/Users/dev/code/it's; here")
+            SessionLaunch.script(for: .trustFolder, claudePath: "/usr/local/bin/claude", folder: "/Users/dev/code/it's; here")
                 == "#!/bin/zsh\ncd -- '/Users/dev/code/it'\\''s; here' && exec '/usr/local/bin/claude'\n")
-        #expect(SessionLaunch.trustScript(claudePath: "/usr/local/bin/claude", folder: "relative/folder") == nil)
-        #expect(SessionLaunch.trustScript(claudePath: "/usr/local/bin/claude", folder: "/Users/dev/a\nrm -rf ~") == nil)
+        #expect(SessionLaunch.script(for: .trustFolder, claudePath: "/usr/local/bin/claude", folder: "relative/folder") == nil)
+        #expect(SessionLaunch.script(for: .trustFolder, claudePath: "/usr/local/bin/claude", folder: "/Users/dev/a\nrm -rf ~") == nil)
     }
 
     @Test func theTrustFileGoesInTheSameOwnerOnlyFolder() throws {
@@ -99,13 +100,70 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
 
-        let file = try SessionLaunch.writeTrust(claudePath: "/usr/local/bin/claude", folder: "/Users/dev/code/side-project", in: folder).get()
+        let file = try SessionLaunch.write(.trustFolder, claudePath: "/usr/local/bin/claude", folder: "/Users/dev/code/side-project", in: folder).get()
 
         #expect(file.lastPathComponent == "confiar.command")
         let folderMode = try #require(try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? NSNumber)
         #expect(folderMode.intValue == 0o700)
         let mode = try #require(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)
         #expect(mode.intValue == 0o700)
-        #expect(SessionLaunch.writeTrust(claudePath: "/usr/local/bin/claude", folder: "relative", in: folder) == .failure(.notASession))
+        #expect(SessionLaunch.write(.trustFolder, claudePath: "/usr/local/bin/claude", folder: "relative", in: folder) == .failure(.notASession))
+    }
+
+    static let bypassRefused = SessionError.failed(
+        "Abrir a sessão saiu com erro 1: --bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively."
+    )
+
+    @Test func theBypassDisclaimerErrorAsksThePersonToAcceptItOnce() {
+        #expect(SessionLaunch.needsBypassAccept(Self.bypassRefused))
+        #expect(SessionLaunch.personStep(for: Self.bypassRefused) == .acceptBypass)
+        #expect(
+            SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run `claude` in the folder once")) == .trustFolder)
+        #expect(SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: read the disclaimer in the docs")) == nil)
+        #expect(SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: outra coisa")) == nil)
+        #expect(SessionLaunch.personStep(for: .claudeMissing) == nil)
+        #expect(SessionLaunch.personStep(for: .unreachable) == nil)
+        #expect(!SessionLaunch.needsTrust(Self.bypassRefused))
+    }
+
+    @Test func theAcceptCommandOpensClaudeWithoutConfirmationInTheFolder() {
+        #expect(
+            SessionLaunch.command(for: .acceptBypass, device: .windows, folder: #"C:\Users\dev\code\it's"#)
+                == #"Set-Location -LiteralPath 'C:\Users\dev\code\it''s'; claude --dangerously-skip-permissions"#)
+        #expect(
+            SessionLaunch.command(for: .acceptBypass, device: .mac, folder: "/Users/dev/it's; here")
+                == "cd -- '/Users/dev/it'\\''s; here' && claude --dangerously-skip-permissions")
+        #expect(
+            SessionLaunch.script(for: .acceptBypass, claudePath: "/usr/local/bin/claude", folder: "/Users/dev/code/side-project")
+                == "#!/bin/zsh\ncd -- '/Users/dev/code/side-project' && exec '/usr/local/bin/claude' --dangerously-skip-permissions\n")
+        #expect(SessionLaunch.script(for: .acceptBypass, claudePath: "/usr/local/bin/claude", folder: "relative") == nil)
+        #expect(SessionLaunch.script(for: .acceptBypass, claudePath: "/usr/local/bin/claude", folder: "/Users/dev/a\nrm -rf ~") == nil)
+    }
+
+    @Test func theAcceptFileHasItsOwnNameInTheOwnerOnlyFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-accept-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let file = try SessionLaunch.write(.acceptBypass, claudePath: "/usr/local/bin/claude", folder: "/Users/dev/code/side-project", in: folder).get()
+
+        #expect(file.lastPathComponent == "aceitar.command")
+        let mode = try #require(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)
+        #expect(mode.intValue == 0o700)
+        #expect(SessionLaunch.write(.acceptBypass, claudePath: "/usr/local/bin/claude", folder: "relative", in: folder) == .failure(.notASession))
+    }
+
+    @Test(arguments: SessionLaunch.PersonStep.allCases, SessionDevice.allCases)
+    func everyStepSaysWhyWhereAndWhatToDoNext(step: SessionLaunch.PersonStep, device: SessionDevice) {
+        #expect(step.why(on: device).contains(device.label))
+        #expect(step.button(on: device).contains(device == .mac ? "terminal" : "PowerShell"))
+        #expect(step.copied().contains("PowerShell do Windows"))
+        #expect(step.opened().contains("terminal"))
+    }
+
+    @Test func theAcceptStepSaysWhatItUnlocks() {
+        let why = SessionLaunch.PersonStep.acceptBypass.why(on: .windows)
+        #expect(why.contains("sem pedir confirmação"))
+        #expect(why.contains("todas as sessões sem confirmação desse computador"))
+        #expect(why.contains("preset sem o ⚡"))
     }
 }
