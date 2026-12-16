@@ -63,9 +63,22 @@ extension WindowsBridge {
         CrossingStore().all().filter { $0.phase == .arrived }
     }
 
-    func recoverCrossings() async -> [String] {
-        await liveEngine.recover().flatMap { session, problems in problems.map { "Travessia \(session.prefix(8)): \($0)" } }.sorted()
+    func recoverCrossings() async -> CrossingRecovery {
+        let result = await liveEngine.recover()
+        let stuck = await liveEngine.stuck()
+        let ids = Set(stuck.map(\.agent.sessionID))
+        let problems = result.filter { !ids.contains($0.key) }.flatMap { session, problems in
+            problems.map { "Travessia \(session.prefix(8)): \($0)" }
+        }
+        return CrossingRecovery(
+            problems: problems.sorted(), stuck: stuck.map { StuckCrossing(record: $0, problems: result[$0.agent.sessionID] ?? []) })
     }
+
+    func stuckCrossings() async -> [CrossingRecord] { await liveEngine.stuck() }
+
+    func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows { await liveEngine.leaveOnWindows(sessionID) }
+
+    var leftoversFolder: String { (CrossingEngine.defaultLeftovers.path as NSString).abbreviatingWithTildeInPath }
 }
 
 extension DemoService {
@@ -179,5 +192,37 @@ extension DemoService {
         return ReturnHandle(events: events, cancel: { task.cancel() })
     }
 
-    func recoverCrossings() async -> [String] { [] }
+    func recoverCrossings() async -> CrossingRecovery {
+        let stuck = await stuckCrossings()
+        return CrossingRecovery(
+            problems: [],
+            stuck: stuck.map {
+                StuckCrossing(
+                    record: $0,
+                    problems: [
+                        "Não desfiz nada: a conversa do \($0.agent.handle) mudou no Mac e no Windows depois da travessia, e desfazer perderia turnos de um dos lados."
+                    ])
+            })
+    }
+
+    func stuckCrossings() async -> [CrossingRecord] {
+        guard CommandLine.arguments.contains("--demo-stuck"), await !state.leftStuck else { return [] }
+        let agent = CrossingAgent(
+            handle: "b2", channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "kiwi-channels", macAlias: "kiwi-channels",
+            sessionID: "e2674301-0000-4000-8000-000000000000", pid: 2290, project: "kiwi-channels", macFolder: "/Users/dev/code/kiwi-channels",
+            tab: "b2")
+        var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSinceNow: -600))
+        record.done = [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation, .moveKey, .moveCursor, .startOnMac]
+        record.undone = [.startOnMac, .moveCursor, .moveKey]
+        record.moved = [.conversation]
+        return [record]
+    }
+
+    func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows {
+        try? await Task.sleep(for: .milliseconds(600))
+        await state.leaveStuck()
+        return LeftOnWindows(kept: "\(leftoversFolder)/\(sessionID)-1797300000.jsonl", problems: [])
+    }
+
+    var leftoversFolder: String { "~/Library/Application Support/KiwiBridge/sobras" }
 }

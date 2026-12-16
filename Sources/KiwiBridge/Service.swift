@@ -26,7 +26,15 @@ protocol BridgeService: Sendable {
     func cross(_ agent: CrossingAgent) -> CrossingHandle
     func sendBack(_ sessionID: String) -> ReturnHandle
     func arrivedCrossings() async -> [CrossingRecord]
-    func recoverCrossings() async -> [String]
+    func recoverCrossings() async -> CrossingRecovery
+    func stuckCrossings() async -> [CrossingRecord]
+    func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows
+    var leftoversFolder: String { get }
+}
+
+struct CrossingRecovery: Sendable {
+    var problems: [String]
+    var stuck: [StuckCrossing]
 }
 
 extension BridgeService {
@@ -349,7 +357,9 @@ actor DemoState {
     var crossedPIDs: Set<Int> { Set(crossed.map(\.record.agent.pid)) }
     var crossings = 0
     var ended: Set<String> = []
+    var leftStuck = false
     func end(_ rowID: String) { ended.insert(rowID) }
+    func leaveStuck() { leftStuck = true }
     func nextCrossing() -> Int { crossings += 1; return crossings }
     func arrive(_ record: CrossingRecord, here: Agent) { crossed.append((record, here)) }
     func leave(_ sessionID: String) -> CrossingRecord? {

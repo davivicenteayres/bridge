@@ -27,6 +27,8 @@ final class FakeNativeWindows: NativeWindows {
         var failsResume = false
         var watched: String?
         var resumedWith: [String] = []
+        var bindRefusal: String?
+        var seatList: String?
     }
 
     let disk: String
@@ -48,6 +50,10 @@ final class FakeNativeWindows: NativeWindows {
         switch Array(arguments.prefix(2)) {
         case ["--version"]: return CommandResult(exitCode: 0, stdout: "2026.12.10\n")
         case ["seat", "hold"]: return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_abcdefghijklmnopqrstuvwxyz\n")
+        case ["seat", "bind"]:
+            return state.withLock { $0.bindRefusal }.map { CommandResult(exitCode: 1, stderr: $0) } ?? CommandResult(exitCode: 0)
+        case ["seat", "list"]:
+            return state.withLock { $0.seatList }.map { CommandResult(exitCode: 0, stdout: $0) } ?? CommandResult(exitCode: 1)
         default: return CommandResult(exitCode: 0)
         }
     }
@@ -108,7 +114,10 @@ final class FakeNativeWindows: NativeWindows {
     func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem? {
         note("upload \(path)")
         let fm = FileManager.default
-        if fm.fileExists(atPath: self.path(path)), !replace { return .exists(path) }
+        if fm.fileExists(atPath: self.path(path)) {
+            guard replace else { return .exists(path) }
+            try? fm.removeItem(atPath: self.path(path))
+        }
         try? fm.createDirectory(atPath: (self.path(path) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         do { try fm.copyItem(atPath: local, toPath: self.path(path)) } catch { return .failed("cópia") }
         return nil
@@ -151,6 +160,7 @@ final class FakeNativeWindows: NativeWindows {
         return state.withLock { s in
             s.resumedWith = request.options + [request.message]
             guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
+            guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
             s.running = [5151]
