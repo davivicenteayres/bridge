@@ -294,6 +294,9 @@ extension DemoService {
         BackgroundSession(
             shortID: "9a3e7b12", sessionID: "9a3e7b12-0000-4000-8000-000000000000", name: "b1-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
             kind: .interactive, state: .working, pid: 822, status: .busy, startedAt: Date(timeIntervalSinceNow: -95 * 60)),
+        BackgroundSession(
+            shortID: "3c5d8e21", sessionID: "3c5d8e21-0000-4000-8000-000000000000", name: "exp-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
+            kind: .interactive, state: .done, pid: 836, status: .idle, startedAt: Date(timeIntervalSinceNow: -40 * 60)),
     ]
 
     static func macSample(

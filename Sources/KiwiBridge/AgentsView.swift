@@ -260,6 +260,9 @@ struct AgentRow: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if agent.isInTerminal {
+                InTerminalBadge()
+            }
             if let seat, let state = seat.state {
                 AgentStateBadge(seat: seat, state: state, running: agent.runningSeconds)
             } else {
