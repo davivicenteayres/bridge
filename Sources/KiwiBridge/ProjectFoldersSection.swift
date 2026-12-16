@@ -18,22 +18,17 @@ struct ProjectFoldersSection: View {
     }
 
     var body: some View {
-        Section {
+        SettingsCard("Pastas dos projetos", note: SettingsTexts.projectFolders) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
             if projects.isEmpty {
-                Text("Nenhum projeto do Windows ainda. Eles aparecem aqui quando houver agentes rodando lá.")
+                Text(SettingsTexts.projectFoldersEmpty)
                     .foregroundStyle(.secondary)
             }
             ForEach(projects, id: \.self) { project in
                 row(project)
             }
-        } header: {
-            Text("Pastas no Mac")
-        } footer: {
-            Text("Onde fica, neste Mac, o mesmo repo de cada projeto do Windows. Um agente só vem pra cá quando o projeto dele tem pasta aqui.")
-                .foregroundStyle(.secondary)
         }
         .task { folders = store.load() }
     }
