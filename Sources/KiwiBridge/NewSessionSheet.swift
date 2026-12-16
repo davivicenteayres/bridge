@@ -17,11 +17,25 @@ struct NewSessionSheet: View {
     @State private var problem: String?
     @State private var step: SessionLaunch.PersonStep?
     @State private var stepNote: String?
-    @State private var triedTrust = false
+    @State private var acceptedBypass = false
+    @State private var trustedFolder: String?
+    @State private var triedHere = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
 
     private var preset: Preset? { presets.first { $0.id == presetID } }
     private var device: SessionDevice { computer == .mac ? .mac : .windows }
+
+    private var path: String {
+        let typed = folder.trimmingCharacters(in: .whitespaces)
+        return computer == .mac ? (typed as NSString).expandingTildeInPath : typed
+    }
+
+    private var accepting: Set<SessionLaunch.PersonStep> {
+        var steps: Set<SessionLaunch.PersonStep> = []
+        if acceptedBypass { steps.insert(.acceptBypass) }
+        if trustedFolder == path { steps.insert(.trustFolder) }
+        return steps
+    }
 
     private var suggested: String {
         guard let preset else { return "" }
@@ -84,23 +98,26 @@ struct NewSessionSheet: View {
             }
             .formStyle(.columns)
 
-            if step == .trustFolder, !triedTrust {
+            if let step, !triedHere {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(SessionLaunch.trustWhy(on: device), systemImage: "hand.raised.fill")
+                    Label(step.acceptWhy(on: device), systemImage: "hand.raised.fill")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(SessionLaunch.trustButton) { start(trusting: true) }
-                        .buttonStyle(.glass)
-                        .disabled(starting)
+                    Button(step.acceptButton) {
+                        switch step {
+                        case .trustFolder: trustedFolder = path
+                        case .acceptBypass: acceptedBypass = true
+                        }
+                        start()
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(starting)
                 }
             } else if let step {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(
-                        step == .trustFolder ? "\(SessionLaunch.trustFailed(on: device)) \(step.why(on: device))" : step.why(on: device),
-                        systemImage: "hand.raised.fill"
-                    )
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Label("\(step.acceptFailed(on: device)) \(step.why(on: device))", systemImage: "hand.raised.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button(step.button(on: device)) {
                         stepNote = model.open(step, folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
                     }
@@ -153,22 +170,21 @@ struct NewSessionSheet: View {
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
     }
 
-    private func start(trusting: Bool = false) {
+    private func start() {
         guard let preset else { return }
-        let typed = folder.trimmingCharacters(in: .whitespaces)
-        let path = computer == .mac ? (typed as NSString).expandingTildeInPath : typed
+        let accepting = accepting
         let chosen = name.trimmingCharacters(in: .whitespaces)
         let new = NewSession(device: device, preset: preset, folder: path, name: chosen.isEmpty ? suggested : chosen, invite: invite)
         starting = true
         problem = nil
         Task {
-            let outcome = await model.startSession(new, trusting: trusting)
+            let outcome = await model.startSession(new, accepting: accepting)
             starting = false
             switch outcome {
             case .started: dismiss()
             case .needsPerson(let needed):
                 if step != needed { stepNote = nil }
-                triedTrust = trusting || acceptsAlone
+                triedHere = acceptsAlone || accepting.contains(needed)
                 step = needed
             case .refused(let why), .failed(let why):
                 step = nil

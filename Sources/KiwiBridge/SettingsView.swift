@@ -31,9 +31,9 @@ struct SettingsView: View {
                     Text("Ponte")
                 }
                 Section {
-                    Toggle("Confiar sozinha nas pastas", isOn: $acceptsAlone)
+                    Toggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone)
                         .disabled(model.isDemo)
-                    Text(AutoAccept.explanation)
+                    Text(AutoAccept.explanation.dropFirst().joined(separator: " "))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } header: {

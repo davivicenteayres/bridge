@@ -11,19 +11,34 @@ private let homeNotTrusted = CommandResult(
 
 private let request = SessionStart(name: "side-project-b1", folder: "/Users/dev/code/side-project", prompt: "Entre no canal: convite de exemplo")
 
-private func sessions(_ device: SessionDevice, trusting: Bool, runner: CallRunner) -> BackgroundSessions {
+private let needsDisclaimer = CommandResult(
+    exitCode: 1,
+    stderr: "--bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively.")
+
+private func sessions(_ device: SessionDevice, accepting: Set<SessionLaunch.PersonStep>, runner: CallRunner) -> BackgroundSessions {
     var config = BackgroundSessionsConfig()
     config.macClaudePath = "/Users/dev/.local/bin/claude"
-    config.trustFolders = trusting
+    config.accepts = accepting
     return BackgroundSessions(device: device, config: config, runner: runner)
 }
 
+private func sessions(_ device: SessionDevice, trusting: Bool, runner: CallRunner) -> BackgroundSessions {
+    sessions(device, accepting: trusting ? [.trustFolder] : [], runner: runner)
+}
+
+private func isAccept(_ call: CallRunner.Call) -> Bool {
+    call.executable == AutoAccept.shellPath && call.arguments.count > 5 && call.arguments[2] == AutoAccept.script
+}
+
 private func isTrust(_ call: CallRunner.Call) -> Bool {
-    call.executable == FolderTrust.shellPath && call.arguments.count > 2 && call.arguments[2] == FolderTrust.script
+    isAccept(call) && call.arguments[5] == "Yes, I trust"
 }
 
 private func steps(_ runner: CallRunner) -> [String] {
-    runner.recorded.map { isTrust($0) ? "trust" : $0.executable }
+    runner.recorded.map { call in
+        guard isAccept(call) else { return call.executable }
+        return isTrust(call) ? "trust" : "bypass"
+    }
 }
 
 private func script(in call: CallRunner.Call) throws -> String {
@@ -38,35 +53,38 @@ private let fakePrompt = #"""
     zmodload zsh/datetime
     marker=$1
     mode=$2
+    yes=$3
     stty raw -echo
     sel=no
     open=0
     stops=0
     moved=0
     bounced=0
+    row() {
+      local mark='  '
+      [[ $sel == $1 ]] && mark='\xe2\x9d\xaf '
+      [[ $mode == numbered ]] && mark="$mark$2. "
+      printf " $mark%s\r\n" $3
+    }
     draw() {
-      if [[ $sel == no ]]; then
-        printf '\033[H\033[2J\033[2G\xe2\x9d\xaf\033[4GNo,\033[8Gexit\r\n\033[4GYes,\033[9GI trust this folder\r\n'
-      else
-        printf '\033[H\033[2J\033[4GNo, exit\r\n\033[2G\xe2\x9d\xaf\033[4GYes, I trust this folder\r\n'
-      fi
+      printf '\033[H\033[2J'
+      row no 1 'No, exit'
+      row yes 2 $yes
     }
     draw
     while true; do
       key=''
       read -r -k 1 -t 0.1 key
       now=$EPOCHREALTIME
-      if (( !open )) && [[ $sel == yes ]] && (( now - moved > 0.3 )); then
-        if [[ $mode == never ]] || (( !bounced )); then
-          bounced=1
-          sel=no
-          draw
-        fi
+      if (( !open && !bounced )) && [[ $mode == once && $sel == yes ]] && (( now - moved > 0.3 )); then
+        bounced=1
+        sel=no
+        draw
       fi
       case $key in
         $'\033')
           read -r -k 2 rest
-          if (( !open )) && [[ $rest == '[B' ]]; then
+          if (( !open )) && [[ $mode != stuck && $rest == '[B' ]]; then
             if [[ $sel == no ]]; then sel=yes; else sel=no; fi
             moved=$now
             draw
@@ -76,7 +94,12 @@ private let fakePrompt = #"""
           [[ $sel == yes ]] || exit 1
           print -n yes > $marker
           open=1
-          printf '\033[H\033[2J\xe2\x9d\xaf Try "refactor"\r\n' ;;
+          printf '\033[H\033[2J'
+          if [[ $mode == chain ]]; then
+            printf ' \xe2\x9d\xaf No, exit\r\n   Yes, I trust this folder\r\n'
+          else
+            printf '\xe2\x9d\xaf Try "refactor"\r\n'
+          fi ;;
         $'\003')
           (( ++stops >= 2 )) && exit 0 ;;
       esac
@@ -84,20 +107,23 @@ private let fakePrompt = #"""
 
     """#
 
-private func runScript(prompt mode: String) async throws -> (outcome: FolderTrust.Outcome, marked: Bool) {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "kb-trust-\(UUID().uuidString)")
+private func runScript(
+    for step: SessionLaunch.PersonStep = .trustFolder, prompt mode: String, saying yes: String = "Yes, I trust this folder"
+) async throws -> (outcome: AutoAccept.Outcome, marked: Bool) {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "kb-accept-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let prompt = folder.appending(path: "prompt.zsh")
     let marker = folder.appending(path: "accepted")
     try Data(fakePrompt.utf8).write(to: prompt)
     let result = await ProcessRunner().run(
-        FolderTrust.shellPath, FolderTrust.arguments(settle: "0.6", command: ["/bin/zsh", "-f", prompt.path, marker.path, mode]),
+        AutoAccept.shellPath,
+        AutoAccept.arguments(for: step, settle: "0.6", command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes]),
         timeout: .seconds(60))
-    return (FolderTrust.outcome(result), FileManager.default.fileExists(atPath: marker.path))
+    return (AutoAccept.outcome(result), FileManager.default.fileExists(atPath: marker.path))
 }
 
-@Suite struct FolderTrustTests {
+@Suite struct AutoAcceptTests {
     @Test func theAnswerIsUnsetUntilThePersonGivesOne() throws {
         let name = "kb-auto-accept-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
@@ -133,7 +159,7 @@ private func runScript(prompt mode: String) async throws -> (outcome: FolderTrus
         #expect(calls[1].stdin == nil)
         #expect(
             calls[1].arguments == [
-                "-f", "-c", FolderTrust.script, "kb-trust", "1.5", "/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-trust",
+                "-f", "-c", AutoAccept.script, "kb-accept", "1.5", "Yes, I trust", "/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-accept",
                 "/Users/dev/code/side-project", "/Users/dev/.local/bin/claude", "--settings", #"{"disableAllHooks":true}"#,
             ])
         #expect(!calls[1].arguments.contains { $0.contains("convite") })
@@ -150,7 +176,7 @@ private func runScript(prompt mode: String) async throws -> (outcome: FolderTrus
     }
 
     @Test func whenTheAcceptFailsTheSessionIsNotTriedAgainAndThePersonStepStillApplies() async {
-        for code: Int32 in [FolderTrust.notAcceptedCode, FolderTrust.noPromptCode, FolderTrust.closedEarlyCode, FolderTrust.closedLateCode, 1] {
+        for code: Int32 in [AutoAccept.notAcceptedCode, AutoAccept.noPromptCode, AutoAccept.closedEarlyCode, AutoAccept.closedLateCode, 1] {
             let runner = CallRunner { call in
                 isTrust(call) ? CommandResult(exitCode: code) : notTrusted
             }
@@ -217,9 +243,9 @@ private func runScript(prompt mode: String) async throws -> (outcome: FolderTrus
         let calls = runner.recorded
         #expect(steps(runner) == ["/usr/bin/ssh", "trust", "/usr/bin/ssh"])
         #expect(
-            Array(calls[1].arguments.dropFirst(5).prefix(7)) == ["/usr/bin/ssh", "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
-        #expect(calls[1].arguments.count == 13)
-        #expect(calls[1].arguments[12].hasPrefix("powershell -NoProfile -EncodedCommand "))
+            Array(calls[1].arguments.dropFirst(6).prefix(7)) == ["/usr/bin/ssh", "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
+        #expect(calls[1].arguments.count == 14)
+        #expect(calls[1].arguments[13].hasPrefix("powershell -NoProfile -EncodedCommand "))
         let remote = try script(in: calls[1])
         #expect(remote.contains(#"Set-Location -LiteralPath 'C:\Users\dev\code\it''s ’’ours’’'"#))
         #expect(remote.contains("$ErrorActionPreference = 'Stop'"))
@@ -230,21 +256,70 @@ private func runScript(prompt mode: String) async throws -> (outcome: FolderTrus
     @Test func aFolderTheBridgeWouldNotOpenNeverReachesTheTerminal() async {
         let runner = CallRunner { _ in CommandResult(exitCode: 0) }
 
-        #expect(await sessions(.mac, trusting: true, runner: runner).trust("relativa/pasta") == .invalid)
-        #expect(await sessions(.mac, trusting: true, runner: runner).trust("/Users/dev/../outra") == .invalid)
-        #expect(await sessions(.windows, trusting: true, runner: runner).trust("/Users/dev/code") == .invalid)
-        #expect(await sessions(.windows, trusting: true, runner: runner).trust("C:\\Users\\dev\\a\nb") == .invalid)
+        #expect(await sessions(.mac, trusting: true, runner: runner).accept(.trustFolder, in: "relativa/pasta") == .invalid)
+        #expect(await sessions(.mac, trusting: true, runner: runner).accept(.trustFolder, in: "/Users/dev/../outra") == .invalid)
+        #expect(await sessions(.windows, trusting: true, runner: runner).accept(.trustFolder, in: "/Users/dev/code") == .invalid)
+        #expect(await sessions(.windows, trusting: true, runner: runner).accept(.trustFolder, in: "C:\\Users\\dev\\a\nb") == .invalid)
         #expect(runner.recorded.isEmpty)
     }
 
     @Test func theExitCodeOfTheScriptSaysWhatHappened() {
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 0)) == .accepted)
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 3)) == .notAccepted)
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 4)) == .noPrompt)
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 5)) == .closed)
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 6)) == .closed)
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 127)) == .failed(127))
-        #expect(FolderTrust.outcome(CommandResult(exitCode: 0, timedOut: true)) == .failed(-1))
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 0)) == .accepted)
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 3)) == .notAccepted)
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 4)) == .noPrompt)
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 5)) == .closed)
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 6)) == .closed)
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 127)) == .failed(127))
+        #expect(AutoAccept.outcome(CommandResult(exitCode: 0, timedOut: true)) == .failed(-1))
+    }
+
+    @Test func aSkipPermissionsPresetInANewFolderGetsBothAnswersAndOpensOnTheThirdTry() async throws {
+        let attempts = Counter()
+        let runner = CallRunner { call in
+            if isAccept(call) { return CommandResult(exitCode: 0) }
+            switch attempts.next() {
+            case 1: return needsDisclaimer
+            case 2: return notTrusted
+            default: return Sample.started
+            }
+        }
+
+        let started = try await sessions(.mac, accepting: [.trustFolder, .acceptBypass], runner: runner).start(request).get()
+
+        #expect(started.shortID == "7c5dcf5d")
+        #expect(steps(runner) == ["/bin/zsh", "bypass", "/bin/zsh", "trust", "/bin/zsh"])
+        let bypass = runner.recorded[1].arguments
+        #expect(bypass[5] == "Yes, I accept")
+        #expect(
+            Array(bypass.suffix(4)) == ["/Users/dev/.local/bin/claude", "--dangerously-skip-permissions", "--settings", #"{"disableAllHooks":true}"#])
+        #expect(!bypass.contains { $0.contains("convite") })
+    }
+
+    @Test func eachAnswerIsGivenOnlyWhenItWasAllowedAndOnlyOnce() async {
+        let onlyTrust = CallRunner { call in isAccept(call) ? CommandResult(exitCode: 0) : needsDisclaimer }
+        let refused = await sessions(.mac, accepting: [.trustFolder], runner: onlyTrust).start(request)
+        #expect(steps(onlyTrust) == ["/bin/zsh"])
+        if case .failure(let error) = refused { #expect(SessionLaunch.personStep(for: error) == .acceptBypass) }
+
+        let stillAsking = CallRunner { call in isAccept(call) ? CommandResult(exitCode: 0) : needsDisclaimer }
+        let again = await sessions(.windows, accepting: [.trustFolder, .acceptBypass], runner: stillAsking).start(
+            SessionStart(name: "side-project-b1", folder: #"C:\Users\dev\code\side-project"#, prompt: "Entre no canal: convite de exemplo"))
+        #expect(steps(stillAsking) == ["/usr/bin/ssh", "bypass", "/usr/bin/ssh"])
+        #expect(again.isFailure)
+        let remote = try? script(in: stillAsking.recorded[1])
+        #expect(remote?.contains(#"& $exe --dangerously-skip-permissions --settings '{\"disableAllHooks\":true}'"#) == true)
+    }
+
+    @Test func theSavedAnswerTurnsBothStepsOnOrNeither() throws {
+        let name = "kb-auto-accept-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        #expect(AutoAccept.steps(in: defaults).isEmpty)
+        AutoAccept.set(true, in: defaults)
+        #expect(AutoAccept.steps(in: defaults) == [.trustFolder, .acceptBypass])
+        AutoAccept.set(false, in: defaults)
+        #expect(AutoAccept.steps(in: defaults).isEmpty)
     }
 
     @Test func theScriptConfirmsOnlyAfterYesStaysSelectedEvenWhenThePromptJumpsBackOnce() async throws {
@@ -254,11 +329,25 @@ private func runScript(prompt mode: String) async throws -> (outcome: FolderTrus
         #expect(ran.marked)
     }
 
-    @Test func aPromptThatNeverKeepsYesIsGivenUpWithoutConfirmingAnything() async throws {
-        let ran = try await runScript(prompt: "never")
+    @Test func aPromptWhereTheMarkNeverMovesIsGivenUpWithoutConfirmingAnything() async throws {
+        let ran = try await runScript(prompt: "stuck")
 
         #expect(ran.outcome == .notAccepted)
         #expect(!ran.marked)
+    }
+
+    @Test func numberedOptionsDoNotFoolTheScriptAboutWhichOneIsMarked() async throws {
+        let ran = try await runScript(prompt: "numbered")
+
+        #expect(ran.outcome == .accepted)
+        #expect(ran.marked)
+    }
+
+    @Test func theSkipPermissionsWarningIsAcceptedEvenWhenTheFolderQuestionComesRightAfter() async throws {
+        let ran = try await runScript(for: .acceptBypass, prompt: "chain", saying: "Yes, I accept")
+
+        #expect(ran.outcome == .accepted)
+        #expect(ran.marked)
     }
 }
 

@@ -261,10 +261,13 @@ Sessão de teste nunca é agente de verdade.
    e nome `b1-kb-r2`. A sessão aparece na aba Agentes do Windows e no
    `ssh windows 'claude agents --json --all'`, com pid. Ela fica viva depois que o `ssh` acaba.
    **Na primeira vez num Windows**, o preset Builder (que age sem pedir confirmação) é recusado pelo
-   Claude Code de lá, e a folha mostra o passo do aviso: "Copiar o comando pra colar no PowerShell do
-   Windows". O dono cola no terminal do Windows, aceita o aviso do `claude --dangerously-skip-permissions`,
-   sai com `/exit` e clica "Tentar de novo". Esse aceite vale pra todas as sessões sem confirmação
-   daquele Windows e fica; não entra na limpeza.
+   Claude Code de lá, por causa do aviso do `claude --dangerously-skip-permissions`. Com o "sim" da
+   pergunta da primeira abertura, a Bridge aceita o aviso e a sessão abre, uns 15 s mais devagar. Com o
+   "não", a folha mostra "Aceitar o modo sem confirmação e abrir", e o dono aperta. Se a Bridge não
+   conseguir, a folha mostra o passo de antes: "Copiar o comando pra colar no PowerShell do Windows"
+   (colar lá, aceitar, sair com `/exit` e clicar "Tentar de novo"). **Esse aceite só acontece neste
+   passo, pelo app, com o dono presente:** vale pra todas as sessões sem confirmação daquele Windows
+   e fica; não entra na limpeza, e nenhum teste automático o faz.
 3. 🔑 **Abrir no terminal do Windows (o dono, sentado no Windows):** o botão da linha copia
    `claude attach <id>`. O dono cola no terminal padrão do Windows 11 e manda uma mensagem curta.
    Depois fecha a janela sem `/exit`.
@@ -375,7 +378,7 @@ KIWIBRIDGE_KIWI="$HOME/.kiwi/bin/kiwi" swift test --filter ChannelsLiveTests
 | `WindowsCommandsLiveTests` | O git nativo, o bundle só do que falta, o `fetch` do bundle e o `channel` do `kiwi` |
 | `WindowsFilesLiveTests` | O `scp` com hash nos dois sentidos, sem cair em cima de outro |
 | `BackgroundSessionsLiveTests` | `--bg`, lista, `stop` e `--resume` no Mac e no Windows |
-| `FolderTrustLiveTests` | Um repo novo, com permissões próprias, é recusado sem o sim e abre com ele, no Mac e no Windows (T2642) |
+| `AutoAcceptLiveTests` | Um repo novo, com permissões próprias, é recusado sem o sim e abre com ele, no Mac e no Windows (T2642). O aviso do ⚡ fica de fora: é o R2.2 |
 | `SourceMirrorLiveTests` | O build gate busca o código do Windows sem WSL (T2212) |
 | `ChannelsLiveTests` | Cada assento do Mac aponta pro pid da sessão dele |
 

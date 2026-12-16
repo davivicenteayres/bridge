@@ -271,14 +271,14 @@ final class AppModel {
         case failed(String)
     }
 
-    func startSession(_ new: NewSession, trusting: Bool = false) async -> SessionStartOutcome {
+    func startSession(_ new: NewSession, accepting: Set<SessionLaunch.PersonStep> = []) async -> SessionStartOutcome {
         let computer: Computer = new.device == .mac ? .mac : .windows
         let listed = await service.backgroundSessions(on: computer)
         let tools = new.device == .mac ? service.leanToolsFile() : nil
         switch SessionLaunch.request(new, among: listed, mcpConfig: tools) {
         case .failure(let refusal): return .refused(refusal.description)
         case .success(let request):
-            switch await service.startSession(request, on: computer, trusting: trusting) {
+            switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
                 sessionsRead[computer] = nil
                 sessionNotice = "A sessão \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."

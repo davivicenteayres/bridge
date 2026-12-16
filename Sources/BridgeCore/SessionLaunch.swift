@@ -72,7 +72,7 @@ public enum SessionLaunch {
         return preset.arguments().filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
     }
 
-    public enum PersonStep: Sendable, Equatable, CaseIterable {
+    public enum PersonStep: Sendable, Hashable, CaseIterable {
         case trustFolder
         case acceptBypass
 
@@ -80,6 +80,36 @@ public enum SessionLaunch {
             switch self {
             case .trustFolder: []
             case .acceptBypass: ["--dangerously-skip-permissions"]
+            }
+        }
+
+        var yesText: String {
+            switch self {
+            case .trustFolder: "Yes, I trust"
+            case .acceptBypass: "Yes, I accept"
+            }
+        }
+
+        public func acceptWhy(on device: SessionDevice) -> String {
+            switch self {
+            case .trustFolder:
+                "O Claude Code ainda não conhece essa pasta no \(device.label). Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece."
+            case .acceptBypass:
+                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) ainda não teve o aviso desse modo aceito. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
+            }
+        }
+
+        public var acceptButton: String {
+            switch self {
+            case .trustFolder: "Confiar na pasta e abrir"
+            case .acceptBypass: "Aceitar o modo sem confirmação e abrir"
+            }
+        }
+
+        public func acceptFailed(on device: SessionDevice) -> String {
+            switch self {
+            case .trustFolder: "A Bridge tentou aceitar a pasta por você no \(device.label) e não conseguiu."
+            case .acceptBypass: "A Bridge tentou aceitar o aviso por você no \(device.label) e não conseguiu."
             }
         }
 
@@ -144,16 +174,6 @@ public enum SessionLaunch {
 
     public static func explain(_ error: SessionError, on device: SessionDevice) -> String {
         isHomeFolder(error) ? homeFolder(on: device) : error.description
-    }
-
-    public static func trustWhy(on device: SessionDevice) -> String {
-        "O Claude Code ainda não conhece essa pasta no \(device.label). Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece."
-    }
-
-    public static let trustButton = "Confiar na pasta e abrir"
-
-    public static func trustFailed(on device: SessionDevice) -> String {
-        "A Bridge tentou aceitar a pasta por você no \(device.label) e não conseguiu."
     }
 
     public static func needsBypassAccept(_ error: SessionError) -> Bool {
