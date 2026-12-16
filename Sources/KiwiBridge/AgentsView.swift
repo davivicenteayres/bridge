@@ -174,7 +174,7 @@ struct ComputerSection: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .help("Sessões abertas numa janela de terminal: só pra ver. O \"Desligar tudo\" não mexe nelas.")
+                    .help("Sessões abertas numa janela de terminal. O botão de terminal leva até a aba delas. O \"Desligar tudo\" não mexe nelas.")
                 ForEach(inTerminal) { agent in
                     Divider()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
@@ -225,6 +225,26 @@ struct AgentRow: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            line
+            if let notice = model.terminalNotices[agent.id] {
+                Label(notice, systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .contextMenu {
+            Button("Copiar a pasta") { copy(agent.cwd) }
+            if !agent.claudeSessionID.isEmpty {
+                Button("Copiar sessão do Claude") { copy(agent.claudeSessionID) }
+                Button("Copiar comando de retomar") { copy("claude --resume \(agent.claudeSessionID)") }
+            }
+        }
+    }
+
+    private var line: some View {
         HStack(spacing: 14) {
             AgentAvatar(role: role, asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
             Text(agent.name).bold().lineLimit(1)
@@ -279,17 +299,23 @@ struct AgentRow: View {
                         ? "Abre a sessão no terminal padrão. Fechar o terminal não fecha a sessão."
                         : "Copia o claude attach pra colar no terminal do Windows")
             }
+            if agent.isInTerminal, computer == .mac {
+                Button {
+                    Task { await model.goToTerminal(agent) }
+                } label: {
+                    if showsTask {
+                        Image(systemName: "terminal")
+                    } else {
+                        Label("Ir pro terminal", systemImage: "terminal")
+                    }
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .accessibilityLabel("Ir pro terminal")
+                .help("Traz pra frente a janela e a aba do terminal onde essa sessão roda")
+            }
             if let session = model.session(of: agent, on: computer), SessionEnd.canEnd(session) {
                 EndSessionButton(session: session, computer: computer, seat: seat)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .contextMenu {
-            Button("Copiar a pasta") { copy(agent.cwd) }
-            if !agent.claudeSessionID.isEmpty {
-                Button("Copiar sessão do Claude") { copy(agent.claudeSessionID) }
-                Button("Copiar comando de retomar") { copy("claude --resume \(agent.claudeSessionID)") }
             }
         }
     }

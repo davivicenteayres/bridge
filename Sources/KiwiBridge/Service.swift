@@ -10,6 +10,7 @@ protocol BridgeService: Sendable {
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
+    func focusTerminal(pid: Int) async -> TerminalFocus.Outcome
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError>
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
@@ -69,6 +70,8 @@ extension WindowsBridge: BridgeService {
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> {
         SessionAttach.write(claudePath: BackgroundSessionsConfig().macClaudePath, id: id)
     }
+
+    func focusTerminal(pid: Int) async -> TerminalFocus.Outcome { await TerminalFocuser().focus(pid: pid) }
 
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError> {
         var sessions = BackgroundSessionsConfig()
@@ -212,6 +215,7 @@ final class DemoService: BridgeService {
     }
 
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+    func focusTerminal(pid: Int) async -> TerminalFocus.Outcome { .invalid }
 
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError> {
         try? await Task.sleep(for: .milliseconds(900))

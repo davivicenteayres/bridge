@@ -28,6 +28,7 @@ final class AppModel {
         return (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
     }
     private(set) var sessionNotice: String?
+    private(set) var terminalNotices: [String: String] = [:]
     private var sessionsRead: [Computer: Date] = [:]
     static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
@@ -105,6 +106,8 @@ final class AppModel {
         let fresh = await sessions
         macSeats = (await seats)?.live(among: fresh.sessions)
         macSessions = fresh
+        let shown = Set(SessionGroups(fresh.sessions, on: .mac).inTerminal.map(\.id))
+        terminalNotices = terminalNotices.filter { shown.contains($0.key) }
         switch service.parkedMac() {
         case .success(let list): (parked, parkedProblem) = (list, nil)
         case .failure(let error): (parked, parkedProblem) = ([], error.description)
@@ -264,6 +267,15 @@ final class AppModel {
     }
 
     func dismissSessionNotice() { sessionNotice = nil }
+
+    func goToTerminal(_ agent: Agent) async {
+        guard agent.isInTerminal else { return }
+        guard !isDemo else {
+            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal dessa sessão viria pra frente."
+            return
+        }
+        terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
+    }
 
     enum SessionStartOutcome: Equatable {
         case started
