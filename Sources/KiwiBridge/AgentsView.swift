@@ -276,6 +276,9 @@ struct AgentRow: View {
                         ? "Abre a sessão no terminal padrão. Fechar o terminal não fecha a sessão."
                         : "Copia o claude attach pra colar no terminal do Windows")
             }
+            if let session = model.session(of: agent, on: computer), SessionEnd.canEnd(session) {
+                EndSessionButton(session: session, computer: computer, seat: seat)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
@@ -404,6 +407,9 @@ struct SessionRow: View {
             .disabled(session.attachID == nil)
             .accessibilityLabel(openLabel)
             .help(openHelp)
+            if SessionEnd.canEnd(session) {
+                EndSessionButton(session: session, computer: computer)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
@@ -456,6 +462,50 @@ struct SessionRow: View {
             return "Abre a sessão no terminal padrão deste Mac (claude attach \(id)). Fechar a janela não fecha a sessão."
         case .windows:
             return "Copia o comando claude attach \(id), pra você colar no terminal do Windows."
+        }
+    }
+}
+
+struct EndSessionButton: View {
+    @Environment(AppModel.self) private var model
+    let session: BackgroundSession
+    let computer: Computer
+    var seat: ChannelSeat?
+    @State private var asking = false
+    @State private var ending = false
+
+    private var confirmation: SessionEnd.Confirmation { SessionEnd.confirmation(session, on: computer.device, seat: seat) }
+
+    var body: some View {
+        Button {
+            asking = true
+        } label: {
+            if ending {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: session.isAlive ? "stop.circle" : "xmark.circle")
+            }
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(ending)
+        .accessibilityLabel("\(confirmation.action) a sessão \(session.label)")
+        .help(
+            session.isAlive
+                ? "Para a sessão e tira da lista. A conversa fica guardada."
+                : "Tira da lista a sessão que já não roda. A conversa fica guardada."
+        )
+        .confirmationDialog(confirmation.title, isPresented: $asking) {
+            Button(confirmation.action, role: .destructive) {
+                ending = true
+                Task {
+                    await model.endSession(session, on: computer)
+                    ending = false
+                }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text(confirmation.message)
         }
     }
 }

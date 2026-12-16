@@ -11,6 +11,7 @@ protocol BridgeService: Sendable {
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError>
+    func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome
     func trustFile(folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
@@ -71,6 +72,10 @@ extension WindowsBridge: BridgeService {
 
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
         await BackgroundSessions(device: computer.device, bridge: config).start(request)
+    }
+
+    func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome {
+        await BackgroundSessions(device: computer.device, bridge: config).end(session)
     }
 
     func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> {
@@ -191,12 +196,16 @@ final class DemoService: BridgeService {
         case .mac:
             let parked = Set(await state.parked.map(\.sessionID))
             let here = Self.sampleMacSessions + (await state.crossed).map(\.here).map(Self.macSession)
+            let ended = await state.ended
             return BackgroundSessionList(
-                device: .mac, sessions: here.filter { !parked.contains("demo-\(Agent.macSessionPrefix)\($0.shortID ?? "")") })
+                device: .mac,
+                sessions: here.filter { !parked.contains("demo-\(Agent.macSessionPrefix)\($0.shortID ?? "")") && !ended.contains($0.rowID) })
         case .windows:
             guard await state.working else { return BackgroundSessionList(device: .windows) }
             let gone = await state.crossedPIDs
-            return BackgroundSessionList(device: .windows, sessions: Self.sampleWindowsSessions.filter { !gone.contains($0.pid ?? 0) })
+            let ended = await state.ended
+            return BackgroundSessionList(
+                device: .windows, sessions: Self.sampleWindowsSessions.filter { !gone.contains($0.pid ?? 0) && !ended.contains($0.rowID) })
         }
     }
 
@@ -205,6 +214,12 @@ final class DemoService: BridgeService {
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError> {
         try? await Task.sleep(for: .milliseconds(900))
         return .success(StartedSession(shortID: "0a1b2c3d", name: request.name))
+    }
+
+    func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome {
+        try? await Task.sleep(for: .milliseconds(600))
+        await state.end(session.rowID)
+        return .removed
     }
 
     func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
@@ -324,6 +339,8 @@ actor DemoState {
     var crossed: [(record: CrossingRecord, here: Agent)] = []
     var crossedPIDs: Set<Int> { Set(crossed.map(\.record.agent.pid)) }
     var crossings = 0
+    var ended: Set<String> = []
+    func end(_ rowID: String) { ended.insert(rowID) }
     func nextCrossing() -> Int { crossings += 1; return crossings }
     func arrive(_ record: CrossingRecord, here: Agent) { crossed.append((record, here)) }
     func leave(_ sessionID: String) -> CrossingRecord? {
