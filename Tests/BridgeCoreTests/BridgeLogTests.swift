@@ -141,11 +141,22 @@ private func contents(_ folder: URL) -> String {
 
     @Test(arguments: [
         "~/code/side-project/Sources/BridgeCore/BridgeLog.swift", "/private/tmp/kb-r-12/notes2024.txt",
-        "4c86d518-b982-4015-a022-6f47f914e501", "git bundle T3177-filtro no Windows", "kiwibridge-demo-12345/stay-here.json",
+        "4c86d518-b982-4015-a022-6f47f914e501", "git bundle T3177-filtro no Windows", "kiwibridge-demo/stay-here.json",
         "status do Windows → 0 em 846 ms", "C:\\code\\side-project\\README.md", "arquivo no Windows: info ~/code/work/web-server/.claude/x1.json",
     ])
     func pathsAndNamesStay(_ text: String) {
         #expect(LogText.scrub(text, home: "/Users/dev") == text)
+    }
+
+    @Test(arguments: [
+        ("recusado o token 3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60.", "recusado o token ‹32 caracteres›."),
+        ("GET https://host/api/seat/3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60 falhou", "GET https://host/api/seat/‹32 caracteres› falhou"),
+        ("token kq7zx2lm9pw4rt8vb3nc4hd/aa venceu", "token ‹23 caracteres›/aa venceu"),
+        ("o token 3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60 venceu", "o token ‹32 caracteres› venceu"),
+        ("token Qm9yZ2VzaWxvcmVuYXRpdmFkZWJ/AbCdEf venceu", "token ‹34 caracteres› venceu"),
+    ])
+    func aLowercaseTokenStuckToADotOrSlashStillGoes(_ text: String, _ expected: String) {
+        #expect(LogText.scrub(text, home: "/Users/dev") == expected)
     }
 
     @Test func anErrorThatEchoesTheTokenMidSentenceLosesIt() async throws {
@@ -163,10 +174,10 @@ private func contents(_ folder: URL) -> String {
 }
 
 @Suite struct RoutineLogTests {
-    @Test func theRoutineCheckStaysOutOfTheFileUnlessItFails() async throws {
+    @Test func theRoutineCheckStaysOutOfTheFileUnlessItFails() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "bridge-log-\(UUID().uuidString)")
         let log = BridgeLog(file: LogFile(folder: folder), toSystem: false, home: "/Users/dev")
-        await BridgeLog.$routine.withValue(true) {
+        BridgeLog.$routine.withValue(true) {
             log.write(.debug, .windows, "status do Windows → 0 em 800 ms")
             log.write(.error, .windows, "status do Windows → saiu com 255 em 3.0 s")
             log.write(.info, .ponte, "b1 · começa holdSeat")

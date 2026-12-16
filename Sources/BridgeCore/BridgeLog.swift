@@ -112,7 +112,11 @@ public enum LogText {
         out = out.replacing(/\/home\/[^\/\s"']+/) { _ in "/home/‹pessoa›" }
         out = out.replacing(/[A-Za-z0-9_\-+\/=.]{20,}/) { match in
             let text = String(match.output)
-            return looksLikeSecret(text) ? "‹\(text.count) caracteres›" : text
+            if looksLikeSecret(text) { return "‹\(text.count) caracteres›" }
+            return text.replacing(/[A-Za-z0-9_\-+=]{20,}/) { piece in
+                let part = String(piece.output)
+                return looksLikeSecret(part) ? "‹\(part.count) caracteres›" : part
+            }
         }
         return out
     }
