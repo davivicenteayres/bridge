@@ -148,7 +148,7 @@ struct PonteScene {
             return t
         }
         guard run?.direction == .toMac else { return tokens }
-        for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
+        for agent in run?.arrived ?? [] where !tokens.contains(where: { !$0.inTerminal && $0.name == agent.name && $0.caption == caption(agent.seat) }) {
             var t = token(agent.agent, seat: agent.seat, preset: nil)
             t.id = "arrived:\(agent.id)"
             tokens.append(t)
