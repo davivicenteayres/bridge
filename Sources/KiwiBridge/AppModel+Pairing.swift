@@ -14,6 +14,10 @@ extension AppModel {
                 self?.showPairing(request)
             }
         }
+        if isDemo, CommandLine.arguments.contains("--demo-keys") {
+            try? eloKeys.add(EloKey(name: "windows-hello", publicKey: "AAAA", addedAt: Date().addingTimeInterval(-3 * 3600)))
+            registeredKeys = eloKeys.load()
+        }
         if isDemo, CommandLine.arguments.contains("--demo-pair") {
             Task { _ = await pairings.ask(key: "windows-hello", spki: Data(repeating: 7, count: 294)) }
         }

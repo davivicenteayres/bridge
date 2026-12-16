@@ -40,7 +40,7 @@ open "build/Bridge.app" --args --demo --section bridge --demo-bring
 - Agentes: `--demo-no-channels` (sem o Channels).
 - Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
 - `--demo-switch` toca a troca de modo do Windows.
-- `--demo-pair` abre o cartão "A Bridge do Windows quer controlar este Mac", com um código de mentira. Aceitar na demonstração não pede o Touch ID e grava numa pasta temporária.
+- `--demo-pair` abre o cartão "A Bridge do Windows quer controlar este Mac", com um código de mentira. Aceitar na demonstração não pede o Touch ID e grava numa pasta temporária. `--demo-keys` mostra uma chave registrada nos Ajustes.
 - `--demo-scroll Y` rola a aba Y pontos pra baixo depois de abrir, pro print do que passa por baixo das abas e do rodapé.
 
 ## Linha de comando
