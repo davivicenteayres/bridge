@@ -88,6 +88,13 @@ import Testing
         #expect(!right)
     }
 
+    @Test func theTextIsComparedByItsBytesNotItsUnicodeForm() {
+        var nonces = EloNonces()
+        let nonce = nonces.issue(for: "folder:/Users/dev/Caf\u{E9}\n", at: start)
+        let decomposed = nonces.spend(nonce, for: "folder:/Users/dev/Cafe\u{301}\n", at: start)
+        #expect(!decomposed)
+    }
+
     @Test func aNonceLastsTwoMinutes() {
         var nonces = EloNonces()
         let fresh = nonces.issue(for: "body", at: start)

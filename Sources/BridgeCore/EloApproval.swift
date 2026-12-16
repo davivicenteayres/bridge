@@ -97,6 +97,6 @@ public struct EloNonces: Sendable {
         guard let index = open.firstIndex(where: { $0.nonce == nonce }) else { return false }
         let found = open.remove(at: index)
         let age = now.timeIntervalSince(found.issuedAt)
-        return found.body == body && age >= 0 && age <= EloApproval.nonceLifetime
+        return found.body.utf8.elementsEqual(body.utf8) && age >= 0 && age <= EloApproval.nonceLifetime
     }
 }
