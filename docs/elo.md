@@ -97,7 +97,7 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
   - `room`: 32 hexadecimais minúsculos, e **uma sala que o `kiwi` do Mac já conhece** (a Bridge já lê as salas). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá (#3139).
   - `nick`: letras minúsculas, números e `-`, até 32.
   - `invite`: o convite assinado, só `[A-Za-z0-9_-]`, até 4 096.
-  - O Mac monta a linha `kiwi join <room> --nick <nick> --invite <invite>` e ela é o prompt inteiro. Qualquer outra coisa: `bad_args`. Como no convite colado no Mac (§5 do `SECURITY.md`), ele não é gravado nem vai pro log.
+  - O Mac monta a linha `kiwi join <room> --nick <nick> --invite <invite>` e ela é o prompt inteiro. Parte fora da forma: `bad_args`. Sala que o `kiwi` do Mac não conhece: `not_allowed`. Como no convite colado no Mac (§5 do `SECURITY.md`), ele não é gravado nem vai pro log.
 - **Os avisos do Claude Code (pasta não confiada, ⚡) seguem a resposta da primeira abertura** (escolha do dono, #3113). Com o "sim", a Bridge aceita sozinha também pelo elo, o que só chega aqui depois das duas portas de cima: preset marcado e pasta da lista. Com o "não", a sessão volta `needs_person`: "Essa sessão precisa de você no Mac pra aceitar o aviso." O botão da folha que aceita um aviso fica só no Mac.
 
 ## 5. Builds aprovados pelo Windows Hello
