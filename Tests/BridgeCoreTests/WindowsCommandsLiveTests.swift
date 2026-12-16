@@ -82,13 +82,7 @@ struct WindowsCommandsLiveTests {
             failure = error
         }
         #expect(await files.removeFolder(folder) == nil)
-        let left = await bridge.ssh(
-            bridge.config.windowsHost,
-            PowerShell.commandLine(
-                "$k = Join-Path $env:USERPROFILE '.kiwibridge'; if ((Test-Path $k) -and -not (Get-ChildItem -Force $k)) { Remove-Item $k }; 'left=' + (Test-Path $k)"
-            ),
-            timeout: .seconds(30))
-        #expect(PowerShell.keyValues(left.stdout)["left"] == "False")
+        #expect(await LiveLeftovers.left(folder, on: bridge) == "False")
         if let failure { throw failure }
     }
 
@@ -128,12 +122,6 @@ struct WindowsCommandsLiveTests {
         #expect(!(broken.stdout + broken.stderr).contains("SECRET"))
         #expect(!(lower.stdout + lower.stderr + upper.stdout + upper.stderr).contains("SECRET"))
         #expect(await files.removeFolder(folder) == nil)
-        let left = await bridge.ssh(
-            bridge.config.windowsHost,
-            PowerShell.commandLine(
-                "$k = Join-Path $env:USERPROFILE '.kiwibridge'; if ((Test-Path $k) -and -not (Get-ChildItem -Force $k)) { Remove-Item $k }; 'left=' + (Test-Path $k)"
-            ),
-            timeout: .seconds(30))
-        #expect(PowerShell.keyValues(left.stdout)["left"] == "False")
+        #expect(await LiveLeftovers.left(folder, on: bridge) == "False")
     }
 }

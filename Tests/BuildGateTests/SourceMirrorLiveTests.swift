@@ -51,13 +51,7 @@ struct SourceMirrorLiveTests {
             failure = error
         }
         #expect(await files.removeFolder(".kiwibridge/live-\(tag)") == nil)
-        let left = await bridge.ssh(
-            bridge.config.windowsHost,
-            PowerShell.commandLine(
-                "$k = Join-Path $env:USERPROFILE '.kiwibridge'; if ((Test-Path $k) -and -not (Get-ChildItem -Force $k)) { Remove-Item $k }; 'left=' + (Test-Path $k)"
-            ),
-            timeout: .seconds(30))
-        #expect(PowerShell.keyValues(left.stdout)["left"] == "False")
+        #expect(await LiveLeftovers.left(".kiwibridge/live-\(tag)", on: bridge) == "False")
         if let failure { throw failure }
     }
 }
