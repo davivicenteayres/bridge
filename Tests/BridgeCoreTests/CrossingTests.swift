@@ -11,6 +11,8 @@ final class FakeCrossingOps: CrossingOps {
         var seatAfter = 1
         var seatPolls = 0
         var versions = ("2026.12.9", "2026.12.9")
+        var aliveOnMac: Bool? = true
+        var blocker: String?
     }
     let state = Mutex(State())
     var calls: [String] { state.withLock { $0.calls } }
@@ -89,6 +91,13 @@ final class FakeCrossingOps: CrossingOps {
         try? call("release")
         return []
     }
+    func aliveOnMac(_ agent: CrossingAgent) async -> Bool? {
+        state.withLock { s in
+            s.calls.append("alive?")
+            return s.aliveOnMac
+        }
+    }
+    func undoBlocker(_ record: CrossingRecord) async -> String? { state.withLock { $0.blocker } }
 
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { try call("backPreflight") }
     func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) { try call("pauseMac") }

@@ -24,6 +24,8 @@ public protocol CrossingOps: Sendable {
     func stopOnMac(_ handle: String) async
 
     func seatBound(_ agent: CrossingAgent) async -> Bool
+    func aliveOnMac(_ agent: CrossingAgent) async -> Bool?
+    func undoBlocker(_ record: CrossingRecord) async -> String?
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 
@@ -54,16 +56,21 @@ public actor CrossingEngine {
     let now: @Sendable () -> Date
     let sleepGuard: SleepGuard?
     let stayHere: @Sendable () throws -> StayHereList
+    let leftovers: URL
     var busy: Set<String> = []
 
     public static let minimumKiwi = KiwiVersion(2026, 12, 9)
+
+    public static var defaultLeftovers: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge/sobras") }
 
     public init(
         ops: any CrossingOps, store: CrossingStore = CrossingStore(),
         seatTimeout: Duration = .seconds(180), seatPoll: Duration = .seconds(2),
         now: @escaping @Sendable () -> Date = { Date() }, sleepGuard: SleepGuard? = nil,
-        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() }
+        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() },
+        leftovers: URL = CrossingEngine.defaultLeftovers
     ) {
+        self.leftovers = leftovers
         self.sleepGuard = sleepGuard
         self.stayHere = stayHere
         self.ops = ops
@@ -124,17 +131,38 @@ public actor CrossingEngine {
         }
         try await step(.startOnMac, &r, onEvent) { r in r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt) }
         try await step(.waitForSeat, &r, onEvent) { _ in try await self.waitForSeat(a) }
+        await arrive(&r, onEvent)
+    }
 
+    private func arrive(_ r: inout CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async {
         r.phase = .arrived
         r.arrivedAt = now()
         try? store.save(r)
         onEvent?(.step(.releaseWindows))
-        r.warnings = await ops.releaseWindows(a, r.code!)
+        r.warnings = await ops.releaseWindows(r.agent, r.code ?? CodeSnapshot(branch: "", base: ""))
         r.done.append(.releaseWindows)
         try? store.save(r)
         onEvent?(.stepDone(.releaseWindows))
         updateSleep()
         onEvent?(.arrived(r))
+    }
+
+    private func finishCrossing(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {
+        var r = record
+        switch await ops.aliveOnMac(r.agent) {
+        case nil:
+            return ["Não consegui ver as sessões do Mac, então a travessia do \(r.agent.handle) fica como está até a Bridge abrir de novo."]
+        case false?:
+            return await undo(r, onEvent)
+        case true?:
+            if !r.done.contains(.waitForSeat) {
+                do { try await waitForSeat(r.agent) } catch { return await undo(r, onEvent) }
+                r.done.append(.waitForSeat)
+                try? store.save(r)
+            }
+            await arrive(&r, onEvent)
+            return r.warnings
+        }
     }
 
     private func step(
@@ -177,7 +205,13 @@ public actor CrossingEngine {
         let a = r.agent
         let running = CrossingStep.allCases.first { !r.done.contains($0) }
         let started = r.done + (running.map { r.phase == .crossing && $0 != .preflight && $0 != .stopAgent ? [$0] : [] } ?? [])
-        for name in started.reversed() {
+        let undone = Set(r.undone ?? [])
+        let steps = started.reversed().filter { !undone.contains($0) }
+        if steps.contains(.moveConversation), let why = await ops.undoBlocker(r) {
+            try? store.save(r)
+            return [why]
+        }
+        for name in steps {
             onEvent?(.undoing(name))
             do {
                 switch name {
@@ -201,6 +235,8 @@ public actor CrossingEngine {
                 case .startOnMac:
                     if let handle = r.macHandle { await ops.stopOnMac(handle) }
                 }
+                r.undone = (r.undone ?? []) + [name]
+                try? store.save(r)
             } catch {
                 problems.append(error.description)
             }
@@ -215,9 +251,14 @@ public actor CrossingEngine {
 
     public func recover(onEvent: (@Sendable (String, CrossingEvent) -> Void)? = nil) async -> [String: [String]] {
         var result: [String: [String]] = [:]
-        for record in store.all() where !busy.contains(record.agent.sessionID) {
+        let records = store.all().filter { !busy.contains($0.agent.sessionID) }
+        busy.formUnion(records.map(\.agent.sessionID))
+        for record in records {
             let id = record.agent.sessionID
+            defer { busy.remove(id) }
             switch record.phase {
+            case .crossing where record.done.contains(.startOnMac) && (record.undone ?? []).isEmpty:
+                result[id] = await finishCrossing(record) { onEvent?(id, $0) }
             case .crossing:
                 result[id] = await undo(record) { onEvent?(id, $0) }
             case .returning:
@@ -228,6 +269,56 @@ public actor CrossingEngine {
         }
         updateSleep()
         return result
+    }
+
+    public func stuck() -> [CrossingRecord] {
+        store.all().filter { $0.phase == .crossing && !busy.contains($0.agent.sessionID) }
+    }
+
+    public func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows {
+        guard !busy.contains(sessionID), var r = store.load(sessionID), r.phase == .crossing else {
+            return LeftOnWindows(kept: nil, problems: ["Essa travessia não está mais presa: abra a Ponte de novo."])
+        }
+        busy.insert(sessionID)
+        defer { busy.remove(sessionID) }
+        var problems: [String] = []
+        if let handle = r.macHandle, !(r.undone ?? []).contains(.startOnMac) {
+            await ops.stopOnMac(handle)
+            r.undone = (r.undone ?? []) + [.startOnMac]
+            try? store.save(r)
+        }
+        for file in r.files.reversed() where file.kind != .conversation && r.moved.contains(file.kind) {
+            do {
+                _ = try await ops.moveToWindows(file)
+                r.moved.removeAll { $0 == file.kind }
+                try? store.save(r)
+            } catch {
+                problems.append(error.description)
+            }
+        }
+        var kept: String?
+        if let file = r.files.first(where: { $0.kind == .conversation }), r.moved.contains(.conversation) {
+            do {
+                kept = try keepLeftover(file.macPath, sessionID: sessionID)
+                r.moved.removeAll { $0 == .conversation }
+                try? store.save(r)
+            } catch {
+                problems.append("Não consegui guardar a conversa do Mac em \(leftovers.path): \(error.localizedDescription)")
+            }
+        }
+        if problems.isEmpty { store.delete(sessionID) }
+        updateSleep()
+        return LeftOnWindows(kept: kept, problems: problems)
+    }
+
+    private func keepLeftover(_ path: String, sessionID: String) throws -> String? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: path) else { return nil }
+        try fm.createDirectory(at: leftovers, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let stamp = Int(now().timeIntervalSince1970)
+        let destination = leftovers.appending(path: "\(sessionID)-\(stamp).jsonl")
+        try fm.moveItem(atPath: path, toPath: destination.path)
+        return destination.path
     }
 
     func updateSleep() {

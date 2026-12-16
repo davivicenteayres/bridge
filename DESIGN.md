@@ -73,6 +73,7 @@ Na **primeira abertura**, antes de qualquer coisa, o app pergunta **"A Bridge po
 - **O botão diz quantos vão**, e a linha de baixo diz quem fica e por quê, completando "O b1 fica no Windows: …".
 - **Sem limite de quantos vêm** (o dono, #2855 e #2860): a Ponte traz todos os agentes que podem atravessar, com ou sem tarefa. A memória livre do Mac aparece só como informação ("na tomada · 8,5 GB livres"). Fica no Windows só quem não pode atravessar ("nunca sai daqui", sem canal ou sem preset), com o motivo; com o Mac na bateria, ninguém vem e a Ponte diz por quê.
 - **Preset que age sem pedir confirmação leva o selo ⚡**, visível antes de ligar o agente. Preset novo nasce sem ele.
+- **Travessia presa** (T3031): um cartão laranja no topo da Ponte, "A travessia do b2 ficou no meio", com o último passo feito, o motivo e o botão de vidro **"Deixar como está no Windows"** (com confirmação). A frase embaixo diz o que o botão faz e onde a conversa do Mac fica guardada; depois, uma linha diz o caminho do arquivo.
 - **Erros dizem o que aconteceu e o que fazer**, numa frase, sem culpar a pessoa: "O Mac está na bateria. Ligue na tomada pra trazer agentes."
 - Tempos e tamanhos no jeito brasileiro: "26,6 GB", "0,7 s", "há 3 min".
 

@@ -193,7 +193,16 @@ extension NativeCrossingOps {
         guard FileManager.default.fileExists(atPath: file.macPath) else { throw .failed(step, "não achei no Mac pra levar: \(file.macPath)") }
         switch await windows.upload(file.macPath, to: file.windowsPath, replace: false) {
         case nil: return true
-        case .exists?: throw .failed(step, "já existe no Windows: \(file.windowsPath)")
+        case .exists?:
+            switch try await conversations(file) {
+            case .same?: return true
+            case .macAhead?:
+                if let problem = await windows.upload(file.macPath, to: file.windowsPath, replace: true) {
+                    throw .failed(step, "não consegui levar ao Windows: \(problem)")
+                }
+                return true
+            default: throw .failed(step, "já existe no Windows: \(file.windowsPath)")
+            }
         case let problem?: throw .failed(step, "não consegui levar ao Windows: \(problem)")
         }
     }

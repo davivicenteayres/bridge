@@ -42,6 +42,9 @@ final class AppModel {
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
     var recoveryProblems: [String] = []
+    var stuckCrossings: [StuckCrossing] = []
+    var stuckNotice: String?
+    var leavingStuck: String?
     var crossingCancel: (@Sendable () -> Void)?
     var resolvedAt: Date?
     let sleepGuard = ponteSleepGuard
@@ -59,7 +62,11 @@ final class AppModel {
     func startPolling(every interval: Duration = .seconds(10)) {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
-            if let self { self.recoveryProblems = await self.service.recoverCrossings() }
+            if let self {
+                let recovery = await self.service.recoverCrossings()
+                self.recoveryProblems = recovery.problems
+                self.stuckCrossings = recovery.stuck
+            }
             while !Task.isCancelled {
                 await self?.refresh()
                 try? await Task.sleep(for: interval)

@@ -16,6 +16,23 @@ struct BridgeView: View {
             if let run = model.crossing, !run.undoProblems.isEmpty {
                 ProblemsBox(problems: run.undoProblems)
             }
+            ForEach(model.stuckCrossings) { stuck in
+                StuckCrossingCard(stuck: stuck)
+            }
+            if let notice = model.stuckNotice {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Label(notice, systemImage: "checkmark.circle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Ok") { model.stuckNotice = nil }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                }
+                .padding(14)
+                .glassEffect(in: .rect(cornerRadius: 14))
+            }
 
             HStack(alignment: .top, spacing: 16) {
                 PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
@@ -587,6 +604,51 @@ struct ModeButtons: View {
         }
         .controlSize(compact ? .regular : .large)
         .disabled(model.isSwitching)
+    }
+}
+
+struct StuckCrossingCard: View {
+    @Environment(AppModel.self) private var model
+    let stuck: StuckCrossing
+    @State private var confirm = false
+
+    private var note: String { StuckCrossing.leaveNote(leftovers: model.service.leftoversFolder) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(stuck.title, systemImage: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+                .font(.headline)
+            Text(stuck.reached).font(.callout).foregroundStyle(.secondary)
+            ForEach(stuck.problems, id: \.self) { problem in
+                Text(problem).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer(minLength: 0)
+                if model.leavingStuck == stuck.id { ProgressView().controlSize(.small) }
+                Button {
+                    confirm = true
+                } label: {
+                    Label("Deixar como está no Windows", systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.glass)
+                .disabled(model.leavingStuck != nil)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 14))
+        .confirmationDialog("Deixar o \(stuck.record.agent.handle) como está no Windows?", isPresented: $confirm) {
+            Button("Deixar como está no Windows") { model.leaveOnWindows(stuck) }
+            Button("Cancelar", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text(note)
+        }
     }
 }
 
