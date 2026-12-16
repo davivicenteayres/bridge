@@ -32,29 +32,6 @@ public struct MacHostState: Sendable, Equatable {
     }
 }
 
-public struct MacCapacity: Sendable, Equatable {
-    public static let defaultPerAgent: UInt64 = 1_500_000_000
-    public static let reserve: UInt64 = 4_000_000_000
-
-    public var fits: Int
-    public var perAgent: UInt64
-
-    public static func estimate(available: UInt64, measured: [UInt64] = [], reserve: UInt64 = MacCapacity.reserve) -> MacCapacity {
-        let real = measured.filter { $0 > 0 }
-        let average = real.isEmpty ? defaultPerAgent : max(defaultPerAgent, real.reduce(0, +) / UInt64(real.count))
-        let room = available > reserve ? available - reserve : 0
-        return MacCapacity(fits: Int(room / average), perAgent: average)
-    }
-
-    public var label: String {
-        switch fits {
-        case 0: "não cabe mais nenhum"
-        case 1: "cabe ~1"
-        default: "cabem ~\(fits)"
-        }
-    }
-}
-
 public enum MacHost {
     public static func current() -> MacHostState {
         let (total, available) = memory()
@@ -62,14 +39,6 @@ public enum MacHost {
             onPower: onPower(), lidOpen: lidOpen(), externalDisplay: externalDisplay(),
             memory: Memory(usedBytes: total > available ? total - available : 0, totalBytes: total),
             availableBytes: available)
-    }
-
-    public static func residentBytes(pids: [Int]) -> [UInt64] {
-        pids.map { pid in
-            var info = proc_taskinfo()
-            let size = Int32(MemoryLayout<proc_taskinfo>.size)
-            return proc_pidinfo(Int32(pid), PROC_PIDTASKINFO, 0, &info, size) == size ? info.pti_resident_size : 0
-        }
     }
 
     static func onPower() -> Bool? {

@@ -3,32 +3,8 @@ import Synchronization
 import Testing
 @testable import BridgeCore
 
-@Suite struct MacCapacityTests {
+@Suite struct MacHostStateTests {
     let gb: UInt64 = 1_000_000_000
-
-    @Test func defaultWhenNothingRunsHere() {
-        let c = MacCapacity.estimate(available: 10 * gb)
-        #expect(c.fits == 4)
-        #expect(c.perAgent == MacCapacity.defaultPerAgent)
-        #expect(c.label == "cabem ~4")
-    }
-
-    @Test func measuredAgentsTakeOverWhenBigger() {
-        let c = MacCapacity.estimate(available: 10 * gb, measured: [2 * gb, 4 * gb, 0])
-        #expect(c.perAgent == 3 * gb)
-        #expect(c.fits == 2)
-    }
-
-    @Test func smallFreshAgentsDontInflateTheEstimate() {
-        let c = MacCapacity.estimate(available: 10 * gb, measured: [200_000_000])
-        #expect(c.perAgent == MacCapacity.defaultPerAgent)
-    }
-
-    @Test func belowTheReserveNothingFits() {
-        #expect(MacCapacity.estimate(available: 3 * gb).fits == 0)
-        #expect(MacCapacity.estimate(available: 3 * gb).label == "não cabe mais nenhum")
-        #expect(MacCapacity.estimate(available: 5_600_000_000).label == "cabe ~1")
-    }
 
     @Test func notReadySaysWhy() {
         let mem = Memory(usedBytes: 8 * gb, totalBytes: 16 * gb)
@@ -62,9 +38,6 @@ import Testing
         let state = MacHost.current()
         #expect(state.memory.totalBytes > 0)
         #expect(state.availableBytes <= state.memory.totalBytes)
-        let mine = MacHost.residentBytes(pids: [Int(getpid()), 999_999])
-        #expect(mine[0] > 0)
-        #expect(mine[1] == 0)
     }
 }
 

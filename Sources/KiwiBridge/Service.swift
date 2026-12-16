@@ -19,7 +19,7 @@ protocol BridgeService: Sendable {
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
     func resumeMac() async -> [String: String]
 
-    func macPlace(agentPIDs: [Int]) async -> MacPlace
+    func macPlace() async -> MacPlace
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
     var crossingRefusal: String? { get }
     func cross(_ agent: CrossingAgent) -> CrossingHandle

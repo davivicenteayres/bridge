@@ -19,7 +19,7 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     static let stayedMessage =
-        "A Bridge desfez a ida pro Mac: você continua no Windows, na mesma pasta e no mesmo assento. Siga a tua tarefa de onde parou."
+        "A Bridge desfez a ida pro Mac: você continua no Windows, na mesma pasta e no mesmo assento. Continue de onde parou."
 
     func folder(_ a: CrossingAgent, _ step: CrossingStep) throws(CrossingError) -> String {
         guard let folder = a.windowsFolder else { throw .failed(step, "não sei a pasta da sessão no Windows") }

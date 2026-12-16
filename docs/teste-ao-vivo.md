@@ -120,10 +120,10 @@ propósito no projeto). Guardar as duas saídas no Mac.
    **"Depois de trazer agentes pro Mac…"**.
 8. **Não dormir:** `pmset -g assertions | grep "Bridge: "` mostra a trava ("1 agente veio de outro
    computador").
-9. **Não cabe:** com 3 agentes de teste no Windows, "Trazer pra cá" quando o Mac diz que cabe menos.
-   A tela mostra quem vem e quem fica; quem fica fica estacionado no Windows e retoma depois. Se a
-   memória livre do Mac não deixar provocar isso de verdade, provar na demo e anotar. → caixa **"Trazer
-   mais agentes do que cabem…"**.
+9. ~~**Não cabe:** "Trazer pra cá" com mais agentes do que cabem no Mac.~~ **Retirado pelo dono
+   (#2855):** a Ponte não limita mais quantos agentes vêm, e quem está sem tarefa também vem (#2860,
+   T2856). No lugar, com 3 agentes de teste no Windows, um deles sem tarefa: "Trazer 3 pra cá" traz os
+   três.
 
 ## 5. Volta: "Mandar pro Windows" (T1041)
 
@@ -193,7 +193,7 @@ propósito no projeto). Guardar as duas saídas no Mac.
 | O commit WIP não aparece no GitHub nem no histórico | 4.5 |
 | Se cair no meio, volta na origem, nunca duas cópias | 4.4, 4.6 |
 | Modo jogo + modo código não reabre quem veio pro Mac | 4.7 |
-| Mais agentes do que cabem: quem vem, quem fica | 4.9 |
+| ~~Mais agentes do que cabem: quem vem, quem fica~~ (retirado pelo dono, #2855) | 4.9 vira "traz todos" |
 | Windows sem responder: o app diz e não trava | 0.2 |
 | O "!" na aba Agentes abre o Channels | 6.1 |
 | "Desligar tudo" estaciona todos num ponto seguro | 7.2, 7.3 |

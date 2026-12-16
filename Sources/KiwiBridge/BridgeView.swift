@@ -46,7 +46,7 @@ struct BridgeView: View {
 struct PonteScene {
     enum Kind: Equatable {
         case looking
-        case onWindows, crossing, onMac, short, offline
+        case onWindows, crossing, onMac, offline
         case nobody, free
     }
 
@@ -75,7 +75,7 @@ struct PonteScene {
         case .game: return model.migratedAgents.isEmpty ? .free : .onMac
         case .code:
             if plan.coming.isEmpty && plan.staying.isEmpty { return model.migratedAgents.isEmpty ? .nobody : .onMac }
-            return plan.isShort && plan.blocked == nil ? .short : .onWindows
+            return .onWindows
         }
     }
 
@@ -90,7 +90,6 @@ struct PonteScene {
                 return run.direction == .toMac ? "Trazendo \(agents) pro Mac…" : "Mandando \(agents) pro Windows…"
             } ?? ""
         case .onMac: "Seus agentes estão aqui, no Mac"
-        case .short: plan.fits == 0 ? "No Mac não cabe mais ninguém agora" : "No Mac só cabe mais \(plan.fits) agora"
         case .offline: "O Windows não responde"
         case .nobody: "Nenhum agente no Windows"
         case .free: "O Windows está livre"
@@ -112,7 +111,6 @@ struct PonteScene {
             mode == .game
                 ? "O Windows está livre. Quando terminar de jogar, mande o trabalho de volta pra lá."
                 : "Quem veio do Windows continua trabalhando aqui."
-        case .short: "Vem quem está mais adiantado; você pode trocar."
         case .offline: "Ele pode estar desligado, dormindo ou fora da rede. Os agentes de lá continuam de onde pararam quando ele voltar."
         case .nobody: "Ligue um agente lá pela aba Agentes, ou libere o Windows."
         case .free: "Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
@@ -125,7 +123,7 @@ struct PonteScene {
         let power = place.state.onPower == false ? "na bateria" : "na tomada"
         let came = model.migratedAgents.count
         if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(power), não dorme sozinho" }
-        return "\(power) · \(place.capacity.label)"
+        return "\(power) · \(Format.gb(place.state.availableBytes)) livres"
     }
 
     var macTokens: [Token] {
@@ -305,7 +303,6 @@ struct BridgeColumn: View {
     let scene: PonteScene
     let plan: CrossingPlan
     @State private var confirmFree: ModeTarget?
-    @State private var swapping = false
     @State private var details = false
 
     var body: some View {
@@ -313,7 +310,7 @@ struct BridgeColumn: View {
             switch scene.kind {
             case .looking:
                 ProgressView().controlSize(.small)
-            case .onWindows, .short:
+            case .onWindows:
                 bring
             case .crossing:
                 if let run = model.crossing { crossing(run) }
@@ -384,38 +381,7 @@ struct BridgeColumn: View {
         if plan.buttonTitle != nil {
             note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
         }
-        if plan.isShort, plan.fits > 0 {
-            Button("Trocar quem vem") { swapping = true }
-                .buttonStyle(.glass)
-                .popover(isPresented: $swapping, arrowEdge: .bottom) { swap }
-        }
         freeButton(prominent: false)
-    }
-
-    private var swap: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(plan.fits == 1 ? "Quem vem pro Mac" : "Quem vem pro Mac (até \(plan.fits))").font(.headline)
-            ForEach(plan.swappable) { agent in
-                let comes = plan.coming.contains { $0.id == agent.id }
-                Button {
-                    model.togglePick(agent)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: comes ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(comes ? Color.green : Color.secondary)
-                        AgentAvatar(role: agent.role, asleep: agent.isIdle, size: 24)
-                        Text(agent.name).bold()
-                        Text(agent.seat?.task?.title ?? agent.agent.project).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(comes ? .isSelected : [])
-            }
-        }
-        .padding(16)
-        .frame(width: 320)
     }
 
     @ViewBuilder private func crossing(_ run: CrossingRun) -> some View {

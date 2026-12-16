@@ -311,6 +311,14 @@ let forward = [
         #expect(prompt.contains("`kiwi join mc2-abcDEF_123-xyz`"))
         #expect(prompt.contains("como b1"))
     }
+
+    @Test func noCrossingMessageAssumesATask() {
+        let messages = [crossingAgent.arrivalPrompt, crossingAgent.returnPrompt, crossingAgent.stayedPrompt, NativeCrossingOps.stayedMessage]
+        for message in messages {
+            #expect(!message.contains("tarefa"), "\(message)")
+            #expect(message.contains("continue de onde parou") || message.contains("Continue de onde parou"), "\(message)")
+        }
+    }
 }
 
 extension Result {

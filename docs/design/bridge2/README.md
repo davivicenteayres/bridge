@@ -14,7 +14,7 @@ Abra qualquer `.html` no navegador (1440×900). Cada tela tem uma imagem `.webp`
 | `ponte.html` | Os agentes estão no Windows. Botão **Trazer 3 pra cá**. |
 | `ponte-atravessando.html` | A travessia: quem já chegou, quem está na ponte, e o que o **Cancelar** faz. |
 | `ponte-no-mac.html` | Os agentes estão no Mac. Botão **Mandar 3 pro Windows**. |
-| `ponte-nao-cabe.html` | Não cabe todo mundo: quantos cabem, quem vem, e quem fica estacionado. |
+| `ponte-nao-cabe.html` | ~~Não cabe todo mundo: quantos cabem, quem vem, e quem fica estacionado.~~ Retirado pelo dono (#2855): a Ponte não limita mais quantos vêm. |
 | `ponte-sem-resposta.html` | O Windows não responde: o app diz isso e oferece **Tentar de novo**. |
 
 As abas `Pedidos`, `Histórico` e `Ajustes` não foram redesenhadas: seguem o app de hoje, só mudando da barra lateral pras abas no topo.
@@ -26,7 +26,7 @@ As abas `Pedidos`, `Histórico` e `Ajustes` não foram redesenhadas: seguem o ap
 - **O botão diz quantos agentes vão**, e a linha de baixo diz quem fica e por quê.
 - **Nada de termo de máquina na tela:** sem WSL, "modo código" ou ssh.
 - **A máquina se chama "Windows", nunca "PC".**
-- **Capacidade é estimativa:** "cabem ~3".
+- ~~**Capacidade é estimativa:** "cabem ~3".~~ Retirado pelo dono (#2855): sem limite de quantos vêm; a memória livre do Mac aparece só como informação.
 - **Sem logo da Apple nem da Microsoft.** Cada computador aparece com o desenho do tipo dele (notebook, de mesa, torre, servidor, nuvem). No app, os desenhos vêm dos SF Symbols (`laptopcomputer`, `desktopcomputer`, `pc`, `server.rack`, `cloud`); os deste protótipo são só pra marcar o lugar.
 - **Preset que age sem pedir confirmação leva o selo ⚡**, visível antes de ligar o agente. Em preset novo, essa chave nasce desligada.
 - **Fora da fase 1:** "＋ Computador", o Automático e mais de dois computadores. O Automático aparece desligado só pra marcar o lugar.

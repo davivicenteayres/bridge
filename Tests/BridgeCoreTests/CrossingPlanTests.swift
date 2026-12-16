@@ -23,89 +23,61 @@ private func agent(
     let rev = agent("rev", pid: 3)
     let exp = agent("exp", pid: 4, state: .idle)
 
-    @Test func whoHasWorkComesAndTheIdleOneStays() {
-        let plan = CrossingPlan.make(agents: [b1, b2, rev, exp], fits: 3)
-        #expect(plan.coming.map(\.name) == ["b1", "rev", "b2"])
-        #expect(plan.staying.map(\.agent.name) == ["exp"])
-        #expect(plan.staying[0].reason == .idle)
-        #expect(plan.buttonTitle == "Trazer 3 pra cá")
-        #expect(plan.stayLines() == ["O exp fica no Windows: está sem tarefa."])
-        #expect(!plan.isShort)
+    @Test func everybodyComesAndWhoHasWorkGoesFirst() {
+        let plan = CrossingPlan.make(agents: [b1, b2, rev, exp])
+        #expect(plan.coming.map(\.name) == ["b1", "rev", "b2", "exp"])
+        #expect(plan.staying.isEmpty)
+        #expect(plan.buttonTitle == "Trazer 4 pra cá")
+        #expect(plan.stayLines().isEmpty)
     }
 
-    @Test func whenNotEverybodyFitsTheRestIsParked() {
-        let plan = CrossingPlan.make(agents: [b1, b2, rev, exp], fits: 1)
-        #expect(plan.coming.map(\.name) == ["b1"])
-        #expect(plan.buttonTitle == "Trazer o b1 pra cá")
-        #expect(plan.isShort)
-        #expect(plan.staying.map(\.agent.name) == ["b2", "rev", "exp"])
-        #expect(
-            plan.stayLines() == [
-                "O b2 e o rev ficam estacionados no Windows, sem gastar memória.",
-                "O exp fica no Windows: está sem tarefa.",
-            ])
-        #expect(plan.swappable.map(\.name) == ["b1", "b2", "rev"])
+    @Test func anAgentWithoutATaskComesToo() {
+        let plan = CrossingPlan.make(agents: [exp])
+        #expect(plan.coming.map(\.name) == ["exp"])
+        #expect(plan.buttonTitle == "Trazer o exp pra cá")
+    }
+
+    @Test func thereIsNoLimitOnHowManyCome() {
+        let many = (1...12).map { agent("b\($0)", pid: $0) }
+        let plan = CrossingPlan.make(agents: many)
+        #expect(plan.coming.count == 12)
+        #expect(plan.staying.isEmpty)
+        #expect(plan.buttonTitle == "Trazer 12 pra cá")
+        #expect(plan.stayLines().isEmpty)
     }
 
     @Test func amongEqualsWhoRanLongerGoesFirst() {
         let old = agent("b1", pid: 1, minutes: 90), new = agent("b3", pid: 5, minutes: 5)
-        let plan = CrossingPlan.make(agents: [new, old], fits: 1)
-        #expect(plan.coming.map(\.name) == ["b1"])
-    }
-
-    @Test func thePersonCanSwapWhoComes() {
-        let plan = CrossingPlan.make(agents: [b1, b2, rev, exp], fits: 1, picked: [rev.id])
-        #expect(plan.coming.map(\.name) == ["rev"])
-        #expect(plan.staying.first { $0.agent.name == "b1" }?.reason == .swapped)
-        #expect(plan.stayLines().first == "O b1 e o b2 ficam estacionados no Windows, sem gastar memória.")
-    }
-
-    @Test func pickingAnIdleAgentBringsIt() {
-        let plan = CrossingPlan.make(agents: [b1, exp], fits: 2, picked: [exp.id, b1.id])
-        #expect(Set(plan.coming.map(\.name)) == ["b1", "exp"])
-        #expect(plan.staying.isEmpty)
-    }
-
-    @Test func morePicksThanRoom() {
-        let plan = CrossingPlan.make(agents: [b1, b2, rev], fits: 1, picked: [b2.id, rev.id])
-        #expect(plan.coming.map(\.name) == ["rev"])
-        #expect(plan.staying.first { $0.agent.name == "b2" }?.reason == .noRoom)
-        #expect(plan.staying.first { $0.agent.name == "b1" }?.reason == .swapped)
+        let plan = CrossingPlan.make(agents: [new, old])
+        #expect(plan.coming.map(\.name) == ["b1", "b3"])
     }
 
     @Test func anAgentThatCannotMoveStaysAndSaysWhy() {
         let pinned = agent("b9", pid: 9, cannot: "o projeto dele está marcado \"nunca sai daqui\".")
-        let plan = CrossingPlan.make(agents: [pinned, b1], fits: 3, picked: [pinned.id])
+        let plan = CrossingPlan.make(agents: [pinned, b1])
         #expect(plan.coming.map(\.name) == ["b1"])
         #expect(plan.staying.map(\.reason) == [.cannot("o projeto dele está marcado \"nunca sai daqui\".")])
         #expect(plan.stayLines() == ["O b9 fica no Windows: o projeto dele está marcado \"nunca sai daqui\"."])
-        #expect(!plan.swappable.contains { $0.name == "b9" })
     }
 
     @Test func aMacThatIsNotReadyTakesNobody() {
-        let plan = CrossingPlan.make(agents: [b1, rev], fits: 3, notReady: "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
+        let plan = CrossingPlan.make(agents: [b1, rev, exp], notReady: "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
         #expect(plan.coming.isEmpty)
         #expect(plan.buttonTitle == nil)
         #expect(plan.blocked == "O Mac está na bateria. Ligue na tomada pra trazer agentes.")
-        #expect(plan.staying.map(\.reason) == [.noRoom, .noRoom])
-    }
-
-    @Test func aFullMacTakesNobody() {
-        let plan = CrossingPlan.make(agents: [b1, rev], fits: 0)
-        #expect(plan.coming.isEmpty)
-        #expect(plan.buttonTitle == nil)
-        #expect(plan.stayLines() == ["O b1 e o rev ficam estacionados no Windows, sem gastar memória."])
+        #expect(plan.staying.map(\.reason) == [.notReady, .notReady, .notReady])
+        #expect(plan.stayLines().isEmpty)
     }
 
     @Test func withoutChannelsEverybodyComes() {
         let a = agent("b1", pid: 1, state: nil), b = agent("exp", pid: 2, state: nil)
-        let plan = CrossingPlan.make(agents: [a, b], fits: 3)
+        let plan = CrossingPlan.make(agents: [a, b])
         #expect(plan.coming.map(\.name) == ["b1", "exp"])
         #expect(plan.staying.isEmpty)
     }
 
     @Test func nobodyThere() {
-        let plan = CrossingPlan.make(agents: [], fits: 3)
+        let plan = CrossingPlan.make(agents: [])
         #expect(plan.coming.isEmpty && plan.staying.isEmpty)
         #expect(plan.buttonTitle == nil)
         #expect(plan.stayLines().isEmpty)
