@@ -205,14 +205,13 @@ Roteiro do T2304 pras caixas do spec #1511 que só fecham com os dois computador
 as regras do dia, o 🔑 e o passo 0 do começo deste arquivo. **Ainda não rodou.**
 
 **Antes de começar, as coisas abaixo precisam estar de pé.** Se faltar alguma, o roteiro não começa:
-- **O `kiwi` com release depois da v2026.12.9, no Mac e no Windows.** O `kiwi-windows-x64.exe` da
-  v2026.12.9 sai calado com código 0 em todo comando (#1613, #1651). O conserto está no `main` do
-  Channels, e o roteiro espera o release. Conferir com o passo 0.5: as duas versões são iguais e
-  maiores que 2026.12.9.
-- **O Windows liberado pelo dono** (#2237). Hoje ele está fechado pra agentes.
+- **O `kiwi` v2026.12.10 ou mais novo, no Mac e no Windows.** O `kiwi-windows-x64.exe` da
+  v2026.12.9 sai calado com código 0 em todo comando (#1613, #1651); a v2026.12.10 traz o conserto
+  (Channels #2870) e o `kiwi` acordando a sessão (#2872). No Windows, o `kiwi.exe` fica em
+  `%USERPROFILE%\.kiwi\bin`, baixado do release e conferido pelo `SHA256SUMS`. Conferir com o passo
+  0.5: as duas versões são iguais e pelo menos 2026.12.10.
+- ~~O Windows liberado pelo dono (#2237)~~: liberado (#2435).
 - ~~O #18 (T2194, Mac sem Rex) no `main`~~: feito (`6ea7e88`).
-- **O membro próprio da Bridge no canal (T1897)**, só pro aviso do passo R3.2. Sem ele, a caixa do
-  aviso fica aberta e o resto do R3 roda igual.
 
 Nomes usados aqui: o canal `kb-teste` e o agente `b1` de teste do passo 0.4. As pastas de teste são
 `/private/tmp/kb-r-<n>` no Mac e `%TEMP%\kb-r-<n>` no Windows. Saídas vão pra `/tmp/kb-teste/` no Mac.
@@ -268,21 +267,31 @@ Sessão de teste nunca é agente de verdade.
    com `kb-r-2` no nome, e o `%USERPROFILE%\.claude\jobs\<id>`.
 → caixa **"No Windows, sem WSL e sem Rex: o mesmo…"**.
 
-## R3. O novo modo jogo: desligar e retomar pela Bridge, com aviso antes
+## R3. O novo modo jogo: desligar e retomar pela Bridge, sem aviso
 
-Com o `b1` de teste rodando no Windows, em segundo plano e no canal `kb-teste`.
+Com o `b1` de teste rodando no Windows, em segundo plano e no canal `kb-teste`. O modo jogo **não
+avisa** os agentes (o dono, A no #2427, #2436): a Bridge espera o turno acabar, segura o assento e
+só então para.
 
-1. 🔑 Na Ponte, **"Liberar o Windows"** (o modo jogo com aviso, nunca o "agora").
-2. **O aviso:** antes de parar, o `b1` recebe no `kb-teste` uma mensagem do membro da Bridge
-   (`@bridge`), nunca no nome de uma pessoa (#1894). Depende do T1897; sem ele, anotar e seguir.
+1. **Um turno em andamento:** no `kb-teste`, pedir ao `b1` "rode `Start-Sleep 60` e depois responda
+   `pronto` aqui". Conferir que ele está no meio do turno:
+   `ssh windows 'claude agents --json --all'` mostra a sessão dele com `"status": "busy"`.
+   Logo em seguida, 🔑 na Ponte, **"Liberar o Windows"** (o normal, nunca o "agora").
+2. **Sem aviso, esperando o turno:** o passo "Avisar os agentes" aparece pulado. Nenhuma mensagem
+   chega ao `b1` no `kb-teste`, nem de `@bridge` nem no nome de uma pessoa. O passo "Esperar os
+   turnos" mostra "ainda trabalhando: b1" até o `pronto` dele aparecer no `kb-teste`, e só depois a
+   Bridge segura o assento e para a sessão: o `b1` **não** é parado no meio da resposta. (A espera
+   tem teto de 3 min; passou disso, a Bridge para assim mesmo e o passo diz quem ainda trabalhava. O
+   `Start-Sleep 60` fica abaixo do teto.)
 3. **Assento segurado antes do stop:** no `kiwi seat list --json` do Windows, o assento do `b1`
    aparece segurado. O `claude agents --json --all` de lá não tem pid pra ele, e o
    `game-mode/windows-parked.json` do Mac tem a entrada dele com o token (`600`). **A armadilha do
    #1933:** mandar uma mensagem pro `b1` no `kb-teste` e esperar 1 min. Ele **não** acorda (sem pid no
    `claude agents`). A aba Histórico tem uma entrada aberta.
 4. 🔑 **"Religar o Windows":** o `b1` volta com `claude --resume <id> --bg`, com o **mesmo** id e o
-   preset dele, e só depois o assento é devolvido. Ele responde à mensagem do passo 3 com o mesmo
-   `@nome`. O `windows-parked.json` some e a entrada do Histórico fecha.
+   preset dele, e só depois o assento é devolvido. O recado do `--resume` conta que ele foi
+   estacionado ("O Windows voltou do modo jogo…", no `claude attach` dele). Ele responde à mensagem
+   do passo 3 com o mesmo `@nome`. O `windows-parked.json` some e a entrada do Histórico fecha.
 5. **O mesmo no Mac:** o "Desligar tudo" e o "Retomar" do passo 7, com as sessões `--bg` do Mac.
 → caixa **"Desligar e retomar as sessões de um dispositivo pela Bridge (o novo modo jogo)…"**.
 
@@ -375,7 +384,7 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
 | Escolhas técnicas fechadas, sem nenhum [aberto] | — (edição do spec, não é teste) |
 | No Mac, sem Rex: abrir, ver na lista, abrir no terminal, fechar e continuar viva | R1 |
 | No Windows, sem WSL e sem Rex: o mesmo, com o ok do dono | R2 |
-| Desligar e retomar pela Bridge (o novo modo jogo), com aviso pelo `kiwi` | R3 (aviso: R3.2, depende do T1897) |
+| Desligar e retomar pela Bridge (o novo modo jogo), sem aviso: espera o turno e segura o assento | R3 |
 | Passar uma sessão do Windows pro Mac pela Bridge, sem Rex | R4 |
 | CPU e memória abaixo do teto, parado e com 5 sessões | R5 |
 | `docs/codigo.md`, `SECURITY.md` e `docs/teste-ao-vivo.md` sem Rex e sem WSL | — (revisão dos docs depois do #18) |
