@@ -15,14 +15,14 @@ struct StayHereSection: View {
             .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/stay-here.json"))
 
     var body: some View {
-        Section {
+        SettingsCard("Nunca sai daqui", note: SettingsTexts.stayHere) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if list.entries.isEmpty, problem == nil {
-                Text("Nenhum projeto marcado. Os agentes de qualquer pasta podem ir pro Windows.")
+                Text(SettingsTexts.stayHereEmpty)
                     .foregroundStyle(.secondary)
             }
             ForEach(list.entries) { entry in
@@ -40,16 +40,9 @@ struct StayHereSection: View {
                 }
             }
             HStack {
-                Button("Marcar pasta…", action: choose).disabled(problem != nil)
+                Button("Marcar pasta…", action: choose).buttonStyle(.glass).disabled(problem != nil)
                 if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
             }
-        } header: {
-            Text("Nunca sai daqui")
-        } footer: {
-            Text(
-                "Nem os arquivos nem a conversa dos agentes dessas pastas (e das pastas dentro delas) vão pra outro computador. A Ponte não move esses agentes e diz por quê."
-            )
-            .foregroundStyle(.secondary)
         }
         .task { load() }
         .alert(

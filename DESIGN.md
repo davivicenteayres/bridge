@@ -11,13 +11,15 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 ## 2. Estrutura
 
 - **Abas no topo**, em cápsula de vidro, sem barra lateral: `Agentes` · `Ponte` · `Presets` · `Pedidos` · `Histórico` · `Ajustes`. O app abre em `Agentes`.
-- **Rodapé:** o estado da conexão com o Windows ("Windows · conectado · visto agora"), o selo "Demonstração" no `--demo` e o selo "Channels conectado" quando há Kiwi Channels.
+- **Rodapé:** o estado da conexão com o Windows ("Windows · conectado · visto agora"), o selo "Demonstração" no `--demo` e o selo "Channels conectado" quando há Kiwi Channels. Fica direto sobre o fundo, sem faixa nem linha.
+- **Sem linha divisória** embaixo das abas nem em cima do rodapé (o dono, #2924): o fundo roxo vai inteiro até as abas, parado ou rolando. O que rola por baixo das abas e do rodapé some num esmaecido de 24 pontos (`EdgeFade`, a máscara da rolagem no `RootView`), no lugar da borda da barra da janela e do efeito de borda da rolagem, que ficam desligados.
 - **Menu da barra:** ícone em modelo (preto no transparente, `Resources/menubar.png`), com o estado e os botões "Liberar o Windows" e "Religar o Windows".
 - **Um cartão por computador.** Cada um com o desenho do tipo dele, dos SF Symbols (`laptopcomputer`, `desktopcomputer`, `pc`, `server.rack`, `cloud`). Nunca o logo da Apple nem da Microsoft. O computador onde a pessoa está leva o selo "você está aqui".
 
 ## 3. Vidro, forma e tipo
 
 - **Vidro:** `glassEffect` do SwiftUI nos cartões e nas cápsulas, nunca um desfoque feito à mão. Cantos: `20` nos cartões grandes, `18` nos cartões de computador, `16` e `12` nos menores; cápsula (`.capsule`) nas abas, selos e botões.
+- **Nada de faixa de material na largura toda** (`.ultraThinMaterial` atrás de uma barra): a beirada dela vira linha. Barra e rodapé ficam sobre o fundo; se um texto precisar de apoio, ganha uma cápsula de vidro pequena.
 - **Vidro com estado:** `.regular.tint(cor.opacity(…))` só quando o cartão diz um estado (o pedido de build na fase dele, a troca que deu certo ou falhou, o agente selecionado).
 - **Botões:** cápsula; o principal da tela é um só e diz quantos agentes vão ("Mandar 3 pro Windows").
 - **Tipo:** a fonte do sistema. Título da tela em `.largeTitle`, títulos de cartão em `.title`/`.headline`, texto de apoio em `.callout`, legendas e avisos em `.caption`. `.monospaced` só pra coisa de máquina que a pessoa copia (um comando, um commit).
@@ -61,6 +63,10 @@ Quando o Channels diz onde está o pedido ou a tarefa do agente, a linha ganha u
 
 Embaixo dos agentes de cada computador vem o bloco **"Em segundo plano"**, com as sessões que rodam sem janela: nome, pasta e um selo com o estado ("trabalhando" em verde, "precisa de você" em laranja, "esperando", "dormindo" e "parada" em cinza, "falhou" em vermelho). "Dormindo" é normal, não é erro. No Mac, o botão do terminal abre a sessão no terminal padrão; no Windows, o botão copia o comando pra colar lá. O bloco só aparece quando há sessão ou um problema pra contar.
 
+As sessões que alguém abriu numa janela de terminal do Mac ficam no bloco **"Abertas num terminal"**, com o selo cinza **"no terminal"** (ícone `terminal`) do lado do estado. Na Ponte, elas aparecem no cartão do Mac, depois das sessões em segundo plano, com o personagem do papel e o mesmo selo embaixo da tarefa. Não atravessam: a Bridge não move uma sessão presa numa janela sem fechar a janela.
+
+No Mac, cada sessão do bloco **"Abertas num terminal"** ganha o botão de vidro com o ícone `terminal`: **"Ir pro terminal"** (só o ícone quando a linha mostra a tarefa). Ele traz pra frente a janela e a aba onde a sessão roda: no Terminal e no iTerm2, a aba certa (pede a permissão de Automação na primeira vez); no Rex, a sessão e o bloco dela (mudar de sessão pede o Remote Control ligado no app do Rex; desligado, a linha diz isso); em outro terminal, só o app, e a linha diz "Nele eu não sei escolher a aba". Embaixo da linha, em letra pequena e cinza, vai o que deu errado: "Essa sessão fechou." (e a linha some na próxima olhada), a falta da permissão, ou a aba que não achou. No Windows não tem esse botão: lá a Bridge ainda não lista as sessões abertas num terminal, só as de segundo plano.
+
 O botão **"Sessão +"** de cada computador abre a folha "Nova sessão no Mac" (ou "no Windows"): preset, pasta, nome (automático, do atalho do preset e da pasta) e o convite do canal. O botão principal diz "Abrir". O Claude Code pode parar em dois avisos: a pasta que ele ainda não conhece e, num preset com ⚡, o aviso do modo sem confirmação daquele computador. O que a folha faz depende da resposta à pergunta da primeira abertura. Com o sim, a Bridge aceita e abre sem mostrar nada. Com o não, a folha diz o que o aceite libera e oferece **"Confiar na pasta e abrir"** ou **"Aceitar o modo sem confirmação e abrir"** (no do ⚡, lembra que um preset sem o ⚡ não precisa dele). Se a Bridge não conseguir aceitar, a folha diz isso e oferece o passo no terminal: "Abrir no terminal pra aceitar" (no Windows, "Copiar o comando pra colar no PowerShell do Windows"), e o botão principal vira "Tentar de novo". Na pasta pessoal a folha diz que o Claude Code não guarda confiança pra ela e pede a pasta de um projeto.
 
 Na **primeira abertura**, antes de qualquer coisa, o app pergunta **"A Bridge pode aceitar sozinha os avisos do Claude Code?"**, explica os dois avisos e o que cada aceite libera, e dá dois botões: "Não, eu decido a cada vez" e "Sim, pode aceitar sozinha". Não fecha sem resposta e nenhum dos dois é o botão padrão do Enter. A mesma escolha fica em Ajustes, em "Sessões", como "Aceitar sozinha os avisos do Claude Code".
@@ -71,6 +77,7 @@ Na **primeira abertura**, antes de qualquer coisa, o app pergunta **"A Bridge po
 - **Nada de termo de máquina na tela:** sem "WSL", "ssh", "modo jogo" ou "modo código". O Windows está **livre** ou **trabalhando**. Os botões são **"Liberar o Windows"** e **"Religar o Windows"**; as mensagens de fim, "O Windows está livre · 26,6 GB livres de 31,8 GB" e "O Windows voltou ao trabalho: agentes retomados". Num erro, o detalhe técnico vai entre parênteses no fim ("o Windows não respondeu (ssh win, porta 2222)"). Só os Ajustes mostram as conexões como são.
 - **Do ponto de vista de quem está no Mac:** "Trazer pra cá" (Windows → Mac) e "Mandar pro Windows" (Mac → Windows).
 - **O botão diz quantos vão**, e a linha de baixo diz quem fica e por quê, completando "O b1 fica no Windows: …".
+- **No Mac, quem está num terminal fica**, e a Ponte diz do mesmo jeito: "O b1 fica no Mac: está aberto num terminal." Com mais de três, ela conta: "7 agentes ficam no Mac: estão abertos num terminal." O cartão do Mac conta os dois tipos: "2 agentes · 7 no terminal · na tomada · 4,8 GB livres". "Nenhum agente aqui" só quando não há nenhum dos dois.
 - **Sem limite de quantos vêm** (o dono, #2855 e #2860): a Ponte traz todos os agentes que podem atravessar, com ou sem tarefa. A memória livre do Mac aparece só como informação ("na tomada · 8,5 GB livres"). Fica no Windows só quem não pode atravessar ("nunca sai daqui", sem canal ou sem preset), com o motivo; com o Mac na bateria, ninguém vem e a Ponte diz por quê.
 - **Preset que age sem pedir confirmação leva o selo ⚡**, visível antes de ligar o agente. Preset novo nasce sem ele.
 - **Travessia presa** (T3031): um cartão laranja no topo da Ponte, "A travessia do b2 ficou no meio", com o último passo feito, o motivo e o botão de vidro **"Deixar como está no Windows"** (com confirmação). A frase embaixo diz o que o botão faz e onde a conversa do Mac fica guardada; depois, uma linha diz o caminho do arquivo.
@@ -80,3 +87,11 @@ Na **primeira abertura**, antes de qualquer coisa, o app pergunta **"A Bridge po
 ## 7. Demonstração e prints
 
 Toda tela nova tem um caminho no `--demo` que chega nela sem tocar em computador nenhum, e uma parada (`--demo-hold`, `--demo-stall`…) pra tirar o print. As opções estão no [`README.md`](README.md#demonstração).
+
+## 8. Ajustes
+
+- **Um cartão de vidro por grupo**, no molde do Histórico e dos Presets: cantos 20, título do cartão em `.headline`, uma frase de apoio em `.callout` `.secondary` e as linhas separadas por uma divisória fina. Nada do cinza do formulário padrão do macOS. A tela rola inteira, na largura das outras abas, e nada fica atrás do rodapé.
+- **Os grupos, nesta ordem:** "Sessões" ("Aceitar sozinha os avisos do Claude Code"), "Ponte" ("Ponte ao vivo (em teste)"), "Nunca sai daqui", "Pastas dos projetos", "Conexão com o Windows" e "No terminal".
+- **Interruptor à direita**, com o nome à esquerda e uma frase embaixo dizendo o que ele liga. A explicação longa não vai na tela: "Saiba mais" abre a mesma da primeira abertura.
+- **A conexão aparece como ela é** (`ssh windows`, em monoespaçado): é o único lugar da tela com termo de máquina (§6).
+- "No terminal" diz numa frase o que dá pra fazer fora da Bridge (`claude agents`, `claude --resume`). Os textos ficam em `SettingsTexts`, com teste: curtos e sem o `win` de antes. Prints, claro e escuro, em `docs/design/ajustes/`.
