@@ -276,8 +276,9 @@ só então para.
 1. **Um turno em andamento:** no `kb-teste`, pedir ao `b1` "rode `Start-Sleep 60` e depois responda
    `pronto` aqui". Conferir que ele está no meio do turno:
    `ssh windows 'claude agents --json --all'` mostra a sessão dele com `"status": "busy"`.
-   Logo em seguida, 🔑 na Ponte, **"Liberar o Windows"** (o normal, nunca o "agora").
-2. **Sem aviso, esperando o turno:** o passo "Avisar os agentes" aparece pulado. Nenhuma mensagem
+   Logo em seguida, 🔑 na Ponte, **"Liberar o Windows"** (o normal, nunca o "agora"). A confirmação
+   diz que os agentes esperam terminar o que estão fazendo (até 3 min), sem prometer aviso.
+2. **Sem aviso, esperando o turno:** a lista de passos não tem "Avisar os agentes". Nenhuma mensagem
    chega ao `b1` no `kb-teste`, nem de `@bridge` nem no nome de uma pessoa. O passo "Esperar os
    turnos acabarem" mostra "ainda trabalhando: b1" até o `pronto` dele aparecer no `kb-teste`, e só depois a
    Bridge segura o assento e para a sessão: o `b1` **não** é parado no meio da resposta. (A espera
