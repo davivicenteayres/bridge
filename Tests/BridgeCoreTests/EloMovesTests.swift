@@ -96,7 +96,7 @@ final class FakeMoveTarget: EloMoveTarget {
     @Test func parkSendsProgressBeforeTheAnswer() async throws {
         let target = FakeMoveTarget()
         let out = try await send(try await talk(target), "mac.park")
-        #expect(out.count == 3)
+        try #require(out.count == 3)
         #expect(out[0] == #"{"elo":1,"event":{"done":1,"of":2,"step":"primeiro passo"},"id":"r-9","type":"event"}"#)
         #expect(out[1].contains(#""done":2"#))
         #expect(out[2] == #"{"elo":1,"id":"r-9","ok":true,"result":{"done":["b1"],"problems":[]},"type":"response"}"#)
