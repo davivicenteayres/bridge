@@ -138,19 +138,21 @@ public enum SessionLaunch {
         return why.localizedCaseInsensitiveContains("bypassPermissions") || why.localizedCaseInsensitiveContains("skip-permissions")
     }
 
-    public static func command(for step: PersonStep, device: SessionDevice, folder: String) -> String {
+    public static func command(for step: PersonStep, device: SessionDevice, folder: String) -> String? {
+        guard !folder.isEmpty, !folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
         let claude = (["claude"] + step.claudeArguments).joined(separator: " ")
         switch device {
         case .mac: return "cd -- \(Preset.shellQuote(folder)) && \(claude)"
-        case .windows: return "Set-Location -LiteralPath '\(folder.replacingOccurrences(of: "'", with: "''"))'; \(claude)"
+        case .windows: return "Set-Location -LiteralPath \(PowerShell.singleQuoted(folder)); \(claude)"
         }
     }
 
+    public static let badFolder = "Essa pasta tem um caractere que a Bridge não põe num comando. Confira o caminho."
+
     public static func script(for step: PersonStep, claudePath: String, folder: String) -> String? {
         guard folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
-        let quote = { (text: String) in "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let claude = ([quote(claudePath)] + step.claudeArguments).joined(separator: " ")
-        return "#!/bin/zsh\ncd -- \(quote(folder)) && exec \(claude)\n"
+        let claude = ([Preset.singleQuoted(claudePath)] + step.claudeArguments).joined(separator: " ")
+        return "#!/bin/zsh\ncd -- \(Preset.singleQuoted(folder)) && exec \(claude)\n"
     }
 
     public static func write(

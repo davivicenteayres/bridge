@@ -78,6 +78,26 @@ func tempPresetStore() -> PresetStore {
         #expect(Preset.shellQuote("$HOME") == "'$HOME'")
     }
 
+    static let nasty = [
+        "/tmp/a'\u{0301}; echo INJETADO; '\u{0301}", "it's", "'", "''", "a'b'c", "$(id) `id` \"x\" \\ !", "linha 1\nlinha 2",
+        "\u{2019}\u{0301}", "ação & cia", "",
+    ]
+
+    @Test func aQuoteGluedToACombiningAccentIsStillEscapedForZsh() {
+        let text = "/tmp/a'\u{0301}; echo INJETADO; '\u{0301}"
+        let expected = "'/tmp/a'\\''\u{0301}; echo INJETADO; '\\''\u{0301}'"
+        #expect(Array(Preset.singleQuoted(text).unicodeScalars) == Array(expected.unicodeScalars))
+        #expect(Array(Preset.shellQuote(text).unicodeScalars) == Array(expected.unicodeScalars))
+    }
+
+    @Test(arguments: nasty)
+    func zshReadsAQuotedTextBackAsOneArgument(text: String) async throws {
+        let ran = try await TestProcess.run("/bin/zsh", ["-f", "-c", "printf '%s|' \(Preset.singleQuoted(text)) fim"])
+
+        #expect(ran.status == 0)
+        #expect(ran.out == "\(text)|fim|")
+    }
+
     @Test(arguments: ["/bin/zsh", "/bin/bash"])
     func shellCommandRunsLikeCcd(shell: String) async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "kiwibridge-preset-\(UUID().uuidString)")

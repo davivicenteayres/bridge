@@ -5,6 +5,19 @@ enum PowerShell {
         "powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand \(encode(script)); \(exitLine)"
     }
 
+    static let singleQuotes: Set<Unicode.Scalar> = ["'", "\u{2018}", "\u{2019}", "\u{201A}", "\u{201B}"]
+
+    static func singleQuoted(_ text: String) -> String {
+        var quoted = String.UnicodeScalarView()
+        quoted.append("'")
+        for scalar in text.unicodeScalars {
+            quoted.append(scalar)
+            if singleQuotes.contains(scalar) { quoted.append(scalar) }
+        }
+        quoted.append("'")
+        return String(quoted)
+    }
+
     static let exitLine = "if ($LASTEXITCODE -eq 255) { exit 254 }; exit $LASTEXITCODE"
 
     static func encode(_ script: String) -> String {
