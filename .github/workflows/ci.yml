@@ -83,7 +83,7 @@ jobs:
             os: windows-latest
             bundle: nsis
           - name: macos
-            os: macos-latest
+            os: xcode-27
             bundle: app
     defaults:
       run:
