@@ -17,6 +17,7 @@ struct SettingsView: View {
                     Text(SettingsTexts.sessions)
                     Button("Saiba mais") { showsAutoAccept = true }
                         .buttonStyle(.link)
+                        .foregroundStyle(.tint)
                 }
             }
             SettingsCard("Ponte") {

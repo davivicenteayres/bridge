@@ -86,4 +86,4 @@ Toda tela nova tem um caminho no `--demo` que chega nela sem tocar em computador
 - **Os grupos, nesta ordem:** "Sessões" ("Aceitar sozinha os avisos do Claude Code"), "Ponte" ("Ponte ao vivo (em teste)"), "Nunca sai daqui", "Pastas dos projetos", "Conexão com o Windows" e "No terminal".
 - **Interruptor à direita**, com o nome à esquerda e uma frase embaixo dizendo o que ele liga. A explicação longa não vai na tela: "Saiba mais" abre a mesma da primeira abertura.
 - **A conexão aparece como ela é** (`ssh windows`, em monoespaçado): é o único lugar da tela com termo de máquina (§6).
-- "No terminal" diz numa frase o que dá pra fazer fora da Bridge (`claude agents`, `claude --resume`). Os textos ficam em `SettingsTexts`, com teste: curtos e sem o `win` de antes.
+- "No terminal" diz numa frase o que dá pra fazer fora da Bridge (`claude agents`, `claude --resume`). Os textos ficam em `SettingsTexts`, com teste: curtos e sem o `win` de antes. Prints, claro e escuro, em `docs/design/ajustes/`.
