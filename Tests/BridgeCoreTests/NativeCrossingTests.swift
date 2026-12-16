@@ -27,6 +27,8 @@ final class FakeNativeWindows: NativeWindows {
         var failsResume = false
         var watched: String?
         var resumedWith: [String] = []
+        var bindRefusal: String?
+        var seatList: String?
     }
 
     let disk: String
@@ -48,6 +50,10 @@ final class FakeNativeWindows: NativeWindows {
         switch Array(arguments.prefix(2)) {
         case ["--version"]: return CommandResult(exitCode: 0, stdout: "2026.12.10\n")
         case ["seat", "hold"]: return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_abcdefghijklmnopqrstuvwxyz\n")
+        case ["seat", "bind"]:
+            return state.withLock { $0.bindRefusal }.map { CommandResult(exitCode: 1, stderr: $0) } ?? CommandResult(exitCode: 0)
+        case ["seat", "list"]:
+            return state.withLock { $0.seatList }.map { CommandResult(exitCode: 0, stdout: $0) } ?? CommandResult(exitCode: 1)
         default: return CommandResult(exitCode: 0)
         }
     }

@@ -187,3 +187,65 @@ extension NativeWorld {
         #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
     }
 }
+
+@Suite struct SeatAlreadyBackTests {
+    static let refusal = "upbeat-gibbon in side-project isn't held: kiwi seat hold first"
+    static let token = "tok_abcdefghijklmnopqrstuvwxyz"
+
+    static func seats(session: String?) -> String {
+        let field = session.map { #","session":"\#($0)""# } ?? ""
+        return #"{"version":1,"seats":[{"channel":"side-project","handle":"b1","folder":"C:\\x"\#(field),"running":true}]}"#
+    }
+
+    @Test func aSeatAlreadyWithTheSameSessionCountsAsGivenBack() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { s in
+            s.bindRefusal = Self.refusal
+            s.seatList = Self.seats(session: world.agent.sessionID)
+        }
+        try await world.ops.giveSeatBack(world.agent, token: Self.token)
+        #expect(world.windows.log.suffix(2) == ["kiwi seat bind +token", "kiwi seat list"])
+    }
+
+    @Test func aSeatWithAnotherSessionOrNoneIsStillAProblem() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        for (session, says) in [("11111111-0000-4000-8000-000000000002", "outra sessão"), (nil, "não está com sessão nenhuma")] {
+            world.windows.state.withLock { s in
+                s.bindRefusal = Self.refusal
+                s.seatList = Self.seats(session: session)
+            }
+            do {
+                try await world.ops.giveSeatBack(world.agent, token: Self.token)
+                Issue.record("devia falhar com \(String(describing: session))")
+            } catch {
+                #expect(error.description.contains(says), "\(error.description)")
+                #expect(error.description.contains("isn't held"))
+                #expect(!error.description.contains(Self.token))
+            }
+        }
+    }
+
+    @Test func anotherRefusalDoesNotLookAtTheSeats() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { s in
+            s.bindRefusal = "kiwi: the relay is down"
+            s.seatList = Self.seats(session: world.agent.sessionID)
+        }
+        await #expect(throws: CrossingError.self) { try await world.ops.giveSeatBack(world.agent, token: Self.token) }
+        #expect(!world.windows.log.contains("kiwi seat list"))
+
+        world.windows.state.withLock { s in
+            s.bindRefusal = Self.refusal
+            s.seatList = nil
+        }
+        do {
+            try await world.ops.giveSeatBack(world.agent, token: Self.token)
+            Issue.record("sem a lista, não dá pra conferir")
+        } catch {
+            #expect(error.description.contains("não consegui ler os assentos"))
+        }
+    }
+}

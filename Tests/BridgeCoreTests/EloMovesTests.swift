@@ -40,23 +40,47 @@ final class FakeMoveTarget: EloMoveTarget {
     }
 }
 
-@Suite struct EloMovesTests {
+@Suite final class EloMovesTests {
     static let session = "5af853de-38d0-483b-94c0-0f58eb87dc79"
     static let hello = #"{"elo":1,"type":"hello","side":"windows","bridge":"0.1.0"}"#
     static let subject = EloMoveSubject(name: "b1", project: "side-project", macFolder: "/Users/dev/code/side-project")
+    static let toMac = #"{"session":"\#(session)"}"#
 
-    static func request(_ action: String, _ args: String = "{}") -> String {
-        #"{"elo":1,"type":"request","id":"r-9","action":"\#(action)","args":\#(args),\#(EloProtocolTests.approval)}"#
+    struct Challenged: Decodable {
+        struct Result: Decodable { var nonce: String }
+        var result: Result?
     }
 
-    static func talk(_ target: FakeMoveTarget, live: Bool = true, stayHere: StayHereList = StayHereList()) async -> EloConversation {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "elo-moves-\(UUID().uuidString)")
+    let key: TestHelloKey
+
+    init() throws { key = try TestHelloKey() }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    func talk(_ target: FakeMoveTarget, live: Bool = true, stayHere: StayHereList = StayHereList()) async throws -> EloConversation {
+        let store = EloKeyStore(url: folder.appending(path: "elo-keys.json"))
+        try store.add(EloKey(name: "windows-hello", publicKey: key.spki.base64EncodedString(), addedAt: Date()))
         let moves = EloMoves(target: target, liveCrossing: { live }, stayHere: { stayHere })
-        let talk = EloConversation(mac: FakeEloMac(), moves: moves)
-        _ = await talk.receive(hello)
+        let talk = EloConversation(mac: FakeEloMac(), moves: moves, keys: store)
+        _ = await talk.receive(Self.hello)
         return talk
     }
 
-    static func lines(_ talk: EloConversation, _ line: String) async -> [String] {
+    func send(_ talk: EloConversation, _ action: String, _ args: String = "{}", signer: TestHelloKey? = nil) async throws -> [String] {
+        let asked = #"{"elo":1,"type":"request","id":"c-1","action":"elo.challenge","args":{"action":"\#(action)","args":\#(args)}}"#
+        let challenge = await talk.receive(asked).lines
+        guard let nonce = try JSONDecoder().decode(Challenged.self, from: Data(try #require(challenge.first).utf8)).result?.nonce else {
+            return challenge
+        }
+        let plain = #"{"elo":1,"type":"request","id":"r-9","action":"\#(action)","args":\#(args)}"#
+        let command = try #require(EloProtocolTests.command(plain))
+        guard case .success(let checked) = await talk.checked(command), let body = EloApproval.body(command, checked: checked) else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        let signature = try (signer ?? key).sign(EloApproval.text(body: body, nonce: nonce))
+        let line =
+            #"{"elo":1,"type":"request","id":"r-9","action":"\#(action)","args":\#(args),"approval":{"key":"windows-hello","nonce":"\#(nonce)","signature":"\#(signature)"}}"#
         let emitted = Mutex<[String]>([])
         let reply = await talk.receive(line, emit: { out in emitted.withLock { $0.append(out) } })
         return emitted.withLock { $0 } + reply.lines
@@ -71,7 +95,7 @@ final class FakeMoveTarget: EloMoveTarget {
 
     @Test func parkSendsProgressBeforeTheAnswer() async throws {
         let target = FakeMoveTarget()
-        let out = await Self.lines(await Self.talk(target), Self.request("mac.park"))
+        let out = try await send(try await talk(target), "mac.park")
         #expect(out.count == 3)
         #expect(out[0] == #"{"elo":1,"event":{"done":1,"of":2,"step":"primeiro passo"},"id":"r-9","type":"event"}"#)
         #expect(out[1].contains(#""done":2"#))
@@ -79,30 +103,46 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(target.runs == [.park])
     }
 
-    @Test func withNothingToParkOrResumeNothingRuns() async {
+    @Test func aSignatureFromAnotherKeyNeverReachesTheMove() async throws {
+        let target = FakeMoveTarget()
+        let out = try await send(try await talk(target), "mac.park", signer: try TestHelloKey())
+        #expect(out.count == 1 && out[0].contains(#""code":"not_allowed""#))
+        #expect(target.runs.isEmpty)
+    }
+
+    @Test func aMadeUpApprovalNeverReachesTheMove() async throws {
+        let target = FakeMoveTarget()
+        let talk = try await talk(target)
+        let line = #"{"elo":1,"type":"request","id":"r-9","action":"mac.park","args":{},\#(EloProtocolTests.approval)}"#
+        let out = await talk.receive(line).lines
+        #expect(out.count == 1 && out[0].contains(#""code":"not_allowed""#))
+        #expect(target.runs.isEmpty)
+    }
+
+    @Test func withNothingToParkOrResumeNothingRuns() async throws {
         let target = FakeMoveTarget(running: 0)
-        let talk = await Self.talk(target)
-        let park = await Self.lines(talk, Self.request("mac.park"))
-        let resume = await Self.lines(talk, Self.request("mac.resume"))
+        let talk = try await talk(target)
+        let park = try await send(talk, "mac.park")
+        let resume = try await send(talk, "mac.resume")
         #expect(park.count == 1 && park[0].contains(#""code":"not_found""#))
         #expect(resume.count == 1 && resume[0].contains("Não há sessão desligada"))
         #expect(target.runs.isEmpty)
     }
 
-    @Test func theLockedPonteRefusesWithItsOwnSentence() async {
+    @Test func theLockedPonteRefusesWithItsOwnSentence() async throws {
         let target = FakeMoveTarget(onWindows: [Self.session: Self.subject])
-        let out = await Self.lines(await Self.talk(target, live: false), Self.request("crossing.toMac", #"{"session":"\#(Self.session)"}"#))
+        let out = try await send(try await talk(target, live: false), "crossing.toMac", Self.toMac)
         #expect(out.count == 1)
         #expect(out[0].contains(#""code":"not_allowed""#))
         #expect(out[0].contains(LiveCrossingSwitch.offReason))
         #expect(target.runs.isEmpty)
     }
 
-    @Test func aFolderThatNeverLeavesRefusesTheCrossing() async {
+    @Test func aFolderThatNeverLeavesRefusesTheCrossing() async throws {
         let target = FakeMoveTarget(onMac: [Self.session: Self.subject])
         var list = StayHereList()
         _ = list.add("/Users/dev/code/side-project")
-        let out = await Self.lines(await Self.talk(target, stayHere: list), Self.request("crossing.toWindows", #"{"session":"\#(Self.session)"}"#))
+        let out = try await send(try await talk(target, stayHere: list), "crossing.toWindows", Self.toMac)
         #expect(out.count == 1 && out[0].contains(#""code":"not_allowed""#))
         #expect(target.runs.isEmpty)
     }
@@ -114,9 +154,9 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(result == .failure(Elo.Failure(.notAllowed, "Não consegui ler a lista \"nunca sai daqui\": ninguém muda de computador até ela voltar.")))
     }
 
-    @Test func aSessionThatIsNotThereIsNotFound() async {
+    @Test func aSessionThatIsNotThereIsNotFound() async throws {
         let target = FakeMoveTarget()
-        let out = await Self.lines(await Self.talk(target), Self.request("crossing.toWindows", #"{"session":"\#(Self.session)"}"#))
+        let out = try await send(try await talk(target), "crossing.toWindows", Self.toMac)
         #expect(out.count == 1 && out[0].contains(#""code":"not_found""#) && out[0].contains("no Mac"))
         #expect(target.runs.isEmpty)
     }
@@ -125,15 +165,17 @@ final class FakeMoveTarget: EloMoveTarget {
         let target = FakeMoveTarget(onWindows: [Self.session: Self.subject])
         let moves = EloMoves(target: target, liveCrossing: { true }, stayHere: { StayHereList() })
         #expect(await moves.check(.toMac(session: Self.session)) == .success(["b1 (side-project) vai do Windows pro Mac."]))
-        let out = await Self.lines(await Self.talk(target), Self.request("crossing.toMac", #"{"session":"\#(Self.session)"}"#))
+        let out = try await send(try await talk(target), "crossing.toMac", Self.toMac)
         #expect(out.count == 3 && out[2].contains(#""ok":true"#))
         #expect(target.runs == [.toMac(session: Self.session)])
     }
 
-    @Test func withoutTheMovesTheMacSaysItDoesNotServeThem() async {
-        let talk = EloConversation(mac: FakeEloMac())
+    @Test func withoutTheMovesTheMacSaysItDoesNotServeThem() async throws {
+        let store = EloKeyStore(url: folder.appending(path: "elo-keys.json"))
+        try store.add(EloKey(name: "windows-hello", publicKey: key.spki.base64EncodedString(), addedAt: Date()))
+        let talk = EloConversation(mac: FakeEloMac(), keys: store)
         _ = await talk.receive(Self.hello)
-        let out = await Self.lines(talk, Self.request("mac.park"))
+        let out = try await send(talk, "mac.park")
         #expect(out.count == 1 && out[0].contains("ainda não atende"))
     }
 
