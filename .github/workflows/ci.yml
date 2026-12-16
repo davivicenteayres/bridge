@@ -135,9 +135,6 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/smoke-tauri.ps1 10
-      - name: keep the built app for one test by hand (temporary)
-        if: runner.os == 'macOS'
-        run: mkdir -p target/smoke && tar -czf target/smoke/Bridge.app.tgz -C target/release/bundle/macos Bridge.app
       - name: open the app on macOS, read the window and close it
         if: runner.os == 'macOS'
         working-directory: .
