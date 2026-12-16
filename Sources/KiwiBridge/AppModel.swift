@@ -260,7 +260,7 @@ final class AppModel {
     enum SessionStartOutcome: Equatable {
         case started
         case refused(String)
-        case needsTrust
+        case needsPerson(SessionLaunch.PersonStep)
         case failed(String)
     }
 
@@ -278,24 +278,24 @@ final class AppModel {
                 Task { await refresh() }
                 return .started
             case .failure(let error):
-                return SessionLaunch.needsTrust(error) ? .needsTrust : .failed(error.description)
+                return SessionLaunch.personStep(for: error).map(SessionStartOutcome.needsPerson) ?? .failed(error.description)
             }
         }
     }
 
-    func openForTrust(folder: String, on computer: Computer) -> String {
-        let command = SessionLaunch.trustCommand(device: computer.device, folder: folder)
+    func open(_ step: SessionLaunch.PersonStep, folder: String, on computer: Computer) -> String {
+        let command = SessionLaunch.command(for: step, device: computer.device, folder: folder)
         switch computer {
         case .windows:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
-            return "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
+            return step.copied()
         case .mac:
             guard !isDemo else { return "Na demonstração nada abre." }
-            switch service.trustFile(folder: folder) {
+            switch service.stepFile(step, folder: folder) {
             case .success(let file):
                 NSWorkspace.shared.open(file)
-                return "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir a sessão."
+                return step.opened()
             case .failure(let failure):
                 return failure.description
             }

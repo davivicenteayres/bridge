@@ -12,7 +12,7 @@ protocol BridgeService: Sendable {
     func attachFile(for id: String) -> Result<URL, SessionAttach.Failure>
     func startSession(_ request: SessionStart, on computer: Computer) async -> Result<StartedSession, SessionError>
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome
-    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure>
+    func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
@@ -78,8 +78,8 @@ extension WindowsBridge: BridgeService {
         await BackgroundSessions(device: computer.device, bridge: config).end(session)
     }
 
-    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> {
-        SessionLaunch.writeTrust(claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
+    func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure> {
+        SessionLaunch.write(step, claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
     }
 
     func leanToolsFile() -> String? {
@@ -222,7 +222,7 @@ final class DemoService: BridgeService {
         return .removed
     }
 
-    func trustFile(folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
+    func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
 
     func leanToolsFile() -> String? { nil }
 
