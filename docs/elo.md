@@ -9,8 +9,11 @@ Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerS
 ```
 
 - **Quem abre é o Mac.** Com o elo ligado nos Ajustes do Mac, a Bridge do Mac roda `ssh -T windows` com `BatchMode=yes` e `ServerAliveInterval=15`, e o comando remoto é o relé: um script PowerShell que o Mac manda a cada conexão (`-EncodedCommand`, como os outros scripts de hoje). Nada é instalado no Windows pelo elo.
-- **O relé** se conecta ao pipe da Bridge do Windows como cliente (`NamedPipeClientStream` com `PipeOptions.CurrentUserOnly`, que recusa um pipe de outro usuário) e copia linhas nos dois sentidos, sem ler nem mudar nada. Sem a Bridge do Windows aberta, ele tenta de novo a cada 5 s. Ele não tem outra função.
-- **A Bridge do Windows é a dona do pipe.** Cria com `FILE_FLAG_FIRST_PIPE_INSTANCE` e um DACL só com o usuário dela, uma conexão por vez.
+- **O relé** se conecta ao pipe da Bridge do Windows como cliente (`NamedPipeClientStream`) e copia linhas nos dois sentidos, sem ler nem mudar nada. Sem a Bridge do Windows aberta, ele tenta de novo a cada 5 s. Ele não tem outra função.
+  - **Antes de copiar a primeira linha, o relé confere o dono do pipe** (`GetAccessControl().GetOwner(...)`) contra o usuário da sessão (`WindowsIdentity.GetCurrent().User`, o SID do usuário; não o `.Owner`, que numa sessão elevada é o grupo Administradores). Dono diferente: fecha e tenta de novo depois.
+  - Não usa `PipeOptions.CurrentUserOnly`: ele confere também a elevação, e o relé roda na sessão `ssh` elevada enquanto a Bridge do Windows não é elevada, então ele recusaria a Bridge certa. Ele também não existe no PowerShell 5.1 (.NET Framework).
+- **A Bridge do Windows é a dona do pipe.** Cria com `first_pipe_instance`, `reject_remote_clients` e `max_instances(1)`, e um DACL só com o usuário dela, sem herança (SDDL `D:P(A;;GA;;;<SID do usuário>)`).
+  - Se outro programa já criou o nome, a Bridge do Windows não sobe o elo e diz isso na tela, sem tentar outro nome (o mesmo limite do §7).
 - **Caiu, o Mac religa**, esperando 2 s, 4 s, 8 s… até 60 s. A tela do Windows diz "O Mac não está ligado ao Windows" quando o pipe fica sem relé, como o spec pede.
 - O Mac em modo jogo continua com o elo: ele é leve e é por ele que o Windows diz "voltei".
 
@@ -92,10 +95,14 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 Escolha do dono (#2901): aprovar no Mac com Touch ID **ou** no Windows com Windows Hello. O Mac só aceita um sim assinado pela chave do Windows Hello que ele registrou.
 
-**Registrar a chave (uma vez).** A Bridge do Windows cria uma chave no Windows Hello (`KeyCredentialManager`, RSA 2048) e manda `elo.pair` com um `key` (nome curto) e a chave pública (SPKI, base64). A Bridge do Mac mostra um cartão "A Bridge do Windows quer aprovar builds" com um código de 6 dígitos tirado do hash da chave; a do Windows mostra o mesmo código. A pessoa confere e aceita **no Mac, com Touch ID**. Só então a chave entra em `~/Library/Application Support/KiwiBridge/elo-keys.json` (`600`). Os Ajustes do Mac listam a chave e tiram.
+**Registrar a chave (uma vez).** A Bridge do Windows cria uma chave no Windows Hello (`KeyCredentialManager`, RSA 2048) e manda `elo.pair`:
+- `key`: o nome da chave, com a regra dos nomes de sessão (letras, números, `.`, `-`, `_`, até 64);
+- `publicKey`: a chave pública em SPKI DER, em base64 padrão, pedida explicitamente com `RetrievePublicKey(X509SubjectPublicKeyInfo)`.
+
+A Bridge do Mac mostra um cartão "A Bridge do Windows quer aprovar builds" com um código de 6 dígitos; a do Windows mostra o mesmo. **A conta do código:** SHA-256 dos bytes do SPKI DER, os 4 primeiros bytes como inteiro sem sinal big-endian, módulo 1 000 000, com zeros à esquerda até 6 dígitos. A pessoa confere e aceita **no Mac, com Touch ID**. Só então a chave entra em `~/Library/Application Support/KiwiBridge/elo-keys.json` (`600`). Os Ajustes do Mac listam a chave e tiram.
 
 **Aprovar.**
-1. O Windows manda `build.challenge` com o pedido. O Mac confere o pedido pelas mesmas portas do §3 do `SECURITY.md` (assinatura do `kiwi`, validade, quem pede, lista fechada) e devolve o resumo (repo, commit, comando) e um `nonce` de 32 bytes aleatórios, que vale **uma vez, por 2 minutos**.
+1. O Windows manda `build.challenge` com o pedido. O Mac confere o pedido pelas mesmas portas do §3 do `SECURITY.md` (assinatura do `kiwi`, validade, quem pede, lista fechada) e devolve o resumo (repo, commit, comando) e um `nonce` de 32 bytes aleatórios, em **base64url sem `=`** (43 caracteres), que vale **uma vez, por 2 minutos**. É essa mesma forma que entra no texto assinado.
 2. A Bridge do Windows mostra o resumo e pede o Windows Hello pra assinar este texto (UTF-8, `\n` no fim de cada linha):
    ```
    kiwibridge-elo-build-approve-v1
@@ -107,7 +114,9 @@ Escolha do dono (#2901): aprovar no Mac com Touch ID **ou** no Windows com Windo
    ```
 3. Manda `build.approve`. O Mac remonta o texto **com os dados dele**, não com os do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e segue pro build como se fosse o Touch ID.
 
-Assinatura errada, `nonce` vencido ou já usado, chave não registrada: `not_allowed`, e nada roda.
+A `signature` vem em base64 padrão. Assinatura errada, `nonce` vencido ou já usado, chave não registrada: `not_allowed`, e nada roda.
+
+**O algoritmo ainda é uma suposição:** a documentação do `RequestSignAsync` não diz qual é, e o RSA 2048 com PKCS#1 v1.5 e SHA-256 (o Windows faz o hash dos dados) é o que os exemplos usam. O runner do CI não tem Windows Hello. Antes do PR das chaves, um teste ao vivo de uma linha no Windows, com o ok do dono, confirma o algoritmo.
 
 ## 6. O que fica de fora de propósito
 
