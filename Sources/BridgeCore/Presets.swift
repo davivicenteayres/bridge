@@ -52,11 +52,12 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     public var skipPermissions: Bool
     public var channelsRole: String?
     public var builtIn: Bool
+    public var openFromOutside: Bool
 
     public init(
         id: String, name: String, shortcut: String, program: String = "claude", model: PresetModel, effort: PresetEffort,
         contextWindow: Int, tools: PresetTools = .lean, extraInstructions: String = "", skipPermissions: Bool,
-        channelsRole: String? = nil, builtIn: Bool = false
+        channelsRole: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -70,6 +71,29 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         self.skipPermissions = skipPermissions
         self.channelsRole = channelsRole
         self.builtIn = builtIn
+        self.openFromOutside = openFromOutside
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, shortcut, program, model, effort, contextWindow, tools, extraInstructions, skipPermissions, channelsRole, builtIn
+        case openFromOutside
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        shortcut = try c.decode(String.self, forKey: .shortcut)
+        program = try c.decode(String.self, forKey: .program)
+        model = try c.decode(PresetModel.self, forKey: .model)
+        effort = try c.decode(PresetEffort.self, forKey: .effort)
+        contextWindow = try c.decode(Int.self, forKey: .contextWindow)
+        tools = try c.decode(PresetTools.self, forKey: .tools)
+        extraInstructions = try c.decode(String.self, forKey: .extraInstructions)
+        skipPermissions = try c.decode(Bool.self, forKey: .skipPermissions)
+        channelsRole = try c.decodeIfPresent(String.self, forKey: .channelsRole)
+        builtIn = try c.decode(Bool.self, forKey: .builtIn)
+        openFromOutside = try c.decodeIfPresent(Bool.self, forKey: .openFromOutside) ?? false
     }
 
     public static let windowRange = 50_000...1_000_000
@@ -253,6 +277,7 @@ public struct PresetStore: Sendable {
         copy.name = uniqueName("\(original.name) (cópia)", in: all)
         copy.shortcut = ""
         copy.skipPermissions = false
+        copy.openFromOutside = false
         copy.builtIn = false
         try save(copy)
         return copy
