@@ -15,6 +15,27 @@ pub trait Signer: Send + Sync {
     fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String>;
 }
 
+pub struct DemoHello;
+
+impl Signer for DemoHello {
+    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(text.iter().rev().copied().collect())
+    }
+}
+
+pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
+    ApprovalAsk {
+        action: "mac.park",
+        what: "Desligar tudo no Mac".to_owned(),
+        summary: vec![
+            "Estaciona 2 sessões: @b1 e @rev.".to_owned(),
+            "O Mac fica livre até você religar.".to_owned(),
+        ],
+        text: "kiwibridge-elo-action-v1\naction:mac.park\nnonce:demonstracao\n".to_owned(),
+        deadline,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalCard {

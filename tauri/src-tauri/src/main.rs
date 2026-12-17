@@ -30,6 +30,7 @@ fn main() -> ExitCode {
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
+    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
     let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
@@ -38,12 +39,12 @@ fn main() -> ExitCode {
     let elo = if demo {
         elo::Elo::demo()
     } else {
-        elo::Elo::default()
+        elo::Elo::real()
     };
     let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
-            elo::start(app.handle(), &link, demo);
+            elo::start(app.handle(), &link, demo, demo_approval);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -91,6 +92,8 @@ fn main() -> ExitCode {
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,
+            elo::elo_approval,
+            elo::elo_answer,
         ])
         .build(tauri::generate_context!());
     let app = match built {
