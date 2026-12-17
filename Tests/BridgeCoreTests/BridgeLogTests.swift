@@ -86,6 +86,18 @@ private func contents(_ folder: URL) -> String {
         #expect(text == "em ~/code e %USERPROFILE%\\code e /Users/‹pessoa›/x e /home/‹pessoa›/y")
     }
 
+    @Test func theSharedCasesComeOutTheSameAsInTheTauriBridge() throws {
+        let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let file = tests.appending(path: "shared/log-scrub.tsv")
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").dropFirst()
+        let rows = lines.map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        #expect(rows.count >= 19)
+        for row in rows {
+            try #require(row.count == 3)
+            #expect(LogText.scrub(String(row[1]), home: String(row[0])) == String(row[2]), "home \(row[0])")
+        }
+    }
+
     @Test func plainWordsAndSessionIDsStay() {
         let text = LogText.scrub("mac-win-sync-code personal-projects 4c86d518-b982-4015-a022-6f47f914e501", home: "/Users/dev")
         #expect(text == "mac-win-sync-code personal-projects 4c86d518-b982-4015-a022-6f47f914e501")

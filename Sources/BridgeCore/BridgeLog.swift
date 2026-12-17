@@ -120,9 +120,12 @@ extension LogArea {
 public enum LogText {
     public static func scrub(_ text: String, home: String) -> String {
         var out = homeRelative(text, home: home)
-        out = out.replacing(/[A-Za-z]:\\[Uu]sers\\[^\\\s"']+/) { _ in "%USERPROFILE%" }
-        out = out.replacing(/\/[Uu]sers\/[^\/\s"']+/) { _ in "/Users/‹pessoa›" }
-        out = out.replacing(/\/home\/[^\/\s"']+/) { _ in "/home/‹pessoa›" }
+        out = out.replacing(#/[A-Za-z]:(?:\\\\|\\/|/|\\)(?i:users)(?:\\\\|\\/|/|\\)[^/\\":*?<>|\r\n\t]*[^/\\":*?<>|\r\n\t ]/#) { _ in
+            "%USERPROFILE%"
+        }
+        out = out.replacing(
+            #/(^|[^A-Za-z0-9_.\-\\/]|/mnt/[A-Za-z])((?:\\\\|\\/|/|\\)(?i:users|home)(?:\\\\|\\/|/|\\))[^/\\":*?<>|\r\n\t]*[^/\\":*?<>|\r\n\t ]/#
+        ) { "\($0.output.1)\($0.output.2)‹pessoa›" }
         out = out.replacing(/[A-Za-z0-9_\-+\/=.]{20,}/) { match in
             let text = String(match.output)
             if looksLikeSecret(text) { return "‹\(text.count) caracteres›" }
@@ -146,8 +149,15 @@ public enum LogText {
 
     public static func homeRelative(_ text: String, home: String) -> String {
         guard home.count > 1 else { return text }
-        let base = home.hasSuffix("/") ? String(home.dropLast()) : home
-        return text.replacing(base, with: "~")
+        let base = home.hasSuffix("/") || home.hasSuffix("\\") ? String(home.dropLast()) : home
+        let forms = [base.replacing("/", with: "\\/"), base.replacing("\\", with: "\\\\"), base]
+        return forms.reduce(text) { out, form in
+            let pattern = NSRegularExpression.escapedPattern(for: form) + #"(?=$|[/\\"':*?<>|\s])"#
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                return out.replacingOccurrences(of: form, with: "~", options: .caseInsensitive)
+            }
+            return regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "~")
+        }
     }
 
     public static func command(_ executable: String, _ arguments: [String], home: String) -> String {
