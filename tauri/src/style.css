@@ -960,3 +960,29 @@ small {
 .done-line {
   color: var(--green);
 }
+
+.pair {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fill);
+}
+
+.pair h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pair-code {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.pair-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}

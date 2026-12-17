@@ -34,7 +34,7 @@ struct ParkRunState: Equatable {
         case .found(let agents):
             rows = agents.map { Row(id: $0.block, tab: $0.sessionName ?? "agente", project: $0.project, state: .working) }
         case .waiting(let a): set(a.block, .waiting)
-        case .stopping(let a): set(a.block, .working)
+        case .turnEnded(let a), .stopping(let a): set(a.block, .working)
         case .done(let a, .parked): set(a.block, .parked)
         case .done(let a, .leftRunning(let why)): set(a.block, .problem(why))
         }

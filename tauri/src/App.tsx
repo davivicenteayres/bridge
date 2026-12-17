@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
+import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
@@ -15,7 +16,7 @@ import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { RequestsTab } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
-function Content({ tab, here }: { tab: TabId; here: Here }) {
+function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
@@ -28,16 +29,18 @@ function Content({ tab, here }: { tab: TabId; here: Here }) {
     case "history":
       return <HistoryTab demo={demo} />;
     case "settings":
-      return <SettingsTab here={here} />;
+      return <SettingsTab here={here} link={link} />;
   }
 }
 
 export function Shell({
   here,
+  link = null,
   start = firstTab,
   over,
 }: {
   here: Here;
+  link?: EloLinkState | null;
   start?: TabId;
   over?: ReactNode | undefined;
 }) {
@@ -70,9 +73,9 @@ export function Shell({
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: demo.requests.length }} />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} />
+          <Content tab={tab} here={here} link={link} />
         </main>
-        <Footer here={here} demo channels />
+        <Footer here={here} link={link} demo channels />
       </div>
       {covered ? (
         <div className="over">
@@ -89,6 +92,7 @@ export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
   const [start, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
+  const link = useLink();
 
   useEffect(() => {
     let current = true;
@@ -142,5 +146,5 @@ export function App() {
     ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
-  return <Shell key={start} here={here} start={start} over={over} />;
+  return <Shell key={start} here={here} link={link} start={start} over={over} />;
 }

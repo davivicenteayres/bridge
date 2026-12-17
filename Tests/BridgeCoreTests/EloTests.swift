@@ -75,6 +75,14 @@ struct FakeEloMac: EloMac {
         #expect(Self.command(Self.request("mac.history", "{}")) == .macHistory)
         #expect(Self.command(Self.request("mac.settings", "{}")) == .macSettings)
         #expect(Self.failure(Self.request("mac.settings", #"{"x":1}"#)) == .badArgs)
+        #expect(Self.command(Self.request("elo.ping", "{}")) == .eloPing)
+    }
+
+    @Test func thePingTakesNoArgsAndNoApproval() {
+        #expect(Self.failure(Self.request("elo.ping", #"{"x":1}"#)) == .badArgs)
+        #expect(Self.failure(Self.request("elo.ping", "{}", extra: Self.approval)) == .badArgs)
+        #expect(Elo.Action.eloPing.changesTheMac == false)
+        #expect(Self.failure(Self.request("elo.challenge", #"{"action":"elo.ping","args":{}}"#)) == .badArgs)
     }
 
     @Test func aFieldTooManyOrTooFewIsBadArgs() {
@@ -182,7 +190,14 @@ struct FakeEloMac: EloMac {
         let hello = EloConversation(mac: FakeEloMac()).opening()
         #expect(
             hello
-                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.settings"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#)
+                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#)
+    }
+
+    @Test func thePingIsAnsweredAtOnceWithNothing() async throws {
+        let talk = EloConversation(mac: FakeEloMac())
+        _ = await talk.receive(Self.hello)
+        let reply = await talk.receive(EloProtocolTests.request("elo.ping", "{}"))
+        #expect(reply == .init([#"{"elo":1,"id":"r-1","ok":true,"result":{},"type":"response"}"#]))
     }
 
     @Test func nothingIsAnsweredBeforeTheWindowsHello() async throws {
