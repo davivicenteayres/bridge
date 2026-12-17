@@ -17,7 +17,6 @@ const line = {
   sessionId: "7f3c2a10-0000-4000-8000-0000000000b1",
   shown: "needsYou",
   inTerminal: false,
-  canStop: true,
   canResume: false,
   attachCommand: "claude attach 4c86d518",
 };
@@ -38,7 +37,7 @@ test("the answer from the core is checked before it becomes a type", () => {
     [],
     { computer: "linux", background: [], inTerminal: [], problem: null },
     { computer: "mac", background: [{ ...line, shown: "dancing" }], inTerminal: [], problem: null },
-    { computer: "mac", background: [{ ...line, canStop: "yes" }], inTerminal: [], problem: null },
+    { computer: "mac", background: [{ ...line, canResume: "yes" }], inTerminal: [], problem: null },
     { computer: "mac", background: [{ ...line, shortId: 7 }], inTerminal: [], problem: null },
     { computer: "mac", background: "x", inTerminal: [], problem: null },
     { computer: "mac", background: [], inTerminal: [], problem: 3 },

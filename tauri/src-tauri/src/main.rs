@@ -17,7 +17,6 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             this_computer,
             agents::list_agents,
-            agents::stop_agent,
             agents::resume_agent,
         ])
         .run(tauri::generate_context!());

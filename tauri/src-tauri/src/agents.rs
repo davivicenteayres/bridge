@@ -19,18 +19,6 @@ pub async fn list_agents(agents: State<'_, Agents>) -> Result<AgentsView, String
 }
 
 #[tauri::command]
-pub async fn stop_agent(agents: State<'_, Agents>, short_id: String) -> Result<(), String> {
-    if !agents::is_attach_id(&short_id) {
-        return Err(format!("Sessão inválida: {short_id}"));
-    }
-    agents
-        .0
-        .stop(&short_id)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-#[tauri::command]
 pub async fn resume_agent(agents: State<'_, Agents>, session_id: String) -> Result<(), String> {
     let request = SessionResume {
         session_id,

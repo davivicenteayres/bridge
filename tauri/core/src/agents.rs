@@ -42,7 +42,6 @@ pub struct AgentLine {
     pub session_id: Option<String>,
     pub shown: Shown,
     pub in_terminal: bool,
-    pub can_stop: bool,
     pub can_resume: bool,
     pub attach_command: Option<String>,
 }
@@ -101,7 +100,6 @@ fn line(session: &Session) -> AgentLine {
         session_id: session.session_id.clone(),
         shown,
         in_terminal,
-        can_stop: !in_terminal && session.is_alive() && attach_id.is_some(),
         can_resume: !in_terminal
             && !session.is_alive()
             && session.session_id.is_some()
@@ -198,16 +196,16 @@ mod tests {
     }
 
     #[test]
-    fn stop_only_when_alive_resume_only_when_not_and_never_for_a_terminal() {
+    fn resume_only_when_not_alive_and_never_for_a_terminal() {
         let alive = view_of(session(Kind::Background, Some(State::Working), Some(9)));
-        assert!(alive.background[0].can_stop && !alive.background[0].can_resume);
+        assert!(!alive.background[0].can_resume);
         let asleep = view_of(session(Kind::Background, Some(State::Working), None));
-        assert!(!asleep.background[0].can_stop && asleep.background[0].can_resume);
+        assert!(asleep.background[0].can_resume);
         let failed = view_of(session(Kind::Background, Some(State::Failed), None));
         assert!(!failed.background[0].can_resume);
         let terminal = view_of(session(Kind::Interactive, Some(State::Working), Some(9)));
         let line = &terminal.in_terminal[0];
-        assert!(!line.can_stop && !line.can_resume && line.attach_command.is_none());
+        assert!(!line.can_resume && line.attach_command.is_none());
     }
 
     #[test]

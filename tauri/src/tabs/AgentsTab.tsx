@@ -44,16 +44,6 @@ function Row({
         {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
         <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
         <div className="session-buttons">
-          {line.canStop ? (
-            <button
-              type="button"
-              className="capsule"
-              disabled={busy}
-              onClick={() => actions.stop(line)}
-            >
-              Parar
-            </button>
-          ) : null}
           {line.canResume ? (
             <button
               type="button"

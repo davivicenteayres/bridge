@@ -24,7 +24,6 @@ export type AgentLine = {
   sessionId: string | null;
   shown: Shown;
   inTerminal: boolean;
-  canStop: boolean;
   canResume: boolean;
   attachCommand: string | null;
 };
@@ -68,7 +67,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const sessionId = optionalText(value["sessionId"]);
   const attachCommand = optionalText(value["attachCommand"]);
   const shown = parseShown(value["shown"]);
-  const { inTerminal, canStop, canResume } = value;
+  const { inTerminal, canResume } = value;
   if (
     id === null ||
     label === null ||
@@ -79,7 +78,6 @@ export function parseLine(value: unknown): AgentLine | null {
     attachCommand === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
-    typeof canStop !== "boolean" ||
     typeof canResume !== "boolean"
   ) {
     return null;
@@ -93,7 +91,6 @@ export function parseLine(value: unknown): AgentLine | null {
     sessionId,
     shown,
     inTerminal,
-    canStop,
     canResume,
     attachCommand,
   };
@@ -185,7 +182,6 @@ function why(error: unknown): string {
 }
 
 export type AgentActions = {
-  stop: (line: AgentLine) => void;
   resume: (line: AgentLine) => void;
   copy: (line: AgentLine) => void;
 };
@@ -245,10 +241,6 @@ export function useAgents(every = 10_000): {
   );
 
   const actions: AgentActions = {
-    stop: (line) => {
-      if (line.shortId)
-        void act(line, () => invoke("stop_agent", { shortId: line.shortId }), "Parada.");
-    },
     resume: (line) => {
       if (line.sessionId)
         void act(line, () => invoke("resume_agent", { sessionId: line.sessionId }), "Retomada.");
