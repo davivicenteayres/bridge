@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bridge_core::elo::{DEMO_CODE, EloLink, EloLinkState, KeyState};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Clone, Default)]
 pub struct Elo {
@@ -37,15 +37,29 @@ pub async fn elo_key_state(elo: State<'_, Elo>) -> Result<KeyState, String> {
 }
 
 #[tauri::command]
-pub async fn elo_register(elo: State<'_, Elo>, again: bool) -> Result<String, String> {
+pub async fn elo_register(
+    app: AppHandle,
+    elo: State<'_, Elo>,
+    again: bool,
+) -> Result<String, String> {
     if elo.demo {
         tokio::time::sleep(Duration::from_secs(1)).await;
         return Ok(DEMO_CODE.to_owned());
     }
+    to_front(&app);
     let client = elo.link.client();
     hello::register(client, again)
         .await
         .map_err(|problem| problem.to_string())
+}
+
+fn to_front(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if let Err(why) = window.unminimize().and_then(|()| window.set_focus()) {
+        eprintln!("não trouxe a janela pra frente antes do Windows Hello: {why}");
+    }
 }
 
 pub fn start(app: &AppHandle, elo: &Elo, demo: bool) {
