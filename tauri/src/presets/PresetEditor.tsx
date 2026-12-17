@@ -1,0 +1,265 @@
+import type { ReactNode } from "react";
+import { Character } from "../characters/Character.tsx";
+import { Glass } from "../shell/Glass.tsx";
+import {
+  hasChanges,
+  roleOf,
+  shortcutHint,
+  summaryOf,
+  windowSlider,
+  windowStep,
+  windowText,
+  type Choice,
+  type Choices,
+  type Preset,
+} from "./presets.ts";
+
+export const outsideTexts = {
+  name: "Pode abrir pelo Windows",
+  on: "A Bridge do Windows pode abrir uma sessão com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello.",
+  off: "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello.",
+} as const;
+
+export const skipTexts = {
+  name: "Agir sem pedir confirmação",
+  on: "O agente roda comandos sozinho. Em preset novo, isso nasce desligado.",
+  off: "O agente pergunta antes de rodar comandos e mudar arquivos.",
+} as const;
+
+export const keysNote =
+  "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.";
+
+function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <li className="preset-row">
+      <div>
+        <b>{title}</b>
+        {hint ? <small className="secondary">{hint}</small> : null}
+      </div>
+      <div className="preset-field">{children}</div>
+    </li>
+  );
+}
+
+function Segmented({
+  name,
+  options,
+  chosen,
+  pick,
+}: {
+  name: string;
+  options: Choice[];
+  chosen: string;
+  pick: (id: string) => void;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={name}>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={option.id === chosen}
+          onClick={() => pick(option.id)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Switch({
+  name,
+  on,
+  turn,
+  says,
+  warn,
+}: {
+  name: string;
+  on: boolean;
+  turn: (on: boolean) => void;
+  says: string;
+  warn?: boolean;
+}) {
+  return (
+    <div className="preset-switch">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={name}
+        className="switch"
+        onClick={() => turn(!on)}
+      />
+      <div>
+        <b>{name}</b>
+        <small className={warn && on ? "orange-text" : "secondary"}>{says}</small>
+      </div>
+    </div>
+  );
+}
+
+const tools: Choice[] = [
+  { id: "lean", label: "Enxuto" },
+  { id: "full", label: "Completo" },
+];
+
+export function PresetEditor({
+  draft,
+  saved,
+  choices,
+  change,
+  turnSkip,
+  buttons,
+  problem,
+  onMac,
+}: {
+  draft: Preset;
+  saved: Preset;
+  choices: Choices;
+  change: (patch: Partial<Preset>) => void;
+  turnSkip: (on: boolean) => void;
+  buttons: ReactNode;
+  problem: string | null;
+  onMac: boolean;
+}) {
+  const edited = hasChanges(draft, saved);
+  return (
+    <Glass className="preset-editor" label={`Preset ${saved.name}`}>
+      <header className="preset-head">
+        <Character role={roleOf(draft)} mood="working" size={52} />
+        <div>
+          <h2>
+            {draft.name.trim() === "" ? "Sem nome" : draft.name}
+            {edited ? <span className="pill orange">não salvo</span> : null}
+          </h2>
+          <small className="secondary">{summaryOf(saved, choices)}</small>
+        </div>
+        <div className="buttons">{buttons}</div>
+      </header>
+      {problem ? <p className="problem">{problem}</p> : null}
+      <ul className="preset-rows">
+        <Row title="Nome e atalho">
+          <input
+            aria-label="Nome"
+            value={draft.name}
+            onChange={(event) => change({ name: event.target.value })}
+          />
+          <input
+            aria-label="Atalho"
+            className="mono shortcut"
+            value={draft.shortcut}
+            placeholder="atalho"
+            onChange={(event) => change({ shortcut: event.target.value })}
+          />
+          <small className="secondary">{shortcutHint(draft.shortcut)}</small>
+        </Row>
+        <Row title="Programa" hint="quem roda o agente">
+          <Segmented
+            name="Programa"
+            options={[{ id: "claude", label: "Claude Code" }]}
+            chosen={draft.program}
+            pick={() => {}}
+          />
+          <small className="secondary">os outros entram depois</small>
+        </Row>
+        <Row title="Modelo">
+          <Segmented
+            name="Modelo"
+            options={choices.models}
+            chosen={draft.model}
+            pick={(model) => change({ model })}
+          />
+        </Row>
+        <Row title="Esforço" hint="o quanto ele pensa">
+          <Segmented
+            name="Esforço"
+            options={choices.efforts}
+            chosen={draft.effort}
+            pick={(effort) => change({ effort })}
+          />
+        </Row>
+        <Row title="Janela de contexto" hint="quando resumir a conversa">
+          <input
+            type="range"
+            aria-label="Janela de contexto"
+            min={windowSlider.min}
+            max={windowSlider.max}
+            step={windowSlider.step}
+            value={windowStep(draft.contextWindow)}
+            onChange={(event) => change({ contextWindow: windowStep(Number(event.target.value)) })}
+          />
+          <span className="mono">{windowText(draft.contextWindow)}</span>
+        </Row>
+        <Row
+          title="Ferramentas"
+          hint={
+            draft.tools === "lean"
+              ? "menos ferramentas, mais rápido e barato"
+              : "tudo que o Claude Code tem"
+          }
+        >
+          <Segmented
+            name="Ferramentas"
+            options={tools}
+            chosen={draft.tools}
+            pick={(id) => change({ tools: id === "full" ? "full" : "lean" })}
+          />
+          {draft.tools === "lean" ? (
+            <div className="tool-chips">
+              {choices.leanTools.map((tool) => (
+                <span key={tool} className="tool-chip mono">
+                  {tool}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </Row>
+        <Row title="Permissões">
+          <Switch
+            name={skipTexts.name}
+            on={draft.skipPermissions}
+            turn={turnSkip}
+            says={draft.skipPermissions ? skipTexts.on : skipTexts.off}
+            warn
+          />
+        </Row>
+        {onMac ? (
+          <Row title="Pelo Windows" hint="elo com o Windows">
+            <Switch
+              name={outsideTexts.name}
+              on={draft.openFromOutside}
+              turn={(on) => change({ openFromOutside: on })}
+              says={draft.openFromOutside ? outsideTexts.on : outsideTexts.off}
+            />
+          </Row>
+        ) : null}
+        <Row title="Instruções extras" hint="o que ele ouve ao nascer">
+          <textarea
+            aria-label="Instruções extras"
+            value={draft.extraInstructions}
+            onChange={(event) => change({ extraInstructions: event.target.value })}
+          />
+        </Row>
+        <Row title="No Channels" hint="opcional">
+          <select
+            aria-label="No Channels"
+            value={draft.channelsRole ?? ""}
+            onChange={(event) =>
+              change({ channelsRole: event.target.value === "" ? null : event.target.value })
+            }
+          >
+            <option value="">Nenhuma</option>
+            {choices.roles.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.label}
+              </option>
+            ))}
+          </select>
+          <small className="secondary">a personalidade com que ele entra nos canais</small>
+        </Row>
+      </ul>
+      <p className="secondary callout">🔒 {keysNote}</p>
+    </Glass>
+  );
+}

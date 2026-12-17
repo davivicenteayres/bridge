@@ -574,3 +574,189 @@ small {
 .switch[aria-checked="true"]::after {
   left: 19px;
 }
+
+.presets {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.preset-list ul {
+  display: grid;
+  gap: 4px;
+}
+
+.preset-list li > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  text-align: left;
+}
+
+.preset-list li > button[aria-pressed="true"] {
+  background: var(--fill);
+}
+
+.preset-list li > button > span:nth-child(2) {
+  display: grid;
+  gap: 1px;
+  margin-right: auto;
+}
+
+.preset-list .add {
+  margin-top: 10px;
+}
+
+.dot.orange {
+  background: var(--orange);
+}
+
+.orange-text {
+  color: var(--orange);
+}
+
+.preset-side {
+  display: grid;
+  gap: 12px;
+}
+
+.preset-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 14px;
+}
+
+.preset-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+}
+
+.preset-head small {
+  display: block;
+}
+
+.preset-rows li {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 16px;
+  padding: 10px 0;
+}
+
+.preset-rows li + li {
+  border-top: 1px solid var(--fill);
+}
+
+.preset-rows li > div:first-child {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+.preset-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.preset-field input:not([type]),
+.preset-field select,
+.preset-field textarea {
+  font: inherit;
+  color: inherit;
+  padding: 5px 9px;
+  border: 1px solid var(--fill);
+  border-radius: 8px;
+  background: color-mix(in srgb, Canvas 35%, transparent);
+}
+
+.preset-field .shortcut {
+  width: 80px;
+}
+
+.preset-field textarea {
+  width: 100%;
+  min-height: 70px;
+  resize: vertical;
+}
+
+.preset-field input[type="range"] {
+  width: 260px;
+  accent-color: var(--green);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.segmented button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: Canvas;
+  box-shadow: 0 1px 2px var(--glass-shadow);
+  font-weight: 600;
+}
+
+.tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.tool-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+
+.preset-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.preset-switch > div {
+  display: grid;
+  gap: 2px;
+}
+
+.preset-editor > .callout {
+  padding-top: 18px;
+}
+
+.ask {
+  display: grid;
+  gap: 6px;
+}
+
+.presets button.prominent {
+  color: white;
+  background: var(--green);
+  font-weight: 600;
+}
+
+.presets button.danger {
+  color: var(--red);
+}
+
+.presets button:disabled {
+  opacity: 0.45;
+}

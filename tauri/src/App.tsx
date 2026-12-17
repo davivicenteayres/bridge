@@ -8,7 +8,7 @@ import { firstTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
 import { AgentsTab } from "./tabs/AgentsTab.tsx";
 import { BridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
-import { PresetsTab } from "./tabs/PresetsTab.tsx";
+import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { RequestsTab } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
@@ -19,7 +19,7 @@ function Content({ tab, here }: { tab: TabId; here: Here }) {
     case "bridge":
       return <BridgeTab here={here} demo={demo} />;
     case "presets":
-      return <PresetsTab demo={demo} />;
+      return <LivePresetsTab here={here} />;
     case "requests":
       return <RequestsTab demo={demo} />;
     case "history":

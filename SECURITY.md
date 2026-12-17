@@ -114,6 +114,7 @@ A base que vai rodar no Windows e no Mac ainda só abre uma janela. O que já va
 - **A tela só fala com o próprio app.** A regra de conteúdo (CSP) do `tauri.conf.json` só deixa carregar o que veio dentro do app e só deixa a tela chamar o núcleo dele. Nenhuma página de fora, nenhum script de fora.
 - **Nenhuma permissão de plugin.** O `capabilities/default.json` não dá à janela acesso a arquivo, a shell, a rede nem a nada do sistema. A tela só chama os comandos que o `main.rs` registra, e cada um deles é código nosso, revisado.
 - **Nenhuma porta aberta e nenhuma credencial**, como na Bridge do Mac (§1 e §2).
+- **Os presets (T3799).** A tela lê e grava o `presets.json` só pelos comandos do `src-tauri/src/presets.rs`, que passam pelo `PresetStore` do núcleo: ele confere nome, atalho, programa e janela antes de gravar e nunca deixa apagar um dos seis do `ccd`. O arquivo fica em `KiwiBridge/presets.json` na pasta de dados da pessoa (`Application Support` no Mac, o mesmo da Bridge em SwiftUI; `AppData\Roaming` no Windows). Ligar o ⚡ pede confirmação, como na SwiftUI (§6), e o "Pode abrir pelo Windows" só aparece no Mac, que é quem recebe o pedido do elo.
 - **O que a tela recebe do núcleo é conferido** antes de virar tipo, e o que o núcleo recebe de fora segue a §5.
 - **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo.
 
