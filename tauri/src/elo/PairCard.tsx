@@ -6,6 +6,7 @@ import {
   pairCard,
   pairTexts,
   problemOf,
+  removeProblemOf,
   type KeyView,
   type PairAction,
   type PairCardModel,
@@ -101,7 +102,25 @@ export function LivePairCard({
       setView({ state: "confirming" });
       return;
     }
-    if (view.state === "working") return;
+    if (action === "remove") {
+      setView({ state: "confirmingRemove" });
+      return;
+    }
+    if (view.state === "working" || view.state === "removing") return;
+    if (action === "confirmRemove") {
+      setView({ state: "removing" });
+      source.removeKey().then(
+        (read) => {
+          setKey(read);
+          setView({ state: "removed" });
+        },
+        (error: unknown) => {
+          setView({ state: "failed", problem: removeProblemOf(error) });
+          reread();
+        },
+      );
+      return;
+    }
     setView({ state: "working" });
     source.register(action === "confirm").then(
       (code) => setView({ state: "code", code }),

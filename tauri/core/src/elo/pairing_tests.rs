@@ -19,6 +19,8 @@ struct FakeKeys {
     created: AtomicUsize,
     deleted: AtomicUsize,
     refuse: Option<&'static str>,
+    refuse_delete: Option<&'static str>,
+    unreadable: bool,
 }
 
 impl HelloKeys for FakeKeys {
@@ -29,6 +31,9 @@ impl HelloKeys for FakeKeys {
     }
 
     fn public_key(&self) -> Option<Vec<u8>> {
+        if self.unreadable {
+            return None;
+        }
         self.key.lock().unwrap().clone()
     }
 
@@ -43,6 +48,9 @@ impl HelloKeys for FakeKeys {
     }
 
     fn delete_key(&self) -> Result<(), String> {
+        if let Some(why) = self.refuse_delete {
+            return Err(why.to_owned());
+        }
         self.deleted.fetch_add(1, Ordering::SeqCst);
         *self.key.lock().unwrap() = None;
         Ok(())
@@ -234,4 +242,57 @@ async fn the_key_state_says_whether_this_windows_has_a_key() {
         .unwrap(),
         r#"{"supported":true,"hasKey":false}"#
     );
+}
+
+#[tokio::test]
+async fn removing_the_key_deletes_it_from_the_hello_and_says_there_is_none() {
+    let with = keys(Some(vec![7; 8]));
+    assert_eq!(
+        remove_key(&with).await,
+        Ok(KeyState {
+            supported: true,
+            has_key: false
+        })
+    );
+    assert_eq!(with.deleted.load(Ordering::SeqCst), 1);
+    assert_eq!(with.public_key(), None);
+}
+
+#[tokio::test]
+async fn removing_with_no_key_still_asks_the_hello_which_has_nothing_to_delete() {
+    let without = keys(None);
+    assert_eq!(
+        remove_key(&without).await,
+        Ok(KeyState {
+            supported: true,
+            has_key: false
+        })
+    );
+    assert_eq!(without.deleted.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_read_is_still_deleted_never_taken_for_gone() {
+    let hidden = Arc::new(FakeKeys {
+        key: Mutex::new(Some(vec![7; 8])),
+        unreadable: true,
+        ..FakeKeys::default()
+    });
+    assert!(remove_key(&hidden).await.is_ok());
+    assert_eq!(hidden.deleted.load(Ordering::SeqCst), 1);
+    assert_eq!(*hidden.key.lock().unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_hello_that_will_not_delete_says_why_and_keeps_the_key() {
+    let stubborn = Arc::new(FakeKeys {
+        key: Mutex::new(Some(vec![7; 8])),
+        refuse_delete: Some("o Windows Hello disse não"),
+        ..FakeKeys::default()
+    });
+    assert_eq!(
+        remove_key(&stubborn).await,
+        Err(PairProblem::Hello("o Windows Hello disse não".to_owned()))
+    );
+    assert!(stubborn.public_key().is_some());
 }
