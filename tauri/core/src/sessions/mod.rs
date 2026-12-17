@@ -1,0 +1,483 @@
+mod accept;
+mod checks;
+mod launch;
+mod pty;
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::claude::{
+    CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING, MAX_WINDOWS_COMMAND_LINE, windows_command_line,
+};
+use crate::command::{CommandResult, CommandRunner};
+use crate::computer::Computer;
+
+pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
+pub use launch::{
+    NewSession, PersonStep, Refusal, explain, home_folder_text, is_home_folder, live_names,
+    needs_bypass_accept, needs_trust, person_step, request, suggest_name,
+};
+pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kind {
+    Interactive,
+    Background,
+    Other(String),
+}
+
+impl From<&str> for Kind {
+    fn from(raw: &str) -> Self {
+        match raw {
+            "interactive" => Self::Interactive,
+            "background" => Self::Background,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum State {
+    Working,
+    Blocked,
+    Done,
+    Failed,
+    Stopped,
+    Other(String),
+}
+
+impl From<&str> for State {
+    fn from(raw: &str) -> Self {
+        match raw {
+            "working" => Self::Working,
+            "blocked" => Self::Blocked,
+            "done" => Self::Done,
+            "failed" => Self::Failed,
+            "stopped" => Self::Stopped,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    Busy,
+    Waiting,
+    Idle,
+    Other(String),
+}
+
+impl From<&str> for Status {
+    fn from(raw: &str) -> Self {
+        match raw {
+            "busy" => Self::Busy,
+            "waiting" => Self::Waiting,
+            "idle" => Self::Idle,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Session {
+    pub short_id: Option<String>,
+    pub session_id: Option<String>,
+    pub name: Option<String>,
+    pub cwd: String,
+    pub kind: Kind,
+    pub state: Option<State>,
+    pub pid: Option<i64>,
+    pub status: Option<Status>,
+    pub waiting_for: Option<String>,
+    pub started_at_ms: f64,
+}
+
+impl Session {
+    pub const fn is_alive(&self) -> bool {
+        self.pid.is_some()
+    }
+
+    pub fn is_asleep(&self) -> bool {
+        self.kind == Kind::Background
+            && self.pid.is_none()
+            && matches!(
+                self.state,
+                Some(State::Working | State::Blocked | State::Done)
+            )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionList {
+    pub computer: Computer,
+    pub sessions: Vec<Session>,
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartedSession {
+    pub short_id: String,
+    pub name: Option<String>,
+    pub note: Option<String>,
+}
+
+impl StartedSession {
+    pub const fn is_copy(&self) -> bool {
+        self.note.is_some()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionStart {
+    pub name: String,
+    pub folder: String,
+    pub prompt: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionResume {
+    pub session_id: String,
+    pub folder: Option<String>,
+    pub message: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionError {
+    Invalid(String),
+    ClaudeMissing,
+    FolderMissing(String),
+    StillRunning(String),
+    NotFound(String),
+    TimedOut(String),
+    Failed(String),
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(why) | Self::Failed(why) => f.write_str(why),
+            Self::ClaudeMissing => f.write_str("Não achei o Claude Code nesse computador."),
+            Self::FolderMissing(folder) => {
+                write!(f, "A pasta {folder} não existe nesse computador.")
+            }
+            Self::StillRunning(id) => write!(
+                f,
+                "A sessão {id} ainda está rodando: retomar agora criaria uma cópia."
+            ),
+            Self::NotFound(id) => write!(f, "Não achei a sessão {id}."),
+            Self::TimedOut(what) => write!(f, "{what} passou do tempo."),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+pub type AcceptFuture<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+
+pub trait WarningAccepter: Send + Sync {
+    fn accept<'a>(&'a self, step: PersonStep, folder: &'a str) -> AcceptFuture<'a>;
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoAccepter;
+
+impl WarningAccepter for NoAccepter {
+    fn accept<'a>(&'a self, _step: PersonStep, _folder: &'a str) -> AcceptFuture<'a> {
+        Box::pin(std::future::ready(false))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionsConfig {
+    pub list_timeout: Duration,
+    pub start_timeout: Duration,
+    pub stop_timeout: Duration,
+    pub stop_all_timeout: Duration,
+    pub accepts: HashSet<PersonStep>,
+}
+
+impl Default for SessionsConfig {
+    fn default() -> Self {
+        Self {
+            list_timeout: Duration::from_secs(15),
+            start_timeout: Duration::from_secs(90),
+            stop_timeout: Duration::from_secs(30),
+            stop_all_timeout: Duration::from_secs(60),
+            accepts: HashSet::new(),
+        }
+    }
+}
+
+type Opened<'a> = &'a (dyn Fn(&Session) -> bool + Send + Sync);
+
+#[derive(Clone)]
+pub struct Sessions {
+    host: ClaudeHost,
+    runner: Arc<dyn CommandRunner>,
+    accepter: Arc<dyn WarningAccepter>,
+    config: SessionsConfig,
+}
+
+impl Sessions {
+    pub fn new(host: ClaudeHost, runner: Arc<dyn CommandRunner>) -> Self {
+        Self {
+            host,
+            runner,
+            accepter: Arc::new(NoAccepter),
+            config: SessionsConfig::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_config(mut self, config: SessionsConfig) -> Self {
+        self.config = config;
+        self
+    }
+
+    #[must_use]
+    pub fn with_accepter(mut self, accepter: Arc<dyn WarningAccepter>) -> Self {
+        self.accepter = accepter;
+        self
+    }
+
+    pub const fn computer(&self) -> Computer {
+        self.host.computer
+    }
+
+    pub async fn list(&self) -> SessionList {
+        let computer = self.computer();
+        let result = self
+            .claude(
+                &["agents", "--json", "--all"],
+                None,
+                self.config.list_timeout,
+            )
+            .await;
+        if let Some(error) = error_of(&result, "A lista de sessões", None) {
+            return SessionList {
+                computer,
+                sessions: Vec::new(),
+                problem: Some(error.to_string()),
+            };
+        }
+        match checks::parse_list(&result.stdout) {
+            Some(sessions) => SessionList {
+                computer,
+                sessions,
+                problem: None,
+            },
+            None => SessionList {
+                computer,
+                sessions: Vec::new(),
+                problem: Some(format!(
+                    "O Claude Code do {} respondeu num formato que não conheço.",
+                    computer.name()
+                )),
+            },
+        }
+    }
+
+    pub async fn start(&self, request: &SessionStart) -> Result<StartedSession, SessionError> {
+        let problem = checks::name_problem(&request.name)
+            .or_else(|| checks::folder_problem(self.computer(), &request.folder))
+            .or_else(|| checks::prompt_problem(&request.prompt))
+            .or_else(|| checks::options_problem(&request.options));
+        if let Some(problem) = problem {
+            return Err(SessionError::Invalid(problem));
+        }
+        let mut arguments = vec!["--bg".to_owned(), "--name".to_owned(), request.name.clone()];
+        arguments.extend(request.options.iter().cloned());
+        arguments.push(request.prompt.clone());
+        let name = request.name.clone();
+        self.launch(
+            &arguments,
+            &request.folder,
+            "Abrir a sessão",
+            &move |session| session.name.as_deref() == Some(name.as_str()) && session.is_alive(),
+        )
+        .await
+    }
+
+    pub async fn resume(&self, request: &SessionResume) -> Result<StartedSession, SessionError> {
+        if !checks::is_valid_session_id(&request.session_id) {
+            return Err(SessionError::Invalid(format!(
+                "Sessão inválida: {}",
+                request.session_id
+            )));
+        }
+        let problem = checks::prompt_problem(&request.message)
+            .or_else(|| checks::options_problem(&request.options));
+        if let Some(problem) = problem {
+            return Err(SessionError::Invalid(problem));
+        }
+        let listed = self.list().await;
+        if let Some(problem) = listed.problem {
+            return Err(SessionError::Failed(problem));
+        }
+        let known = listed
+            .sessions
+            .iter()
+            .find(|session| session.session_id.as_deref() == Some(request.session_id.as_str()));
+        if known.is_some_and(Session::is_alive) {
+            return Err(SessionError::StillRunning(request.session_id.clone()));
+        }
+        let Some(folder) = request
+            .folder
+            .clone()
+            .or_else(|| known.map(|session| session.cwd.clone()))
+        else {
+            return Err(SessionError::NotFound(request.session_id.clone()));
+        };
+        if let Some(problem) = checks::folder_problem(self.computer(), &folder) {
+            return Err(SessionError::Invalid(problem));
+        }
+        let mut arguments = vec![
+            "--resume".to_owned(),
+            request.session_id.clone(),
+            "--bg".to_owned(),
+        ];
+        arguments.extend(request.options.iter().cloned());
+        arguments.push(request.message.clone());
+        let id = request.session_id.clone();
+        self.launch(&arguments, &folder, "Retomar a sessão", &move |session| {
+            session.session_id.as_deref() == Some(id.as_str()) && session.is_alive()
+        })
+        .await
+    }
+
+    pub async fn stop(&self, id: &str) -> Result<(), SessionError> {
+        if !checks::is_valid_short_id(id) {
+            return Err(SessionError::Invalid(format!("Sessão inválida: {id}")));
+        }
+        let result = self
+            .claude(&["stop", id], None, self.config.stop_timeout)
+            .await;
+        error_of(&result, "Parar a sessão", None).map_or(Ok(()), Err)
+    }
+
+    pub async fn stop_all(&self) -> Result<(), SessionError> {
+        let result = self
+            .claude(
+                &["daemon", "stop", "--any"],
+                None,
+                self.config.stop_all_timeout,
+            )
+            .await;
+        error_of(&result, "Desligar as sessões", None).map_or(Ok(()), Err)
+    }
+
+    async fn launch(
+        &self,
+        arguments: &[String],
+        folder: &str,
+        what: &str,
+        opened: Opened<'_>,
+    ) -> Result<StartedSession, SessionError> {
+        if self.computer() == Computer::Windows
+            && windows_command_line(arguments).encode_utf16().count() > MAX_WINDOWS_COMMAND_LINE
+        {
+            return Err(SessionError::Invalid(
+                "O comando ficou grande demais pro Windows; encurte o prompt ou as opções."
+                    .to_owned(),
+            ));
+        }
+        let mut result = self.attempt(arguments, folder, what, opened).await;
+        let mut tried = HashSet::new();
+        while let Err(error) = &result {
+            let Some(step) = person_step(error) else {
+                break;
+            };
+            if !self.config.accepts.contains(&step)
+                || !tried.insert(step)
+                || !self.accepter.accept(step, folder).await
+            {
+                break;
+            }
+            result = self.attempt(arguments, folder, what, opened).await;
+        }
+        result
+    }
+
+    async fn attempt(
+        &self,
+        arguments: &[String],
+        folder: &str,
+        what: &str,
+        opened: Opened<'_>,
+    ) -> Result<StartedSession, SessionError> {
+        let borrowed: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        let result = self
+            .claude(&borrowed, Some(folder), self.config.start_timeout)
+            .await;
+        if result.timed_out {
+            let listed = self.list().await;
+            let found = listed.sessions.into_iter().find(|session| opened(session));
+            return match found {
+                Some(Session {
+                    short_id: Some(short_id),
+                    name,
+                    ..
+                }) => Ok(StartedSession {
+                    short_id,
+                    name,
+                    note: None,
+                }),
+                _ => Err(SessionError::Failed(format!(
+                    "{what} passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."
+                ))),
+            };
+        }
+        if let Some(error) = error_of(&result, what, Some(folder)) {
+            return Err(error);
+        }
+        checks::parse_started(&result.stdout).ok_or_else(|| {
+            SessionError::Failed(format!(
+                "{what}: o Claude Code não disse qual sessão abriu."
+            ))
+        })
+    }
+
+    async fn claude(
+        &self,
+        arguments: &[&str],
+        folder: Option<&str>,
+        timeout: Duration,
+    ) -> CommandResult {
+        let owned: Vec<String> = arguments.iter().map(|text| (*text).to_owned()).collect();
+        match self.host.request(&owned, folder, timeout) {
+            Ok(request) => self.runner.run(request).await,
+            Err(refused) => refused,
+        }
+    }
+}
+
+fn error_of(result: &CommandResult, what: &str, folder: Option<&str>) -> Option<SessionError> {
+    if result.timed_out {
+        return Some(SessionError::TimedOut(what.to_owned()));
+    }
+    match result.exit_code {
+        0 => None,
+        CLAUDE_MISSING => Some(SessionError::ClaudeMissing),
+        FOLDER_MISSING => Some(SessionError::FolderMissing(
+            folder.unwrap_or("?").to_owned(),
+        )),
+        code => {
+            let mut why = format!("{what} saiu com erro {code}");
+            if let Some(detail) =
+                checks::first_line(&result.stderr).or_else(|| checks::first_line(&result.stdout))
+            {
+                why.push_str(": ");
+                why.push_str(detail);
+            }
+            Some(SessionError::Failed(why))
+        }
+    }
+}

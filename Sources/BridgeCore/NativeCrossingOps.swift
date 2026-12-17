@@ -192,7 +192,7 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func restartAgent(_ a: CrossingAgent) async throws(CrossingError) {
-        let request = SessionResume(sessionID: a.sessionID, folder: try folder(a, .stopAgent), message: Self.stayedMessage)
+        let request = SessionResume(sessionID: a.sessionID, folder: try folder(a, .stopAgent), message: Self.stayedMessage, name: a.sessionName)
         switch await windows.resume(request) {
         case .success, .failure(.stillRunning):
             return
@@ -255,7 +255,8 @@ public struct NativeCrossingOps: CrossingOps {
 
     func fetchBundle(_ a: CrossingAgent, _ code: CodeSnapshot, folder: String) async throws(CrossingError) -> CommandResult {
         let incoming = macSide.incomingRef(a)
-        if await macSide.git(a, ["cat-file", "-e", "\(code.tip)^{commit}"]).succeeded {
+        let here = await BridgeLog.probe(BridgeLog.noSuchObject) { await macSide.git(a, ["cat-file", "-e", "\(code.tip)^{commit}"]) }
+        if here.succeeded {
             return await macSide.git(a, ["update-ref", incoming, code.tip])
         }
         let refs = await macSide.git(a, ["for-each-ref", "--format=%(objectname)", "refs/heads", "refs/remotes", "refs/tags"])
@@ -367,7 +368,7 @@ public struct NativeCrossingOps: CrossingOps {
         let saved = listed.sessions.contains { $0.sessionID == a.sessionID }
         let options =
             saved ? [] : a.preset.map { SessionLaunch.options(for: $0, mcpConfig: FileManager.default.fileExists(atPath: tools) ? tools : nil) } ?? []
-        switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options)) {
+        switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
             throw .failed(.startOnMac, problem.description)
         case .success(let started) where started.isCopy:

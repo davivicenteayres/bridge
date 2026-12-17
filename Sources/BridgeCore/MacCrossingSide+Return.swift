@@ -23,7 +23,7 @@ extension MacCrossingSide {
     }
 
     func isClaude(_ pid: Int) async -> Bool {
-        let r = await local("/bin/ps", ["-p", String(pid), "-o", "comm="], timeout: .seconds(5))
+        let r = await BridgeLog.probe(BridgeLog.notFound) { await local("/bin/ps", ["-p", String(pid), "-o", "comm="], timeout: .seconds(5)) }
         return r.succeeded && r.stdout.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("claude")
     }
 
@@ -37,11 +37,11 @@ extension MacCrossingSide {
         }
 
         let pattern = Self.resumePattern(a)
-        _ = await local("/usr/bin/pkill", ["-TERM", "-f", pattern])
+        _ = await BridgeLog.probe(BridgeLog.notFound) { await local("/usr/bin/pkill", ["-TERM", "-f", pattern]) }
         for pid in listed { _ = await local("/bin/kill", ["-TERM", String(pid)], timeout: .seconds(5)) }
 
         for attempt in 0..<waitTries {
-            let look = await local("/usr/bin/pgrep", ["-f", pattern])
+            let look = await BridgeLog.probe(BridgeLog.notFound) { await local("/usr/bin/pgrep", ["-f", pattern]) }
             if look.exitCode != 0 && look.exitCode != 1 { throw .failedBack(.stopOnMac, Self.why(look)) }
             var left = look.exitCode == 0
             if !left {

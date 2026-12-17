@@ -19,6 +19,7 @@ extension EloConversation {
     func checked(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
         switch command {
         case .macPark, .macResume, .crossingToWindows, .crossingToMac: await movesCheck(command).map { Elo.Checked(summary: $0) }
+        case .sessionStart, .sessionStop: await sessionsCheck(command)
         default: .failure(.notServed)
         }
     }

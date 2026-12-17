@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
     @AppStorage(EloSwitch.key) private var elo = false
     @State private var showsAutoAccept = false
+    @State private var removingKey: EloKey?
     private let config = BridgeConfig()
 
     var body: some View {
@@ -39,6 +40,18 @@ struct SettingsView: View {
                     Text(SettingsTexts.elo)
                     if elo { Text(EloSwitch.says(model.eloState)) }
                 }
+                EloKeysRows(removing: $removingKey)
+            }
+            .alert(
+                "Tirar a chave \"\(removingKey?.name ?? "")\"?",
+                isPresented: Binding(get: { removingKey != nil }, set: { if !$0 { removingKey = nil } })
+            ) {
+                Button("Tirar", role: .destructive) {
+                    if let key = removingKey { model.removeKey(key) }
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("A Bridge do Windows deixa de mudar coisas neste Mac até registrar uma chave de novo.")
             }
             .onChange(of: elo) { _, on in model.setElo(on) }
             SettingsCard("No terminal") {
@@ -166,5 +179,36 @@ struct AutoAcceptDetails: View {
         }
         .padding(24)
         .frame(width: 540)
+    }
+}
+
+struct EloKeysRows: View {
+    @Environment(AppModel.self) private var model
+    @Binding var removing: EloKey?
+
+    var body: some View {
+        if model.registeredKeys.isEmpty {
+            Text(SettingsTexts.eloKeysEmpty)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(model.registeredKeys, id: \.name) { key in
+            HStack(spacing: 10) {
+                Image(systemName: "key.fill").foregroundStyle(.green).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(key.name).font(.body.monospaced())
+                    Text("chave do Windows Hello, registrada \(Format.ago(key.addedAt))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Tirar") { removing = key }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Tirar a chave \(key.name)")
+            }
+        }
+        if let notice = model.eloNotice, model.pairCard == nil {
+            Text(notice).font(.callout).foregroundStyle(.secondary)
+        }
     }
 }
