@@ -35,7 +35,7 @@ impl WindowsGameMode {
     }
 
     pub fn parked(&self) -> ParkedRead {
-        self.mode.store().load()
+        bridge_core::agents::parked_on(Computer::current(), || self.mode.store().load())
     }
 
     const fn with(mode: GameMode) -> Self {
