@@ -217,12 +217,37 @@ pub async fn connect<R, W>(
     mut reader: R,
     mut writer: W,
     bridge: &str,
-) -> Result<(EloClient, EloConnection<R, W>), EloError>
+) -> Result<(EloClient, EloConnection<R, W>), (EloError, R, W)>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let mac = match incoming(&read_line(&mut reader).await?)? {
+    match greet(&mut reader, &mut writer, bridge).await {
+        Ok(client_and_asks) => {
+            let (client, asks) = client_and_asks;
+            Ok((
+                client,
+                EloConnection {
+                    reader,
+                    writer,
+                    asks,
+                },
+            ))
+        }
+        Err(error) => Err((error, reader, writer)),
+    }
+}
+
+async fn greet<R, W>(
+    reader: &mut R,
+    writer: &mut W,
+    bridge: &str,
+) -> Result<(EloClient, mpsc::Receiver<Asked>), EloError>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mac = match incoming(&read_line(reader).await?)? {
         Incoming::Hello {
             side,
             bridge,
@@ -237,7 +262,7 @@ where
         side: "windows",
         bridge,
     };
-    send(&mut writer, &line_of(&hello)?).await?;
+    send(writer, &line_of(&hello)?).await?;
     let (asks, asked) = mpsc::channel(1);
     let client = EloClient {
         asks,
@@ -246,25 +271,18 @@ where
         mac: Arc::new(mac),
         quiet: QUIET,
     };
-    Ok((
-        client,
-        EloConnection {
-            reader,
-            writer,
-            asks: asked,
-        },
-    ))
+    Ok((client, asked))
 }
 
 impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
-    pub async fn serve(self) -> EloError {
+    pub async fn serve(self) -> (EloError, R, W) {
         let Self {
             mut reader,
             mut writer,
             mut asks,
         } = self;
         let (lines, mut heard) = mpsc::channel(8);
-        let reading = async move {
+        let reading = async {
             loop {
                 let line = read_line(&mut reader).await;
                 let ended = line.is_err();
@@ -273,7 +291,7 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                 }
             }
         };
-        let handling = async move {
+        let handling = async {
             let mut waiting: Option<Waiting> = None;
             let ended = loop {
                 tokio::select! {
@@ -320,11 +338,15 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
             }
             ended
         };
-        tokio::pin!(handling);
-        tokio::select! {
-            () = reading => handling.await,
-            ended = &mut handling => ended,
-        }
+        let ended = {
+            tokio::pin!(reading);
+            tokio::pin!(handling);
+            tokio::select! {
+                () = &mut reading => handling.await,
+                ended = &mut handling => ended,
+            }
+        };
+        (ended, reader, writer)
     }
 }
 
