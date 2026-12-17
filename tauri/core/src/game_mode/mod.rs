@@ -757,6 +757,7 @@ impl GameMode {
                 folder: Some(session.cwd.clone()),
                 message: session.resume_message(RESUME_OPENING),
                 options: Vec::new(),
+                name: session.name.clone().filter(|name| is_valid_short_id(name)),
             };
             match self.sessions.resume(&request).await {
                 Ok(started) => {

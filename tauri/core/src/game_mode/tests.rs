@@ -393,6 +393,14 @@ async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_th
     assert_eq!(resumed.len(), 2);
     assert_eq!(resumed[0].arguments[1], BUILDER);
     assert_eq!(
+        resumed[0].arguments[2..5],
+        ["--bg", "--name", "side-project-b1"]
+    );
+    assert_eq!(
+        resumed[1].arguments[2..5],
+        ["--bg", "--name", "web-server-rev"]
+    );
+    assert_eq!(
         resumed[0].folder.as_deref(),
         Some(r"C:\Users\dev\code\side-project")
     );

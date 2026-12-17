@@ -172,7 +172,7 @@ pub fn create_owner_only_pipe(name: &str) -> Result<NamedPipeServer, PipeError> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::windows::io::AsRawHandle;
 
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -222,7 +222,7 @@ mod tests {
         read_wide(text.0.cast())
     }
 
-    fn shown_sid(sid: &str) -> String {
+    pub(crate) fn shown_sid(sid: &str) -> String {
         let descriptor = descriptor(&format!("O:{sid}")).unwrap();
         let mut text: *mut u16 = null_mut();
         // SAFETY: `descriptor` came from ConvertStringSecurityDescriptorToSecurityDescriptorW and `text` is a valid place for the string pointer.

@@ -61,6 +61,7 @@ mod tests {
 
     use super::*;
     use crate::pipe::read_wide;
+    use crate::pipe::tests::shown_sid;
 
     fn dacl_of(path: &Path) -> String {
         let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -103,10 +104,8 @@ mod tests {
         let file = folder.join("windows-parked.json");
         fs::write(&file, "{}").unwrap();
         restrict_file_to_owner(&file).unwrap();
-        let dacl = dacl_of(&file);
-        assert!(dacl.starts_with("D:P("), "{dacl}");
-        assert_eq!(dacl.matches('(').count(), 1, "{dacl}");
-        assert!(dacl.contains(";;;S-1-"), "{dacl}");
+        let shown = shown_sid(&current_user_sid().unwrap());
+        assert_eq!(dacl_of(&file), format!("D:P(A;;FA;;;{shown})"));
         assert_eq!(fs::read_to_string(&file).unwrap(), "{}");
         fs::remove_dir_all(&folder).unwrap();
     }

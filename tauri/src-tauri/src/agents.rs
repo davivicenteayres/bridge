@@ -25,6 +25,7 @@ pub async fn resume_agent(agents: State<'_, Agents>, session_id: String) -> Resu
         folder: None,
         message: RESUME_MESSAGE.to_owned(),
         options: Vec::new(),
+        name: None,
     };
     match agents.0.resume(&request).await {
         Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
