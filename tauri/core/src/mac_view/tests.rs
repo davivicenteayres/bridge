@@ -6,9 +6,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::{
-    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacProblem, MacReading, MacSeat,
-    MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood,
-    ProjectFolder, ago, read_over_elo,
+    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacPreset, MacPresets, MacProblem,
+    MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch,
+    Moment, Mood, ProjectFolder, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -36,6 +36,7 @@ fn reading() -> MacReading {
         sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the sessions read"),
         seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
         settings: None,
+        presets: None,
     }
 }
 
@@ -286,12 +287,13 @@ fn the_swift_mac_sends_folder_names_and_never_a_path_of_the_mac() {
 #[tokio::test]
 async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
     let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
-    assert_eq!(lines.len(), 4);
+    assert_eq!(lines.len(), 5);
     let read = MacReading {
         status: result::<MacStatus>(lines[0]),
         sessions: result::<MacSessions>(lines[1]),
         seats: result::<MacSeats>(lines[2]),
         settings: Some(result::<MacSettings>(lines[3])),
+        presets: Some(result::<MacPresets>(lines[4]).presets),
     };
     assert_eq!(read.status.memory_used_bytes, 6000);
     assert_eq!(
@@ -444,6 +446,7 @@ impl MacAsk for ScriptedMac {
             "mac.sessions" => Ok(result::<T>(lines[1])),
             "mac.seats" => Ok(result::<T>(lines[2])),
             "mac.settings" => Ok(result::<T>(lines[3])),
+            "mac.presets" => Ok(result::<T>(lines[4])),
             _ => Err(EloError::BadResult),
         };
         std::future::ready(answer)
@@ -485,6 +488,42 @@ async fn a_mac_that_does_not_announce_its_settings_is_never_asked_and_the_view_h
     let view = watch.view(at(1));
     assert_eq!(view.link, Link::Live);
     assert_eq!(view.settings, None);
+}
+
+#[tokio::test]
+async fn a_mac_that_opens_sessions_from_outside_gives_only_the_presets_marked_for_it() {
+    let mac =
+        ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.presets", "session.start"]);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(
+        *mac.asked.lock().expect("the asks are kept"),
+        [READS[0], READS[1], READS[2], "mac.presets"]
+    );
+    let all = read.presets.clone().expect("the presets are read");
+    assert!(all.iter().any(|preset| !preset.open_from_outside));
+    let (watch, at) = watching([Ok(read)]).await;
+    let starts = watch.view(at(1)).starts;
+    assert!(!starts.is_empty());
+    assert!(starts.iter().all(|preset| preset.open_from_outside));
+    assert_eq!(
+        starts.len(),
+        all.iter().filter(|preset| preset.open_from_outside).count()
+    );
+}
+
+#[tokio::test]
+async fn presets_are_never_asked_when_the_mac_cannot_open_a_session() {
+    for announced in [
+        &[READS[0], READS[1], READS[2], "mac.presets"][..],
+        &[READS[0], READS[1], READS[2], "session.start"][..],
+    ] {
+        let mac = ScriptedMac::announcing(announced);
+        let read = read_over_elo(&mac).await.expect("the Mac answers");
+        assert_eq!(*mac.asked.lock().expect("the asks are kept"), READS);
+        assert_eq!(read.presets, None);
+        let (watch, at) = watching([Ok(read)]).await;
+        assert_eq!(watch.view(at(1)).starts, Vec::<MacPreset>::new());
+    }
 }
 
 #[tokio::test]

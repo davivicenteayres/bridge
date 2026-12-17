@@ -337,6 +337,10 @@ small {
   margin-left: auto;
 }
 
+.add ~ .head-move {
+  margin-left: 0;
+}
+
 .computer-head .pill.here + .add {
   margin-left: auto;
 }
@@ -745,7 +749,10 @@ small {
 
 .preset-field input:not([type]),
 .preset-field select,
-.preset-field textarea {
+.preset-field textarea,
+.start-field input,
+.start-field select,
+.start-field textarea {
   font: inherit;
   color: inherit;
   padding: 5px 9px;
@@ -976,6 +983,17 @@ small {
 .ask-message {
   margin: 0 0 16px;
   line-height: 1.45;
+}
+
+.start-field {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+
+.start-field textarea {
+  min-height: 70px;
+  resize: vertical;
 }
 
 .ask-buttons {

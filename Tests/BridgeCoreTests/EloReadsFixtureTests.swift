@@ -8,10 +8,10 @@ import Testing
         .appending(path: "tauri/core/src/mac_view/swift-reads.jsonl")
 
     static func reads() async -> String {
-        let talk = EloConversation(mac: FakeEloMac())
+        let talk = EloConversation(mac: FakeEloMac(), sessions: FakeEloSessions())
         _ = await talk.receive(EloConversationTests.hello)
         var lines: [String] = []
-        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.settings"] {
+        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.settings", "mac.presets"] {
             lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
         }
         return lines.joined(separator: "\n") + "\n"
