@@ -13,6 +13,7 @@ pub const HELLO_KEY: &str = "kiwibridge-elo";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HelloError {
     Unsupported,
+    Exists,
     NoKey,
     Canceled,
     Locked,
@@ -23,6 +24,7 @@ impl fmt::Display for HelloError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported => write!(f, "o Windows Hello não está configurado neste Windows"),
+            Self::Exists => write!(f, "a chave da Bridge já existe no Windows Hello"),
             Self::NoKey => write!(f, "a chave da Bridge não existe no Windows Hello"),
             Self::Canceled => write!(f, "o pedido do Windows Hello foi cancelado"),
             Self::Locked => write!(f, "o Windows Hello está bloqueado por tentativas erradas"),
@@ -42,6 +44,7 @@ impl From<windows::core::Error> for HelloError {
 fn refusal(status: KeyCredentialStatus) -> HelloError {
     match status {
         KeyCredentialStatus::NotFound => HelloError::NoKey,
+        KeyCredentialStatus::CredentialAlreadyExists => HelloError::Exists,
         KeyCredentialStatus::UserCanceled | KeyCredentialStatus::UserPrefersPassword => {
             HelloError::Canceled
         }
@@ -76,13 +79,29 @@ pub fn hello_supported() -> Result<bool, HelloError> {
     Ok(KeyCredentialManager::IsSupportedAsync()?.join()?)
 }
 
-pub fn create_key(name: &str) -> Result<Vec<u8>, HelloError> {
+pub fn create_key() -> Result<Vec<u8>, HelloError> {
+    create_named(HELLO_KEY)
+}
+
+pub fn public_key() -> Result<Option<Vec<u8>>, HelloError> {
+    public_key_named(HELLO_KEY)
+}
+
+pub fn sign(text: &[u8]) -> Result<Vec<u8>, HelloError> {
+    sign_named(HELLO_KEY, text)
+}
+
+pub fn delete_key() -> Result<(), HelloError> {
+    delete_named(HELLO_KEY)
+}
+
+fn create_named(name: &str) -> Result<Vec<u8>, HelloError> {
     if !hello_supported()? {
         return Err(HelloError::Unsupported);
     }
     let created = KeyCredentialManager::RequestCreateAsync(
         &HSTRING::from(name),
-        KeyCredentialCreationOption::ReplaceExisting,
+        KeyCredentialCreationOption::FailIfExists,
     )?
     .join()?;
     match created.Status()? {
@@ -91,7 +110,7 @@ pub fn create_key(name: &str) -> Result<Vec<u8>, HelloError> {
     }
 }
 
-pub fn public_key(name: &str) -> Result<Option<Vec<u8>>, HelloError> {
+fn public_key_named(name: &str) -> Result<Option<Vec<u8>>, HelloError> {
     match open(name) {
         Ok(key) => spki(&key).map(Some),
         Err(HelloError::NoKey) => Ok(None),
@@ -99,7 +118,7 @@ pub fn public_key(name: &str) -> Result<Option<Vec<u8>>, HelloError> {
     }
 }
 
-pub fn sign(name: &str, text: &[u8]) -> Result<Vec<u8>, HelloError> {
+fn sign_named(name: &str, text: &[u8]) -> Result<Vec<u8>, HelloError> {
     let key = open(name)?;
     let signed = key
         .RequestSignAsync(&CryptographicBuffer::CreateFromByteArray(text)?)?
@@ -110,7 +129,7 @@ pub fn sign(name: &str, text: &[u8]) -> Result<Vec<u8>, HelloError> {
     }
 }
 
-pub fn delete_key(name: &str) -> Result<(), HelloError> {
+fn delete_named(name: &str) -> Result<(), HelloError> {
     match KeyCredentialManager::DeleteAsync(&HSTRING::from(name))?.join() {
         Ok(()) => Ok(()),
         Err(_) if matches!(open(name), Err(HelloError::NoKey)) => Ok(()),
@@ -125,6 +144,10 @@ mod tests {
     #[test]
     fn each_refusal_says_what_the_person_can_do() {
         assert_eq!(refusal(KeyCredentialStatus::NotFound), HelloError::NoKey);
+        assert_eq!(
+            refusal(KeyCredentialStatus::CredentialAlreadyExists),
+            HelloError::Exists
+        );
         assert_eq!(
             refusal(KeyCredentialStatus::UserCanceled),
             HelloError::Canceled
@@ -151,8 +174,8 @@ mod tests {
     #[test]
     fn a_key_that_does_not_exist_has_no_public_key_and_deleting_it_is_fine() {
         let name = format!("kiwibridge-test-{}", std::process::id());
-        assert_eq!(public_key(&name), Ok(None));
-        assert_eq!(delete_key(&name), Ok(()));
+        assert_eq!(public_key_named(&name), Ok(None));
+        assert_eq!(delete_named(&name), Ok(()));
     }
 
     #[test]
