@@ -204,6 +204,14 @@ export type SheetActions = {
   copy: () => void;
 };
 
+export function wantsSuggestion(presetId: string, folder: string): boolean {
+  return presetId !== "" && folder.trim() !== "";
+}
+
+export function suggestedName(sheet: Sheet): string {
+  return wantsSuggestion(sheet.presetId, sheet.folder) ? sheet.suggested : "";
+}
+
 export function useNewSession(
   onOpened: (name: string) => void,
   calls: SheetCalls = sheetCalls,
@@ -238,7 +246,7 @@ export function useNewSession(
 
   const { presetId, folder } = sheet;
   useEffect(() => {
-    if (presetId === "") return;
+    if (!wantsSuggestion(presetId, folder)) return;
     let live = true;
     const wait = window.setTimeout(() => {
       calls.suggest(presetId, folder).then(

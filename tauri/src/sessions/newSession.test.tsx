@@ -16,6 +16,8 @@ import {
   sheetTexts,
   startsWith,
   stepWhy,
+  suggestedName,
+  wantsSuggestion,
   type Sheet,
   type SheetActions,
 } from "./newSession.ts";
@@ -161,7 +163,7 @@ test("each answer moves the sheet: opened, refused or a step for the person", ()
 });
 
 test("the sheet shows the fields, the chosen preset and the suggested name", () => {
-  const page = card(read({ suggested: "b-side-project" }));
+  const page = card(read({ suggested: "b-side-project", folder: "C:\\code\\side-project" }));
   for (const text of [
     "Nova sessão no Windows",
     "Abre em segundo plano, sem janela.",
@@ -183,7 +185,7 @@ test("the sheet shows the fields, the chosen preset and the suggested name", () 
   const markup = renderToStaticMarkup(
     <NewSessionCard
       computer="windows"
-      sheet={read({ suggested: "b-side-project" })}
+      sheet={read({ suggested: "b-side-project", folder: "C:\\code\\side-project" })}
       actions={nothing}
       onCancel={() => {}}
     />,
@@ -225,4 +227,15 @@ test("a step the bridge tried shows the PowerShell line to copy, and a refusal s
     "Escolha a pasta do projeto.",
   );
   expect(card(read({ opening: true }))).toContain("Abrindo…");
+});
+
+test("the name is only suggested once there is a folder", () => {
+  expect(wantsSuggestion("builder", "")).toBe(false);
+  expect(wantsSuggestion("builder", "   ")).toBe(false);
+  expect(wantsSuggestion("", "C:\\code\\side-project")).toBe(false);
+  expect(wantsSuggestion("builder", "C:\\code\\side-project")).toBe(true);
+  expect(suggestedName(read({ suggested: "b-" }))).toBe("");
+  expect(
+    suggestedName(read({ suggested: "b-side-project", folder: "C:\\code\\side-project" })),
+  ).toBe("b-side-project");
 });

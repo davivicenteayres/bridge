@@ -12,6 +12,7 @@ import {
   useNewSession,
   type Sheet,
   type SheetActions,
+  suggestedName,
 } from "./newSession.ts";
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
@@ -125,7 +126,7 @@ export function NewSessionCard({
           <input
             aria-label={sheetTexts.name}
             value={sheet.name}
-            placeholder={sheetTexts.nameHint(sheet.suggested)}
+            placeholder={sheetTexts.nameHint(suggestedName(sheet))}
             onChange={(event) => actions.type("name", event.target.value)}
           />
         </Field>
