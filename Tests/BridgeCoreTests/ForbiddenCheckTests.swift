@@ -155,4 +155,63 @@ struct ForbiddenCheckTests {
         #expect(result.status == 1)
         #expect(result.output.contains("herda os lints do workspace"), "\(result.output)")
     }
+
+    static let appFolders = tauriFolders + ["tauri/src-tauri/src"]
+    static let oneSetup =
+        "fn main() {\n    tauri::Builder::default()\n        .setup(|app| {\n            app.manage(1);\n            Ok(())\n        })\n        .run(context);\n}\n"
+    static let secondSetup = "        .setup(|app| {\n            app.manage(2);\n            Ok(())\n        })\n"
+
+    @Test func oneSetupInTheAppIsFine() async throws {
+        let result = try await run(["tauri/src-tauri/src/main.rs": Self.oneSetup], folders: Self.appFolders)
+        #expect(result.status == 0, "\(result.output)")
+    }
+
+    @Test func aSecondSetupInTheAppIsRefusedBecauseOnlyTheLastOneRuns() async throws {
+        let two = Self.oneSetup.replacingOccurrences(of: "        .run(context);\n", with: Self.secondSetup + "        .run(context);\n")
+        let result = try await run(["tauri/src-tauri/src/main.rs": two], folders: Self.appFolders)
+        #expect(result.status == 1)
+        #expect(result.output.contains("tauri/src-tauri/src/main.rs:3: mais de um .setup("), "\(result.output)")
+        #expect(result.output.contains("tauri/src-tauri/src/main.rs:7: mais de um .setup("), "\(result.output)")
+        #expect(result.output.contains("num .setup só"))
+        #expect(result.output.contains("2 uso(s)"))
+    }
+
+    @Test func aSecondSetupInAnotherFileOfTheAppOrOnTheSameLineIsRefusedToo() async throws {
+        let split = try await run(
+            [
+                "tauri/src-tauri/src/main.rs": Self.oneSetup,
+                "tauri/src-tauri/src/state.rs": "pub fn add(builder: B) -> B {\n    builder.setup(|_| Ok(()))\n}\n",
+            ],
+            folders: Self.appFolders)
+        #expect(split.status == 1)
+        #expect(split.output.contains("tauri/src-tauri/src/state.rs:2: mais de um .setup("), "\(split.output)")
+        let sameLine = try await run(
+            ["tauri/src-tauri/src/main.rs": "fn main() { builder.setup(a).setup(b).run(context); }\n"], folders: Self.appFolders)
+        #expect(sameLine.status == 1)
+        #expect(sameLine.output.contains("2 uso(s)"), "\(sameLine.output)")
+    }
+
+    @Test func setupWrittenInATextOrInACommentDoesNotCount() async throws {
+        let talk =
+            "fn hint() -> &'static str {\n    \"junte tudo num .setup(|app| …) só, veja https://example.invalid/.setup(\"\n}\n"
+            + "fn other() {\n    // SAFETY: nada aqui chama .setup( de verdade\n}\n"
+        let fine = try await run(
+            ["tauri/src-tauri/src/main.rs": Self.oneSetup, "tauri/src-tauri/src/hint.rs": talk], folders: Self.appFolders)
+        #expect(fine.status == 0, "\(fine.output)")
+        let real = try await run(
+            [
+                "tauri/src-tauri/src/main.rs": Self.oneSetup,
+                "tauri/src-tauri/src/hint.rs": talk + "fn add(b: B) -> B {\n    b.setup(|_| Ok(())) // de novo\n}\n",
+            ], folders: Self.appFolders)
+        #expect(real.status == 1)
+        #expect(real.output.contains("tauri/src-tauri/src/hint.rs:8: mais de um .setup("), "\(real.output)")
+        #expect(real.output.contains("2 uso(s)"), "\(real.output)")
+    }
+
+    @Test func setupOutsideTheAppDoesNotCount() async throws {
+        let result = try await run(
+            ["tauri/src-tauri/src/main.rs": Self.oneSetup, "tauri/core/src/a.rs": "fn x() { a.setup(1); b.setup(2); }\n"],
+            folders: Self.appFolders)
+        #expect(result.status == 0, "\(result.output)")
+    }
 }

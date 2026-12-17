@@ -5,12 +5,14 @@ mod computer;
 pub mod demo;
 pub mod elo;
 mod fake;
+mod history;
 mod preset_choices;
 mod presets;
 mod roles;
 mod seats;
 pub mod session_end;
 pub mod sessions;
+mod stamp;
 
 pub use claude::ClaudeHost;
 pub use command::{
@@ -18,6 +20,10 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use history::{
+    GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
+    HistoryStore, ParkedEntry, ReturnState,
+};
 pub use preset_choices::{CREATED_BY_YOU, Choice, PresetChoices, RoleChoice, role_summary};
 pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
@@ -28,3 +34,4 @@ pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
     SeatState, SeatTask, kiwi_candidates, read_seats,
 };
+pub use stamp::Stamp;
