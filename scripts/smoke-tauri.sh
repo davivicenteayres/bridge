@@ -102,6 +102,29 @@ if [ "${1:-}" = "--demo" ]; then
   fi
   kill "$pid"
   wait "$pid" 2>/dev/null || true
+  "$bin" --demo --demo-ask --section agents >"$log" 2>&1 &
+  pid=$!
+  sleep 6
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "na demonstração, o app fechou sozinho com a pergunta da primeira abertura. O que ele escreveu:" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  said=""
+  for ((i = 0; i < 6; i++)); do
+    screencapture -x "$shots/bridge-macos-ask-$sha.png" 2>/dev/null || true
+    said=$(swift scripts/read-image-text.swift "$shots/bridge-macos-ask-$sha.png" 2>&1 || true)
+    if grep -qF "aceitar sozinha" <<<"$said"; then break; fi
+    sleep 3
+  done
+  if ! grep -qF "aceitar sozinha" <<<"$said"; then
+    echo "com --demo-ask, a tela devia mostrar a pergunta da primeira abertura. O texto lido do print:" >&2
+    echo "$said" >&2
+    kill "$pid"
+    exit 1
+  fi
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
   code=0
   "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
   if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
