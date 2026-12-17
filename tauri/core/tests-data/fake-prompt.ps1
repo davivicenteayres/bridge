@@ -19,10 +19,11 @@ function Draw {
   Row 'yes' 2 $Yes
 }
 Draw
+if ($Mode -eq 'lag') { Start-Sleep -Milliseconds 2500 }
 while ($true) {
   if (-not [Console]::KeyAvailable) {
     Start-Sleep -Milliseconds 50
-    if (-not $open -and -not $bounced -and $Mode -eq 'once' -and $sel -eq 'yes' -and ([DateTime]::UtcNow - $moved).TotalMilliseconds -gt 300) {
+    if (-not $open -and -not $bounced -and ($Mode -eq 'once' -or $Mode -eq 'lag') -and $sel -eq 'yes' -and ([DateTime]::UtcNow - $moved).TotalMilliseconds -gt 300) {
       $bounced = $true
       $sel = 'no'
       Draw

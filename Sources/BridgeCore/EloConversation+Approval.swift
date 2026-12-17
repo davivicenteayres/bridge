@@ -10,6 +10,7 @@ extension EloOut {
     struct Challenge: Encodable {
         var nonce: String
         var summary: [String]
+        var signed: [String]
     }
 }
 
@@ -19,6 +20,7 @@ extension EloConversation {
     func checked(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
         switch command {
         case .macPark, .macResume, .crossingToWindows, .crossingToMac: await movesCheck(command).map { Elo.Checked(summary: $0) }
+        case .sessionStart, .sessionStop: await sessionsCheck(command)
         default: .failure(.notServed)
         }
     }
@@ -35,7 +37,7 @@ extension EloConversation {
         case .success(let checked):
             guard let body = EloApproval.body(asked, checked: checked) else { return EloOut.failure(id, .badArgs) }
             let nonce = nonces.issue(for: body, at: now())
-            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary))
+            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text)))
         }
     }
 
@@ -44,18 +46,27 @@ extension EloConversation {
     }
 
     func refusal(_ request: Elo.Request, checking check: Check) async -> Elo.Failure? {
-        guard let approval = request.approval else { return .noApproval }
+        guard case .failure(let failure) = await approval(request, checking: check) else { return nil }
+        return failure
+    }
+
+    func approval(_ request: Elo.Request) async -> Result<Elo.Checked, Elo.Failure> {
+        await approval(request) { await self.checked($0) }
+    }
+
+    func approval(_ request: Elo.Request, checking check: Check) async -> Result<Elo.Checked, Elo.Failure> {
+        guard let approval = request.approval else { return .failure(.noApproval) }
         let checked: Elo.Checked
         switch await check(request.command) {
-        case .failure(let failure): return failure
+        case .failure(let failure): return .failure(failure)
         case .success(let value): checked = value
         }
-        guard let body = EloApproval.body(request.command, checked: checked) else { return .badArgs }
-        guard nonces.spend(approval.nonce, for: body, at: now()) else { return .badApproval }
+        guard let body = EloApproval.body(request.command, checked: checked) else { return .failure(.badArgs) }
+        guard nonces.spend(approval.nonce, for: body, at: now()) else { return .failure(.badApproval) }
         guard let key = keys.key(named: approval.key), let spki = Data(base64Encoded: key.publicKey),
             let signature = Data(base64Encoded: approval.signature),
             EloRSA.verify(EloApproval.text(body: body, nonce: approval.nonce), signature: signature, spki: spki)
-        else { return .badApproval }
-        return nil
+        else { return .failure(.badApproval) }
+        return .success(checked)
     }
 }

@@ -21,11 +21,12 @@ draw() {
   row yes 2 $yes
 }
 draw
+[[ $mode == lag ]] && sleep 2.5
 while true; do
   key=''
   read -r -k 1 -t 0.1 key
   now=$EPOCHREALTIME
-  if (( !open && !bounced )) && [[ $mode == once && $sel == yes ]] && (( now - moved > 0.3 )); then
+  if (( !open && !bounced )) && [[ ($mode == once || $mode == lag) && $sel == yes ]] && (( now - moved > 0.3 )); then
     bounced=1
     sel=no
     draw
