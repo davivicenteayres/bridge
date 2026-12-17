@@ -140,7 +140,11 @@ done_already() {
 		exit 0
 	fi
 	if [ "$status" = "OPEN" ] && [ "$armed" = "true" ]; then
-		[ "$merged_head" = "$sha" ] || refuse "o PR #$pr está armado, mas com o head $merged_head, não $sha: o que foi revisado não é o que entraria"
+		if [ "$merged_head" != "$sha" ]; then
+			gh pr merge "$pr" --disable-auto ||
+				refuse "o PR #$pr está armado com o head $merged_head, não $sha, e não consegui desarmar: desarme à mão (gh pr merge $pr --disable-auto), senão entra o que ninguém revisou"
+			refuse "o PR #$pr estava armado com o head $merged_head, não $sha: desarmei, porque o que foi revisado não é o que entraria"
+		fi
 		echo "merge-pr: #$pr entra em $sha quando o ci-ok ficar verde"
 		exit 0
 	fi

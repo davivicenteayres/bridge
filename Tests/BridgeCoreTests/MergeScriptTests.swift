@@ -19,6 +19,8 @@ import Testing
         let status: Int32
         let calls: Int
         let says: String
+        var disableExit = 0
+        var disabled: [String] = []
         var testDescription: String { what }
     }
 
@@ -36,7 +38,10 @@ import Testing
         Settle(what: "entrou com outro head", states: [openClean, "MERGED\tCLEAN\t\(other)\tfalse"], merges: [1], status: 1, calls: 1, says: "com o head"),
         Settle(
             what: "armado antes num head velho, e o gh falhou depois de um push", states: [openClean, "OPEN\tCLEAN\t\(other)\ttrue"], merges: [1],
-            status: 1, calls: 1, says: "com o head"),
+            status: 1, calls: 1, says: "desarmei", disabled: ["12"]),
+        Settle(
+            what: "armado num head velho e o desarme falhou", states: [openClean, "OPEN\tCLEAN\t\(other)\ttrue"], merges: [1],
+            status: 1, calls: 1, says: "desarme à mão", disableExit: 1, disabled: ["12"]),
         Settle(what: "o gh disse ok, mas nada mudou", states: [openClean], merges: [0], status: 1, calls: 1, says: "não entrou nem ficou armado"),
         Settle(what: "o UNKNOWN nunca passa", states: [unknown], merges: [0], status: 1, calls: 0, says: "mergeStateStatus UNKNOWN"),
     ]
@@ -50,7 +55,8 @@ import Testing
             subjects: [String],
             lastBody: String,
             states: [String] = [MergeScriptTests.armed],
-            merges: [Int] = [0]
+            merges: [Int] = [0],
+            disableExit: Int = 0
         ) throws {
             dir = NSTemporaryDirectory() + "kb-fake-gh-\(UUID().uuidString)"
             try FileManager.default.createDirectory(atPath: dir + "/bin", withIntermediateDirectories: true)
@@ -58,6 +64,7 @@ import Testing
             try (subjects.last.map { $0 + "\n\n" + lastBody } ?? lastBody).write(toFile: dir + "/last", atomically: true, encoding: .utf8)
             try (states.joined(separator: "\n") + "\n").write(toFile: dir + "/states", atomically: true, encoding: .utf8)
             try (merges.map(String.init).joined(separator: "\n") + "\n").write(toFile: dir + "/merges", atomically: true, encoding: .utf8)
+            try "\(disableExit)\n".write(toFile: dir + "/disable-exit", atomically: true, encoding: .utf8)
             let gh = """
                 #!/bin/sh
                 next() {
@@ -66,6 +73,10 @@ import Testing
                   [ -n "$line" ] || line=$(tail -n 1 '\(dir)/'"$1")
                   printf '%s\\n' "$line"
                 }
+                if [ "$1 $2" = "pr merge" ] && [ "$4" = "--disable-auto" ]; then
+                  echo "$3" >> '\(dir)/disabled'
+                  exit "$(cat '\(dir)/disable-exit')"
+                fi
                 if [ "$1 $2" = "pr merge" ]; then
                   for a in "$@"; do printf '%s\\0' "$a"; done > '\(dir)/merge-args'
                   exit "$(next merges)"
@@ -99,6 +110,11 @@ import Testing
         func merges() -> Int {
             guard let data = FileManager.default.contents(atPath: dir + "/merges.n") else { return 0 }
             return Int(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
+        }
+
+        func disabled() -> [String] {
+            guard let data = FileManager.default.contents(atPath: dir + "/disabled") else { return [] }
+            return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
         }
 
         func remove() { try? FileManager.default.removeItem(atPath: dir) }
@@ -179,11 +195,13 @@ import Testing
 
     @Test(arguments: settles)
     func theAnswerIsWhatThePullRequestSaysNotWhatGhSaid(settle: Settle) async throws {
-        let gh = try FakeGitHub(subjects: ["x"], lastBody: Self.agent, states: settle.states, merges: settle.merges)
+        let gh = try FakeGitHub(
+            subjects: ["x"], lastBody: Self.agent, states: settle.states, merges: settle.merges, disableExit: settle.disableExit)
         defer { gh.remove() }
         let r = try await gh.run(["12", Self.sha])
         #expect(r.status == settle.status, "\(r.out)\(r.err)")
         #expect(gh.merges() == settle.calls)
         #expect((r.out + r.err).contains(settle.says), "\(r.out)\(r.err)")
+        #expect(gh.disabled() == settle.disabled)
     }
 }
