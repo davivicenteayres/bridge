@@ -2,8 +2,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde_json::value::RawValue;
 use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt};
+use tokio::sync::{Mutex, mpsc, oneshot};
 
 use super::approval::signed_text;
 use super::command::{Command, Pair};
@@ -38,7 +42,7 @@ pub struct MacHello {
     pub actions: Vec<String>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EloError {
     Closed,
     TooLong,
@@ -133,11 +137,33 @@ struct Paired {
     pair_nonce: String,
 }
 
-pub struct EloClient<R, W> {
+type Answer = Result<Box<RawValue>, EloError>;
+
+struct Asked {
+    id: String,
+    line: String,
+    answer: oneshot::Sender<Answer>,
+    events: mpsc::UnboundedSender<Progress>,
+}
+
+struct Waiting {
+    id: String,
+    answer: oneshot::Sender<Answer>,
+    events: mpsc::UnboundedSender<Progress>,
+}
+
+#[derive(Clone)]
+pub struct EloClient {
+    asks: mpsc::Sender<Asked>,
+    next: Arc<AtomicU64>,
+    turn: Arc<Mutex<()>>,
+    mac: Arc<MacHello>,
+}
+
+pub struct EloConnection<R, W> {
     reader: R,
     writer: W,
-    next: u64,
-    mac: MacHello,
+    asks: mpsc::Receiver<Asked>,
 }
 
 fn incoming(text: &str) -> Result<Incoming, EloError> {
@@ -171,88 +197,175 @@ fn incoming(text: &str) -> Result<Incoming, EloError> {
     incoming.ok_or(EloError::BadLine)
 }
 
-impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloClient<R, W> {
-    pub async fn start(mut reader: R, mut writer: W, bridge: &str) -> Result<Self, EloError> {
-        let mac = match incoming(&read_line(&mut reader).await?)? {
-            Incoming::Hello {
-                side,
-                bridge,
-                actions,
-            } if side == "mac" => MacHello { bridge, actions },
-            Incoming::Bye { reason } => return Err(EloError::Bye(reason)),
-            _ => return Err(EloError::BadLine),
-        };
-        let hello = Hello {
-            elo: VERSION,
-            kind: "hello",
-            side: "windows",
+pub async fn connect<R, W>(
+    mut reader: R,
+    mut writer: W,
+    bridge: &str,
+) -> Result<(EloClient, EloConnection<R, W>), EloError>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mac = match incoming(&read_line(&mut reader).await?)? {
+        Incoming::Hello {
+            side,
             bridge,
-        };
-        write_line(&mut writer, &hello).await?;
-        Ok(Self {
+            actions,
+        } if side == "mac" => MacHello { bridge, actions },
+        Incoming::Bye { reason } => return Err(EloError::Bye(reason)),
+        _ => return Err(EloError::BadLine),
+    };
+    let hello = Hello {
+        elo: VERSION,
+        kind: "hello",
+        side: "windows",
+        bridge,
+    };
+    send(&mut writer, &line_of(&hello)?).await?;
+    let (asks, asked) = mpsc::channel(1);
+    let client = EloClient {
+        asks,
+        next: Arc::new(AtomicU64::new(1)),
+        turn: Arc::new(Mutex::new(())),
+        mac: Arc::new(mac),
+    };
+    Ok((
+        client,
+        EloConnection {
             reader,
             writer,
-            next: 1,
-            mac,
-        })
-    }
+            asks: asked,
+        },
+    ))
+}
 
+impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
+    pub async fn serve(self) -> EloError {
+        let Self {
+            mut reader,
+            mut writer,
+            mut asks,
+        } = self;
+        let (lines, mut heard) = mpsc::channel(8);
+        let reading = async move {
+            loop {
+                let line = read_line(&mut reader).await;
+                let ended = line.is_err();
+                if lines.send(line).await.is_err() || ended {
+                    return;
+                }
+            }
+        };
+        let handling = async move {
+            let mut waiting: Option<Waiting> = None;
+            let ended = loop {
+                tokio::select! {
+                    line = heard.recv() => {
+                        let Some(line) = line else { break EloError::Closed };
+                        let next = line.map_err(EloError::from).and_then(|text| incoming(&text));
+                        match next {
+                            Ok(Incoming::Response { id, ok, result, error }) => {
+                                let mine = waiting.as_ref().is_some_and(|w| id.is_none() || id.as_deref() == Some(w.id.as_str()));
+                                if let (true, Some(w)) = (mine, waiting.take()) {
+                                    let answer = match (ok, id, result, error) {
+                                        (true, Some(_), Some(result), _) => Ok(result),
+                                        (true, Some(_), None, _) => Err(EloError::BadResult),
+                                        (_, _, _, Some(failure)) => Err(EloError::Refused(failure)),
+                                        _ => Err(EloError::BadResult),
+                                    };
+                                    let _ = w.answer.send(answer);
+                                }
+                            }
+                            Ok(Incoming::Event { id, event }) => {
+                                if let Some(w) = waiting.as_ref().filter(|w| w.id == id) {
+                                    let _ = w.events.send(event);
+                                }
+                            }
+                            Ok(Incoming::Bye { reason }) => break EloError::Bye(reason),
+                            Ok(Incoming::Hello { .. }) => break EloError::BadLine,
+                            Err(error) => break error,
+                        }
+                    }
+                    asked = asks.recv(), if waiting.is_none() => {
+                        let Some(asked) = asked else { break EloError::Closed };
+                        if let Err(error) = send(&mut writer, &asked.line).await {
+                            let _ = asked.answer.send(Err(error.clone()));
+                            break error;
+                        }
+                        waiting = Some(Waiting { id: asked.id, answer: asked.answer, events: asked.events });
+                    }
+                }
+            };
+            if let Some(w) = waiting {
+                let _ = w.answer.send(Err(ended.clone()));
+            }
+            ended
+        };
+        tokio::pin!(handling);
+        tokio::select! {
+            () = reading => handling.await,
+            ended = &mut handling => ended,
+        }
+    }
+}
+
+impl EloClient {
     pub fn mac(&self) -> &MacHello {
         &self.mac
     }
 
     pub async fn ask_raw(
-        &mut self,
+        &self,
         command: &Command,
         approval: Option<&Approval>,
         mut on_event: impl FnMut(Progress),
     ) -> Result<Box<RawValue>, EloError> {
-        let id = format!("w-{}", self.next);
-        self.next += 1;
-        write_line(
-            &mut self.writer,
-            &Request {
-                elo: VERSION,
-                kind: "request",
-                id: &id,
-                command,
-                approval,
-            },
-        )
-        .await?;
+        let _turn = self.turn.lock().await;
+        let id = format!("w-{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let line = line_of(&Request {
+            elo: VERSION,
+            kind: "request",
+            id: &id,
+            command,
+            approval,
+        })?;
+        let (answer, mut answered) = oneshot::channel();
+        let (events, mut progress) = mpsc::unbounded_channel();
+        self.asks
+            .send(Asked {
+                id,
+                line,
+                answer,
+                events,
+            })
+            .await
+            .map_err(|_| EloError::Closed)?;
         loop {
-            match incoming(&read_line(&mut self.reader).await?)? {
-                Incoming::Response {
-                    id: answered,
-                    ok,
-                    result,
-                    error,
-                } if answered.as_deref() == Some(id.as_str()) || answered.is_none() => {
-                    if ok && answered.is_some() {
-                        return result.ok_or(EloError::BadResult);
+            tokio::select! {
+                biased;
+                Some(step) = progress.recv() => on_event(step),
+                answer = &mut answered => {
+                    while let Ok(step) = progress.try_recv() {
+                        on_event(step);
                     }
-                    return Err(EloError::Refused(error.ok_or(EloError::BadResult)?));
+                    return answer.unwrap_or(Err(EloError::Closed));
                 }
-                Incoming::Event { id: about, event } if about == id => on_event(event),
-                Incoming::Bye { reason } => return Err(EloError::Bye(reason)),
-                Incoming::Hello { .. } => return Err(EloError::BadLine),
-                Incoming::Response { .. } | Incoming::Event { .. } => {}
             }
         }
     }
 
-    pub async fn ask<T: DeserializeOwned>(&mut self, command: &Command) -> Result<T, EloError> {
+    pub async fn ask<T: DeserializeOwned>(&self, command: &Command) -> Result<T, EloError> {
         let raw = self.ask_raw(command, None, |_| {}).await?;
         serde_json::from_str(raw.get()).map_err(|_| EloError::BadResult)
     }
 
-    pub async fn challenge(&mut self, command: &Command) -> Result<Challenge, EloError> {
+    pub async fn challenge(&self, command: &Command) -> Result<Challenge, EloError> {
         self.ask(&Command::EloChallenge(Box::new(command.clone())))
             .await
     }
 
     pub async fn approved(
-        &mut self,
+        &self,
         command: &Command,
         key: &str,
         nonce: &str,
@@ -267,7 +380,7 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloClient<R, W> {
         self.ask_raw(command, Some(&approval), on_event).await
     }
 
-    pub async fn pair(&mut self, key: &str, spki: &[u8]) -> Result<String, EloError> {
+    pub async fn pair(&self, key: &str, spki: &[u8]) -> Result<String, EloError> {
         let command = Command::EloPair(Pair {
             key: key.to_owned(),
             public_key: STANDARD.encode(spki),
@@ -281,16 +394,17 @@ pub fn text_to_sign(command: &Command, challenge: &Challenge) -> Result<String, 
     signed_text(command, &challenge.signed, &challenge.nonce).ok_or(EloError::NotSignable)
 }
 
-async fn write_line<W: AsyncWrite + Unpin>(
-    writer: &mut W,
-    value: &impl Serialize,
-) -> Result<(), EloError> {
+fn line_of(value: &impl Serialize) -> Result<String, EloError> {
     let json = serde_json::to_string(value).map_err(|_| EloError::BadLine)?;
     let mut line = ascii_json(&json);
     if line.len() > MAX_LINE {
         return Err(EloError::TooLong);
     }
     line.push('\n');
+    Ok(line)
+}
+
+async fn send<W: AsyncWrite + Unpin>(writer: &mut W, line: &str) -> Result<(), EloError> {
     writer
         .write_all(line.as_bytes())
         .await

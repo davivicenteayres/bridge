@@ -182,7 +182,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 
 ## 9. Onde está no código
 
-**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
 
 **Lado do Mac:**
 
