@@ -212,4 +212,20 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(!MacBusy(switching: true).canStartElo)
         #expect(MacBusy().canStartElo && MacBusy().canCross && MacBusy().canPark && MacBusy().canSwitchMode)
     }
+
+    @Test func theScreenSaysWhatTheWindowsIsDoingWhileTheButtonsAreOff() {
+        #expect(MacBusy().eloLine == nil)
+        #expect(MacBusy(crossing: true).eloLine == nil)
+        let lines = [
+            MacBusy(elo: .park), MacBusy(elo: .resume), MacBusy(elo: .toWindows(session: "a")), MacBusy(elo: .toMac(session: "a")),
+        ].compactMap(\.eloLine)
+        #expect(Set(lines).count == 4)
+        for line in lines {
+            #expect(line.hasPrefix("O Windows está "))
+            #expect(line.hasSuffix(" Os botões voltam quando ele terminar."))
+            #expect(!line.contains("PC") && !line.contains("elo"))
+            #expect(line.count <= 110)
+        }
+        #expect(MacBusy(elo: .park).eloLine == "O Windows está estacionando os agentes do Mac. Os botões voltam quando ele terminar.")
+    }
 }

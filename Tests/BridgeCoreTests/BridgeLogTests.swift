@@ -249,6 +249,24 @@ private struct AnswerRunner: CommandRunner {
         #expect(text.contains("error app: pgrep -f ‹17› → saiu com 1 em 20 ms: fora da sonda"))
     }
 
+    @Test func anExpectedCodeKeepsTheFirstLineOfStderr() async throws {
+        let (log, folder) = try tempLog()
+        await BridgeLog.probe(BridgeLog.noSuchObject) {
+            log.command(
+                "/usr/bin/git", ["cat-file", "-e", "abc123"], hadInput: false,
+                result: CommandResult(exitCode: 128, stderr: "fatal: not a git repository\nsegunda linha"),
+                elapsed: .milliseconds(3))
+            log.command(
+                "/usr/bin/git", ["cat-file", "-e", "abc123"], hadInput: false,
+                result: CommandResult(exitCode: 1), elapsed: .milliseconds(3))
+        }
+        let text = contents(folder)
+        #expect(text.contains("→ 128 em 3 ms (esperado): fatal: not a git repository\n"))
+        #expect(text.contains("→ 1 em 3 ms (esperado)\n"))
+        #expect(!text.contains("segunda linha"))
+        #expect(!text.contains("error "))
+    }
+
     @Test func aProcessThatIsGoneIsDebugOnTheCrossingPath() async throws {
         let (log, folder) = try tempLog()
         let side = MacCrossingSide(runner: LoggedRunner(AnswerRunner(answer: CommandResult(exitCode: 1)), log: log))
