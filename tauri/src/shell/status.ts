@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { answerKey, changeWatcher } from "../changes.ts";
 
 export type ShellStatus = { demo: boolean; channels: boolean };
 
@@ -79,6 +80,22 @@ export function lookWhileShown(
   };
 }
 
+export function statusLook(
+  source: StatusSource,
+  keep: (status: ShellStatus) => void,
+  alive: () => boolean = () => true,
+): () => Promise<void> {
+  const changed = changeWatcher();
+  return async () => {
+    try {
+      const read = parseShellStatus(await source.read());
+      if (alive() && read && changed(answerKey(read))) keep(read);
+    } catch {
+      // Sem resposta do núcleo, o rodapé fica com o que já sabia: um selo que some por um erro passageiro piscaria à toa.
+    }
+  };
+}
+
 export function useShellStatus(
   source: StatusSource = coreStatus,
   every: number = statusEvery,
@@ -87,14 +104,7 @@ export function useShellStatus(
   const [status, setStatus] = useState<ShellStatus>(unknownStatus);
   useEffect(() => {
     let current = true;
-    async function look() {
-      try {
-        const read = parseShellStatus(await source.read());
-        if (current && read) setStatus(read);
-      } catch {
-        // Sem resposta do núcleo, o rodapé fica com o que já sabia: um selo que some por um erro passageiro piscaria à toa.
-      }
-    }
+    const look = statusLook(source, setStatus, () => current);
     const stop = lookWhileShown(() => void look(), page, every);
     return () => {
       current = false;
