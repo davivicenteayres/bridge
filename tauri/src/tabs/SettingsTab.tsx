@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { LivePairCard } from "../elo/PairCard.tsx";
 import type { EloLinkState } from "../elo/link.ts";
 import { hereComputer, type Here } from "../here.ts";
+import { useMacView, type MacView } from "../mac/macView.ts";
 import {
   codeParts,
   coreSettings,
@@ -114,6 +115,7 @@ export function SettingsScreen({
   onOpens,
   onOpenLog,
   startOpen = false,
+  mac = null,
   pair,
 }: {
   here: Here;
@@ -123,14 +125,23 @@ export function SettingsScreen({
   onOpens: (on: boolean) => void;
   onOpenLog: () => void;
   startOpen?: boolean;
+  mac?: MacView | null;
   pair?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
     <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
-      {settingsGroups(here, view, log).map((group) => (
+      {settingsGroups(here, view, log, mac).map((group) => (
         <Glass key={group.id} className="card settings" label={group.title}>
           <h2>{group.title}</h2>
+          {group.seen ? (
+            <p
+              className={group.seen.stale ? "session-notice problem" : "tertiary seen"}
+              role={group.seen.stale ? "status" : undefined}
+            >
+              {group.seen.text}
+            </p>
+          ) : null}
           <p className="secondary callout">
             <Text text={group.says} />
           </p>
@@ -165,6 +176,7 @@ export function SettingsTab({
   source?: SettingsSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
+  const mac = useMacView();
   const [log, setLog] = useState<LogView>({ state: "reading" });
 
   useEffect(() => {
@@ -241,6 +253,7 @@ export function SettingsTab({
       onAccepts={(on) => onSwitch("accepts", on)}
       onOpens={(on) => onSwitch("opens", on)}
       onOpenLog={onOpenLog}
+      mac={mac}
       pair={pair}
     />
   );

@@ -22,6 +22,14 @@ export type MacAgent = {
   mood: Mood;
 };
 
+export type ProjectFolder = { project: string; folder: string };
+
+export type MacSettings = {
+  liveCrossing: boolean;
+  stayHere: string[] | null;
+  projectFolders: ProjectFolder[];
+};
+
 export type MacView = {
   link: Link;
   seen: string | null;
@@ -30,6 +38,7 @@ export type MacView = {
   background: AgentLine[];
   inTerminal: AgentLine[];
   agents: MacAgent[];
+  settings: MacSettings | null;
 };
 
 export const unlinked: MacView = {
@@ -40,6 +49,7 @@ export const unlinked: MacView = {
   background: [],
   inTerminal: [],
   agents: [],
+  settings: null,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,6 +99,33 @@ function parseAgent(value: unknown): MacAgent | null {
   return { name, role, project, task, mood };
 }
 
+function texts(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.every((item) => typeof item === "string") ? value : null;
+}
+
+function parseFolder(value: unknown): ProjectFolder | null {
+  if (!isRecord(value)) return null;
+  const { project, folder } = value;
+  return typeof project === "string" && typeof folder === "string" ? { project, folder } : null;
+}
+
+function parseStayHere(value: unknown): string[] | null | undefined {
+  if (value === null || value === undefined) return null;
+  return texts(value) ?? undefined;
+}
+
+function parseSettings(value: unknown): MacSettings | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const { liveCrossing } = value;
+  const stayHere = parseStayHere(value["stayHere"]);
+  const projectFolders = all(value["projectFolders"], parseFolder);
+  if (typeof liveCrossing !== "boolean" || stayHere === undefined || projectFolders === null)
+    return undefined;
+  return { liveCrossing, stayHere, projectFolders };
+}
+
 function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
   const parsed = value.map(parse);
@@ -104,10 +141,12 @@ export function parseMacView(value: unknown): MacView | null {
   const background = all(value["background"], parseLine);
   const inTerminal = all(value["inTerminal"], parseLine);
   const agents = all(value["agents"], parseAgent);
+  const settings = parseSettings(value["settings"]);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
-  if (background === null || inTerminal === null || agents === null) return null;
-  return { link, seen, problem, status, background, inTerminal, agents };
+  if (background === null || inTerminal === null || agents === null || settings === undefined)
+    return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings };
 }
 
 export function statusWords(status: MacStatus | null): string[] {
