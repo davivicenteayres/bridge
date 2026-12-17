@@ -4,6 +4,7 @@ mod command;
 mod computer;
 pub mod elo;
 mod fake;
+mod presets;
 mod roles;
 mod seats;
 pub mod sessions;
@@ -14,6 +15,10 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use presets::{
+    MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
+    is_valid_shortcut,
+};
 pub use roles::AgentRole;
 pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
