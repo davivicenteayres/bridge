@@ -2,10 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
-  moodOf,
+  lineMood,
+  seatTitle,
   sessionsLine,
   shownTint,
   shownWords,
+  taskWords,
   useAgents,
   type AgentActions,
   type AgentLine,
@@ -55,14 +57,29 @@ function Row({
   return (
     <li className="session-row">
       <div className="session-line">
-        <Character role={null} mood={moodOf(line.shown)} />
-        <b className="session-name">{line.label}</b>
+        <Character role={line.role} mood={lineMood(line)} />
+        <b className="session-name" title={seatTitle(line)}>
+          {line.label}
+        </b>
+        {line.seat ? <span className="secondary session-handle">@{line.seat.handle}</span> : null}
         <span className="mono secondary session-folder" title={line.folder}>
           {line.folderName}
         </span>
+        {line.seat ? (
+          <span
+            className={line.seat.task ? "session-task" : "session-task secondary"}
+            title={line.seat.task ? `${line.seat.task.id} · ${line.seat.task.title}` : undefined}
+          >
+            {taskWords(line.seat)}
+          </span>
+        ) : null}
         {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
         {line.parked ? (
           <span className="pill gray">estacionado</span>
+        ) : line.seat?.needsPerson ? (
+          <span className="pill orange" title={line.seat.waiting ?? undefined}>
+            precisa de você
+          </span>
         ) : (
           <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
         )}
