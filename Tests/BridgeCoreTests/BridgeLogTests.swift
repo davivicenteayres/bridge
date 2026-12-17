@@ -220,3 +220,41 @@ private func contents(_ folder: URL) -> String {
         #expect(line.contains("foi fechada por sinal SIGTERM"))
     }
 }
+
+private struct AnswerRunner: CommandRunner {
+    let answer: CommandResult
+
+    func run(
+        _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
+        onLine: (@Sendable (String) -> Void)?
+    ) async -> CommandResult { answer }
+}
+
+@Suite struct ProbeLogTests {
+    @Test func aProbeWithTheExpectedCodeIsDebugAndAnyOtherCodeIsAnError() async throws {
+        let (log, folder) = try tempLog()
+        let pgrep = { (result: CommandResult) in
+            log.command("/usr/bin/pgrep", ["-f", "claude --resume x"], hadInput: false, result: result, elapsed: .milliseconds(20))
+        }
+        await BridgeLog.probe(BridgeLog.notFound) {
+            pgrep(CommandResult(exitCode: 1))
+            pgrep(CommandResult(exitCode: 2, stderr: "pgrep: bad pattern"))
+            pgrep(CommandResult(exitCode: 1, timedOut: true))
+        }
+        pgrep(CommandResult(exitCode: 1, stderr: "fora da sonda"))
+        let text = contents(folder)
+        #expect(text.contains("debug app: pgrep -f ‹17› → 1 em 20 ms (esperado)"))
+        #expect(text.contains("error app: pgrep -f ‹17› → saiu com 2 em 20 ms: pgrep: bad pattern"))
+        #expect(text.contains("error app: pgrep -f ‹17› → passou do tempo"))
+        #expect(text.contains("error app: pgrep -f ‹17› → saiu com 1 em 20 ms: fora da sonda"))
+    }
+
+    @Test func aProcessThatIsGoneIsDebugOnTheCrossingPath() async throws {
+        let (log, folder) = try tempLog()
+        let side = MacCrossingSide(runner: LoggedRunner(AnswerRunner(answer: CommandResult(exitCode: 1)), log: log))
+        #expect(await side.isClaude(4242) == false)
+        let text = contents(folder)
+        #expect(text.contains("debug app: ps -p ‹4› -o ‹5› → 1 em 0 ms (esperado)"))
+        #expect(!text.contains("error "))
+    }
+}

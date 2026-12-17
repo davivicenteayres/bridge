@@ -249,3 +249,22 @@ extension NativeWorld {
         }
     }
 }
+
+@Suite struct RestartKeepsTheNameTests {
+    @Test func theUndoRestartsTheWindowsSessionWithItsName() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { $0.session.pid = nil }
+        try await world.ops.restartAgent(world.agent)
+        let resumed = world.windows.state.withLock { $0.resumedWith }
+        #expect(resumed == ["--name", world.agent.tab, NativeCrossingOps.stayedMessage])
+    }
+
+    @Test func aTabThatIsNotASessionNameIsLeftOut() {
+        var agent = crossingAgent
+        agent.tab = "_rascunho"
+        #expect(agent.problem == nil)
+        #expect(agent.sessionName == nil)
+        #expect(crossingAgent.sessionName == crossingAgent.tab)
+    }
+}
