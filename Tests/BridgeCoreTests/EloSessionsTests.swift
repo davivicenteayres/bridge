@@ -119,6 +119,25 @@ struct EloSessionsTests {
         #expect(code(F.start(folder: "/Users/dev/work/web-server")) == nil)
     }
 
+    @Test func theRunOpensWithTheApprovedNameOrRefuses() throws {
+        let approved = Elo.Checked(summary: [], signed: [Elo.Line("mac.name", "b-side-project-2")])
+        let named = EloSessionRules.approvedStart(F.start(), approved: approved)
+        #expect(named.name == "b-side-project-2")
+        #expect(try EloSessionRules.start(named, facts: F.facts()).get().new.name == "b-side-project-2")
+        var taken = F.facts()
+        taken.sessions.sessions.append(
+            BackgroundSession(
+                sessionID: "99999999-2222-3333-4444-555555555555", name: "b-side-project-2", cwd: F.folder, kind: .background, pid: 44,
+                startedAt: Date(timeIntervalSince1970: 0)))
+        guard case .failure(let failure) = EloSessionRules.start(named, facts: taken) else {
+            Issue.record("abriu com outro nome")
+            return
+        }
+        #expect(failure == EloSessionRules.nameTaken("b-side-project-2"))
+        #expect(EloSessionRules.approvedStart(F.start(name: "outra"), approved: approved).name == "outra")
+        #expect(EloSessionRules.approvedStart(F.start(), approved: Elo.Checked(summary: [])).name == nil)
+    }
+
     @Test func stoppingOnlyTakesABackgroundSessionThatIsThere() throws {
         let (session, checked) = try EloSessionRules.stop(session: F.running, facts: F.facts()).get()
         #expect(session.name == "b-side-project")
@@ -164,6 +183,7 @@ struct EloSessionsTests {
 final class FakeEloSessions: EloSessions {
     let facts: Mutex<EloSessionFacts>
     let ran = Mutex<[Elo.Action]>([])
+    let approved = Mutex<[Elo.Checked]>([])
 
     init(facts: EloSessionFacts = EloSessionFixture.facts()) { self.facts = Mutex(facts) }
 
@@ -178,8 +198,9 @@ final class FakeEloSessions: EloSessions {
         }
     }
 
-    func run(_ command: Elo.Command) async -> Result<EloOut.SessionDone, Elo.Failure> {
+    func run(_ command: Elo.Command, approved: Elo.Checked) async -> Result<EloOut.SessionDone, Elo.Failure> {
         ran.withLock { $0.append(command.action) }
+        self.approved.withLock { $0.append(approved) }
         return .success(EloOut.SessionDone(shortID: "abcd1234", name: "b-side-project-2", note: "A sessão abriu."))
     }
 }
@@ -264,6 +285,7 @@ final class FakeEloSessions: EloSessions {
         let answer = try #require(await talk.receive(line).lines.first)
         #expect(answer.contains(#""ok":true"#) && answer.contains(#""shortID":"abcd1234""#))
         #expect(sessions.ran.withLock { $0 } == [.sessionStart])
+        #expect(sessions.approved.withLock { $0.map(\.signed) } == [[Elo.Line("mac.name", "b-side-project-2")]])
         let again = await talk.receive(line).lines.first
         #expect(try EloConversationTests.answer(again).error?.code == "not_allowed")
         #expect(sessions.ran.withLock { $0 } == [.sessionStart])
