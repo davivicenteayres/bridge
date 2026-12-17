@@ -311,13 +311,13 @@ mod tests {
 
     #[tokio::test]
     async fn in_a_real_terminal_numbered_options_are_read_right() {
-        let ran = run(
+        run(
             PersonStep::TrustFolder,
             "numbered",
             "Yes, I trust this folder",
+            (Outcome::Accepted, true),
         )
         .await;
-        assert_eq!(ran, (Outcome::Accepted, true));
     }
 
     #[tokio::test]
