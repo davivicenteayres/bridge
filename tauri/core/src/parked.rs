@@ -189,9 +189,23 @@ impl ParkedStore {
                 .file_name()
                 .to_str()
                 .is_some_and(|name| self.is_mac_leftover(name));
-            let meta = entry.metadata()?;
-            if named && meta.is_file() {
-                found.push((meta.modified()?, entry.path()));
+            if !named {
+                continue;
+            }
+            let modified = entry.metadata().and_then(|meta| {
+                if meta.is_file() {
+                    meta.modified().map(Some)
+                } else {
+                    Ok(None)
+                }
+            });
+            match modified {
+                Ok(Some(at)) => found.push((at, entry.path())),
+                Ok(None) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    // The leftover was moved or removed after the folder was listed, so it is no longer one.
+                }
+                Err(error) => return Err(error),
             }
         }
         found.sort_by(|a, b| b.cmp(a));
@@ -207,7 +221,7 @@ impl ParkedStore {
             return Ok(());
         };
         fs::rename(&newest, &self.path)?;
-        found.try_for_each(fs::remove_file)
+        found.try_for_each(|path| gone(fs::remove_file(path)))
     }
 
     pub fn load(&self) -> Result<Option<ParkedSessions>, ParkedError> {
@@ -279,8 +293,15 @@ impl ParkedStore {
         }
         let left = self.leftovers().map_err(|_| unwritable())?;
         left.into_iter()
-            .try_for_each(fs::remove_file)
+            .try_for_each(|path| gone(fs::remove_file(path)))
             .map_err(|_| unwritable())
+    }
+}
+
+fn gone(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
 }
 
@@ -579,6 +600,25 @@ mod tests {
         store.clear()?;
 
         assert_eq!(fs::read_dir(&dir)?.count(), others.len());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_a_leftover_name_and_a_broken_link_are_not_leftovers()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("unrelated");
+        let store = folder.store();
+        let dir = game_mode(&store)?;
+        std::os::unix::fs::symlink(
+            dir.join("nowhere"),
+            dir.join(".windows-parked.json.123.4.tmp"),
+        )?;
+        fs::create_dir(dir.join(format!(".windows-parked.json.{MAC_GUID}")))?;
+
+        assert!(!store.exists());
+        assert_eq!(store.load()?, None);
+        store.clear()?;
         Ok(())
     }
 
