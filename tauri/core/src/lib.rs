@@ -9,12 +9,13 @@ mod preset_choices;
 mod presets;
 mod roles;
 mod seats;
+pub mod session_end;
 pub mod sessions;
 mod stamp;
 
 pub use claude::ClaudeHost;
 pub use command::{
-    CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner,
+    CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
