@@ -34,6 +34,13 @@ if [ -d tauri ]; then
         done
         grep -qE '^workspace[[:space:]]*=[[:space:]]*true' "$winsys" && report "o tauri/win-sys herda os lints do workspace, que proíbem unsafe" <<< "$winsys:0"
     fi
+    app=tauri/src-tauri/src
+    if [ -d "$app" ]; then
+        setups=$(grep -rnoE --include='*.rs' -e '\.setup[[:space:]]*\(' "$app" | cut -d: -f1,2)
+        if [ "$(grep -c . <<< "$setups")" -gt 1 ]; then
+            report "mais de um .setup( no app: o Builder do Tauri só roda o último; junte os app.manage(...) num .setup só" <<< "$setups"
+        fi
+    fi
     for token in '@ts-ignore' '@ts-expect-error' '@ts-nocheck' 'oxlint-disable' 'eslint-disable'; do
         report "$token" < <(screen -F -e "$token")
     done
