@@ -60,7 +60,7 @@ Todo objeto tem `"elo": 1` e um `type`.
 {"elo":1,"type":"event","id":"r-0009","event":{"step":"copiando a conversa","done":2,"of":5}}
 ```
 
-**Sinal de vida e tempo máximo** (T4309, #4443): enquanto o Mac espera alguma coisa sem passo novo (por exemplo, o turno de um agente acabar antes de estacionar, que pode levar até 3 min), ele manda um `event` **a cada 30 s**, com o motivo no `step` (`"esperando o turno de @b1"`). O Windows dá o pedido por perdido depois de **120 s sem nenhuma linha dele** (resposta ou `event`), mostra que o Mac não respondeu e segue com os próximos. Uma resposta que chega depois, com o `id` desse pedido, é descartada e nunca vai pro pedido seguinte.
+**Sinal de vida e tempo máximo** (T4309, T4444; #4443): numa ação longa, se 30 s passam sem nenhuma linha do pedido, o Mac repete o último `event` dele, igual. Se ainda não houve nenhum, ele manda `{"step":"trabalhando","done":0,"of":0}`. Enquanto o `mac.park` espera turnos, o `step` diz por quem: `esperando o turno de side-project-b1`, ou `esperando o turno de 2 sessões`. Quando um turno acaba, sai um `event` novo com quem ainda falta, e o sinal passa a repetir esse; quando acabam todos, `desligando as sessões`. Depois da resposta, nenhum `event` sai mais com aquele `id`. O Windows trata qualquer linha do pedido como sinal de vida e dá o pedido por perdido depois de **120 s sem nenhuma linha dele** (resposta ou `event`): mostra que o Mac não respondeu e segue com os próximos. Uma resposta que chega depois, com o `id` desse pedido, é descartada e nunca vai pro pedido seguinte.
 
 **Elo parado** (T4686): sem pedido esperando, o Windows manda um `elo.ping` (§3) a cada 30 s, se o Mac anunciou essa ação no `hello`. Se a resposta não vem em 120 s, o Windows **fecha** o elo, em vez de só dar o pedido por perdido, e volta a esperar um relé novo. Sem isso, um relé preso (o Mac dormindo ou sem rede, sem FIN) seguraria o pipe de instância única por até 2 h, com o rodapé dizendo "conectado" e o relé novo do Mac sem conseguir entrar. Um Mac que não anuncia o `elo.ping` nunca recebe um, e o elo com ele fica como antes. O ping é rotina: não aparece no log.
 
@@ -68,7 +68,7 @@ Todo objeto tem `"elo": 1` e um `type`.
 
 ## 3. As ações (lista fechada)
 
-Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `SECURITY.md` e na versão do `hello`.
+Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `SECURITY.md`, e entra na lista `actions` do `hello` do Mac que a atende. O Windows só pede uma ação que o Mac anunciou: com um Mac mais velho, que não a conhece, a tela fica como era antes dela (T4666). O `elo` só sobe quando muda a forma das mensagens (§2), e aí os dois lados mudam juntos.
 
 **Leituras** (livres):
 
@@ -79,6 +79,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
+| `mac.settings` | `{}` | Os Ajustes do Mac que a Bridge do Windows mostra, só pra ver: o "Ponte ao vivo" (`liveCrossing`), o "nunca sai daqui" (`stayHere`, ausente quando a lista não abre) e as "Pastas dos projetos" (`projectFolders`, cada uma com `project` e `folder`). **Só o nome de cada pasta, nunca o caminho.** |
 | `elo.ping` | `{}` | `{}`, na hora. O Windows manda com o elo parado, pra saber que o Mac ainda está lá (§2). |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
 
@@ -202,9 +203,11 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
   - Na travessia, ele confere a forma do id, o "Ponte ao vivo" (travado: `not_allowed` com a frase da Ponte), a sessão no lado certo (`not_found`) e o "nunca sai daqui" (ou a lista que não abre: ninguém atravessa).
   - O `run` confere de novo e roda. Cada passo vira um `event` (`step`, `done`, `of`) antes da resposta, pelo `emit` que o `EloLink` passa ao `receive`.
   - No app, o `AppEloMoves` chama as mesmas peças dos botões: `MacParker` pelo `parkMac`, `resumeMac`, `cross` e `sendBack` do serviço.
+  - O `EloMoves.run` põe o sinal de vida (§2) em volta de toda ação: o `EloHeartbeat` guarda o último `event` e o repete a cada `EloMoves.heartbeat` (30 s) de silêncio. O `sleep` é injetado, e os testes (`EloHeartbeatTests`) avançam o tempo na mão. Depois da resposta, ele não manda mais nada (T4444). O `EloParkProgress` traduz os `ParkEvent` do `MacParker` (inclusive o `.turnEnded`, quando o turno de uma sessão acaba) nos `event` do `mac.park`.
   - A tela e o elo nunca mexem ao mesmo tempo: o `MacBusy` junta a troca de modo, o desligar ou religar, a travessia da tela e o move do elo (`AppModel.eloMove`). O elo recusa com `busy` enquanto a tela mexe, e os botões da Ponte, o "Desligar tudo" e a troca de modo ficam parados enquanto o elo mexe.
   - Toda ação daqui passa antes pelo portão do Windows Hello (T3191): o `checked(_:)` chama o `movesCheck`, e o `summary` é o que o Windows mostra antes de pedir a digital.
   - O `mac.park` pelo elo só estaciona o Mac. Ele não troca o modo do Windows como o "Desligar tudo" da tela, porque quem pede é o próprio Windows.
+- `BridgeCore/EloSettings.swift` (T4666): o `mac.settings`. O `EloMac` devolve os ajustes com os caminhos (`MacSettings`), e o `EloOut.Settings` reduz cada um ao nome da pasta antes de sair, em ordem; o `LiveEloMac` lê o `LiveCrossingSwitch`, o `StayHereStore` e o `ProjectFoldersStore`.
 - `BridgeCore/EloSwitch.swift` (T3188): o interruptor "Elo com o Windows" dos Ajustes (desligado de fábrica) e a frase de cada estado.
 - `BridgeCore/EloApproval.swift` (T3191): o texto assinado (`EloApproval.body`/`text`, args em ordem dos bytes do nome, `join.invite.sha256`, as linhas do Mac depois), o `nonce` (32 bytes em base64url) e os `nonce` abertos (`EloNonces`: 8 por conexão, 2 min, presos ao texto, gastos na primeira tentativa, certa ou errada). `Elo.Checked` é o que a área devolve: o `summary` e as linhas extras do texto.
 - `BridgeCore/EloKeys.swift` (T3191): o `elo-keys.json` (`EloKeyStore`, `600`; só chave pública) e a conferência RSA (`EloRSA`: só SPKI de RSA de 2048 a 4096 bits, sem byte a mais).

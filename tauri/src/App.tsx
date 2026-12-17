@@ -12,7 +12,7 @@ import { Tabs } from "./shell/Tabs.tsx";
 import { invoke } from "@tauri-apps/api/core";
 import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
 import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
-import { BridgeTab } from "./tabs/BridgeTab.tsx";
+import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { RequestsTab } from "./tabs/RequestsTab.tsx";
@@ -23,13 +23,13 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      return <BridgeTab here={here} demo={demo} />;
+      return <LiveBridgeTab here={here} demo={demo} />;
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
       return <RequestsTab demo={demo} />;
     case "history":
-      return <HistoryTab demo={demo} />;
+      return <HistoryTab here={here} />;
     case "settings":
       return <SettingsTab here={here} link={link} />;
   }
