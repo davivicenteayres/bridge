@@ -29,7 +29,13 @@ export const texts = {
   notAnswered: "Você ainda não respondeu. Até lá, a Bridge pergunta a cada aviso.",
   reading: "Lendo os ajustes…",
   onMac: "Esse ajuste fica na Bridge do Mac.",
-  changesOnMac: "Muda no Mac.",
+  changesOnMac: "Muda no Mac",
+  macPonte:
+    'Liga de verdade o "Trazer pra cá" e o "Mandar pro Windows". "Só liberar o Windows" e "Desligar tudo" funcionam dos dois jeitos.',
+  macStayHere:
+    "Os agentes dessas pastas, e das pastas dentro delas, não vão pra outro computador: nem os arquivos nem a conversa.",
+  macProjectFolders:
+    "Onde fica, no Mac, o repo de cada projeto do Windows. Sem pasta lá, o agente não vem.",
   liveOn: "Ligada no Mac: os agentes atravessam pela Ponte.",
   liveOff: "Desligada no Mac: nenhum agente atravessa pela Ponte.",
   noStayHere: "Nenhuma pasta marcada no Mac.",
@@ -136,8 +142,22 @@ function fromMac(mac: MacView | null | undefined): { settings: MacSettings; seen
   if (!mac || mac.link === "notLinked" || !mac.settings) return null;
   return {
     settings: mac.settings,
-    seen: { text: seenLine(mac) ?? "", stale: mac.link === "stale" },
+    seen: {
+      text: [texts.changesOnMac, seenLine(mac)].filter((part) => part).join(" · "),
+      stale: mac.link === "stale",
+    },
   };
+}
+
+function macSays(id: string): string {
+  switch (id) {
+    case "ponte":
+      return texts.macPonte;
+    case "stay-here":
+      return texts.macStayHere;
+    default:
+      return texts.macProjectFolders;
+  }
 }
 
 function macRows(id: string, settings: MacSettings): Row[] {
@@ -168,7 +188,7 @@ export function settingsGroups(
   const read = hereComputer(here) === "windows" ? fromMac(mac) : null;
   const onMac = (id: string, title: string): Group =>
     read
-      ? { id, title, says: texts.changesOnMac, rows: macRows(id, read.settings), seen: read.seen }
+      ? { id, title, says: macSays(id), rows: macRows(id, read.settings), seen: read.seen }
       : { id, title, says: texts.onMac, rows: [] };
   return [
     {

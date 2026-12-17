@@ -61,9 +61,13 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
 });
 
 test("on the Windows, the three Mac groups show the Mac's values and say they change on the Mac", () => {
+  expect(macOnly.map((id) => group(id, live)?.says)).toEqual([
+    texts.macPonte,
+    texts.macStayHere,
+    texts.macProjectFolders,
+  ]);
   for (const id of macOnly) {
-    expect(group(id, live)?.says).toBe(texts.changesOnMac);
-    expect(group(id, live)?.seen).toEqual({ text: "visto agora", stale: false });
+    expect(group(id, live)?.seen).toEqual({ text: "Muda no Mac · visto agora", stale: false });
   }
   expect(group("ponte", live)?.rows).toEqual([{ name: "Ponte ao vivo", says: [texts.liveOn] }]);
   expect(group("stay-here", live)?.rows.map((row) => row.name)).toEqual(["private-notes", "taxes"]);
@@ -80,11 +84,21 @@ test("the Mac values never come with a switch", () => {
   expect(html.match(/role="switch"/g)?.length).toBe(1);
   expect(plain(html)).toContain("Ponte ao vivo");
   expect(plain(html)).toContain("private-notes");
+  const stayHere = html.slice(html.indexOf('aria-label="Nunca sai daqui"'));
+  const order = [
+    "Nunca sai daqui",
+    "Muda no Mac · visto agora",
+    texts.macStayHere,
+    "private-notes",
+  ].map((text) => plain(stayHere).indexOf(text));
+  expect(order.every((at) => at >= 0)).toBe(true);
+  expect(order.toSorted((a, b) => a - b)).toEqual(order);
+  expect(plain(html).match(/Muda no Mac/g)?.length).toBe(3);
 });
 
 test("an old reading is marked on each group, never shown as now", () => {
   expect(group("ponte", stale)?.seen).toEqual({
-    text: "visto há 3 min · O elo com o Mac caiu.",
+    text: "Muda no Mac · visto há 3 min · O elo com o Mac caiu.",
     stale: true,
   });
   const html = renderToStaticMarkup(

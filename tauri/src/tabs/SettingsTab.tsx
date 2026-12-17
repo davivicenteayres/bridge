@@ -116,9 +116,6 @@ export function SettingsScreen({
       {settingsGroups(here, view, mac).map((group) => (
         <Glass key={group.id} className="card settings" label={group.title}>
           <h2>{group.title}</h2>
-          <p className="secondary callout">
-            <Text text={group.says} />
-          </p>
           {group.seen ? (
             <p
               className={group.seen.stale ? "session-notice problem" : "tertiary seen"}
@@ -127,6 +124,9 @@ export function SettingsScreen({
               {group.seen.text}
             </p>
           ) : null}
+          <p className="secondary callout">
+            <Text text={group.says} />
+          </p>
           {group.rows.length > 0 ? (
             <ul className="rows">
               {group.rows.map((row) => (
