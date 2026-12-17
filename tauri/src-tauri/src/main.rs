@@ -96,6 +96,8 @@ fn main() -> ExitCode {
             settings::read_settings,
             settings::set_accepts_warnings,
             elo::elo_state,
+            elo::elo_key_state,
+            elo::elo_register,
         ])
         .build(tauri::generate_context!());
     let app = match built {

@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import type { Here } from "../here.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import { LivePairCard } from "../elo/PairCard.tsx";
+import type { EloLinkState } from "../elo/link.ts";
+import { hereComputer, type Here } from "../here.ts";
 import {
   codeParts,
   coreSettings,
@@ -101,11 +103,13 @@ export function SettingsScreen({
   view,
   onAccepts,
   startOpen = false,
+  pair,
 }: {
   here: Here;
   view: SettingsView;
   onAccepts: (on: boolean) => void;
   startOpen?: boolean;
+  pair?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -129,6 +133,7 @@ export function SettingsScreen({
               ))}
             </ul>
           ) : null}
+          {group.id === "connection" ? pair : null}
         </Glass>
       ))}
     </Page>
@@ -137,9 +142,11 @@ export function SettingsScreen({
 
 export function SettingsTab({
   here,
+  link = null,
   source = coreSettings,
 }: {
   here: Here;
+  link?: EloLinkState | null;
   source?: SettingsSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
@@ -170,5 +177,6 @@ export function SettingsTab({
     );
   }
 
-  return <SettingsScreen here={here} view={view} onAccepts={onAccepts} />;
+  const pair = hereComputer(here) === "windows" ? <LivePairCard link={link} /> : undefined;
+  return <SettingsScreen here={here} view={view} onAccepts={onAccepts} pair={pair} />;
 }

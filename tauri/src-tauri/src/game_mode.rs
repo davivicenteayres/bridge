@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bridge_core::agents::ParkedRead;
 use bridge_core::demo;
 use bridge_core::sessions::Sessions;
 use bridge_core::{
@@ -31,6 +32,10 @@ impl WindowsGameMode {
 
     pub fn demo(runner: Arc<dyn CommandRunner>, data_dir: &Path) -> Self {
         Self::with(demo::demo_game_mode(Computer::current(), runner, data_dir))
+    }
+
+    pub fn parked(&self) -> ParkedRead {
+        self.mode.store().load()
     }
 
     const fn with(mode: GameMode) -> Self {
