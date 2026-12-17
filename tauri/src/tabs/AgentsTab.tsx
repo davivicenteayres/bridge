@@ -47,7 +47,11 @@ function Row({
           {line.folderName}
         </span>
         {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
-        <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+        {line.parked ? (
+          <span className="pill gray">estacionado</span>
+        ) : (
+          <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+        )}
         <div className="session-buttons">
           {line.canResume ? (
             <button
@@ -86,6 +90,8 @@ function Row({
         <p className={note.problem ? "session-note problem" : "session-note tertiary"}>
           {note.text}
         </p>
+      ) : line.parked ? (
+        <p className="session-note tertiary">{line.parked}</p>
       ) : null}
     </li>
   );

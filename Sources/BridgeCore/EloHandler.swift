@@ -186,7 +186,7 @@ public actor EloConversation {
         }
     }
 
-    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory]
+    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .eloPing]
 
     let mac: any EloMac
     let moves: EloMoves?
@@ -264,6 +264,8 @@ public actor EloConversation {
         case .macSeats:
             let seats = await mac.seats()
             return EloOut.ok(id, EloOut.Seats(channels: seats != nil, seats: (seats?.seats ?? []).map(EloOut.Seat.init)))
+        case .eloPing:
+            return EloOut.ok(id, EloOut.Nothing())
         case .macHistory:
             let history = await mac.history()
             return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public enum EloMove: Sendable, Equatable {
     case park
@@ -66,17 +67,23 @@ public protocol EloMoveTarget: Sendable {
 }
 
 public struct EloMoves: Sendable {
+    public static let heartbeat: Duration = .seconds(30)
+    public static let working = EloProgress(step: "trabalhando", done: 0, of: 0)
+
     let target: any EloMoveTarget
     let liveCrossing: @Sendable () -> Bool
     let stayHere: @Sendable () throws -> StayHereList
+    let sleep: @Sendable (Duration) async throws -> Void
 
     public init(
         target: any EloMoveTarget, liveCrossing: @escaping @Sendable () -> Bool = { LiveCrossingSwitch.isOn() },
-        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() }
+        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.target = target
         self.liveCrossing = liveCrossing
         self.stayHere = stayHere
+        self.sleep = sleep
     }
 
     public func check(_ move: EloMove) async -> Result<[String], Elo.Failure> {
@@ -107,7 +114,24 @@ public struct EloMoves: Sendable {
 
     public func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
         if case .failure(let failure) = await check(move) { return .failure(failure) }
-        return await target.run(move, progress: progress)
+        let beat = EloHeartbeat(send: progress)
+        let sleep = sleep
+        let beating = Task {
+            while true {
+                let seen = beat.sent
+                do {
+                    try await sleep(Self.heartbeat)
+                } catch {
+                    return
+                }
+                if Task.isCancelled { return }
+                beat.repeatIfQuiet(since: seen)
+            }
+        }
+        let result = await target.run(move, progress: beat.record)
+        beat.finish()
+        beating.cancel()
+        return result
     }
 
     private func stayHereRefusal(_ subject: EloMoveSubject) -> Elo.Failure? {
@@ -171,5 +195,91 @@ public struct MacBusy: Sendable, Equatable {
         case .toMac: doing = "O Windows está mandando um agente pra cá."
         }
         return "\(doing) Os botões voltam quando ele terminar."
+    }
+}
+
+final class EloHeartbeat: Sendable {
+    private struct State {
+        var last: EloProgress?
+        var sent = 0
+        var finished = false
+    }
+
+    private let state = Mutex(State())
+    private let send: @Sendable (EloProgress) -> Void
+
+    init(send: @escaping @Sendable (EloProgress) -> Void) {
+        self.send = send
+    }
+
+    var sent: Int { state.withLock { $0.sent } }
+
+    func record(_ progress: EloProgress) {
+        state.withLock { state in
+            guard !state.finished else { return }
+            state.last = progress
+            state.sent += 1
+            send(progress)
+        }
+    }
+
+    func repeatIfQuiet(since seen: Int) {
+        state.withLock { state in
+            guard !state.finished, state.sent == seen else { return }
+            send(state.last ?? EloMoves.working)
+        }
+    }
+
+    func finish() {
+        state.withLock { $0.finished = true }
+    }
+}
+
+public struct EloParkProgress: Sendable {
+    public static let stopping = "desligando as sessões"
+
+    public let of: Int
+    public private(set) var done = 0
+    public private(set) var moved = EloMoved()
+    private var waiting: [Agent] = []
+
+    public init(of: Int) {
+        self.of = of
+    }
+
+    public static func name(_ agent: Agent) -> String { agent.sessionName ?? agent.project }
+
+    public static func waitingStep(_ waiting: [Agent]) -> String? {
+        switch waiting.count {
+        case 0: nil
+        case 1: "esperando o turno de \(name(waiting[0]))"
+        default: "esperando o turno de \(waiting.count) sessões"
+        }
+    }
+
+    public mutating func apply(_ event: ParkEvent) -> EloProgress? {
+        switch event {
+        case .found, .stopping:
+            return nil
+        case .waiting(let agent):
+            if !waiting.contains(where: { $0.id == agent.id }) { waiting.append(agent) }
+            return progress(Self.waitingStep(waiting))
+        case .turnEnded(let agent):
+            waiting.removeAll { $0.id == agent.id }
+            return progress(Self.waitingStep(waiting) ?? Self.stopping)
+        case .done(let agent, let outcome):
+            waiting.removeAll { $0.id == agent.id }
+            done += 1
+            let name = Self.name(agent)
+            switch outcome {
+            case .parked: moved.done.append(name)
+            case .leftRunning(let why): moved.problems.append("\(name): \(why)")
+            }
+            return progress("\(name) parou")
+        }
+    }
+
+    private func progress(_ step: String?) -> EloProgress? {
+        step.map { EloProgress(step: $0, done: done, of: of) }
     }
 }
