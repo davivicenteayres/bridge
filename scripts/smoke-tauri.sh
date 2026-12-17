@@ -21,7 +21,9 @@ mkdir -p "$shots"
 log=$(mktemp -t bridge-tauri-smoke)
 "$bin" ${@+"$@"} >"$log" 2>&1 &
 pid=$!
-trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
+settings="$HOME/Library/Application Support/KiwiBridge/settings.json"
+made_settings=""
+trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"; [ -z "$made_settings" ] || rm -f "$settings"' EXIT
 
 read_window() {
   screencapture -x "$shots/bridge-macos-$sha.png" 2>/dev/null || return 0
@@ -51,6 +53,11 @@ if ! grep -qxF "$wanted" <<<"$texts"; then
   cat "$log" >&2
   echo "O que o WebKit registrou no último minuto:" >&2
   log show --last 1m --style compact --predicate 'process CONTAINS "WebKit" OR process == "bridge"' 2>/dev/null | grep -iE "refused|violat|content security|crash|iosurface" | tail -20 >&2 || true
+  exit 1
+fi
+if [ "${1:-}" = "--demo" ] && ! grep -qF "Demonstra" <<<"$texts"; then
+  echo "na demonstração, o rodapé devia dizer 'Demonstração'. O texto lido ($shots/bridge-macos-$sha.png):" >&2
+  echo "$texts" >&2
   exit 1
 fi
 left="${TMPDIR:-/tmp}"
@@ -97,4 +104,35 @@ if [ "${1:-}" = "--demo" ]; then
     exit 1
   fi
   echo "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+fi
+
+if [ "${1:-}" = "--demo" ]; then
+  if [ ! -e "$settings" ]; then
+    mkdir -p "$(dirname "$settings")"
+    printf '{"aceitaAvisos":false}\n' >"$settings"
+    made_settings=1
+  fi
+  "$bin" >"$log" 2>&1 &
+  pid=$!
+  sleep "$seconds"
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "fora da demonstração, o app fechou sozinho. O que ele escreveu:" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  real=""
+  for ((i = 0; i < 6; i++)); do
+    screencapture -x "$shots/bridge-macos-real-$sha.png" 2>/dev/null || true
+    real=$(swift scripts/read-image-text.swift "$shots/bridge-macos-real-$sha.png" 2>&1 || true)
+    if grep -qxF "$wanted" <<<"$real"; then break; fi
+    sleep 3
+  done
+  if ! grep -qxF "$wanted" <<<"$real" || grep -qF "Demonstra" <<<"$real"; then
+    echo "fora da demonstração, a janela devia mostrar '$wanted' e nunca 'Demonstração'. O texto lido ($shots/bridge-macos-real-$sha.png):" >&2
+    echo "$real" >&2
+    exit 1
+  fi
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
+  echo "fora da demonstração, o rodapé não diz 'Demonstração'."
 fi

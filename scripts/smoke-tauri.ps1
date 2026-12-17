@@ -42,6 +42,7 @@ try {
   $wanted = "Voc$([char]0xEA) est$([char]0xE1) no Windows."
   $session = "side-project-b1"
   $footer = "Mac $([char]0xB7) conectado"
+  $demoWord = "Demonstra$([char]0xE7)$([char]0xE3)o"
   $texts = @()
   for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and ($texts -notcontains $session -or $texts -notcontains $footer))); $i++) {
     Start-Sleep -Milliseconds 500
@@ -51,6 +52,7 @@ try {
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | ')" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
+  if ($Demo -and $texts -notcontains $demoWord) { throw "na demonstração, o rodapé devia dizer '$demoWord'. O que a janela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
   $left = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   if ($Demo -and -not (Test-Path -LiteralPath $left)) { throw "na demonstração, a pasta $left devia existir com o app aberto." }
@@ -82,4 +84,32 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+}
+
+if ($Demo) {
+  $settings = Join-Path $env:APPDATA "KiwiBridge\settings.json"
+  $madeSettings = -not (Test-Path -LiteralPath $settings)
+  if ($madeSettings) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $settings -Parent) | Out-Null
+    Set-Content -LiteralPath $settings -Value '{"aceitaAvisos":false}' -Encoding utf8NoBOM
+  }
+  $real = Start-Process -FilePath $exe -PassThru
+  try {
+    Start-Sleep -Seconds $Seconds
+    if ($real.HasExited) { throw "fora da demonstração, o app fechou sozinho (saída $($real.ExitCode))." }
+    $real.Refresh()
+    $texts = @()
+    for ($i = 0; $i -lt 20 -and $texts -notcontains $wanted; $i++) {
+      Start-Sleep -Milliseconds 500
+      $texts = Read-Window $real.MainWindowHandle
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-real-$sha.png")
+    if ($texts -notcontains $wanted) { throw "fora da demonstração, a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
+    if ($texts -contains $demoWord) { throw "fora da demonstração, o rodapé não devia dizer '$demoWord'. O que a janela diz: $($texts -join ' | ')" }
+    Write-Output "fora da demonstração, o rodapé não diz '$demoWord'."
+  }
+  finally {
+    if (-not $real.HasExited) { & taskkill /PID $real.Id /T /F | Out-Null }
+    if ($madeSettings) { Remove-Item -LiteralPath $settings -Force -ErrorAction SilentlyContinue }
+  }
 }

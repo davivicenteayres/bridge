@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
+use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
@@ -14,6 +14,7 @@ use crate::game_mode::WindowsGameMode;
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
+    demo: bool,
 }
 
 impl Agents {
@@ -28,6 +29,7 @@ impl Agents {
         Self {
             sessions: Sessions::new(host, runner),
             kiwi,
+            demo: false,
         }
     }
 }
@@ -37,6 +39,7 @@ impl Agents {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            demo: true,
         }
     }
 
@@ -59,6 +62,14 @@ impl Agents {
 
 fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(), String> {
     agents::refuse_parked(&game.parked(), session_id).map_err(str::to_owned)
+}
+
+#[tauri::command]
+pub async fn shell_status(agents: State<'_, Agents>) -> Result<ShellStatus, String> {
+    Ok(ShellStatus {
+        demo: agents.demo,
+        channels: agents.kiwi.answers().await,
+    })
 }
 
 #[tauri::command]

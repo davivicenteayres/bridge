@@ -174,6 +174,7 @@ fn main() -> ExitCode {
             this_computer,
             start_section,
             agents::list_agents,
+            agents::shell_status,
             agents::resume_agent,
             game_mode::windows_mode,
             mac_view::mac_view,
