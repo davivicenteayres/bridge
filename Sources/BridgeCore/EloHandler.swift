@@ -277,7 +277,7 @@ public actor EloConversation {
             return await sessionsAnswer(request, approved: approved)
         case .eloChallenge(let asked):
             return await challenge(id, asked)
-        case .macPark, .macResume, .crossingToWindows, .crossingToMac:
+        case .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch:
             return await move(request, emit: emit)
         case .eloPair(let pair):
             return await paired(id, pair)

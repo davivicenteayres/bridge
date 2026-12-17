@@ -94,6 +94,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | `mac.park` | `{}` | O "Desligar tudo" do Mac (`MacParker`). |
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
 | `crossing.toWindows` | `{"session"}` | A Ponte manda essa sessão do Mac pro Windows (`CrossingEngine`). |
+| `crossing.toWindowsBatch` | `{"sessions":[…]}` | O "Trazer N pra cá" com **um** Windows Hello (T6021): de 1 a 16 sessões, sem repetir, na ordem do Windows. O Mac atravessa uma de cada vez, na ordem, e para na primeira que falha. A resposta é `{"agents":[…]}`, um por sessão, na ordem: `crossed` (com `done` e `problems`), `failed` (com `code` e `message`) ou `notTried` (não foi tentado e continua no Mac). |
 | `crossing.toMac` | `{"session"}` | A Ponte traz essa sessão do Windows pro Mac (a volta). |
 | `build.approve` | `{"request"}` | Aprova um pedido de build, como o Touch ID no Mac. |
 | `build.deny` | `{"request"}` | Recusa um pedido de build. |
@@ -209,6 +210,12 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
   - A tela e o elo nunca mexem ao mesmo tempo: o `MacBusy` junta a troca de modo, o desligar ou religar, a travessia da tela e o move do elo (`AppModel.eloMove`). O elo recusa com `busy` enquanto a tela mexe, e os botões da Ponte, o "Desligar tudo" e a troca de modo ficam parados enquanto o elo mexe.
   - Toda ação daqui passa antes pelo portão do Windows Hello (T3191): o `checked(_:)` chama o `movesCheck`, e o `summary` é o que o Windows mostra antes de pedir a digital.
   - O `mac.park` pelo elo só estaciona o Mac. Ele não troca o modo do Windows como o "Desligar tudo" da tela, porque quem pede é o próprio Windows.
+  - **O lote (`crossing.toWindowsBatch`, T6021):**
+    - O texto assinado tem uma linha só pra lista, `sessions:<id1>,<id2>,…`, na ordem (os ids são UUID, sem vírgula). O vetor comum é o `tauri/core/src/elo/signed-batch.txt`.
+    - O `EloMoves.check(batch:)` confere cada sessão como uma travessia sozinha e devolve uma linha de `summary` por agente. A primeira que não passa recusa o lote, dizendo qual ("Agente 2 de 3: …").
+    - O `nonce` vale só pra aquela lista, naquela ordem. Uma sessão a mais, a menos ou trocada não confere a assinatura, e nada roda.
+    - O `EloMoves.run(batch:)` roda uma travessia de cada vez, e cada uma confere de novo. Um `EloHeartbeat` só cobre o lote inteiro, inclusive o intervalo entre uma travessia e a próxima. Cada `event` leva `agent` e `agents` (o primeiro de cada agente é o `trabalhando`).
+    - Entre duas travessias, a tela do Mac pode começar uma ação própria. Aí a próxima travessia sai `failed` com o `busy`, e as que faltam saem `notTried`.
 - `BridgeCore/EloSettings.swift` (T4666): o `mac.settings`. O `EloMac` devolve os ajustes com os caminhos (`MacSettings`), e o `EloOut.Settings` reduz cada um ao nome da pasta antes de sair, em ordem; o `LiveEloMac` lê o `LiveCrossingSwitch`, o `StayHereStore` e o `ProjectFoldersStore`.
 - `BridgeCore/EloSwitch.swift` (T3188): o interruptor "Elo com o Windows" dos Ajustes (desligado de fábrica) e a frase de cada estado.
 - `BridgeCore/EloApproval.swift` (T3191): o texto assinado (`EloApproval.body`/`text`, args em ordem dos bytes do nome, `join.invite.sha256`, as linhas do Mac depois), o `nonce` (32 bytes em base64url) e os `nonce` abertos (`EloNonces`: 8 por conexão, 2 min, presos ao texto, gastos na primeira tentativa, certa ou errada). `Elo.Checked` é o que a área devolve: o `summary` e as linhas extras do texto.

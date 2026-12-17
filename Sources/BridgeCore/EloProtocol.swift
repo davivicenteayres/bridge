@@ -29,13 +29,16 @@ public enum Elo {
         case macResume = "mac.resume"
         case crossingToWindows = "crossing.toWindows"
         case crossingToMac = "crossing.toMac"
+        case crossingToWindowsBatch = "crossing.toWindowsBatch"
         case buildApprove = "build.approve"
         case buildDeny = "build.deny"
 
         public var changesTheMac: Bool {
             switch self {
             case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .eloChallenge, .eloPing, .eloPair: false
-            case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .buildApprove, .buildDeny: true
+            case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch, .buildApprove,
+                .buildDeny:
+                true
             }
         }
     }
@@ -176,6 +179,7 @@ public enum Elo {
         case macPark, macResume
         case crossingToWindows(session: String)
         case crossingToMac(session: String)
+        case crossingToWindowsBatch(sessions: [String])
         case buildApprove(request: String)
         case buildDeny(request: String)
 
@@ -196,6 +200,7 @@ public enum Elo {
             case .macResume: .macResume
             case .crossingToWindows: .crossingToWindows
             case .crossingToMac: .crossingToMac
+            case .crossingToWindowsBatch: .crossingToWindowsBatch
             case .buildApprove: .buildApprove
             case .buildDeny: .buildDeny
             }
@@ -288,6 +293,7 @@ public enum Elo {
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }
             case .crossingToWindows: return try session(data, decoder).map { .crossingToWindows(session: $0) }
             case .crossingToMac: return try session(data, decoder).map { .crossingToMac(session: $0) }
+            case .crossingToWindowsBatch: return try sessions(data, decoder).map { .crossingToWindowsBatch(sessions: $0) }
             case .buildApprove: return try request(data, decoder).map { .buildApprove(request: $0) }
             case .buildDeny: return try request(data, decoder).map { .buildDeny(request: $0) }
             case .sessionStart:
@@ -316,6 +322,14 @@ public enum Elo {
     static func session(_ data: Data, _ decoder: JSONDecoder) throws -> String? {
         let id = try decoder.decode(Body<One>.self, from: data).args.value(for: "session")
         return id.flatMap { isSessionID($0) ? $0 : nil }
+    }
+
+    public static let maxBatch = 16
+
+    static func sessions(_ data: Data, _ decoder: JSONDecoder) throws -> [String]? {
+        let ids = try decoder.decode(Body<Many>.self, from: data).args.sessions
+        guard (1...maxBatch).contains(ids.count), ids.allSatisfy(isSessionID), Set(ids).count == ids.count else { return nil }
+        return ids
     }
 
     static func request(_ data: Data, _ decoder: JSONDecoder) throws -> String? {
@@ -404,6 +418,15 @@ public enum Elo {
         }
 
         func value(for key: String) -> String? { values[key] }
+    }
+
+    struct Many: Decodable {
+        var sessions: [String]
+
+        init(from decoder: any Decoder) throws {
+            try Strict.only(["sessions"], in: decoder)
+            sessions = try decoder.container(keyedBy: Strict.Key.self).decode([String].self, forKey: "sessions")
+        }
     }
 
     struct ChallengeArgs: Decodable {
