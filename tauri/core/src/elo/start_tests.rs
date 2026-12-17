@@ -8,6 +8,7 @@ const PASTED: &str = "kiwi join kc-abc-def --nick b1 --invite eyJyb29tIjoieCJ9";
 
 fn view() -> MacView {
     MacView {
+        stuck: Vec::new(),
         link: Link::Live,
         seen: Some("agora".to_owned()),
         problem: None,

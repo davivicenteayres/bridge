@@ -7,8 +7,9 @@ use serde::de::DeserializeOwned;
 
 use super::{
     LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacPreset, MacPresets, MacProblem,
-    MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch,
-    Moment, Mood, ProjectFolder, ago, read_over_elo,
+    MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacStuck,
+    MacStuckCrossing, MacWatch, Moment, Mood, ProjectFolder, STUCK_NOTE, StuckCard, ago,
+    read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -37,6 +38,7 @@ fn reading() -> MacReading {
         seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
         settings: None,
         presets: None,
+        stuck: None,
     }
 }
 
@@ -258,7 +260,7 @@ fn the_age_reads_like_the_mac_ponte() {
 fn the_session_problem_from_the_mac_reaches_the_card() {
     let mut read = reading();
     read.sessions.problem = Some("Não consegui listar as sessões.".to_owned());
-    let view = super::view_of(&read, Link::Live, None, None);
+    let view = super::view_of(&read, Link::Live, None, None, 0);
     assert_eq!(
         view.problem.as_deref(),
         Some("Não consegui listar as sessões.")
@@ -294,6 +296,7 @@ async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
         seats: result::<MacSeats>(lines[2]),
         settings: Some(result::<MacSettings>(lines[3])),
         presets: Some(result::<MacPresets>(lines[4]).presets),
+        stuck: None,
     };
     assert_eq!(read.status.memory_used_bytes, 6000);
     assert_eq!(
@@ -447,6 +450,7 @@ impl MacAsk for ScriptedMac {
             "mac.seats" => Ok(result::<T>(lines[2])),
             "mac.settings" => Ok(result::<T>(lines[3])),
             "mac.presets" => Ok(result::<T>(lines[4])),
+            "mac.stuck" => Ok(result::<T>(stuck_lines()[0])),
             _ => Err(EloError::BadResult),
         };
         std::future::ready(answer)
@@ -556,4 +560,99 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
         .expect("the view carries the settings");
     assert_eq!(settings.stay_here, Some(vec!["private-notes".to_owned()]));
     assert_eq!(settings.project_folders[0].folder, "side-project");
+}
+
+fn stuck_lines() -> Vec<&'static str> {
+    include_str!("swift-stuck.jsonl").lines().collect()
+}
+
+fn crossing(last_step: Option<&str>, partly_undone: bool, seconds: i64) -> MacStuckCrossing {
+    MacStuckCrossing {
+        agent: "b2".to_owned(),
+        session: "e2674301-0000-4000-8000-000000000000".to_owned(),
+        last_step: last_step.map(str::to_owned),
+        partly_undone,
+        seconds,
+    }
+}
+
+#[test]
+fn the_stuck_crossings_the_swift_mac_writes_are_read_with_or_without_a_last_step() {
+    let lines = stuck_lines();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(
+        result::<MacStuck>(lines[0]).crossings,
+        [
+            crossing(Some("Retomando no Mac"), true, 600),
+            crossing(None, false, 600)
+        ]
+    );
+    assert!(result::<MacStuck>(lines[1]).crossings.is_empty());
+    assert!(!include_str!("swift-stuck.jsonl").contains("/Users"));
+}
+
+#[test]
+fn a_stuck_card_says_what_the_mac_card_says_and_where_to_undo_it() {
+    let card = StuckCard::of(&crossing(Some("Retomando no Mac"), true, 600), 0);
+    assert_eq!(card.title, "A travessia do b2 ficou no meio");
+    assert_eq!(
+        card.reached,
+        "O último passo feito foi \"Retomando no Mac\". A Bridge já desfez parte dela."
+    );
+    assert_eq!(card.since, "Começou há 10 min.");
+    assert_eq!(
+        card.note,
+        "O \"Devolver ao Windows\" se faz na Bridge do Mac, por enquanto."
+    );
+    assert_eq!(card.note, STUCK_NOTE);
+    let nothing = StuckCard::of(&crossing(None, false, 30), 0);
+    assert_eq!(nothing.reached, "Nenhum passo tinha sido feito.");
+    assert_eq!(nothing.since, "Começou há 30 s.");
+}
+
+#[test]
+fn the_age_keeps_counting_from_the_read_and_never_goes_below_zero() {
+    assert_eq!(
+        StuckCard::of(&crossing(None, false, 600), 120).since,
+        "Começou há 12 min."
+    );
+    assert_eq!(
+        StuckCard::of(&crossing(None, false, -40), -9).since,
+        "Começou agora."
+    );
+    assert_eq!(
+        StuckCard::of(&crossing(None, false, i64::MAX), 60).since,
+        StuckCard::of(&crossing(None, false, i64::MAX), 0).since
+    );
+}
+
+#[tokio::test]
+async fn a_mac_that_announces_its_stuck_crossings_is_asked_and_the_ponte_gets_a_card_for_each() {
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.stuck"]);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(
+        *mac.asked.lock().expect("the asks are kept"),
+        [READS[0], READS[1], READS[2], "mac.stuck"]
+    );
+    let (watch, at) = watching([Ok(read)]).await;
+    let view = watch.view(at(60));
+    let titles: Vec<&str> = view.stuck.iter().map(|card| card.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "A travessia do b2 ficou no meio",
+            "A travessia do b2 ficou no meio"
+        ]
+    );
+    assert_eq!(view.stuck[0].since, "Começou há 11 min.");
+}
+
+#[tokio::test]
+async fn a_mac_that_does_not_announce_its_stuck_crossings_is_never_asked_and_shows_no_card() {
+    let mac = ScriptedMac::announcing(&READS);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(*mac.asked.lock().expect("the asks are kept"), READS);
+    assert_eq!(read.stuck, None);
+    let (watch, at) = watching([Ok(read)]).await;
+    assert!(watch.view(at(1)).stuck.is_empty());
 }

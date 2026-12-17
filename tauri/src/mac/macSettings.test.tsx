@@ -47,6 +47,7 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
     inTerminal: [],
     agents: [],
     starts: [],
+    stuck: [],
   };
   expect(parseMacView({ ...core, settings })?.settings).toEqual(settings);
   expect(parseMacView({ ...core, settings: { ...settings, stayHere: null } })?.settings).toEqual({

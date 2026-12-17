@@ -4,9 +4,9 @@ use bridge_core::demo::DemoMac;
 use bridge_core::mac_view::{MacLink, MacSource, MacView, NoElo};
 use tauri::State;
 
-pub fn link(demo: bool) -> Arc<MacLink> {
+pub fn link(demo: bool, stuck: bool) -> Arc<MacLink> {
     let source: Arc<dyn MacSource> = if demo {
-        Arc::new(DemoMac)
+        Arc::new(DemoMac { stuck })
     } else {
         Arc::new(NoElo)
     };

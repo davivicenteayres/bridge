@@ -34,6 +34,14 @@ export type MacSettings = {
 
 export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
 
+export type StuckCard = {
+  session: string;
+  title: string;
+  reached: string;
+  since: string;
+  note: string;
+};
+
 export type MacView = {
   link: Link;
   seen: string | null;
@@ -44,6 +52,7 @@ export type MacView = {
   agents: MacAgent[];
   settings: MacSettings | null;
   starts: MacStart[];
+  stuck: StuckCard[];
 };
 
 export const unlinked: MacView = {
@@ -56,6 +65,7 @@ export const unlinked: MacView = {
   agents: [],
   settings: null,
   starts: [],
+  stuck: [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,6 +154,15 @@ function parseStart(value: unknown): MacStart | null {
   return { id, name, shortcut, channelsRole };
 }
 
+function parseStuck(value: unknown): StuckCard | null {
+  if (!isRecord(value)) return null;
+  const { session, title, reached, since, note } = value;
+  if (typeof session !== "string" || typeof title !== "string" || typeof reached !== "string")
+    return null;
+  if (typeof since !== "string" || typeof note !== "string") return null;
+  return { session, title, reached, since, note };
+}
+
 function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
   const parsed = value.map(parse);
@@ -161,12 +180,13 @@ export function parseMacView(value: unknown): MacView | null {
   const agents = all(value["agents"], parseAgent);
   const settings = parseSettings(value["settings"]);
   const starts = all(value["starts"], parseStart);
+  const stuck = all(value["stuck"], parseStuck);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (starts === null) return null;
-  return { link, seen, problem, status, background, inTerminal, agents, settings, starts };
+  if (starts === null || stuck === null) return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings, starts, stuck };
 }
 
 export function statusWords(status: MacStatus | null): string[] {

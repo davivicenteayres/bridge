@@ -6,6 +6,7 @@ import type { AgentCount } from "../bridge/windowsMode.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { BridgeTab, herePlace, isOnThePonte, looking } from "./BridgeTab.tsx";
+import { unlinked, type MacView } from "../mac/macView.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -267,4 +268,41 @@ test("an agent's name stays on one line, whole in the title, and the token grows
   const token = css.slice(css.indexOf("\n.token {"), css.indexOf("}", css.indexOf("\n.token {")));
   expect(token).toContain("min-width: 84px");
   expect(token).not.toMatch(/\n  width:/);
+});
+
+test("a stuck crossing the Mac reported shows as an orange card on the Windows Ponte, with no button to undo it here", () => {
+  const stuck: MacView = {
+    ...unlinked,
+    link: "live",
+    stuck: [
+      {
+        session: "e2674301-0000-4000-8000-000000000000",
+        title: "A travessia do b2 ficou no meio",
+        reached: 'O último passo feito foi "Retomando no Mac". A Bridge já desfez parte dela.',
+        since: "Começou há 10 min.",
+        note: 'O "Devolver ao Windows" se faz na Bridge do Mac, por enquanto.',
+      },
+    ],
+  };
+  const html = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={seen([])} mac={stuck} />,
+  );
+  const shown = html.slice(html.indexOf('aria-label="A travessia do b2 ficou no meio"'));
+  expect(shown.startsWith('aria-label="A travessia do b2 ficou no meio"')).toBe(true);
+  expect(html).toContain("tint-orange");
+  expect(html.indexOf("A travessia do b2 ficou no meio")).toBeLessThan(
+    html.indexOf('class="stage"'),
+  );
+  expect(html).toContain("Retomando no Mac");
+  expect(html).toContain("Começou há 10 min.");
+  expect(html).toContain("se faz na Bridge do Mac, por enquanto.");
+  expect(html).not.toMatch(/<button[^>]*>[^<]*Devolver ao Windows/);
+  const none = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={seen([])} mac={{ ...stuck, stuck: [] }} />,
+  );
+  expect(none).not.toContain("ficou no meio");
+  const onTheMac = renderToStaticMarkup(
+    <BridgeTab here={mac} demo={demo} sessions={seen([])} mac={stuck} />,
+  );
+  expect(onTheMac).not.toContain("ficou no meio");
 });

@@ -30,6 +30,7 @@ const live: MacView = {
     ],
   },
   starts: [builder],
+  stuck: [],
 };
 
 const pasted = "kiwi join kc-abc-def --nick b1 --invite eyJyb29tIjoieCJ9";
