@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { LivePairCard } from "../elo/PairCard.tsx";
 import type { EloLinkState } from "../elo/link.ts";
 import { hereComputer, type Here } from "../here.ts";
-import { useMacView, type MacView } from "../mac/macView.ts";
+import { type MacView } from "../mac/macView.ts";
 import {
   codeParts,
   coreSettings,
@@ -174,7 +175,7 @@ export function SettingsTab({
   source?: SettingsSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
-  const mac = useMacView();
+  const mac = useSharedMacView();
   const [log, setLog] = useState<LogView>({ state: "reading" });
 
   useEffect(() => {

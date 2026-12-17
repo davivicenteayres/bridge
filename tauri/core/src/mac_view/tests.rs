@@ -114,7 +114,8 @@ async fn a_fresh_reading_shows_the_mac_sessions_without_any_button() {
     let (watch, at) = watching([Ok(reading())]).await;
     let view = watch.view(at(2));
     assert_eq!(view.link, Link::Live);
-    assert_eq!(view.seen.as_deref(), Some("agora"));
+    assert_eq!(view.seen, None);
+    assert_eq!(watch.view(at(14)), view);
     assert_eq!(
         view.status.as_ref().and_then(|status| status.on_power),
         Some(true)
@@ -214,7 +215,7 @@ async fn when_the_link_drops_the_last_reading_stays_marked_old_with_the_reason()
     watch.refresh(&mac, at(45)).await;
     let back = watch.view(at(46));
     assert_eq!(back.link, Link::Live);
-    assert_eq!(back.seen.as_deref(), Some("agora"));
+    assert_eq!(back.seen, None);
     assert_eq!(back.problem, None);
 }
 
@@ -256,7 +257,7 @@ fn the_age_reads_like_the_mac_ponte() {
 fn the_session_problem_from_the_mac_reaches_the_card() {
     let mut read = reading();
     read.sessions.problem = Some("Não consegui listar as sessões.".to_owned());
-    let view = super::view_of(&read, Link::Live, "agora".to_owned(), None);
+    let view = super::view_of(&read, Link::Live, None, None);
     assert_eq!(
         view.problem.as_deref(),
         Some("Não consegui listar as sessões.")
@@ -353,7 +354,7 @@ async fn a_wall_clock_that_goes_back_counts_for_nothing_and_the_steady_one_decid
     };
     let view = watch.view(set_back);
     assert_eq!(view.link, Link::Live);
-    assert_eq!(view.seen.as_deref(), Some("há 10 s"));
+    assert_eq!(view.seen, None);
 }
 
 #[test]
