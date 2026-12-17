@@ -150,7 +150,8 @@ public enum EloSessionRules {
             "Canal: \(shown(channel.title)), como @\(start.join.nick)",
         ]
         let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, invite: joinLine(start.join))
-        return .success(Planned(new: new, checked: Elo.Checked(summary: summary)))
+        let chosen = start.name == nil ? [Elo.Line("mac.name", name)] : []
+        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen)))
     }
 
     public static func stop(session id: String, facts: EloSessionFacts) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
