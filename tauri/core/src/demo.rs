@@ -71,6 +71,33 @@ pub fn section_of<S: AsRef<str>>(
     Ok(None)
 }
 
+pub const DEMO_SESSIONS_FLAG: &str = "--demo-sessions";
+
+pub const DEMO_SESSIONS_DEFAULT: usize = 4;
+
+pub const DEMO_SESSIONS_MAX: usize = 5;
+
+pub fn demo_session_count<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Result<usize, String> {
+    let mut words = arguments.into_iter();
+    while let Some(word) = words.next() {
+        if word.as_ref() == DEMO_SESSIONS_FLAG {
+            let count = words.next();
+            let count = count.as_ref().map_or("", AsRef::as_ref);
+            return match count.parse::<usize>() {
+                Ok(n) if n <= DEMO_SESSIONS_MAX && count.bytes().all(|b| b.is_ascii_digit()) => {
+                    Ok(n)
+                }
+                _ => Err(format!(
+                    "{DEMO_SESSIONS_FLAG} {count:?} não é um número de 0 a {DEMO_SESSIONS_MAX}."
+                )),
+            };
+        }
+    }
+    Ok(DEMO_SESSIONS_DEFAULT)
+}
+
 pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
@@ -87,8 +114,8 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
-pub fn demo_runner(computer: Computer) -> Arc<dyn CommandRunner> {
-    Arc::new(DemoRunner::new(computer))
+pub fn demo_runner(computer: Computer, count: usize) -> Arc<dyn CommandRunner> {
+    Arc::new(DemoRunner::with_sessions(computer, count))
 }
 
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
@@ -264,63 +291,86 @@ pub struct DemoRunner {
 
 impl DemoRunner {
     pub fn new(computer: Computer) -> Self {
+        Self::with_sessions(computer, DEMO_SESSIONS_DEFAULT)
+    }
+
+    pub fn with_sessions(computer: Computer, count: usize) -> Self {
+        let mut sessions = Self::every_session();
+        sessions.truncate(count);
         Self {
             computer,
-            sessions: Mutex::new(vec![
-                DemoSession {
-                    short_id: "aa11bb22".to_owned(),
-                    session_id: "aa11bb22-0000-4000-8000-00000000b001".to_owned(),
-                    name: "side-project-b1".to_owned(),
-                    project: "side-project",
-                    folder: None,
-                    background: true,
-                    pid: Some(4101),
-                    state: "working",
-                    started_at: 1_797_268_338_669,
-                    seat: Some("b1"),
-                    listed: true,
-                },
-                DemoSession {
-                    short_id: "cc33dd44".to_owned(),
-                    session_id: "cc33dd44-0000-4000-8000-00000000b002".to_owned(),
-                    name: "side-project-b2".to_owned(),
-                    project: "side-project",
-                    folder: None,
-                    background: true,
-                    pid: Some(4102),
-                    state: "blocked",
-                    started_at: 1_797_268_000_000,
-                    seat: Some("b2"),
-                    listed: true,
-                },
-                DemoSession {
-                    short_id: "ee55ff66".to_owned(),
-                    session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
-                    name: "web-server-rev".to_owned(),
-                    project: "web-server",
-                    folder: None,
-                    background: true,
-                    pid: None,
-                    state: "done",
-                    started_at: 1_797_260_000_000,
-                    seat: Some("rev"),
-                    listed: true,
-                },
-                DemoSession {
-                    short_id: String::new(),
-                    session_id: "0b1c2d3e-0000-4000-8000-00000000e004".to_owned(),
-                    name: "web-server-exp".to_owned(),
-                    project: "web-server",
-                    folder: None,
-                    background: false,
-                    pid: Some(4104),
-                    state: "done",
-                    started_at: 1_797_250_000_000,
-                    seat: None,
-                    listed: true,
-                },
-            ]),
+            sessions: Mutex::new(sessions),
         }
+    }
+
+    fn every_session() -> Vec<DemoSession> {
+        vec![
+            DemoSession {
+                short_id: "aa11bb22".to_owned(),
+                session_id: "aa11bb22-0000-4000-8000-00000000b001".to_owned(),
+                name: "side-project-b1".to_owned(),
+                project: "side-project",
+                folder: None,
+                background: true,
+                pid: Some(4101),
+                state: "working",
+                started_at: 1_797_268_338_669,
+                seat: Some("b1"),
+                listed: true,
+            },
+            DemoSession {
+                short_id: "cc33dd44".to_owned(),
+                session_id: "cc33dd44-0000-4000-8000-00000000b002".to_owned(),
+                name: "side-project-b2".to_owned(),
+                project: "side-project",
+                folder: None,
+                background: true,
+                pid: Some(4102),
+                state: "blocked",
+                started_at: 1_797_268_000_000,
+                seat: Some("b2"),
+                listed: true,
+            },
+            DemoSession {
+                short_id: "ee55ff66".to_owned(),
+                session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
+                name: "web-server-rev".to_owned(),
+                project: "web-server",
+                folder: None,
+                background: true,
+                pid: None,
+                state: "done",
+                started_at: 1_797_260_000_000,
+                seat: Some("rev"),
+                listed: true,
+            },
+            DemoSession {
+                short_id: "".to_owned(),
+                session_id: "0b1c2d3e-0000-4000-8000-00000000e004".to_owned(),
+                name: "web-server-exp".to_owned(),
+                project: "web-server",
+                folder: None,
+                background: false,
+                pid: Some(4104),
+                state: "done",
+                started_at: 1_797_250_000_000,
+                seat: None,
+                listed: true,
+            },
+            DemoSession {
+                short_id: "ab12cd34".to_owned(),
+                session_id: "ab12cd34-0000-4000-8000-00000000b005".to_owned(),
+                name: "docs-b3".to_owned(),
+                project: "docs",
+                folder: None,
+                background: true,
+                pid: Some(4105),
+                state: "working",
+                started_at: 1_797_240_000_000,
+                seat: Some("b3"),
+                listed: true,
+            },
+        ]
     }
 
     const fn home(&self) -> (&'static str, char) {
@@ -554,7 +604,7 @@ mod tests {
     use crate::sessions::{SessionResume, SessionStart, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner = demo_runner(computer);
+        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT);
         (
             demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
@@ -648,6 +698,38 @@ mod tests {
             );
         }
         assert!(section_of(["bridge", "--section"]).is_err());
+    }
+
+    #[test]
+    fn the_demo_session_count_is_four_by_default_and_from_zero_to_five_by_the_flag() {
+        assert_eq!(demo_session_count(["bridge", "--demo"]), Ok(4));
+        assert_eq!(
+            demo_session_count(["bridge", "--demo", "--demo-sessions", "0"]),
+            Ok(0)
+        );
+        assert_eq!(
+            demo_session_count(["bridge", "--demo-sessions", "5"]),
+            Ok(5)
+        );
+        for wrong in ["6", "-1", "+3", "cinco", ""] {
+            let said = demo_session_count(["bridge", "--demo-sessions", wrong]);
+            assert!(said.is_err_and(|why| why.contains("de 0 a 5")), "{wrong:?}");
+        }
+        assert!(demo_session_count(["bridge", "--demo-sessions"]).is_err());
+    }
+
+    #[tokio::test]
+    async fn the_demo_lists_as_many_sessions_as_asked() {
+        for count in 0..=DEMO_SESSIONS_MAX {
+            let runner = demo_runner(Computer::Mac, count);
+            let shown = view(&demo_sessions(Computer::Mac, runner).list().await);
+            assert_eq!(shown.problem, None, "{count}");
+            assert_eq!(
+                shown.background.len() + shown.in_terminal.len(),
+                count,
+                "{count}"
+            );
+        }
     }
 
     #[test]
