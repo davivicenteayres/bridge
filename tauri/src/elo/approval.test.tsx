@@ -69,3 +69,15 @@ test("the card covers the app like the first question does", () => {
   expect(html).toContain("Aprovar com o Windows Hello");
   expect(html).toContain('inert=""');
 });
+
+test("whatever covers the app sits on the same glass card as the other cards", () => {
+  const html = renderToStaticMarkup(
+    <Shell
+      here={windows}
+      over={<ApprovalCard card={card} secondsLeft={108} onAnswer={() => {}} />}
+    />,
+  );
+  const dialog = html.slice(html.indexOf('role="dialog"'));
+  expect(dialog).toContain('<section class="glass card">');
+  expect(dialog.indexOf('class="glass card"')).toBeLessThan(dialog.indexOf("Desligar tudo no Mac"));
+});

@@ -102,6 +102,17 @@ if [ "${1:-}" = "--demo" ]; then
   fi
   kill "$pid"
   wait "$pid" 2>/dev/null || true
+  "$bin" --demo --demo-ask --section bridge >"$log" 2>&1 &
+  pid=$!
+  sleep 6
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "na demonstração, o app fechou sozinho com a pergunta da primeira abertura. O que ele escreveu:" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  screencapture -x "$shots/bridge-macos-ask-$sha.png" 2>/dev/null || true
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
   code=0
   "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
   if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
@@ -109,5 +120,5 @@ if [ "${1:-}" = "--demo" ]; then
     cat "$log" >&2
     exit 1
   fi
-  echo "tirei um print de cada aba da demonstração e do cartão de aprovação em $shots, e um --section desconhecido sai com erro."
+  echo "tirei um print de cada aba da demonstração do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
 fi
