@@ -109,13 +109,15 @@ Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, u
 
 ## 8. A Bridge em Tauri (base nova, `tauri/`)
 
-A base que vai rodar no Windows e no Mac. Por enquanto, além da janela, ela lista e retoma as sessões do Claude Code deste computador (T3597). Ainda **não para** nenhuma: o "Parar" da Bridge do Mac segura o assento do Channels antes do `claude stop` (§5, T2498), e sem isso o `kiwi` acordaria a sessão parada. Ele entra quando o núcleo fizer o mesmo caminho. O que já vale nela:
+A base que vai rodar no Windows e no Mac. Por enquanto, além da janela, ela lista, retoma e para as sessões do Claude Code deste computador (T3597, T3689). O que já vale nela:
 
 - **A tela só fala com o próprio app.** A regra de conteúdo (CSP) do `tauri.conf.json` só deixa carregar o que veio dentro do app e só deixa a tela chamar o núcleo dele. Nenhuma página de fora, nenhum script de fora.
 - **Nenhuma permissão de plugin.** O `capabilities/default.json` não dá à janela acesso a arquivo, a shell, a rede nem a nada do sistema. A tela só chama os comandos que o `main.rs` registra, e cada um deles é código nosso, revisado.
 - **Nenhuma porta aberta e nenhuma credencial**, como na Bridge do Mac (§1 e §2).
 - **O que a tela recebe do núcleo é conferido** antes de virar tipo, e o que o núcleo recebe de fora segue a §5.
 - **Os comandos de sessão conferem a entrada no Rust.** O `resume_agent` só aceita um id de sessão na forma do núcleo, com a pasta tirada da lista, nunca da tela. A mensagem da retomada é fixa. O comando que a pessoa copia (`claude attach <id>`) só sai pra um id nessa forma.
+- **Parar segura o assento antes, como a Bridge do Mac (T2498).** O `end_agent` lê os assentos do canal e segura o da sessão (`kiwi seat hold`) antes do `claude stop`. Se não ler os assentos ou não segurar, não para nada, senão o `kiwi` acordaria a sessão parada na próxima mensagem. Depois do `claude rm`, solta o assento. Se o `stop` ou o `rm` falham, devolve o assento à sessão (`seat bind`). A tela pede confirmação antes, e a confirmação diz o que acontece com o assento. O `claude rm` recusa sessão que a lista mostra viva.
+- **O token do assento só vai no ambiente do processo filho.** Ele chega ao `kiwi` em `KIWI_SEAT_TOKEN`, nunca num argumento, e não fica em lugar nenhum depois do comando. O tipo `Secret` mostra `***` no `Debug`, então nem um teste que falha nem um log imprimem o valor. O ambiente do app é herdado como está (o `PATH` continua), só com essa variável a mais.
 - **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo.
 
 Permissão nova, plugin novo ou endereço novo na CSP muda esta seção no mesmo PR. O instalador ainda não é assinado; assinatura e atualização entram com a tarefa do instalador.

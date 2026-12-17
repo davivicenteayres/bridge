@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   moodOf,
   sessionsLine,
@@ -7,6 +8,7 @@ import {
   type AgentActions,
   type AgentLine,
   type AgentsState,
+  type Asking,
   type LineNotes,
 } from "../agents.ts";
 import { Character } from "../characters/Character.tsx";
@@ -52,6 +54,16 @@ function Row({
               onClick={() => actions.resume(line)}
             >
               Retomar
+            </button>
+          ) : null}
+          {line.endAction ? (
+            <button
+              type="button"
+              className="capsule"
+              disabled={busy}
+              onClick={() => actions.end(line)}
+            >
+              {line.endAction}
             </button>
           ) : null}
           {line.attachCommand ? (
@@ -168,17 +180,58 @@ function HereCard({
   );
 }
 
+export function EndCard({ asking, actions }: { asking: Asking; actions: AgentActions }) {
+  const { title, message, action } = asking.confirmation;
+  return (
+    <Glass className="ask" tint="red" label={title}>
+      <h2 className="ask-title">{title}</h2>
+      <p className="ask-message">{message}</p>
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={actions.cancel}>
+          Cancelar
+        </button>
+        <button type="button" className="capsule danger" onClick={actions.confirm}>
+          {action}
+        </button>
+      </div>
+    </Glass>
+  );
+}
+
+function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const open = dialog.current;
+    if (open && !open.open) open.showModal();
+    return () => open?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="ask-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        actions.cancel();
+      }}
+    >
+      <EndCard asking={asking} actions={actions} />
+    </dialog>
+  );
+}
+
 export function AgentsTab({
   here,
   agents,
   busy = new Set(),
   notes = {},
+  asking = null,
   actions,
 }: {
   here: Here;
   agents: AgentsState;
   busy?: ReadonlySet<string>;
   notes?: LineNotes;
+  asking?: Asking | null;
   actions: AgentActions;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
@@ -215,11 +268,21 @@ export function AgentsTab({
           </Glass>
         </>
       ) : null}
+      {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
     </Page>
   );
 }
 
 export function LiveAgentsTab({ here }: { here: Here }) {
-  const { agents, busy, notes, actions } = useAgents();
-  return <AgentsTab here={here} agents={agents} busy={busy} notes={notes} actions={actions} />;
+  const { agents, busy, notes, asking, actions } = useAgents();
+  return (
+    <AgentsTab
+      here={here}
+      agents={agents}
+      busy={busy}
+      notes={notes}
+      asking={asking}
+      actions={actions}
+    />
+  );
 }

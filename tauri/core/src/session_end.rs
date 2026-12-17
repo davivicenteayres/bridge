@@ -4,11 +4,12 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::agents::{is_attach_id, label};
 use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
 use crate::computer::Computer;
 use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS, kiwi_candidates};
 use crate::sessions::checks;
-use crate::sessions::{Kind, Session, SessionError, Sessions};
+use crate::sessions::{Kind, Session, SessionError, SessionList, Sessions};
 
 pub const SEAT_TOKEN: &str = "KIWI_SEAT_TOKEN";
 const KIWI_TIMEOUT: Duration = Duration::from_secs(30);
@@ -220,21 +221,26 @@ fn kiwi_error(result: &CommandResult, what: &str) -> Option<SessionError> {
 }
 
 fn short_id(session: &Session) -> Option<&str> {
-    session.short_id.as_deref().filter(|id| {
-        id.len() == 8
-            && id
-                .chars()
-                .all(|character| character.is_ascii_digit() || ('a'..='f').contains(&character))
-    })
+    session.short_id.as_deref().filter(|id| is_attach_id(id))
 }
 
-fn label(session: &Session) -> &str {
-    session
-        .name
-        .as_deref()
-        .filter(|name| !name.is_empty())
-        .or(session.short_id.as_deref())
-        .unwrap_or("sem nome")
+pub fn find<'a>(list: &'a SessionList, short_id: &str) -> Option<&'a Session> {
+    list.sessions
+        .iter()
+        .find(|session| session.short_id.as_deref() == Some(short_id))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EndNotice {
+    pub text: String,
+    pub problem: bool,
+}
+
+pub fn report(outcome: &EndOutcome, session: &Session, computer: Computer) -> EndNotice {
+    EndNotice {
+        text: notice(outcome, session, computer),
+        problem: outcome.state != EndState::Removed || outcome.seat_problem.is_some(),
+    }
 }
 
 pub fn can_end(session: &Session) -> bool {

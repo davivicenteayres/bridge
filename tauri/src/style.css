@@ -274,6 +274,11 @@ small {
   font-size: 15px;
 }
 
+.capsule.danger {
+  background: var(--red);
+  color: light-dark(#fff, #1a0505);
+}
+
 .capsule:disabled {
   cursor: default;
   opacity: 0.55;
@@ -622,4 +627,38 @@ small {
 
 .computer.away {
   opacity: 0.8;
+}
+
+.ask-dialog {
+  width: min(520px, calc(100% - 64px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+
+.ask-dialog::backdrop {
+  background: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
+  backdrop-filter: blur(6px);
+}
+
+.ask {
+  padding: 20px 22px;
+}
+
+.ask-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.ask-message {
+  margin: 0 0 16px;
+  line-height: 1.45;
+}
+
+.ask-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

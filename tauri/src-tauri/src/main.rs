@@ -18,6 +18,8 @@ fn main() -> ExitCode {
             this_computer,
             agents::list_agents,
             agents::resume_agent,
+            agents::end_confirmation,
+            agents::end_agent,
         ])
         .run(tauri::generate_context!());
     match ran {

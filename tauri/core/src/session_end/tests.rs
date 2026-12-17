@@ -455,3 +455,28 @@ fn a_held_seat_never_shows_its_token() {
     let shown = format!("{held:?}");
     assert!(!shown.contains(TOKEN), "{shown}");
 }
+
+#[test]
+fn the_report_marks_anything_short_of_a_clean_removal_as_a_problem() {
+    let alive = session(true, Some("aa11bb22"), Kind::Background);
+    assert!(!report(&removed(Some("b1")), &alive, Computer::Mac).problem);
+    let stuck = EndOutcome {
+        seat_problem: Some("O assento ficou.".to_owned()),
+        ..removed(None)
+    };
+    assert!(report(&stuck, &alive, Computer::Mac).problem);
+    let failed = EndOutcome::failed(SessionError::Failed("não deu".to_owned()));
+    assert!(report(&failed, &alive, Computer::Mac).problem);
+}
+
+#[tokio::test]
+async fn a_session_is_found_by_its_short_id() {
+    let shared = world(true, true, &[]);
+    let (sessions, _) = tools(&shared, Some(KIWI));
+    let listed = sessions.list().await;
+    assert_eq!(
+        find(&listed, "aa11bb22").and_then(|found| found.name.as_deref()),
+        Some("side-project-b1")
+    );
+    assert!(find(&listed, "bb22cc33").is_none());
+}

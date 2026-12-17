@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::computer::Computer;
+use crate::session_end;
 use crate::sessions::{Kind, Session, SessionList, State};
 
 pub const RESUME_MESSAGE: &str =
@@ -43,6 +44,7 @@ pub struct AgentLine {
     pub shown: Shown,
     pub in_terminal: bool,
     pub can_resume: bool,
+    pub end_action: Option<String>,
     pub attach_command: Option<String>,
 }
 
@@ -73,6 +75,15 @@ fn folder_name(cwd: &str) -> String {
         .to_owned()
 }
 
+pub fn label(session: &Session) -> String {
+    session
+        .name
+        .clone()
+        .filter(|name| !name.is_empty())
+        .or_else(|| session.short_id.clone())
+        .unwrap_or_else(|| "sessão".to_owned())
+}
+
 fn line(session: &Session) -> AgentLine {
     let in_terminal = session.kind == Kind::Interactive;
     let shown = shown(session);
@@ -80,12 +91,7 @@ fn line(session: &Session) -> AgentLine {
         .short_id
         .as_deref()
         .filter(|id| !in_terminal && is_attach_id(id));
-    let label = session
-        .name
-        .clone()
-        .filter(|name| !name.is_empty())
-        .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| "sessão".to_owned());
+    let label = label(session);
     let id = session
         .session_id
         .clone()
@@ -104,6 +110,7 @@ fn line(session: &Session) -> AgentLine {
             && !session.is_alive()
             && session.session_id.is_some()
             && shown != Shown::Failed,
+        end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
     }
 }
@@ -206,6 +213,22 @@ mod tests {
         let terminal = view_of(session(Kind::Interactive, Some(State::Working), Some(9)));
         let line = &terminal.in_terminal[0];
         assert!(!line.can_resume && line.attach_command.is_none());
+    }
+
+    #[test]
+    fn a_background_session_can_be_stopped_or_taken_off_the_list_and_a_terminal_cannot() {
+        let alive = view_of(session(Kind::Background, Some(State::Working), Some(9)));
+        assert_eq!(alive.background[0].end_action.as_deref(), Some("Parar"));
+        let asleep = view_of(session(Kind::Background, Some(State::Done), None));
+        assert_eq!(
+            asleep.background[0].end_action.as_deref(),
+            Some("Tirar da lista")
+        );
+        let terminal = view_of(session(Kind::Interactive, Some(State::Working), Some(9)));
+        assert_eq!(terminal.in_terminal[0].end_action, None);
+        let mut odd = session(Kind::Background, Some(State::Working), Some(9));
+        odd.short_id = Some("not-hex!".to_owned());
+        assert_eq!(view_of(odd).background[0].end_action, None);
     }
 
     #[test]
