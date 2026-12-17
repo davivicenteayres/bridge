@@ -95,12 +95,12 @@ public struct BridgeLog: Sendable {
             write(.debug, area, "\(line)\(input) → 0 em \(time)")
             return
         }
+        let why = LogText.firstLine(result.stderr).map { ": \($0)" } ?? ""
         if !result.timedOut, Self.expected.contains(result.exitCode) {
-            write(.debug, area, "\(line)\(input) → \(result.exitCode) em \(time) (esperado)")
+            write(.debug, area, "\(line)\(input) → \(result.exitCode) em \(time) (esperado)\(why)")
             return
         }
         let end = result.timedOut ? "passou do tempo" : "saiu com \(result.exitCode)"
-        let why = LogText.firstLine(result.stderr).map { ": \($0)" } ?? ""
         write(.error, area, "\(line)\(input) → \(end) em \(time)\(why)")
     }
 }

@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
@@ -12,6 +13,10 @@ pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_FLAG)
+}
+
+pub fn demo_data_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
 struct DemoSession {
@@ -243,6 +248,13 @@ mod tests {
         assert!(wants_demo(["bridge", "--demo"]));
         assert!(!wants_demo(["bridge"]));
         assert!(!wants_demo(["bridge", "--demonstration"]));
+    }
+
+    #[test]
+    fn the_demo_keeps_its_files_in_a_folder_of_its_own() {
+        let folder = demo_data_dir();
+        assert!(folder.starts_with(std::env::temp_dir()));
+        assert!(folder.ends_with(format!("bridge-demo-{}", std::process::id())));
     }
 
     #[tokio::test]
