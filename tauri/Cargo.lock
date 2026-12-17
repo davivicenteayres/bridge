@@ -156,8 +156,10 @@ name = "bridge-app"
 version = "0.1.0"
 dependencies = [
  "bridge-core",
+ "bridge-win-sys",
  "tauri",
  "tauri-build",
+ "tokio",
 ]
 
 [[package]]

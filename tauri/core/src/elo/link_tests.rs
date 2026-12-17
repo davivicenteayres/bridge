@@ -214,3 +214,22 @@ async fn the_same_pipe_serves_one_relay_after_another() {
         world.becomes(EloLinkState::NaoLigado).await;
     }
 }
+
+#[tokio::test]
+async fn the_demo_link_looks_on_but_has_nothing_behind_it() {
+    let link = EloLink::for_demo();
+    assert_eq!(link.state(), EloLinkState::Ligado);
+    assert!(link.client().is_none());
+    assert_eq!(link.last_end(), None);
+}
+
+#[test]
+fn the_screen_gets_the_three_states_by_name() {
+    let names = [
+        EloLinkState::NaoLigado,
+        EloLinkState::Procurando,
+        EloLinkState::Ligado,
+    ]
+    .map(|state| serde_json::to_string(&state).unwrap());
+    assert_eq!(names, [r#""nao-ligado""#, r#""procurando""#, r#""ligado""#]);
+}

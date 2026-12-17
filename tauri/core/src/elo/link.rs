@@ -38,6 +38,12 @@ impl Default for EloLink {
 }
 
 impl EloLink {
+    pub fn for_demo() -> Self {
+        let link = Self::default();
+        link.state.send_replace(EloLinkState::Ligado);
+        link
+    }
+
     pub fn state(&self) -> EloLinkState {
         *self.state.borrow()
     }

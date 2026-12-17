@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod elo;
 mod presets;
 mod settings;
 
@@ -33,8 +34,15 @@ fn main() -> ExitCode {
     } else {
         agents::Agents::default()
     };
+    let elo = if demo {
+        elo::Elo::demo()
+    } else {
+        elo::Elo::default()
+    };
+    let link = elo.clone();
     let ran = tauri::Builder::default()
         .setup(move |app| {
+            elo::start(app.handle(), &link, demo);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -49,6 +57,7 @@ fn main() -> ExitCode {
             Ok(())
         })
         .manage(agents)
+        .manage(elo)
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
@@ -65,6 +74,7 @@ fn main() -> ExitCode {
             presets::delete_preset,
             settings::read_settings,
             settings::set_accepts_warnings,
+            elo::elo_state,
         ])
         .run(tauri::generate_context!());
     match ran {
