@@ -1,0 +1,320 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::agents::{AgentLine, Shown, folder_name};
+use crate::roles::AgentRole;
+use crate::stamp::Stamp;
+
+pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
+pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
+pub const NOT_LINKED: &str =
+    "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
+pub const LINK_LOST: &str = "O elo com o Mac caiu.";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacStatus {
+    pub bridge: String,
+    pub on_power: Option<bool>,
+    pub lid_open: Option<bool>,
+    pub external_display: Option<bool>,
+    pub memory_used_bytes: u64,
+    pub memory_total_bytes: u64,
+    pub available_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacSession {
+    pub session: Option<String>,
+    #[serde(rename = "shortID")]
+    pub short_id: Option<String>,
+    pub name: Option<String>,
+    pub folder: String,
+    pub kind: String,
+    pub state: String,
+    pub started_at: Stamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacSessions {
+    pub sessions: Vec<MacSession>,
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacTask {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacSeat {
+    pub channel: String,
+    pub handle: String,
+    pub role: Option<String>,
+    pub state: Option<String>,
+    pub task: Option<MacTask>,
+    pub needs_person: bool,
+    pub session: Option<String>,
+    pub running: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacSeats {
+    pub channels: bool,
+    pub seats: Vec<MacSeat>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MacReading {
+    pub status: MacStatus,
+    pub sessions: MacSessions,
+    pub seats: MacSeats,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacProblem {
+    NotLinked,
+    Failed(String),
+}
+
+pub type MacFuture<'a> = Pin<Box<dyn Future<Output = Result<MacReading, MacProblem>> + Send + 'a>>;
+
+pub trait MacSource: Send + Sync {
+    fn read(&self) -> MacFuture<'_>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Link {
+    NotLinked,
+    Live,
+    Stale,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mood {
+    Working,
+    NeedsYou,
+    Resting,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacAgent {
+    pub name: String,
+    pub role: Option<AgentRole>,
+    pub project: String,
+    pub task: Option<String>,
+    pub mood: Mood,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacView {
+    pub link: Link,
+    pub seen: Option<String>,
+    pub problem: Option<String>,
+    pub status: Option<MacStatus>,
+    pub background: Vec<AgentLine>,
+    pub in_terminal: Vec<AgentLine>,
+    pub agents: Vec<MacAgent>,
+}
+
+impl MacView {
+    fn not_linked(problem: Option<String>) -> Self {
+        Self {
+            link: Link::NotLinked,
+            seen: None,
+            problem,
+            status: None,
+            background: Vec::new(),
+            in_terminal: Vec::new(),
+            agents: Vec::new(),
+        }
+    }
+}
+
+pub fn ago(seconds: i64) -> String {
+    if seconds < 5 {
+        return "agora".to_owned();
+    }
+    if seconds < 60 {
+        return format!("há {seconds} s");
+    }
+    if seconds < 3600 {
+        return format!("há {} min", seconds / 60);
+    }
+    if seconds < 86_400 {
+        let minutes = seconds % 3600 / 60;
+        return if minutes == 0 {
+            format!("há {} h", seconds / 3600)
+        } else {
+            format!("há {} h {minutes} min", seconds / 3600)
+        };
+    }
+    format!("há {} d {} h", seconds / 86_400, seconds % 86_400 / 3600)
+}
+
+fn shown(state: &str) -> Shown {
+    match state {
+        "working" => Shown::Working,
+        "waiting" => Shown::Waiting,
+        "needsYou" => Shown::NeedsYou,
+        "asleep" => Shown::Asleep,
+        "stopped" => Shown::Stopped,
+        "failed" => Shown::Failed,
+        _ => Shown::Unknown,
+    }
+}
+
+fn label(session: &MacSession) -> String {
+    session
+        .name
+        .clone()
+        .filter(|name| !name.is_empty())
+        .or_else(|| session.short_id.clone())
+        .unwrap_or_else(|| "sessão".to_owned())
+}
+
+fn line(session: &MacSession) -> AgentLine {
+    let label = label(session);
+    let id = session
+        .session
+        .clone()
+        .or_else(|| session.short_id.clone())
+        .unwrap_or_else(|| format!("{label}\n{}\n{}", session.folder, session.started_at));
+    AgentLine {
+        id,
+        label,
+        folder: session.folder.clone(),
+        folder_name: folder_name(&session.folder),
+        short_id: session.short_id.clone(),
+        session_id: session.session.clone(),
+        shown: shown(&session.state),
+        in_terminal: session.kind == "terminal",
+        can_resume: false,
+        end_action: None,
+        attach_command: None,
+    }
+}
+
+fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
+    let seat = session.session.as_deref().and_then(|id| {
+        seats
+            .iter()
+            .find(|seat| seat.session.as_deref() == Some(id))
+    });
+    let name = seat.map_or_else(|| label(session), |seat| format!("@{}", seat.handle));
+    let role = seat
+        .and_then(|seat| seat.role.as_deref())
+        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
+        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
+        .or_else(|| session.name.as_deref().and_then(AgentRole::from_word));
+    let mood = if seat.is_some_and(|seat| seat.needs_person) || session.state == "needsYou" {
+        Mood::NeedsYou
+    } else if session.state == "working" {
+        Mood::Working
+    } else {
+        Mood::Resting
+    };
+    MacAgent {
+        name,
+        role,
+        project: folder_name(&session.folder),
+        task: seat
+            .and_then(|seat| seat.task.as_ref())
+            .map(|task| task.title.clone()),
+        mood,
+    }
+}
+
+fn is_on_the_ponte(session: &MacSession) -> bool {
+    session.kind == "background"
+        && matches!(session.state.as_str(), "working" | "waiting" | "needsYou")
+}
+
+fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<String>) -> MacView {
+    let mut sessions: Vec<&MacSession> = reading
+        .sessions
+        .sessions
+        .iter()
+        .filter(|session| matches!(session.kind.as_str(), "background" | "terminal"))
+        .collect();
+    sessions.sort_by_key(|session| std::cmp::Reverse(session.started_at));
+    let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
+        .iter()
+        .map(|session| line(session))
+        .partition(|line| line.in_terminal);
+    let agents = sessions
+        .iter()
+        .filter(|session| is_on_the_ponte(session))
+        .map(|session| agent(session, &reading.seats.seats))
+        .collect();
+    MacView {
+        link,
+        seen: Some(seen),
+        problem: problem.or_else(|| reading.sessions.problem.clone()),
+        status: Some(reading.status.clone()),
+        background,
+        in_terminal,
+        agents,
+    }
+}
+
+#[derive(Default)]
+struct Watched {
+    last: Option<(MacReading, Stamp)>,
+    problem: Option<MacProblem>,
+}
+
+#[derive(Default)]
+pub struct MacWatch {
+    watched: Mutex<Watched>,
+}
+
+impl MacWatch {
+    pub async fn refresh(&self, source: &dyn MacSource, now: Stamp) {
+        let read = source.read().await;
+        let mut watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
+        match read {
+            Ok(reading) => {
+                watched.last = Some((reading, now));
+                watched.problem = None;
+            }
+            Err(problem) => watched.problem = Some(problem),
+        }
+    }
+
+    pub fn view(&self, now: Stamp) -> MacView {
+        let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
+        let problem = watched.problem.as_ref().map(|problem| match problem {
+            MacProblem::NotLinked => LINK_LOST.to_owned(),
+            MacProblem::Failed(why) => why.clone(),
+        });
+        let Some((reading, read_at)) = &watched.last else {
+            return MacView::not_linked(match &watched.problem {
+                Some(MacProblem::Failed(why)) => Some(why.clone()),
+                Some(MacProblem::NotLinked) | None => None,
+            });
+        };
+        let age = now.unix().saturating_sub(read_at.unix()).max(0);
+        let fresh = i64::try_from(MAC_FRESH_FOR.as_secs()).unwrap_or(i64::MAX);
+        let link = if watched.problem.is_none() && age <= fresh {
+            Link::Live
+        } else {
+            Link::Stale
+        };
+        view_of(reading, link, ago(age), problem)
+    }
+}
+
+#[cfg(test)]
+mod tests;

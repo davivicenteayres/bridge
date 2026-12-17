@@ -7,6 +7,7 @@ pub mod elo;
 mod fake;
 mod game_mode;
 mod history;
+pub mod mac_view;
 mod parked;
 mod preset_choices;
 mod presets;
