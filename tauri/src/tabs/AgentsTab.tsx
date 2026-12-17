@@ -15,6 +15,8 @@ import {
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
+import { StatusPills } from "../mac/StatusPills.tsx";
+import { seenLine, statusWords, useMacView, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
@@ -233,6 +235,75 @@ function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions 
   );
 }
 
+const nothing = () => {};
+
+const readOnly: AgentActions = {
+  resume: nothing,
+  copy: nothing,
+  end: nothing,
+  confirm: nothing,
+  cancel: nothing,
+};
+
+const noneBusy: ReadonlySet<string> = new Set();
+
+export function seeOnly(lines: AgentLine[]): AgentLine[] {
+  return lines.map((line) => ({ ...line, canResume: false, endAction: null, attachCommand: null }));
+}
+
+export function AwayCard({ computer, mac }: { computer: Computer; mac: MacView | null }) {
+  const name = computerName(computer);
+  const words = mac ? statusWords(mac.status) : [];
+  const seen = mac ? seenLine(mac) : null;
+  return (
+    <Glass className="computer away" label={name}>
+      <div className="computer-head">
+        <ComputerIcon kind={kindOf(computer)} />
+        <div className="computer-title">
+          <b className="computer-name">{name}</b>
+          <span className="secondary"> · {kindOf(computer)}</span>
+        </div>
+        <StatusPills words={words} />
+      </div>
+      {!mac || mac.link === "notLinked" ? (
+        <p className="secondary empty">
+          {seen ?? `As sessões do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
+        </p>
+      ) : (
+        <>
+          {seen ? (
+            <p
+              className={mac.link === "stale" ? "session-notice problem" : "tertiary seen"}
+              role={mac.link === "stale" ? "status" : undefined}
+            >
+              {seen}
+            </p>
+          ) : null}
+          {mac.background.length + mac.inTerminal.length === 0 ? (
+            <p className="secondary empty">Nenhuma sessão no {name}.</p>
+          ) : null}
+          <Block
+            title="Em segundo plano"
+            lines={seeOnly(mac.background)}
+            computer={computer}
+            busy={noneBusy}
+            notes={{}}
+            actions={readOnly}
+          />
+          <Block
+            title="Abertas num terminal"
+            lines={seeOnly(mac.inTerminal)}
+            computer={computer}
+            busy={noneBusy}
+            notes={{}}
+            actions={readOnly}
+          />
+        </>
+      )}
+    </Glass>
+  );
+}
+
 export function AgentsTab({
   here,
   agents,
@@ -241,6 +312,7 @@ export function AgentsTab({
   asking = null,
   notice = null,
   actions,
+  mac = null,
 }: {
   here: Here;
   agents: AgentsState;
@@ -249,6 +321,7 @@ export function AgentsTab({
   asking?: Asking | null;
   notice?: Note | null;
   actions: AgentActions;
+  mac?: MacView | null;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
@@ -270,19 +343,7 @@ export function AgentsTab({
             notice={notice}
             actions={actions}
           />
-          <Glass className="computer away" label={computerName(other(computer))}>
-            <div className="computer-head">
-              <ComputerIcon kind={kindOf(other(computer))} />
-              <div>
-                <b className="computer-name">{computerName(other(computer))}</b>
-                <span className="secondary"> · {kindOf(other(computer))}</span>
-              </div>
-            </div>
-            <p className="secondary empty">
-              As sessões do {computerName(other(computer))} aparecem aqui quando as duas Bridges
-              estiverem ligadas.
-            </p>
-          </Glass>
+          <AwayCard computer={other(computer)} mac={computer === "windows" ? mac : null} />
         </>
       ) : null}
       {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
@@ -292,8 +353,10 @@ export function AgentsTab({
 
 export function LiveAgentsTab({ here }: { here: Here }) {
   const { agents, busy, notes, asking, notice, actions } = useAgents();
+  const mac = useMacView();
   return (
     <AgentsTab
+      mac={mac}
       here={here}
       agents={agents}
       busy={busy}
