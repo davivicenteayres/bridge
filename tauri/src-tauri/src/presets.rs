@@ -16,6 +16,15 @@ impl Presets {
     fn store(&self) -> MutexGuard<'_, PresetStore> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    pub fn find(&self, id: &str) -> Result<Preset, String> {
+        self.store()
+            .load()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|preset| preset.id == id)
+            .ok_or_else(|| format!("Não achei o preset {id}."))
+    }
 }
 
 #[tauri::command]
