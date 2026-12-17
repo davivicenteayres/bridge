@@ -28,6 +28,7 @@ export type AgentLine = {
   canResume: boolean;
   endAction: string | null;
   attachCommand: string | null;
+  opensTerminal: boolean;
   parked: string | null;
   role: Role | null;
   seat: SeatLine | null;
@@ -117,7 +118,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const shown = parseShown(value["shown"]);
   const role = parseRole(value["role"]);
   const seat = parseSeat(value["seat"]);
-  const { inTerminal, canResume } = value;
+  const { inTerminal, canResume, opensTerminal } = value;
   if (
     id === null ||
     label === null ||
@@ -132,7 +133,8 @@ export function parseLine(value: unknown): AgentLine | null {
     seat === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
-    typeof canResume !== "boolean"
+    typeof canResume !== "boolean" ||
+    typeof opensTerminal !== "boolean"
   ) {
     return null;
   }
@@ -148,6 +150,7 @@ export function parseLine(value: unknown): AgentLine | null {
     canResume,
     endAction,
     attachCommand,
+    opensTerminal,
     parked,
     role,
     seat,
@@ -277,6 +280,7 @@ function why(error: unknown): string {
 export type AgentActions = {
   resume: (line: AgentLine) => void;
   copy: (line: AgentLine) => void;
+  terminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
   confirm: () => void;
   cancel: () => void;
@@ -351,6 +355,16 @@ export function useAgents(every = 10_000): {
         void act(line, async () => {
           await invoke("resume_agent", { sessionId: line.sessionId });
           return { text: "Retomada.", problem: false };
+        });
+    },
+    terminal: (line) => {
+      const shortId = line.shortId;
+      if (shortId && line.opensTerminal)
+        void act(line, async () => {
+          const opened: unknown = await invoke("open_in_terminal", { shortId });
+          return typeof opened === "string"
+            ? { text: opened, problem: false }
+            : { text: unknownAnswer, problem: true };
         });
     },
     end: (line) => {

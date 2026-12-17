@@ -24,6 +24,7 @@ const line = {
   canResume: false,
   endAction: "Parar",
   attachCommand: "claude attach 4c86d518",
+  opensTerminal: false,
   parked: null,
   role: null,
   seat: null,
@@ -164,4 +165,24 @@ test("a seat waiting for the person turns the character to needs-you, and no tas
   expect(lineMood({ ...working, seat: null })).toBe("working");
   expect(taskWords(seat)).toBe("Lista de sessões");
   expect(taskWords({ ...seat, task: null })).toBe("sem tarefa");
+});
+
+test("a line says whether it opens in the terminal, or it is refused", () => {
+  const view = parseAgents({
+    computer: "windows",
+    background: [{ ...line, opensTerminal: true }],
+    inTerminal: [],
+    problem: null,
+  });
+  expect(view?.background[0]?.opensTerminal).toBe(true);
+  for (const wrong of [{ opensTerminal: "yes" }, { opensTerminal: undefined }]) {
+    expect(
+      parseAgents({
+        computer: "windows",
+        background: [{ ...line, ...wrong }],
+        inTerminal: [],
+        problem: null,
+      }),
+    ).toBeNull();
+  }
 });

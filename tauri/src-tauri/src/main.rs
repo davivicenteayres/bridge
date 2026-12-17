@@ -204,6 +204,7 @@ fn main() -> ExitCode {
             start_section,
             start_sheet,
             agents::list_agents,
+            agents::open_in_terminal,
             agents::resume_agent,
             agents::open_session,
             agents::new_session_name,

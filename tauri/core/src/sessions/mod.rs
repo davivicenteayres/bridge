@@ -261,6 +261,10 @@ impl Sessions {
         self.host.computer
     }
 
+    pub fn claude_program(&self) -> Option<&str> {
+        self.host.claude.as_deref()
+    }
+
     pub async fn list(&self) -> SessionList {
         let computer = self.computer();
         let result = self
