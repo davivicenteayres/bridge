@@ -4,7 +4,8 @@ import { demo } from "./demo.ts";
 import { hereComputer, type Here } from "./here.ts";
 import { Footer } from "./shell/Footer.tsx";
 import { Tabs } from "./shell/Tabs.tsx";
-import { firstTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
+import { invoke } from "@tauri-apps/api/core";
+import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
 import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { BridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
@@ -84,9 +85,19 @@ export function Shell({
 
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
+  const [start, setStart] = useState<TabId>(firstTab);
 
   useEffect(() => {
     let current = true;
+    invoke("start_section").then(
+      (answer) => {
+        const tab = parseTab(answer);
+        if (current && tab) setStart(tab);
+      },
+      () => {
+        if (current) setStart(firstTab);
+      },
+    );
     thisComputer().then(
       (computer) => {
         if (current) setHere(computer ? { state: "known", computer } : { state: "unknown" });
@@ -100,5 +111,5 @@ export function App() {
     };
   }, []);
 
-  return <Shell here={here} />;
+  return <Shell key={start} here={here} start={start} />;
 }

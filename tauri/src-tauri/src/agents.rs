@@ -2,9 +2,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
+use bridge_core::demo::{DEMO_CLAUDE, DEMO_KIWI, DemoRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
-use bridge_core::{ClaudeHost, CommandRunner, ProcessRunner};
+use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
 pub struct Agents {
@@ -29,6 +30,17 @@ impl Default for Agents {
 }
 
 impl Agents {
+    pub fn demo() -> Self {
+        let computer = Computer::current();
+        let runner: Arc<dyn CommandRunner> = Arc::new(DemoRunner::new(computer));
+        let host =
+            ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+        Self {
+            sessions: Sessions::new(host, runner.clone()),
+            kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+        }
+    }
+
     async fn session(&self, short_id: &str) -> Result<Session, String> {
         if !agents::is_attach_id(short_id) {
             return Err(format!("Sessão inválida: {short_id}"));
