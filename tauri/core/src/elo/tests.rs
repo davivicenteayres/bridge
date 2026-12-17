@@ -229,10 +229,22 @@ async fn text_that_is_not_ascii_goes_escaped_and_stays_the_same_json() {
         let line = mac.hear().await;
         assert!(line.is_ascii(), "{line}");
         assert!(line.contains(r"c\u00f3digo"), "{line}");
-        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{"nonce":"n","summary":[]}}"#).await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{"nonce":"n","summary":[],"signed":[]}}"#).await;
     };
     let (challenge, ()) = tokio::join!(client.challenge(&start), mac_side);
     assert_eq!(challenge.map(|c| c.signed), Ok(Vec::new()));
+}
+
+#[tokio::test]
+async fn a_challenge_without_the_mac_lines_is_not_signed() {
+    let (mut mac, mut client) = connected().await;
+    let mac_side = async {
+        mac.hear().await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{"nonce":"n","summary":["Parar"]}}"#).await;
+    };
+    let command = stop();
+    let (challenge, ()) = tokio::join!(client.challenge(&command), mac_side);
+    assert_eq!(challenge.err(), Some(EloError::BadResult));
 }
 
 #[tokio::test]

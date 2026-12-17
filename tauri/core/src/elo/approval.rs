@@ -2,8 +2,39 @@ use super::command::Command;
 
 pub const HEADER: &str = "kiwibridge-elo-action-v1";
 
+const FORMAT: &[(u32, u32)] = &[
+    (0x00AD, 0x00AD),
+    (0x0600, 0x0605),
+    (0x061C, 0x061C),
+    (0x06DD, 0x06DD),
+    (0x070F, 0x070F),
+    (0x0890, 0x0891),
+    (0x08E2, 0x08E2),
+    (0x180E, 0x180E),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x2064),
+    (0x2066, 0x206F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF9, 0xFFFB),
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0001, 0xE0001),
+    (0xE0020, 0xE007F),
+];
+
+fn is_format(c: char) -> bool {
+    let code = u32::from(c);
+    FORMAT
+        .iter()
+        .any(|(low, high)| (*low..=*high).contains(&code))
+}
+
 fn is_clean(text: &str) -> bool {
-    !text.chars().any(char::is_control)
+    !text.chars().any(|c| c.is_control() || is_format(c))
 }
 
 pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Option<String> {
@@ -144,5 +175,25 @@ mod tests {
             .is_none()
         );
         assert!(signed_text(&stop(), &[], "a\nnonce:b").is_none());
+    }
+
+    #[test]
+    fn format_characters_are_refused_like_the_mac_does() {
+        for hidden in [
+            '\u{00AD}',
+            '\u{200B}',
+            '\u{202E}',
+            '\u{2066}',
+            '\u{FEFF}',
+            '\u{E0041}',
+        ] {
+            let line = format!("repo:dev/side{hidden}project");
+            assert!(
+                signed_text(&stop(), &[line], NONCE).is_none(),
+                "{:X}",
+                u32::from(hidden)
+            );
+        }
+        assert!(signed_text(&stop(), &["repo:dev/side-project-ção".to_owned()], NONCE).is_some());
     }
 }

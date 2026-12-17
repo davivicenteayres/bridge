@@ -29,7 +29,6 @@ pub struct Progress {
 pub struct Challenge {
     pub nonce: String,
     pub summary: Vec<String>,
-    #[serde(default)]
     pub signed: Vec<String>,
 }
 
