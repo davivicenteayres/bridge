@@ -107,13 +107,20 @@ fn main() -> ExitCode {
         eprintln!("{why}");
         return ExitCode::FAILURE;
     }
+    let demo_count = match bridge_core::demo::demo_session_count(std::env::args()) {
+        Ok(count) => count,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
-    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
+    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::logging_to(log.log()),

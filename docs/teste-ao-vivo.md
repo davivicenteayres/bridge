@@ -490,7 +490,7 @@ depois; os outros rodam.
 | 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. O "Desligar tudo" para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
 | 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
 | 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
-| 🔑 W10: os passos 1 e 2 do T1 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
+| 🔑 W10.1 e W10.2 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
 
 ## W1. Instalação
 
@@ -666,8 +666,20 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
 
 ## W10. Memória e CPU
 
-O passo **T1 (#104, T4725)**: a Bridge instalada, parada e com 5 sessões, com o
-`scripts\weigh-tauri.ps1 -Running <pid>`. **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+O CI já pesa a demonstração nos dois sistemas (`scripts/weigh-tauri.ps1` e `scripts/weigh-tauri.sh`,
+no `tauri / windows` e no `tauri / macos-smoke`, #104, T4725). Aqui o peso é o da Bridge instalada, com
+sessões de verdade.
+
+1. 🔑 **Parada:** a Bridge instalada aberta na aba Agentes, sem sessão de teste. No PowerShell, com o
+   `scripts\weigh-tauri.ps1` deste repo:
+   ```powershell
+   .\scripts\weigh-tauri.ps1 -Running (Get-Process bridge | Sort-Object StartTime | Select-Object -First 1).Id
+   ```
+   Ele soma o `bridge.exe` e os processos do WebView2 que nascem dele por 60 s, imprime a média e o
+   pico, e sai com erro se a média passar do teto.
+2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
+   **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
 
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma
