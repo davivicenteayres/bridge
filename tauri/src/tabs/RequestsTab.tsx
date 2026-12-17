@@ -1,36 +1,96 @@
+import { useMacView, type BuildLine, type MacView } from "../mac/macView.ts";
+import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
+import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
-import type { Demo } from "../shell/places.ts";
 
-export function RequestsTab({ demo }: { demo: Demo }) {
-  const lines = [{ text: "O que os agentes pedem e espera você: um build, uma aprovação." }];
+export const requestTexts = {
+  lead: "Builds que os agentes pedem pro Mac: aprove ou negue daqui, com o Windows Hello.",
+  none: "Nenhum pedido agora.",
+  noneDetail:
+    "Quando um agente pedir um build ao Mac, o pedido aparece aqui enquanto o Touch ID espera.",
+  notLinked: "Os pedidos de build do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
+  notServed: "Esta Bridge do Mac não deixa aprovar builds pelo Windows. Atualize a Bridge do Mac.",
+  approve: "Aprovar",
+  deny: "Negar",
+  alsoMac: "O Touch ID do Mac também pode responder: vale o primeiro.",
+};
+
+function BuildCard({ build, moves }: { build: BuildLine; moves: Moves }) {
+  const busy = moves.running;
+  return (
+    <Glass className="card request-build" tint="orange" label={`Pedido de build do @${build.from}`}>
+      <p>
+        <b>@{build.from}</b> pede pra rodar <code>{build.command}</code> no {build.repo}.
+      </p>
+      <dl className="request-rows">
+        <dt>Commit</dt>
+        <dd>
+          <code>{build.commit}</code>
+        </dd>
+        <dt>Canal</dt>
+        <dd>{build.channel}</dd>
+        {build.task ? (
+          <>
+            <dt>Tarefa</dt>
+            <dd>{build.task}</dd>
+          </>
+        ) : null}
+      </dl>
+      <p className="secondary">
+        {build.waits}. {requestTexts.alsoMac}
+      </p>
+      <div className="buttons">
+        <button
+          type="button"
+          className="capsule"
+          disabled={busy || !moves.can("denyBuild")}
+          onClick={() => moves.run("denyBuild", [build.request])}
+        >
+          {requestTexts.deny}
+        </button>
+        <button
+          type="button"
+          className="capsule primary"
+          disabled={busy || !moves.can("approveBuild")}
+          onClick={() => moves.run("approveBuild", [build.request])}
+        >
+          {requestTexts.approve}
+        </button>
+      </div>
+    </Glass>
+  );
+}
+
+function Empty({ text, detail }: { text: string; detail?: string }) {
+  return (
+    <Glass className="card">
+      <p className="secondary">{text}</p>
+      {detail ? <p className="secondary">{detail}</p> : null}
+    </Glass>
+  );
+}
+
+export function RequestsTab({ mac, moves = noMoves }: { mac: MacView | null; moves?: Moves }) {
+  const lines = [{ text: requestTexts.lead }];
+  const builds = mac?.builds;
   return (
     <Page title="Pedidos" lines={lines}>
-      {demo.requests.length === 0 ? (
-        <Glass className="card">
-          <p className="secondary">Nenhum pedido agora.</p>
-        </Glass>
+      {mac === null || mac.link === "notLinked" ? (
+        <Empty text={requestTexts.notLinked} />
+      ) : builds === null || builds === undefined ? (
+        <Empty text={requestTexts.notServed} />
+      ) : builds.length === 0 ? (
+        <Empty text={requestTexts.none} detail={requestTexts.noneDetail} />
       ) : (
-        demo.requests.map((request) => (
-          <Glass
-            key={request.who}
-            className="card request"
-            tint="orange"
-            label={`Pedido do ${request.who}`}
-          >
-            <p>
-              <b>O {request.who}</b> {request.what}
-            </p>
-            <div className="buttons">
-              <button type="button" className="capsule" disabled>
-                Recusar
-              </button>
-              <button type="button" className="capsule primary" disabled>
-                Aprovar
-              </button>
-            </div>
-          </Glass>
-        ))
+        builds.map((build) => <BuildCard key={build.request} build={build} moves={moves} />)
       )}
+      <MoveNoteLine moves={moves} />
     </Page>
   );
+}
+
+export function LiveRequestsTab() {
+  const mac = useMacView();
+  const moves = useMacMoves(mac?.link ?? null);
+  return <RequestsTab mac={mac} moves={moves} />;
 }

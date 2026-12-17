@@ -11,8 +11,8 @@ use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
-    MacStatus, ProjectFolder,
+    MacBuild, MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings,
+    MacSource, MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -242,9 +242,21 @@ impl DemoMac {
                     },
                 ],
             }),
+            builds: Some(vec![MacBuild {
+                request: DEMO_BUILD.to_owned(),
+                repo: "web-server".to_owned(),
+                commit: "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f".to_owned(),
+                command: "test".to_owned(),
+                from: "b1".to_owned(),
+                channel: "web-server".to_owned(),
+                task: Some("T12".to_owned()),
+                until: Stamp::from_unix(Stamp::now().unix() + 100),
+            }]),
         }
     }
 }
+
+pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {

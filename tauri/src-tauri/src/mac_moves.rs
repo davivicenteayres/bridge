@@ -54,6 +54,12 @@ pub async fn mac_move(
             MacMove::ToMac { session } => agents.label_of(session).await,
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
             MacMove::Park | MacMove::Resume => None,
+            MacMove::Approve { request } | MacMove::Deny { request } => view
+                .builds
+                .iter()
+                .flatten()
+                .find(|build| build.request == *request)
+                .map(|build| build.repo.clone()),
         };
         asked.push(Asked { kind: one, name });
     }

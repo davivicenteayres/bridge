@@ -15,7 +15,7 @@ import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
-import { RequestsTab } from "./tabs/RequestsTab.tsx";
+import { LiveRequestsTab } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
 function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
@@ -27,7 +27,7 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
-      return <RequestsTab demo={demo} />;
+      return <LiveRequestsTab />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":

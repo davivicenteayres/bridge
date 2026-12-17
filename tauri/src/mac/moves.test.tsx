@@ -65,6 +65,7 @@ function view(over: Partial<MacView> = {}): MacView {
     problem: null,
     status: null,
     settings: null,
+    builds: null,
     background: [line({})],
     inTerminal: [
       line({

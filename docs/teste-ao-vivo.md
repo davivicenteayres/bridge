@@ -604,7 +604,15 @@ Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/k
 4. **"Desligar tudo"** no cabeçalho do cartão do Mac: aprovar. As sessões do Mac ficam estacionadas
    ("O Mac desligou tudo."). **Para os agentes deste canal também:** avisar no canal antes e só com o
    ok do dono. Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac religou.").
-5. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
+5. **Build pelo Windows (T5453, com o T5464 no Mac):** com o portão ligado no app do Mac ("Atender
+   pedidos"), o `b3` pede um build pelo canal de teste. Enquanto o Touch ID espera no Mac, a aba
+   **Pedidos** do Windows mostra o pedido (quem pediu, comando, repo, commit, "espera mais …").
+   **"Aprovar"**, e o cartão do Windows Hello abre: aprovar. A caixa do Touch ID do Mac **fecha
+   sozinha**, o canal recebe "Aprovado pelo Windows. Rodando …" e o resultado, e a aba diz
+   "Aprovado: o build roda no Mac, e o resultado sai no canal.". De novo com **"Negar"**: o Hello
+   também abre, o canal recebe "Negado pelo Windows. Nada foi rodado.". De novo respondendo no Touch
+   ID do Mac: o pedido some da aba do Windows em até 5 s.
+6. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
    `jobs/<id>` nos dois.
 → caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows, controlando os dois
 computadores"**.
