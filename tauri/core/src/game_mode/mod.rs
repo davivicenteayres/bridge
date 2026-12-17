@@ -2,6 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use crate::command::{CommandRequest, CommandResult, CommandRunner};
 use crate::history::HistoryStore;
 use crate::parked::{ParkedSeat, ParkedSession, ParkedSessions, ParkedStore};
@@ -20,7 +22,27 @@ pub enum ModeTarget {
     Game { now: bool },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+impl ModeTarget {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "code" => Some(Self::Code),
+            "free" => Some(Self::Game { now: false }),
+            "freeNow" => Some(Self::Game { now: true }),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsMode {
+    pub free: bool,
+    pub parked: usize,
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ModeStep {
     ListSessions,
     WaitTurns,
@@ -58,7 +80,8 @@ impl ModeStep {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "is", content = "text")]
 pub enum StepState {
     Running,
     Done(Option<String>),
@@ -67,11 +90,12 @@ pub enum StepState {
     Failed(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ModeEvent {
-    Plan(Vec<ModeStep>),
-    Step(ModeStep, StepState),
-    Output(ModeStep, String),
+    Plan { steps: Vec<ModeStep> },
+    Step { step: ModeStep, state: StepState },
+    Output { step: ModeStep, text: String },
     Finished { ok: bool, message: String },
 }
 
@@ -285,8 +309,30 @@ impl GameMode {
         &self.store
     }
 
+    pub fn mode(&self) -> WindowsMode {
+        match self.store.load() {
+            Ok(Some(parked)) => WindowsMode {
+                free: true,
+                parked: parked.sessions.len(),
+                problem: None,
+            },
+            Ok(None) => WindowsMode {
+                free: false,
+                parked: 0,
+                problem: None,
+            },
+            Err(error) => WindowsMode {
+                free: self.store.exists(),
+                parked: 0,
+                problem: Some(error.to_string()),
+            },
+        }
+    }
+
     pub async fn switch(&self, target: ModeTarget, cancel: &AtomicBool, emit: Emit<'_>) -> bool {
-        emit(ModeEvent::Plan(ModeStep::plan(target)));
+        emit(ModeEvent::Plan {
+            steps: ModeStep::plan(target),
+        });
         let (ok, message) = match target {
             ModeTarget::Code => self.to_code(cancel, emit).await,
             ModeTarget::Game { now } => self.to_game(now, cancel, emit).await,
@@ -296,7 +342,10 @@ impl GameMode {
     }
 
     fn fail(emit: Emit<'_>, step: ModeStep, message: String) -> (bool, String) {
-        emit(ModeEvent::Step(step, StepState::Failed(message.clone())));
+        emit(ModeEvent::Step {
+            step,
+            state: StepState::Failed(message.clone()),
+        });
         (false, message)
     }
 
@@ -309,29 +358,32 @@ impl GameMode {
             return;
         };
         if let Err(error) = write(history) {
-            emit(ModeEvent::Output(
-                ModeStep::StopSupervisor,
-                format!("não gravei o histórico do modo jogo: {error}"),
-            ));
+            emit(ModeEvent::Output {
+                step: ModeStep::StopSupervisor,
+                text: format!("não gravei o histórico do modo jogo: {error}"),
+            });
         }
     }
 
     async fn to_game(&self, now: bool, cancel: &AtomicBool, emit: Emit<'_>) -> (bool, String) {
-        emit(ModeEvent::Step(ModeStep::ListSessions, StepState::Running));
+        emit(ModeEvent::Step {
+            step: ModeStep::ListSessions,
+            state: StepState::Running,
+        });
         let list = self.sessions.list().await;
         if let Some(problem) = list.problem {
             return Self::fail(emit, ModeStep::ListSessions, problem);
         }
         let open: Vec<Session> = list.sessions.into_iter().filter(is_open).collect();
         let alive: Vec<&Session> = open.iter().filter(|s| s.is_alive()).collect();
-        emit(ModeEvent::Step(
-            ModeStep::ListSessions,
-            StepState::Done(Some(format!(
+        emit(ModeEvent::Step {
+            step: ModeStep::ListSessions,
+            state: StepState::Done(Some(format!(
                 "{} rodando, {} dormindo",
                 alive.len(),
                 open.len() - alive.len()
             ))),
-        ));
+        });
 
         let earlier = match self.store.load() {
             Ok(earlier) => earlier,
@@ -370,12 +422,15 @@ impl GameMode {
         }
 
         if alive.is_empty() {
-            emit(ModeEvent::Step(
-                ModeStep::StopSessions,
-                StepState::Skipped("Nenhuma sessão rodando".to_owned()),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::StopSessions,
+                state: StepState::Skipped("Nenhuma sessão rodando".to_owned()),
+            });
         } else {
-            emit(ModeEvent::Step(ModeStep::StopSessions, StepState::Running));
+            emit(ModeEvent::Step {
+                step: ModeStep::StopSessions,
+                state: StepState::Running,
+            });
             let mut problems = Vec::new();
             for session in &alive {
                 let Some(short_id) = &session.short_id else {
@@ -386,14 +441,14 @@ impl GameMode {
                     problems.push(format!("{label}: {error}"));
                 }
             }
-            emit(ModeEvent::Step(
-                ModeStep::StopSessions,
-                if problems.is_empty() {
+            emit(ModeEvent::Step {
+                step: ModeStep::StopSessions,
+                state: if problems.is_empty() {
                     StepState::Done(Some(format!("{} paradas", alive.len())))
                 } else {
                     StepState::Warning(problems.join("; "))
                 },
-            ));
+            });
         }
 
         let entries: Vec<_> = parked.sessions.iter().map(ParkedSession::entry).collect();
@@ -401,17 +456,17 @@ impl GameMode {
             history.record_park(parked.parked_at, &entries)
         });
 
-        emit(ModeEvent::Step(
-            ModeStep::StopSupervisor,
-            StepState::Running,
-        ));
+        emit(ModeEvent::Step {
+            step: ModeStep::StopSupervisor,
+            state: StepState::Running,
+        });
         if let Err(error) = self.sessions.stop_all().await {
             return Self::fail(emit, ModeStep::StopSupervisor, error.to_string());
         }
-        emit(ModeEvent::Step(
-            ModeStep::StopSupervisor,
-            StepState::Done(None),
-        ));
+        emit(ModeEvent::Step {
+            step: ModeStep::StopSupervisor,
+            state: StepState::Done(None),
+        });
         (
             true,
             format!(
@@ -427,10 +482,10 @@ impl GameMode {
 
     async fn wait_turns(&self, alive: &[&Session], now: bool, cancel: &AtomicBool, emit: Emit<'_>) {
         if now {
-            emit(ModeEvent::Step(
-                ModeStep::WaitTurns,
-                StepState::Skipped("Desligando agora, sem esperar".to_owned()),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::WaitTurns,
+                state: StepState::Skipped("Desligando agora, sem esperar".to_owned()),
+            });
             return;
         }
         let watched: Vec<&str> = alive
@@ -438,13 +493,16 @@ impl GameMode {
             .filter_map(|session| session.session_id.as_deref())
             .collect();
         if watched.is_empty() {
-            emit(ModeEvent::Step(
-                ModeStep::WaitTurns,
-                StepState::Skipped("Nenhuma sessão rodando".to_owned()),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::WaitTurns,
+                state: StepState::Skipped("Nenhuma sessão rodando".to_owned()),
+            });
             return;
         }
-        emit(ModeEvent::Step(ModeStep::WaitTurns, StepState::Running));
+        emit(ModeEvent::Step {
+            step: ModeStep::WaitTurns,
+            state: StepState::Running,
+        });
         let deadline = Instant::now() + self.timing.turn_wait;
         let mut busy: Vec<Session>;
         loop {
@@ -469,10 +527,10 @@ impl GameMode {
                 .iter()
                 .map(|s| s.name.as_deref().or(s.short_id.as_deref()).unwrap_or("?"))
                 .collect();
-            emit(ModeEvent::Output(
-                ModeStep::WaitTurns,
-                format!("ainda trabalhando: {}", names.join(", ")),
-            ));
+            emit(ModeEvent::Output {
+                step: ModeStep::WaitTurns,
+                text: format!("ainda trabalhando: {}", names.join(", ")),
+            });
             if Instant::now() >= deadline {
                 break;
             }
@@ -482,16 +540,19 @@ impl GameMode {
             }
         }
         if busy.is_empty() {
-            emit(ModeEvent::Step(ModeStep::WaitTurns, StepState::Done(None)));
+            emit(ModeEvent::Step {
+                step: ModeStep::WaitTurns,
+                state: StepState::Done(None),
+            });
         } else {
             let minutes = self.timing.turn_wait.as_secs().div_ceil(60);
-            emit(ModeEvent::Step(
-                ModeStep::WaitTurns,
-                StepState::Warning(format!(
+            emit(ModeEvent::Step {
+                step: ModeStep::WaitTurns,
+                state: StepState::Warning(format!(
                     "{} ainda trabalhando depois de {minutes} min: parando assim mesmo",
                     busy.len()
                 )),
-            ));
+            });
         }
     }
 
@@ -503,29 +564,32 @@ impl GameMode {
     ) -> ParkedSessions {
         let mut parked = start;
         if open.is_empty() {
-            emit(ModeEvent::Step(
-                ModeStep::HoldSeats,
-                StepState::Skipped("Nenhuma sessão aberta".to_owned()),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::HoldSeats,
+                state: StepState::Skipped("Nenhuma sessão aberta".to_owned()),
+            });
             return parked;
         }
-        emit(ModeEvent::Step(ModeStep::HoldSeats, StepState::Running));
+        emit(ModeEvent::Step {
+            step: ModeStep::HoldSeats,
+            state: StepState::Running,
+        });
         let seats = match self.seats.seats().await {
             Ok(Some(seats)) => seats,
             Ok(None) | Err(SessionError::ClaudeMissing) => {
-                emit(ModeEvent::Step(
-                    ModeStep::HoldSeats,
-                    StepState::Skipped(NO_KIWI.to_owned()),
-                ));
+                emit(ModeEvent::Step {
+                    step: ModeStep::HoldSeats,
+                    state: StepState::Skipped(NO_KIWI.to_owned()),
+                });
                 return parked;
             }
             Err(error) => {
-                emit(ModeEvent::Step(
-                    ModeStep::HoldSeats,
-                    StepState::Warning(format!(
+                emit(ModeEvent::Step {
+                    step: ModeStep::HoldSeats,
+                    state: StepState::Warning(format!(
                         "Não li os assentos ({error}): o canal pode acordar as sessões paradas."
                     )),
-                ));
+                });
                 return parked;
             }
         };
@@ -569,7 +633,10 @@ impl GameMode {
         } else {
             StepState::Done(Some(format!("{held} segurados")))
         };
-        emit(ModeEvent::Step(ModeStep::HoldSeats, state));
+        emit(ModeEvent::Step {
+            step: ModeStep::HoldSeats,
+            state,
+        });
         parked
     }
 
@@ -614,10 +681,10 @@ impl GameMode {
                     .seat
                     .as_ref()
                     .map_or(session.label(), |s| s.handle.as_str());
-                emit(ModeEvent::Output(
-                    ModeStep::HoldSeats,
-                    format!("devolvido: @{handle}"),
-                ));
+                emit(ModeEvent::Output {
+                    step: ModeStep::HoldSeats,
+                    text: format!("devolvido: @{handle}"),
+                });
             }
         }
         let mut restored: Vec<ParkedSession> =
@@ -636,10 +703,10 @@ impl GameMode {
             );
         }
         if !problems.is_empty() {
-            emit(ModeEvent::Step(
-                ModeStep::HoldSeats,
-                StepState::Warning(problems.join("; ")),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::HoldSeats,
+                state: StepState::Warning(problems.join("; ")),
+            });
             return (
                 false,
                 format!(
@@ -658,14 +725,14 @@ impl GameMode {
         };
         let Some(parked) = loaded.filter(|p| !p.sessions.is_empty()) else {
             let nothing = "Nada guardado do modo jogo".to_owned();
-            emit(ModeEvent::Step(
-                ModeStep::ResumeSessions,
-                StepState::Skipped(nothing.clone()),
-            ));
-            emit(ModeEvent::Step(
-                ModeStep::ReleaseSeats,
-                StepState::Skipped(nothing),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::ResumeSessions,
+                state: StepState::Skipped(nothing.clone()),
+            });
+            emit(ModeEvent::Step {
+                step: ModeStep::ReleaseSeats,
+                state: StepState::Skipped(nothing),
+            });
             if let Err(error) = self.store.clear() {
                 return Self::fail(emit, ModeStep::ReleaseSeats, error.to_string());
             }
@@ -673,10 +740,10 @@ impl GameMode {
             return (true, "O Windows voltou ao trabalho".to_owned());
         };
 
-        emit(ModeEvent::Step(
-            ModeStep::ResumeSessions,
-            StepState::Running,
-        ));
+        emit(ModeEvent::Step {
+            step: ModeStep::ResumeSessions,
+            state: StepState::Running,
+        });
         let mut back = Vec::new();
         let mut left = Vec::new();
         let mut problems = Vec::new();
@@ -694,17 +761,17 @@ impl GameMode {
             match self.sessions.resume(&request).await {
                 Ok(started) => {
                     let note = started.note.map(|n| format!(" ({n})")).unwrap_or_default();
-                    emit(ModeEvent::Output(
-                        ModeStep::ResumeSessions,
-                        format!("retomada: {}{note}", session.label()),
-                    ));
+                    emit(ModeEvent::Output {
+                        step: ModeStep::ResumeSessions,
+                        text: format!("retomada: {}{note}", session.label()),
+                    });
                     back.push(session.clone());
                 }
                 Err(SessionError::StillRunning(_)) => {
-                    emit(ModeEvent::Output(
-                        ModeStep::ResumeSessions,
-                        format!("já estava rodando: {}", session.label()),
-                    ));
+                    emit(ModeEvent::Output {
+                        step: ModeStep::ResumeSessions,
+                        text: format!("já estava rodando: {}", session.label()),
+                    });
                     back.push(session.clone());
                 }
                 Err(error) => {
@@ -714,35 +781,38 @@ impl GameMode {
             }
         }
         let resumed = format!("{} de {}", back.len(), parked.sessions.len());
-        emit(ModeEvent::Step(
-            ModeStep::ResumeSessions,
-            if problems.is_empty() {
+        emit(ModeEvent::Step {
+            step: ModeStep::ResumeSessions,
+            state: if problems.is_empty() {
                 StepState::Done(Some(resumed))
             } else {
                 StepState::Warning(problems.join("; "))
             },
-        ));
+        });
 
         let seated: Vec<ParkedSession> =
             back.iter().filter(|s| s.has_held_seat()).cloned().collect();
         let mut still_held = Vec::new();
         if seated.is_empty() {
-            emit(ModeEvent::Step(
-                ModeStep::ReleaseSeats,
-                StepState::Skipped("Nenhum assento segurado".to_owned()),
-            ));
+            emit(ModeEvent::Step {
+                step: ModeStep::ReleaseSeats,
+                state: StepState::Skipped("Nenhum assento segurado".to_owned()),
+            });
         } else {
-            emit(ModeEvent::Step(ModeStep::ReleaseSeats, StepState::Running));
+            emit(ModeEvent::Step {
+                step: ModeStep::ReleaseSeats,
+                state: StepState::Running,
+            });
             let (failed, seat_problems) = self.release_seats(&seated).await;
             still_held = failed;
-            emit(ModeEvent::Step(
-                ModeStep::ReleaseSeats,
-                if seat_problems.is_empty() {
+            emit(ModeEvent::Step {
+                step: ModeStep::ReleaseSeats,
+                state: if seat_problems.is_empty() {
                     StepState::Done(None)
                 } else {
                     StepState::Warning(seat_problems.join("; "))
                 },
-            ));
+            });
         }
 
         let back_ids: Vec<String> = back.iter().map(|s| s.session_id.clone()).collect();

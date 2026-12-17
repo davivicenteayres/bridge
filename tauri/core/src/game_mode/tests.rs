@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::{
     GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, SeatKeeper, StepState,
+    WindowsMode,
 };
 use crate::claude::ClaudeHost;
 use crate::command::CommandResult;
@@ -279,7 +280,7 @@ fn finished(events: &[ModeEvent]) -> String {
 
 fn last_state(events: &[ModeEvent], step: ModeStep) -> Option<StepState> {
     events.iter().rev().find_map(|event| match event {
-        ModeEvent::Step(s, state) if *s == step => Some(state.clone()),
+        ModeEvent::Step { step: s, state } if *s == step => Some(state.clone()),
         _ => None,
     })
 }
@@ -303,7 +304,12 @@ async fn freeing_parks_every_open_session_holds_the_seat_and_stops_what_runs() {
         finished(&events),
         "O Windows está livre · 2 sessões guardadas"
     );
-    assert_eq!(events.first(), Some(&ModeEvent::Plan(ModeStep::plan(GAME))));
+    assert_eq!(
+        events.first(),
+        Some(&ModeEvent::Plan {
+            steps: ModeStep::plan(GAME)
+        })
+    );
 
     let parked = setup
         .store
@@ -494,10 +500,10 @@ async fn a_busy_session_is_waited_for_and_now_does_not_wait() {
         Some(StepState::Done(None))
     );
     assert!(events.iter().any(|e| e
-        == &ModeEvent::Output(
-            ModeStep::WaitTurns,
-            "ainda trabalhando: side-project-b1".to_owned()
-        )));
+        == &ModeEvent::Output {
+            step: ModeStep::WaitTurns,
+            text: "ainda trabalhando: side-project-b1".to_owned()
+        }));
 
     let mut world = two_sessions_one_seated();
     world.sessions[0].busy_lists = 1000;
@@ -559,10 +565,10 @@ async fn cancelling_after_the_seat_is_held_gives_it_back_and_stops_nothing() {
     let (ok, events) = run_with(&setup, GAME, &cancel).await;
     assert!(!ok);
     assert_eq!(finished(&events), "Cancelado: nenhuma sessão foi parada");
-    assert!(events.contains(&ModeEvent::Output(
-        ModeStep::HoldSeats,
-        "devolvido: @wren".to_owned()
-    )));
+    assert!(events.contains(&ModeEvent::Output {
+        step: ModeStep::HoldSeats,
+        text: "devolvido: @wren".to_owned()
+    }));
     assert!(!setup.store.exists());
     let claude = words(&setup.runner.calls(), CLAUDE);
     assert!(
@@ -653,4 +659,82 @@ async fn freeing_twice_keeps_the_first_park_and_adds_nothing_twice() {
         second.as_ref().map(|p| p.parked_at)
     );
     assert_eq!(second.map(|p| p.sessions.len()), Some(2));
+}
+
+#[test]
+fn the_screen_gets_each_event_as_plain_json() -> Result<(), serde_json::Error> {
+    let shown = |event: ModeEvent| serde_json::to_string(&event);
+    assert_eq!(
+        shown(ModeEvent::Plan {
+            steps: vec![ModeStep::ResumeSessions, ModeStep::ReleaseSeats]
+        })?,
+        r#"{"kind":"plan","steps":["resumeSessions","releaseSeats"]}"#
+    );
+    assert_eq!(
+        shown(ModeEvent::Step {
+            step: ModeStep::WaitTurns,
+            state: StepState::Done(None)
+        })?,
+        r#"{"kind":"step","step":"waitTurns","state":{"is":"done","text":null}}"#
+    );
+    assert_eq!(
+        shown(ModeEvent::Step {
+            step: ModeStep::HoldSeats,
+            state: StepState::Running
+        })?,
+        r#"{"kind":"step","step":"holdSeats","state":{"is":"running"}}"#
+    );
+    assert_eq!(
+        shown(ModeEvent::Finished {
+            ok: true,
+            message: "O Windows voltou ao trabalho".to_owned()
+        })?,
+        r#"{"kind":"finished","ok":true,"message":"O Windows voltou ao trabalho"}"#
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_screen_knows_when_the_windows_is_free() {
+    let setup = build(two_sessions_one_seated(), true);
+    assert_eq!(
+        setup.mode.mode(),
+        WindowsMode {
+            free: false,
+            parked: 0,
+            problem: None
+        }
+    );
+    assert!(run(&setup, GAME).await.0);
+    assert_eq!(
+        setup.mode.mode(),
+        WindowsMode {
+            free: true,
+            parked: 2,
+            problem: None
+        }
+    );
+    assert!(run(&setup, ModeTarget::Code).await.0);
+    assert_eq!(
+        setup.mode.mode(),
+        WindowsMode {
+            free: false,
+            parked: 0,
+            problem: None
+        }
+    );
+}
+
+#[test]
+fn the_screen_asks_with_three_words_only() {
+    assert_eq!(ModeTarget::parse("code"), Some(ModeTarget::Code));
+    assert_eq!(
+        ModeTarget::parse("free"),
+        Some(ModeTarget::Game { now: false })
+    );
+    assert_eq!(
+        ModeTarget::parse("freeNow"),
+        Some(ModeTarget::Game { now: true })
+    );
+    assert_eq!(ModeTarget::parse("game"), None);
 }

@@ -20,7 +20,7 @@ pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING,
-    SEAT_TOKEN_VARIABLE, SeatKeeper, StepState, is_token,
+    SEAT_TOKEN_VARIABLE, SeatKeeper, StepState, WindowsMode, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
@@ -32,6 +32,6 @@ pub use parked::{
 pub use roles::AgentRole;
 pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
-    SeatState, SeatTask, kiwi_candidates, read_seats,
+    SeatState, SeatTask, find_kiwi, kiwi_candidates, read_seats,
 };
 pub use stamp::Stamp;
