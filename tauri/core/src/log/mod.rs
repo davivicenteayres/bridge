@@ -1,2 +1,487 @@
 pub mod file;
 pub mod text;
+
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
+pub use file::LogFile;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Area {
+    Sessoes,
+    Ponte,
+    Windows,
+    Assentos,
+    Pedidos,
+    App,
+    Elo,
+}
+
+impl Area {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sessoes => "sessoes",
+            Self::Ponte => "ponte",
+            Self::Windows => "windows",
+            Self::Assentos => "assentos",
+            Self::Pedidos => "pedidos",
+            Self::App => "app",
+            Self::Elo => "elo",
+        }
+    }
+
+    pub fn for_command(executable: &str) -> Self {
+        let name = text::program_name(executable);
+        match name.strip_suffix(".exe").unwrap_or(name) {
+            "ssh" | "scp" => Self::Windows,
+            "kiwi" => Self::Assentos,
+            "claude" => Self::Sessoes,
+            "git" => Self::Ponte,
+            _ => Self::App,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Debug,
+    Info,
+    Error,
+}
+
+impl Level {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Debug => "debug",
+            Self::Info => "info",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LogHint {
+    pub area: Option<Area>,
+    pub expected: Vec<i32>,
+    pub routine: bool,
+}
+
+pub struct BridgeLog {
+    file: Option<LogFile>,
+    home: String,
+}
+
+impl BridgeLog {
+    pub fn new(file: Option<LogFile>, home: impl Into<String>) -> Self {
+        Self {
+            file,
+            home: home.into(),
+        }
+    }
+
+    pub const fn file(&self) -> Option<&LogFile> {
+        self.file.as_ref()
+    }
+
+    pub fn write(&self, level: Level, area: Area, text: &str) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        let now = SystemTime::now();
+        let clean = text::scrub(text, &self.home);
+        file.append(
+            &format!(
+                "{} {} {}: {clean}",
+                file::stamp(now),
+                level.name(),
+                area.name()
+            ),
+            now,
+        );
+    }
+
+    pub fn command(&self, ran: &Ran, result: &CommandResult, elapsed: Duration) {
+        let area = ran
+            .hint
+            .area
+            .unwrap_or_else(|| Area::for_command(&ran.executable));
+        let line = text::command(&ran.executable, &ran.arguments, &self.home);
+        let input = if ran.had_input { " (com entrada)" } else { "" };
+        let time = text::duration(elapsed);
+        if result.succeeded() {
+            if !ran.hint.routine {
+                self.write(Level::Debug, area, &format!("{line}{input} → 0 em {time}"));
+            }
+            return;
+        }
+        let why =
+            text::first_line(&result.stderr).map_or_else(String::new, |line| format!(": {line}"));
+        if !result.timed_out && ran.hint.expected.contains(&result.exit_code) {
+            if !ran.hint.routine {
+                let code = result.exit_code;
+                self.write(
+                    Level::Debug,
+                    area,
+                    &format!("{line}{input} → {code} em {time} (esperado){why}"),
+                );
+            }
+            return;
+        }
+        let end = if result.timed_out {
+            "passou do tempo".to_owned()
+        } else {
+            format!("saiu com {}", result.exit_code)
+        };
+        self.write(
+            Level::Error,
+            area,
+            &format!("{line}{input} → {end} em {time}{why}"),
+        );
+    }
+}
+
+pub struct Ran {
+    pub executable: String,
+    pub arguments: Vec<String>,
+    pub had_input: bool,
+    pub hint: LogHint,
+}
+
+impl Ran {
+    pub fn of(request: &CommandRequest) -> Self {
+        Self {
+            executable: request.executable.clone(),
+            arguments: request.arguments.clone(),
+            had_input: request.stdin.is_some(),
+            hint: request.log.clone(),
+        }
+    }
+}
+
+static ACTIVE: OnceLock<Arc<BridgeLog>> = OnceLock::new();
+
+pub fn start(log: Arc<BridgeLog>) -> bool {
+    ACTIVE.set(log).is_ok()
+}
+
+pub fn active() -> Option<Arc<BridgeLog>> {
+    ACTIVE.get().cloned()
+}
+
+pub fn write(level: Level, area: Area, text: &str) {
+    if let Some(log) = ACTIVE.get() {
+        log.write(level, area, text);
+    }
+}
+
+pub struct LoggingRunner<R> {
+    inner: R,
+    log: Arc<BridgeLog>,
+}
+
+impl<R: CommandRunner> LoggingRunner<R> {
+    pub const fn new(inner: R, log: Arc<BridgeLog>) -> Self {
+        Self { inner, log }
+    }
+}
+
+impl<R: CommandRunner> CommandRunner for LoggingRunner<R> {
+    fn run(&self, request: CommandRequest) -> CommandFuture<'_> {
+        Box::pin(async move {
+            let ran = Ran::of(&request);
+            let started = Instant::now();
+            let result = self.inner.run(request).await;
+            self.log.command(&ran, &result, started.elapsed());
+            result
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use super::{Area, BridgeLog, Level, LogFile, LoggingRunner};
+    use crate::claude::ClaudeHost;
+    use crate::command::{CommandRequest, CommandResult, CommandRunner};
+    use crate::computer::Computer;
+    use crate::fake::{Call, FakeRunner};
+    use crate::seats::read_seats;
+    use crate::sessions::{SessionStart, Sessions};
+
+    const TOKEN: &str = "kst_9fQ2xLm7Zp4Rt8Vb3Nc6Hd1Ja5Ke0Wy";
+    const INVITE: &str =
+        "kiwi join mac-win-sync-code --token 3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60 e siga o canal";
+    const LONG: Duration = Duration::from_secs(30);
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    struct Written {
+        folder: PathBuf,
+        log: Arc<BridgeLog>,
+    }
+
+    impl Written {
+        fn new(home: &str) -> Self {
+            let folder = std::env::temp_dir().join(format!(
+                "kb-bridge-log-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::SeqCst)
+            ));
+            let log = Arc::new(BridgeLog::new(Some(LogFile::new(&folder, "bridge")), home));
+            Self { folder, log }
+        }
+
+        fn runner(
+            &self,
+            answer: impl Fn(&Call) -> CommandResult + Send + Sync + 'static,
+        ) -> Arc<LoggingRunner<FakeRunner>> {
+            Arc::new(LoggingRunner::new(
+                FakeRunner::new(answer),
+                Arc::clone(&self.log),
+            ))
+        }
+
+        fn lines(&self) -> Vec<String> {
+            fs::read_to_string(self.folder.join("bridge.log"))
+                .unwrap_or_default()
+                .lines()
+                .map(|line| {
+                    line.split_once(' ')
+                        .map_or(line, |(_, rest)| rest)
+                        .to_owned()
+                })
+                .collect()
+        }
+    }
+
+    impl Drop for Written {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.folder).ok();
+        }
+    }
+
+    fn start_with_invite(folder: &str) -> SessionStart {
+        SessionStart {
+            name: "side-project-b1".to_owned(),
+            folder: folder.to_owned(),
+            prompt: INVITE.to_owned(),
+            options: vec!["--model".to_owned(), "opus".to_owned()],
+        }
+    }
+
+    fn no_secret_in(lines: &[String]) {
+        let all = lines.join("\n");
+        for secret in [
+            TOKEN,
+            INVITE,
+            "3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60",
+            "kst_9fQ2",
+            "siga o canal",
+        ] {
+            assert!(!all.contains(secret), "{secret} chegou ao log:\n{all}");
+        }
+    }
+
+    #[test]
+    fn a_line_has_the_time_the_level_the_area_and_the_clean_text() {
+        let written = Written::new("/Users/dev");
+        written.log.write(
+            Level::Info,
+            Area::App,
+            "abriu em /Users/dev/code com o token 3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60",
+        );
+        let raw = fs::read_to_string(written.folder.join("bridge.log")).unwrap();
+        let (stamp, rest) = raw.trim_end().split_once(' ').unwrap();
+        assert_eq!(stamp.len(), "2026-12-17T01:50:33.456Z".len());
+        assert!(stamp.ends_with('Z'));
+        assert_eq!(
+            rest,
+            "info app: abriu em ~/code com o token ‹32 caracteres›"
+        );
+    }
+
+    #[test]
+    fn a_log_without_a_file_writes_nothing_and_breaks_nothing() {
+        let log = BridgeLog::new(None, "/Users/dev");
+        log.write(Level::Error, Area::App, "sem arquivo");
+        assert!(log.file().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_invite_never_reaches_the_file_when_a_session_opens_on_the_mac_or_on_windows() {
+        let started = "backgrounded · 7c5dcf5d · side-project-b1\n";
+        let written = Written::new("/Users/dev");
+        let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+        let sessions = Sessions::new(
+            host,
+            written.runner(move |_| CommandResult::success(started)),
+        );
+        sessions
+            .start(&start_with_invite("/Users/dev/code/side-project"))
+            .await
+            .unwrap();
+        let host = ClaudeHost::new(
+            Computer::Windows,
+            Some("C:\\Users\\dev\\bin\\claude.exe".to_owned()),
+        )
+        .with_folder_check(|_| true);
+        let sessions = Sessions::new(
+            host,
+            written.runner(move |_| CommandResult::success(started)),
+        );
+        sessions
+            .start(&start_with_invite("C:\\Users\\dev\\code\\side-project"))
+            .await
+            .unwrap();
+        let lines = written.lines();
+        no_secret_in(&lines);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].starts_with("debug sessoes: zsh -l -c "),
+            "{lines:?}"
+        );
+        assert!(
+            lines[0].contains(" ~/code/side-project /opt/claude --bg --name "),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].starts_with("debug sessoes: claude.exe --bg --name "),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().all(|line| line.contains(" → 0 em ")),
+            "{lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_token_in_the_input_or_in_an_error_never_reaches_the_file() {
+        let written = Written::new("/Users/dev");
+        let runner = written.runner(|_| {
+            CommandResult::failure(
+                3,
+                format!("recusado o token {TOKEN}.\nsegunda linha com {INVITE}"),
+            )
+        });
+        let request = CommandRequest::new(
+            "/opt/homebrew/bin/kiwi",
+            [
+                "seat",
+                "hold",
+                "--session",
+                "4c86d518-b982-4015-a022-6f47f914e501",
+            ],
+            LONG,
+        )
+        .with_stdin(TOKEN.as_bytes());
+        runner.run(request).await;
+        let lines = written.lines();
+        no_secret_in(&lines);
+        assert_eq!(lines.len(), 1);
+        assert!(
+            lines[0].starts_with(
+                "error assentos: kiwi seat hold --session 4c86d518-b982-4015-a022-6f47f914e501 (com entrada) → saiu com 3 em "
+            ),
+            "{lines:?}"
+        );
+        assert!(
+            lines[0].ends_with(": recusado o token ‹36 caracteres›"),
+            "{lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn routine_that_works_stays_out_and_routine_that_fails_is_an_error() {
+        let written = Written::new("/Users/dev");
+        let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+        let sessions = Sessions::new(host, written.runner(|_| CommandResult::success("[]")));
+        sessions.list().await;
+        read_seats(
+            written.runner(|_| CommandResult::success("{}")).as_ref(),
+            Some("/opt/homebrew/bin/kiwi"),
+            LONG,
+        )
+        .await;
+        assert_eq!(written.lines(), Vec::<String>::new());
+
+        let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+        let sessions = Sessions::new(
+            host,
+            written.runner(|_| CommandResult::failure(2, "error: supervisor did not respond")),
+        );
+        sessions.list().await;
+        let lines = written.lines();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].starts_with("error sessoes: "), "{lines:?}");
+        assert!(
+            lines[0].ends_with(": error: supervisor did not respond"),
+            "{lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_probe_that_ends_with_the_expected_code_is_not_an_error_and_a_timeout_always_is() {
+        let written = Written::new("/Users/dev");
+        let probe = || {
+            CommandRequest::new("/usr/bin/git", ["rev-parse", "--verify", "T1-x"], LONG)
+                .expecting([1, 128])
+        };
+        written
+            .runner(|_| CommandResult::failure(128, "fatal: Needed a single revision"))
+            .run(probe())
+            .await;
+        written
+            .runner(|_| CommandResult::failure(2, ""))
+            .run(probe())
+            .await;
+        let timed_out = CommandResult {
+            exit_code: 128,
+            stdout: String::new(),
+            stderr: String::new(),
+            timed_out: true,
+        };
+        written
+            .runner(move |_| timed_out.clone())
+            .run(probe())
+            .await;
+        let lines = written.lines();
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(
+            lines[0].starts_with("debug ponte: git rev-parse --verify ‹4› → 128 em "),
+            "{lines:?}"
+        );
+        assert!(
+            lines[0].ends_with(" (esperado): fatal: Needed a single revision"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].starts_with("error ponte: ") && lines[1].contains(" → saiu com 2 em "),
+            "{lines:?}"
+        );
+        assert!(
+            lines[2].starts_with("error ponte: ") && lines[2].contains(" → passou do tempo em "),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn each_program_falls_in_its_area() {
+        for (program, area) in [
+            ("/usr/bin/ssh", Area::Windows),
+            ("scp", Area::Windows),
+            ("C:\\Users\\dev\\bin\\kiwi.exe", Area::Assentos),
+            ("/opt/claude", Area::Sessoes),
+            ("claude.exe", Area::Sessoes),
+            ("git", Area::Ponte),
+            ("powershell", Area::App),
+        ] {
+            assert_eq!(Area::for_command(program), area, "{program}");
+        }
+    }
+}

@@ -453,7 +453,14 @@ impl Sessions {
     ) -> CommandResult {
         let owned: Vec<String> = arguments.iter().map(|text| (*text).to_owned()).collect();
         match self.host.request(&owned, folder, timeout) {
-            Ok(request) => self.runner.run(request).await,
+            Ok(request) => {
+                let request = if arguments.first() == Some(&"agents") {
+                    request.as_routine()
+                } else {
+                    request
+                };
+                self.runner.run(request).await
+            }
             Err(refused) => refused,
         }
     }
