@@ -1,41 +1,129 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use super::*;
-use crate::command::CommandResult;
-use crate::fake::FakeRunner;
 use crate::sessions::State;
 
-const HELPER: &str = "C:\\Program Files\\Bridge\\bridge.exe";
 const OPEN: &str = "9e0f1a2b-0000-4000-8000-000000000002";
 const BACKGROUND: &str = "4c86d518-0000-4000-8000-000000000001";
+const CLAUDE: u32 = 4242;
+const SHELL: u32 = 3100;
+const CONHOST: u32 = 3101;
+const TERMINAL: u32 = 2900;
+const EXPLORER: u32 = 1800;
+const BRIDGE: u32 = 2200;
+const CONSOLE: isize = 0x0005_0a10;
+const TERMINAL_WINDOW: isize = 0x0007_0c20;
+const OTHER_TERMINAL_WINDOW: isize = 0x0007_0c40;
 
 #[derive(Default)]
-struct Fronts {
-    seen: Mutex<Vec<isize>>,
-    refused: bool,
+struct FakeDesktop {
+    processes: Vec<Process>,
+    windows: Vec<TopWindow>,
+    started: Vec<(u32, u64)>,
     broken: bool,
+    refused: bool,
+    seen: Mutex<Vec<isize>>,
+    asked: Mutex<usize>,
 }
 
-impl WindowFront for Fronts {
+impl Desktop for FakeDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        *self.asked.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        if self.broken {
+            return Err("o Windows não deu a lista".to_owned());
+        }
+        Ok(self.processes.clone())
+    }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        Ok(self.windows.clone())
+    }
+
+    fn started(&self, process_id: u32) -> Option<u64> {
+        self.started
+            .iter()
+            .find(|(id, _)| *id == process_id)
+            .map(|(_, at)| *at)
+    }
+
     fn bring(&self, window: isize) -> Result<bool, String> {
         self.seen
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .push(window);
-        if self.broken {
-            return Err(NOT_FOUND.to_owned());
-        }
         Ok(!self.refused)
     }
 }
 
-impl Fronts {
+impl FakeDesktop {
     fn seen(&self) -> Vec<isize> {
         self.seen
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+
+    fn asked(&self) -> usize {
+        *self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn with(mut self, id: u32, parent: u32, name: &str, started: u64) -> Self {
+        self.processes.push(Process {
+            id,
+            parent,
+            name: name.to_owned(),
+        });
+        self.started.push((id, started));
+        self
+    }
+
+    fn showing(self, handle: isize, process_id: u32, class: &str) -> Self {
+        self.window(handle, process_id, class, true, 0)
+    }
+
+    fn window(
+        mut self,
+        handle: isize,
+        process_id: u32,
+        class: &str,
+        visible: bool,
+        owner: isize,
+    ) -> Self {
+        self.windows.push(TopWindow {
+            handle,
+            process_id,
+            class: class.to_owned(),
+            visible,
+            owner,
+        });
+        self
+    }
+}
+
+fn classic_console() -> FakeDesktop {
+    FakeDesktop::default()
+        .with(EXPLORER, 900, "explorer.exe", 10)
+        .with(SHELL, EXPLORER, "cmd.exe", 20)
+        .with(CONHOST, SHELL, "conhost.exe", 21)
+        .with(CLAUDE, SHELL, "claude.exe", 30)
+        .showing(0x0001_0010, EXPLORER, "CabinetWClass")
+}
+
+fn windows_terminal() -> FakeDesktop {
+    FakeDesktop::default()
+        .with(EXPLORER, 900, "explorer.exe", 10)
+        .with(TERMINAL, EXPLORER, "WindowsTerminal.exe", 15)
+        .with(3000, TERMINAL, "OpenConsole.exe", 19)
+        .with(SHELL, TERMINAL, "pwsh.exe", 20)
+        .with(CLAUDE, SHELL, "claude.exe", 30)
+        .showing(TERMINAL_WINDOW, TERMINAL, "CASCADIA_HOSTING_WINDOW_CLASS")
+        .window(
+            0x0009_0001,
+            CLAUDE,
+            "PseudoConsoleWindow",
+            false,
+            TERMINAL_WINDOW,
+        )
 }
 
 fn session(id: &str, kind: Kind, pid: Option<i64>) -> Session {
@@ -58,7 +146,7 @@ fn list() -> SessionList {
         computer: Computer::Windows,
         sessions: vec![
             session(BACKGROUND, Kind::Background, Some(41)),
-            session(OPEN, Kind::Interactive, Some(4242)),
+            session(OPEN, Kind::Interactive, Some(i64::from(CLAUDE))),
         ],
         problem: None,
     }
@@ -67,97 +155,153 @@ fn list() -> SessionList {
 fn ask<'a>(list: &'a SessionList, session_id: &'a str) -> WindowAsk<'a> {
     WindowAsk {
         computer: Computer::Windows,
-        helper: Some(HELPER),
         list,
         session_id,
     }
 }
 
-fn answering(stdout: &str) -> FakeRunner {
-    FakeRunner::in_order([CommandResult::success(stdout)])
-}
-
-#[tokio::test]
-async fn an_open_session_asks_the_helper_for_its_window_and_brings_it_to_the_front() {
-    let runner = answering("window 263174\n");
-    let fronts = Fronts::default();
-    let list = list();
-    assert_eq!(
-        go_to_terminal(&ask(&list, OPEN), &runner, &fronts).await,
-        Ok("Trouxe o terminal de side-project-b1.".to_owned())
-    );
-    let calls = runner.calls();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].executable, HELPER);
-    assert_eq!(calls[0].arguments, ["--console-window", "4242"]);
-    assert_eq!(fronts.seen(), [263_174]);
-}
-
-#[tokio::test]
-async fn what_the_helper_says_becomes_a_sentence_and_nothing_is_brought() {
-    let cases = [
-        ("none\n", NOT_FOUND),
-        ("denied\n", ELEVATED),
-        ("gone\n", SESSION_GONE),
-        ("failed\n", NOT_FOUND),
-        ("window 0\n", NOT_FOUND),
-        ("window abc\n", NOT_FOUND),
-        ("window 12 13\n", NOT_FOUND),
-        ("", NOT_FOUND),
-    ];
-    let list = list();
-    for (stdout, why) in cases {
-        let fronts = Fronts::default();
+#[test]
+fn a_classic_console_brings_the_window_of_the_shell_of_its_conhost_or_of_claude() {
+    for owner in [SHELL, CONHOST, CLAUDE] {
+        let desktop = classic_console().showing(CONSOLE, owner, "ConsoleWindowClass");
+        let list = list();
         assert_eq!(
-            go_to_terminal(&ask(&list, OPEN), &answering(stdout), &fronts).await,
-            Err(why.to_owned()),
-            "{stdout:?}"
+            go_to_terminal(&ask(&list, OPEN), &desktop),
+            Ok("Trouxe o terminal de side-project-b1.".to_owned()),
+            "{owner}"
         );
-        assert!(fronts.seen().is_empty());
+        assert_eq!(desktop.seen(), [CONSOLE]);
     }
 }
 
-#[tokio::test]
-async fn a_helper_that_fails_or_hangs_is_a_window_not_found() {
-    let list = list();
-    let hung = CommandResult {
-        timed_out: true,
-        ..CommandResult::success("window 7\n")
-    };
-    for result in [CommandResult::failure(1, "boom"), hung] {
-        let fronts = Fronts::default();
-        let runner = FakeRunner::in_order([result]);
-        assert_eq!(
-            go_to_terminal(&ask(&list, OPEN), &runner, &fronts).await,
-            Err(NOT_FOUND.to_owned())
+#[test]
+fn windows_terminal_brings_its_window_and_with_several_only_the_one_holding_the_session() {
+    assert_eq!(
+        terminal_window_of(CLAUDE, &windows_terminal()),
+        Found::Window(TERMINAL_WINDOW)
+    );
+    let two = windows_terminal()
+        .showing(
+            OTHER_TERMINAL_WINDOW,
+            TERMINAL,
+            "CASCADIA_HOSTING_WINDOW_CLASS",
+        )
+        .window(
+            0x0009_0002,
+            5000,
+            "PseudoConsoleWindow",
+            false,
+            OTHER_TERMINAL_WINDOW,
         );
-        assert!(fronts.seen().is_empty());
-    }
+    assert_eq!(
+        terminal_window_of(CLAUDE, &two),
+        Found::Window(TERMINAL_WINDOW)
+    );
+    let mut unknown = two;
+    unknown
+        .windows
+        .retain(|window| window.class != "PseudoConsoleWindow" || window.process_id != CLAUDE);
+    assert_eq!(terminal_window_of(CLAUDE, &unknown), Found::NotFound);
 }
 
-#[tokio::test]
-async fn a_window_that_windows_keeps_in_the_back_says_it_is_blinking() {
+#[test]
+fn a_window_that_is_not_a_terminal_is_never_brought() {
+    let started_from_the_menu = classic_console();
     let list = list();
-    let fronts = Fronts {
-        refused: true,
-        ..Fronts::default()
-    };
     assert_eq!(
-        go_to_terminal(&ask(&list, OPEN), &answering("window 9\n"), &fronts).await,
-        Err(NOT_IN_FRONT.to_owned())
-    );
-    let broken = Fronts {
-        broken: true,
-        ..Fronts::default()
-    };
-    assert_eq!(
-        go_to_terminal(&ask(&list, OPEN), &answering("window 9\n"), &broken).await,
+        go_to_terminal(&ask(&list, OPEN), &started_from_the_menu),
         Err(NOT_FOUND.to_owned())
     );
+    assert!(started_from_the_menu.seen().is_empty());
+    let under_the_bridge = || {
+        FakeDesktop::default()
+            .with(BRIDGE, EXPLORER, "bridge.exe", 12)
+            .with(SHELL, BRIDGE, "cmd.exe", 20)
+            .with(CLAUDE, SHELL, "claude.exe", 30)
+    };
+    let cases = [
+        classic_console().showing(CONSOLE, EXPLORER, "ConsoleWindowClass"),
+        classic_console().showing(0x0002_0020, SHELL, "Chrome_WidgetWin_1"),
+        classic_console().showing(CONSOLE, 7777, "ConsoleWindowClass"),
+        classic_console().window(CONSOLE, SHELL, "ConsoleWindowClass", false, 0),
+        under_the_bridge().showing(0x0003_0030, BRIDGE, "Tauri Window"),
+        under_the_bridge().showing(CONSOLE, BRIDGE, "ConsoleWindowClass"),
+        classic_console()
+            .showing(CONSOLE, SHELL, "ConsoleWindowClass")
+            .showing(0x0005_0a30, CONHOST, "ConsoleWindowClass"),
+    ];
+    for desktop in cases {
+        assert_eq!(terminal_window_of(CLAUDE, &desktop), Found::NotFound);
+        assert!(desktop.seen().is_empty());
+    }
 }
 
-#[tokio::test]
-async fn anything_else_is_refused_before_the_helper_runs() {
+#[test]
+fn a_parent_born_after_its_child_is_a_reused_id_and_the_climb_stops_there() {
+    let reused = FakeDesktop::default()
+        .with(SHELL, EXPLORER, "cmd.exe", 50)
+        .with(CLAUDE, SHELL, "claude.exe", 30)
+        .showing(CONSOLE, SHELL, "ConsoleWindowClass");
+    assert_eq!(terminal_window_of(CLAUDE, &reused), Found::NotFound);
+    let mut unknown = classic_console().showing(CONSOLE, SHELL, "ConsoleWindowClass");
+    unknown.started.retain(|(id, _)| *id != SHELL);
+    assert_eq!(terminal_window_of(CLAUDE, &unknown), Found::NotFound);
+    let old_conhost = FakeDesktop::default()
+        .with(CONHOST, SHELL, "conhost.exe", 5)
+        .with(SHELL, EXPLORER, "cmd.exe", 20)
+        .with(CLAUDE, SHELL, "claude.exe", 30)
+        .showing(CONSOLE, CONHOST, "ConsoleWindowClass");
+    assert_eq!(terminal_window_of(CLAUDE, &old_conhost), Found::NotFound);
+}
+
+#[test]
+fn the_climb_ends_on_an_orphan_on_a_loop_and_after_a_few_steps() {
+    let orphan = FakeDesktop::default().with(CLAUDE, 6000, "claude.exe", 30);
+    assert_eq!(terminal_window_of(CLAUDE, &orphan), Found::NotFound);
+    let own_parent = FakeDesktop::default().with(CLAUDE, CLAUDE, "claude.exe", 30);
+    assert_eq!(terminal_window_of(CLAUDE, &own_parent), Found::NotFound);
+    let looped = FakeDesktop::default()
+        .with(CLAUDE, SHELL, "claude.exe", 30)
+        .with(SHELL, CLAUDE, "cmd.exe", 30);
+    assert_eq!(terminal_window_of(CLAUDE, &looped), Found::NotFound);
+    let mut deep = FakeDesktop::default().with(CLAUDE, 100, "claude.exe", 30);
+    for level in 0..12 {
+        deep = deep.with(100 + level, 101 + level, "cmd.exe", 20 - u64::from(level));
+    }
+    let deep = deep.showing(CONSOLE, 111, "ConsoleWindowClass");
+    assert_eq!(terminal_window_of(CLAUDE, &deep), Found::NotFound);
+}
+
+#[test]
+fn a_session_gone_a_broken_list_and_windows_keeping_the_window_back_each_say_so() {
+    let list = list();
+    let gone = FakeDesktop::default().with(SHELL, EXPLORER, "cmd.exe", 20);
+    assert_eq!(
+        go_to_terminal(&ask(&list, OPEN), &gone),
+        Err(SESSION_GONE.to_owned())
+    );
+    let broken = FakeDesktop {
+        broken: true,
+        ..classic_console().showing(CONSOLE, SHELL, "ConsoleWindowClass")
+    };
+    assert_eq!(
+        go_to_terminal(&ask(&list, OPEN), &broken),
+        Err(NOT_FOUND.to_owned())
+    );
+    assert!(broken.seen().is_empty());
+    let refused = FakeDesktop {
+        refused: true,
+        ..classic_console().showing(CONSOLE, SHELL, "ConsoleWindowClass")
+    };
+    assert_eq!(
+        go_to_terminal(&ask(&list, OPEN), &refused),
+        Err(NOT_IN_FRONT.to_owned())
+    );
+    assert_eq!(refused.seen(), [CONSOLE]);
+}
+
+#[test]
+fn anything_else_is_refused_before_looking_at_the_desktop() {
     let list = list();
     let broken = SessionList {
         problem: Some("O claude não respondeu.".to_owned()),
@@ -173,8 +317,6 @@ async fn anything_else_is_refused_before_the_helper_runs() {
     };
     let mut mac = ask(&list, OPEN);
     mac.computer = Computer::Mac;
-    let mut without = ask(&list, OPEN);
-    without.helper = None;
     let cases = [
         (mac, ONLY_ON_WINDOWS.to_owned()),
         (
@@ -190,66 +332,21 @@ async fn anything_else_is_refused_before_the_helper_runs() {
         (ask(&broken, OPEN), "O claude não respondeu.".to_owned()),
         (ask(&closed, OPEN), SESSION_GONE.to_owned()),
         (ask(&odd_pid, OPEN), SESSION_GONE.to_owned()),
-        (without, NOT_FOUND.to_owned()),
     ];
     for (asked, why) in cases {
-        let runner = FakeRunner::in_order([]);
-        let fronts = Fronts::default();
-        assert_eq!(go_to_terminal(&asked, &runner, &fronts).await, Err(why));
-        assert_eq!(runner.calls(), []);
-        assert!(fronts.seen().is_empty());
+        let desktop = classic_console().showing(CONSOLE, SHELL, "ConsoleWindowClass");
+        assert_eq!(go_to_terminal(&asked, &desktop), Err(why));
+        assert_eq!(desktop.asked(), 0);
+        assert!(desktop.seen().is_empty());
     }
 }
 
 #[test]
-fn the_helper_answers_one_word_per_outcome_and_reads_back_what_it_wrote() {
-    let cases = [
-        (Ok(Some(263_174)), ConsoleWindow::Window(263_174)),
-        (Ok(Some(0)), ConsoleWindow::NoWindow),
-        (Ok(None), ConsoleWindow::NoWindow),
-        (Err(Some(6)), ConsoleWindow::NoWindow),
-        (Err(Some(5)), ConsoleWindow::Elevated),
-        (Err(Some(87)), ConsoleWindow::Gone),
-        (Err(Some(31)), ConsoleWindow::Failed),
-        (Err(None), ConsoleWindow::Failed),
-    ];
-    for (found, outcome) in cases {
-        assert_eq!(ConsoleWindow::of(found), outcome);
-        assert_eq!(ConsoleWindow::read(&outcome.line()), outcome);
-    }
-    assert_eq!(ConsoleWindow::Window(-5).line(), "window -5");
-}
-
-#[test]
-fn only_the_flag_first_with_one_process_id_asks_for_a_console_window() {
-    let args = |words: &[&str]| {
-        std::iter::once("bridge.exe".to_owned())
-            .chain(words.iter().map(|word| (*word).to_owned()))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(console_window_asked(args(&[])), None);
-    assert_eq!(console_window_asked(args(&["--demo"])), None);
-    assert_eq!(
-        console_window_asked(args(&["--demo", "--console-window", "12"])),
-        None
-    );
-    assert_eq!(
-        console_window_asked(args(&["--console-window", "4242"])),
-        Some(Some(4242))
-    );
-    for odd in [
-        &["--console-window"][..],
-        &["--console-window", ""],
-        &["--console-window", "0"],
-        &["--console-window", "-1"],
-        &["--console-window", "+12"],
-        &["--console-window", "4294967295"],
-        &["--console-window", "4294967296"],
-        &["--console-window", "12", "13"],
-        &["--console-window", "12; calc"],
-    ] {
-        assert_eq!(console_window_asked(args(odd)), Some(None), "{odd:?}");
-    }
+fn no_desktop_finds_nothing_and_brings_nothing() {
+    assert_eq!(terminal_window_of(CLAUDE, &NoDesktop), Found::Gone);
+    assert_eq!(NoDesktop.bring(CONSOLE), Ok(false));
+    assert_eq!(NoDesktop.started(CLAUDE), None);
+    assert_eq!(NoDesktop.windows(), Ok(Vec::new()));
 }
 
 #[test]

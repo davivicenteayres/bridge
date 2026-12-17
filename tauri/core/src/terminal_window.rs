@@ -1,94 +1,250 @@
-use std::time::Duration;
-
 use crate::agents::label;
-use crate::command::{CommandRequest, CommandRunner};
 use crate::computer::Computer;
-use crate::log::{Area, is_session_id};
+use crate::log::is_session_id;
 use crate::sessions::{Kind, Session, SessionList};
 
-pub const CONSOLE_WINDOW_FLAG: &str = "--console-window";
 pub const ONLY_ON_WINDOWS: &str = "Ir pro terminal por aqui é só no Windows.";
 pub const SESSION_GONE: &str = "Essa sessão fechou.";
-pub const NOT_FOUND: &str = "Não achei a janela do terminal dessa sessão.";
-pub const ELEVATED: &str =
-    "O terminal dessa sessão está aberto como administrador, e a Bridge não chega nele.";
+pub const NOT_FOUND: &str = "Não achei a janela do terminal dessa sessão. Se o Windows Terminal é o terminal padrão e esse terminal foi aberto pelo Iniciar, a Bridge ainda não chega nele.";
 pub const NOT_IN_FRONT: &str =
     "O Windows não deixou o terminal vir pra frente: ele está piscando na barra de tarefas.";
 
-const ACCESS_DENIED: i32 = 5;
-const INVALID_HANDLE: i32 = 6;
-const INVALID_PARAMETER: i32 = 87;
-const HELPER_TIME: Duration = Duration::from_secs(5);
+const CONSOLE_CLASS: &str = "ConsoleWindowClass";
+const TERMINAL_CLASS: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
+const PSEUDO_CONSOLE_CLASS: &str = "PseudoConsoleWindow";
+const WINDOWS_TERMINAL: &str = "WindowsTerminal.exe";
+const CONSOLE_HOSTS: [&str; 2] = ["conhost.exe", "OpenConsole.exe"];
+const WALKED_THROUGH: [&str; 8] = [
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "bash.exe",
+    "claude.exe",
+    "conhost.exe",
+    "OpenConsole.exe",
+    WINDOWS_TERMINAL,
+];
+const MOST_STEPS: usize = 8;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConsoleWindow {
-    Window(isize),
-    NoWindow,
-    Elevated,
-    Gone,
-    Failed,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Process {
+    pub id: u32,
+    pub parent: u32,
+    pub name: String,
 }
 
-impl ConsoleWindow {
-    pub fn of(found: Result<Option<isize>, Option<i32>>) -> Self {
-        match found {
-            Ok(Some(window)) if window != 0 => Self::Window(window),
-            Ok(_) | Err(Some(INVALID_HANDLE)) => Self::NoWindow,
-            Err(Some(ACCESS_DENIED)) => Self::Elevated,
-            Err(Some(INVALID_PARAMETER)) => Self::Gone,
-            Err(_) => Self::Failed,
-        }
-    }
-
-    pub fn line(self) -> String {
-        match self {
-            Self::Window(window) => format!("window {window}"),
-            Self::NoWindow => "none".to_owned(),
-            Self::Elevated => "denied".to_owned(),
-            Self::Gone => "gone".to_owned(),
-            Self::Failed => "failed".to_owned(),
-        }
-    }
-
-    pub fn read(stdout: &str) -> Self {
-        let mut words = stdout.split_whitespace();
-        match (words.next(), words.next(), words.next()) {
-            (Some("window"), Some(number), None) => number
-                .parse::<isize>()
-                .ok()
-                .filter(|window| *window != 0)
-                .map_or(Self::Failed, Self::Window),
-            (Some("none"), None, None) => Self::NoWindow,
-            (Some("denied"), None, None) => Self::Elevated,
-            (Some("gone"), None, None) => Self::Gone,
-            _ => Self::Failed,
-        }
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopWindow {
+    pub handle: isize,
+    pub process_id: u32,
+    pub class: String,
+    pub visible: bool,
+    pub owner: isize,
 }
 
-pub fn console_window_asked(arguments: impl IntoIterator<Item = String>) -> Option<Option<u32>> {
-    let mut arguments = arguments.into_iter().skip(1);
-    if arguments.next().as_deref() != Some(CONSOLE_WINDOW_FLAG) {
-        return None;
-    }
-    let process_id = arguments
-        .next()
-        .filter(|text| !text.is_empty() && text.chars().all(|character| character.is_ascii_digit()))
-        .and_then(|text| text.parse::<u32>().ok())
-        .filter(|process_id| *process_id != 0 && *process_id != u32::MAX);
-    Some(process_id.filter(|_| arguments.next().is_none()))
-}
-
-pub trait WindowFront: Send + Sync {
+pub trait Desktop: Send + Sync {
+    fn processes(&self) -> Result<Vec<Process>, String>;
+    fn windows(&self) -> Result<Vec<TopWindow>, String>;
+    fn started(&self, process_id: u32) -> Option<u64>;
     fn bring(&self, window: isize) -> Result<bool, String>;
 }
 
-pub struct NoFront;
+pub struct NoDesktop;
 
-impl WindowFront for NoFront {
-    fn bring(&self, _window: isize) -> Result<bool, String> {
-        Ok(true)
+impl Desktop for NoDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        Ok(Vec::new())
     }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        Ok(Vec::new())
+    }
+
+    fn started(&self, _process_id: u32) -> Option<u64> {
+        None
+    }
+
+    fn bring(&self, _window: isize) -> Result<bool, String> {
+        Ok(false)
+    }
+}
+
+#[cfg(windows)]
+pub struct SystemDesktop;
+
+#[cfg(windows)]
+impl Desktop for SystemDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        bridge_win_sys::processes()
+            .map(|found| {
+                found
+                    .into_iter()
+                    .map(|process| Process {
+                        id: process.id,
+                        parent: process.parent,
+                        name: process.name,
+                    })
+                    .collect()
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        bridge_win_sys::top_windows()
+            .map(|found| {
+                found
+                    .into_iter()
+                    .map(|window| TopWindow {
+                        handle: window.handle,
+                        process_id: window.process_id,
+                        class: window.class,
+                        visible: window.visible,
+                        owner: window.owner,
+                    })
+                    .collect()
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn started(&self, process_id: u32) -> Option<u64> {
+        bridge_win_sys::process_started(process_id)
+    }
+
+    fn bring(&self, window: isize) -> Result<bool, String> {
+        bridge_win_sys::bring_to_front(window).map_err(|_| NOT_FOUND.to_owned())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Found {
+    Window(isize),
+    NotFound,
+    Gone,
+}
+
+fn named(process: &Process, name: &str) -> bool {
+    process.name.eq_ignore_ascii_case(name)
+}
+
+fn named_any(process: &Process, names: &[&str]) -> bool {
+    names.iter().any(|name| named(process, name))
+}
+
+struct Tree<'a> {
+    processes: &'a [Process],
+    windows: &'a [TopWindow],
+    desktop: &'a dyn Desktop,
+}
+
+impl Tree<'_> {
+    fn process(&self, process_id: u32) -> Option<&Process> {
+        self.processes
+            .iter()
+            .find(|process| process.id == process_id)
+    }
+
+    fn born_before(&self, older: u32, younger: u32) -> bool {
+        matches!(
+            (self.desktop.started(older), self.desktop.started(younger)),
+            (Some(older), Some(younger)) if older <= younger
+        )
+    }
+
+    fn with_console_hosts(&self, process: &Process) -> Vec<u32> {
+        std::iter::once(process.id)
+            .chain(
+                self.processes
+                    .iter()
+                    .filter(|child| {
+                        child.parent == process.id
+                            && child.id != process.id
+                            && named_any(child, &CONSOLE_HOSTS)
+                            && self.born_before(process.id, child.id)
+                    })
+                    .map(|child| child.id),
+            )
+            .collect()
+    }
+
+    fn shown(&self, class: &str, owners: &[u32]) -> Vec<&TopWindow> {
+        self.windows
+            .iter()
+            .filter(|window| {
+                window.visible
+                    && window.handle != 0
+                    && window.class == class
+                    && owners.contains(&window.process_id)
+            })
+            .collect()
+    }
+
+    fn console_window(&self, process: &Process) -> Option<isize> {
+        let owners = self.with_console_hosts(process);
+        match self.shown(CONSOLE_CLASS, &owners).as_slice() {
+            [only] => Some(only.handle),
+            _ => None,
+        }
+    }
+
+    fn terminal_window(&self, terminal: &Process, walked: &[u32]) -> Found {
+        let candidates = self.shown(TERMINAL_CLASS, &[terminal.id]);
+        if let [only] = candidates.as_slice() {
+            return Found::Window(only.handle);
+        }
+        let mut owners: Vec<isize> = self
+            .windows
+            .iter()
+            .filter(|window| {
+                window.class == PSEUDO_CONSOLE_CLASS
+                    && walked.contains(&window.process_id)
+                    && candidates
+                        .iter()
+                        .any(|candidate| candidate.handle == window.owner)
+            })
+            .map(|window| window.owner)
+            .collect();
+        owners.sort_unstable();
+        owners.dedup();
+        match owners.as_slice() {
+            [only] => Found::Window(*only),
+            _ => Found::NotFound,
+        }
+    }
+}
+
+pub fn terminal_window_of(process_id: u32, desktop: &dyn Desktop) -> Found {
+    let (Ok(processes), Ok(windows)) = (desktop.processes(), desktop.windows()) else {
+        return Found::NotFound;
+    };
+    let tree = Tree {
+        processes: &processes,
+        windows: &windows,
+        desktop,
+    };
+    let Some(mut current) = tree.process(process_id) else {
+        return Found::Gone;
+    };
+    let mut walked = Vec::new();
+    for _ in 0..MOST_STEPS {
+        if let Some(window) = tree.console_window(current) {
+            return Found::Window(window);
+        }
+        if named(current, WINDOWS_TERMINAL) {
+            return tree.terminal_window(current, &walked);
+        }
+        walked.extend(tree.with_console_hosts(current));
+        let Some(parent) = tree.process(current.parent) else {
+            return Found::NotFound;
+        };
+        if parent.id == current.id
+            || !named_any(parent, &WALKED_THROUGH)
+            || !tree.born_before(parent.id, current.id)
+        {
+            return Found::NotFound;
+        }
+        current = parent;
+    }
+    Found::NotFound
 }
 
 pub fn goes_to_terminal(session: &Session, computer: Computer) -> bool {
@@ -107,16 +263,11 @@ fn process_id(session: &Session) -> Option<u32> {
 
 pub struct WindowAsk<'a> {
     pub computer: Computer,
-    pub helper: Option<&'a str>,
     pub list: &'a SessionList,
     pub session_id: &'a str,
 }
 
-pub async fn go_to_terminal(
-    ask: &WindowAsk<'_>,
-    runner: &dyn CommandRunner,
-    front: &dyn WindowFront,
-) -> Result<String, String> {
+pub fn go_to_terminal(ask: &WindowAsk<'_>, desktop: &dyn Desktop) -> Result<String, String> {
     if ask.computer != Computer::Windows {
         return Err(ONLY_ON_WINDOWS.to_owned());
     }
@@ -136,33 +287,16 @@ pub async fn go_to_terminal(
         })
         .ok_or_else(|| SESSION_GONE.to_owned())?;
     let process_id = process_id(session).ok_or_else(|| SESSION_GONE.to_owned())?;
-    let helper = ask.helper.ok_or_else(|| NOT_FOUND.to_owned())?;
-    let answer = runner
-        .run(
-            CommandRequest::new(
-                helper,
-                [CONSOLE_WINDOW_FLAG.to_owned(), process_id.to_string()],
-                HELPER_TIME,
-            )
-            .in_area(Area::Sessoes),
-        )
-        .await;
-    let found = if answer.succeeded() {
-        ConsoleWindow::read(&answer.stdout)
-    } else {
-        ConsoleWindow::Failed
-    };
-    match found {
-        ConsoleWindow::Window(window) => {
-            if front.bring(window)? {
+    match terminal_window_of(process_id, desktop) {
+        Found::Window(window) => {
+            if desktop.bring(window)? {
                 Ok(format!("Trouxe o terminal de {}.", label(session)))
             } else {
                 Err(NOT_IN_FRONT.to_owned())
             }
         }
-        ConsoleWindow::Elevated => Err(ELEVATED.to_owned()),
-        ConsoleWindow::Gone => Err(SESSION_GONE.to_owned()),
-        ConsoleWindow::NoWindow | ConsoleWindow::Failed => Err(NOT_FOUND.to_owned()),
+        Found::Gone => Err(SESSION_GONE.to_owned()),
+        Found::NotFound => Err(NOT_FOUND.to_owned()),
     }
 }
 

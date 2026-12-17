@@ -548,10 +548,13 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    janela. Na Bridge, a sessão aparece em "Abertas num terminal" com o botão "Ir pro terminal". O
    clique traz a janela do Terminal de volta da barra de tarefas, na frente das outras, e a linha diz
    "Trouxe o terminal de …". A aba que aparece é a que estava selecionada (a Bridge não escolhe a
-   aba). Repetir com o `claude` num `cmd` aberto pelo `conhost.exe` (sem o Windows Terminal): vem a
-   janela do `cmd`. Depois, num Terminal aberto **como administrador**, com o `claude` dentro: o
-   botão não traz nada e a linha diz "O terminal dessa sessão está aberto como administrador, e a
-   Bridge não chega nele." Fechar as três antes de limpar.
+   aba). Com uma segunda janela do Terminal aberta, o clique traz a janela da sessão ou diz "Não achei
+   a janela…", **nunca a outra**. Repetir com o `claude` num `cmd` aberto pelo `conhost.exe` (sem o
+   Windows Terminal): vem a janela do `cmd`. Depois, com o Windows Terminal como **terminal padrão**,
+   abrir um `cmd` pelo Iniciar e rodar o `claude` nele: anotar o que acontece (o esperado é "Não achei
+   a janela…", com o aviso do Iniciar; se for sempre assim, a decisão fica pro canal). Por último, num
+   Terminal aberto **como administrador**, com o `claude` dentro: anotar se a janela vem ou se a linha
+   diz que o Windows não deixou. Fechar todos antes de limpar.
 8. **Limpar:** "Parar" ou "Tirar da lista" nas duas, conferir que somem do `claude agents`, e apagar
    a pasta, a conversa de cada uma em `%USERPROFILE%\.claude\projects\` (na pasta com `kb-w-2` no
    nome) e os `%USERPROFILE%\.claude\jobs\<id>`.

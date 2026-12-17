@@ -17,11 +17,11 @@ use crate::mac_view::{
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
 use crate::stamp::Stamp;
+use crate::terminal_window::{Desktop, Process, TopWindow};
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
 pub const DEMO_KIWI: &str = "kiwi";
-pub const DEMO_BRIDGE: &str = "bridge";
 const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
@@ -401,14 +401,6 @@ impl DemoRunner {
     }
 
     fn answer(&self, request: &CommandRequest) -> CommandResult {
-        if request.executable == DEMO_BRIDGE {
-            return match request.arguments.as_slice() {
-                [flag, _] if flag == crate::terminal_window::CONSOLE_WINDOW_FLAG => {
-                    CommandResult::success("window 1\n")
-                }
-                _ => CommandResult::failure(2, "a demonstração não conhece esse pedido"),
-            };
-        }
         let words: Vec<&str> = if request.executable == "/bin/zsh" {
             request
                 .arguments
@@ -619,6 +611,45 @@ pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, History
         ),
     ])?;
     Ok(store)
+}
+
+const DEMO_SHELL: u32 = 1001;
+const DEMO_CONSOLE: isize = 1;
+
+pub struct DemoDesktop;
+
+impl Desktop for DemoDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        let shell = Process {
+            id: DEMO_SHELL,
+            parent: 1000,
+            name: "cmd.exe".to_owned(),
+        };
+        let sessions = (4100..4300).map(|id| Process {
+            id,
+            parent: DEMO_SHELL,
+            name: "claude.exe".to_owned(),
+        });
+        Ok(std::iter::once(shell).chain(sessions).collect())
+    }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        Ok(vec![TopWindow {
+            handle: DEMO_CONSOLE,
+            process_id: DEMO_SHELL,
+            class: "ConsoleWindowClass".to_owned(),
+            visible: true,
+            owner: 0,
+        }])
+    }
+
+    fn started(&self, process_id: u32) -> Option<u64> {
+        Some(u64::from(process_id))
+    }
+
+    fn bring(&self, _window: isize) -> Result<bool, String> {
+        Ok(true)
+    }
 }
 
 #[cfg(test)]
@@ -897,27 +928,23 @@ mod tests {
     #[tokio::test]
     async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
         let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT);
-        let sessions = demo_sessions(Computer::Windows, runner.clone());
+        let sessions = demo_sessions(Computer::Windows, runner);
         let list = sessions.list().await;
         let shown = view(&list);
-        let open = &shown.in_terminal[0];
-        assert!(open.goes_to_terminal);
-        let session_id = open.session_id.clone().unwrap_or_default();
-        let ask = crate::terminal_window::WindowAsk {
-            computer: Computer::Windows,
-            helper: Some(DEMO_BRIDGE),
-            list: &list,
-            session_id: &session_id,
-        };
-        assert_eq!(
-            crate::terminal_window::go_to_terminal(
-                &ask,
-                runner.as_ref(),
-                &crate::terminal_window::NoFront
-            )
-            .await,
-            Ok("Trouxe o terminal de web-server-exp.".to_owned())
-        );
+        for open in &shown.in_terminal {
+            assert!(open.goes_to_terminal);
+            let session_id = open.session_id.clone().unwrap_or_default();
+            let ask = crate::terminal_window::WindowAsk {
+                computer: Computer::Windows,
+                list: &list,
+                session_id: &session_id,
+            };
+            assert_eq!(
+                crate::terminal_window::go_to_terminal(&ask, &DemoDesktop),
+                Ok(format!("Trouxe o terminal de {}.", open.label))
+            );
+        }
+        assert!(!shown.in_terminal.is_empty());
     }
 
     #[tokio::test]
