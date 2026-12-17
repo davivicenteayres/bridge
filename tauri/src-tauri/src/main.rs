@@ -2,6 +2,7 @@
 
 mod agents;
 mod game_mode;
+mod presets;
 
 use std::process::ExitCode;
 
@@ -15,12 +16,13 @@ fn this_computer() -> Computer {
 
 fn main() -> ExitCode {
     let ran = tauri::Builder::default()
-        .manage(agents::Agents::default())
         .setup(|app| {
             let data = app.path().data_dir()?;
             app.manage(game_mode::WindowsGameMode::at(&data));
+            app.manage(presets::Presets::at(data));
             Ok(())
         })
+        .manage(agents::Agents::default())
         .invoke_handler(tauri::generate_handler![
             this_computer,
             agents::list_agents,
@@ -28,6 +30,13 @@ fn main() -> ExitCode {
             game_mode::windows_mode,
             game_mode::switch_windows_mode,
             game_mode::cancel_windows_mode,
+            presets::preset_choices,
+            presets::list_presets,
+            presets::save_preset,
+            presets::create_preset,
+            presets::duplicate_preset,
+            presets::reset_preset,
+            presets::delete_preset,
         ])
         .run(tauri::generate_context!());
     match ran {

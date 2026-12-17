@@ -1,6 +1,14 @@
 import { Character } from "../characters/Character.tsx";
+import { hereComputer, type Here } from "../here.ts";
+import { PresetsScreen } from "../presets/PresetsScreen.tsx";
+import { usePresets } from "../presets/presets.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 import type { Demo } from "../shell/places.ts";
+
+export function LivePresetsTab({ here }: { here: Here }) {
+  const { presets, actions } = usePresets();
+  return <PresetsScreen presets={presets} actions={actions} onMac={hereComputer(here) === "mac"} />;
+}
 
 export function PresetsTab({ demo }: { demo: Demo }) {
   return (

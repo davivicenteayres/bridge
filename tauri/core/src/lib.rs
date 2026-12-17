@@ -7,6 +7,7 @@ mod fake;
 mod game_mode;
 mod history;
 mod parked;
+mod preset_choices;
 mod presets;
 mod roles;
 mod seats;
@@ -30,6 +31,7 @@ pub use history::{
 pub use parked::{
     PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };
+pub use preset_choices::{CREATED_BY_YOU, Choice, PresetChoices, RoleChoice, role_summary};
 pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,
