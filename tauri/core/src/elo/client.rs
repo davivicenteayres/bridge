@@ -5,18 +5,20 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use tokio::time::Instant;
 
 use serde_json::value::RawValue;
 use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use super::approval::signed_text;
-use super::command::{Command, Pair};
+use super::command::{Command, NoArgs, Pair};
 use super::lines::{LineError, MAX_LINE, ascii_json, read_line};
 use super::pair::pair_code;
 
 pub const VERSION: u32 = 1;
 pub const QUIET: Duration = Duration::from_secs(120);
+pub const PING_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Failure {
@@ -55,6 +57,7 @@ pub enum EloError {
     BadResult,
     NotSignable,
     TimedOut,
+    Silent,
     Io(std::io::ErrorKind),
 }
 
@@ -169,6 +172,13 @@ enum Heard {
     Done(Result<Answer, oneshot::error::RecvError>),
 }
 
+async fn wake(alarm: Option<Instant>) {
+    match alarm {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn given_up(waiting: &mut Option<Waiting>) {
     match waiting {
         Some(w) => w.answer.closed().await,
@@ -180,6 +190,8 @@ pub struct EloConnection<R, W> {
     reader: R,
     writer: W,
     asks: mpsc::Receiver<Asked>,
+    next: Arc<AtomicU64>,
+    pings: bool,
 }
 
 fn incoming(text: &str) -> Result<Incoming, EloError> {
@@ -217,12 +229,41 @@ pub async fn connect<R, W>(
     mut reader: R,
     mut writer: W,
     bridge: &str,
-) -> Result<(EloClient, EloConnection<R, W>), EloError>
+) -> Result<(EloClient, EloConnection<R, W>), (EloError, R, W)>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let mac = match incoming(&read_line(&mut reader).await?)? {
+    match greet(&mut reader, &mut writer, bridge).await {
+        Ok(client_and_asks) => {
+            let (client, asks) = client_and_asks;
+            let pings = client.mac.actions.iter().any(|action| action == "elo.ping");
+            let next = Arc::clone(&client.next);
+            Ok((
+                client,
+                EloConnection {
+                    reader,
+                    writer,
+                    asks,
+                    next,
+                    pings,
+                },
+            ))
+        }
+        Err(error) => Err((error, reader, writer)),
+    }
+}
+
+async fn greet<R, W>(
+    reader: &mut R,
+    writer: &mut W,
+    bridge: &str,
+) -> Result<(EloClient, mpsc::Receiver<Asked>), EloError>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mac = match incoming(&read_line(reader).await?)? {
         Incoming::Hello {
             side,
             bridge,
@@ -237,7 +278,7 @@ where
         side: "windows",
         bridge,
     };
-    send(&mut writer, &line_of(&hello)?).await?;
+    send(writer, &line_of(&hello)?).await?;
     let (asks, asked) = mpsc::channel(1);
     let client = EloClient {
         asks,
@@ -246,25 +287,20 @@ where
         mac: Arc::new(mac),
         quiet: QUIET,
     };
-    Ok((
-        client,
-        EloConnection {
-            reader,
-            writer,
-            asks: asked,
-        },
-    ))
+    Ok((client, asked))
 }
 
 impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
-    pub async fn serve(self) -> EloError {
+    pub async fn serve(self) -> (EloError, R, W) {
         let Self {
             mut reader,
             mut writer,
             mut asks,
+            next,
+            pings,
         } = self;
         let (lines, mut heard) = mpsc::channel(8);
-        let reading = async move {
+        let reading = async {
             loop {
                 let line = read_line(&mut reader).await;
                 let ended = line.is_err();
@@ -273,9 +309,17 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                 }
             }
         };
-        let handling = async move {
+        let handling = async {
             let mut waiting: Option<Waiting> = None;
+            let mut ping: Option<(String, Instant)> = None;
+            let mut quiet_since = Instant::now();
             let ended = loop {
+                let alarm = match (&ping, &waiting) {
+                    _ if !pings => None,
+                    (Some((_, deadline)), _) => Some(*deadline),
+                    (None, None) => Some(quiet_since + PING_EVERY),
+                    (None, Some(_)) => None,
+                };
                 tokio::select! {
                     line = heard.recv() => {
                         let Some(line) = line else { break EloError::Closed };
@@ -285,7 +329,10 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                                 break error.map_or(EloError::BadLine, EloError::Refused);
                             }
                             Ok(Incoming::Response { id: Some(id), ok, result, error }) => {
-                                if let Some(w) = waiting.take_if(|w| w.id == id) {
+                                if ping.take_if(|(asked, _)| *asked == id).is_some() {
+                                    quiet_since = Instant::now();
+                                } else if let Some(w) = waiting.take_if(|w| w.id == id) {
+                                    quiet_since = Instant::now();
                                     let answer = match (ok, result, error) {
                                         (true, Some(result), _) => Ok(result),
                                         (false, _, Some(failure)) => Err(EloError::Refused(failure)),
@@ -304,7 +351,30 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                             Err(error) => break error,
                         }
                     }
-                    () = given_up(&mut waiting) => waiting = None,
+                    () = given_up(&mut waiting) => {
+                        waiting = None;
+                        quiet_since = Instant::now();
+                    }
+                    () = wake(alarm) => {
+                        if ping.is_some() {
+                            break EloError::Silent;
+                        }
+                        let id = format!("w-{}", next.fetch_add(1, Ordering::Relaxed));
+                        let line = line_of(&Request {
+                            elo: VERSION,
+                            kind: "request",
+                            id: &id,
+                            command: &Command::EloPing(NoArgs {}),
+                            approval: None,
+                        });
+                        if let Err(error) = match line {
+                            Ok(line) => send(&mut writer, &line).await,
+                            Err(error) => Err(error),
+                        } {
+                            break error;
+                        }
+                        ping = Some((id, Instant::now() + QUIET));
+                    }
                     asked = asks.recv(), if waiting.is_none() => {
                         let Some(asked) = asked else { break EloError::Closed };
                         if let Err(error) = send(&mut writer, &asked.line).await {
@@ -320,11 +390,15 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
             }
             ended
         };
-        tokio::pin!(handling);
-        tokio::select! {
-            () = reading => handling.await,
-            ended = &mut handling => ended,
-        }
+        let ended = {
+            tokio::pin!(reading);
+            tokio::pin!(handling);
+            tokio::select! {
+                () = &mut reading => handling.await,
+                ended = &mut handling => ended,
+            }
+        };
+        (ended, reader, writer)
     }
 }
 

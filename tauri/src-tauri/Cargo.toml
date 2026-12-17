@@ -18,3 +18,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 bridge-core = { path = "../core" }
 tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(unix)'.dependencies]
+tokio = { version = "1", features = ["macros", "signal"] }
+
+[target.'cfg(windows)'.dependencies]
+bridge-win-sys = { path = "../win-sys" }
+tokio = { version = "1", features = ["net"] }

@@ -21,4 +21,4 @@ vt100 = "0.18"
 bridge-win-sys = { path = "../win-sys" }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt", "test-util"] }

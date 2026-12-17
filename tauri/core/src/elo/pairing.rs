@@ -1,0 +1,122 @@
+use std::fmt;
+use std::sync::Arc;
+
+use serde::Serialize;
+
+use super::client::{EloClient, EloError};
+
+pub const MAC_KEY_NAME: &str = "windows-hello";
+pub const DEMO_CODE: &str = "116619";
+
+pub trait HelloKeys: Send + Sync + 'static {
+    type Error: fmt::Display + Send + 'static;
+
+    fn supported(&self) -> bool;
+    fn public_key(&self) -> Option<Vec<u8>>;
+    fn create_key(&self) -> Result<Vec<u8>, Self::Error>;
+    fn delete_key(&self) -> Result<(), Self::Error>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyState {
+    pub supported: bool,
+    pub has_key: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PairProblem {
+    NoLink,
+    MacTooOld,
+    NoHello,
+    Hello(String),
+    Refused(String),
+    TimedOut,
+    Link,
+}
+
+impl fmt::Display for PairProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoLink => write!(
+                f,
+                "O elo com o Mac não está ligado. Ligue nos Ajustes da Bridge do Mac e tente de novo."
+            ),
+            Self::MacTooOld => write!(
+                f,
+                "A Bridge do Mac ainda não aceita registro. Atualize a Bridge do Mac."
+            ),
+            Self::NoHello => write!(
+                f,
+                "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows."
+            ),
+            Self::Hello(why) => write!(f, "Não deu pra usar o Windows Hello: {why}."),
+            Self::Refused(why) => write!(f, "{why}"),
+            Self::TimedOut => write!(f, "O Mac não respondeu ao registro. Tente de novo."),
+            Self::Link => write!(f, "O elo caiu no meio do registro. Tente de novo."),
+        }
+    }
+}
+
+impl From<EloError> for PairProblem {
+    fn from(error: EloError) -> Self {
+        match error {
+            EloError::Refused(failure) => Self::Refused(failure.message),
+            EloError::TimedOut | EloError::Silent => Self::TimedOut,
+            _ => Self::Link,
+        }
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, PairProblem> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| PairProblem::Hello("a chamada parou no meio".to_owned()))
+}
+
+pub async fn key_state<K: HelloKeys>(keys: &Arc<K>) -> KeyState {
+    let keys = Arc::clone(keys);
+    blocking(move || KeyState {
+        supported: keys.supported(),
+        has_key: keys.public_key().is_some(),
+    })
+    .await
+    .unwrap_or(KeyState {
+        supported: false,
+        has_key: false,
+    })
+}
+
+pub async fn register<K: HelloKeys>(
+    client: Option<EloClient>,
+    keys: &Arc<K>,
+    again: bool,
+) -> Result<String, PairProblem> {
+    let client = client.ok_or(PairProblem::NoLink)?;
+    if !client
+        .mac()
+        .actions
+        .iter()
+        .any(|action| action == "elo.pair")
+    {
+        return Err(PairProblem::MacTooOld);
+    }
+    let keys = Arc::clone(keys);
+    let spki = blocking(move || {
+        if !keys.supported() {
+            return Err(PairProblem::NoHello);
+        }
+        if again {
+            keys.delete_key()
+                .map_err(|why| PairProblem::Hello(why.to_string()))?;
+        } else if let Some(spki) = keys.public_key() {
+            return Ok(spki);
+        }
+        keys.create_key()
+            .map_err(|why| PairProblem::Hello(why.to_string()))
+    })
+    .await??;
+    Ok(client.pair(MAC_KEY_NAME, &spki).await?)
+}

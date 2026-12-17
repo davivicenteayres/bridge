@@ -1,0 +1,206 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { parseLine, type AgentLine } from "../agents.ts";
+import { roles, type Mood, type Role } from "../characters/characters.ts";
+import type { Agent } from "../shell/places.ts";
+
+export const notLinked =
+  "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
+
+export type Link = "notLinked" | "live" | "stale";
+
+export type MacStatus = {
+  onPower: boolean | null;
+  lidOpen: boolean | null;
+};
+
+export type MacAgent = {
+  name: string;
+  role: Role | null;
+  project: string;
+  task: string | null;
+  mood: Mood;
+};
+
+export type ProjectFolder = { project: string; folder: string };
+
+export type MacSettings = {
+  liveCrossing: boolean;
+  stayHere: string[] | null;
+  projectFolders: ProjectFolder[];
+};
+
+export type MacView = {
+  link: Link;
+  seen: string | null;
+  problem: string | null;
+  status: MacStatus | null;
+  background: AgentLine[];
+  inTerminal: AgentLine[];
+  agents: MacAgent[];
+  settings: MacSettings | null;
+};
+
+export const unlinked: MacView = {
+  link: "notLinked",
+  seen: null,
+  problem: null,
+  status: null,
+  background: [],
+  inTerminal: [],
+  agents: [],
+  settings: null,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function optionalText(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "string" ? value : undefined;
+}
+
+function optionalFlag(value: unknown): boolean | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function parseLink(value: unknown): Link | null {
+  return value === "notLinked" || value === "live" || value === "stale" ? value : null;
+}
+
+function parseMood(value: unknown): Mood | null {
+  return value === "working" || value === "needsYou" || value === "resting" ? value : null;
+}
+
+function parseRole(value: unknown): Role | null | undefined {
+  if (value === null || value === undefined) return null;
+  return roles.find((role) => role === value) ?? undefined;
+}
+
+function parseStatus(value: unknown): MacStatus | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const onPower = optionalFlag(value["onPower"]);
+  const lidOpen = optionalFlag(value["lidOpen"]);
+  if (onPower === undefined || lidOpen === undefined) return undefined;
+  return { onPower, lidOpen };
+}
+
+function parseAgent(value: unknown): MacAgent | null {
+  if (!isRecord(value)) return null;
+  const { name, project } = value;
+  const role = parseRole(value["role"]);
+  const task = optionalText(value["task"]);
+  const mood = parseMood(value["mood"]);
+  if (typeof name !== "string" || typeof project !== "string") return null;
+  if (role === undefined || task === undefined || mood === null) return null;
+  return { name, role, project, task, mood };
+}
+
+function texts(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.every((item) => typeof item === "string") ? value : null;
+}
+
+function parseFolder(value: unknown): ProjectFolder | null {
+  if (!isRecord(value)) return null;
+  const { project, folder } = value;
+  return typeof project === "string" && typeof folder === "string" ? { project, folder } : null;
+}
+
+function parseStayHere(value: unknown): string[] | null | undefined {
+  if (value === null || value === undefined) return null;
+  return texts(value) ?? undefined;
+}
+
+function parseSettings(value: unknown): MacSettings | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const { liveCrossing } = value;
+  const stayHere = parseStayHere(value["stayHere"]);
+  const projectFolders = all(value["projectFolders"], parseFolder);
+  if (typeof liveCrossing !== "boolean" || stayHere === undefined || projectFolders === null)
+    return undefined;
+  return { liveCrossing, stayHere, projectFolders };
+}
+
+function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value)) return null;
+  const parsed = value.map(parse);
+  return parsed.every((item) => item !== null) ? parsed.filter((item) => item !== null) : null;
+}
+
+export function parseMacView(value: unknown): MacView | null {
+  if (!isRecord(value)) return null;
+  const link = parseLink(value["link"]);
+  const seen = optionalText(value["seen"]);
+  const problem = optionalText(value["problem"]);
+  const status = parseStatus(value["status"]);
+  const background = all(value["background"], parseLine);
+  const inTerminal = all(value["inTerminal"], parseLine);
+  const agents = all(value["agents"], parseAgent);
+  const settings = parseSettings(value["settings"]);
+  if (link === null || seen === undefined || problem === undefined || status === undefined)
+    return null;
+  if (background === null || inTerminal === null || agents === null || settings === undefined)
+    return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings };
+}
+
+export function statusWords(status: MacStatus | null): string[] {
+  if (!status) return [];
+  const words: string[] = [];
+  if (status.onPower !== null) words.push(status.onPower ? "na tomada" : "na bateria");
+  if (status.lidOpen !== null) words.push(status.lidOpen ? "tampa aberta" : "tampa fechada");
+  return words;
+}
+
+export function seenLine(view: MacView): string | null {
+  if (view.link === "notLinked") return view.problem ?? notLinked;
+  const seen = view.seen ? `visto ${view.seen}` : null;
+  if (view.link === "live") return seen;
+  return [seen, view.problem].filter((part) => part !== null).join(" · ");
+}
+
+export function placeAgents(view: MacView): Agent[] {
+  return view.agents.map(({ name, role, project, task, mood }) => ({
+    name,
+    role,
+    project,
+    task,
+    mood,
+  }));
+}
+
+export type MacSource = () => Promise<unknown>;
+
+export const coreMac: MacSource = () => invoke("mac_view");
+
+const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
+
+export function useMacView(source: MacSource = coreMac, every = 5_000): MacView | null {
+  const [view, setView] = useState<MacView | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const look = () => {
+      source().then(
+        (answer) => {
+          if (alive) setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
+        },
+        () => {
+          if (alive) setView(unlinked);
+        },
+      );
+    };
+    const first = window.setTimeout(look, 0);
+    const timer = window.setInterval(look, every);
+    return () => {
+      alive = false;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [source, every]);
+  return view;
+}

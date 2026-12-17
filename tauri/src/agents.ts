@@ -27,6 +27,7 @@ export type AgentLine = {
   canResume: boolean;
   endAction: string | null;
   attachCommand: string | null;
+  parked: string | null;
 };
 
 export type AgentsView = {
@@ -68,6 +69,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const sessionId = optionalText(value["sessionId"]);
   const attachCommand = optionalText(value["attachCommand"]);
   const endAction = optionalText(value["endAction"]);
+  const parked = optionalText(value["parked"]);
   const shown = parseShown(value["shown"]);
   const { inTerminal, canResume } = value;
   if (
@@ -79,6 +81,7 @@ export function parseLine(value: unknown): AgentLine | null {
     sessionId === undefined ||
     attachCommand === undefined ||
     endAction === undefined ||
+    parked === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
     typeof canResume !== "boolean"
@@ -97,6 +100,7 @@ export function parseLine(value: unknown): AgentLine | null {
     canResume,
     endAction,
     attachCommand,
+    parked,
   };
 }
 

@@ -8,25 +8,25 @@ const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
 
 type Link = tokio::task::JoinHandle<EloError>;
 
-struct FakeMac {
+pub(super) struct FakeMac {
     reader: BufReader<ReadHalf<DuplexStream>>,
     writer: WriteHalf<DuplexStream>,
 }
 
 impl FakeMac {
-    async fn say(&mut self, line: &str) {
+    pub(super) async fn say(&mut self, line: &str) {
         self.writer
             .write_all(format!("{line}\n").as_bytes())
             .await
             .unwrap();
     }
 
-    async fn hear(&mut self) -> String {
+    pub(super) async fn hear(&mut self) -> String {
         read_line(&mut self.reader).await.unwrap()
     }
 }
 
-fn wire() -> (
+pub(super) fn wire() -> (
     FakeMac,
     BufReader<ReadHalf<DuplexStream>>,
     WriteHalf<DuplexStream>,
@@ -47,12 +47,18 @@ fn wire() -> (
 async fn linked() -> (FakeMac, EloClient, Link) {
     let (mut mac, reader, writer) = wire();
     mac.say(MAC_HELLO).await;
-    let (client, connection) = connect(reader, writer, "0.1.0").await.unwrap();
+    let Ok((client, connection)) = connect(reader, writer, "0.1.0").await else {
+        panic!("the hello failed");
+    };
     assert_eq!(
         mac.hear().await,
         r#"{"elo":1,"type":"hello","side":"windows","bridge":"0.1.0"}"#
     );
-    (mac, client, tokio::spawn(connection.serve()))
+    (
+        mac,
+        client,
+        tokio::spawn(async move { connection.serve().await.0 }),
+    )
 }
 
 async fn connected() -> (FakeMac, EloClient) {
@@ -79,7 +85,7 @@ async fn another_version_is_refused_before_anything_is_sent() {
     mac.say(r#"{"elo":2,"type":"hello","side":"mac","bridge":"9","actions":[]}"#)
         .await;
     assert_eq!(
-        connect(reader, writer, "0.1.0").await.err(),
+        connect(reader, writer, "0.1.0").await.err().map(|e| e.0),
         Some(EloError::OtherVersion)
     );
 }
@@ -90,7 +96,7 @@ async fn a_bye_instead_of_a_hello_says_why() {
     mac.say(r#"{"elo":1,"type":"bye","reason":"version"}"#)
         .await;
     assert_eq!(
-        connect(reader, writer, "0.1.0").await.err(),
+        connect(reader, writer, "0.1.0").await.err().map(|e| e.0),
         Some(EloError::Bye("version".to_owned()))
     );
 }
