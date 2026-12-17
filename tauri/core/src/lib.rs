@@ -4,6 +4,7 @@ mod command;
 mod computer;
 pub mod elo;
 mod fake;
+mod preset_choices;
 mod presets;
 mod roles;
 mod seats;
@@ -15,6 +16,7 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use preset_choices::{CREATED_BY_YOU, Choice, PresetChoices, RoleChoice, role_summary};
 pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,
