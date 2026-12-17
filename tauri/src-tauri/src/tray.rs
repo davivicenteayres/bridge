@@ -26,12 +26,22 @@ pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
 }
 
 pub fn show(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(WINDOW) {
-        let page: &Webview = window.as_ref();
-        page.show().ok();
-        window.show().ok();
-        window.unminimize().ok();
-        window.set_focus().ok();
+    let Some(window) = app.get_webview_window(WINDOW) else {
+        return;
+    };
+    let page: &Webview = window.as_ref();
+    let steps = [
+        page.show(),
+        window.show(),
+        window.unminimize(),
+        window.set_focus(),
+    ];
+    if let Some(error) = steps.into_iter().find_map(Result::err) {
+        log::write(
+            Level::Error,
+            Area::App,
+            &format!("Não deu pra trazer a janela da Bridge pra frente: {error}"),
+        );
     }
 }
 
