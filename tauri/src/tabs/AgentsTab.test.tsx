@@ -153,3 +153,29 @@ test("the confirmation is a modal dialog only while it asks", () => {
   );
   expect(closed).not.toContain("<dialog");
 });
+
+test("how a stop went stays on the card after the line leaves the list", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([])}
+      notice={{
+        text: "A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.",
+        problem: false,
+      }}
+    />,
+  );
+  expect(page).toContain(
+    '<p class="session-notice" role="status">A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.</p>',
+  );
+  const stuck = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([])}
+      notice={{ text: "O assento de @b1 ficou segurado, sem sessão.", problem: true }}
+    />,
+  );
+  expect(stuck).toContain('class="session-notice problem"');
+});

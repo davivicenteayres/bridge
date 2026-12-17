@@ -620,6 +620,14 @@ small {
   gap: 6px;
 }
 
+.session-notice {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  line-height: 1.4;
+}
+
 .session-note {
   margin: 4px 0 0 40px;
   font-size: 11.5px;

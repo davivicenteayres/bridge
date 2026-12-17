@@ -10,6 +10,7 @@ import {
   type AgentsState,
   type Asking,
   type LineNotes,
+  type Note,
 } from "../agents.ts";
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
@@ -128,12 +129,14 @@ function HereCard({
   agents,
   busy,
   notes,
+  notice,
   actions,
 }: {
   computer: Computer;
   agents: AgentsState;
   busy: ReadonlySet<string>;
   notes: LineNotes;
+  notice: Note | null;
   actions: AgentActions;
 }) {
   return (
@@ -149,6 +152,11 @@ function HereCard({
           ＋ Sessão
         </button>
       </div>
+      {notice ? (
+        <p className={notice.problem ? "session-notice problem" : "session-notice"} role="status">
+          {notice.text}
+        </p>
+      ) : null}
       {agents.state === "looking" ? <p className="secondary empty">Olhando as sessões…</p> : null}
       {agents.state === "failed" ? <p className="problem empty">{agents.why}</p> : null}
       {agents.state === "seen" ? (
@@ -225,6 +233,7 @@ export function AgentsTab({
   busy = new Set(),
   notes = {},
   asking = null,
+  notice = null,
   actions,
 }: {
   here: Here;
@@ -232,6 +241,7 @@ export function AgentsTab({
   busy?: ReadonlySet<string>;
   notes?: LineNotes;
   asking?: Asking | null;
+  notice?: Note | null;
   actions: AgentActions;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
@@ -251,6 +261,7 @@ export function AgentsTab({
             agents={agents}
             busy={busy}
             notes={notes}
+            notice={notice}
             actions={actions}
           />
           <Glass className="computer away" label={computerName(other(computer))}>
@@ -274,7 +285,7 @@ export function AgentsTab({
 }
 
 export function LiveAgentsTab({ here }: { here: Here }) {
-  const { agents, busy, notes, asking, actions } = useAgents();
+  const { agents, busy, notes, asking, notice, actions } = useAgents();
   return (
     <AgentsTab
       here={here}
@@ -282,6 +293,7 @@ export function LiveAgentsTab({ here }: { here: Here }) {
       busy={busy}
       notes={notes}
       asking={asking}
+      notice={notice}
       actions={actions}
     />
   );

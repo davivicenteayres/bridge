@@ -225,12 +225,14 @@ export function useAgents(every = 10_000): {
   busy: ReadonlySet<string>;
   notes: LineNotes;
   asking: Asking | null;
+  notice: Note | null;
   actions: AgentActions;
 } {
   const [agents, setAgents] = useState<AgentsState>({ state: "looking" });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [notes, setNotes] = useState<LineNotes>({});
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [notice, setNotice] = useState<Note | null>(null);
 
   const look = useCallback(async () => {
     try {
@@ -305,10 +307,21 @@ export function useAgents(every = 10_000): {
       setAsking(null);
       if (!line?.shortId) return;
       const shortId = line.shortId;
-      void act(line, async () => {
-        const note = parseNote(await invoke("end_agent", { shortId }));
-        return note ?? { text: unknownAnswer, problem: true };
-      });
+      setNotice(null);
+      setBusy((now) => new Set(now).add(line.id));
+      invoke("end_agent", { shortId })
+        .then(
+          (answer) => setNotice(parseNote(answer) ?? { text: unknownAnswer, problem: true }),
+          (error: unknown) => setNotice({ text: why(error), problem: true }),
+        )
+        .finally(() => {
+          setBusy((now) => {
+            const next = new Set(now);
+            next.delete(line.id);
+            return next;
+          });
+          void look();
+        });
     },
     cancel: () => setAsking(null),
     copy: (line) => {
@@ -329,5 +342,5 @@ export function useAgents(every = 10_000): {
     },
   };
 
-  return { agents, busy, notes, asking, actions };
+  return { agents, busy, notes, asking, notice, actions };
 }
