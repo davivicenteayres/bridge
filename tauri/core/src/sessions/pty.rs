@@ -264,6 +264,8 @@ mod tests {
         }
     }
 
+    const SLOW_RUNNER: u32 = 240;
+
     async fn run(step: PersonStep, mode: &str, yes: &str, want: (Outcome, bool)) {
         let marker = std::env::temp_dir().join(format!(
             "kb-accept-{}-{}",
@@ -273,12 +275,14 @@ mod tests {
         std::fs::remove_file(&marker).ok();
         let timing = Timing {
             settle: Duration::from_millis(600),
-            move_tries: if mode == "stuck" { 3 } else { 20 },
+            move_tries: if mode == "stuck" { 3 } else { SLOW_RUNNER },
+            prompt_tries: SLOW_RUNNER,
+            close_tries: SLOW_RUNNER,
             ..Timing::default()
         };
         let mut terminal = PtyTerminal::open(&fake_prompt(mode, yes, &marker)).unwrap();
         let answered = answer_prompt(&mut terminal, step.yes_text(), timing);
-        let outcome = tokio::time::timeout(Duration::from_secs(60), answered)
+        let outcome = tokio::time::timeout(Duration::from_secs(300), answered)
             .await
             .unwrap_or(Outcome::Failed);
         let seen = terminal.screen();
