@@ -63,9 +63,11 @@ fn read_wide(text: *const u16) -> String {
 }
 
 fn process_token() -> io::Result<Token> {
+    // SAFETY: GetCurrentProcess only returns a pseudo-handle for this process, which needs no closing.
+    let process = unsafe { GetCurrentProcess() };
     let mut handle: HANDLE = null_mut();
-    // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no closing, and `handle` is a valid place for the token.
-    let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) };
+    // SAFETY: `process` is this process and `handle` is a valid place for the token.
+    let ok = unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut handle) };
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
