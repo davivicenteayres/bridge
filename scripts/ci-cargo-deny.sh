@@ -48,21 +48,21 @@ edition = "2021"
 publish = false
 
 [dependencies]
-smallvec = "=0.6.9"
+rustc-serialize = "=0.3.25"
 
 [workspace]
 TOML
 cargo generate-lockfile --manifest-path "$known/Cargo.toml"
 if out=$("$deny" --manifest-path "$known/Cargo.toml" --locked --config "$root/tauri/deny.toml" check advisories 2>&1); then
   echo "$out"
-  echo "ci-cargo-deny: o exemplo com uma crate de falha conhecida (smallvec 0.6.9) passou; os avisos da RustSec não estão valendo." >&2
+  echo "ci-cargo-deny: o exemplo com uma crate de falha conhecida (rustc-serialize 0.3.25) passou; os avisos da RustSec não estão valendo." >&2
   exit 1
 fi
-if ! grep -q "RUSTSEC-" <<<"$out"; then
+if ! grep -q "RUSTSEC-2022-0004" <<<"$out"; then
   echo "$out"
-  echo "ci-cargo-deny: o exemplo falhou, mas não por um aviso da RustSec." >&2
+  echo "ci-cargo-deny: o exemplo falhou, mas não pelo aviso RUSTSEC-2022-0004." >&2
   exit 1
 fi
-echo "ci-cargo-deny: o exemplo com uma falha conhecida foi recusado ($(grep -o 'RUSTSEC-[0-9]*-[0-9]*' <<<"$out" | sort -u | tr '\n' ' ')), como devia."
+echo "ci-cargo-deny: o exemplo com uma falha conhecida (RUSTSEC-2022-0004) foi recusado, como devia."
 
 "$deny" --manifest-path "$root/tauri/Cargo.toml" --locked --config "$root/tauri/deny.toml" check advisories licenses
