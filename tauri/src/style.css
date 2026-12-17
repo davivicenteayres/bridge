@@ -887,3 +887,63 @@ small {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.mode-buttons {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.mode-buttons .menu {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+
+.mode-buttons [role="menu"] {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 6px 18px var(--glass-shadow);
+}
+
+.mode-buttons [role="menuitem"] {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mode-buttons [role="menuitem"]:hover,
+.mode-buttons [role="menuitem"]:focus-visible {
+  background: var(--fill);
+}
+
+.capsule.small {
+  height: 26px;
+  font-size: 12px;
+}
+
+.mode-progress {
+  width: 100%;
+}
+
+.mode-progress li > div {
+  display: grid;
+  gap: 2px;
+}
+
+.mode-progress [data-state="waiting"] {
+  opacity: 0.55;
+}
+
+.done-line {
+  color: var(--green);
+}

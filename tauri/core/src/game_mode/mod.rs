@@ -39,6 +39,7 @@ pub struct WindowsMode {
     pub free: bool,
     pub parked: usize,
     pub problem: Option<String>,
+    pub turn_wait_minutes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -250,6 +251,12 @@ pub struct ModeTiming {
     pub poll_every: Duration,
 }
 
+impl ModeTiming {
+    pub const fn turn_wait_minutes(&self) -> u64 {
+        self.turn_wait.as_secs().div_ceil(60)
+    }
+}
+
 impl Default for ModeTiming {
     fn default() -> Self {
         Self {
@@ -310,21 +317,25 @@ impl GameMode {
     }
 
     pub fn mode(&self) -> WindowsMode {
+        let turn_wait_minutes = self.timing.turn_wait_minutes();
         match self.store.load() {
             Ok(Some(parked)) => WindowsMode {
                 free: true,
                 parked: parked.sessions.len(),
                 problem: None,
+                turn_wait_minutes,
             },
             Ok(None) => WindowsMode {
                 free: false,
                 parked: 0,
                 problem: None,
+                turn_wait_minutes,
             },
             Err(error) => WindowsMode {
                 free: self.store.exists(),
                 parked: 0,
                 problem: Some(error.to_string()),
+                turn_wait_minutes,
             },
         }
     }
@@ -545,7 +556,7 @@ impl GameMode {
                 state: StepState::Done(None),
             });
         } else {
-            let minutes = self.timing.turn_wait.as_secs().div_ceil(60);
+            let minutes = self.timing.turn_wait_minutes();
             emit(ModeEvent::Step {
                 step: ModeStep::WaitTurns,
                 state: StepState::Warning(format!(
