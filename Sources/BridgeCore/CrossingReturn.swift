@@ -69,8 +69,8 @@ extension CrossingAgent {
     public var stayedPrompt: String {
         """
         A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em \(macFolder), \
-        com o código como estava. Rode daqui `kiwi join \(channelCode)` pra retomar teu assento no canal como \(handle) \
-        e continue de onde parou.
+        com o código como estava. Rode daqui `\(rejoinCommand)` pra retomar teu assento no canal como \(handle), \
+        exatamente assim, sem `--invite`, e continue de onde parou.
         """
     }
 }

@@ -321,7 +321,8 @@ let forward = [
     @Test func arrivalPromptTellsTheAgentWhereItIsAndHowToRejoin() {
         let prompt = crossingAgent.arrivalPrompt
         #expect(prompt.contains("/Users/dev/code/side-project"))
-        #expect(prompt.contains("`kiwi join mc2-abcDEF_123-xyz`"))
+        #expect(prompt.contains("`kiwi join mc2-abcDEF_123-xyz --as b1`"))
+        #expect(prompt.contains("sem `--invite`"))
         #expect(prompt.contains("como b1"))
     }
 

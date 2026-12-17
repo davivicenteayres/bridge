@@ -22,7 +22,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.reason = "o sistema (o Mac vai desligar, reiniciar ou sair da sessão)" }
         }
-        watchSignals()
+        signalSources = ExitSignals.watch()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -34,30 +34,6 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         guard BridgeLog.current != nil else { return }
         BridgeLog.write(.info, .app, "a Bridge fechou: \(reason ?? "a pessoa saiu")")
         marker.closed()
-    }
-
-    private func watchSignals() {
-        for number in [SIGTERM, SIGINT, SIGHUP] {
-            signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-            source.setEventHandler { Self.caught(number) }
-            source.resume()
-            signalSources.append(source)
-        }
-    }
-
-    nonisolated private static func caught(_ number: Int32) {
-        let name =
-            switch number {
-            case SIGTERM: "SIGTERM"
-            case SIGINT: "SIGINT"
-            case SIGHUP: "SIGHUP"
-            default: "sinal \(number)"
-            }
-        BridgeLog.write(.error, .app, "a Bridge recebeu \(name) e fecha agora")
-        AppRunMarker().closing("sinal \(name), vindo de fora (um kill, por exemplo)")
-        signal(number, SIG_DFL)
-        raise(number)
     }
 
     private static func quitRequester() -> String {

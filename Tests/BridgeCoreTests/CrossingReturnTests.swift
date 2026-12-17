@@ -229,7 +229,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let p = returningAgent.returnPrompt
         #expect(p.contains("~/code/side-project"))
         #expect(p.contains("não precisa de `kiwi join`"))
-        #expect(returningAgent.stayedPrompt.contains("kiwi join \(returningAgent.channelCode)"))
+        #expect(returningAgent.stayedPrompt.contains("`kiwi join \(returningAgent.channelCode) --as \(returningAgent.handle)`"))
     }
 }
 
