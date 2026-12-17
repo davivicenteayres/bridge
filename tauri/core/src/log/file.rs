@@ -24,6 +24,7 @@ struct State {
     bytes: u64,
     opened: Option<SystemTime>,
     retry: Option<SystemTime>,
+    closed: bool,
 }
 
 pub struct LogFile {
@@ -117,7 +118,16 @@ impl LogFile {
         work()
     }
 
+    pub fn release(&self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.file = None;
+        state.closed = true;
+    }
+
     fn append_to(&self, state: &mut State, line: &str, now: SystemTime) -> Rotation {
+        if state.closed {
+            return Rotation::NotDue;
+        }
         if state.file.is_none() {
             self.open(state, now);
         }
@@ -497,6 +507,24 @@ mod tests {
         assert_eq!(file.try_append("depois", now), Some(Rotation::NotDue));
         assert_eq!(read(file.path()), "antes\ndepois\n");
         fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_released_file_drops_what_comes_later_so_its_folder_can_go_away() {
+        let folder = folder();
+        let file = LogFile::new(&folder, "bridge");
+        let now = SystemTime::now();
+        file.append("antes", now);
+        file.release();
+        assert_eq!(file.append("depois", now), Rotation::NotDue);
+        assert_eq!(
+            file.try_append("depois também", now),
+            Some(Rotation::NotDue)
+        );
+        assert_eq!(read(file.path()), "antes\n");
+        fs::remove_dir_all(&folder).unwrap();
+        file.append("mais uma", now);
+        assert!(!folder.exists());
     }
 
     #[test]

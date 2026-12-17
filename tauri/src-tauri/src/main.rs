@@ -136,6 +136,12 @@ fn main() -> ExitCode {
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
             app.manage(presets::Presets::at(data));
+            if demo
+                && let Some(window) = app.get_webview_window("main")
+                && let Err(why) = window.set_focus()
+            {
+                eprintln!("não trouxe a janela da demonstração pra frente: {why}");
+            }
             tray::start(app.handle(), demo);
             Ok(())
         })
@@ -181,6 +187,13 @@ fn main() -> ExitCode {
         tauri::RunEvent::Exit => {
             log.closing(exit_reason(Computer::current(), asked), Level::Info);
             log.closed();
+            if demo {
+                log.release();
+                let folder = bridge_core::demo::demo_data_dir();
+                if let Err(why) = bridge_core::demo::forget_demo_data(&folder) {
+                    eprintln!("não apaguei {}: {why}", folder.display());
+                }
+            }
         }
         _ => {}
     });

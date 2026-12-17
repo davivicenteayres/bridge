@@ -112,6 +112,12 @@ impl BridgeLog {
         }
     }
 
+    pub fn release(&self) {
+        if let Some(file) = &self.file {
+            file.release();
+        }
+    }
+
     pub fn try_write(&self, level: Level, area: Area, text: &str) -> bool {
         let Some(file) = &self.file else {
             return false;
