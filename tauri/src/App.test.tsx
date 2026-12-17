@@ -40,9 +40,9 @@ test("the computer the person is on comes first, with the pin", () => {
 });
 
 test("the footer says it's a demonstration, the other computer and Channels, without a line", () => {
-  const page = renderToStaticMarkup(<Shell here={windows} />);
+  const page = renderToStaticMarkup(<Shell here={windows} link="ligado" />);
   expect(page).toContain("Demonstração");
-  expect(page).toContain("Mac · conectado · visto agora");
+  expect(page).toContain("Mac · conectado");
   expect(page).toContain("Channels conectado");
   expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
 });

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod elo;
 mod game_mode;
 mod log_place;
 mod presets;
@@ -116,10 +117,17 @@ fn main() -> ExitCode {
     };
     let in_setup = Arc::clone(&log);
     let place = log_place::LogPlace::new(log.log(), home().as_deref().unwrap_or_default(), demo);
+    let elo = if demo {
+        elo::Elo::demo()
+    } else {
+        elo::Elo::default()
+    };
+    let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
+            elo::start(app.handle(), &link, demo);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -148,6 +156,7 @@ fn main() -> ExitCode {
         .on_window_event(tray::on_window_event)
         .manage(agents)
         .manage(place)
+        .manage(elo)
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
@@ -170,6 +179,7 @@ fn main() -> ExitCode {
             settings::set_opens_with_windows,
             log_place::log_folder,
             log_place::open_log,
+            elo::elo_state,
         ])
         .build(tauri::generate_context!());
     let app = match built {
