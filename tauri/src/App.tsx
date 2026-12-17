@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MacViewProvider } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
@@ -154,5 +155,9 @@ export function App() {
     ) : ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
-  return <Shell key={start} here={here} link={link} start={start} over={over} />;
+  return (
+    <MacViewProvider>
+      <Shell key={start} here={here} link={link} start={start} over={over} />
+    </MacViewProvider>
+  );
 }
