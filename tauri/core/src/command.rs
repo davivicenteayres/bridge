@@ -1,3 +1,4 @@
+use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::process::Stdio;
@@ -6,6 +7,8 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{ChildStdin, Command};
+
+use crate::log::{Area, LogHint};
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -44,14 +47,36 @@ impl CommandResult {
 
 pub type LineSink = Arc<dyn Fn(&str) + Send + Sync>;
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("***")
+    }
+}
+
 #[derive(Clone)]
 pub struct CommandRequest {
     pub executable: String,
     pub arguments: Vec<String>,
+    pub env: Vec<(String, Secret)>,
     pub stdin: Option<Vec<u8>>,
     pub folder: Option<String>,
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
+    pub dies_with_bridge: bool,
+    pub log: LogHint,
 }
 
 impl CommandRequest {
@@ -63,10 +88,13 @@ impl CommandRequest {
         Self {
             executable: executable.into(),
             arguments: arguments.into_iter().map(Into::into).collect(),
+            env: Vec::new(),
             stdin: None,
             folder: None,
             timeout,
             on_line: None,
+            dies_with_bridge: false,
+            log: LogHint::default(),
         }
     }
 
@@ -77,8 +105,38 @@ impl CommandRequest {
     }
 
     #[must_use]
+    pub fn with_env(mut self, name: impl Into<String>, value: Secret) -> Self {
+        self.env.push((name.into(), value));
+        self
+    }
+
+    #[must_use]
     pub fn with_stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn dying_with_the_bridge(mut self) -> Self {
+        self.dies_with_bridge = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn in_area(mut self, area: Area) -> Self {
+        self.log.area = Some(area);
+        self
+    }
+
+    #[must_use]
+    pub fn expecting(mut self, codes: impl IntoIterator<Item = i32>) -> Self {
+        self.log.expected = codes.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub const fn as_routine(mut self) -> Self {
+        self.log.routine = true;
         self
     }
 
@@ -104,6 +162,18 @@ impl CommandRunner for ProcessRunner {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn tie_to_bridge(process_id: Option<u32>) {
+    static JOB: std::sync::OnceLock<Option<bridge_win_sys::Job>> = std::sync::OnceLock::new();
+    let job = JOB.get_or_init(|| bridge_win_sys::Job::new().ok());
+    if let (Some(job), Some(process_id)) = (job, process_id) {
+        job.assign(process_id).ok();
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) const fn tie_to_bridge(_process_id: Option<u32>) {}
+
 async fn run_process(request: CommandRequest) -> CommandResult {
     let mut command = Command::new(&request.executable);
     command
@@ -119,6 +189,12 @@ async fn run_process(request: CommandRequest) -> CommandResult {
     if let Some(folder) = &request.folder {
         command.current_dir(folder);
     }
+    command.envs(
+        request
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.reveal())),
+    );
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
@@ -131,6 +207,9 @@ async fn run_process(request: CommandRequest) -> CommandResult {
             );
         }
     };
+    if request.dies_with_bridge {
+        tie_to_bridge(child.id());
+    }
     let input = child.stdin.take().zip(request.stdin);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -220,7 +299,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use super::{CommandRequest, CommandResult, CommandRunner, ProcessRunner, clean_line};
+    use super::{CommandRequest, CommandResult, CommandRunner, ProcessRunner, Secret, clean_line};
 
     const LONG: Duration = Duration::from_secs(30);
 
@@ -238,6 +317,16 @@ mod tests {
         } else {
             CommandRequest::new("/bin/sh", ["-c", script], LONG)
         }
+    }
+
+    #[tokio::test]
+    async fn a_command_tied_to_the_bridge_runs_like_any_other() {
+        let request = echo("amarrado").dying_with_the_bridge();
+        assert!(request.dies_with_bridge);
+        assert!(!echo("solto").dies_with_bridge);
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded());
+        assert_eq!(result.stdout.trim(), "amarrado");
     }
 
     fn copy_stdin() -> CommandRequest {
@@ -289,6 +378,33 @@ mod tests {
             "{result:?}"
         );
         assert!(!result.timed_out);
+    }
+
+    #[tokio::test]
+    async fn a_secret_reaches_the_command_in_its_environment_and_the_path_stays() {
+        let script = if cfg!(windows) {
+            "echo %KB_TEST_SECRET% & where cmd"
+        } else {
+            "echo \"$KB_TEST_SECRET\"; command -v sh"
+        };
+        let result = ProcessRunner
+            .run(shell(script).with_env("KB_TEST_SECRET", Secret::new("s3cr3t-value")))
+            .await;
+        assert!(result.succeeded(), "{result:?}");
+        let mut lines = result.stdout.lines();
+        assert_eq!(lines.next().map(str::trim), Some("s3cr3t-value"));
+        assert!(lines.next().is_some_and(|line| !line.trim().is_empty()));
+    }
+
+    #[test]
+    fn a_secret_never_shows_in_debug_output() {
+        let request = shell("true").with_env(
+            "KIWI_SEAT_TOKEN",
+            Secret::new("tok_abcdefghijklmnopqrstuvwxyz"),
+        );
+        let shown = format!("{:?}", request.env);
+        assert!(!shown.contains("tok_abc"), "{shown}");
+        assert!(shown.contains("***"));
     }
 
     #[tokio::test]

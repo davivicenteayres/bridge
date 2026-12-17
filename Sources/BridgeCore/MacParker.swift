@@ -251,7 +251,7 @@ public struct MacParker: Sendable {
         var left: [ParkedSession] = []
         for session in journal.sessions {
             let message = session.resumeMessage(after: Self.resumeOpening)
-            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message)) {
+            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message, name: session.resumableName)) {
             case .success, .failure(.stillRunning): back.append(session)
             case .failure(let error):
                 failures[session.sessionID] = error.description

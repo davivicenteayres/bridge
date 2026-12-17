@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::command::{CommandRequest, CommandResult};
 use crate::computer::Computer;
+use crate::log::Area;
 
 pub const FOLDER_MISSING: i32 = 126;
 pub const CLAUDE_MISSING: i32 = 127;
@@ -67,7 +68,7 @@ impl ClaudeHost {
                     claude.to_owned(),
                 ];
                 all.extend(arguments.iter().cloned());
-                Ok(CommandRequest::new("/bin/zsh", all, timeout))
+                Ok(CommandRequest::new("/bin/zsh", all, timeout).in_area(Area::Sessoes))
             }
             Computer::Windows => {
                 let Some(claude) = self.claude.as_deref() else {
@@ -91,7 +92,7 @@ impl ClaudeHost {
     }
 }
 
-fn home_folder(computer: Computer) -> Option<String> {
+pub(crate) fn home_folder(computer: Computer) -> Option<String> {
     let name = match computer {
         Computer::Mac => "HOME",
         Computer::Windows => "USERPROFILE",

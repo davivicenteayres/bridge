@@ -1,5 +1,5 @@
 mod accept;
-mod checks;
+pub(crate) mod checks;
 mod launch;
 mod pty;
 #[cfg(test)]
@@ -147,6 +147,7 @@ pub struct SessionResume {
     pub folder: Option<String>,
     pub message: String,
     pub options: Vec<String>,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,6 +260,7 @@ impl Sessions {
                 &["agents", "--json", "--all"],
                 None,
                 self.config.list_timeout,
+                Lifetime::WithBridge,
             )
             .await;
         if let Some(error) = error_of(&result, "A lista de sessões", None) {
@@ -314,7 +316,8 @@ impl Sessions {
             )));
         }
         let problem = checks::prompt_problem(&request.message)
-            .or_else(|| checks::options_problem(&request.options));
+            .or_else(|| checks::options_problem(&request.options))
+            .or_else(|| request.name.as_deref().and_then(checks::name_problem));
         if let Some(problem) = problem {
             return Err(SessionError::Invalid(problem));
         }
@@ -344,6 +347,10 @@ impl Sessions {
             request.session_id.clone(),
             "--bg".to_owned(),
         ];
+        if let Some(name) = &request.name {
+            arguments.push("--name".to_owned());
+            arguments.push(name.clone());
+        }
         arguments.extend(request.options.iter().cloned());
         arguments.push(request.message.clone());
         let id = request.session_id.clone();
@@ -358,9 +365,45 @@ impl Sessions {
             return Err(SessionError::Invalid(format!("Sessão inválida: {id}")));
         }
         let result = self
-            .claude(&["stop", id], None, self.config.stop_timeout)
+            .claude(
+                &["stop", id],
+                None,
+                self.config.stop_timeout,
+                Lifetime::WithBridge,
+            )
             .await;
         error_of(&result, "Parar a sessão", None).map_or(Ok(()), Err)
+    }
+
+    pub async fn remove(&self, id: &str) -> Result<(), SessionError> {
+        if !checks::is_valid_short_id(id) {
+            return Err(SessionError::Invalid(format!("Sessão inválida: {id}")));
+        }
+        let listed = self.list().await;
+        if let Some(problem) = listed.problem {
+            return Err(SessionError::Failed(problem));
+        }
+        let Some(known) = listed
+            .sessions
+            .iter()
+            .find(|session| session.short_id.as_deref() == Some(id))
+        else {
+            return Err(SessionError::NotFound(id.to_owned()));
+        };
+        if known.is_alive() {
+            return Err(SessionError::Invalid(format!(
+                "A sessão {id} ainda está rodando: ela só sai da lista depois de parar."
+            )));
+        }
+        let result = self
+            .claude(
+                &["rm", id],
+                None,
+                self.config.stop_timeout,
+                Lifetime::WithBridge,
+            )
+            .await;
+        error_of(&result, "Tirar a sessão da lista", None).map_or(Ok(()), Err)
     }
 
     pub async fn stop_all(&self) -> Result<(), SessionError> {
@@ -369,6 +412,7 @@ impl Sessions {
                 &["daemon", "stop", "--any"],
                 None,
                 self.config.stop_all_timeout,
+                Lifetime::WithBridge,
             )
             .await;
         error_of(&result, "Desligar as sessões", None).map_or(Ok(()), Err)
@@ -415,7 +459,12 @@ impl Sessions {
     ) -> Result<StartedSession, SessionError> {
         let borrowed: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let result = self
-            .claude(&borrowed, Some(folder), self.config.start_timeout)
+            .claude(
+                &borrowed,
+                Some(folder),
+                self.config.start_timeout,
+                Lifetime::OnItsOwn,
+            )
             .await;
         if result.timed_out {
             let listed = self.list().await;
@@ -450,13 +499,31 @@ impl Sessions {
         arguments: &[&str],
         folder: Option<&str>,
         timeout: Duration,
+        lifetime: Lifetime,
     ) -> CommandResult {
         let owned: Vec<String> = arguments.iter().map(|text| (*text).to_owned()).collect();
         match self.host.request(&owned, folder, timeout) {
-            Ok(request) => self.runner.run(request).await,
+            Ok(request) => {
+                let request = match lifetime {
+                    Lifetime::WithBridge => request.dying_with_the_bridge(),
+                    Lifetime::OnItsOwn => request,
+                };
+                let request = if arguments.first() == Some(&"agents") {
+                    request.as_routine()
+                } else {
+                    request
+                };
+                self.runner.run(request).await
+            }
             Err(refused) => refused,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum Lifetime {
+    WithBridge,
+    OnItsOwn,
 }
 
 fn error_of(result: &CommandResult, what: &str, folder: Option<&str>) -> Option<SessionError> {
