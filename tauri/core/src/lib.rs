@@ -8,6 +8,7 @@ pub mod elo;
 mod fake;
 mod game_mode;
 mod history;
+pub mod instance;
 pub mod log;
 pub mod mac_view;
 mod parked;

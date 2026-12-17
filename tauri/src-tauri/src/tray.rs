@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bridge_core::Computer;
 use bridge_core::autostart::{CloseAction, on_window_close, starts_in_the_tray};
+use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -85,6 +86,21 @@ pub fn start(app: &AppHandle, demo: bool) {
             ),
         };
         log::write(level, Area::App, &line);
+    }
+}
+
+pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
+    let first = app.clone();
+    let trouble = alone.on_second(move || {
+        log::write(
+            Level::Info,
+            Area::App,
+            "Abriram a Bridge de novo: a janela desta voltou.",
+        );
+        show(&first);
+    });
+    if let Some(why) = trouble {
+        log::write(Level::Error, Area::App, &why);
     }
 }
 

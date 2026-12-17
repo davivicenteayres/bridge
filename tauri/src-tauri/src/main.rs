@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
+use bridge_core::instance::Opening;
 use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
 use tauri::Manager;
 
@@ -108,6 +109,14 @@ fn main() -> ExitCode {
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
+    let alone = match bridge_core::instance::open(demo, std::env::args()) {
+        Opening::First(alone) => alone,
+        Opening::Second(None) => return ExitCode::SUCCESS,
+        Opening::Second(Some(why)) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
@@ -156,6 +165,7 @@ fn main() -> ExitCode {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
             tray::start(app.handle(), demo);
+            tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
         .on_window_event(tray::on_window_event)

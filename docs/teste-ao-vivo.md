@@ -707,7 +707,7 @@ O que procurar:
 
 # A bandeja e o "Abrir com o Windows" (T4764)
 
-Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`); o ícone, o menu e o registro de verdade ficam pra este teste.
+Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde, que abrir de novo traz a mesma janela sem subir outra Bridge e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`); um teste grava o valor numa chave descartável do registro do runner e confere as aspas. O ícone, o menu e a chave `Run` de verdade ficam pra este teste.
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.`
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
@@ -721,4 +721,5 @@ ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bri
 4. **Reiniciar o Windows.** Depois de entrar na conta, a Bridge tem que estar na bandeja, sem janela, e o Mac tem que achar o elo sozinho. O log diz `Abriu com o Windows, sem janela: a Bridge está na bandeja.`
 5. **Desligar o interruptor.** O `reg query` acima tem que responder que não achou o valor.
 6. **O instalador.** Instalar pelo `.exe` do CI não pode pedir admin (instalação por usuário).
+7. **Abrir de novo com a Bridge na bandeja.** Fechar a janela e abrir a Bridge pelo menu Iniciar: a mesma janela volta, pra frente das outras, e o Gerenciador de Tarefas mostra um `bridge.exe` só. O log ganha `Abriram a Bridge de novo: a janela desta voltou.` e **não** ganha outra linha de `abriu (pid N)`. O ícone da bandeja continua um só.
 

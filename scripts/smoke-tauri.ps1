@@ -100,9 +100,23 @@ if ($Tray) {
     if ($open.HasExited) { throw "fechar a janela fechou a Bridge (saída $($open.ExitCode)); ela devia seguir na bandeja." }
     if ([Smoke.Win32]::IsWindowVisible($window)) { throw "fechar a janela devia esconder a janela, e ela segue à vista." }
     if ($open.MainWindowTitle -eq "Bridge") { throw "fechar a janela devia esconder a janela, e ainda há uma janela 'Bridge' à vista." }
+    $again = Start-Process -FilePath $exe -PassThru
+    try {
+      if (-not $again.WaitForExit(15000)) { throw "aberta de novo com a Bridge na bandeja, a segunda (pid $($again.Id)) devia sair logo e segue de pé." }
+      if ($again.ExitCode -ne 0) { throw "aberta de novo com a Bridge na bandeja, a segunda saiu com $($again.ExitCode)." }
+    }
+    finally {
+      if (-not $again.HasExited) { & taskkill /PID $again.Id /T /F | Out-Null }
+    }
+    for ($i = 0; $i -lt 10 -and -not [Smoke.Win32]::IsWindowVisible($window); $i++) { Start-Sleep -Milliseconds 500 }
+    $bridges = @(Get-Process -Name "bridge" -ErrorAction SilentlyContinue)
+    if ($bridges.Count -ne 1 -or $bridges[0].Id -ne $open.Id) { throw "aberta de novo, devia haver uma Bridge só (pid $($open.Id)), e há $($bridges.Count): $(($bridges | ForEach-Object { $_.Id }) -join ', ')." }
+    if ($open.HasExited) { throw "abrir de novo fechou a Bridge que estava na bandeja (saída $($open.ExitCode))." }
+    if (-not [Smoke.Win32]::IsWindowVisible($window)) { throw "abrir de novo devia trazer a janela da Bridge de volta, e ela segue escondida." }
   }
   finally {
     if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
+    if (-not $open.WaitForExit(10000)) { throw "a Bridge de verdade (pid $($open.Id)) não fechou em 10 s." }
   }
   $hidden = Start-Process -FilePath $exe -ArgumentList "--na-bandeja" -PassThru
   try {
@@ -114,6 +128,6 @@ if ($Tray) {
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
   }
-  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, e com --na-bandeja ela começa sem janela."
+  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, e com --na-bandeja ela começa sem janela."
 }
 
