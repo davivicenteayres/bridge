@@ -54,7 +54,7 @@ changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/smoke-tauri.sh scripts/smoke-tauri.ps1 scripts/read-image-text.swift \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
-  scripts/ci-cargo-deny.sh scripts/fixtures/deny-forbidden-license/Cargo.toml; do
+  scripts/ci-cargo-deny.sh scripts/fixtures/deny-forbidden-license/Cargo.toml Tests/shared/log-scrub.tsv; do
   changed true "$file" "$file"$'\n'
 done
 

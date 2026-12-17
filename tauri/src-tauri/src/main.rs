@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod game_mode;
 mod presets;
+mod settings;
 
 use std::process::ExitCode;
 
@@ -26,10 +28,11 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
-    let agents = if demo {
-        agents::Agents::demo()
-    } else {
-        agents::Agents::default()
+    let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
+    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
+    let agents = match &demo_runner {
+        Some(runner) => agents::Agents::demo(runner.clone()),
+        None => agents::Agents::default(),
     };
     let built = tauri::Builder::default()
         .setup(move |app| {
@@ -38,6 +41,15 @@ fn main() -> ExitCode {
             } else {
                 app.path().data_dir()?
             };
+            app.manage(if demo {
+                settings::SettingsFile::for_demo(data.clone(), demo_ask)
+            } else {
+                settings::SettingsFile::at(data.clone())
+            });
+            app.manage(match &demo_runner {
+                Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
+                None => game_mode::WindowsGameMode::at(&data),
+            });
             app.manage(presets::Presets::at(data));
             if demo
                 && let Some(window) = app.get_webview_window("main")
@@ -53,6 +65,9 @@ fn main() -> ExitCode {
             start_section,
             agents::list_agents,
             agents::resume_agent,
+            game_mode::windows_mode,
+            game_mode::switch_windows_mode,
+            game_mode::cancel_windows_mode,
             agents::end_confirmation,
             agents::end_agent,
             presets::preset_choices,
@@ -62,6 +77,8 @@ fn main() -> ExitCode {
             presets::duplicate_preset,
             presets::reset_preset,
             presets::delete_preset,
+            settings::read_settings,
+            settings::set_accepts_warnings,
         ])
         .build(tauri::generate_context!());
     let app = match built {

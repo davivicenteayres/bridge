@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { ModeButtons } from "../bridge/ModeButtons.tsx";
 import { Character } from "../characters/Character.tsx";
 import { computerName } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
@@ -12,7 +14,15 @@ import {
   type Place,
 } from "../shell/places.ts";
 
-function PlaceCard({ place, here }: { place: Place; here: boolean }) {
+function PlaceCard({
+  place,
+  here,
+  children,
+}: {
+  place: Place;
+  here: boolean;
+  children?: ReactNode;
+}) {
   return (
     <Glass
       className={here ? "place here" : "place"}
@@ -36,11 +46,20 @@ function PlaceCard({ place, here }: { place: Place; here: boolean }) {
           </li>
         ))}
       </ul>
+      {children}
     </Glass>
   );
 }
 
-export function BridgeTab({ here, demo }: { here: Here; demo: Demo }) {
+export function BridgeTab({
+  here,
+  demo,
+  modeButtons,
+}: {
+  here: Here;
+  demo: Demo;
+  modeButtons?: (agents: number, prominent: boolean) => ReactNode;
+}) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
   const herePlace = demo.places.find((place) => place.computer === computer);
@@ -48,6 +67,11 @@ export function BridgeTab({ here, demo }: { here: Here; demo: Demo }) {
   const coming = therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
   const button = bringButton(coming.length);
+  const windowsButtons = (agents: number) =>
+    (modeButtons ?? ((count, prominent) => <ModeButtons agents={count} prominent={prominent} />))(
+      agents,
+      button === null,
+    );
   return (
     <Page
       title="Ponte"
@@ -56,7 +80,11 @@ export function BridgeTab({ here, demo }: { here: Here; demo: Demo }) {
       ]}
     >
       <div className="stage">
-        {herePlace ? <PlaceCard place={herePlace} here /> : null}
+        {herePlace ? (
+          <PlaceCard place={herePlace} here>
+            {computer === "windows" ? windowsButtons(herePlace.agents.length) : null}
+          </PlaceCard>
+        ) : null}
         <div className="crossing">
           {button ? (
             <button type="button" className="capsule primary big" disabled>

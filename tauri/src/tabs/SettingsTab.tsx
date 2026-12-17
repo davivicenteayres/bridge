@@ -1,11 +1,29 @@
-import { computerName } from "../computer.ts";
-import { hereComputer, type Here } from "../here.ts";
+import { useEffect, useState } from "react";
+import type { Here } from "../here.ts";
+import {
+  codeParts,
+  coreSettings,
+  pageLine,
+  problemOf,
+  settingsGroups,
+  texts,
+  type Row,
+  type SettingsSource,
+  type SettingsView,
+} from "../settings/settings.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
-import { other } from "../shell/places.ts";
 
-type Row = { name: string; says: string; on?: boolean; code?: string };
-
-function Switch({ name, on }: { name: string; on: boolean }) {
+function Switch({
+  name,
+  on,
+  enabled,
+  onChange,
+}: {
+  name: string;
+  on: boolean;
+  enabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <button
       type="button"
@@ -13,76 +31,144 @@ function Switch({ name, on }: { name: string; on: boolean }) {
       aria-checked={on}
       aria-label={name}
       className="switch"
-      disabled
+      disabled={!enabled}
+      onClick={() => onChange(!on)}
     />
   );
 }
 
-export function settingsGroups(here: Here): { title: string; says: string; rows: Row[] }[] {
-  const there = computerName(other(hereComputer(here) ?? "windows"));
-  return [
-    {
-      title: "Sessões",
-      says: "O que a Bridge faz quando abre uma sessão do Claude Code.",
-      rows: [
-        {
-          name: "Aceitar sozinha os avisos do Claude Code",
-          says: "A pasta nova e o modo sem confirmação.",
-          on: false,
-        },
-      ],
-    },
-    {
-      title: "Ponte",
-      says: "Como os agentes atravessam.",
-      rows: [
-        { name: "Ponte ao vivo (em teste)", says: "A Ponte atravessa de verdade.", on: false },
-      ],
-    },
-    {
-      title: "Nunca sai daqui",
-      says: "Os agentes que a Ponte não leva.",
-      rows: [{ name: "rev", says: "side-project" }],
-    },
-    {
-      title: "Pastas dos projetos",
-      says: "Onde a Bridge procura os projetos.",
-      rows: [{ name: "Pasta", says: "Os projetos ficam aqui.", code: "~/code" }],
-    },
-    {
-      title: `Conexão com o ${there}`,
-      says: `Como esta Bridge fala com a do ${there}.`,
-      rows: [{ name: `Elo com o ${there}`, says: "Desligado de fábrica.", on: false }],
-    },
-    {
-      title: "Log",
-      says: "O que a Bridge fez, num arquivo, sem segredos.",
-      rows: [{ name: "Abrir o log", says: "Mostra o arquivo na pasta." }],
-    },
-  ];
+function Text({ text }: { text: string }) {
+  return (
+    <>
+      {codeParts(text).map((part, index) =>
+        part.code ? (
+          <code key={index} className="mono">
+            {part.text}
+          </code>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
+      )}
+    </>
+  );
 }
 
-export function SettingsTab({ here }: { here: Here }) {
+function SettingsRow({
+  row,
+  onToggle,
+  open,
+  onMore,
+}: {
+  row: Row;
+  onToggle: (on: boolean) => void;
+  open: boolean;
+  onMore: () => void;
+}) {
   return (
-    <Page title="Ajustes" lines={[{ text: "Um grupo por assunto." }]}>
-      {settingsGroups(here).map((group) => (
-        <Glass key={group.title} className="card settings" label={group.title}>
-          <h2>{group.title}</h2>
-          <p className="secondary callout">{group.says}</p>
-          <ul className="rows">
-            {group.rows.map((row) => (
-              <li key={row.name}>
-                <div>
-                  <span>{row.name}</span>
-                  <small className="secondary">{row.says}</small>
-                </div>
-                {row.code ? <code className="mono">{row.code}</code> : null}
-                {row.on === undefined ? null : <Switch name={row.name} on={row.on} />}
-              </li>
+    <li>
+      <div>
+        <span>{row.name}</span>
+        {row.says.map((line) => (
+          <small key={line} className="secondary">
+            {line}
+          </small>
+        ))}
+        {row.more ? (
+          <button type="button" className="link" aria-expanded={open} onClick={onMore}>
+            Saiba mais
+          </button>
+        ) : null}
+        {row.more && open ? (
+          <div className="more" aria-label={texts.question}>
+            <strong>{texts.question}</strong>
+            {texts.explanation.map((paragraph) => (
+              <small key={paragraph} className="secondary">
+                {paragraph}
+              </small>
             ))}
-          </ul>
+          </div>
+        ) : null}
+      </div>
+      {row.on === undefined ? null : (
+        <Switch name={row.name} on={row.on} enabled={row.enabled ?? false} onChange={onToggle} />
+      )}
+    </li>
+  );
+}
+
+export function SettingsScreen({
+  here,
+  view,
+  onAccepts,
+  startOpen = false,
+}: {
+  here: Here;
+  view: SettingsView;
+  onAccepts: (on: boolean) => void;
+  startOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
+      {settingsGroups(here, view).map((group) => (
+        <Glass key={group.id} className="card settings" label={group.title}>
+          <h2>{group.title}</h2>
+          <p className="secondary callout">
+            <Text text={group.says} />
+          </p>
+          {group.rows.length > 0 ? (
+            <ul className="rows">
+              {group.rows.map((row) => (
+                <SettingsRow
+                  key={row.name}
+                  row={row}
+                  onToggle={onAccepts}
+                  open={open}
+                  onMore={() => setOpen(!open)}
+                />
+              ))}
+            </ul>
+          ) : null}
         </Glass>
       ))}
     </Page>
   );
+}
+
+export function SettingsTab({
+  here,
+  source = coreSettings,
+}: {
+  here: Here;
+  source?: SettingsSource;
+}) {
+  const [view, setView] = useState<SettingsView>({ state: "reading" });
+
+  useEffect(() => {
+    let current = true;
+    source.read().then(
+      (saved) => {
+        if (current) setView({ state: "read", saved, saving: false, problem: null });
+      },
+      (error: unknown) => {
+        if (current) setView({ state: "unreadable", problem: problemOf(error) });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [source]);
+
+  function onAccepts(on: boolean) {
+    if (view.state !== "read" || view.saving) return;
+    const before = view.saved;
+    setView({ state: "read", saved: before, saving: true, problem: null });
+    source.setAcceptsWarnings(on).then(
+      (saved) => setView({ state: "read", saved, saving: false, problem: null }),
+      (error: unknown) =>
+        setView({ state: "read", saved: before, saving: false, problem: problemOf(error) }),
+    );
+  }
+
+  return <SettingsScreen here={here} view={view} onAccepts={onAccepts} />;
 }
