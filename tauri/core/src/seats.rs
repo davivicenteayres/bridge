@@ -27,7 +27,7 @@ pub struct SeatTask {
 pub struct SeatGate {
     pub kind: String,
     #[serde(default)]
-    pub ask: Option<u64>,
+    pub ask: Option<i64>,
     #[serde(default)]
     pub by: Option<String>,
     #[serde(default)]
@@ -39,13 +39,13 @@ pub struct SeatGate {
 pub struct ChannelSeat {
     pub channel: String,
     pub handle: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_is_default")]
     pub folder: String,
     #[serde(default)]
     pub pid: Option<i64>,
     #[serde(default)]
     pub session: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_is_default")]
     pub running: bool,
     #[serde(default)]
     pub role: Option<String>,
@@ -57,8 +57,14 @@ pub struct ChannelSeat {
     pub gate: Option<SeatGate>,
     #[serde(default)]
     pub link: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_is_default")]
     pub stale: bool,
+}
+
+fn null_is_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 fn known_state<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<SeatState>, D::Error> {
@@ -295,7 +301,7 @@ mod tests {
         }
     }
 
-    fn decision(ask: Option<u64>) -> Option<SeatGate> {
+    fn decision(ask: Option<i64>) -> Option<SeatGate> {
         Some(SeatGate {
             kind: "decision".to_owned(),
             ask,
@@ -448,6 +454,20 @@ mod tests {
             assert_eq!(parsed.seats[0].opens(), None);
         }
         assert!(ChannelsLink::parse(&format!("kiwi://open/{TAG}?ask=123456789012345")).is_some());
+    }
+
+    #[test]
+    fn a_null_where_swift_takes_the_default_keeps_the_list() {
+        let out = r#"{"version":1,"seats":[{"channel":"app","handle":"wren","folder":null,"pid":1,"running":null,"stale":null,"state":"waiting","gate":{"kind":"decision","ask":-3}},{"channel":"app","handle":"owl","pid":2,"running":true}]}"#;
+        let all = seats(out);
+        assert_eq!(all.seats.len(), 2);
+        let wren = &all.seats[0];
+        assert_eq!(wren.folder, "");
+        assert!(!wren.running);
+        assert!(!wren.stale);
+        assert_eq!(wren.gate.as_ref().and_then(|g| g.ask), Some(-3));
+        assert!(wren.needs_person());
+        assert!(all.seats[1].running);
     }
 
     #[test]
