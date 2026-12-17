@@ -249,6 +249,15 @@ impl MacView {
         }
     }
 
+    pub fn build_title(&self, request: &str) -> Result<String, &'static str> {
+        self.builds
+            .iter()
+            .flatten()
+            .find(|build| build.request == request)
+            .map(BuildLine::title)
+            .ok_or(BUILD_GONE)
+    }
+
     pub fn name_of(&self, session: &str) -> Option<String> {
         self.agents
             .iter()
@@ -408,6 +417,7 @@ fn view_of(
 
 pub const SETTINGS_ACTION: &str = "mac.settings";
 pub const BUILDS_ACTION: &str = "build.pending";
+pub const BUILD_GONE: &str = "Esse pedido já não espera.";
 
 pub trait MacAsk {
     fn announced(&self) -> &[String];

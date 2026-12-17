@@ -6,9 +6,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::{
-    BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacProblem, MacReading,
-    MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood,
-    ProjectFolder, ago, read_over_elo,
+    BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacProblem,
+    MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch,
+    Moment, Mood, ProjectFolder, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -521,7 +521,7 @@ async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_wai
     assert_eq!(builds[1].task, None);
     let now = Stamp::parse("2026-12-11T14:40:40Z").expect("a stamp");
     let view = super::view_of(&read, Link::Live, "agora".to_owned(), None, now);
-    let lines = view.builds.expect("the view carries the builds");
+    let lines = view.builds.clone().expect("the view carries the builds");
     assert_eq!(
         lines,
         [BuildLine {
@@ -536,6 +536,12 @@ async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_wai
         }]
     );
     assert_eq!(lines[0].title(), "web-server: test em 3f2a9c1e0b");
+    assert_eq!(
+        view.build_title("req-1").as_deref(),
+        Ok("web-server: test em 3f2a9c1e0b")
+    );
+    assert_eq!(view.build_title("req-2"), Err(BUILD_GONE));
+    assert_eq!(view.build_title("req-9"), Err(BUILD_GONE));
     let late = Stamp::parse("2026-12-11T14:41:30Z").expect("a stamp");
     let last = super::view_of(&read, Link::Live, "agora".to_owned(), None, late);
     assert_eq!(
@@ -550,5 +556,7 @@ async fn a_mac_that_does_not_serve_builds_is_never_asked_and_the_view_has_no_lis
     let read = read_over_elo(&mac).await.expect("the Mac answers");
     assert_eq!(read.builds, None);
     let (watch, at) = watching([Ok(read)]).await;
-    assert_eq!(watch.view(at(1)).builds, None);
+    let view = watch.view(at(1));
+    assert_eq!(view.builds, None);
+    assert_eq!(view.build_title("req-1"), Err(BUILD_GONE));
 }

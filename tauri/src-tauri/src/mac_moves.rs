@@ -4,7 +4,7 @@ use bridge_core::elo::{
     Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, Progress,
     run_moves,
 };
-use bridge_core::mac_view::{BuildLine, MacLink};
+use bridge_core::mac_view::MacLink;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -54,12 +54,9 @@ pub async fn mac_move(
             MacMove::ToMac { session } => agents.label_of(session).await,
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
             MacMove::Park | MacMove::Resume => None,
-            MacMove::Approve { request } | MacMove::Deny { request } => view
-                .builds
-                .iter()
-                .flatten()
-                .find(|build| build.request == *request)
-                .map(BuildLine::title),
+            MacMove::Approve { request } | MacMove::Deny { request } => {
+                Some(view.build_title(request).map_err(str::to_owned)?)
+            }
         };
         asked.push(Asked { kind: one, name });
     }
