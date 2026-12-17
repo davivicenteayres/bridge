@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -71,7 +72,14 @@ impl AppRunMarker {
             fs::create_dir_all(folder).ok();
         }
         let partial = self.path.with_extension("json.parcial");
-        if fs::write(&partial, text).is_ok() {
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let written = options
+            .open(&partial)
+            .and_then(|mut file| file.write_all(&text));
+        if written.is_ok() {
             fs::rename(&partial, &self.path).ok();
         }
     }
@@ -194,6 +202,20 @@ mod tests {
             None
         );
         assert_eq!(marker.read().map(|run| run.pid), Some(100));
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_record_is_only_for_the_person_like_the_log() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = folder();
+        let marker = AppRunMarker::new(&folder);
+        marker.opened(100, UNIX_EPOCH);
+        marker.closing("pânico: quebrou");
+        let mode = fs::metadata(marker.path()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         fs::remove_dir_all(folder).ok();
     }
 
