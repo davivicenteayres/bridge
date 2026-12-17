@@ -117,6 +117,19 @@ pub async fn elo_register(
         .map_err(|problem| problem.to_string())
 }
 
+#[tauri::command]
+pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
+    if elo.demo {
+        return Ok(KeyState {
+            supported: true,
+            has_key: false,
+        });
+    }
+    hello::remove_key()
+        .await
+        .map_err(|problem| problem.to_string())
+}
+
 fn to_front(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -275,6 +288,10 @@ mod hello {
     pub async fn register(client: Option<EloClient>, again: bool) -> Result<String, PairProblem> {
         bridge_core::elo::register(client, &Arc::new(WindowsHello), again).await
     }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
+        bridge_core::elo::remove_key(&Arc::new(WindowsHello)).await
+    }
 }
 
 #[cfg(not(windows))]
@@ -297,6 +314,10 @@ mod hello {
     }
 
     pub async fn register(_client: Option<EloClient>, _again: bool) -> Result<String, PairProblem> {
+        Err(PairProblem::NoHello)
+    }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
         Err(PairProblem::NoHello)
     }
 }
