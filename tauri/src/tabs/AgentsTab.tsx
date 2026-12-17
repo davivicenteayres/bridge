@@ -1,72 +1,300 @@
+import { useEffect, useRef } from "react";
+import {
+  moodOf,
+  sessionsLine,
+  shownTint,
+  shownWords,
+  useAgents,
+  type AgentActions,
+  type AgentLine,
+  type AgentsState,
+  type Asking,
+  type LineNotes,
+  type Note,
+} from "../agents.ts";
 import { Character } from "../characters/Character.tsx";
-import { moodWords, roleTitle } from "../characters/characters.ts";
-import { computerName } from "../computer.ts";
+import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
-import { agentCount, countsLine, placesFrom, type Agent, type Demo } from "../shell/places.ts";
+import { other } from "../shell/places.ts";
 
-function moodTint(agent: Agent): string {
-  switch (agent.mood) {
-    case "working":
-      return "pill green";
-    case "needsYou":
-      return "pill orange";
-    case "resting":
-    case "crossing":
-      return "pill gray";
-  }
+function kindOf(computer: Computer): string {
+  return computer === "mac" ? "notebook" : "torre";
 }
 
-function AgentRow({ agent }: { agent: Agent }) {
+function Row({
+  line,
+  computer,
+  busy,
+  note,
+  actions,
+}: {
+  line: AgentLine;
+  computer: Computer;
+  busy: boolean;
+  note: LineNotes[string];
+  actions: AgentActions;
+}) {
   return (
-    <li className="agent-row">
-      <Character role={agent.role} mood={agent.mood} />
-      <b className="agent-name">{agent.name}</b>
-      <span className="secondary agent-role">{roleTitle(agent.role)}</span>
-      <span className="mono secondary agent-project">{agent.project}</span>
-      <span className="agent-task">
-        {agent.task ?? <span className="secondary">sem tarefa</span>}
-      </span>
-      <span className={moodTint(agent)}>{moodWords(agent.mood)}</span>
+    <li className="session-row">
+      <div className="session-line">
+        <Character role={null} mood={moodOf(line.shown)} />
+        <b className="session-name">{line.label}</b>
+        <span className="mono secondary session-folder" title={line.folder}>
+          {line.folderName}
+        </span>
+        {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
+        <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+        <div className="session-buttons">
+          {line.canResume ? (
+            <button
+              type="button"
+              className="capsule"
+              disabled={busy}
+              onClick={() => actions.resume(line)}
+            >
+              Retomar
+            </button>
+          ) : null}
+          {line.endAction ? (
+            <button
+              type="button"
+              className="capsule"
+              disabled={busy}
+              onClick={() => actions.end(line)}
+            >
+              {line.endAction}
+            </button>
+          ) : null}
+          {line.attachCommand ? (
+            <button
+              type="button"
+              className="capsule"
+              aria-label={`Copiar o comando que abre a sessão ${line.label} no ${computerName(computer)}`}
+              title={line.attachCommand}
+              onClick={() => actions.copy(line)}
+            >
+              Copiar comando
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {note ? (
+        <p className={note.problem ? "session-note problem" : "session-note tertiary"}>
+          {note.text}
+        </p>
+      ) : null}
     </li>
   );
 }
 
-export function AgentsTab({ here, demo }: { here: Here; demo: Demo }) {
-  const computer = hereComputer(here);
-  const places = placesFrom(demo, computer);
+function Block({
+  title,
+  lines,
+  computer,
+  busy,
+  notes,
+  actions,
+}: {
+  title: string;
+  lines: AgentLine[];
+  computer: Computer;
+  busy: ReadonlySet<string>;
+  notes: LineNotes;
+  actions: AgentActions;
+}) {
+  if (lines.length === 0) return null;
+  return (
+    <div className="session-block">
+      <h2 className="block-title secondary">{title}</h2>
+      <ul>
+        {lines.map((line) => (
+          <Row
+            key={line.id}
+            line={line}
+            computer={computer}
+            busy={busy.has(line.id)}
+            note={notes[line.id]}
+            actions={actions}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function HereCard({
+  computer,
+  agents,
+  busy,
+  notes,
+  notice,
+  actions,
+}: {
+  computer: Computer;
+  agents: AgentsState;
+  busy: ReadonlySet<string>;
+  notes: LineNotes;
+  notice: Note | null;
+  actions: AgentActions;
+}) {
+  return (
+    <Glass className="computer" label={computerName(computer)}>
+      <div className="computer-head">
+        <ComputerIcon kind={kindOf(computer)} />
+        <div>
+          <b className="computer-name">{computerName(computer)}</b>
+          <span className="secondary"> · {kindOf(computer)}</span>
+        </div>
+        <span className="pill here">você está aqui</span>
+        <button type="button" className="capsule add" disabled title="Chega na próxima versão">
+          ＋ Sessão
+        </button>
+      </div>
+      {notice ? (
+        <p className={notice.problem ? "session-notice problem" : "session-notice"} role="status">
+          {notice.text}
+        </p>
+      ) : null}
+      {agents.state === "looking" ? <p className="secondary empty">Olhando as sessões…</p> : null}
+      {agents.state === "failed" ? <p className="problem empty">{agents.why}</p> : null}
+      {agents.state === "seen" ? (
+        <>
+          {agents.view.problem ? <p className="problem empty">{agents.view.problem}</p> : null}
+          {!agents.view.problem &&
+          agents.view.background.length + agents.view.inTerminal.length === 0 ? (
+            <p className="secondary empty">Nenhuma sessão aqui.</p>
+          ) : null}
+          <Block
+            title="Em segundo plano"
+            lines={agents.view.background}
+            computer={computer}
+            busy={busy}
+            notes={notes}
+            actions={actions}
+          />
+          <Block
+            title="Abertas num terminal"
+            lines={agents.view.inTerminal}
+            computer={computer}
+            busy={busy}
+            notes={notes}
+            actions={actions}
+          />
+        </>
+      ) : null}
+    </Glass>
+  );
+}
+
+export function EndCard({ asking, actions }: { asking: Asking; actions: AgentActions }) {
+  const { title, message, action } = asking.confirmation;
+  return (
+    <Glass className="ask" tint="red" label={title}>
+      <h2 className="ask-title">{title}</h2>
+      <p className="ask-message">{message}</p>
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={actions.cancel}>
+          Cancelar
+        </button>
+        <button type="button" className="capsule danger" onClick={actions.confirm}>
+          {action}
+        </button>
+      </div>
+    </Glass>
+  );
+}
+
+function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const open = dialog.current;
+    if (open && !open.open) open.showModal();
+    return () => open?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="ask-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        actions.cancel();
+      }}
+    >
+      <EndCard asking={asking} actions={actions} />
+    </dialog>
+  );
+}
+
+export function AgentsTab({
+  here,
+  agents,
+  busy = new Set(),
+  notes = {},
+  asking = null,
+  notice = null,
+  actions,
+}: {
+  here: Here;
+  agents: AgentsState;
+  busy?: ReadonlySet<string>;
+  notes?: LineNotes;
+  asking?: Asking | null;
+  notice?: Note | null;
+  actions: AgentActions;
+}) {
+  const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
-  const lines = [...(where ? [where] : []), { text: countsLine(places, computer) }];
+  const lines = [
+    ...(where ? [where] : []),
+    ...(agents.state === "seen" && !agents.view.problem
+      ? [{ text: sessionsLine(agents.view) }]
+      : []),
+  ];
   return (
     <Page title="Agentes" lines={lines}>
-      {places.map((place) => (
-        <Glass key={place.computer} className="computer" label={computerName(place.computer)}>
-          <div className="computer-head">
-            <ComputerIcon kind={place.kind} />
-            <div>
-              <b className="computer-name">{computerName(place.computer)}</b>
-              <span className="secondary">
-                {" "}
-                · {place.kind} · {agentCount(place.agents.length)}
-              </span>
+      {computer ? (
+        <>
+          <HereCard
+            computer={computer}
+            agents={agents}
+            busy={busy}
+            notes={notes}
+            notice={notice}
+            actions={actions}
+          />
+          <Glass className="computer away" label={computerName(other(computer))}>
+            <div className="computer-head">
+              <ComputerIcon kind={kindOf(other(computer))} />
+              <div>
+                <b className="computer-name">{computerName(other(computer))}</b>
+                <span className="secondary"> · {kindOf(other(computer))}</span>
+              </div>
             </div>
-            {place.computer === computer ? <span className="pill here">você está aqui</span> : null}
-            <button type="button" className="capsule add" disabled>
-              Sessão +
-            </button>
-          </div>
-          {place.agents.length > 0 ? (
-            <ul className="agent-list">
-              {place.agents.map((agent) => (
-                <AgentRow key={agent.name} agent={agent} />
-              ))}
-            </ul>
-          ) : (
-            <p className="secondary empty">Nenhum agente aqui.</p>
-          )}
-        </Glass>
-      ))}
+            <p className="secondary empty">
+              As sessões do {computerName(other(computer))} aparecem aqui quando as duas Bridges
+              estiverem ligadas.
+            </p>
+          </Glass>
+        </>
+      ) : null}
+      {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
     </Page>
+  );
+}
+
+export function LiveAgentsTab({ here }: { here: Here }) {
+  const { agents, busy, notes, asking, notice, actions } = useAgents();
+  return (
+    <AgentsTab
+      here={here}
+      agents={agents}
+      busy={busy}
+      notes={notes}
+      asking={asking}
+      notice={notice}
+      actions={actions}
+    />
   );
 }

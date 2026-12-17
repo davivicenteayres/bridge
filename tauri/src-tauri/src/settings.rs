@@ -13,6 +13,15 @@ impl SettingsFile {
         )))
     }
 
+    pub fn for_demo(data_dir: PathBuf, ask: bool) -> Self {
+        let file = Self::at(data_dir);
+        if !ask && let Err(error) = file.store().answered_for_demo() {
+            // The demo folder is temporary; if it cannot be written, the screen just asks the question it would have skipped.
+            drop(error);
+        }
+        file
+    }
+
     fn store(&self) -> MutexGuard<'_, SettingsStore> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

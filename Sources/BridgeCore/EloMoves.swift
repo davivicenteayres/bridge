@@ -160,4 +160,16 @@ public struct MacBusy: Sendable, Equatable {
     public var canPark: Bool { !parking && !switching && elo == nil }
     public var canSwitchMode: Bool { !switching && elo == nil }
     public var canStartElo: Bool { !crossing && !parking && !switching && elo == nil }
+
+    public var eloLine: String? {
+        let doing: String
+        switch elo {
+        case nil: return nil
+        case .park: doing = "O Windows está estacionando os agentes do Mac."
+        case .resume: doing = "O Windows está retomando os agentes do Mac."
+        case .toWindows: doing = "O Windows está levando um agente do Mac pra lá."
+        case .toMac: doing = "O Windows está mandando um agente pra cá."
+        }
+        return "\(doing) Os botões voltam quando ele terminar."
+    }
 }

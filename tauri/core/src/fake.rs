@@ -1,12 +1,13 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
 
-use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
+use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner, Secret};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
     pub executable: String,
     pub arguments: Vec<String>,
+    pub env: Vec<(String, Secret)>,
     pub stdin: Option<Vec<u8>>,
     pub folder: Option<String>,
 }
@@ -58,6 +59,7 @@ impl CommandRunner for FakeRunner {
         let call = Call {
             executable: request.executable,
             arguments: request.arguments,
+            env: request.env,
             stdin: request.stdin,
             folder: request.folder,
         };
@@ -101,6 +103,7 @@ mod tests {
             [Call {
                 executable: "kiwi".to_owned(),
                 arguments: vec!["--version".to_owned()],
+                env: Vec::new(),
                 stdin: None,
                 folder: None,
             }]

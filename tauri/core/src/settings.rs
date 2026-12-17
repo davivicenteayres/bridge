@@ -77,6 +77,14 @@ impl SettingsStore {
         serde_json::from_str(&text).map_err(|error| SettingsError::Unreadable(error.to_string()))
     }
 
+    pub fn answered_for_demo(&self) -> Result<Settings, SettingsError> {
+        let settings = self.load()?;
+        if settings.accepts_warnings.is_some() {
+            return Ok(settings);
+        }
+        self.set_accepts_warnings(false)
+    }
+
     pub fn set_accepts_warnings(&self, on: bool) -> Result<Settings, SettingsError> {
         let mut settings = self.load()?;
         settings.accepts_warnings = Some(on);
@@ -205,6 +213,17 @@ mod tests {
         }
         fs::write(store.path(), r#"{"aceitaAvisos":"sim"}"#)?;
         assert!(matches!(store.load(), Err(SettingsError::Unreadable(_))));
+        Ok(())
+    }
+
+    #[test]
+    fn the_demo_starts_answered_with_no_and_keeps_an_answer_already_there()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("demo");
+        let store = folder.store();
+        assert_eq!(store.answered_for_demo()?.accepts_warnings, Some(false));
+        store.set_accepts_warnings(true)?;
+        assert_eq!(store.answered_for_demo()?.accepts_warnings, Some(true));
         Ok(())
     }
 }
