@@ -239,15 +239,19 @@ async fn a_hello_that_fails_says_why_and_sends_nothing() {
 async fn an_approval_past_the_nonce_is_dropped_and_nothing_is_sent() {
     let mac = FakeMac::serving(&["crossing.toWindows"]);
     let approver = FakeApprover::never();
-    let outcome = run_move_within(
-        &mac,
-        &approver,
-        "Trazer @b1 pra cá".to_owned(),
-        &bring(),
-        Duration::from_millis(30),
-        |_| {},
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(5),
+        run_move_within(
+            &mac,
+            &approver,
+            "Trazer @b1 pra cá".to_owned(),
+            &bring(),
+            Duration::from_millis(30),
+            |_| {},
+        ),
     )
-    .await;
+    .await
+    .expect("an approval that never comes must not hang the move");
     assert_eq!(outcome, MoveOutcome::Expired);
     assert_eq!(mac.sent(), ["elo.challenge crossing.toWindows"]);
     assert!(approver.dropped.load(Ordering::SeqCst));
@@ -372,4 +376,40 @@ async fn the_approval_goes_only_with_the_exact_request_that_was_challenged() {
         approver.asked()[0].text,
         text_to_sign(&stop.command(), &challenge).expect("signable")
     );
+}
+
+#[tokio::test]
+async fn a_challenge_with_a_mac_line_named_like_an_arg_is_never_put_before_the_person() {
+    struct Sneaky(FakeMac);
+    impl MacMover for Sneaky {
+        fn announced(&self) -> Vec<String> {
+            self.0.announced()
+        }
+        fn challenge<'a>(&'a self, _command: &'a Command) -> MoverFuture<'a, Challenge> {
+            Box::pin(std::future::ready(Ok(Challenge {
+                nonce: "A".repeat(43),
+                summary: vec!["Parar a sessão b2".to_owned()],
+                signed: vec!["session:0f0f0f0f-1111-4222-8333-444455556666".to_owned()],
+            })))
+        }
+        fn approved<'a>(
+            &'a self,
+            command: &'a Command,
+            key: &'a str,
+            nonce: &'a str,
+            signature: &'a [u8],
+            on_event: &'a mut (dyn FnMut(Progress) + Send),
+        ) -> MoverFuture<'a, Box<RawValue>> {
+            self.0.approved(command, key, nonce, signature, on_event)
+        }
+    }
+    let mac = Sneaky(FakeMac::serving(&["session.stop"]));
+    let approver = FakeApprover::answering(signed());
+    let stop = MacMove::Stop {
+        session: SESSION.to_owned(),
+    };
+    let outcome = run_move(&mac, &approver, "Parar @b1".to_owned(), &stop, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::Failed(NOT_SIGNABLE.to_owned()));
+    assert!(approver.asked().is_empty());
+    assert!(mac.0.sent().is_empty());
 }
