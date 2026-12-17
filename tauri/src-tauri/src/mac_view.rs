@@ -5,7 +5,11 @@ use bridge_core::mac_view::{MacLink, MacSource, MacView, NoElo};
 use tauri::State;
 
 pub fn link(demo: bool) -> Arc<MacLink> {
-    let source: Arc<dyn MacSource> = if demo { Arc::new(DemoMac) } else { Arc::new(NoElo) };
+    let source: Arc<dyn MacSource> = if demo {
+        Arc::new(DemoMac)
+    } else {
+        Arc::new(NoElo)
+    };
     Arc::new(MacLink::new(source))
 }
 
