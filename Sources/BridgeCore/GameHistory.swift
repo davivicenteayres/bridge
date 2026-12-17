@@ -64,7 +64,7 @@ extension WindowsBridge {
     public func gameHistory(now: Date = Date()) async -> GameHistory {
         guard let history = config.historyStore else { return GameHistory(sessions: []) }
         var problems: [String] = []
-        if let parked = config.parkedStore, !parked.exists {
+        if let parked = config.parkedStore, await parked.presence() == false {
             do {
                 try history.closeOpen(at: now)
             } catch {

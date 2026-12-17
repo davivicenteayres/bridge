@@ -430,7 +430,38 @@ fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
         folder: folder.map(str::to_owned),
         message: "voltei".to_owned(),
         options: strings(&["--model", "opus"]),
+        name: None,
     }
+}
+
+#[tokio::test]
+async fn a_resume_keeps_the_session_name_and_refuses_a_bad_one() {
+    let (sessions, runner) = windows(|call| {
+        if is_list(call) {
+            list_of(&[WIN_ASLEEP])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let mut request = resume_of(WIN_SESSION, None);
+    request.name = Some("side-project-rev".to_owned());
+    assert!(sessions.resume(&request).await.is_ok());
+    assert_eq!(
+        claude_arguments(&runner.calls()[1])[..5],
+        strings(&[
+            "--resume",
+            WIN_SESSION,
+            "--bg",
+            "--name",
+            "side-project-rev"
+        ])
+    );
+    request.name = Some("--model x".to_owned());
+    assert!(matches!(
+        sessions.resume(&request).await,
+        Err(SessionError::Invalid(_))
+    ));
+    assert_eq!(runner.calls().len(), 2);
 }
 
 #[tokio::test]
@@ -545,6 +576,55 @@ async fn stopping_one_and_stopping_all() {
         sessions.stop("5af853de").await,
         Err(SessionError::Failed(
             "Parar a sessão saiu com erro 1: No session matching".to_owned()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn only_a_session_that_stopped_leaves_the_list() {
+    let (sessions, runner) = mac(|call| {
+        if is_list(call) {
+            list_of(&[MAC_STOPPED])
+        } else {
+            CommandResult::success("")
+        }
+    });
+    assert_eq!(sessions.remove("5af853de").await, Ok(()));
+    let calls = runner.calls();
+    assert_eq!(claude_arguments(&calls[1]), ["rm", "5af853de"]);
+    assert!(calls[1].dies_with_bridge);
+    assert_eq!(
+        sessions.remove("0a0b0c0d").await,
+        Err(SessionError::NotFound("0a0b0c0d".to_owned()))
+    );
+
+    let (sessions, runner) = mac(|_| list_of(&[MAC_WORKING]));
+    assert_eq!(
+        sessions.remove("5af853de").await,
+        Err(SessionError::Invalid(
+            "A sessão 5af853de ainda está rodando: ela só sai da lista depois de parar.".to_owned()
+        ))
+    );
+    assert_eq!(runner.calls().len(), 1);
+    for id in ["", "-h", "a b", "x;rm", "--all"] {
+        assert!(
+            matches!(sessions.remove(id).await, Err(SessionError::Invalid(_))),
+            "{id}"
+        );
+    }
+    assert_eq!(runner.calls().len(), 1);
+
+    let (sessions, _) = mac(|call| {
+        if is_list(call) {
+            list_of(&[MAC_STOPPED])
+        } else {
+            CommandResult::failure(1, "busy")
+        }
+    });
+    assert_eq!(
+        sessions.remove("5af853de").await,
+        Err(SessionError::Failed(
+            "Tirar a sessão da lista saiu com erro 1: busy".to_owned()
         ))
     );
 }

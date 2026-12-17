@@ -51,3 +51,10 @@ test("the orange mark grows with the character, so it shows at any size", () => 
     "font-size:25.76px",
   );
 });
+
+test("the space around the drawing comes from the character's size, never from the row it sits in", () => {
+  const small = renderToStaticMarkup(<Character role={null} mood="working" />);
+  expect(small).toContain("width:28px;height:28px;padding:3.08px");
+  const big = renderToStaticMarkup(<Character role="builder" mood="working" size={56} />);
+  expect(big).toContain("padding:6.16px");
+});

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import {
   moodOf,
   parseAgents,
+  parseConfirmation,
+  parseNote,
   sessionsLine,
   shownValues,
   shownWords,
@@ -18,6 +20,7 @@ const line = {
   shown: "needsYou",
   inTerminal: false,
   canResume: false,
+  endAction: "Parar",
   attachCommand: "claude attach 4c86d518",
 };
 
@@ -39,6 +42,7 @@ test("the answer from the core is checked before it becomes a type", () => {
     { computer: "mac", background: [{ ...line, shown: "dancing" }], inTerminal: [], problem: null },
     { computer: "mac", background: [{ ...line, canResume: "yes" }], inTerminal: [], problem: null },
     { computer: "mac", background: [{ ...line, shortId: 7 }], inTerminal: [], problem: null },
+    { computer: "mac", background: [{ ...line, endAction: true }], inTerminal: [], problem: null },
     { computer: "mac", background: "x", inTerminal: [], problem: null },
     { computer: "mac", background: [], inTerminal: [], problem: 3 },
   ]) {
@@ -88,3 +92,16 @@ function counted(background: number, terminal: number): AgentsView {
     problem: null,
   };
 }
+
+test("the confirmation and the note of a stop are checked too", () => {
+  const asked = { title: "Parar a sessão b1?", action: "Parar", message: "A sessão para no Mac." };
+  expect(parseConfirmation(asked)).toEqual(asked);
+  expect(parseConfirmation({ ...asked, action: 1 })).toBeNull();
+  expect(parseConfirmation(null)).toBeNull();
+  expect(parseNote({ text: "A sessão b1 saiu da lista do Mac.", problem: false })).toEqual({
+    text: "A sessão b1 saiu da lista do Mac.",
+    problem: false,
+  });
+  expect(parseNote({ text: "x", problem: "no" })).toBeNull();
+  expect(parseNote("x")).toBeNull();
+});
