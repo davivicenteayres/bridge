@@ -11,6 +11,10 @@ use crate::elo::{Command, EloClient, EloError, NoArgs};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
+mod over_elo;
+
+pub use over_elo::{CurrentMac, OverElo, mac_source};
+
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
 pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
