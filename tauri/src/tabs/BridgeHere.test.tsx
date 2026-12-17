@@ -24,6 +24,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
     opensTerminal: false,
+    goesToTerminal: false,
     parked: null,
     role: null,
     seat: null,

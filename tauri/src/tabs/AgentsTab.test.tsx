@@ -10,6 +10,7 @@ const nothing: AgentActions = {
   resume: () => {},
   copy: () => {},
   terminal: () => {},
+  goToTerminal: () => {},
   end: () => {},
   confirm: () => {},
   cancel: () => {},
@@ -29,6 +30,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
     opensTerminal: false,
+    goesToTerminal: false,
     parked: null,
     role: null,
     seat: null,
@@ -287,6 +289,29 @@ test("a session that opens in the terminal has the button beside the copy", () =
   expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
   expect(page.match(/>Abrir no terminal</g)?.length).toBe(1);
   expect(page.match(/>Copiar comando</g)?.length).toBe(2);
+});
+
+test("a session open in a terminal on Windows has the button that goes to its terminal", () => {
+  const open = line({
+    id: "a-3",
+    label: "exp",
+    sessionId: "9e0f1a2b-0000-4000-8000-000000000002",
+    inTerminal: true,
+    endAction: null,
+    attachCommand: null,
+    goesToTerminal: true,
+  });
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([line({})], [open, line({ id: "a-4", label: "other", inTerminal: true })])}
+    />,
+  );
+  expect(page).toContain(
+    '<button type="button" class="capsule" aria-label="Ir pro terminal da sessão exp no Windows">Ir pro terminal</button>',
+  );
+  expect(page.match(/>Ir pro terminal</g)?.length).toBe(1);
 });
 
 function rule(css: string, selector: string): string {

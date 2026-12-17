@@ -79,6 +79,7 @@ pub struct AgentLine {
     pub end_action: Option<String>,
     pub attach_command: Option<String>,
     pub opens_terminal: bool,
+    pub goes_to_terminal: bool,
     pub parked: Option<String>,
     pub role: Option<AgentRole>,
     pub seat: Option<SeatLine>,
@@ -180,6 +181,7 @@ fn line(session: &Session, computer: Computer, seats: Option<&ChannelSeats>) -> 
         end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
         opens_terminal: computer == Computer::Windows && attach_id.is_some(),
+        goes_to_terminal: crate::terminal_window::goes_to_terminal(session, computer),
         parked: None,
         role: role_of(seat, session.name.as_deref()),
         seat: seat.map(SeatLine::of),
@@ -538,6 +540,25 @@ mod tests {
         );
         assert!(!unknown.background[0].opens_terminal);
         assert_eq!(unknown.problem.as_deref(), Some(super::PARKED_UNKNOWN));
+    }
+
+    #[test]
+    fn only_a_live_session_open_in_a_terminal_on_windows_goes_to_its_terminal() {
+        let on = |computer: Computer, pid: Option<i64>| {
+            view(&SessionList {
+                computer,
+                sessions: vec![
+                    session(Kind::Background, Some(State::Working), Some(1)),
+                    session(Kind::Interactive, Some(State::Working), pid),
+                ],
+                problem: None,
+            })
+        };
+        let windows = on(Computer::Windows, Some(2));
+        assert!(windows.in_terminal[0].goes_to_terminal);
+        assert!(!windows.background[0].goes_to_terminal);
+        assert!(!on(Computer::Mac, Some(2)).in_terminal[0].goes_to_terminal);
+        assert!(!on(Computer::Windows, None).in_terminal[0].goes_to_terminal);
     }
 
     fn seats(json: &str) -> crate::seats::ChannelSeats {

@@ -53,7 +53,7 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/smoke-tauri.sh scripts/smoke-tauri.ps1 scripts/read-image-text.swift \
-  scripts/weigh-tauri.sh scripts/weigh-tauri.ps1 scripts/weigh-process.swift scripts/test-weigh.ps1 \
+  scripts/weigh-tauri.sh scripts/weigh-tauri.ps1 scripts/weigh-process.swift scripts/test-weigh.ps1 scripts/console-window-tauri.ps1 \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv; do
@@ -74,6 +74,7 @@ ci_ok_needs=$(job ci-ok | grep -m1 'needs:')
 grep -q 'os: xcode-27' <<<"$tauri_job" || broken "o tauri / macos devia rodar no xcode-27"
 grep -q 'smoke-tauri.sh' <<<"$tauri_job" && broken "o tauri / macos não abre a janela: o smoke do Mac é o tauri / macos-smoke"
 grep -q 'smoke-tauri.ps1' <<<"$tauri_job" || broken "o smoke do Windows continua no tauri / windows"
+grep -q 'console-window-tauri.ps1' <<<"$tauri_job" || broken "o ajudante do console é provado no tauri / windows, com o bridge.exe montado"
 grep -q 'runs-on: macos-latest' <<<"$smoke_job" || broken "o tauri / macos-smoke devia rodar no macos-latest"
 grep -q 'timeout-minutes:' <<<"$smoke_job" || broken "o tauri / macos-smoke precisa de timeout-minutes"
 grep -q 'scripts/smoke-tauri.sh' <<<"$smoke_job" || broken "o tauri / macos-smoke devia abrir a janela"

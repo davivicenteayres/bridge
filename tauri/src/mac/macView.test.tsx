@@ -41,6 +41,7 @@ const fromCore = {
       endAction: null,
       attachCommand: null,
       opensTerminal: false,
+      goesToTerminal: false,
     },
   ],
   inTerminal: [
@@ -57,6 +58,7 @@ const fromCore = {
       endAction: null,
       attachCommand: null,
       opensTerminal: false,
+      goesToTerminal: false,
     },
   ],
   agents: [
@@ -203,6 +205,7 @@ test("even if the core sends actions, the Mac card in Agentes has no button", ()
       endAction: "Parar",
       attachCommand: "claude attach 5e6f7a8b",
       opensTerminal: true,
+      goesToTerminal: false,
     })),
   };
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={withActions} />);

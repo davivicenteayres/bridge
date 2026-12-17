@@ -18,6 +18,7 @@ use std::time::SystemTime;
 use bridge_core::Computer;
 use bridge_core::instance::Opening;
 use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
+use bridge_core::terminal_window::ConsoleWindow;
 use tauri::Manager;
 
 #[tauri::command]
@@ -109,7 +110,30 @@ fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
 #[cfg(not(unix))]
 fn close_on_signals(_app: tauri::AppHandle, _log: Arc<AppLog>) {}
 
+#[cfg(windows)]
+fn find_console_window(process_id: u32) -> Result<Option<isize>, Option<i32>> {
+    bridge_win_sys::console_window_of(process_id).map_err(|error| error.raw_os_error())
+}
+
+#[cfg(not(windows))]
+const fn find_console_window(_process_id: u32) -> Result<Option<isize>, Option<i32>> {
+    Err(None)
+}
+
+fn console_window(asked: Option<u32>) -> ExitCode {
+    let Some(process_id) = asked else {
+        eprintln!("uso: bridge --console-window PID");
+        return ExitCode::from(2);
+    };
+    let found = ConsoleWindow::of(find_console_window(process_id));
+    println!("{}", found.line());
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
+    if let Some(asked) = bridge_core::terminal_window::console_window_asked(std::env::args()) {
+        return console_window(asked);
+    }
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
         eprintln!("{why}");
         return ExitCode::FAILURE;
@@ -205,6 +229,7 @@ fn main() -> ExitCode {
             start_sheet,
             agents::list_agents,
             agents::open_in_terminal,
+            agents::go_to_terminal,
             agents::resume_agent,
             agents::open_session,
             agents::new_session_name,

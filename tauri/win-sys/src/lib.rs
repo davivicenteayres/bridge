@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod console;
+#[cfg(windows)]
 mod file;
 #[cfg(windows)]
 mod hello;
@@ -10,6 +12,8 @@ mod job;
 mod pipe;
 mod sddl;
 
+#[cfg(windows)]
+pub use console::{bring_to_front, console_window_of};
 #[cfg(windows)]
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]

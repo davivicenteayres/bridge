@@ -543,7 +543,16 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    A linha da `kb-w2` vira "dormindo", com "Retomar" e, como no Mac, "Abrir no terminal". O botão
    abre o terminal padrão com o `claude attach` dela; anotar o que ele mostra (a conversa, ou o
    recado do `claude`).
-7. **Limpar:** "Parar" ou "Tirar da lista" nas duas, conferir que somem do `claude agents`, e apagar
+7. 🔑 **Ir pro terminal (T5740):** o dono abre o Windows Terminal, entra em `%TEMP%\kb-w-2` e roda
+   `claude --model haiku` numa aba; abre uma segunda aba qualquer e deixa ela selecionada; minimiza a
+   janela. Na Bridge, a sessão aparece em "Abertas num terminal" com o botão "Ir pro terminal". O
+   clique traz a janela do Terminal de volta da barra de tarefas, na frente das outras, e a linha diz
+   "Trouxe o terminal de …". A aba que aparece é a que estava selecionada (a Bridge não escolhe a
+   aba). Repetir com o `claude` num `cmd` aberto pelo `conhost.exe` (sem o Windows Terminal): vem a
+   janela do `cmd`. Depois, num Terminal aberto **como administrador**, com o `claude` dentro: o
+   botão não traz nada e a linha diz "O terminal dessa sessão está aberto como administrador, e a
+   Bridge não chega nele." Fechar as três antes de limpar.
+8. **Limpar:** "Parar" ou "Tirar da lista" nas duas, conferir que somem do `claude agents`, e apagar
    a pasta, a conversa de cada uma em `%USERPROFILE%\.claude\projects\` (na pasta com `kb-w-2` no
    nome) e os `%USERPROFILE%\.claude\jobs\<id>`.
 → caixa **"Bridge no Windows abre, lista as sessões `--bg` de lá e abre uma nova, sem o Mac"**.

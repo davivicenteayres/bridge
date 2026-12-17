@@ -172,6 +172,11 @@ jobs:
         run: cargo test --workspace --locked
       - name: build the app
         run: bun run tauri build --bundles ${{ matrix.bundle }}
+      - name: the console-window helper finds the window of a cmd
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/console-window-tauri.ps1
       - name: leave a print from an old build, for the smoke to clear
         if: runner.os == 'Windows'
         working-directory: .

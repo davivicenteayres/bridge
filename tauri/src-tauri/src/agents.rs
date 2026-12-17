@@ -10,6 +10,7 @@ use bridge_core::sessions::{
     Sessions,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
+use bridge_core::terminal_window::{self, NoFront, WindowAsk, WindowFront};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -21,7 +22,30 @@ pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
     launcher: Arc<dyn TerminalLauncher>,
+    runner: Arc<dyn CommandRunner>,
+    helper: Option<String>,
+    front: Arc<dyn WindowFront>,
     mcp_config: Option<String>,
+}
+
+struct SystemFront;
+
+impl WindowFront for SystemFront {
+    #[cfg(windows)]
+    fn bring(&self, window: isize) -> Result<bool, String> {
+        bridge_win_sys::bring_to_front(window).map_err(|_| terminal_window::NOT_FOUND.to_owned())
+    }
+
+    #[cfg(not(windows))]
+    fn bring(&self, window: isize) -> Result<bool, String> {
+        NoFront.bring(window)
+    }
+}
+
+fn this_program() -> Option<String> {
+    std::env::current_exe()
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 fn mcp_config_in(home: Option<&str>) -> Option<String> {
@@ -40,10 +64,13 @@ impl Agents {
         );
         let mcp_config = mcp_config_in(host.home.as_deref());
         Self {
-            sessions: Sessions::new(host.clone(), runner)
+            sessions: Sessions::new(host.clone(), runner.clone())
                 .with_accepter(Arc::new(PtyAccepter::new(host))),
             kiwi,
             launcher: Arc::new(NewConsole),
+            runner,
+            helper: this_program(),
+            front: Arc::new(SystemFront),
             mcp_config,
         }
     }
@@ -53,8 +80,11 @@ impl Agents {
     pub fn demo(runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
-            kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner.clone()),
             launcher: Arc::new(NoTerminal),
+            runner,
+            helper: Some(demo::DEMO_BRIDGE.to_owned()),
+            front: Arc::new(NoFront),
             mcp_config: None,
         }
     }
@@ -119,6 +149,25 @@ pub async fn open_in_terminal(
         },
         agents.launcher.as_ref(),
     )
+}
+
+#[tauri::command]
+pub async fn go_to_terminal(
+    agents: State<'_, Agents>,
+    session_id: String,
+) -> Result<String, String> {
+    let list = agents.sessions.list().await;
+    terminal_window::go_to_terminal(
+        &WindowAsk {
+            computer: agents.sessions.computer(),
+            helper: agents.helper.as_deref(),
+            list: &list,
+            session_id: &session_id,
+        },
+        agents.runner.as_ref(),
+        agents.front.as_ref(),
+    )
+    .await
 }
 
 #[tauri::command]

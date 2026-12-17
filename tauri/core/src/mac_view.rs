@@ -268,6 +268,7 @@ fn line(session: &MacSession) -> AgentLine {
         end_action: None,
         attach_command: None,
         opens_terminal: false,
+        goes_to_terminal: false,
         parked: None,
         role: None,
         seat: None,

@@ -29,6 +29,7 @@ export type AgentLine = {
   endAction: string | null;
   attachCommand: string | null;
   opensTerminal: boolean;
+  goesToTerminal: boolean;
   parked: string | null;
   role: Role | null;
   seat: SeatLine | null;
@@ -118,7 +119,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const shown = parseShown(value["shown"]);
   const role = parseRole(value["role"]);
   const seat = parseSeat(value["seat"]);
-  const { inTerminal, canResume, opensTerminal } = value;
+  const { inTerminal, canResume, opensTerminal, goesToTerminal } = value;
   if (
     id === null ||
     label === null ||
@@ -134,7 +135,8 @@ export function parseLine(value: unknown): AgentLine | null {
     shown === null ||
     typeof inTerminal !== "boolean" ||
     typeof canResume !== "boolean" ||
-    typeof opensTerminal !== "boolean"
+    typeof opensTerminal !== "boolean" ||
+    typeof goesToTerminal !== "boolean"
   ) {
     return null;
   }
@@ -151,6 +153,7 @@ export function parseLine(value: unknown): AgentLine | null {
     endAction,
     attachCommand,
     opensTerminal,
+    goesToTerminal,
     parked,
     role,
     seat,
@@ -281,6 +284,7 @@ export type AgentActions = {
   resume: (line: AgentLine) => void;
   copy: (line: AgentLine) => void;
   terminal: (line: AgentLine) => void;
+  goToTerminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
   confirm: () => void;
   cancel: () => void;
@@ -364,6 +368,16 @@ export function useAgents(every = 10_000): {
           const opened: unknown = await invoke("open_in_terminal", { shortId });
           return typeof opened === "string"
             ? { text: opened, problem: false }
+            : { text: unknownAnswer, problem: true };
+        });
+    },
+    goToTerminal: (line) => {
+      const sessionId = line.sessionId;
+      if (sessionId && line.goesToTerminal)
+        void act(line, async () => {
+          const brought: unknown = await invoke("go_to_terminal", { sessionId });
+          return typeof brought === "string"
+            ? { text: brought, problem: false }
             : { text: unknownAnswer, problem: true };
         });
     },
