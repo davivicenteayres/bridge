@@ -655,7 +655,12 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
    outra pasta (`claude --bg --name b1 --model haiku` em `/private/tmp/kb-w-9`), mandar o `b1` do
    Windows pro Mac. **Anotar** o que a Bridge faz: o `claude agents` do Mac nunca pode ficar com duas
    sessões que o canal confunda (o mesmo `@b1` em dois pids). Se ficar, para e abre tarefa.
-4. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
+4. **Dois agentes em seguida, pedidos pelo Windows:** com a chave de mentira do passo 1 e um `b2` de
+   teste que atravessa normal, mandar os dois pro Mac de uma vez na Bridge do Windows ("1 de 2", "2 de
+   2"). A Ponte do Mac fica com **um cartão com as duas linhas**: a recusa do `b1`, com a frase da
+   chave, e o `b2` chegado, com os avisos dele. Nada some quando o segundo começa; o cartão só sai
+   quando alguém fecha. O Windows recebe só as frases fixas.
+5. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
    normal do `b1` volta a passar.
 → parte da caixa **"As mesmas funções…"** (a travessia nos dois sentidos).
 
