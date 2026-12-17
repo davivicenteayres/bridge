@@ -61,11 +61,29 @@ function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [double]$w
   return "$answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
 }
 
+function Get-RunLog([System.Diagnostics.Process]$process) {
+  $demoLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($process.Id)\Logs\bridge.log"
+  $file = if (Test-Path -LiteralPath $demoLog) { $demoLog } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
+  if (-not (Test-Path -LiteralPath $file)) { return "nenhum bridge.log dessa execução ($demoLog)." }
+  $tail = @(Get-Content -LiteralPath $file -Encoding UTF8 -Tail 25)
+  return "as últimas linhas de $file`n$($tail -join "`n")"
+}
+
+function Get-ExitWords([int]$code) {
+  $hex = '0x{0:X8}' -f $code
+  if ($hex -eq '0xC0000409') { return "$hex, um panic do Rust com abort ou um __fastfail" }
+  return "$code, $hex"
+}
+
+function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
+  throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-RunLog $process)"
+}
+
 $app = if ($Demo) { Start-Process -FilePath $exe -ArgumentList "--demo" -PassThru } else { Start-Process -FilePath $exe -PassThru }
 try {
   for ($i = 1; $i -le $Seconds; $i++) {
     Start-Sleep -Seconds 1
-    if ($app.HasExited) { throw "o app fechou sozinho em $i s (saída $($app.ExitCode))." }
+    if ($app.HasExited) { Stop-Exited $app "o app fechou sozinho em $i s" }
   }
   $app.Refresh()
   if ($app.MainWindowTitle -ne "Bridge") {
@@ -106,7 +124,7 @@ if ($Demo) {
     $tab = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", $section -PassThru
     try {
       Start-Sleep -Seconds 6
-      if ($tab.HasExited) { throw "na demonstração, o app fechou sozinho na aba '$section' (saída $($tab.ExitCode))." }
+      if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section'" }
       Save-Screen (Join-Path $shots "bridge-windows-$section-$sha.png")
     }
     finally {
@@ -119,7 +137,7 @@ if ($Demo) {
     $texts = @()
     for ($i = 0; $i -lt 30 -and $texts -notcontains $title; $i++) {
       Start-Sleep -Milliseconds 500
-      if ($sheet.HasExited) { throw "com --demo-new-session, o app fechou sozinho (saída $($sheet.ExitCode))." }
+      if ($sheet.HasExited) { Stop-Exited $sheet "com --demo-new-session, o app fechou sozinho" }
       $sheet.Refresh()
       if ($sheet.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $sheet.MainWindowHandle }
     }
@@ -132,7 +150,7 @@ if ($Demo) {
   $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
   try {
     Start-Sleep -Seconds 6
-    if ($card.HasExited) { throw "na demonstração, o app fechou sozinho com o cartão de aprovação (saída $($card.ExitCode))." }
+    if ($card.HasExited) { Stop-Exited $card "na demonstração, o app fechou sozinho com o cartão de aprovação" }
     $approve = "Aprovar com o Windows Hello"
     $said = @()
     for ($i = 0; $i -lt 20 -and $said -notcontains $approve; $i++) {
@@ -151,7 +169,7 @@ if ($Demo) {
   $first = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-ask", "--section", "agents" -PassThru
   try {
     Start-Sleep -Seconds 6
-    if ($first.HasExited) { throw "na demonstração, o app fechou sozinho com a pergunta da primeira abertura (saída $($first.ExitCode))." }
+    if ($first.HasExited) { Stop-Exited $first "na demonstração, o app fechou sozinho com a pergunta da primeira abertura" }
     $question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
     $said = @()
     for ($i = 0; $i -lt 20 -and $said -notcontains $question; $i++) {
@@ -170,7 +188,7 @@ if ($Demo) {
   $sheet = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-start", "--section", "agents" -PassThru
   try {
     Start-Sleep -Seconds 6
-    if ($sheet.HasExited) { throw "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac (saída $($sheet.ExitCode))." }
+    if ($sheet.HasExited) { Stop-Exited $sheet "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac" }
     $title = "Nova sessão no Mac"
     $said = @()
     for ($i = 0; $i -lt 20 -and $said -notcontains $title; $i++) {
@@ -211,7 +229,7 @@ if ($Tray) {
   $open = Start-Process -FilePath $exe -PassThru
   try {
     Start-Sleep -Seconds 8
-    if ($open.HasExited) { throw "a Bridge de verdade fechou sozinha (saída $($open.ExitCode))." }
+    if ($open.HasExited) { Stop-Exited $open "a Bridge de verdade fechou sozinha" }
     $open.Refresh()
     if ($open.MainWindowTitle -ne "Bridge") { throw "a Bridge de verdade devia abrir com a janela 'Bridge' e mostra '$($open.MainWindowTitle)'." }
     $window = $open.MainWindowHandle
@@ -219,14 +237,14 @@ if ($Tray) {
     if (-not $open.CloseMainWindow()) { throw "a Bridge de verdade não recebeu o pedido de fechar a janela." }
     Start-Sleep -Seconds 3
     $open.Refresh()
-    if ($open.HasExited) { throw "fechar a janela fechou a Bridge (saída $($open.ExitCode)); ela devia seguir na bandeja." }
+    if ($open.HasExited) { Stop-Exited $open "fechar a janela fechou a Bridge, e ela devia seguir na bandeja" }
     if ([Smoke.Win32]::IsWindowVisible($window)) { throw "fechar a janela devia esconder a janela, e ela segue à vista." }
     if ($open.MainWindowTitle -eq "Bridge") { throw "fechar a janela devia esconder a janela, e ainda há uma janela 'Bridge' à vista." }
     Wait-Log "parou: a janela" $stopped "com a janela na bandeja, a página devia saber que está escondida e parar."
     $again = Start-Process -FilePath $exe -PassThru
     try {
       if (-not $again.WaitForExit(15000)) { throw "aberta de novo com a Bridge na bandeja, a segunda (pid $($again.Id)) devia sair logo e segue de pé." }
-      if ($again.ExitCode -ne 0) { throw "aberta de novo com a Bridge na bandeja, a segunda saiu com $($again.ExitCode)." }
+      if ($again.ExitCode -ne 0) { Stop-Exited $again "aberta de novo com a Bridge na bandeja, a segunda devia sair com 0" }
     }
     finally {
       if (-not $again.HasExited) { & taskkill /PID $again.Id /T /F | Out-Null }
@@ -234,7 +252,7 @@ if ($Tray) {
     for ($i = 0; $i -lt 10 -and -not [Smoke.Win32]::IsWindowVisible($window); $i++) { Start-Sleep -Milliseconds 500 }
     $bridges = @(Get-Process -Name "bridge" -ErrorAction SilentlyContinue)
     if ($bridges.Count -ne 1 -or $bridges[0].Id -ne $open.Id) { throw "aberta de novo, devia haver uma Bridge só (pid $($open.Id)), e há $($bridges.Count): $(($bridges | ForEach-Object { $_.Id }) -join ', ')." }
-    if ($open.HasExited) { throw "abrir de novo fechou a Bridge que estava na bandeja (saída $($open.ExitCode))." }
+    if ($open.HasExited) { Stop-Exited $open "abrir de novo fechou a Bridge que estava na bandeja" }
     if (-not [Smoke.Win32]::IsWindowVisible($window)) { throw "abrir de novo devia trazer a janela da Bridge de volta, e ela segue escondida." }
     Wait-Log "voltou: a janela" $back "com a janela de volta, a página devia saber que está à vista."
   }
@@ -246,7 +264,7 @@ if ($Tray) {
   $hidden = Start-Process -FilePath $exe -ArgumentList "--na-bandeja" -PassThru
   try {
     Start-Sleep -Seconds 8
-    if ($hidden.HasExited) { throw "aberta com --na-bandeja, a Bridge fechou sozinha (saída $($hidden.ExitCode))." }
+    if ($hidden.HasExited) { Stop-Exited $hidden "aberta com --na-bandeja, a Bridge fechou sozinha" }
     $hidden.Refresh()
     if ($hidden.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a Bridge devia começar sem janela, e a janela 'Bridge' está à vista." }
     Wait-Log "parou: a janela" $stopped "aberta com --na-bandeja, a página devia começar parada."
@@ -259,7 +277,7 @@ if ($Tray) {
   $askedLog = Join-Path $askedFolder "Logs\bridge.log"
   try {
     Wait-Log "parou: a janela" 0 "aberta na bandeja, a demonstração devia começar com a página parada." $askedLog
-    if ($asked.HasExited) { throw "a demonstração aberta na bandeja fechou sozinha (saída $($asked.ExitCode))." }
+    if ($asked.HasExited) { Stop-Exited $asked "a demonstração aberta na bandeja fechou sozinha" }
     $approve = "Aprovar com o Windows Hello"
     $said = @()
     for ($i = 0; $i -lt 60 -and $said -notcontains $approve; $i++) {
