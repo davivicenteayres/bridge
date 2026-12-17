@@ -260,6 +260,7 @@ impl Sessions {
                 &["agents", "--json", "--all"],
                 None,
                 self.config.list_timeout,
+                Lifetime::WithBridge,
             )
             .await;
         if let Some(error) = error_of(&result, "A lista de sessões", None) {
@@ -364,7 +365,12 @@ impl Sessions {
             return Err(SessionError::Invalid(format!("Sessão inválida: {id}")));
         }
         let result = self
-            .claude(&["stop", id], None, self.config.stop_timeout)
+            .claude(
+                &["stop", id],
+                None,
+                self.config.stop_timeout,
+                Lifetime::WithBridge,
+            )
             .await;
         error_of(&result, "Parar a sessão", None).map_or(Ok(()), Err)
     }
@@ -390,7 +396,12 @@ impl Sessions {
             )));
         }
         let result = self
-            .claude(&["rm", id], None, self.config.stop_timeout)
+            .claude(
+                &["rm", id],
+                None,
+                self.config.stop_timeout,
+                Lifetime::WithBridge,
+            )
             .await;
         error_of(&result, "Tirar a sessão da lista", None).map_or(Ok(()), Err)
     }
@@ -401,6 +412,7 @@ impl Sessions {
                 &["daemon", "stop", "--any"],
                 None,
                 self.config.stop_all_timeout,
+                Lifetime::WithBridge,
             )
             .await;
         error_of(&result, "Desligar as sessões", None).map_or(Ok(()), Err)
@@ -447,7 +459,12 @@ impl Sessions {
     ) -> Result<StartedSession, SessionError> {
         let borrowed: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let result = self
-            .claude(&borrowed, Some(folder), self.config.start_timeout)
+            .claude(
+                &borrowed,
+                Some(folder),
+                self.config.start_timeout,
+                Lifetime::OnItsOwn,
+            )
             .await;
         if result.timed_out {
             let listed = self.list().await;
@@ -482,10 +499,15 @@ impl Sessions {
         arguments: &[&str],
         folder: Option<&str>,
         timeout: Duration,
+        lifetime: Lifetime,
     ) -> CommandResult {
         let owned: Vec<String> = arguments.iter().map(|text| (*text).to_owned()).collect();
         match self.host.request(&owned, folder, timeout) {
             Ok(request) => {
+                let request = match lifetime {
+                    Lifetime::WithBridge => request.dying_with_the_bridge(),
+                    Lifetime::OnItsOwn => request,
+                };
                 let request = if arguments.first() == Some(&"agents") {
                     request.as_routine()
                 } else {
@@ -496,6 +518,12 @@ impl Sessions {
             Err(refused) => refused,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum Lifetime {
+    WithBridge,
+    OnItsOwn,
 }
 
 fn error_of(result: &CommandResult, what: &str, folder: Option<&str>) -> Option<SessionError> {
