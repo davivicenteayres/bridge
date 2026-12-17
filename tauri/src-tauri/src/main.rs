@@ -219,6 +219,7 @@ fn main() -> ExitCode {
             demo_start,
             start_sheet,
             agents::list_agents,
+            agents::shell_status,
             agents::open_in_terminal,
             agents::resume_agent,
             agents::open_session,

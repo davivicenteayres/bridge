@@ -40,6 +40,12 @@ pub fn refuse_parked(parked: &ParkedRead, session_id: Option<&str>) -> Result<()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ShellStatus {
+    pub demo: bool,
+    pub channels: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Shown {
     Working,
@@ -490,6 +496,20 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn the_footer_gets_whether_it_is_the_demo_and_whether_channels_answers()
+    -> Result<(), serde_json::Error> {
+        let status = super::ShellStatus {
+            demo: false,
+            channels: true,
+        };
+        assert_eq!(
+            serde_json::to_value(status)?,
+            serde_json::json!({ "demo": false, "channels": true })
+        );
+        Ok(())
     }
 
     #[test]
