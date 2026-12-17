@@ -92,7 +92,7 @@ impl ClaudeHost {
     }
 }
 
-fn home_folder(computer: Computer) -> Option<String> {
+pub(crate) fn home_folder(computer: Computer) -> Option<String> {
     let name = match computer {
         Computer::Mac => "HOME",
         Computer::Windows => "USERPROFILE",

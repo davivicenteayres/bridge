@@ -430,7 +430,38 @@ fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
         folder: folder.map(str::to_owned),
         message: "voltei".to_owned(),
         options: strings(&["--model", "opus"]),
+        name: None,
     }
+}
+
+#[tokio::test]
+async fn a_resume_keeps_the_session_name_and_refuses_a_bad_one() {
+    let (sessions, runner) = windows(|call| {
+        if is_list(call) {
+            list_of(&[WIN_ASLEEP])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let mut request = resume_of(WIN_SESSION, None);
+    request.name = Some("side-project-rev".to_owned());
+    assert!(sessions.resume(&request).await.is_ok());
+    assert_eq!(
+        claude_arguments(&runner.calls()[1])[..5],
+        strings(&[
+            "--resume",
+            WIN_SESSION,
+            "--bg",
+            "--name",
+            "side-project-rev"
+        ])
+    );
+    request.name = Some("--model x".to_owned());
+    assert!(matches!(
+        sessions.resume(&request).await,
+        Err(SessionError::Invalid(_))
+    ));
+    assert_eq!(runner.calls().len(), 2);
 }
 
 #[tokio::test]
@@ -561,6 +592,7 @@ async fn only_a_session_that_stopped_leaves_the_list() {
     assert_eq!(sessions.remove("5af853de").await, Ok(()));
     let calls = runner.calls();
     assert_eq!(claude_arguments(&calls[1]), ["rm", "5af853de"]);
+    assert!(calls[1].dies_with_bridge);
     assert_eq!(
         sessions.remove("0a0b0c0d").await,
         Err(SessionError::NotFound("0a0b0c0d".to_owned()))
@@ -786,4 +818,49 @@ async fn without_the_accept_or_when_it_fails_the_error_goes_to_the_person() {
 fn a_session_the_list_gives_is_what_the_seat_matches_by_id() {
     let session: Session = parse_list(&list_of(&[WIN_IDLE]).stdout).unwrap().remove(0);
     assert_eq!(session.session_id.as_deref(), Some(WIN_SESSION));
+}
+
+#[tokio::test]
+async fn a_session_is_never_tied_to_the_bridge_but_the_short_commands_around_it_are() {
+    let (sessions, runner) = windows(|call| {
+        if is_list(call) {
+            list_of(&[WIN_ASLEEP])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    sessions
+        .start(&start_in("C:\\Users\\dev\\code\\side-project"))
+        .await
+        .unwrap();
+    sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap();
+    sessions.list().await;
+    sessions.stop("5af853de").await.unwrap();
+    sessions.stop_all().await.unwrap();
+    let tied: Vec<(String, bool)> = runner
+        .calls()
+        .iter()
+        .map(|call| {
+            let what = claude_arguments(call)
+                .iter()
+                .find(|argument| ["--bg", "agents", "stop", "daemon"].contains(&argument.as_str()))
+                .cloned()
+                .unwrap_or_default();
+            (what, call.dies_with_bridge)
+        })
+        .collect();
+    assert_eq!(
+        tied,
+        [
+            ("--bg".to_owned(), false),
+            ("agents".to_owned(), true),
+            ("--bg".to_owned(), false),
+            ("agents".to_owned(), true),
+            ("stop".to_owned(), true),
+            ("daemon".to_owned(), true),
+        ]
+    );
 }
