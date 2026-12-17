@@ -34,6 +34,9 @@ import Testing
             says: "tento de novo"),
         Settle(what: "falhou duas vezes", states: [openClean], merges: [1, 1], status: 1, calls: 2, says: "falhou duas vezes"),
         Settle(what: "entrou com outro head", states: [openClean, "MERGED\tCLEAN\t\(other)\tfalse"], merges: [1], status: 1, calls: 1, says: "com o head"),
+        Settle(
+            what: "armado antes num head velho, e o gh falhou depois de um push", states: [openClean, "OPEN\tCLEAN\t\(other)\ttrue"], merges: [1],
+            status: 1, calls: 1, says: "com o head"),
         Settle(what: "o gh disse ok, mas nada mudou", states: [openClean], merges: [0], status: 1, calls: 1, says: "não entrou nem ficou armado"),
         Settle(what: "o UNKNOWN nunca passa", states: [unknown], merges: [0], status: 1, calls: 0, says: "mergeStateStatus UNKNOWN"),
     ]

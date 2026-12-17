@@ -140,6 +140,7 @@ done_already() {
 		exit 0
 	fi
 	if [ "$status" = "OPEN" ] && [ "$armed" = "true" ]; then
+		[ "$merged_head" = "$sha" ] || refuse "o PR #$pr está armado, mas com o head $merged_head, não $sha: o que foi revisado não é o que entraria"
 		echo "merge-pr: #$pr entra em $sha quando o ci-ok ficar verde"
 		exit 0
 	fi
