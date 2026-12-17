@@ -161,4 +161,19 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         #expect(EloMoves.waitingStep(named) == "esperando o turno de side-project-b1")
         #expect(EloMoves.waitingStep(unnamed) == "esperando o turno de web-server")
     }
+
+    @Test func aSessionNameGoesOutEscapedLikeEveryOtherLine() throws {
+        let agent = Agent(
+            pid: 4103, block: "block:4103", claudeSessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", cwd: "/Users/dev/code/side-project",
+            args: "", sessionName: "revisão\u{2028}\"b1\"\n")
+        let progress = EloProgress(step: EloMoves.waitingStep(agent), done: 0, of: 1)
+        let line = EloRelay.asciiOnly(EloOut.line(EloOut.Event(id: "r-0009", event: progress)))
+        #expect(line.unicodeScalars.allSatisfy { $0.isASCII && $0.value >= 0x20 })
+        #expect(line.contains(#"revis\u00e3o\u2028\"b1\"\n"#))
+        struct Read: Decodable {
+            struct Event: Decodable { var step: String }
+            var event: Event
+        }
+        #expect(try JSONDecoder().decode(Read.self, from: Data(line.utf8)).event.step == progress.step)
+    }
 }
