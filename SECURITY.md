@@ -116,6 +116,9 @@ A base que vai rodar no Windows e no Mac ainda só abre uma janela. O que já va
 - **Nenhuma porta aberta e nenhuma credencial**, como na Bridge do Mac (§1 e §2).
 - **O que a tela recebe do núcleo é conferido** antes de virar tipo, e o que o núcleo recebe de fora segue a §5.
 - **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo.
+- **As crates são conferidas no CI.** O `cargo deny` (`tauri/deny.toml`) compara o `Cargo.lock` com o banco de avisos da RustSec e derruba o job com qualquer aviso: falha de segurança, falha de solidez, crate sem manutenção ou versão retirada do crates.io. Ele também recusa licença fora de MIT, Apache-2.0, BSD de 2 ou 3 cláusulas, ISC e Unicode-3.0. As exceções são por crate, e as seis vêm com o Tauri:
+  - MPL-2.0 em `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors` e `option-ext`. A MPL-2.0 pede que mudanças **nos arquivos delas** sejam publicadas; a gente usa sem mudar.
+  - Zlib em `foldhash`. É uma licença permissiva, como a MIT; fica por crate pra uma nova passar por revisão.
 
 Permissão nova, plugin novo ou endereço novo na CSP muda esta seção no mesmo PR. O instalador ainda não é assinado; assinatura e atualização entram com a tarefa do instalador.
 

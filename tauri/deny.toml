@@ -17,7 +17,6 @@ exceptions = [
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "selectors", allow = ["MPL-2.0"] },
     { crate = "foldhash", allow = ["Zlib"] },
-    { crate = "zlib-rs", allow = ["Zlib"] },
 ]
 
 [licenses.private]
