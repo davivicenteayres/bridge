@@ -710,7 +710,8 @@ async fn the_screen_knows_when_the_windows_is_free() {
         WindowsMode {
             free: false,
             parked: 0,
-            problem: None
+            problem: None,
+            turn_wait_minutes: 0
         }
     );
     assert!(run(&setup, GAME).await.0);
@@ -719,7 +720,8 @@ async fn the_screen_knows_when_the_windows_is_free() {
         WindowsMode {
             free: true,
             parked: 2,
-            problem: None
+            problem: None,
+            turn_wait_minutes: 0
         }
     );
     assert!(run(&setup, ModeTarget::Code).await.0);
@@ -728,7 +730,8 @@ async fn the_screen_knows_when_the_windows_is_free() {
         WindowsMode {
             free: false,
             parked: 0,
-            problem: None
+            problem: None,
+            turn_wait_minutes: 0
         }
     );
 }
@@ -745,4 +748,15 @@ fn the_screen_asks_with_three_words_only() {
         Some(ModeTarget::Game { now: true })
     );
     assert_eq!(ModeTarget::parse("game"), None);
+}
+
+#[test]
+fn the_wait_the_screen_promises_is_the_one_the_core_waits() {
+    assert_eq!(ModeTiming::default().turn_wait_minutes(), 3);
+    let seconds = |s| ModeTiming {
+        turn_wait: Duration::from_secs(s),
+        poll_every: Duration::from_secs(1),
+    };
+    assert_eq!(seconds(60).turn_wait_minutes(), 1);
+    assert_eq!(seconds(61).turn_wait_minutes(), 2);
 }
