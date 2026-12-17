@@ -7,7 +7,7 @@ public struct BridgeConfig: Sendable {
     public var connectTimeoutSeconds = 4
     public var commandTimeout: Duration = .milliseconds(4500)
     public var historyStore: GameHistoryStore?
-    public var parkedStore: ParkedSessionsStore?
+    public var parkedStore: (any ParkedJournal)?
     public var turnWaitTimeout: Duration = .seconds(180)
     public var turnPollInterval: Duration = .seconds(5)
 
@@ -17,8 +17,8 @@ public struct BridgeConfig: Sendable {
 
     public static func live() -> BridgeConfig {
         var config = BridgeConfig()
-        config.parkedStore = ParkedSessionsStore()
         config.historyStore = GameHistoryStore()
+        config.parkedStore = WindowsParkedJournal(bridge: WindowsBridge(config: config), legacy: ParkedSessionsStore())
         return config
     }
 
@@ -62,7 +62,7 @@ public struct WindowsBridge: Sendable {
             await ssh(config.windowsHost, PowerShell.commandLine(Self.statusScript))
         }
         var status = Self.parseWindows(windows)
-        if status.windows == .reachable, let store = config.parkedStore { status.parked = store.exists }
+        if status.windows == .reachable, let store = config.parkedStore { status.parked = await store.presence() }
         status.checkedAt = checkedAt
         status.elapsedSeconds = (clock.now - start).seconds
         return status

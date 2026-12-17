@@ -21,12 +21,20 @@ unwrap_used = "deny"
 
 [target.'cfg(windows)'.dependencies]
 tokio = { version = "1", features = ["net"] }
+windows = { version = "0.62.2", features = [
+    "Foundation",
+    "Security_Credentials",
+    "Security_Cryptography",
+    "Security_Cryptography_Core",
+    "Storage_Streams",
+] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
 
 [target.'cfg(windows)'.dev-dependencies]
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "time"] }

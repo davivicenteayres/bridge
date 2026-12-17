@@ -36,6 +36,10 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
     }
 }
 
+extension ParkedSession {
+    var resumableName: String? { name.flatMap { BackgroundSessions.nameProblem($0) == nil ? $0 : nil } }
+}
+
 public struct ParkedSessions: Sendable, Codable, Equatable {
     public var version: Int
     public var parkedAt: Date
@@ -50,7 +54,14 @@ public struct ParkedSessions: Sendable, Codable, Equatable {
     }
 }
 
-public struct ParkedSessionsStore: Sendable {
+public protocol ParkedJournal: Sendable {
+    func presence() async -> Bool?
+    func load() async throws(ParkedSessionsError) -> ParkedSessions?
+    func save(_ parked: ParkedSessions) async throws(ParkedSessionsError)
+    func clear() async throws(ParkedSessionsError)
+}
+
+public struct ParkedSessionsStore: ParkedJournal {
     public let url: URL
 
     public init(url: URL = ParkedSessionsStore.defaultURL) { self.url = url }
@@ -62,6 +73,8 @@ public struct ParkedSessionsStore: Sendable {
     }
 
     public var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    public func presence() async -> Bool? { exists }
 
     public func load() throws(ParkedSessionsError) -> ParkedSessions? {
         guard exists else { return nil }
@@ -102,9 +115,11 @@ public struct ParkedSessionsStore: Sendable {
 public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvertible {
     case unreadable(String)
     case unwritable(String)
+    case windowsSilent(String)
 
     public var description: String {
         switch self {
+        case .windowsSilent(let why): "O Windows não respondeu, então não sei como está o modo jogo lá (\(why))."
         case .unreadable(let path): "Não consegui ler o diário do modo jogo (\(path)); nada foi retomado."
         case .unwritable(let path): "Não consegui gravar o diário do modo jogo (\(path))."
         }
