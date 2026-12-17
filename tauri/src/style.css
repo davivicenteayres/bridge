@@ -348,7 +348,6 @@ small {
   display: inline-grid;
   place-items: center;
   flex: none;
-  padding: 11%;
   border-radius: 25%;
   background: color-mix(in srgb, var(--role) 12%, transparent);
 }

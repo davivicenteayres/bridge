@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 seconds=${1:-10}
+shift || true
 bin="tauri/target/release/bundle/macos/Bridge.app/Contents/MacOS/bridge"
 shots="tauri/target/smoke"
 wanted="Você está no Mac."
@@ -11,7 +12,7 @@ if [ ! -x "$bin" ]; then
 fi
 mkdir -p "$shots"
 log=$(mktemp -t bridge-tauri-smoke)
-"$bin" >"$log" 2>&1 &
+"$bin" ${@+"$@"} >"$log" 2>&1 &
 pid=$!
 trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
 
@@ -56,3 +57,27 @@ if kill -0 "$pid" 2>/dev/null; then
 fi
 wait "$pid" 2>/dev/null || true
 echo "a Bridge em Tauri abriu, ficou de pé ${seconds} s, mostrou '$wanted' e fechou (pid $pid)."
+
+if [ "${1:-}" = "--demo" ]; then
+  for section in bridge presets requests history settings; do
+    "$bin" --demo --section "$section" >"$log" 2>&1 &
+    pid=$!
+    sleep 6
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "na demonstração, o app fechou sozinho na aba '$section'. O que ele escreveu:" >&2
+      cat "$log" >&2
+      exit 1
+    fi
+    screencapture -x "$shots/bridge-macos-$section.png" 2>/dev/null || true
+    kill "$pid"
+    wait "$pid" 2>/dev/null || true
+  done
+  code=0
+  "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
+  if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
+    echo "um --section desconhecido devia sair com erro e listar as abas (saída $code):" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  echo "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+fi

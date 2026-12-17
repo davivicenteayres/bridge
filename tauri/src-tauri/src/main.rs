@@ -13,16 +13,38 @@ fn this_computer() -> Computer {
     Computer::current()
 }
 
+#[tauri::command]
+fn start_section() -> Option<String> {
+    bridge_core::demo::section_of(std::env::args())
+        .ok()
+        .flatten()
+}
+
 fn main() -> ExitCode {
+    if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
+        eprintln!("{why}");
+        return ExitCode::FAILURE;
+    }
+    let demo = bridge_core::demo::wants_demo(std::env::args());
+    let agents = if demo {
+        agents::Agents::demo()
+    } else {
+        agents::Agents::default()
+    };
     let ran = tauri::Builder::default()
-        .setup(|app| {
-            let data = app.path().data_dir()?;
+        .setup(move |app| {
+            let data = if demo {
+                bridge_core::demo::demo_data_dir()
+            } else {
+                app.path().data_dir()?
+            };
             app.manage(presets::Presets::at(data));
             Ok(())
         })
-        .manage(agents::Agents::default())
+        .manage(agents)
         .invoke_handler(tauri::generate_handler![
             this_computer,
+            start_section,
             agents::list_agents,
             agents::resume_agent,
             agents::end_confirmation,
