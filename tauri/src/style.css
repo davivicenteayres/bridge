@@ -912,7 +912,7 @@ small {
   padding: 6px;
   list-style: none;
   border-radius: 12px;
-  background: color-mix(in srgb, Canvas 94%, transparent);
+  background: light-dark(rgb(250 250 252), rgb(38 38 44));
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 10px 30px var(--glass-shadow);
@@ -938,6 +938,11 @@ small {
 .glass:has(.row-menu [role="menu"]) {
   position: relative;
   z-index: 2;
+}
+
+.session-row:has(.row-menu [role="menu"]) {
+  position: relative;
+  z-index: 1;
 }
 
 .session-notice {

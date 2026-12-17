@@ -371,10 +371,12 @@ test("the menu sits over the next card, solid enough to read, right under its bu
   const menu = rule(css, '.row-menu [role="menu"]');
   expect(menu).toContain("position: absolute");
   expect(menu).toContain("right: 0");
-  expect(menu).toContain("background: color-mix(in srgb, Canvas 94%, transparent)");
+  expect(menu).toContain("background: light-dark(rgb(250 250 252), rgb(38 38 44))");
+  expect(menu).not.toContain("color-mix");
   expect(menu).not.toContain("var(--glass)");
   expect(menu).not.toContain("backdrop-filter");
   expect(rule(css, '.glass:has(.row-menu [role="menu"])')).toContain("z-index");
+  expect(rule(css, '.session-row:has(.row-menu [role="menu"])')).toContain("z-index: 1");
   expect(rule(css, '.row-menu [role="menuitem"]')).toContain("white-space: nowrap");
 });
 
