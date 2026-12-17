@@ -4,6 +4,7 @@ mod command;
 mod computer;
 pub mod elo;
 mod fake;
+pub mod log;
 mod preset_choices;
 mod presets;
 mod roles;
