@@ -127,7 +127,7 @@ fn main() -> ExitCode {
         .setup(move |app| {
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
-            elo::start(app.handle(), &link, demo);
+            elo::start(&link, demo);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -180,6 +180,8 @@ fn main() -> ExitCode {
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,
+            elo::elo_key_state,
+            elo::elo_register,
         ])
         .build(tauri::generate_context!());
     let app = match built {

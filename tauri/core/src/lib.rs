@@ -9,6 +9,7 @@ mod fake;
 mod game_mode;
 mod history;
 pub mod log;
+pub mod mac_view;
 mod parked;
 mod preset_choices;
 mod presets;
