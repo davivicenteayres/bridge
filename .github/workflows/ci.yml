@@ -115,13 +115,10 @@ jobs:
           - name: windows
             os: windows-latest
             bundle: nsis
-            developer_dir: ""
           - name: macos
-            os: macos-latest
+            os: xcode-27
             bundle: app
-            developer_dir: /Applications/Xcode.app/Contents/Developer
     env:
-      DEVELOPER_DIR: ${{ matrix.developer_dir }}
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
       run:
