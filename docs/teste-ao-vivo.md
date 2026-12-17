@@ -676,9 +676,10 @@ sessões de verdade.
    .\scripts\weigh-tauri.ps1 -Running (Get-Process bridge | Sort-Object StartTime | Select-Object -First 1).Id
    ```
    Ele soma o `bridge.exe` e os processos do WebView2 que nascem dele por 60 s, três vezes seguidas,
-   imprime a média e o pico de cada vez, e sai com erro se a mediana das três passar do teto.
+   imprime a média e o pico de cada vez, e sai com erro se a mediana da CPU ou o maior pico de
+   memória passar do teto.
 2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
-   **Teto:** até 150 MB e 1% de CPU de média, na mediana das três medidas, nas duas pesagens.
+   **Teto:** até 150 MB de pico e 1% de CPU de média (a mediana das três medidas), nas duas pesagens.
 3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
 

@@ -106,12 +106,13 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage) {
   $middle = [int][Math]::Floor($Samples / 2)
   $middleMB = @($weights | ForEach-Object { $_.MB } | Sort-Object)[$middle]
   $middleCpu = @($weights | ForEach-Object { $_.Cpu } | Sort-Object)[$middle]
-  $peak = ($weights | Measure-Object -Property PeakMB -Maximum).Maximum.ToString("0.0", $invariant)
+  $largestPeak = ($weights | Measure-Object -Property PeakMB -Maximum).Maximum
   $processes = ($weights | Measure-Object -Property Processes -Maximum).Maximum
   $mb = $middleMB.ToString("0.0", $invariant)
   $cpu = $middleCpu.ToString("0.00", $invariant)
-  Write-Output "${Label}: $mb MB (pico $peak MB) e $cpu% de CPU de média em $Seconds s, a mediana de $Samples medidas, somando $processes processos (teto: $MaxMB MB e $MaxCpu%)."
-  if ($middleMB -gt $MaxMB -or $middleCpu -gt $MaxCpu) {
+  $peak = $largestPeak.ToString("0.0", $invariant)
+  Write-Output "${Label}: pico de $peak MB, o maior das $Samples medidas, e $cpu% de CPU de média em $Seconds s, a mediana delas ($mb MB de média), somando $processes processos (teto: $MaxMB MB no pico e $MaxCpu% de CPU)."
+  if ($largestPeak -gt $MaxMB -or $middleCpu -gt $MaxCpu) {
     Write-Output "  passou do teto."
     $script:over = $true
   }

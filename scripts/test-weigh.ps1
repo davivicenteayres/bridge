@@ -40,17 +40,18 @@ try {
   Test-Weigh "passa" "três medidas baixas" @("70.0 0.40 7 71.0 1", "71.0 0.45 7 72.0 1", "72.0 0.50 7 73.0 1")
   Test-Shows "cada medida aparece no log" "medida 1 de 3: 70.0 MB (pico 71.0 MB) e 0.40% de CPU"
   Test-Shows "cada medida aparece no log" "medida 3 de 3: 72.0 MB (pico 73.0 MB) e 0.50% de CPU"
-  Test-Shows "a conta é a mediana" "71.0 MB (pico 73.0 MB) e 0.45% de CPU de média em 1 s, a mediana de 3 medidas"
+  Test-Shows "a CPU é a mediana e a memória, o pico" "pico de 73.0 MB, o maior das 3 medidas, e 0.45% de CPU de média em 1 s, a mediana delas (71.0 MB de média)"
 
   Test-Weigh "passa" "uma CPU alta solta não derruba" @("70.0 0.40 7 71.0 1", "70.0 1.50 7 71.0 1", "70.0 0.50 7 71.0 1")
-  Test-Shows "a mediana ignora a medida alta solta" "e 0.50% de CPU de média em 1 s, a mediana de 3 medidas"
+  Test-Shows "a mediana ignora a medida alta solta" "e 0.50% de CPU de média em 1 s, a mediana delas"
   Test-Weigh "falha" "duas CPUs altas derrubam" @("70.0 1.20 7 71.0 1", "70.0 0.40 7 71.0 1", "70.0 1.50 7 71.0 1")
-  Test-Shows "a mediana de duas altas passa do teto" "e 1.20% de CPU de média em 1 s, a mediana de 3 medidas"
+  Test-Shows "a mediana de duas altas passa do teto" "e 1.20% de CPU de média em 1 s, a mediana delas"
   Test-Shows "o teto estourado aparece no log" "passou do teto."
 
-  Test-Weigh "passa" "uma memória alta solta não derruba" @("200.0 0.40 7 210.0 1", "80.0 0.40 7 81.0 1", "90.0 0.40 7 91.0 1")
-  Test-Shows "o pico é o maior das três" "90.0 MB (pico 210.0 MB)"
-  Test-Weigh "falha" "duas memórias altas derrubam" @("200.0 0.40 7 210.0 1", "80.0 0.40 7 81.0 1", "160.0 0.40 7 161.0 1")
+  Test-Weigh "falha" "um pico de memória acima do teto derruba, mesmo numa medida só" @("80.0 0.40 7 81.0 1", "140.0 0.40 7 160.0 1", "90.0 0.40 7 91.0 1")
+  Test-Shows "o pico é o maior das três" "pico de 160.0 MB, o maior das 3 medidas"
+  Test-Weigh "passa" "a memória que cai entre as medidas não esconde o pico, e o pico abaixo do teto passa" @("140.0 0.40 7 149.0 1", "90.0 0.40 7 100.0 1", "50.0 0.40 7 60.0 1")
+  Test-Shows "o pico vale, e não a mediana da média" "pico de 149.0 MB, o maior das 3 medidas, e 0.40% de CPU de média em 1 s, a mediana delas (90.0 MB de média)"
 
   $refused = $false
   try {
@@ -75,5 +76,5 @@ if ($failed -gt 0) {
   Write-Output "test-weigh: $failed caso(s) da pesagem não se comportam como o docs/codigo.md diz."
   exit 1
 }
-Write-Output "test-weigh: a pesagem usa a mediana de 3 medidas; uma alta solta não derruba e duas derrubam."
+Write-Output "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam) e a memória pelo pico."
 exit 0

@@ -45,8 +45,8 @@ weigh() {
   cpu=$(cut -d' ' -f2 <<<"${all%$'\n'}" | middle)
   processes=$(cut -d' ' -f3 <<<"${all%$'\n'}" | sort -g | tail -1)
   peak=$(cut -d' ' -f4 <<<"${all%$'\n'}" | sort -g | tail -1)
-  echo "$label: ${mb} MB (pico ${peak} MB) e ${cpu}% de CPU de média em ${seconds} s, a mediana de $samples medidas, somando ${processes} processos (teto: ${max_mb} MB e ${max_cpu}%)."
-  if awk -v mb="$mb" -v cpu="$cpu" -v max_mb="$max_mb" -v max_cpu="$max_cpu" 'BEGIN { exit !(mb > max_mb || cpu > max_cpu) }'; then
+  echo "$label: pico de ${peak} MB, o maior das $samples medidas, e ${cpu}% de CPU de média em ${seconds} s, a mediana delas (${mb} MB de média), somando ${processes} processos (teto: ${max_mb} MB no pico e ${max_cpu}% de CPU)."
+  if awk -v peak="$peak" -v cpu="$cpu" -v max_mb="$max_mb" -v max_cpu="$max_cpu" 'BEGIN { exit !(peak > max_mb || cpu > max_cpu) }'; then
     echo "  passou do teto." >&2
     over=1
   fi

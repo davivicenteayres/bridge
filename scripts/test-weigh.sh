@@ -35,17 +35,18 @@ shows() {
 weigh passa "três medidas baixas" $'70.0 0.40 7 71.0 1\n71.0 0.45 7 72.0 1\n72.0 0.50 7 73.0 1\n'
 shows "cada medida aparece no log" "medida 1 de 3: 70.0 MB (pico 71.0 MB) e 0.40% de CPU"
 shows "cada medida aparece no log" "medida 3 de 3: 72.0 MB (pico 73.0 MB) e 0.50% de CPU"
-shows "a conta é a mediana" "71.0 MB (pico 73.0 MB) e 0.45% de CPU de média em 1 s, a mediana de 3 medidas"
+shows "a CPU é a mediana e a memória, o pico" "pico de 73.0 MB, o maior das 3 medidas, e 0.45% de CPU de média em 1 s, a mediana delas (71.0 MB de média)"
 
 weigh passa "uma CPU alta solta não derruba" $'70.0 0.40 7 71.0 1\n70.0 1.50 7 71.0 1\n70.0 0.50 7 71.0 1\n'
-shows "a mediana ignora a medida alta solta" "e 0.50% de CPU de média em 1 s, a mediana de 3 medidas"
+shows "a mediana ignora a medida alta solta" "e 0.50% de CPU de média em 1 s, a mediana delas"
 weigh falha "duas CPUs altas derrubam" $'70.0 1.20 7 71.0 1\n70.0 0.40 7 71.0 1\n70.0 1.50 7 71.0 1\n'
-shows "a mediana de duas altas passa do teto" "e 1.20% de CPU de média em 1 s, a mediana de 3 medidas"
+shows "a mediana de duas altas passa do teto" "e 1.20% de CPU de média em 1 s, a mediana delas"
 shows "o teto estourado aparece no log" "passou do teto."
 
-weigh passa "uma memória alta solta não derruba" $'200.0 0.40 7 210.0 1\n80.0 0.40 7 81.0 1\n90.0 0.40 7 91.0 1\n'
-shows "o pico é o maior das três" "90.0 MB (pico 210.0 MB)"
-weigh falha "duas memórias altas derrubam" $'200.0 0.40 7 210.0 1\n80.0 0.40 7 81.0 1\n160.0 0.40 7 161.0 1\n'
+weigh falha "um pico de memória acima do teto derruba, mesmo numa medida só" $'80.0 0.40 7 81.0 1\n140.0 0.40 7 160.0 1\n90.0 0.40 7 91.0 1\n'
+shows "o pico é o maior das três" "pico de 160.0 MB, o maior das 3 medidas"
+weigh passa "a memória que cai entre as medidas não esconde o pico, e o pico abaixo do teto passa" $'140.0 0.40 7 149.0 1\n90.0 0.40 7 100.0 1\n50.0 0.40 7 60.0 1\n'
+shows "o pico vale, e não a mediana da média" "pico de 149.0 MB, o maior das 3 medidas, e 0.40% de CPU de média em 1 s, a mediana delas (90.0 MB de média)"
 
 got=passa
 WEIGH_SAMPLES=2 WEIGH_PROCESS=$work/fake scripts/weigh-tauri.sh --running $$ >/dev/null 2>&1 || got=falha
@@ -55,4 +56,4 @@ if [ "$failed" -gt 0 ]; then
   echo "test-weigh: $failed caso(s) da pesagem não se comportam como o docs/codigo.md diz." >&2
   exit 1
 fi
-echo "test-weigh: a pesagem usa a mediana de 3 medidas; uma alta solta não derruba e duas derrubam."
+echo "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam) e a memória pelo pico."
