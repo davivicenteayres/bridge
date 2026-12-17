@@ -105,4 +105,5 @@ A mesma tela, no Windows e no Mac, em React (T2974). O que muda por não ser Swi
 - **Desenhos dos computadores:** notebook e torre em traço, os mesmos do protótipo, já que no Windows não há SF Symbols. Nunca um logo.
 - **Atalhos das abas:** Ctrl+1…6 no Windows, ⌘1…6 no Mac. As setas andam pela faixa das abas.
 - **Ponto de vista:** de quem está naquele computador. No Windows, "Trazer pra cá" traz do Mac, e o rodapé fala do Mac.
+- **Liberar e religar o Windows** (T4065): no cartão do Windows da Ponte, só na Bridge do Windows. Com o Windows trabalhando, "Liberar o Windows" (o botão principal quando não há agente pra trazer; senão, "Só liberar o Windows", menor) abre as duas escolhas do Mac, "Estacionar quem está lá e liberar" e "Liberar agora, parando no meio", e uma confirmação com o mesmo texto do Mac, em que "Cancelar" fica com o foco. Com o Windows livre, só "Religar o Windows". Durante a troca, cada passo aparece com o estado e só "Cancelar" fica; no fim, a frase do núcleo, verde ou em vermelho.
 - **Enquanto as abas não têm o núcleo**, mostram dados de demonstração, e o rodapé diz "Demonstração". Os botões que ainda não fazem nada ficam desligados.
