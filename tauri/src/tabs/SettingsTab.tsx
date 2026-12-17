@@ -113,6 +113,7 @@ export function SettingsScreen({
   view,
   log,
   onAccepts,
+  onOpens,
   onOpenLog,
   startOpen = false,
   mac = null,
@@ -122,6 +123,7 @@ export function SettingsScreen({
   view: SettingsView;
   log: LogView;
   onAccepts: (on: boolean) => void;
+  onOpens: (on: boolean) => void;
   onOpenLog: () => void;
   startOpen?: boolean;
   mac?: MacView | null;
@@ -150,7 +152,7 @@ export function SettingsScreen({
                 <SettingsRow
                   key={row.name}
                   row={row}
-                  onToggle={onAccepts}
+                  onToggle={row.toggles === "opens" ? onOpens : onAccepts}
                   onAction={onOpenLog}
                   open={open}
                   onMore={() => setOpen(!open)}
@@ -213,14 +215,22 @@ export function SettingsTab({
     };
   }, [source]);
 
-  function onAccepts(on: boolean) {
+  function onSwitch(which: "accepts" | "opens", on: boolean) {
     if (view.state !== "read" || view.saving) return;
     const before = view.saved;
     setView({ state: "read", saved: before, saving: true, problem: null });
-    source.setAcceptsWarnings(on).then(
+    const saving =
+      which === "opens" ? source.setOpensWithWindows(on) : source.setAcceptsWarnings(on);
+    saving.then(
       (saved) => setView({ state: "read", saved, saving: false, problem: null }),
       (error: unknown) =>
-        setView({ state: "read", saved: before, saving: false, problem: problemOf(error) }),
+        setView({
+          state: "read",
+          saved: before,
+          saving: false,
+          problem: problemOf(error),
+          failed: which,
+        }),
     );
   }
 
@@ -241,7 +251,8 @@ export function SettingsTab({
       here={here}
       view={view}
       log={log}
-      onAccepts={onAccepts}
+      onAccepts={(on) => onSwitch("accepts", on)}
+      onOpens={(on) => onSwitch("opens", on)}
       onOpenLog={onOpenLog}
       mac={mac}
       pair={pair}

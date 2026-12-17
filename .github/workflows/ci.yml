@@ -174,7 +174,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
-        run: ./scripts/smoke-tauri.ps1 10 -Demo
+        run: ./scripts/smoke-tauri.ps1 10 -Demo -Tray
       - name: only prints from this build
         if: steps.smoke_windows.outcome == 'success'
         working-directory: tauri/target/smoke
