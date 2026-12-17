@@ -26,7 +26,14 @@ if [ -d tauri ]; then
     screen() { grep -rn --include='*.ts' --include='*.tsx' --exclude-dir=dist --exclude-dir=node_modules --exclude-dir=target "$@" tauri | cut -d: -f1,2; }
     report "atributo que cala o compilador ou o clippy" < <(rust -E -e '#!?\[[^]]*(allow|expect)[[:space:]]*\(')
     report "rustfmt::skip" < <(rust -F -e 'rustfmt::skip')
-    report "unsafe" < <(rust -w -e 'unsafe')
+    report "unsafe (só o tauri/win-sys pode)" < <(rust -w -e 'unsafe' | grep -v '^tauri/win-sys/')
+    winsys=tauri/win-sys/Cargo.toml
+    if [ -f "$winsys" ]; then
+        for lint in 'undocumented_unsafe_blocks = "deny"' 'multiple_unsafe_ops_per_block = "deny"' 'unsafe_op_in_unsafe_fn = "deny"'; do
+            grep -qF "$lint" "$winsys" || report "o tauri/win-sys perdeu o lint $lint" <<< "$winsys:0"
+        done
+        grep -qE '^workspace[[:space:]]*=[[:space:]]*true' "$winsys" && report "o tauri/win-sys herda os lints do workspace, que proíbem unsafe" <<< "$winsys:0"
+    fi
     for token in '@ts-ignore' '@ts-expect-error' '@ts-nocheck' 'oxlint-disable' 'eslint-disable'; do
         report "$token" < <(screen -F -e "$token")
     done
