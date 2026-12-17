@@ -74,7 +74,17 @@ if ($Demo) {
   try {
     Start-Sleep -Seconds 6
     if ($card.HasExited) { throw "na demonstração, o app fechou sozinho com o cartão de aprovação (saída $($card.ExitCode))." }
+    $approve = "Aprovar com o Windows Hello"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $approve; $i++) {
+      $card.Refresh()
+      $said = Read-Window $card.MainWindowHandle
+      if ($said -notcontains $approve) { Start-Sleep -Milliseconds 500 }
+    }
     Save-Screen (Join-Path $shots "bridge-windows-approval-$sha.png")
+    if ($said -notcontains $approve -or $said -notcontains "Desligar tudo no Mac") {
+      throw "com --demo-approval, a janela devia mostrar o cartão 'Desligar tudo no Mac' com '$approve'. O que ela diz: $($said -join ' | ')"
+    }
   }
   finally {
     if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }

@@ -92,7 +92,7 @@ fn main() -> ExitCode {
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,
-            elo::elo_approval,
+            elo::elo_approvals,
             elo::elo_answer,
         ])
         .build(tauri::generate_context!());

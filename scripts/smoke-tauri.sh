@@ -87,7 +87,19 @@ if [ "${1:-}" = "--demo" ]; then
     cat "$log" >&2
     exit 1
   fi
-  screencapture -x "$shots/bridge-macos-approval-$sha.png" 2>/dev/null || true
+  said=""
+  for ((i = 0; i < 6; i++)); do
+    screencapture -x "$shots/bridge-macos-approval-$sha.png" 2>/dev/null || true
+    said=$(swift scripts/read-image-text.swift "$shots/bridge-macos-approval-$sha.png" 2>&1 || true)
+    if grep -qF "Aprovar com o Windows Hello" <<<"$said"; then break; fi
+    sleep 3
+  done
+  if ! grep -qF "Aprovar com o Windows Hello" <<<"$said"; then
+    echo "com --demo-approval, a tela devia mostrar o cartão com 'Aprovar com o Windows Hello'. O texto lido do print:" >&2
+    echo "$said" >&2
+    kill "$pid"
+    exit 1
+  fi
   kill "$pid"
   wait "$pid" 2>/dev/null || true
   code=0

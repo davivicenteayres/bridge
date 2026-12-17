@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use std::time::Duration;
 
@@ -6,12 +6,16 @@ use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, EloLink, EloLinkState, KeyState,
     demo_ask,
 };
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+type CardChannel = Channel<Option<ApprovalCard>>;
 
 #[derive(Clone)]
 pub struct Elo {
     link: Arc<EloLink>,
     approvals: Arc<Approvals>,
+    screen: Arc<Mutex<Option<CardChannel>>>,
     demo: bool,
 }
 
@@ -20,6 +24,7 @@ impl Elo {
         Self {
             link: Arc::new(EloLink::default()),
             approvals: Arc::new(Approvals::new(Arc::new(hello::Hello))),
+            screen: Arc::default(),
             demo: false,
         }
     }
@@ -28,14 +33,25 @@ impl Elo {
         Self {
             link: Arc::new(EloLink::for_demo()),
             approvals: Arc::new(Approvals::new(Arc::new(DemoHello))),
+            screen: Arc::default(),
             demo: true,
         }
     }
 }
 
+fn send_card(approvals: &Approvals, screen: &Mutex<Option<CardChannel>>) {
+    let screen = screen.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(channel) = screen.as_ref()
+        && let Err(error) = channel.send(approvals.card())
+    {
+        eprintln!("o cartão de aprovação não chegou à tela: {error}");
+    }
+}
+
 #[tauri::command]
-pub fn elo_approval(elo: State<'_, Elo>) -> Option<ApprovalCard> {
-    elo.approvals.card()
+pub fn elo_approvals(elo: State<'_, Elo>, on_card: CardChannel) {
+    *elo.screen.lock().unwrap_or_else(PoisonError::into_inner) = Some(on_card);
+    send_card(&elo.approvals, &elo.screen);
 }
 
 #[tauri::command]
@@ -87,18 +103,16 @@ fn to_front(app: &AppHandle) {
 
 fn watch_approvals(app: &AppHandle, elo: &Elo) {
     let approvals = Arc::clone(&elo.approvals);
+    let screen = Arc::clone(&elo.screen);
     let mut changes = approvals.changes();
-    let screen = app.clone();
+    let window = app.clone();
     let demo = elo.demo;
     tauri::async_runtime::spawn(async move {
         while changes.changed().await {
-            let card = approvals.card();
-            if card.is_some() && !demo {
-                to_front(&screen);
+            if approvals.card().is_some() && !demo {
+                to_front(&window);
             }
-            if let Err(error) = screen.emit("elo-approval", card) {
-                eprintln!("o cartão de aprovação não chegou à tela: {error}");
-            }
+            send_card(&approvals, &screen);
         }
     });
 }

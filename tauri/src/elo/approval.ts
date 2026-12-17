@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
 export type Approval = {
@@ -50,14 +49,15 @@ export function leftLine(seconds: number): string {
 }
 
 export type ApprovalSource = {
-  read: () => Promise<Approval | null>;
-  watch: (on: (card: Approval | null) => void) => Promise<() => void>;
+  watch: (on: (card: Approval | null) => void) => Promise<void>;
   answer: (id: number, yes: boolean) => Promise<boolean>;
 };
 
 export const coreApprovals: ApprovalSource = {
-  read: async () => parseApproval(await invoke("elo_approval")),
-  watch: (on) => listen<unknown>("elo-approval", (event) => on(parseApproval(event.payload))),
+  watch: async (on) => {
+    const onCard = new Channel<unknown>((message) => on(parseApproval(message)));
+    await invoke("elo_approvals", { onCard });
+  },
   answer: async (id, yes) => (await invoke("elo_answer", { id, yes })) === true,
 };
 
@@ -65,31 +65,15 @@ export function useApproval(source: ApprovalSource = coreApprovals): Approval | 
   const [card, setCard] = useState<Approval | null>(null);
   useEffect(() => {
     let current = true;
-    let stop: (() => void) | null = null;
-    source.read().then(
-      (read) => {
-        if (current) setCard(read);
-      },
-      () => {
-        if (current) setCard(null);
-      },
-    );
     source
       .watch((next) => {
         if (current) setCard(next);
       })
-      .then(
-        (unlisten) => {
-          if (current) stop = unlisten;
-          else unlisten();
-        },
-        () => {
-          if (current) setCard(null);
-        },
-      );
+      .catch(() => {
+        // Sem o canal, a tela fica sem cartão, e o executor recebe o fim do prazo.
+      });
     return () => {
       current = false;
-      stop?.();
     };
   }, [source]);
   return card;
