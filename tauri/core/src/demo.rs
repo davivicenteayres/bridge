@@ -7,9 +7,16 @@ use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
 use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
-use crate::history::HistoryStore;
+use crate::history::{
+    GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
+};
+use crate::mac_view::{
+    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
+    MacStatus, ProjectFolder,
+};
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
+use crate::stamp::Stamp;
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -17,6 +24,13 @@ pub const DEMO_KIWI: &str = "kiwi";
 const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
+pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
+
+pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_APPROVAL_FLAG)
+}
 
 pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
@@ -161,6 +175,95 @@ impl DemoSession {
             r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true}}"#,
             self.project, self.session_id
         ))
+    }
+}
+
+pub struct DemoMac;
+
+impl DemoMac {
+    pub fn reading() -> MacReading {
+        let session = |id: &str,
+                       short: Option<&str>,
+                       name: &str,
+                       project: &str,
+                       kind: &str,
+                       state: &str,
+                       started: i64| MacSession {
+            session: Some(id.to_owned()),
+            short_id: short.map(str::to_owned),
+            name: Some(name.to_owned()),
+            folder: format!("/Users/dev/code/{project}"),
+            kind: kind.to_owned(),
+            state: state.to_owned(),
+            started_at: Stamp::from_unix(started),
+        };
+        MacReading {
+            status: MacStatus {
+                bridge: "0.1.0".to_owned(),
+                on_power: Some(true),
+                lid_open: Some(true),
+                external_display: Some(false),
+                memory_used_bytes: 9_663_676_416,
+                memory_total_bytes: 17_179_869_184,
+                available_bytes: 7_516_192_768,
+            },
+            sessions: MacSessions {
+                sessions: vec![
+                    session(
+                        "5e6f7a8b-0000-4000-8000-00000000a001",
+                        Some("5e6f7a8b"),
+                        "web-server-exp",
+                        "web-server",
+                        "background",
+                        "waiting",
+                        1_797_260_000,
+                    ),
+                    session(
+                        "9c8d7e6f-0000-4000-8000-00000000a002",
+                        None,
+                        "notas",
+                        "side-project",
+                        "terminal",
+                        "working",
+                        1_797_250_000,
+                    ),
+                ],
+                problem: None,
+            },
+            seats: MacSeats {
+                channels: true,
+                seats: vec![MacSeat {
+                    channel: "web-server".to_owned(),
+                    handle: "exp".to_owned(),
+                    role: Some("explorer".to_owned()),
+                    state: Some("waiting".to_owned()),
+                    task: None,
+                    needs_person: false,
+                    session: Some("5e6f7a8b-0000-4000-8000-00000000a001".to_owned()),
+                    running: true,
+                }],
+            },
+            settings: Some(MacSettings {
+                live_crossing: true,
+                stay_here: Some(vec!["notas-pessoais".to_owned()]),
+                project_folders: vec![
+                    ProjectFolder {
+                        project: "side-project".to_owned(),
+                        folder: "side-project".to_owned(),
+                    },
+                    ProjectFolder {
+                        project: "work/web-server".to_owned(),
+                        folder: "web-server".to_owned(),
+                    },
+                ],
+            }),
+        }
+    }
+}
+
+impl MacSource for DemoMac {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(std::future::ready(Ok(Self::reading())))
     }
 }
 
@@ -345,6 +448,111 @@ impl CommandRunner for DemoRunner {
     }
 }
 
+fn demo_agent(name: &str, project: &str, short: &str, state: ReturnState) -> GameModeAgent {
+    GameModeAgent {
+        agent: HistoryAgent {
+            args: String::new(),
+            block: format!("windows-bg:{short}"),
+            claude_session_id: format!("{short}-1111-4222-8333-444455556666"),
+            cwd: format!("C:\\Users\\dev\\code\\{project}"),
+            pid: 0,
+            running_seconds: None,
+            session_name: Some(name.to_owned()),
+            source: Some("claude --bg".to_owned()),
+            extra: serde_json::Map::new(),
+        },
+        state,
+        extra: serde_json::Map::new(),
+    }
+}
+
+fn demo_entry(
+    id: &str,
+    started: Stamp,
+    ended: Option<Stamp>,
+    agents: Vec<GameModeAgent>,
+) -> GameModeSession {
+    GameModeSession {
+        agents,
+        ended_at: ended,
+        ended_without_restore: false,
+        id: id.to_owned(),
+        started_at: started,
+        extra: serde_json::Map::new(),
+    }
+}
+
+pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, HistoryError> {
+    let store = HistoryStore::in_data_dir(data_dir);
+    if !store.load().is_empty() {
+        return Ok(store);
+    }
+    let at = |seconds_ago: i64| Stamp::from_unix(now.unix() - seconds_ago);
+    let hour = 3_600;
+    let day = 24 * hour;
+    let mut gave_up = demo_entry(
+        "parked-demo-3",
+        at(3 * day),
+        None,
+        vec![demo_agent(
+            "notes-b1",
+            "notes",
+            "dd44ee55",
+            ReturnState::NotSeen,
+        )],
+    );
+    gave_up.ended_without_restore = true;
+    store.save(&[
+        demo_entry(
+            "parked-demo-1",
+            at(35 * 60),
+            None,
+            vec![
+                demo_agent(
+                    "side-project-b1",
+                    "side-project",
+                    "aa11bb22",
+                    ReturnState::Pending,
+                ),
+                demo_agent(
+                    "web-server-rev",
+                    "work/web-server",
+                    "bb22cc33",
+                    ReturnState::Pending,
+                ),
+            ],
+        ),
+        demo_entry(
+            "parked-demo-2",
+            at(day + 3 * hour),
+            Some(at(day)),
+            vec![
+                demo_agent(
+                    "side-project-b1",
+                    "side-project",
+                    "aa11bb22",
+                    ReturnState::Returned,
+                ),
+                demo_agent(
+                    "web-server-rev",
+                    "work/web-server",
+                    "bb22cc33",
+                    ReturnState::Returned,
+                ),
+                demo_agent("docs-exp", "docs", "cc33dd44", ReturnState::NotSeen),
+            ],
+        ),
+        gave_up,
+        demo_entry(
+            "parked-demo-4",
+            at(5 * day),
+            Some(at(5 * day - 2 * hour)),
+            Vec::new(),
+        ),
+    ])?;
+    Ok(store)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicBool;
@@ -364,6 +572,59 @@ mod tests {
     }
 
     #[test]
+    fn the_demo_history_has_every_kind_of_entry_and_is_written_once()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder =
+            std::env::temp_dir().join(format!("kiwibridge-demo-history-{}", std::process::id()));
+        let now = Stamp::from_unix(1_800_000_000);
+        let store = demo_history(&folder, now)?;
+        let shown = crate::read_history(&store, None, now);
+        let removed = fs_cleanup(&folder);
+
+        assert_eq!(shown.sessions.len(), 4);
+        assert!(shown.sessions.first().is_some_and(|card| card.open));
+        let states: Vec<ReturnState> = shown
+            .sessions
+            .iter()
+            .flat_map(|card| card.agents.iter().map(|line| line.state))
+            .collect();
+        for state in [
+            ReturnState::Pending,
+            ReturnState::Returned,
+            ReturnState::NotSeen,
+        ] {
+            assert!(states.contains(&state));
+        }
+        assert!(
+            shown
+                .sessions
+                .iter()
+                .any(|card| !card.open && card.ended_at.is_none())
+        );
+        assert!(shown.sessions.iter().any(|card| card.agents.is_empty()));
+        removed?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_demo_history_already_there_is_kept() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "kiwibridge-demo-history-kept-{}",
+            std::process::id()
+        ));
+        let first = demo_history(&folder, Stamp::from_unix(1_800_000_000))?.load();
+        let second = demo_history(&folder, Stamp::from_unix(1_900_000_000))?.load();
+        let removed = fs_cleanup(&folder);
+        assert_eq!(first, second);
+        removed?;
+        Ok(())
+    }
+
+    fn fs_cleanup(folder: &Path) -> std::io::Result<()> {
+        std::fs::remove_dir_all(folder)
+    }
+
+    #[test]
     fn only_the_demo_flag_turns_it_on() {
         assert!(wants_demo(["bridge", "--demo"]));
         assert!(!wants_demo(["bridge"]));
@@ -379,6 +640,8 @@ mod tests {
         ]));
         assert!(!wants_demo_sheet(["bridge", "--demo-new-session"]));
         assert!(!wants_demo_sheet(["bridge", "--demo"]));
+        assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
+        assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
     }
 
     #[test]
@@ -627,5 +890,24 @@ mod tests {
         );
         std::fs::remove_dir_all(&folder)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_demo_mac_shows_the_explorer_that_the_mac_card_always_showed() {
+        let watch = crate::mac_view::MacWatch::default();
+        let now = crate::mac_view::Moment::now();
+        watch.refresh(&DemoMac, now).await;
+        let view = watch.view(now);
+        assert_eq!(view.link, crate::mac_view::Link::Live);
+        assert_eq!(view.background.len(), 1);
+        assert_eq!(view.in_terminal.len(), 1);
+        let names: Vec<&str> = view
+            .agents
+            .iter()
+            .map(|agent| agent.name.as_str())
+            .collect();
+        assert_eq!(names, ["@exp"]);
+        assert_eq!(view.agents[0].role, Some(crate::roles::AgentRole::Explorer));
+        assert_eq!(view.agents[0].mood, crate::mac_view::Mood::Resting);
     }
 }

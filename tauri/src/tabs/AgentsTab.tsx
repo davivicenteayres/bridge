@@ -16,6 +16,10 @@ import {
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
+import { StatusPills } from "../mac/StatusPills.tsx";
+import { seenLine, statusWords, useMacView, type MacView } from "../mac/macView.ts";
+import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
+import { moveTexts, noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
@@ -26,18 +30,26 @@ function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
 }
 
+export type Extra = { label: string; aria: string; disabled: boolean; onClick: () => void };
+
+type ExtraFor = (line: AgentLine) => Extra | null;
+
+const noExtra: ExtraFor = () => null;
+
 function Row({
   line,
   computer,
   busy,
   note,
   actions,
+  extra,
 }: {
   line: AgentLine;
   computer: Computer;
   busy: boolean;
   note: LineNotes[string];
   actions: AgentActions;
+  extra: Extra | null;
 }) {
   return (
     <li className="session-row">
@@ -54,6 +66,17 @@ function Row({
           <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
         )}
         <div className="session-buttons">
+          {extra ? (
+            <button
+              type="button"
+              className="capsule"
+              aria-label={extra.aria}
+              disabled={busy || extra.disabled}
+              onClick={extra.onClick}
+            >
+              {extra.label}
+            </button>
+          ) : null}
           {line.canResume ? (
             <button
               type="button"
@@ -105,6 +128,7 @@ function Block({
   busy,
   notes,
   actions,
+  extraFor = noExtra,
 }: {
   title: string;
   lines: AgentLine[];
@@ -112,6 +136,7 @@ function Block({
   busy: ReadonlySet<string>;
   notes: LineNotes;
   actions: AgentActions;
+  extraFor?: ExtraFor;
 }) {
   if (lines.length === 0) return null;
   return (
@@ -126,6 +151,7 @@ function Block({
             busy={busy.has(line.id)}
             note={notes[line.id]}
             actions={actions}
+            extra={extraFor(line)}
           />
         ))}
       </ul>
@@ -141,6 +167,7 @@ function HereCard({
   notice,
   actions,
   onNew,
+  moves,
 }: {
   computer: Computer;
   agents: AgentsState;
@@ -149,7 +176,17 @@ function HereCard({
   notice: Note | null;
   actions: AgentActions;
   onNew: (() => void) | null;
+  moves: Moves;
 }) {
+  const send: ExtraFor = (line) =>
+    line.sessionId && moves.can("toMac")
+      ? {
+          label: moveTexts.send,
+          aria: `Mandar a sessão ${line.label} pro Mac`,
+          disabled: moves.running,
+          onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
+        }
+      : null;
   return (
     <Glass className="computer" label={computerName(computer)}>
       <div className="computer-head">
@@ -189,6 +226,7 @@ function HereCard({
             busy={busy}
             notes={notes}
             actions={actions}
+            extraFor={send}
           />
           <Block
             title="Abertas num terminal"
@@ -243,6 +281,106 @@ function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions 
   );
 }
 
+const nothing = () => {};
+
+const readOnly: AgentActions = {
+  resume: nothing,
+  copy: nothing,
+  end: nothing,
+  confirm: nothing,
+  cancel: nothing,
+};
+
+const noneBusy: ReadonlySet<string> = new Set();
+
+export function seeOnly(lines: AgentLine[]): AgentLine[] {
+  return lines.map((line) => ({ ...line, canResume: false, endAction: null, attachCommand: null }));
+}
+
+export function AwayCard({
+  computer,
+  mac,
+  moves = noMoves,
+}: {
+  computer: Computer;
+  mac: MacView | null;
+  moves?: Moves;
+}) {
+  const name = computerName(computer);
+  const sessions = mac ? mac.background.length + mac.inTerminal.length : 0;
+  const whole = sessions > 0 ? "park" : "resume";
+  const stop: ExtraFor = (line) =>
+    line.sessionId && moves.can("stop")
+      ? {
+          label: moveTexts.stop,
+          aria: `Parar a sessão ${line.label} no ${name}`,
+          disabled: moves.running,
+          onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),
+        }
+      : null;
+  const words = mac ? statusWords(mac.status) : [];
+  const seen = mac ? seenLine(mac) : null;
+  return (
+    <Glass className="computer away" label={name}>
+      <div className="computer-head">
+        <ComputerIcon kind={kindOf(computer)} />
+        <div className="computer-title">
+          <b className="computer-name">{name}</b>
+          <span className="secondary"> · {kindOf(computer)}</span>
+        </div>
+        <StatusPills words={words} />
+        {moves.can(whole) ? (
+          <button
+            type="button"
+            className="capsule small head-move"
+            disabled={moves.running}
+            onClick={() => moves.run(whole, [])}
+          >
+            {whole === "park" ? moveTexts.park : moveTexts.resume}
+          </button>
+        ) : null}
+      </div>
+      <MoveNoteLine moves={moves} />
+      {!mac || mac.link === "notLinked" ? (
+        <p className="secondary empty">
+          {seen ?? `As sessões do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
+        </p>
+      ) : (
+        <>
+          {seen ? (
+            <p
+              className={mac.link === "stale" ? "session-notice problem" : "tertiary seen"}
+              role={mac.link === "stale" ? "status" : undefined}
+            >
+              {seen}
+            </p>
+          ) : null}
+          {mac.background.length + mac.inTerminal.length === 0 ? (
+            <p className="secondary empty">Nenhuma sessão no {name}.</p>
+          ) : null}
+          <Block
+            title="Em segundo plano"
+            lines={seeOnly(mac.background)}
+            computer={computer}
+            busy={noneBusy}
+            notes={{}}
+            actions={readOnly}
+            extraFor={stop}
+          />
+          <Block
+            title="Abertas num terminal"
+            lines={seeOnly(mac.inTerminal)}
+            computer={computer}
+            busy={noneBusy}
+            notes={{}}
+            actions={readOnly}
+          />
+        </>
+      )}
+    </Glass>
+  );
+}
+
 export function AgentsTab({
   here,
   agents,
@@ -253,6 +391,8 @@ export function AgentsTab({
   actions,
   onNew = null,
   sheet = null,
+  mac = null,
+  moves = noMoves,
 }: {
   here: Here;
   agents: AgentsState;
@@ -263,6 +403,8 @@ export function AgentsTab({
   actions: AgentActions;
   onNew?: (() => void) | null;
   sheet?: ReactNode;
+  mac?: MacView | null;
+  moves?: Moves;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
@@ -284,20 +426,13 @@ export function AgentsTab({
             notice={notice}
             actions={actions}
             onNew={onNew}
+            moves={computer === "windows" ? moves : noMoves}
           />
-          <Glass className="computer away" label={computerName(other(computer))}>
-            <div className="computer-head">
-              <ComputerIcon kind={kindOf(other(computer))} />
-              <div>
-                <b className="computer-name">{computerName(other(computer))}</b>
-                <span className="secondary"> · {kindOf(other(computer))}</span>
-              </div>
-            </div>
-            <p className="secondary empty">
-              As sessões do {computerName(other(computer))} aparecem aqui quando as duas Bridges
-              estiverem ligadas.
-            </p>
-          </Glass>
+          <AwayCard
+            computer={other(computer)}
+            mac={computer === "windows" ? mac : null}
+            moves={computer === "windows" ? moves : noMoves}
+          />
         </>
       ) : null}
       {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
@@ -331,8 +466,12 @@ export function LiveAgentsTab({ here }: { here: Here }) {
     },
     [announce, computer],
   );
+  const mac = useMacView();
+  const moves = useMacMoves(mac?.link ?? null);
   return (
     <AgentsTab
+      mac={mac}
+      moves={moves}
       here={here}
       agents={agents}
       busy={busy}

@@ -122,12 +122,25 @@ test("the card sits in the Mac connection group on Windows, and never on the Mac
     <PairCard model={pairCard("ligado", noKey, { state: "idle" })} onAction={() => {}} />
   );
   const html = renderToStaticMarkup(
-    <SettingsScreen here={windows} view={view} onAccepts={() => {}} pair={card} />,
+    <SettingsScreen
+      here={windows}
+      view={view}
+      log={{ state: "none" }}
+      onAccepts={() => {}}
+      onOpenLog={() => {}}
+      pair={card}
+    />,
   );
   const group = html.slice(html.indexOf("Conexão com o Mac"));
   expect(group.slice(0, group.indexOf("No terminal"))).toContain("Registrar no Mac");
   const onMac = renderToStaticMarkup(
-    <SettingsScreen here={mac} view={view} onAccepts={() => {}} />,
+    <SettingsScreen
+      here={mac}
+      view={view}
+      log={{ state: "none" }}
+      onAccepts={() => {}}
+      onOpenLog={() => {}}
+    />,
   );
   expect(onMac).not.toContain("Windows Hello");
 });

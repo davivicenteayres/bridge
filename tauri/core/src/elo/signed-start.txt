@@ -1,0 +1,9 @@
+kiwibridge-elo-action-v1
+action:session.start
+join.code:kc-abc-def
+join.invite.sha256:9b39d50b2e0cdfa9cb532f5fecb63459c6fbc6d60c1f04eaae8bc208b63e88c2
+join.nick:b1
+name:b1-side-project
+preset:builder
+project:work/side-project
+nonce:q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA

@@ -1,0 +1,208 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { demo } from "../demo.ts";
+import type { Here } from "../here.ts";
+import { AwayCard } from "../tabs/AgentsTab.tsx";
+import { BridgeTab } from "../tabs/BridgeTab.tsx";
+import {
+  notLinked,
+  parseMacView,
+  seenLine,
+  statusWords,
+  unlinked,
+  type MacView,
+} from "./macView.ts";
+
+const fromCore = {
+  link: "live",
+  seen: "agora",
+  problem: null,
+  status: {
+    bridge: "0.1.0",
+    onPower: true,
+    lidOpen: true,
+    externalDisplay: false,
+    memoryUsedBytes: 9_663_676_416,
+    memoryTotalBytes: 17_179_869_184,
+    availableBytes: 7_516_192_768,
+  },
+  background: [
+    {
+      id: "5e6f7a8b-0000-4000-8000-00000000a001",
+      label: "web-server-exp",
+      folder: "/Users/dev/code/web-server",
+      folderName: "web-server",
+      shortId: "5e6f7a8b",
+      sessionId: "5e6f7a8b-0000-4000-8000-00000000a001",
+      shown: "waiting",
+      inTerminal: false,
+      canResume: false,
+      endAction: null,
+      attachCommand: null,
+    },
+  ],
+  inTerminal: [
+    {
+      id: "9c8d7e6f-0000-4000-8000-00000000a002",
+      label: "notas",
+      folder: "/Users/dev/code/side-project",
+      folderName: "side-project",
+      shortId: null,
+      sessionId: "9c8d7e6f-0000-4000-8000-00000000a002",
+      shown: "working",
+      inTerminal: true,
+      canResume: false,
+      endAction: null,
+      attachCommand: null,
+    },
+  ],
+  agents: [
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+    },
+  ],
+};
+
+function live(): MacView {
+  const view = parseMacView(fromCore);
+  if (!view) throw new Error("the core's Mac view should read");
+  return view;
+}
+
+const stale = (): MacView => ({
+  ...live(),
+  link: "stale",
+  seen: "há 3 min",
+  problem: "O elo com o Mac caiu.",
+});
+
+const windows: Here = { state: "known", computer: "windows" };
+const mac: Here = { state: "known", computer: "mac" };
+const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("the Mac view from the core is read, and anything else is refused", () => {
+  const view = live();
+  expect(view.status).toEqual({ onPower: true, lidOpen: true });
+  expect(view.agents).toEqual([
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+    },
+  ]);
+  expect(parseMacView({ ...fromCore, link: "maybe" })).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, agents: [{ ...fromCore.agents[0], mood: "happy" }] }),
+  ).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, agents: [{ ...fromCore.agents[0], role: "boss" }] }),
+  ).toBeNull();
+  expect(parseMacView({ ...fromCore, status: { onPower: "yes", lidOpen: true } })).toBeNull();
+  expect(parseMacView({ ...fromCore, background: [{}] })).toBeNull();
+  expect(parseMacView(null)).toBeNull();
+});
+
+test("the card says power and lid in words, and only what the Mac told", () => {
+  expect(statusWords({ onPower: true, lidOpen: true })).toEqual(["na tomada", "tampa aberta"]);
+  expect(statusWords({ onPower: false, lidOpen: false })).toEqual(["na bateria", "tampa fechada"]);
+  expect(statusWords({ onPower: null, lidOpen: null })).toEqual([]);
+  expect(statusWords(null)).toEqual([]);
+});
+
+test("an old reading says how old it is and why, a live one only when it was seen", () => {
+  expect(seenLine(live())).toBe("visto agora");
+  expect(seenLine(stale())).toBe("visto há 3 min · O elo com o Mac caiu.");
+  expect(seenLine(unlinked)).toBe(notLinked);
+  expect(seenLine({ ...unlinked, problem: "O Mac recusou a leitura." })).toBe(
+    "O Mac recusou a leitura.",
+  );
+});
+
+test("the Mac card in Agentes lists the Mac sessions with no button at all", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={live()} />);
+  expect(html).not.toContain("<button");
+  const text = plain(html);
+  expect(text).toContain("web-server-exp");
+  expect(text).toContain("notas");
+  expect(text).toContain("no terminal");
+  expect(text).toContain("na tomada");
+  expect(text).toContain("visto agora");
+});
+
+test("an old reading in Agentes is marked, never shown as now", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={stale()} />);
+  expect(html).toContain('class="session-notice problem"');
+  expect(plain(html)).toContain("visto há 3 min · O elo com o Mac caiu.");
+  expect(plain(html)).not.toContain("visto agora");
+});
+
+test("with no link, Agentes says so and shows no session", () => {
+  const text = plain(renderToStaticMarkup(<AwayCard computer="mac" mac={unlinked} />));
+  expect(text).toContain(notLinked);
+  expect(text).not.toContain("web-server-exp");
+});
+
+test("on the Windows, the Ponte's Mac card comes from the link", () => {
+  const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />));
+  expect(text).toContain("@exp");
+  expect(text).toContain("na tomada");
+  expect(text).toContain("visto agora");
+  expect(text).toContain("Trazer o @exp pra cá");
+});
+
+test("with no link, the Ponte's Mac card is empty and says why", () => {
+  const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={unlinked} />));
+  expect(text).toContain(notLinked);
+  expect(text).not.toContain("@exp");
+  expect(text).toContain("Nenhum agente pra trazer.");
+});
+
+test("on the Mac, the Ponte never uses the Mac view for the other card", () => {
+  const text = plain(renderToStaticMarkup(<BridgeTab here={mac} demo={demo} mac={live()} />));
+  expect(text).not.toContain("@exp");
+  expect(text).toContain("b1");
+});
+
+function rule(css: string, selector: string): string {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start < 0) throw new Error(`no rule for ${selector}`);
+  return css.slice(start, css.indexOf("}", start));
+}
+
+test("the Ponte's Mac header keeps the name and count whole, and the pills drop below together", () => {
+  const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
+  const title = /<div class="computer-title">(.*?)<\/div>/.exec(
+    html.slice(html.indexOf('aria-label="Mac"')),
+  );
+  expect(plain(title?.[1] ?? "").trim()).toBe("Mac · 1 agente");
+  expect(html).toContain(
+    '<div class="status-pills"><span class="pill gray">na tomada</span><span class="pill gray">tampa aberta</span></div>',
+  );
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(rule(css, ".computer-title")).toContain("white-space: nowrap");
+  expect(rule(css, ".computer-head")).toContain("flex-wrap: wrap");
+});
+
+test("even if the core sends actions, the Mac card in Agentes has no button", () => {
+  const withActions = {
+    ...live(),
+    background: live().background.map((line) => ({
+      ...line,
+      canResume: true,
+      endAction: "Parar",
+      attachCommand: "claude attach 5e6f7a8b",
+    })),
+  };
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={withActions} />);
+  expect(html).not.toContain("<button");
+  expect(plain(html)).toContain("web-server-exp");
+});

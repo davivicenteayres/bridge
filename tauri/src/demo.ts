@@ -39,11 +39,6 @@ export const demo: Demo = {
     },
   ],
   requests: [{ who: "b2", what: "pede pra rodar o build do side-project." }],
-  history: [
-    { what: "Trouxe 3 agentes do Windows.", when: "há 2 h", tint: "green" },
-    { what: "O Windows voltou ao trabalho: agentes retomados.", when: "ontem", tint: "green" },
-    { what: "O Windows está livre · 26,6 GB livres de 31,8 GB.", when: "ontem" },
-  ],
   presets: [
     { role: "lead", name: "Lead", model: "Opus · esforço alto", noConfirm: false },
     { role: "builder", name: "Builder", model: "Opus · esforço médio", noConfirm: false },
