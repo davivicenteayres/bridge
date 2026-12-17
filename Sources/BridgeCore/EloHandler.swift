@@ -192,6 +192,7 @@ public actor EloConversation {
     let moves: EloMoves?
     let sessions: (any EloSessions)?
     let keys: EloKeyStore
+    let pairings: EloPairings?
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
@@ -200,12 +201,14 @@ public actor EloConversation {
 
     public init(
         mac: any EloMac, moves: EloMoves? = nil, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
+        pairings: EloPairings? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
         self.moves = moves
         self.sessions = sessions
         self.keys = keys
+        self.pairings = pairings
         self.now = now
     }
 
@@ -213,7 +216,8 @@ public actor EloConversation {
         EloOut.line(
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
-                actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)))
+                actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
+                    + (pairings == nil ? [] : [.eloPair])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
@@ -263,6 +267,8 @@ public actor EloConversation {
             return await challenge(id, asked)
         case .macPark, .macResume, .crossingToWindows, .crossingToMac:
             return await move(request, emit: emit)
+        case .eloPair(let pair):
+            return await paired(id, pair)
         default:
             return EloOut.failure(id, .notServed)
         }

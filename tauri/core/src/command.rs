@@ -49,6 +49,7 @@ pub struct CommandRequest {
     pub executable: String,
     pub arguments: Vec<String>,
     pub stdin: Option<Vec<u8>>,
+    pub folder: Option<String>,
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
 }
@@ -63,9 +64,16 @@ impl CommandRequest {
             executable: executable.into(),
             arguments: arguments.into_iter().map(Into::into).collect(),
             stdin: None,
+            folder: None,
             timeout,
             on_line: None,
         }
+    }
+
+    #[must_use]
+    pub fn in_folder(mut self, folder: impl Into<String>) -> Self {
+        self.folder = Some(folder.into());
+        self
     }
 
     #[must_use]
@@ -108,6 +116,9 @@ async fn run_process(request: CommandRequest) -> CommandResult {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    if let Some(folder) = &request.folder {
+        command.current_dir(folder);
+    }
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
@@ -312,6 +323,28 @@ mod tests {
         assert!(result.succeeded(), "{result:?}");
         assert_eq!(*seen.lock().unwrap(), ["um", "dois"]);
         assert_eq!(result.stdout.lines().collect::<Vec<_>>(), ["um", "dois"]);
+    }
+
+    #[tokio::test]
+    async fn the_command_runs_in_the_folder_it_was_given() {
+        let folder = std::env::temp_dir();
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        let request = shell(if cfg!(windows) { "cd" } else { "pwd" })
+            .in_folder(folder.to_string_lossy().into_owned());
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded(), "{result:?}");
+        assert!(result.stdout.trim_end().ends_with(&name), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_does_not_exist_is_a_failure_that_says_so() {
+        let request = echo("ponte").in_folder("/nao/existe/esta/pasta");
+        let result = ProcessRunner.run(request).await;
+        assert_eq!(result.exit_code, -1);
+        assert!(
+            result.stderr.starts_with("não consegui rodar "),
+            "{result:?}"
+        );
     }
 
     #[test]
