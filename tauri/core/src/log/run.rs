@@ -141,6 +141,10 @@ impl AppLog {
         }
     }
 
+    pub fn release(&self) {
+        self.log.release();
+    }
+
     pub fn closed(&self) {
         self.log.write(Level::Info, Area::App, "Fechou.");
         if let Some(marker) = &self.marker {
@@ -405,6 +409,27 @@ mod tests {
             Some("pânico: quebrou no meio de uma linha".to_owned())
         );
         fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn after_the_app_closed_and_released_the_log_nothing_brings_its_folder_back() {
+        let folder = folder();
+        let app = AppLog::open(
+            Some(LogFile::new(&folder, "bridge")),
+            "/Users/dev",
+            100,
+            "Bridge (demonstração)",
+            UNIX_EPOCH,
+        );
+        app.closing("sair", Level::Info);
+        app.closed();
+        app.release();
+        fs::remove_dir_all(&folder).unwrap();
+        app.panicked("um pânico atrasado");
+        app.log()
+            .write(Level::Error, crate::log::Area::App, "uma linha atrasada");
+        app.closing("de novo", Level::Info);
+        assert!(!folder.exists());
     }
 
     #[test]
