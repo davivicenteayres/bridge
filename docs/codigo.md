@@ -92,12 +92,13 @@ open "build/Bridge.app" --args --demo
 ```sh
 swift format lint --strict -r Sources Tests   # repo / static: formatação (.swift-format); `swift format -i -r Sources Tests` conserta
 scripts/check-action-pins.sh                  # repo / static: toda Action fixada num commit de 40 letras, com `# vN` ao lado
+scripts/test-ci-rules.sh                      # repo / static: a regra do ci-ok e a escolha dos jobs do tauri
 scripts/check-agent-trailer.sh BASE HEAD      # repo / static, só em PR: a linha `Agent:` em cada commit (T1194)
 swift build && swift test                     # test / unit
 scripts/smoke-app.sh                          # build / app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
 ```
 
-A Bridge em Tauri (`tauri / windows` numa máquina `windows-latest` e `tauri / macos` numa `macos-latest`), de dentro de `tauri/`:
+A Bridge em Tauri (`tauri / windows` numa máquina `windows-latest` e `tauri / macos` numa `macos-latest`; só quando o PR mexe nela, ver abaixo), de dentro de `tauri/`:
 ```sh
 bun install --frozen-lockfile
 bun run check                                                       # formato, lint, tipos e testes da tela
@@ -113,5 +114,7 @@ bun run tauri build --bundles nsis                                  # no macOS: 
 - A imagem da janela de cada rodada fica 7 dias no artefato `tauri-windows-window` ou `tauri-macos-window`.
 - O cache do `cargo` (`~/.cargo` e `tauri/target`) troca quando muda o `Cargo.lock` ou o `rust-toolchain.toml`.
 - Runner `xcode-27` com o **Xcode 27.2 fixo** (`DEVELOPER_DIR` no topo do `ci.yml`): o mesmo Swift e o mesmo `swift format` dos Macs. Subir de Xcode é mudar essa linha, num PR. `scripts/ci-toolchain.sh` imprime as versões e falha se esse Xcode não existir na máquina.
-- O `ci-ok` só passa com `repo / static`, `test / unit`, `build / app`, `tauri / windows` e `tauri / macos` em `success`.
+- O `ci-ok` (`scripts/ci-ok.sh`) só passa com `repo / changes`, `repo / static`, `test / unit` e `build / app` em `success`. O `tauri / windows` e o `tauri / macos` têm que estar em `success` ou, **só eles**, pulados: e pulado só vale quando o `repo / changes` rodou com sucesso e disse que o PR não mexe no Tauri. `failure` e `cancelled` nunca passam, nem um job a mais ou a menos.
+- O `repo / changes` (T3568) roda num Linux e decide se os jobs do Tauri rodam: num PR, pelos arquivos que ele muda (`scripts/ci-tauri-changed.sh`: `tauri/`, `ci.yml`, `smoke-tauri.*`, `read-image-text.swift`, `check-forbidden.sh` e os scripts desta regra); no `main` e no `workflow_dispatch`, sempre. Existe porque a fila do `macos-latest` chegou a 26 min por job.
+- `scripts/test-ci-rules.sh` (passo `ci rules` do `repo / static`) prova as duas regras com casos: pulado sem o `changes` dizer, `failure`, `cancelled`, job faltando, caminho parecido com `tauri/`.
 - `git config blame.ignoreRevsFile .git-blame-ignore-revs` faz o `git blame` pular o commit que só formatou.
