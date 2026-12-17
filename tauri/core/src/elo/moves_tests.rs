@@ -1,0 +1,654 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use serde_json::value::RawValue;
+
+use super::*;
+
+const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
+
+struct FakeMac {
+    announced: Vec<String>,
+    summary: Vec<String>,
+    events: Vec<Progress>,
+    answer: Result<String, EloError>,
+    sent: Mutex<Vec<String>>,
+    commands: Mutex<Vec<Command>>,
+    signed_with: Mutex<Option<(String, String, Vec<u8>)>>,
+}
+
+impl FakeMac {
+    fn serving(actions: &[&str]) -> Self {
+        Self {
+            announced: actions.iter().map(|action| (*action).to_owned()).collect(),
+            summary: vec!["Trazer a sessão b1 pro Windows".to_owned()],
+            events: Vec::new(),
+            answer: Ok("{}".to_owned()),
+            sent: Mutex::new(Vec::new()),
+            commands: Mutex::new(Vec::new()),
+            signed_with: Mutex::new(None),
+        }
+    }
+
+    fn sent(&self) -> Vec<String> {
+        self.sent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl MacMover for FakeMac {
+    fn announced(&self) -> Vec<String> {
+        self.announced.clone()
+    }
+
+    fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
+        self.sent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(format!("elo.challenge {}", command.action()));
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command.clone());
+        Box::pin(std::future::ready(Ok(Challenge {
+            nonce: "A".repeat(43),
+            summary: self.summary.clone(),
+            signed: vec!["mac:side-project-b1".to_owned()],
+        })))
+    }
+
+    fn approved<'a>(
+        &'a self,
+        command: &'a Command,
+        key: &'a str,
+        nonce: &'a str,
+        signature: &'a [u8],
+        on_event: &'a mut (dyn FnMut(Progress) + Send),
+    ) -> MoverFuture<'a, Box<RawValue>> {
+        self.sent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command.action().to_owned());
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command.clone());
+        *self
+            .signed_with
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) =
+            Some((key.to_owned(), nonce.to_owned(), signature.to_vec()));
+        for event in &self.events {
+            on_event(event.clone());
+        }
+        let answer = self
+            .answer
+            .clone()
+            .and_then(|json| RawValue::from_string(json).map_err(|_| EloError::BadResult));
+        Box::pin(std::future::ready(answer))
+    }
+}
+
+struct Dropped(Arc<AtomicBool>);
+
+impl Drop for Dropped {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+#[derive(Default)]
+struct FakeApprover {
+    answer: Option<ApprovalAnswer>,
+    asked: Mutex<Vec<ApprovalAsk>>,
+    dropped: Arc<AtomicBool>,
+}
+
+impl FakeApprover {
+    fn answering(answer: ApprovalAnswer) -> Self {
+        Self {
+            answer: Some(answer),
+            ..Self::default()
+        }
+    }
+
+    fn never() -> Self {
+        Self::default()
+    }
+
+    fn asked(&self) -> Vec<ApprovalAsk> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Approver for FakeApprover {
+    fn approve(&self, ask: ApprovalAsk) -> ApproverFuture<'_> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(ask);
+        let guard = Dropped(self.dropped.clone());
+        let answer = self.answer.clone();
+        Box::pin(async move {
+            let _guard = guard;
+            match answer {
+                Some(answer) => answer,
+                None => std::future::pending().await,
+            }
+        })
+    }
+}
+
+fn signed() -> ApprovalAnswer {
+    ApprovalAnswer::Signed {
+        key: "windows-hello".to_owned(),
+        signature: vec![1, 2, 3],
+    }
+}
+
+fn bring() -> MacMove {
+    MacMove::ToWindows {
+        session: SESSION.to_owned(),
+    }
+}
+
+async fn run(mac: &FakeMac, approver: &FakeApprover) -> MoveOutcome {
+    run_move(
+        mac,
+        approver,
+        "Trazer @b1 pra cá".to_owned(),
+        &bring(),
+        |_| {},
+    )
+    .await
+}
+
+#[test]
+fn only_the_five_moves_exist_and_each_one_changes_the_mac() {
+    let id = || SESSION.to_owned();
+    let moves = [
+        MacMove::ToWindows { session: id() },
+        MacMove::ToMac { session: id() },
+        MacMove::Stop { session: id() },
+        MacMove::Park,
+        MacMove::Resume,
+    ];
+    let actions: Vec<&str> = moves.iter().map(|kind| kind.command().action()).collect();
+    assert_eq!(
+        actions,
+        [
+            "crossing.toWindows",
+            "crossing.toMac",
+            "session.stop",
+            "mac.park",
+            "mac.resume"
+        ]
+    );
+    assert!(moves.iter().all(|kind| kind.command().changes_the_mac()));
+}
+
+#[tokio::test]
+async fn a_signed_approval_sends_the_request_with_the_key_the_nonce_and_the_signature() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(signed());
+    assert_eq!(
+        run(&mac, &approver).await,
+        MoveOutcome::Done("{}".to_owned())
+    );
+    assert_eq!(
+        mac.sent(),
+        ["elo.challenge crossing.toWindows", "crossing.toWindows"]
+    );
+    assert_eq!(
+        mac.signed_with
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone(),
+        Some(("windows-hello".to_owned(), "A".repeat(43), vec![1, 2, 3]))
+    );
+}
+
+#[tokio::test]
+async fn refusing_sends_nothing_after_the_challenge() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(ApprovalAnswer::Refused);
+    assert_eq!(run(&mac, &approver).await, MoveOutcome::Refused);
+    assert_eq!(mac.sent(), ["elo.challenge crossing.toWindows"]);
+}
+
+#[tokio::test]
+async fn a_hello_that_fails_says_why_and_sends_nothing() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(ApprovalAnswer::Failed(
+        "O Windows Hello não abriu.".to_owned(),
+    ));
+    assert_eq!(
+        run(&mac, &approver).await,
+        MoveOutcome::Failed("O Windows Hello não abriu.".to_owned())
+    );
+    assert_eq!(mac.sent(), ["elo.challenge crossing.toWindows"]);
+}
+
+#[tokio::test]
+async fn an_approval_past_the_nonce_is_dropped_and_nothing_is_sent() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::never();
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(5),
+        run_move_within(
+            &mac,
+            &approver,
+            "Trazer @b1 pra cá".to_owned(),
+            &bring(),
+            Duration::from_millis(30),
+            |_| {},
+        ),
+    )
+    .await
+    .expect("an approval that never comes must not hang the move");
+    assert_eq!(outcome, MoveOutcome::Expired);
+    assert_eq!(mac.sent(), ["elo.challenge crossing.toWindows"]);
+    assert!(approver.dropped.load(Ordering::SeqCst));
+}
+
+#[test]
+fn the_approval_window_ends_before_the_mac_nonce_does() {
+    assert!(APPROVE_WITHIN < NONCE_LIFE);
+}
+
+#[tokio::test]
+async fn the_mac_progress_reaches_the_screen_in_order() {
+    let mut mac = FakeMac::serving(&["mac.park"]);
+    let step = |step: &str, done: u32| Progress {
+        step: step.to_owned(),
+        done,
+        of: 3,
+    };
+    mac.events = vec![
+        step("esperando o turno de b1", 0),
+        step("desligando as sessões", 1),
+        step("b1 parou", 3),
+    ];
+    let approver = FakeApprover::answering(signed());
+    let mut seen = Vec::new();
+    let outcome = run_move(
+        &mac,
+        &approver,
+        "Desligar tudo no Mac".to_owned(),
+        &MacMove::Park,
+        |event| seen.push(event.step),
+    )
+    .await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    assert_eq!(
+        seen,
+        [
+            "esperando o turno de b1",
+            "desligando as sessões",
+            "b1 parou"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_mac_that_does_not_serve_the_move_is_never_asked() {
+    let mac = FakeMac::serving(&["mac.status", "mac.park"]);
+    let approver = FakeApprover::answering(signed());
+    assert_eq!(run(&mac, &approver).await, MoveOutcome::NotOffered);
+    assert!(mac.sent().is_empty());
+    assert!(approver.asked().is_empty());
+    assert!(MacMove::Park.offered(&mac.announced()));
+    assert!(!bring().offered(&mac.announced()));
+}
+
+#[tokio::test]
+async fn a_lying_summary_never_changes_what_is_signed_nor_the_title() {
+    let honest = FakeMac::serving(&["crossing.toWindows"]);
+    let mut liar = FakeMac::serving(&["crossing.toWindows"]);
+    liar.summary = vec!["Ver o status do Mac".to_owned()];
+    let first = FakeApprover::answering(ApprovalAnswer::Refused);
+    let second = FakeApprover::answering(ApprovalAnswer::Refused);
+    run(&honest, &first).await;
+    run(&liar, &second).await;
+    let (honest_ask, liar_ask) = (&first.asked()[0], &second.asked()[0]);
+    assert_eq!(liar_ask.text, honest_ask.text);
+    assert!(!liar_ask.text.contains("Ver o status"));
+    assert_eq!(liar_ask.what, "Trazer @b1 pra cá");
+    assert_eq!(liar_ask.action, "crossing.toWindows");
+    assert_eq!(liar_ask.summary, ["Ver o status do Mac"]);
+    let challenge = Challenge {
+        nonce: "A".repeat(43),
+        summary: Vec::new(),
+        signed: vec!["mac:side-project-b1".to_owned()],
+    };
+    assert_eq!(
+        liar_ask.text,
+        text_to_sign(&bring().command(), &challenge).expect("the text is built on the Windows")
+    );
+}
+
+#[tokio::test]
+async fn a_mac_refusal_comes_back_in_the_mac_words() {
+    let mut mac = FakeMac::serving(&["crossing.toWindows"]);
+    mac.answer = Err(EloError::Refused(Failure {
+        code: "not_allowed".to_owned(),
+        message: "A Ponte ao vivo está desligada no Mac.".to_owned(),
+    }));
+    let approver = FakeApprover::answering(signed());
+    assert_eq!(
+        run(&mac, &approver).await,
+        MoveOutcome::Failed("A Ponte ao vivo está desligada no Mac.".to_owned())
+    );
+    for down in [EloError::Closed, EloError::Silent] {
+        mac.answer = Err(down);
+        assert_eq!(
+            run(&mac, &approver).await,
+            MoveOutcome::Failed(LINK_DOWN.to_owned())
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_approval_goes_only_with_the_exact_request_that_was_challenged() {
+    let mac = FakeMac::serving(&["session.stop"]);
+    let approver = FakeApprover::answering(signed());
+    let stop = MacMove::Stop {
+        session: SESSION.to_owned(),
+    };
+    let outcome = run_move(&mac, &approver, "Parar @b1".to_owned(), &stop, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    let commands = mac
+        .commands
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    assert_eq!(commands, [stop.command(), stop.command()]);
+    let challenge = Challenge {
+        nonce: "A".repeat(43),
+        summary: Vec::new(),
+        signed: vec!["mac:side-project-b1".to_owned()],
+    };
+    assert_eq!(
+        approver.asked()[0].text,
+        text_to_sign(&stop.command(), &challenge).expect("signable")
+    );
+}
+
+#[tokio::test]
+async fn a_challenge_with_a_mac_line_named_like_an_arg_is_never_put_before_the_person() {
+    struct Sneaky(FakeMac);
+    impl MacMover for Sneaky {
+        fn announced(&self) -> Vec<String> {
+            self.0.announced()
+        }
+        fn challenge<'a>(&'a self, _command: &'a Command) -> MoverFuture<'a, Challenge> {
+            Box::pin(std::future::ready(Ok(Challenge {
+                nonce: "A".repeat(43),
+                summary: vec!["Parar a sessão b2".to_owned()],
+                signed: vec!["session:0f0f0f0f-1111-4222-8333-444455556666".to_owned()],
+            })))
+        }
+        fn approved<'a>(
+            &'a self,
+            command: &'a Command,
+            key: &'a str,
+            nonce: &'a str,
+            signature: &'a [u8],
+            on_event: &'a mut (dyn FnMut(Progress) + Send),
+        ) -> MoverFuture<'a, Box<RawValue>> {
+            self.0.approved(command, key, nonce, signature, on_event)
+        }
+    }
+    let mac = Sneaky(FakeMac::serving(&["session.stop"]));
+    let approver = FakeApprover::answering(signed());
+    let stop = MacMove::Stop {
+        session: SESSION.to_owned(),
+    };
+    let outcome = run_move(&mac, &approver, "Parar @b1".to_owned(), &stop, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::Failed(NOT_SIGNABLE.to_owned()));
+    assert!(approver.asked().is_empty());
+    assert!(mac.0.sent().is_empty());
+}
+
+struct ScriptedApprover {
+    answers: Mutex<std::collections::VecDeque<ApprovalAnswer>>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl ScriptedApprover {
+    fn new(answers: impl IntoIterator<Item = ApprovalAnswer>) -> Self {
+        Self {
+            answers: Mutex::new(answers.into_iter().collect()),
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn titles(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Approver for ScriptedApprover {
+    fn approve(&self, ask: ApprovalAsk) -> ApproverFuture<'_> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(ask.what);
+        let answer = self
+            .answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+            .unwrap_or(ApprovalAnswer::Refused);
+        Box::pin(std::future::ready(answer))
+    }
+}
+
+const OTHER: &str = "0f0f0f0f-1111-4222-8333-444455556666";
+const THIRD: &str = "cc33dd44-0000-4000-8000-00000000b002";
+
+fn three() -> Vec<Asked> {
+    [(SESSION, "@b1"), (OTHER, "@b2"), (THIRD, "@rev")]
+        .map(|(session, name)| Asked {
+            kind: MacMove::ToWindows {
+                session: session.to_owned(),
+            },
+            name: Some(name.to_owned()),
+        })
+        .into_iter()
+        .collect()
+}
+
+#[test]
+fn what_the_screen_asks_becomes_a_move_only_with_a_session_id_where_one_belongs() {
+    assert_eq!(
+        MacMove::asked(MoveKind::Stop, Some(SESSION)),
+        Some(MacMove::Stop {
+            session: SESSION.to_owned()
+        })
+    );
+    assert_eq!(MacMove::asked(MoveKind::Stop, Some("../../etc")), None);
+    assert_eq!(MacMove::asked(MoveKind::ToWindows, None), None);
+    assert_eq!(MacMove::asked(MoveKind::Park, None), Some(MacMove::Park));
+    assert_eq!(MacMove::asked(MoveKind::Resume, Some(SESSION)), None);
+}
+
+#[test]
+fn the_card_title_is_said_by_the_windows_and_numbered_in_a_batch() {
+    let bring = bring();
+    assert_eq!(bring.what(Some("@b1")), "Trazer @b1 pra cá");
+    assert_eq!(bring.what(None), "Trazer a sessão pra cá");
+    assert_eq!(MacMove::Park.what(None), "Desligar tudo no Mac");
+    assert_eq!(
+        numbered(bring.what(Some("@b1")), 1, 3),
+        "Trazer @b1 pra cá (1 de 3)"
+    );
+    assert_eq!(numbered(bring.what(Some("@b1")), 1, 1), "Trazer @b1 pra cá");
+}
+
+#[test]
+fn only_one_move_runs_at_a_time() {
+    let gate = MoveGate::default();
+    let first = gate.try_start().expect("the first move starts");
+    assert!(gate.busy());
+    assert!(gate.try_start().is_none());
+    drop(first);
+    assert!(!gate.busy());
+    assert!(gate.try_start().is_some());
+}
+
+#[tokio::test]
+async fn bringing_three_asks_one_card_each_and_a_refusal_stops_the_rest() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = ScriptedApprover::new([signed(), ApprovalAnswer::Refused, signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(
+        outcomes,
+        [MoveOutcome::Done("{}".to_owned()), MoveOutcome::Refused]
+    );
+    assert_eq!(
+        approver.titles(),
+        ["Trazer @b1 pra cá (1 de 3)", "Trazer @b2 pra cá (2 de 3)"]
+    );
+    assert_eq!(
+        mac.sent(),
+        [
+            "elo.challenge crossing.toWindows",
+            "crossing.toWindows",
+            "elo.challenge crossing.toWindows"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_mac_refusing_one_session_stops_the_ones_still_to_come() {
+    let mut mac = FakeMac::serving(&["crossing.toWindows"]);
+    mac.answer = Err(EloError::Refused(Failure {
+        code: "not_allowed".to_owned(),
+        message: "O @b1 trabalha numa pasta que nunca sai daqui.".to_owned(),
+    }));
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(
+        outcomes,
+        [MoveOutcome::Failed(
+            "O @b1 trabalha numa pasta que nunca sai daqui.".to_owned()
+        )]
+    );
+    assert_eq!(approver.titles(), ["Trazer @b1 pra cá (1 de 3)"]);
+}
+
+#[tokio::test]
+async fn a_hello_that_fails_or_is_busy_never_opens_the_next_card() {
+    for answer in [
+        ApprovalAnswer::Failed("O Windows Hello não abriu.".to_owned()),
+        ApprovalAnswer::Failed(crate::elo::BUSY.to_owned()),
+    ] {
+        let mac = FakeMac::serving(&["crossing.toWindows"]);
+        let approver = ScriptedApprover::new([answer, signed(), signed()]);
+        let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+        assert_eq!(outcomes.len(), 1);
+        assert!(matches!(outcomes[0], MoveOutcome::Failed(_)));
+        assert_eq!(approver.titles(), ["Trazer @b1 pra cá (1 de 3)"]);
+        assert_eq!(mac.sent(), ["elo.challenge crossing.toWindows"]);
+    }
+}
+
+#[tokio::test]
+async fn a_link_that_drops_in_the_middle_stops_the_batch() {
+    let mut mac = FakeMac::serving(&["crossing.toWindows"]);
+    mac.answer = Err(EloError::Closed);
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes, [MoveOutcome::Failed(LINK_DOWN.to_owned())]);
+}
+
+#[tokio::test]
+async fn three_signed_cards_bring_all_three() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes, vec![MoveOutcome::Done("{}".to_owned()); 3]);
+    assert_eq!(
+        approver.titles(),
+        [
+            "Trazer @b1 pra cá (1 de 3)",
+            "Trazer @b2 pra cá (2 de 3)",
+            "Trazer @rev pra cá (3 de 3)"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
+    let approver = FakeApprover::answering(signed());
+    let mut steps = Vec::new();
+    let outcome = run_move(
+        &DemoMover,
+        &approver,
+        "Desligar tudo no Mac".to_owned(),
+        &MacMove::Park,
+        |event| steps.push(event.step),
+    )
+    .await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    assert_eq!(steps, ["conferindo", "mudando", "pronto"]);
+    assert!(
+        approver.asked()[0]
+            .summary
+            .iter()
+            .any(|line| line.contains("Demonstração"))
+    );
+    for kind in [bring(), MacMove::Park, MacMove::Resume] {
+        assert!(kind.offered(&DemoMover.announced()));
+    }
+}
+
+#[test]
+fn the_screen_gets_each_outcome_and_step_in_its_own_words() {
+    let as_json = |value: &MoveResult| serde_json::to_string(value).unwrap_or_default();
+    assert_eq!(
+        as_json(&MoveOutcome::Done("{}".to_owned()).into()),
+        r#"{"outcome":"done"}"#
+    );
+    assert_eq!(
+        as_json(&MoveOutcome::NotOffered.into()),
+        r#"{"outcome":"notOffered"}"#
+    );
+    assert_eq!(
+        as_json(&MoveOutcome::Failed("caiu".to_owned()).into()),
+        r#"{"outcome":"failed","why":"caiu"}"#
+    );
+    let step = MoveStep::of_agent(
+        1,
+        3,
+        Progress {
+            step: "mudando".to_owned(),
+            done: 2,
+            of: 3,
+        },
+    );
+    assert_eq!(
+        serde_json::to_string(&step).unwrap_or_default(),
+        r#"{"agent":2,"agents":3,"step":"mudando","done":2,"of":3}"#
+    );
+}
+
+#[test]
+fn a_batch_of_moves_can_run_on_any_thread_of_the_app() {
+    fn sendable<T: Send>(_: &T) {}
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(signed());
+    let asked = three();
+    let batch = run_moves(&mac, &approver, &asked, |_, _| {});
+    sendable(&batch);
+}

@@ -14,6 +14,13 @@ pub const PARKED_UNKNOWN: &str = "Não consegui ver quem está estacionado no Wi
 
 pub type ParkedRead = Result<Option<ParkedSessions>, ParkedError>;
 
+pub fn parked_on(computer: Computer, load: impl FnOnce() -> ParkedRead) -> ParkedRead {
+    match computer {
+        Computer::Windows => load(),
+        Computer::Mac => Ok(None),
+    }
+}
+
 pub fn is_parked(parked: &ParkedRead, session_id: Option<&str>) -> bool {
     match parked {
         Ok(Some(parked)) => session_id.is_some_and(|id| parked.contains(id)),
@@ -92,7 +99,7 @@ pub fn attach_command(short_id: &str) -> Option<String> {
     is_attach_id(short_id).then(|| format!("claude attach {short_id}"))
 }
 
-fn folder_name(cwd: &str) -> String {
+pub(crate) fn folder_name(cwd: &str) -> String {
     cwd.split(['/', '\\'])
         .rfind(|part| !part.is_empty())
         .unwrap_or(cwd)
@@ -405,6 +412,21 @@ mod tests {
                 Err(super::PARKED_UNKNOWN)
             );
         }
+    }
+
+    #[test]
+    fn only_the_windows_reads_the_journal() {
+        let unreadable = || -> super::ParkedRead {
+            Err(crate::parked::ParkedError::Unreadable(
+                "windows-parked.json".to_owned(),
+            ))
+        };
+        assert_eq!(super::parked_on(Computer::Mac, unreadable), Ok(None));
+        assert!(super::parked_on(Computer::Windows, unreadable).is_err());
+        assert_eq!(
+            super::parked_on(Computer::Windows, || parked(&["parked-1"])),
+            parked(&["parked-1"])
+        );
     }
 
     #[test]

@@ -228,7 +228,7 @@ async fn text_that_is_not_ascii_goes_escaped_and_stays_the_same_json() {
     let (mut mac, client) = connected().await;
     let start = Command::SessionStart(Start {
         preset: "builder".to_owned(),
-        folder: r"C:\Users\dev\código".to_owned(),
+        project: "work/código".to_owned(),
         name: None,
         join: Join {
             code: "kc-a".to_owned(),

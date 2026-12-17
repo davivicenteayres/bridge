@@ -36,17 +36,18 @@ public enum EloApproval {
         case .sessionStart(let start):
             lines =
                 [
-                    Elo.Line("folder", start.folder),
                     Elo.Line("join.code", start.join.code),
                     Elo.Line("join.invite.sha256", sha256Hex(start.join.invite)),
                     Elo.Line("join.nick", start.join.nick),
                     Elo.Line("preset", start.preset),
+                    Elo.Line("project", start.project),
                 ] + (start.name.map { [Elo.Line("name", $0)] } ?? [])
         case .sessionStop(let session), .crossingToWindows(let session), .crossingToMac(let session):
             lines = [Elo.Line("session", session)]
         case .buildApprove(let request), .buildDeny(let request):
             lines = [Elo.Line("request", request)]
-        case .macPark, .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .eloChallenge, .eloPing, .eloPair:
+        case .macPark, .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .eloChallenge, .eloPing,
+            .eloPair:
             lines = []
         }
         return lines.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
