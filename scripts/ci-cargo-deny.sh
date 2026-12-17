@@ -25,7 +25,7 @@ cd "$root/tauri"
 "$deny" --version
 
 fixture=$root/scripts/fixtures/deny-forbidden-license
-if out=$("$deny" --manifest-path "$fixture/Cargo.toml" --locked check --config "$root/tauri/deny.toml" licenses 2>&1); then
+if out=$("$deny" --manifest-path "$fixture/Cargo.toml" --locked --config "$root/tauri/deny.toml" check licenses 2>&1); then
   echo "$out"
   echo "ci-cargo-deny: a licença GPL-3.0-only do exemplo passou; a lista de licenças do tauri/deny.toml afrouxou." >&2
   exit 1
@@ -37,4 +37,4 @@ if ! grep -q "GPL-3.0" <<<"$out"; then
 fi
 echo "ci-cargo-deny: o exemplo com GPL-3.0-only foi recusado, como devia."
 
-"$deny" --manifest-path "$root/tauri/Cargo.toml" --locked check --config "$root/tauri/deny.toml" advisories licenses
+"$deny" --manifest-path "$root/tauri/Cargo.toml" --locked --config "$root/tauri/deny.toml" check advisories licenses
