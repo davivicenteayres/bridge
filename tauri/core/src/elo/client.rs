@@ -4,6 +4,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde_json::value::RawValue;
 use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt};
@@ -15,6 +16,7 @@ use super::lines::{LineError, MAX_LINE, ascii_json, read_line};
 use super::pair::pair_code;
 
 pub const VERSION: u32 = 1;
+pub const QUIET: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Failure {
@@ -52,6 +54,7 @@ pub enum EloError {
     Refused(Failure),
     BadResult,
     NotSignable,
+    TimedOut,
     Io(std::io::ErrorKind),
 }
 
@@ -158,6 +161,19 @@ pub struct EloClient {
     next: Arc<AtomicU64>,
     turn: Arc<Mutex<()>>,
     mac: Arc<MacHello>,
+    quiet: Duration,
+}
+
+enum Heard {
+    Step(Progress),
+    Done(Result<Answer, oneshot::error::RecvError>),
+}
+
+async fn given_up(waiting: &mut Option<Waiting>) {
+    match waiting {
+        Some(w) => w.answer.closed().await,
+        None => std::future::pending().await,
+    }
 }
 
 pub struct EloConnection<R, W> {
@@ -228,6 +244,7 @@ where
         next: Arc::new(AtomicU64::new(1)),
         turn: Arc::new(Mutex::new(())),
         mac: Arc::new(mac),
+        quiet: QUIET,
     };
     Ok((
         client,
@@ -264,13 +281,14 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                         let Some(line) = line else { break EloError::Closed };
                         let next = line.map_err(EloError::from).and_then(|text| incoming(&text));
                         match next {
-                            Ok(Incoming::Response { id, ok, result, error }) => {
-                                let mine = waiting.as_ref().is_some_and(|w| id.is_none() || id.as_deref() == Some(w.id.as_str()));
-                                if let (true, Some(w)) = (mine, waiting.take()) {
-                                    let answer = match (ok, id, result, error) {
-                                        (true, Some(_), Some(result), _) => Ok(result),
-                                        (true, Some(_), None, _) => Err(EloError::BadResult),
-                                        (_, _, _, Some(failure)) => Err(EloError::Refused(failure)),
+                            Ok(Incoming::Response { id: None, error, .. }) => {
+                                break error.map_or(EloError::BadLine, EloError::Refused);
+                            }
+                            Ok(Incoming::Response { id: Some(id), ok, result, error }) => {
+                                if let Some(w) = waiting.take_if(|w| w.id == id) {
+                                    let answer = match (ok, result, error) {
+                                        (true, Some(result), _) => Ok(result),
+                                        (false, _, Some(failure)) => Err(EloError::Refused(failure)),
                                         _ => Err(EloError::BadResult),
                                     };
                                     let _ = w.answer.send(answer);
@@ -286,6 +304,7 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                             Err(error) => break error,
                         }
                     }
+                    () = given_up(&mut waiting) => waiting = None,
                     asked = asks.recv(), if waiting.is_none() => {
                         let Some(asked) = asked else { break EloError::Closed };
                         if let Err(error) = send(&mut writer, &asked.line).await {
@@ -312,6 +331,12 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
 impl EloClient {
     pub fn mac(&self) -> &MacHello {
         &self.mac
+    }
+
+    #[must_use]
+    pub fn quiet_after(mut self, quiet: Duration) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     pub async fn ask_raw(
@@ -341,10 +366,18 @@ impl EloClient {
             .await
             .map_err(|_| EloError::Closed)?;
         loop {
-            tokio::select! {
-                biased;
-                Some(step) = progress.recv() => on_event(step),
-                answer = &mut answered => {
+            let heard = tokio::time::timeout(self.quiet, async {
+                tokio::select! {
+                    biased;
+                    Some(step) = progress.recv() => Heard::Step(step),
+                    answer = &mut answered => Heard::Done(answer),
+                }
+            })
+            .await;
+            match heard {
+                Err(_) => return Err(EloError::TimedOut),
+                Ok(Heard::Step(step)) => on_event(step),
+                Ok(Heard::Done(answer)) => {
                     while let Ok(step) = progress.try_recv() {
                         on_event(step);
                     }

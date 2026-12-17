@@ -334,3 +334,100 @@ async fn two_screens_asking_at_once_go_one_after_the_other() {
     got.sort();
     assert_eq!(got, [r#"{"n":1}"#, r#"{"n":2}"#]);
 }
+
+#[tokio::test]
+async fn a_mac_that_never_answers_times_out_and_the_link_goes_on() {
+    let (mut mac, client, _link) = linked().await;
+    let client = client.quiet_after(std::time::Duration::from_millis(50));
+    let command = stop();
+    let first = async {
+        let answer = client.ask_raw(&command, None, |_| {}).await;
+        assert_eq!(answer.err(), Some(EloError::TimedOut));
+        client.ask_raw(&command, None, |_| {}).await
+    };
+    let mac_side = async {
+        assert!(mac.hear().await.contains(r#""id":"w-1""#));
+        let second = mac.hear().await;
+        assert!(second.contains(r#""id":"w-2""#), "{second}");
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{"late":true}}"#)
+            .await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-2","ok":true,"result":{}}"#)
+            .await;
+    };
+    let (second, ()) = tokio::join!(first, mac_side);
+    assert_eq!(second.map(|r| r.get().to_owned()), Ok("{}".to_owned()));
+}
+
+#[tokio::test]
+async fn progress_from_the_mac_keeps_a_long_request_alive() {
+    let (mut mac, client, _link) = linked().await;
+    let client = client.quiet_after(std::time::Duration::from_millis(80));
+    let mac_side = async {
+        mac.hear().await;
+        for done in 1..=3 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            mac.say(&format!(r#"{{"elo":1,"type":"event","id":"w-1","event":{{"step":"movendo","done":{done},"of":3}}}}"#))
+                .await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{}}"#)
+            .await;
+    };
+    let mut steps = 0;
+    let command = stop();
+    let (answer, ()) = tokio::join!(client.ask_raw(&command, None, |_| steps += 1), mac_side);
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(steps, 3);
+}
+
+#[tokio::test]
+async fn a_late_answer_to_a_request_that_gave_up_never_reaches_the_next_one() {
+    let (mut mac, client, _link) = linked().await;
+    let client = client.quiet_after(std::time::Duration::from_millis(50));
+    let command = stop();
+    let windows_side = async {
+        assert_eq!(
+            client.ask_raw(&command, None, |_| {}).await.err(),
+            Some(EloError::TimedOut)
+        );
+        let mut steps = Vec::new();
+        let second = client.ask_raw(&command, None, |p| steps.push(p.step)).await;
+        (second, steps)
+    };
+    let mac_side = async {
+        mac.hear().await;
+        mac.hear().await;
+        mac.say(
+            r#"{"elo":1,"type":"event","id":"w-1","event":{"step":"atrasado","done":1,"of":1}}"#,
+        )
+        .await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":false,"error":{"code":"x","message":"atrasado"}}"#)
+            .await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-2","ok":true,"result":{"mine":2}}"#)
+            .await;
+    };
+    let ((second, steps), ()) = tokio::join!(windows_side, mac_side);
+    assert_eq!(
+        second.map(|r| r.get().to_owned()),
+        Ok(r#"{"mine":2}"#.to_owned())
+    );
+    assert!(steps.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_without_an_id_ends_the_link_because_the_mac_did_not_understand() {
+    let (mut mac, client, link) = linked().await;
+    let mac_side = async {
+        mac.hear().await;
+        mac.say(r#"{"elo":1,"type":"response","id":null,"ok":false,"error":{"code":"bad_message","message":"Linha que o Mac não entendeu."}}"#)
+            .await;
+    };
+    let command = stop();
+    let (answer, ()) = tokio::join!(client.ask_raw(&command, None, |_| {}), mac_side);
+    let refused = EloError::Refused(Failure {
+        code: "bad_message".to_owned(),
+        message: "Linha que o Mac não entendeu.".to_owned(),
+    });
+    assert_eq!(answer.err(), Some(refused.clone()));
+    assert_eq!(link.await.unwrap(), refused);
+}

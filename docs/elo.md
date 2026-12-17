@@ -23,7 +23,7 @@ Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerS
 
 ## 2. As mensagens
 
-UTF-8, **um objeto JSON por linha**, no máximo 64 KiB por linha. Linha maior, JSON inválido ou campo com tipo errado: o Mac responde `bad_message` (quando dá pra saber o `id`) e não roda nada. Três linhas inválidas seguidas derrubam a conexão.
+UTF-8, **um objeto JSON por linha**, no máximo 64 KiB por linha. Linha maior, JSON inválido ou campo com tipo errado: o Mac responde `bad_message` (com o `id`, quando dá pra saber, ou com `"id":null`) e não roda nada. **Uma resposta sem `id` fecha o elo do lado do Windows** (T4309): o Mac só manda isso quando não entendeu a linha, e daí em diante não dá pra saber a qual pedido as respostas pertencem. O Windows entrega o erro ao pedido que esperava, fecha, e o próximo `connect` recomeça. Três linhas inválidas seguidas derrubam a conexão.
 
 Todo objeto tem `"elo": 1` e um `type`.
 
@@ -59,6 +59,8 @@ Todo objeto tem `"elo": 1` e um `type`.
 ```json
 {"elo":1,"type":"event","id":"r-0009","event":{"step":"copiando a conversa","done":2,"of":5}}
 ```
+
+**Sinal de vida e tempo máximo** (T4309, #4443): enquanto o Mac espera alguma coisa sem passo novo (por exemplo, o turno de um agente acabar antes de estacionar, que pode levar até 3 min), ele manda um `event` **a cada 30 s**, com o motivo no `step` (`"esperando o turno de @b1"`). O Windows dá o pedido por perdido depois de **120 s sem nenhuma linha dele** (resposta ou `event`), mostra que o Mac não respondeu e segue com os próximos. Uma resposta que chega depois, com o `id` desse pedido, é descartada e nunca vai pro pedido seguinte.
 
 **Ordem:** o Mac atende um pedido por vez, na ordem em que chegam. Com 8 na fila, o 9º volta `busy` na hora.
 
