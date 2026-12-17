@@ -20,10 +20,12 @@ public struct WindowsParkedJournal: ParkedJournal {
     }
 
     public func presence() async -> Bool? {
-        switch await read() {
-        case .failure: nil
-        case .success(.file): true
-        case .success(.none): legacy?.exists == true
+        let result = await script(["op": "exists"])
+        guard Self.problem(result, reading: true) == nil else { return nil }
+        switch PowerShell.keyValues(result.stdout)["state"] {
+        case "file": return true
+        case "none": return legacy?.exists == true
+        default: return nil
         }
     }
 
@@ -123,6 +125,9 @@ public struct WindowsParkedJournal: ParkedJournal {
         $dir = Join-Path $env:APPDATA 'KiwiBridge\\game-mode'
         $p = Join-Path $dir 'windows-parked.json'
         switch ($job.op) {
+          'exists' {
+            if (Test-Path -LiteralPath $p -PathType Leaf) { 'state=file' } else { 'state=none' }
+          }
           'read' {
             if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { 'state=none'; exit 0 }
             'state=file'
@@ -142,7 +147,7 @@ public struct WindowsParkedJournal: ParkedJournal {
               try { $f.Write($bytes, 0, $bytes.Length) } finally { $f.Close() }
               Move-Item -LiteralPath $t -Destination $p -Force
             } catch {
-              if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
+              if ((Test-Path -LiteralPath $t) -and (Test-Path -LiteralPath $p)) { Remove-Item -LiteralPath $t -Force }
               throw
             }
             'sha=' + (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()

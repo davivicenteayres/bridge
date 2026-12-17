@@ -39,6 +39,8 @@ final class JournalWindows: CommandRunner {
             s.commands.append(arguments.joined(separator: " "))
             s.stdins.append(String(decoding: json, as: UTF8.self))
             switch op {
+            case "exists":
+                return CommandResult(exitCode: 0, stdout: s.file == nil ? "state=none\r\n" : "state=file\r\n")
             case "read":
                 guard let file = s.file else { return CommandResult(exitCode: 0, stdout: "state=none\r\n") }
                 return CommandResult(exitCode: 0, stdout: "state=file\r\nbody=\(file.base64EncodedString())\r\n")
@@ -82,6 +84,20 @@ func journal(_ windows: JournalWindows, legacy: ParkedSessionsStore? = nil) -> W
         #expect(try await journal(windows).load() == parked)
         #expect(await journal(JournalWindows()).presence() == false)
         #expect(try await journal(JournalWindows()).load() == nil)
+    }
+
+    @Test func askingWhetherItExistsDoesNotBringTheTokenOver() async throws {
+        let windows = JournalWindows(file: parkedOne().encoded())
+
+        #expect(await journal(windows).presence() == true)
+
+        #expect(windows.ops == ["exists"])
+    }
+
+    @Test func aMoveThatFailsNeverTakesTheOnlyCopyWithIt() {
+        let keepsTheOnlyCopy = "if ((Test-Path -LiteralPath $t) -and (Test-Path -LiteralPath $p)) { Remove-Item -LiteralPath $t -Force }"
+        #expect(WindowsParkedJournal.script.contains(keepsTheOnlyCopy))
+        #expect(!WindowsParkedJournal.script.contains("if (Test-Path -LiteralPath $t) { Remove-Item"))
     }
 
     @Test func aSilentWindowsIsNeitherFreeNorParked() async throws {
