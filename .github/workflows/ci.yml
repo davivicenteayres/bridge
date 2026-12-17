@@ -195,6 +195,18 @@ jobs:
             esac
           done
           ls bridge-*-"$short".png >/dev/null
+      - name: the Windows installer, with its sha256
+        id: installer
+        if: steps.smoke_windows.outcome == 'success'
+        working-directory: .
+        run: scripts/pack-installer.sh tauri/target/release/bundle/nsis tauri/target/installer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.installer.outcome == 'success'
+        with:
+          name: tauri-windows-installer-${{ env.SMOKE_SHA }}
+          path: tauri/target/installer
+          if-no-files-found: error
+          retention-days: 7
       - name: weigh the app on Windows, idle and with 5 sessions
         if: runner.os == 'Windows'
         shell: pwsh
