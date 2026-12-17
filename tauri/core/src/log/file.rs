@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -9,12 +9,21 @@ use crate::computer::Computer;
 pub const MAX_BYTES: u64 = 2_000_000;
 pub const KEEP: u32 = 3;
 pub const MAX_AGE: Duration = Duration::from_secs(86_400);
+pub const RETRY: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rotation {
+    NotDue,
+    Done,
+    Failed,
+}
 
 #[derive(Default)]
 struct State {
     file: Option<File>,
     bytes: u64,
     opened: Option<SystemTime>,
+    retry: Option<SystemTime>,
 }
 
 pub struct LogFile {
@@ -88,7 +97,7 @@ impl LogFile {
             .collect()
     }
 
-    pub fn append(&self, line: &str, now: SystemTime) {
+    pub fn append(&self, line: &str, now: SystemTime) -> Rotation {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.file.is_none() {
             self.open(&mut state, now);
@@ -98,32 +107,38 @@ impl LogFile {
             .opened
             .and_then(|opened| now.duration_since(opened).ok())
             .is_some_and(|age| age > self.max_age);
-        if state.file.is_some() && (state.bytes + length > self.max_bytes || too_old) {
+        let due = state.file.is_some()
+            && state.bytes > 0
+            && (state.bytes + length > self.max_bytes || too_old);
+        let waiting = state.retry.is_some_and(|retry| now < retry);
+        let mut rotation = Rotation::NotDue;
+        if due && !waiting {
             state.file = None;
-            self.rotate();
+            if self.rotate() {
+                state.retry = None;
+                rotation = Rotation::Done;
+            } else {
+                state.retry = now.checked_add(RETRY);
+                rotation = Rotation::Failed;
+            }
             self.open(&mut state, now);
         }
         let Some(file) = state.file.as_mut() else {
-            return;
+            return rotation;
         };
         if writeln!(file, "{line}").is_ok() {
             state.bytes += length;
         } else {
             state.file = None;
         }
+        rotation
     }
 
     fn open(&self, state: &mut State, now: SystemTime) {
         fs::create_dir_all(&self.folder).ok();
         let path = self.path();
-        let known = fs::metadata(&path).ok();
-        state.bytes = known.as_ref().map_or(0, fs::Metadata::len);
-        state.opened = Some(
-            known
-                .and_then(|known| known.created().ok())
-                .filter(|_| state.bytes > 0)
-                .unwrap_or(now),
-        );
+        state.bytes = fs::metadata(&path).map_or(0, |known| known.len());
+        state.opened = Some(first_stamp(&path).unwrap_or(now));
         let mut options = OpenOptions::new();
         options.append(true).create(true);
         #[cfg(unix)]
@@ -131,13 +146,68 @@ impl LogFile {
         state.file = options.open(&path).ok();
     }
 
-    fn rotate(&self) {
+    fn rotate(&self) -> bool {
+        let moving = self.folder.join(format!("{}.girando.log", self.name));
+        if fs::rename(self.path(), &moving).is_err() {
+            return false;
+        }
         fs::remove_file(self.old(self.keep)).ok();
         for number in (1..self.keep).rev() {
             fs::rename(self.old(number), self.old(number + 1)).ok();
         }
-        fs::rename(self.path(), self.old(1)).ok();
+        fs::rename(&moving, self.old(1)).ok();
+        true
     }
+}
+
+fn first_stamp(path: &Path) -> Option<SystemTime> {
+    let mut start = [0_u8; 24];
+    File::open(path).ok()?.read_exact(&mut start).ok()?;
+    parse_stamp(std::str::from_utf8(&start).ok()?)
+}
+
+pub fn parse_stamp(text: &str) -> Option<SystemTime> {
+    let bytes = text.as_bytes().get(..24)?;
+    let marks = [
+        (4, b'-'),
+        (7, b'-'),
+        (10, b'T'),
+        (13, b':'),
+        (16, b':'),
+        (19, b'.'),
+        (23, b'Z'),
+    ];
+    if marks.iter().any(|(at, mark)| bytes.get(*at) != Some(mark)) {
+        return None;
+    }
+    let number = |from: usize, to: usize| -> Option<u64> {
+        bytes.get(from..to)?.iter().try_fold(0_u64, |total, byte| {
+            byte.is_ascii_digit()
+                .then(|| total * 10 + u64::from(byte - b'0'))
+        })
+    };
+    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
+    let sane = year >= 1970
+        && (1..=12).contains(&month)
+        && (1..=31).contains(&day)
+        && hour < 24
+        && minute < 60
+        && second < 60;
+    if !sane {
+        return None;
+    }
+    let seconds = days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second;
+    UNIX_EPOCH.checked_add(Duration::from_millis(seconds * 1000 + number(20, 23)?))
+}
+
+const fn days_from_civil(year: u64, month: u64, day: u64) -> u64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let year_of_era = year % 400;
+    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    year / 400 * 146_097 + day_of_era - 719_468
 }
 
 pub fn stamp(now: SystemTime) -> String {
@@ -179,7 +249,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::{LogFile, stamp};
+    use super::{LogFile, Rotation, parse_stamp, stamp};
     use crate::computer::Computer;
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -273,6 +343,145 @@ mod tests {
         file.append("hoje", start + Duration::from_secs(90_000));
         assert_eq!(read(file.path()), "hoje\n");
         assert_eq!(read(folder.join("bridge.1.log")), "ontem\nainda ontem\n");
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn the_age_of_a_file_comes_from_its_first_line_not_from_the_file_system() {
+        let written = UNIX_EPOCH + Duration::from_millis(1_797_472_233_456);
+        let first = format!("{} info app: abriu\n", stamp(written));
+
+        let old = folder();
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("bridge.log"), &first).unwrap();
+        let file = LogFile::new(&old, "bridge");
+        assert_eq!(
+            file.append("um dia depois", written + Duration::from_secs(90_000)),
+            Rotation::Done
+        );
+        assert_eq!(read(file.path()), "um dia depois\n");
+        assert_eq!(read(old.join("bridge.1.log")), first);
+        fs::remove_dir_all(old).ok();
+
+        let fresh = folder();
+        fs::create_dir_all(&fresh).unwrap();
+        fs::write(fresh.join("bridge.log"), &first).unwrap();
+        let file = LogFile::new(&fresh, "bridge");
+        assert_eq!(
+            file.append("uma hora depois", written + Duration::from_secs(3600)),
+            Rotation::NotDue
+        );
+        assert_eq!(read(file.path()), format!("{first}uma hora depois\n"));
+        fs::remove_dir_all(fresh).ok();
+    }
+
+    #[test]
+    fn the_time_written_on_a_line_reads_back_to_the_same_instant() {
+        for millis in [
+            0,
+            86_399_999,
+            951_782_400_000,
+            1_797_472_233_456,
+            4_102_444_799_999,
+        ] {
+            let instant = UNIX_EPOCH + Duration::from_millis(millis);
+            assert_eq!(parse_stamp(&stamp(instant)), Some(instant), "{millis}");
+        }
+        assert_eq!(
+            parse_stamp("2026-12-17T01:50:33.456Z info app: abriu"),
+            Some(UNIX_EPOCH + Duration::from_millis(1_797_472_233_456))
+        );
+        for broken in [
+            "",
+            "um texto qualquer sem hora nenhuma",
+            "2026-12-17 01:50:33.456Z",
+            "2026-13-17T01:50:33.456Z",
+            "2026-12-17T24:50:33.456Z",
+            "1969-12-31T23:59:59.999Z",
+            "2026-12-1７T01:50:33.456Z",
+        ] {
+            assert_eq!(parse_stamp(broken), None, "{broken}");
+        }
+    }
+
+    fn three_files(folder: &std::path::Path, start: SystemTime) -> LogFile {
+        let file = LogFile::new(folder, "bridge").with_limits(10, 2, Duration::from_secs(3600));
+        for line in ["aaaaaa", "bbbbbb", "cccccc"] {
+            file.append(line, start);
+        }
+        file
+    }
+
+    fn a_blocked_turn_loses_nothing(
+        folder: &std::path::Path,
+        file: &LogFile,
+        start: SystemTime,
+        unblock: impl FnOnce(),
+    ) {
+        let after = |seconds: u64| start + Duration::from_secs(seconds);
+        assert_eq!(file.append("dddddd", start), Rotation::Failed);
+        assert_eq!(file.append("eeeeee", after(1)), Rotation::NotDue);
+        assert_eq!(read(file.path()), "cccccc\ndddddd\neeeeee\n");
+        assert_eq!(read(folder.join("bridge.1.log")), "bbbbbb\n");
+        assert_eq!(read(folder.join("bridge.2.log")), "aaaaaa\n");
+        unblock();
+        assert_eq!(file.append("ffffff", after(30)), Rotation::NotDue);
+        assert_eq!(file.append("gggggg", after(61)), Rotation::Done);
+        assert_eq!(read(file.path()), "gggggg\n");
+        assert_eq!(
+            read(folder.join("bridge.1.log")),
+            "cccccc\ndddddd\neeeeee\nffffff\n"
+        );
+        assert_eq!(read(folder.join("bridge.2.log")), "bbbbbb\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_turn_that_fails_keeps_the_old_files_and_waits_a_minute_to_try_again() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = folder();
+        let start = SystemTime::now();
+        let file = three_files(&folder, start);
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+        a_blocked_turn_loses_nothing(&folder, &file, start, || {
+            fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        });
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_file_another_program_holds_open_is_not_turned_and_nothing_is_lost() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const SHARE_READ_AND_WRITE: u32 = 3;
+        let folder = folder();
+        let start = SystemTime::now();
+        let file = three_files(&folder, start);
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .open(file.path())
+            .unwrap();
+        a_blocked_turn_loses_nothing(&folder, &file, start, || drop(held));
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_line_bigger_than_the_limit_does_not_turn_an_empty_file() {
+        let folder = folder();
+        let file = LogFile::new(&folder, "bridge").with_limits(10, 2, Duration::from_secs(3600));
+        let start = SystemTime::now();
+        assert_eq!(
+            file.append("uma linha bem comprida", start),
+            Rotation::NotDue
+        );
+        assert_eq!(file.append("outra", start), Rotation::Done);
+        assert_eq!(
+            read(folder.join("bridge.1.log")),
+            "uma linha bem comprida\n"
+        );
         fs::remove_dir_all(folder).ok();
     }
 

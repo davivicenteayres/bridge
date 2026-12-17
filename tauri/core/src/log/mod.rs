@@ -6,7 +6,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
-pub use file::LogFile;
+pub use file::{LogFile, Rotation};
+
+const STUCK: &str = "O arquivo do log passou do limite e não deu pra girar: outro programa pode estar com ele aberto. A Bridge segue escrevendo nele e tenta de novo em 1 min.";
 pub use run::{AppLog, AppRun, AppRunMarker, exit_reason};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,15 +98,17 @@ impl BridgeLog {
         };
         let now = SystemTime::now();
         let clean = self.clean(text);
-        file.append(
-            &format!(
-                "{} {} {}: {clean}",
+        let line = |level: Level, area: Area, text: &str| {
+            format!(
+                "{} {} {}: {text}",
                 file::stamp(now),
                 level.name(),
                 area.name()
-            ),
-            now,
-        );
+            )
+        };
+        if file.append(&line(level, area, &clean), now) == Rotation::Failed {
+            file.append(&line(Level::Error, Area::App, STUCK), now);
+        }
     }
 
     pub fn command(&self, ran: &Ran, result: &CommandResult, elapsed: Duration) {
@@ -311,6 +315,39 @@ mod tests {
             rest,
             "info app: abriu em ~/code com o token ‹32 caracteres›"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_turn_says_so_once_and_keeps_the_lines() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::Duration;
+
+        let folder = std::env::temp_dir().join(format!(
+            "kb-bridge-log-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let file = LogFile::new(&folder, "bridge").with_limits(60, 2, Duration::from_secs(3600));
+        let log = BridgeLog::new(Some(file), "/Users/dev");
+        log.write(Level::Info, Area::App, "primeira");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+        log.write(Level::Info, Area::App, "segunda, que já não cabe");
+        log.write(Level::Info, Area::App, "terceira");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        let text = fs::read_to_string(folder.join("bridge.log")).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        assert!(
+            lines[1].ends_with("info app: segunda, que já não cabe"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[2].contains(" error app: O arquivo do log passou do limite"),
+            "{lines:?}"
+        );
+        assert!(lines[3].ends_with("info app: terceira"), "{lines:?}");
+        fs::remove_dir_all(folder).ok();
     }
 
     #[test]
