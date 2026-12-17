@@ -255,7 +255,8 @@ public struct NativeCrossingOps: CrossingOps {
 
     func fetchBundle(_ a: CrossingAgent, _ code: CodeSnapshot, folder: String) async throws(CrossingError) -> CommandResult {
         let incoming = macSide.incomingRef(a)
-        if await macSide.git(a, ["cat-file", "-e", "\(code.tip)^{commit}"]).succeeded {
+        let here = await BridgeLog.probe(BridgeLog.noSuchObject) { await macSide.git(a, ["cat-file", "-e", "\(code.tip)^{commit}"]) }
+        if here.succeeded {
             return await macSide.git(a, ["update-ref", incoming, code.tip])
         }
         let refs = await macSide.git(a, ["for-each-ref", "--format=%(objectname)", "refs/heads", "refs/remotes", "refs/tags"])

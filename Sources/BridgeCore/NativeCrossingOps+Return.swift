@@ -6,7 +6,9 @@ extension NativeCrossingOps {
     }
 
     func macAlive(_ pid: Int) async -> Bool {
-        await macSide.local("/bin/ps", ["-p", String(pid), "-o", "comm="], timeout: .seconds(5)).succeeded
+        await BridgeLog.probe(BridgeLog.notFound) {
+            await macSide.local("/bin/ps", ["-p", String(pid), "-o", "comm="], timeout: .seconds(5))
+        }.succeeded
     }
 
     static func trimmed(_ r: CommandResult) -> String { r.stdout.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -96,7 +98,10 @@ extension NativeCrossingOps {
     }
 
     func deliver(_ a: CrossingAgent, _ code: CodeSnapshot, folder: String, into ref: String) async throws(CrossingError) {
-        if await windows.git(["cat-file", "-e", "\(code.tip)^{commit}"], in: folder).succeeded {
+        let there = await BridgeLog.probe(BridgeLog.noSuchObject) {
+            await windows.git(["cat-file", "-e", "\(code.tip)^{commit}"], in: folder)
+        }
+        if there.succeeded {
             let made = await windows.git(["update-ref", ref, code.tip], in: folder)
             guard made.succeeded else { throw .failedBack(.sendCode, MacCrossingSide.why(made)) }
             return
@@ -108,7 +113,8 @@ extension NativeCrossingOps {
         var not: [String] = []
         for sha in Set(refs.stdout.split(whereSeparator: \.isNewline).map(String.init)).sorted()
         where not.count < 50 && MacCrossingSide.isSHA(sha) {
-            if await macSide.git(a, ["cat-file", "-e", "\(sha)^{commit}"]).succeeded { not.append("^\(sha)") }
+            let known = await BridgeLog.probe(BridgeLog.noSuchObject) { await macSide.git(a, ["cat-file", "-e", "\(sha)^{commit}"]) }
+            if known.succeeded { not.append("^\(sha)") }
         }
         let local = "\(scratch)/kb-\(a.sessionID)-volta.bundle"
         let fm = FileManager.default
