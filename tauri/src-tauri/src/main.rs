@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
 mod presets;
 
 use std::process::ExitCode;
@@ -19,8 +20,11 @@ fn main() -> ExitCode {
             app.manage(presets::Presets::at(data));
             Ok(())
         })
+        .manage(agents::Agents::default())
         .invoke_handler(tauri::generate_handler![
             this_computer,
+            agents::list_agents,
+            agents::resume_agent,
             presets::preset_choices,
             presets::list_presets,
             presets::save_preset,

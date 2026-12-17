@@ -760,3 +760,52 @@ small {
 .presets button:disabled {
   opacity: 0.45;
 }
+
+.session-block {
+  margin-top: 12px;
+}
+
+.block-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.session-row {
+  padding: 6px 4px;
+}
+
+.session-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.session-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-folder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-buttons {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.session-note {
+  margin: 4px 0 0 40px;
+  font-size: 11.5px;
+}
+
+.computer.away {
+  opacity: 0.8;
+}

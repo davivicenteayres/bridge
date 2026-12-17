@@ -164,11 +164,21 @@ dependencies = [
 name = "bridge-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "portable-pty",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "vt100",
+]
+
+[[package]]
+name = "bridge-win-sys"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

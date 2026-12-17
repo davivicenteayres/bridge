@@ -1,6 +1,8 @@
+pub mod agents;
 mod claude;
 mod command;
 mod computer;
+pub mod elo;
 mod fake;
 mod preset_choices;
 mod presets;
