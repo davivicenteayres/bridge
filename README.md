@@ -41,7 +41,7 @@ open "build/Bridge.app" --args --demo --section bridge --demo-bring
 - Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
 - `--demo-switch` toca a troca de modo do Windows.
 - `--demo-pair` abre o cartão "A Bridge do Windows quer controlar este Mac", com um código de mentira. Aceitar na demonstração não pede o Touch ID e grava numa pasta temporária. `--demo-keys` mostra uma chave registrada nos Ajustes (com `--demo-pair`, o cartão diz que substitui essa chave). `--demo-pair-clash` mostra o cartão de dois pedidos ao mesmo tempo.
-- A Bridge em Tauri (`tauri/`) também aceita `--demo`: a aba Agentes mostra sessões de exemplo, e "Parar" e "Retomar" agem só na memória. Os Presets abrem com os seis de fábrica, numa pasta temporária. `--section agents|bridge|presets|requests|history|settings` abre numa aba, e o CI guarda um print de cada uma.
+- A Bridge em Tauri (`tauri/`) também aceita `--demo`: a aba Agentes mostra sessões de exemplo, e "Parar" e "Retomar" agem só na memória. Os Presets abrem com os seis de fábrica, numa pasta temporária, e os Ajustes também ficam nela, já com a pergunta da primeira abertura respondida (`--demo-ask` mostra a pergunta, como na Bridge do Mac). `--section agents|bridge|presets|requests|history|settings` abre numa aba, e o CI guarda um print de cada uma.
 - `--demo-scroll Y` rola a aba Y pontos pra baixo depois de abrir, pro print do que passa por baixo das abas e do rodapé.
 
 ## Linha de comando
