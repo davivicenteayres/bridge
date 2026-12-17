@@ -76,6 +76,7 @@ pub struct AgentLine {
     pub can_resume: bool,
     pub end_action: Option<String>,
     pub attach_command: Option<String>,
+    pub opens_terminal: bool,
     pub parked: Option<String>,
 }
 
@@ -115,7 +116,7 @@ pub fn label(session: &Session) -> String {
         .unwrap_or_else(|| "sessão".to_owned())
 }
 
-fn line(session: &Session) -> AgentLine {
+fn line(session: &Session, computer: Computer) -> AgentLine {
     let in_terminal = session.kind == Kind::Interactive;
     let shown = shown(session);
     let attach_id = session
@@ -143,6 +144,7 @@ fn line(session: &Session) -> AgentLine {
             && shown != Shown::Failed,
         end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
+        opens_terminal: computer == Computer::Windows && attach_id.is_some(),
         parked: None,
     }
 }
@@ -153,9 +155,10 @@ pub fn mark_parked(view: &mut AgentsView, parked: &ParkedRead) {
         if !is_parked(parked, line.session_id.as_deref()) {
             continue;
         }
-        touched |= line.can_resume || line.end_action.is_some();
+        touched |= line.can_resume || line.end_action.is_some() || line.opens_terminal;
         line.can_resume = false;
         line.end_action = None;
+        line.opens_terminal = false;
         if parked.is_ok() {
             line.parked = Some(PARKED_NOTE.to_owned());
         }
@@ -174,7 +177,7 @@ pub fn view(list: &SessionList) -> AgentsView {
     sessions.sort_by(|a, b| b.started_at_ms.total_cmp(&a.started_at_ms));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .into_iter()
-        .map(line)
+        .map(|session| line(session, list.computer))
         .partition(|line| line.in_terminal);
     AgentsView {
         computer: list.computer,
@@ -186,7 +189,7 @@ pub fn view(list: &SessionList) -> AgentsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{AgentsView, Shown, attach_command, shown, view};
+    use super::{AgentsView, Shown, attach_command, mark_parked, shown, view};
     use crate::computer::Computer;
     use crate::sessions::{Kind, Session, SessionList, State};
 
@@ -437,5 +440,46 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn only_a_background_session_on_windows_opens_in_the_terminal_and_never_while_parked() {
+        let on = |computer: Computer| {
+            view(&SessionList {
+                computer,
+                sessions: vec![
+                    session(Kind::Background, Some(State::Working), Some(1)),
+                    session(Kind::Interactive, Some(State::Working), Some(2)),
+                ],
+                problem: None,
+            })
+        };
+        let windows = on(Computer::Windows);
+        assert!(windows.background[0].opens_terminal);
+        assert!(!windows.in_terminal[0].opens_terminal);
+        assert!(!on(Computer::Mac).background[0].opens_terminal);
+        let mut odd = session(Kind::Background, Some(State::Working), Some(1));
+        odd.short_id = Some("not-hex!".to_owned());
+        let odd = view(&SessionList {
+            computer: Computer::Windows,
+            sessions: vec![odd],
+            problem: None,
+        });
+        assert!(!odd.background[0].opens_terminal);
+        let mut parked_view = on(Computer::Windows);
+        mark_parked(
+            &mut parked_view,
+            &parked(&["7f3c2a10-0000-4000-8000-0000000000b1"]),
+        );
+        assert!(!parked_view.background[0].opens_terminal);
+        let mut unknown = on(Computer::Windows);
+        unknown.background[0].can_resume = false;
+        unknown.background[0].end_action = None;
+        mark_parked(
+            &mut unknown,
+            &Err(crate::parked::ParkedError::Unreadable("x".to_owned())),
+        );
+        assert!(!unknown.background[0].opens_terminal);
+        assert_eq!(unknown.problem.as_deref(), Some(super::PARKED_UNKNOWN));
     }
 }

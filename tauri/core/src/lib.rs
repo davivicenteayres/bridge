@@ -19,6 +19,7 @@ pub mod session_end;
 pub mod sessions;
 mod settings;
 mod stamp;
+pub mod terminal;
 
 pub use claude::ClaudeHost;
 pub use command::{

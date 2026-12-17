@@ -8,6 +8,7 @@ const windows: Here = { state: "known", computer: "windows" };
 const nothing: AgentActions = {
   resume: () => {},
   copy: () => {},
+  terminal: () => {},
   end: () => {},
   confirm: () => {},
   cancel: () => {},
@@ -26,6 +27,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
+    opensTerminal: false,
     parked: null,
     ...over,
   };
@@ -196,4 +198,23 @@ test("how a stop went stays on the card after the line leaves the list", () => {
     />,
   );
   expect(stuck).toContain('class="session-notice problem"');
+});
+
+test("a session that opens in the terminal has the button beside the copy", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ opensTerminal: true }),
+        line({ id: "a-2", label: "web-server-rev", opensTerminal: false }),
+      ])}
+    />,
+  );
+  expect(page).toContain(
+    '<button type="button" class="capsule" aria-label="Abrir a sessão side-project-b1 no terminal do Windows">Abrir no terminal</button>',
+  );
+  expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
+  expect(page.match(/>Abrir no terminal</g)?.length).toBe(1);
+  expect(page.match(/>Copiar comando</g)?.length).toBe(2);
 });

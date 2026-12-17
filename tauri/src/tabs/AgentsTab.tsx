@@ -94,6 +94,17 @@ function Row({
               {line.endAction}
             </button>
           ) : null}
+          {line.opensTerminal ? (
+            <button
+              type="button"
+              className="capsule"
+              disabled={busy}
+              aria-label={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
+              onClick={() => actions.terminal(line)}
+            >
+              Abrir no terminal
+            </button>
+          ) : null}
           {line.attachCommand ? (
             <button
               type="button"
@@ -276,6 +287,7 @@ const nothing = () => {};
 const readOnly: AgentActions = {
   resume: nothing,
   copy: nothing,
+  terminal: nothing,
   end: nothing,
   confirm: nothing,
   cancel: nothing,
@@ -284,7 +296,13 @@ const readOnly: AgentActions = {
 const noneBusy: ReadonlySet<string> = new Set();
 
 export function seeOnly(lines: AgentLine[]): AgentLine[] {
-  return lines.map((line) => ({ ...line, canResume: false, endAction: null, attachCommand: null }));
+  return lines.map((line) => ({
+    ...line,
+    canResume: false,
+    endAction: null,
+    attachCommand: null,
+    opensTerminal: false,
+  }));
 }
 
 export function AwayCard({

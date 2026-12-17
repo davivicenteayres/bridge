@@ -6,6 +6,7 @@ use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
+use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -14,6 +15,7 @@ use crate::game_mode::WindowsGameMode;
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
+    launcher: Arc<dyn TerminalLauncher>,
 }
 
 impl Agents {
@@ -28,6 +30,7 @@ impl Agents {
         Self {
             sessions: Sessions::new(host, runner),
             kiwi,
+            launcher: Arc::new(NewConsole),
         }
     }
 }
@@ -37,6 +40,7 @@ impl Agents {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            launcher: Arc::new(NoTerminal),
         }
     }
 
@@ -80,6 +84,26 @@ pub async fn list_agents(
     let mut view = agents::view(&agents.sessions.list().await);
     agents::mark_parked(&mut view, &game.parked());
     Ok(view)
+}
+
+#[tauri::command]
+pub async fn open_in_terminal(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    short_id: String,
+) -> Result<String, String> {
+    let list = agents.sessions.list().await;
+    let parked = game.parked();
+    terminal::open_attach(
+        &TerminalAsk {
+            computer: agents.sessions.computer(),
+            claude: agents.sessions.claude_program(),
+            list: &list,
+            parked: &parked,
+            short_id: &short_id,
+        },
+        agents.launcher.as_ref(),
+    )
 }
 
 #[tauri::command]

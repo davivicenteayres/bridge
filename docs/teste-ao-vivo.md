@@ -469,7 +469,7 @@ depois; os outros rodam.
 | Passo | Precisa |
 |---|---|
 | W1 | O instalador NSIS como artefato do CI, com o `sha256` (T5145) |
-| W2 | O "＋ Sessão" da Bridge do Windows ligado (T5151; hoje desligado no `main`) |
+| W2 | O "＋ Sessão" da Bridge do Windows ligado (T5151; hoje desligado no `main`) e o "Abrir no terminal" (T5457) |
 | W3 | A bandeja e o "Abrir com o Windows" (#105, T4764) |
 | W4 | O log ligado no app (#91, T4418) |
 | W5 | O rodapé do elo por `Channel` (#113, T5042) e os cartões do Mac (#99, T4590) |
@@ -532,7 +532,10 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    nome `kb-w2b`. Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
    mostra o botão pra aceitar, e o dono decide. A sessão aparece na lista e no `claude agents`, com
    pid.
-5. **Limpar:** "Parar" nas duas, conferir que somem do `claude agents`, e apagar a pasta, a conversa
+5. **Abrir no terminal (T5457):** "Abrir no terminal" na linha da `kb-w2`. O terminal padrão do
+   Windows abre com o `claude attach` dela, mostrando a conversa, e a linha diz "Abri a sessão kb-w2
+   no terminal do Windows." Fechar o terminal não para a sessão: ela continua no `claude agents`.
+6. **Limpar:** "Parar" nas duas, conferir que somem do `claude agents`, e apagar a pasta, a conversa
    de cada uma em `%USERPROFILE%\.claude\projects\` (na pasta com `kb-w-2` no nome) e os
    `%USERPROFILE%\.claude\jobs\<id>`.
 → caixa **"Bridge no Windows abre, lista as sessões `--bg` de lá e abre uma nova, sem o Mac"**.
