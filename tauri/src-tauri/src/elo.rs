@@ -1,24 +1,62 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use std::time::Duration;
 
-use bridge_core::elo::{DEMO_CODE, EloLink, EloLinkState, KeyState};
+use bridge_core::elo::{
+    ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, EloLink, EloLinkState, KeyState,
+    demo_ask,
+};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
-#[derive(Clone, Default)]
+type CardChannel = Channel<Option<ApprovalCard>>;
+
+#[derive(Clone)]
 pub struct Elo {
     link: Arc<EloLink>,
+    approvals: Arc<Approvals>,
+    screen: Arc<Mutex<Option<CardChannel>>>,
     demo: bool,
 }
 
 impl Elo {
+    pub fn real() -> Self {
+        Self {
+            link: Arc::new(EloLink::default()),
+            approvals: Arc::new(Approvals::new(Arc::new(hello::Hello))),
+            screen: Arc::default(),
+            demo: false,
+        }
+    }
+
     pub fn demo() -> Self {
         Self {
             link: Arc::new(EloLink::for_demo()),
+            approvals: Arc::new(Approvals::new(Arc::new(DemoHello))),
+            screen: Arc::default(),
             demo: true,
         }
     }
+}
+
+fn send_card(approvals: &Approvals, screen: &Mutex<Option<CardChannel>>) {
+    let screen = screen.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(channel) = screen.as_ref()
+        && let Err(error) = channel.send(approvals.card())
+    {
+        eprintln!("o cartão de aprovação não chegou à tela: {error}");
+    }
+}
+
+#[tauri::command]
+pub fn elo_approvals(elo: State<'_, Elo>, on_card: CardChannel) {
+    *elo.screen.lock().unwrap_or_else(PoisonError::into_inner) = Some(on_card);
+    send_card(&elo.approvals, &elo.screen);
+}
+
+#[tauri::command]
+pub fn elo_answer(elo: State<'_, Elo>, id: u64, yes: bool) -> bool {
+    elo.approvals.answer(id, yes)
 }
 
 #[tauri::command]
@@ -75,7 +113,35 @@ fn to_front(app: &AppHandle) {
     }
 }
 
-pub fn start(elo: &Elo, demo: bool) {
+fn watch_approvals(app: &AppHandle, elo: &Elo) {
+    let approvals = Arc::clone(&elo.approvals);
+    let screen = Arc::clone(&elo.screen);
+    let mut changes = approvals.changes();
+    let window = app.clone();
+    let demo = elo.demo;
+    tauri::async_runtime::spawn(async move {
+        while changes.changed().await {
+            if approvals.card().is_some() && !demo {
+                to_front(&window);
+            }
+            send_card(&approvals, &screen);
+        }
+    });
+}
+
+fn show_demo_approval(elo: &Elo) {
+    let approvals = Arc::clone(&elo.approvals);
+    tauri::async_runtime::spawn(async move {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
+        approvals.approve(demo_ask(deadline)).await;
+    });
+}
+
+pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
+    watch_approvals(app, elo);
+    if demo && demo_approval {
+        show_demo_approval(elo);
+    }
     if !demo {
         open_pipe(Arc::clone(&elo.link));
     }
@@ -158,6 +224,14 @@ mod hello {
 
     struct WindowsHello;
 
+    pub struct Hello;
+
+    impl bridge_core::elo::Signer for Hello {
+        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
+            bridge_win_sys::sign(text).map_err(|why| why.to_string())
+        }
+    }
+
     impl HelloKeys for WindowsHello {
         type Error = HelloError;
 
@@ -193,6 +267,14 @@ mod hello {
 #[cfg(not(windows))]
 mod hello {
     use bridge_core::elo::{EloClient, KeyState, PairProblem};
+
+    pub struct Hello;
+
+    impl bridge_core::elo::Signer for Hello {
+        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, String> {
+            Err("este computador não tem o Windows Hello".to_owned())
+        }
+    }
 
     pub async fn key_state() -> KeyState {
         KeyState {

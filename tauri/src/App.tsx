@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
+import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
+import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
@@ -10,7 +12,7 @@ import { Tabs } from "./shell/Tabs.tsx";
 import { invoke } from "@tauri-apps/api/core";
 import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
 import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
-import { BridgeTab } from "./tabs/BridgeTab.tsx";
+import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { RequestsTab } from "./tabs/RequestsTab.tsx";
@@ -21,13 +23,13 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      return <BridgeTab here={here} demo={demo} />;
+      return <LiveBridgeTab here={here} demo={demo} />;
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
       return <RequestsTab demo={demo} />;
     case "history":
-      return <HistoryTab demo={demo} />;
+      return <HistoryTab here={here} />;
     case "settings":
       return <SettingsTab here={here} link={link} />;
   }
@@ -93,6 +95,7 @@ export function App() {
   const [start, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
+  const approval = useApproval();
 
   useEffect(() => {
     let current = true;
@@ -143,7 +146,9 @@ export function App() {
   }, []);
 
   const over =
-    ask.state === "asking" ? (
+    approval !== null ? (
+      <LiveApprovalCard key={approval.id} card={approval} />
+    ) : ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
   return <Shell key={start} here={here} link={link} start={start} over={over} />;

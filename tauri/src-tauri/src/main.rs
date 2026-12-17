@@ -3,12 +3,18 @@
 mod agents;
 mod elo;
 mod game_mode;
+mod history;
+mod log_place;
+mod mac_view;
 mod presets;
 mod settings;
 
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use bridge_core::Computer;
+use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
 use tauri::Manager;
 
 #[tauri::command]
@@ -23,6 +29,78 @@ fn start_section() -> Option<String> {
         .flatten()
 }
 
+fn home() -> Option<String> {
+    std::env::var(match Computer::current() {
+        Computer::Windows => "USERPROFILE",
+        Computer::Mac => "HOME",
+    })
+    .ok()
+}
+
+fn open_log(demo: bool) -> Arc<AppLog> {
+    let computer = Computer::current();
+    let variable = |name: &str| std::env::var(name).ok();
+    let place = match computer {
+        Computer::Windows => "Windows",
+        Computer::Mac => "Mac",
+    };
+    let file = if demo {
+        Some(LogFile::new(
+            bridge_core::demo::demo_data_dir().join("Logs"),
+            "bridge",
+        ))
+    } else {
+        LogFile::standard(
+            computer,
+            variable("LOCALAPPDATA").as_deref(),
+            variable("HOME").as_deref(),
+        )
+    };
+    let mode = if demo { " (demonstração)" } else { "" };
+    let what = format!("Bridge {} no {place}{mode}", env!("CARGO_PKG_VERSION"));
+    Arc::new(AppLog::open(
+        file,
+        home().as_deref().unwrap_or_default(),
+        std::process::id(),
+        &what,
+        SystemTime::now(),
+    ))
+}
+
+fn log_panics(log: &Arc<AppLog>) {
+    let log = Arc::clone(log);
+    let print = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log.panicked(&info.to_string());
+        print(info);
+    }));
+}
+
+#[cfg(unix)]
+fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    drop(tauri::async_runtime::spawn(async move {
+        let (Ok(mut terminate), Ok(mut interrupt), Ok(mut hangup)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::interrupt()),
+            signal(SignalKind::hangup()),
+        ) else {
+            return;
+        };
+        let name = tokio::select! {
+            _ = terminate.recv() => "SIGTERM",
+            _ = interrupt.recv() => "SIGINT",
+            _ = hangup.recv() => "SIGHUP",
+        };
+        log.closing(&format!("sinal {name}"), Level::Info);
+        app.exit(0);
+    }));
+}
+
+#[cfg(not(unix))]
+fn close_on_signals(_app: tauri::AppHandle, _log: Arc<AppLog>) {}
+
 fn main() -> ExitCode {
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
         eprintln!("{why}");
@@ -30,20 +108,28 @@ fn main() -> ExitCode {
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
+    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let log = open_log(demo);
+    bridge_core::log::start(log.log());
+    log_panics(&log);
     let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
-        None => agents::Agents::default(),
+        None => agents::Agents::logging_to(log.log()),
     };
+    let in_setup = Arc::clone(&log);
+    let place = log_place::LogPlace::new(log.log(), home().as_deref().unwrap_or_default(), demo);
     let elo = if demo {
         elo::Elo::demo()
     } else {
-        elo::Elo::default()
+        elo::Elo::real()
     };
     let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
-            elo::start(&link, demo);
+            let log = in_setup.log();
+            close_on_signals(app.handle().clone(), in_setup);
+            elo::start(app.handle(), &link, demo, demo_approval);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -56,9 +142,24 @@ fn main() -> ExitCode {
             });
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
-                None => game_mode::WindowsGameMode::at(&data),
+                None => game_mode::WindowsGameMode::at(&data, log),
+            });
+            app.manage(if demo {
+                match bridge_core::demo::demo_history(&data, bridge_core::Stamp::now()) {
+                    Ok(store) => history::History::demo(store),
+                    Err(error) => {
+                        eprintln!("a demonstração ficou sem histórico: {error}");
+                        history::History::demo(bridge_core::HistoryStore::in_data_dir(&data))
+                    }
+                }
+            } else {
+                history::History::at(&data, Computer::current())
             });
             app.manage(presets::Presets::at(data));
+            let mac = mac_view::link(demo);
+            let watching = mac.clone();
+            tauri::async_runtime::spawn(async move { watching.watch_forever().await });
+            app.manage(mac);
             if demo
                 && let Some(window) = app.get_webview_window("main")
                 && let Err(why) = window.set_focus()
@@ -68,6 +169,7 @@ fn main() -> ExitCode {
             Ok(())
         })
         .manage(agents)
+        .manage(place)
         .manage(elo)
         .invoke_handler(tauri::generate_handler![
             this_computer,
@@ -75,8 +177,10 @@ fn main() -> ExitCode {
             agents::list_agents,
             agents::resume_agent,
             game_mode::windows_mode,
+            mac_view::mac_view,
             game_mode::switch_windows_mode,
             game_mode::cancel_windows_mode,
+            history::game_history,
             agents::end_confirmation,
             agents::end_agent,
             presets::preset_choices,
@@ -88,25 +192,39 @@ fn main() -> ExitCode {
             presets::delete_preset,
             settings::read_settings,
             settings::set_accepts_warnings,
+            log_place::log_folder,
+            log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,
+            elo::elo_approvals,
+            elo::elo_answer,
         ])
         .build(tauri::generate_context!());
     let app = match built {
         Ok(app) => app,
         Err(error) => {
+            log.closing(&format!("a Bridge não abriu: {error}"), Level::Error);
+            log.closed();
             eprintln!("a Bridge não abriu: {error}");
             return ExitCode::FAILURE;
         }
     };
-    app.run(move |_, event| {
-        if demo && matches!(event, tauri::RunEvent::Exit) {
-            let folder = bridge_core::demo::demo_data_dir();
-            if let Err(why) = bridge_core::demo::forget_demo_data(&folder) {
-                eprintln!("não apaguei {}: {why}", folder.display());
+    let mut asked = false;
+    let code = app.run_return(move |_, event| match event {
+        tauri::RunEvent::ExitRequested { .. } => asked = true,
+        tauri::RunEvent::Exit => {
+            log.closing(exit_reason(Computer::current(), asked), Level::Info);
+            log.closed();
+            if demo {
+                log.release();
+                let folder = bridge_core::demo::demo_data_dir();
+                if let Err(why) = bridge_core::demo::forget_demo_data(&folder) {
+                    eprintln!("não apaguei {}: {why}", folder.display());
+                }
             }
         }
+        _ => {}
     });
-    ExitCode::SUCCESS
+    u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }

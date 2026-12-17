@@ -1,15 +1,17 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::{
-    LINK_LOST, Link, MacAgent, MacFuture, MacProblem, MacReading, MacSeat, MacSeats, MacSessions,
-    MacSource, MacStatus, MacWatch, Mood, ago,
+    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacProblem, MacReading, MacSeat,
+    MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood,
+    ProjectFolder, ago, read_over_elo,
 };
 use crate::agents::Shown;
+use crate::elo::{Command, EloError, Failure};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
@@ -33,6 +35,7 @@ fn reading() -> MacReading {
         status: serde_json::from_str::<MacStatus>(STATUS).expect("the status reads"),
         sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the sessions read"),
         seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
+        settings: None,
     }
 }
 
@@ -56,14 +59,17 @@ impl MacSource for QueuedMac {
     }
 }
 
-fn clock() -> impl Fn(u64) -> Instant {
-    let start = Instant::now();
-    move |seconds| start + Duration::from_secs(seconds)
+fn clock() -> impl Fn(u64) -> Moment {
+    let start = Moment::now();
+    move |seconds| Moment {
+        steady: start.steady + Duration::from_secs(seconds),
+        wall: Stamp::from_unix(start.wall.unix() + i64::try_from(seconds).unwrap_or(i64::MAX)),
+    }
 }
 
 async fn watching(
     answers: impl IntoIterator<Item = Result<MacReading, MacProblem>>,
-) -> (MacWatch, impl Fn(u64) -> Instant) {
+) -> (MacWatch, impl Fn(u64) -> Moment) {
     let watch = MacWatch::default();
     let at = clock();
     watch.refresh(&QueuedMac::new(answers), at(0)).await;
@@ -96,7 +102,7 @@ fn what_the_mac_writes_is_read_field_by_field() {
 
 #[test]
 fn before_any_reading_the_mac_card_says_the_bridges_are_not_linked() {
-    let view = MacWatch::default().view(Instant::now());
+    let view = MacWatch::default().view(Moment::now());
     assert_eq!(view.link, Link::NotLinked);
     assert_eq!(view.seen, None);
     assert_eq!(view.status, None);
@@ -269,13 +275,20 @@ fn result<T: DeserializeOwned>(line: &str) -> T {
 #[tokio::test]
 async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
     let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
-    assert_eq!(lines.len(), 3);
+    assert_eq!(lines.len(), 4);
     let read = MacReading {
         status: result::<MacStatus>(lines[0]),
         sessions: result::<MacSessions>(lines[1]),
         seats: result::<MacSeats>(lines[2]),
+        settings: Some(result::<MacSettings>(lines[3])),
     };
     assert_eq!(read.status.memory_used_bytes, 6000);
+    assert_eq!(
+        read.settings
+            .as_ref()
+            .and_then(|kept| kept.stay_here.clone()),
+        Some(vec!["private-notes".to_owned(), "taxes".to_owned()])
+    );
     assert_eq!(read.sessions.problem, None);
     let (watch, at) = watching([Ok(read)]).await;
     let view = watch.view(at(1));
@@ -303,4 +316,169 @@ fn a_seat_that_comes_with_a_token_or_a_link_keeps_neither() {
     assert!(!kept.contains("kst_"), "{kept}");
     assert!(!kept.contains("kiwi://"), "{kept}");
     assert_eq!(seat.handle, "b1");
+}
+
+#[tokio::test]
+async fn after_the_computer_sleeps_an_old_reading_is_not_live_even_if_the_steady_clock_stood_still()
+{
+    let (watch, at) = watching([Ok(reading())]).await;
+    let read_at = at(0);
+    let woke = Moment {
+        steady: read_at.steady + Duration::from_secs(2),
+        wall: Stamp::from_unix(read_at.wall.unix() + 120),
+    };
+    let view = watch.view(woke);
+    assert_eq!(view.link, Link::Stale);
+    assert_eq!(view.seen.as_deref(), Some("há 2 min"));
+}
+
+#[tokio::test]
+async fn a_wall_clock_that_goes_back_counts_for_nothing_and_the_steady_one_decides() {
+    let (watch, at) = watching([Ok(reading())]).await;
+    let read_at = at(0);
+    let set_back = Moment {
+        steady: read_at.steady + Duration::from_secs(10),
+        wall: Stamp::from_unix(read_at.wall.unix() - 3600),
+    };
+    let view = watch.view(set_back);
+    assert_eq!(view.link, Link::Live);
+    assert_eq!(view.seen.as_deref(), Some("há 10 s"));
+}
+
+#[test]
+fn a_tick_that_took_much_longer_than_it_should_means_the_computer_woke_up() {
+    let before = Stamp::from_unix(1_797_508_800);
+    let after = |seconds: i64| Stamp::from_unix(before.unix() + seconds);
+    assert!(!super::woke(before, after(5), MAC_TICK));
+    assert!(!super::woke(before, after(35), MAC_TICK));
+    assert!(super::woke(before, after(36), MAC_TICK));
+    assert!(super::woke(before, after(3600), MAC_TICK));
+    assert!(!super::woke(before, after(-3600), MAC_TICK));
+}
+
+#[test]
+fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_wakes() {
+    let at = clock();
+    assert!(super::due(None, at(0), at(0)));
+    assert!(!super::due(Some(at(0)), at(5), at(10)));
+    assert!(super::due(Some(at(0)), at(10), at(15)));
+    let slept = Moment {
+        steady: at(0).steady + Duration::from_secs(5),
+        wall: Stamp::from_unix(at(0).wall.unix() + 600),
+    };
+    assert!(super::due(Some(at(0)), at(0), slept));
+}
+
+struct ScriptedMac {
+    announced: Vec<String>,
+    asked: std::sync::Mutex<Vec<&'static str>>,
+    refuse_settings: bool,
+}
+
+impl ScriptedMac {
+    fn announcing(actions: &[&str]) -> Self {
+        Self {
+            announced: actions.iter().map(|action| (*action).to_owned()).collect(),
+            asked: std::sync::Mutex::new(Vec::new()),
+            refuse_settings: false,
+        }
+    }
+}
+
+impl MacAsk for ScriptedMac {
+    fn announced(&self) -> &[String] {
+        &self.announced
+    }
+
+    fn ask<T: DeserializeOwned + Send>(
+        &self,
+        command: &Command,
+    ) -> impl Future<Output = Result<T, EloError>> + Send {
+        let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
+        self.asked
+            .lock()
+            .expect("the asks are kept")
+            .push(command.action());
+        let answer = match command.action() {
+            "mac.settings" if self.refuse_settings => Err(EloError::Refused(Failure {
+                code: "failed".to_owned(),
+                message: "O Mac não conseguiu ler os ajustes.".to_owned(),
+            })),
+            "mac.status" => Ok(result::<T>(lines[0])),
+            "mac.sessions" => Ok(result::<T>(lines[1])),
+            "mac.seats" => Ok(result::<T>(lines[2])),
+            "mac.settings" => Ok(result::<T>(lines[3])),
+            _ => Err(EloError::BadResult),
+        };
+        std::future::ready(answer)
+    }
+}
+
+const READS: [&str; 3] = ["mac.status", "mac.sessions", "mac.seats"];
+
+#[tokio::test]
+async fn a_mac_that_announces_its_settings_is_asked_for_them() {
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(
+        *mac.asked.lock().expect("the asks are kept"),
+        [READS[0], READS[1], READS[2], "mac.settings"]
+    );
+    let (watch, at) = watching([Ok(read)]).await;
+    let settings = watch
+        .view(at(1))
+        .settings
+        .expect("the view carries the settings");
+    assert!(settings.live_crossing);
+    assert_eq!(
+        settings.project_folders[1],
+        ProjectFolder {
+            project: "work/web-server".to_owned(),
+            folder: "web-server".to_owned(),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_mac_that_does_not_announce_its_settings_is_never_asked_and_the_view_has_none() {
+    let mac = ScriptedMac::announcing(&READS);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(*mac.asked.lock().expect("the asks are kept"), READS);
+    assert_eq!(read.settings, None);
+    let (watch, at) = watching([Ok(read)]).await;
+    let view = watch.view(at(1));
+    assert_eq!(view.link, Link::Live);
+    assert_eq!(view.settings, None);
+}
+
+#[tokio::test]
+async fn a_refused_reading_says_the_mac_words() {
+    let mut mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
+    mac.refuse_settings = true;
+    assert_eq!(
+        read_over_elo(&mac).await,
+        Err(MacProblem::Failed(
+            "O Mac não conseguiu ler os ajustes.".to_owned()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
+    let mut read = reading();
+    read.settings = Some(MacSettings {
+        live_crossing: false,
+        stay_here: Some(vec!["/Users/dev/code/private-notes/".to_owned()]),
+        project_folders: vec![ProjectFolder {
+            project: "side-project".to_owned(),
+            folder: "C:\\Users\\dev\\code\\side-project".to_owned(),
+        }],
+    });
+    let (watch, at) = watching([Ok(read)]).await;
+    let settings = watch
+        .view(at(1))
+        .settings
+        .expect("the view carries the settings");
+    assert_eq!(settings.stay_here, Some(vec!["private-notes".to_owned()]));
+    assert_eq!(settings.project_folders[0].folder, "side-project");
 }

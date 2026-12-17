@@ -53,6 +53,12 @@ if ! grep -qxF "$wanted" <<<"$texts"; then
   log show --last 1m --style compact --predicate 'process CONTAINS "WebKit" OR process == "bridge"' 2>/dev/null | grep -iE "refused|violat|content security|crash|iosurface" | tail -20 >&2 || true
   exit 1
 fi
+left="${TMPDIR:-/tmp}"
+left="${left%/}/bridge-demo-$pid"
+if [ "${1:-}" = "--demo" ] && [ ! -d "$left" ]; then
+  echo "na demonstração, a pasta $left devia existir com o app aberto." >&2
+  exit 1
+fi
 kill "$pid"
 for ((i = 0; i < 50; i++)); do
   kill -0 "$pid" 2>/dev/null || break
@@ -63,6 +69,10 @@ if kill -0 "$pid" 2>/dev/null; then
   exit 1
 fi
 wait "$pid" 2>/dev/null || true
+if [ "${1:-}" = "--demo" ] && [ -e "$left" ]; then
+  echo "a demonstração fechou e deixou a pasta $left pra trás." >&2
+  exit 1
+fi
 echo "a Bridge em Tauri abriu, ficou de pé ${seconds} s, mostrou '$wanted' e fechou (pid $pid)."
 
 if [ "${1:-}" = "--demo" ]; then
@@ -79,6 +89,29 @@ if [ "${1:-}" = "--demo" ]; then
     kill "$pid"
     wait "$pid" 2>/dev/null || true
   done
+  "$bin" --demo --demo-approval --section bridge >"$log" 2>&1 &
+  pid=$!
+  sleep 6
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "na demonstração, o app fechou sozinho com o cartão de aprovação. O que ele escreveu:" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  said=""
+  for ((i = 0; i < 6; i++)); do
+    screencapture -x "$shots/bridge-macos-approval-$sha.png" 2>/dev/null || true
+    said=$(swift scripts/read-image-text.swift "$shots/bridge-macos-approval-$sha.png" 2>&1 || true)
+    if grep -qF "Aprovar com o Windows Hello" <<<"$said"; then break; fi
+    sleep 3
+  done
+  if ! grep -qF "Aprovar com o Windows Hello" <<<"$said"; then
+    echo "com --demo-approval, a tela devia mostrar o cartão com 'Aprovar com o Windows Hello'. O texto lido do print:" >&2
+    echo "$said" >&2
+    kill "$pid"
+    exit 1
+  fi
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
   code=0
   "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
   if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
@@ -86,5 +119,5 @@ if [ "${1:-}" = "--demo" ]; then
     cat "$log" >&2
     exit 1
   fi
-  echo "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+  echo "tirei um print de cada aba da demonstração e do cartão de aprovação em $shots, e um --section desconhecido sai com erro."
 fi

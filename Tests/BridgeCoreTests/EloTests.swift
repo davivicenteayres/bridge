@@ -29,6 +29,13 @@ struct FakeEloMac: EloMac {
     func sessions() async -> BackgroundSessionList { list }
     func seats() async -> ChannelSeats? { channelSeats }
     func history() async -> GameHistory { GameHistory(sessions: []) }
+
+    var macSettings = MacSettings(
+        liveCrossing: true,
+        stayHere: ["/Users/dev/code/private-notes", "/Users/dev/Documents/taxes"],
+        projectFolders: ["side-project": "/Users/dev/code/side-project", "work/web-server": "/Users/dev/code/web-server"])
+
+    func settings() async -> MacSettings { macSettings }
 }
 
 @Suite struct EloProtocolTests {
@@ -66,6 +73,8 @@ struct FakeEloMac: EloMac {
         #expect(Self.command(Self.request("mac.seats", "{}")) == .macSeats)
         #expect(Self.command(Self.request("mac.presets", "{}")) == .macPresets)
         #expect(Self.command(Self.request("mac.history", "{}")) == .macHistory)
+        #expect(Self.command(Self.request("mac.settings", "{}")) == .macSettings)
+        #expect(Self.failure(Self.request("mac.settings", #"{"x":1}"#)) == .badArgs)
         #expect(Self.command(Self.request("elo.ping", "{}")) == .eloPing)
     }
 
@@ -195,7 +204,8 @@ struct FakeEloMac: EloMac {
         let hello = EloConversation(mac: FakeEloMac()).opening()
         #expect(
             hello
-                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#)
+                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
+        )
     }
 
     @Test func thePingIsAnsweredAtOnceWithNothing() async throws {
@@ -243,6 +253,27 @@ struct FakeEloMac: EloMac {
         _ = await other.receive(Self.hello)
         let none = try #require(await other.receive(EloProtocolTests.request("mac.seats", "{}")).lines.first)
         #expect(none.contains(#""channels":false"#))
+    }
+
+    @Test func settingsCarryOnlyFolderNamesNeverAPath() async throws {
+        let talk = EloConversation(mac: FakeEloMac())
+        _ = await talk.receive(Self.hello)
+        let settings = try #require(await talk.receive(EloProtocolTests.request("mac.settings", "{}")).lines.first)
+        #expect(
+            settings
+                == #"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":true,"projectFolders":[{"folder":"side-project","project":"side-project"},{"folder":"web-server","project":"work/web-server"}],"stayHere":["private-notes","taxes"]},"type":"response"}"#
+        )
+        #expect(!settings.contains("/Users"))
+        #expect(!settings.contains("Documents"))
+    }
+
+    @Test func anUnreadableStayHereListIsLeftOutNotEmpty() async throws {
+        var mac = FakeEloMac()
+        mac.macSettings = MacSettings(liveCrossing: false, stayHere: nil, projectFolders: [:])
+        let talk = EloConversation(mac: mac)
+        _ = await talk.receive(Self.hello)
+        let settings = try #require(await talk.receive(EloProtocolTests.request("mac.settings", "{}")).lines.first)
+        #expect(settings.contains(#""result":{"liveCrossing":false,"projectFolders":[]}"#))
     }
 
     @Test func aChangeWithoutApprovalIsRefused() async throws {

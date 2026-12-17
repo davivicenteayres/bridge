@@ -11,7 +11,7 @@ import Testing
         let talk = EloConversation(mac: FakeEloMac())
         _ = await talk.receive(EloConversationTests.hello)
         var lines: [String] = []
-        for action in ["mac.status", "mac.sessions", "mac.seats"] {
+        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.settings"] {
             lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
         }
         return lines.joined(separator: "\n") + "\n"
