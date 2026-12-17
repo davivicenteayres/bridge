@@ -62,6 +62,8 @@ Todo objeto tem `"elo": 1` e um `type`.
 
 **Sinal de vida e tempo máximo** (T4309, #4443): enquanto o Mac espera alguma coisa sem passo novo (por exemplo, o turno de um agente acabar antes de estacionar, que pode levar até 3 min), ele manda um `event` **a cada 30 s**, com o motivo no `step` (`"esperando o turno de @b1"`). O Windows dá o pedido por perdido depois de **120 s sem nenhuma linha dele** (resposta ou `event`), mostra que o Mac não respondeu e segue com os próximos. Uma resposta que chega depois, com o `id` desse pedido, é descartada e nunca vai pro pedido seguinte.
 
+**Elo parado** (T4686): sem pedido esperando, o Windows manda um `elo.ping` (§3) a cada 30 s, se o Mac anunciou essa ação no `hello`. Se a resposta não vem em 120 s, o Windows **fecha** o elo, em vez de só dar o pedido por perdido, e volta a esperar um relé novo. Sem isso, um relé preso (o Mac dormindo ou sem rede, sem FIN) seguraria o pipe de instância única por até 2 h, com o rodapé dizendo "conectado" e o relé novo do Mac sem conseguir entrar. Um Mac que não anuncia o `elo.ping` nunca recebe um, e o elo com ele fica como antes. O ping é rotina: não aparece no log.
+
 **Ordem:** o Mac atende um pedido por vez, na ordem em que chegam. Com 8 na fila, o 9º volta `busy` na hora.
 
 ## 3. As ações (lista fechada)
@@ -77,6 +79,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
+| `elo.ping` | `{}` | `{}`, na hora. O Windows manda com o elo parado, pra saber que o Mac ainda está lá (§2). |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
 
 **Ações que mudam algo** (escolha do dono, #3144: **cada uma pede o Windows Hello**). O pedido leva, além dos `args`, um `approval` (§5):
