@@ -44,7 +44,28 @@ function Get-PageProcesses([int]$appId) {
   return @($all | Where-Object { $ours.ContainsKey([int]$_.ProcessId) })
 }
 
-function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [double]$waited) {
+function Get-LogTime([string]$line) {
+  $stamp = ($line -split ' ', 2)[0]
+  $parsed = [datetime]::MinValue
+  $ok = [datetime]::TryParse($stamp, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)
+  if ($ok) { return $parsed } else { return $null }
+}
+
+function Get-LoadTime([string]$appLog, [int]$appId) {
+  if (-not (Test-Path -LiteralPath $appLog)) { return "sem o bridge.log, não dá pra dizer quanto a página levou" }
+  $lines = @(Get-Content -LiteralPath $appLog -Encoding UTF8)
+  $opened = @($lines | Where-Object { $_.Contains("abriu (pid $appId)") } | Select-Object -Last 1)
+  if ($opened.Count -eq 0) { return "o bridge.log não tem o 'abriu (pid $appId)'" }
+  $after = $lines[([array]::LastIndexOf($lines, $opened[0]))..($lines.Count - 1)]
+  $loaded = @($after | Where-Object { $_.Contains("A p$([char]0xE1)gina carregou") } | Select-Object -First 1)
+  if ($loaded.Count -eq 0) { return "a página não carregou depois do 'abriu (pid $appId)'" }
+  $from = Get-LogTime $opened[0]
+  $to = Get-LogTime $loaded[0]
+  if ($null -eq $from -or $null -eq $to) { return "não li a hora das linhas do bridge.log" }
+  return "a página carregou $([math]::Round(($to - $from).TotalSeconds, 2)) s depois do 'abriu' (pelo bridge.log)"
+}
+
+function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [bool]$onFirstRead, [double]$waited) {
   $client = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
   $runtime = @(
     "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$client",
@@ -54,11 +75,11 @@ function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [double]$w
   if (-not $runtime) { $runtime = "não achei a versão" }
   $pages = Get-PageProcesses $app.Id
   $renderers = @($pages | Where-Object { $_.CommandLine -match '--type=renderer' }).Count
-  $answer = if ($null -eq $firstAnswer) { "a página não respondeu em $([math]::Round($waited, 1)) s" } else { "a primeira resposta da página veio $firstAnswer s depois de abrir" }
+  $answer = if ($null -eq $firstAnswer) { "a janela não disse nada em $([math]::Round($waited, 1)) s de leitura" } elseif ($onFirstRead) { "a janela já tinha texto na primeira leitura, $firstAnswer s depois de abrir" } else { "a janela respondeu $firstAnswer s depois de abrir" }
   $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
   $loads = if (Test-Path -LiteralPath $appLog) { @(Select-String -LiteralPath $appLog -SimpleMatch "A p$([char]0xE1)gina" | Select-Object -Last 4 | ForEach-Object { $_.Line }) } else { @() }
   $said = if ($loads.Count -gt 0) { $loads -join " / " } else { "nenhuma linha da página no log ($appLog): o WebView2 não começou a carregar" }
-  return "$answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
+  return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
 }
 
 function Get-RunLog([System.Diagnostics.Process]$process) {
@@ -95,14 +116,20 @@ try {
   $demoWord = "Demonstra$([char]0xE7)$([char]0xE3)o"
   $texts = @()
   $firstAnswer = $null
+  $onFirstRead = $false
+  $reads = 0
   $clock = [System.Diagnostics.Stopwatch]::StartNew()
   do {
     Start-Sleep -Milliseconds 500
     $texts = @(Read-Window $app.MainWindowHandle)
-    if ($null -eq $firstAnswer -and $texts.Count -gt 0) { $firstAnswer = [math]::Round(((Get-Date) - $app.StartTime).TotalSeconds, 1) }
+    $reads++
+    if ($null -eq $firstAnswer -and $texts.Count -gt 0) {
+      $firstAnswer = [math]::Round(((Get-Date) - $app.StartTime).TotalSeconds, 1)
+      $onFirstRead = $reads -eq 1
+    }
     $ready = $texts -contains $wanted -and (-not $Demo -or ($texts -contains $session -and $texts -contains $footer))
   } while (-not $ready -and $clock.Elapsed.TotalSeconds -lt $LoadSeconds)
-  $page = Explain-Page $app $firstAnswer $clock.Elapsed.TotalSeconds
+  $page = Explain-Page $app $firstAnswer $onFirstRead $clock.Elapsed.TotalSeconds
   Write-Output "a página: $page"
   Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | '). A página: $page" }
