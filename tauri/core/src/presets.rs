@@ -369,16 +369,15 @@ impl PresetStore {
             return Err(StoreError::DuplicateShortcut(preset.shortcut.clone()));
         }
         if let Some(slot) = all.iter_mut().find(|p| p.id == preset.id) {
-            let mut extra = slot.extra.clone();
-            extra.extend(preset.extra.clone());
             *slot = Preset {
                 built_in: slot.built_in,
-                extra,
+                extra: slot.extra.clone(),
                 ..preset.clone()
             };
         } else {
             all.push(Preset {
                 built_in: false,
+                extra: Map::new(),
                 ..preset.clone()
             });
         }
@@ -405,6 +404,7 @@ impl PresetStore {
             skip_permissions: false,
             open_from_outside: false,
             built_in: false,
+            extra: Map::new(),
             ..original.clone()
         };
         self.save(&copy)?;
@@ -948,6 +948,34 @@ mod tests {
         );
         assert!(text.find("\"presets\"").unwrap() < text.find("\"settings\"").unwrap());
         assert!(text.find("\"settings\"").unwrap() < text.find("\"version\"").unwrap());
+    }
+
+    #[test]
+    fn only_what_was_in_the_file_survives_and_a_copy_takes_none_of_it() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","mayDeploy":true}],"version":1}"#;
+        fs::write(temp.store.path(), swift).unwrap();
+        let mut docs = temp.store.load().unwrap().remove(6);
+        docs.extra
+            .insert("fromScreen".to_owned(), Value::Bool(true));
+        docs.extra
+            .insert("mayDeploy".to_owned(), Value::Bool(false));
+        temp.store.save(&docs).unwrap();
+        let mut fresh = Preset::blank("new", "Novo");
+        fresh
+            .extra
+            .insert("fromScreen".to_owned(), Value::Bool(true));
+        temp.store.save(&fresh).unwrap();
+        let copy = temp.store.duplicate("docs").unwrap();
+        assert!(copy.extra.is_empty());
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        assert!(!text.contains("fromScreen"), "{text}");
+        assert_eq!(text.matches("mayDeploy").count(), 1, "{text}");
+        assert!(text.contains("\"mayDeploy\": true"), "{text}");
+        let all = temp.store.load().unwrap();
+        let stored = all.iter().find(|p| p.id == copy.id).unwrap();
+        assert!(stored.extra.is_empty());
     }
 
     #[test]
