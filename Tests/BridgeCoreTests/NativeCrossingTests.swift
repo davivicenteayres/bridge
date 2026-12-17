@@ -356,7 +356,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(try await world.git("git rev-parse HEAD^") == base)
         #expect(try await world.git("git for-each-ref refs/kiwibridge").isEmpty)
         #expect(!FileManager.default.fileExists(atPath: "\(world.root)/kb-\(world.agent.sessionID).bundle"))
-        try await world.ops.undoCommit(world.agent, code)
+        _ = try await world.ops.undoCommit(world.agent, code)
     }
 
     @Test func whenTheMacCannotResumeTheWindowsGetsItAllBack() async throws {
