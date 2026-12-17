@@ -5,7 +5,9 @@ mod computer;
 pub mod demo;
 pub mod elo;
 mod fake;
+mod game_mode;
 mod history;
+mod parked;
 mod preset_choices;
 mod presets;
 mod roles;
@@ -21,9 +23,16 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use game_mode::{
+    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING, SeatKeeper,
+    StepState, WindowsMode, is_token,
+};
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
     HistoryStore, ParkedEntry, ReturnState,
+};
+pub use parked::{
+    PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };
 pub use preset_choices::{CREATED_BY_YOU, Choice, PresetChoices, RoleChoice, role_summary};
 pub use presets::{
@@ -33,7 +42,7 @@ pub use presets::{
 pub use roles::AgentRole;
 pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
-    SeatState, SeatTask, kiwi_candidates, read_seats,
+    SeatState, SeatTask, find_kiwi, kiwi_candidates, read_seats,
 };
 pub use settings::{ACCEPTS_WARNINGS, Settings, SettingsError, SettingsStore};
 pub use stamp::Stamp;

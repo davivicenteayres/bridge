@@ -147,6 +147,7 @@ pub struct SessionResume {
     pub folder: Option<String>,
     pub message: String,
     pub options: Vec<String>,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -314,7 +315,8 @@ impl Sessions {
             )));
         }
         let problem = checks::prompt_problem(&request.message)
-            .or_else(|| checks::options_problem(&request.options));
+            .or_else(|| checks::options_problem(&request.options))
+            .or_else(|| request.name.as_deref().and_then(checks::name_problem));
         if let Some(problem) = problem {
             return Err(SessionError::Invalid(problem));
         }
@@ -344,6 +346,10 @@ impl Sessions {
             request.session_id.clone(),
             "--bg".to_owned(),
         ];
+        if let Some(name) = &request.name {
+            arguments.push("--name".to_owned());
+            arguments.push(name.clone());
+        }
         arguments.extend(request.options.iter().cloned());
         arguments.push(request.message.clone());
         let id = request.session_id.clone();
