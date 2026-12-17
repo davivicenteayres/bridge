@@ -36,7 +36,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
-            files=$(git diff --name-only "$BASE...$HEAD_SHA")
+            files=$(git diff --name-only --no-renames "$BASE...$HEAD_SHA")
             tauri=$(printf '%s\n' "$files" | scripts/ci-tauri-changed.sh)
           else
             tauri=true
