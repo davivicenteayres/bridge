@@ -22,6 +22,7 @@ const line = {
   canResume: false,
   endAction: "Parar",
   attachCommand: "claude attach 4c86d518",
+  parked: null,
 };
 
 test("the answer from the core is checked before it becomes a type", () => {
@@ -43,6 +44,7 @@ test("the answer from the core is checked before it becomes a type", () => {
     { computer: "mac", background: [{ ...line, canResume: "yes" }], inTerminal: [], problem: null },
     { computer: "mac", background: [{ ...line, shortId: 7 }], inTerminal: [], problem: null },
     { computer: "mac", background: [{ ...line, endAction: true }], inTerminal: [], problem: null },
+    { computer: "mac", background: [{ ...line, parked: 1 }], inTerminal: [], problem: null },
     { computer: "mac", background: "x", inTerminal: [], problem: null },
     { computer: "mac", background: [], inTerminal: [], problem: 3 },
   ]) {

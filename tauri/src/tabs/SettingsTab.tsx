@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import type { Here } from "../here.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import { LivePairCard } from "../elo/PairCard.tsx";
+import type { EloLinkState } from "../elo/link.ts";
+import { hereComputer, type Here } from "../here.ts";
 import {
   codeParts,
   coreSettings,
@@ -111,6 +113,7 @@ export function SettingsScreen({
   onAccepts,
   onOpenLog,
   startOpen = false,
+  pair,
 }: {
   here: Here;
   view: SettingsView;
@@ -118,6 +121,7 @@ export function SettingsScreen({
   onAccepts: (on: boolean) => void;
   onOpenLog: () => void;
   startOpen?: boolean;
+  pair?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -142,6 +146,7 @@ export function SettingsScreen({
               ))}
             </ul>
           ) : null}
+          {group.id === "connection" ? pair : null}
         </Glass>
       ))}
     </Page>
@@ -150,9 +155,11 @@ export function SettingsScreen({
 
 export function SettingsTab({
   here,
+  link = null,
   source = coreSettings,
 }: {
   here: Here;
+  link?: EloLinkState | null;
   source?: SettingsSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
@@ -215,7 +222,15 @@ export function SettingsTab({
     );
   }
 
+  const pair = hereComputer(here) === "windows" ? <LivePairCard link={link} /> : undefined;
   return (
-    <SettingsScreen here={here} view={view} log={log} onAccepts={onAccepts} onOpenLog={onOpenLog} />
+    <SettingsScreen
+      here={here}
+      view={view}
+      log={log}
+      onAccepts={onAccepts}
+      onOpenLog={onOpenLog}
+      pair={pair}
+    />
   );
 }

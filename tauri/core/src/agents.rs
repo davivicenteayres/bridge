@@ -1,11 +1,41 @@
 use serde::Serialize;
 
 use crate::computer::Computer;
+use crate::parked::{ParkedError, ParkedSessions};
 use crate::session_end;
 use crate::sessions::{Kind, Session, SessionList, State};
 
 pub const RESUME_MESSAGE: &str =
     "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade.";
+
+pub const PARKED_NOTE: &str = "Estacionado enquanto o Windows está livre. Volta de onde parou quando você tocar em \"Religar o Windows\", na Ponte.";
+
+pub const PARKED_UNKNOWN: &str = "Não consegui ver quem está estacionado no Windows, então o \"Retomar\" e o \"Parar\" ficam desligados até eu conseguir.";
+
+pub type ParkedRead = Result<Option<ParkedSessions>, ParkedError>;
+
+pub fn parked_on(computer: Computer, load: impl FnOnce() -> ParkedRead) -> ParkedRead {
+    match computer {
+        Computer::Windows => load(),
+        Computer::Mac => Ok(None),
+    }
+}
+
+pub fn is_parked(parked: &ParkedRead, session_id: Option<&str>) -> bool {
+    match parked {
+        Ok(Some(parked)) => session_id.is_some_and(|id| parked.contains(id)),
+        Ok(None) => false,
+        Err(_) => true,
+    }
+}
+
+pub fn refuse_parked(parked: &ParkedRead, session_id: Option<&str>) -> Result<(), &'static str> {
+    match parked {
+        _ if !is_parked(parked, session_id) => Ok(()),
+        Err(_) => Err(PARKED_UNKNOWN),
+        Ok(_) => Err(PARKED_NOTE),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +76,7 @@ pub struct AgentLine {
     pub can_resume: bool,
     pub end_action: Option<String>,
     pub attach_command: Option<String>,
+    pub parked: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -68,7 +99,7 @@ pub fn attach_command(short_id: &str) -> Option<String> {
     is_attach_id(short_id).then(|| format!("claude attach {short_id}"))
 }
 
-fn folder_name(cwd: &str) -> String {
+pub(crate) fn folder_name(cwd: &str) -> String {
     cwd.split(['/', '\\'])
         .rfind(|part| !part.is_empty())
         .unwrap_or(cwd)
@@ -112,6 +143,25 @@ fn line(session: &Session) -> AgentLine {
             && shown != Shown::Failed,
         end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
+        parked: None,
+    }
+}
+
+pub fn mark_parked(view: &mut AgentsView, parked: &ParkedRead) {
+    let mut touched = false;
+    for line in &mut view.background {
+        if !is_parked(parked, line.session_id.as_deref()) {
+            continue;
+        }
+        touched |= line.can_resume || line.end_action.is_some();
+        line.can_resume = false;
+        line.end_action = None;
+        if parked.is_ok() {
+            line.parked = Some(PARKED_NOTE.to_owned());
+        }
+    }
+    if parked.is_err() && touched && view.problem.is_none() {
+        view.problem = Some(PARKED_UNKNOWN.to_owned());
     }
 }
 
@@ -269,5 +319,123 @@ mod tests {
             sessions: vec![session],
             problem: None,
         })
+    }
+
+    fn parked(ids: &[&str]) -> super::ParkedRead {
+        let sessions = ids
+            .iter()
+            .map(|id| crate::parked::ParkedSession {
+                session_id: (*id).to_owned(),
+                short_id: None,
+                name: None,
+                cwd: "C:\\Users\\dev\\code\\side-project".to_owned(),
+                seat: Some(crate::parked::ParkedSeat::new("side-project", "b1")),
+            })
+            .collect();
+        Ok(Some(crate::parked::ParkedSessions::new(
+            crate::stamp::Stamp::from_unix(0),
+            sessions,
+        )))
+    }
+
+    fn two_asleep() -> AgentsView {
+        let mut first = session(Kind::Background, Some(State::Working), None);
+        first.session_id = Some("parked-1".to_owned());
+        let mut second = session(Kind::Background, Some(State::Done), None);
+        second.session_id = Some("free-2".to_owned());
+        view(&SessionList {
+            computer: Computer::Windows,
+            sessions: vec![first, second],
+            problem: None,
+        })
+    }
+
+    fn line_of<'a>(view: &'a AgentsView, id: &str) -> &'a super::AgentLine {
+        view.background
+            .iter()
+            .find(|line| line.id == id)
+            .expect("the line is listed")
+    }
+
+    #[test]
+    fn a_parked_session_has_no_resume_or_stop_and_says_who_brings_it_back() {
+        let mut shown = two_asleep();
+        super::mark_parked(&mut shown, &parked(&["parked-1"]));
+        let parked_line = line_of(&shown, "parked-1");
+        assert!(!parked_line.can_resume);
+        assert_eq!(parked_line.end_action, None);
+        assert_eq!(parked_line.parked.as_deref(), Some(super::PARKED_NOTE));
+        let free = line_of(&shown, "free-2");
+        assert!(free.can_resume);
+        assert_eq!(free.end_action.as_deref(), Some("Tirar da lista"));
+        assert_eq!(free.parked, None);
+        assert_eq!(shown.problem, None);
+    }
+
+    #[test]
+    fn with_no_journal_nothing_is_parked() {
+        let mut shown = two_asleep();
+        super::mark_parked(&mut shown, &Ok(None));
+        assert!(
+            shown
+                .background
+                .iter()
+                .all(|line| line.can_resume && line.parked.is_none())
+        );
+        assert_eq!(super::refuse_parked(&Ok(None), Some("parked-1")), Ok(()));
+        let journal = parked(&["parked-1"]);
+        assert_eq!(
+            super::refuse_parked(&journal, Some("parked-1")),
+            Err(super::PARKED_NOTE)
+        );
+        assert_eq!(super::refuse_parked(&journal, Some("free-2")), Ok(()));
+        assert_eq!(super::refuse_parked(&journal, None), Ok(()));
+    }
+
+    #[test]
+    fn an_unreadable_journal_turns_resume_and_stop_off_and_says_why() {
+        let unreadable: super::ParkedRead = Err(crate::parked::ParkedError::Unreadable(
+            "windows-parked.json".to_owned(),
+        ));
+        let mut shown = two_asleep();
+        super::mark_parked(&mut shown, &unreadable);
+        assert!(
+            shown
+                .background
+                .iter()
+                .all(|line| !line.can_resume && line.end_action.is_none() && line.parked.is_none())
+        );
+        assert_eq!(shown.problem.as_deref(), Some(super::PARKED_UNKNOWN));
+        for id in [Some("free-2"), None] {
+            assert_eq!(
+                super::refuse_parked(&unreadable, id),
+                Err(super::PARKED_UNKNOWN)
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_windows_reads_the_journal() {
+        let unreadable = || -> super::ParkedRead {
+            Err(crate::parked::ParkedError::Unreadable(
+                "windows-parked.json".to_owned(),
+            ))
+        };
+        assert_eq!(super::parked_on(Computer::Mac, unreadable), Ok(None));
+        assert!(super::parked_on(Computer::Windows, unreadable).is_err());
+        assert_eq!(
+            super::parked_on(Computer::Windows, || parked(&["parked-1"])),
+            parked(&["parked-1"])
+        );
+    }
+
+    #[test]
+    fn the_parked_words_stay_screen_words() {
+        for text in [super::PARKED_NOTE, super::PARKED_UNKNOWN] {
+            assert!(
+                !text.contains("modo jogo") && !text.contains("diário"),
+                "{text}"
+            );
+        }
     }
 }

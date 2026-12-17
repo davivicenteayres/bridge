@@ -12,6 +12,7 @@ public enum Elo {
         case macPresets = "mac.presets"
         case macHistory = "mac.history"
         case eloChallenge = "elo.challenge"
+        case eloPing = "elo.ping"
         case eloPair = "elo.pair"
         case sessionStart = "session.start"
         case sessionStop = "session.stop"
@@ -24,7 +25,7 @@ public enum Elo {
 
         public var changesTheMac: Bool {
             switch self {
-            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .eloChallenge, .eloPair: false
+            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .eloChallenge, .eloPing, .eloPair: false
             case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .buildApprove, .buildDeny: true
             }
         }
@@ -159,6 +160,7 @@ public enum Elo {
     public indirect enum Command: Sendable, Equatable {
         case macStatus, macSessions, macSeats, macPresets, macHistory
         case eloChallenge(Command)
+        case eloPing
         case eloPair(Pair)
         case sessionStart(Start)
         case sessionStop(session: String)
@@ -176,6 +178,7 @@ public enum Elo {
             case .macPresets: .macPresets
             case .macHistory: .macHistory
             case .eloChallenge: .eloChallenge
+            case .eloPing: .eloPing
             case .eloPair: .eloPair
             case .sessionStart: .sessionStart
             case .sessionStop: .sessionStop
@@ -268,6 +271,7 @@ public enum Elo {
             case .macSeats: return try none(data, decoder, .macSeats)
             case .macPresets: return try none(data, decoder, .macPresets)
             case .macHistory: return try none(data, decoder, .macHistory)
+            case .eloPing: return try none(data, decoder, .eloPing)
             case .macPark: return try none(data, decoder, .macPark)
             case .macResume: return try none(data, decoder, .macResume)
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }

@@ -9,6 +9,8 @@ use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
+use crate::game_mode::WindowsGameMode;
+
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
@@ -38,7 +40,7 @@ impl Agents {
         }
     }
 
-    async fn session(&self, short_id: &str) -> Result<Session, String> {
+    async fn session(&self, game: &WindowsGameMode, short_id: &str) -> Result<Session, String> {
         if !agents::is_attach_id(short_id) {
             return Err(format!("Sessão inválida: {short_id}"));
         }
@@ -46,24 +48,36 @@ impl Agents {
         if let Some(problem) = listed.problem {
             return Err(problem);
         }
-        session_end::find(&listed, short_id)
+        let session = session_end::find(&listed, short_id)
             .filter(|session| session_end::can_end(session))
             .cloned()
-            .ok_or_else(|| format!("Não achei a sessão {short_id} na lista."))
+            .ok_or_else(|| format!("Não achei a sessão {short_id} na lista."))?;
+        refuse_parked(game, session.session_id.as_deref())?;
+        Ok(session)
     }
 }
 
+fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(), String> {
+    agents::refuse_parked(&game.parked(), session_id).map_err(str::to_owned)
+}
+
 #[tauri::command]
-pub async fn list_agents(agents: State<'_, Agents>) -> Result<AgentsView, String> {
-    Ok(agents::view(&agents.sessions.list().await))
+pub async fn list_agents(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+) -> Result<AgentsView, String> {
+    let mut view = agents::view(&agents.sessions.list().await);
+    agents::mark_parked(&mut view, &game.parked());
+    Ok(view)
 }
 
 #[tauri::command]
 pub async fn end_confirmation(
     agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
     short_id: String,
 ) -> Result<Confirmation, String> {
-    let session = agents.session(&short_id).await?;
+    let session = agents.session(&game, &short_id).await?;
     let seat = session_end::seat_of(&agents.kiwi, &session)
         .await
         .ok()
@@ -76,8 +90,12 @@ pub async fn end_confirmation(
 }
 
 #[tauri::command]
-pub async fn end_agent(agents: State<'_, Agents>, short_id: String) -> Result<EndNotice, String> {
-    let session = agents.session(&short_id).await?;
+pub async fn end_agent(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    short_id: String,
+) -> Result<EndNotice, String> {
+    let session = agents.session(&game, &short_id).await?;
     let outcome = session_end::end(&agents.sessions, &agents.kiwi, &session).await;
     Ok(session_end::report(
         &outcome,
@@ -87,7 +105,12 @@ pub async fn end_agent(agents: State<'_, Agents>, short_id: String) -> Result<En
 }
 
 #[tauri::command]
-pub async fn resume_agent(agents: State<'_, Agents>, session_id: String) -> Result<(), String> {
+pub async fn resume_agent(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    session_id: String,
+) -> Result<(), String> {
+    refuse_parked(&game, Some(&session_id))?;
     let request = SessionResume {
         session_id,
         folder: None,
