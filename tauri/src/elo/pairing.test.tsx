@@ -55,6 +55,20 @@ test("without the link the buttons wait and the card says where to turn it on", 
   }
 });
 
+test("registering again asks first, with the focus on Cancelar", () => {
+  const card = pairCard("ligado", withKey, { state: "confirming" });
+  expect(card.says).toEqual([
+    "A chave de agora deixa de valer. Até o Mac aceitar a nova, nada que mude o Mac pode ser aprovado deste Windows.",
+  ]);
+  expect(card.buttons).toEqual([
+    { label: "Registrar de novo", action: "confirm", primary: false, enabled: true },
+    { label: "Cancelar", action: "cancel", primary: true, enabled: true, focus: true },
+  ]);
+  expect(pairCard("nao-ligado", withKey, { state: "confirming" }).buttons[0]?.enabled).toBe(false);
+  const idle = pairCard("ligado", withKey, { state: "idle" });
+  expect(idle.buttons.find((button) => button.label === "Registrar de novo")?.action).toBe("again");
+});
+
 test("while registering nothing can be pressed twice", () => {
   const card = pairCard("ligado", withKey, { state: "working" });
   expect(card.says).toContain(pairTexts.working);

@@ -46,6 +46,7 @@ export function PairCard({
               type="button"
               className={button.primary ? "capsule primary" : "capsule"}
               disabled={!button.enabled}
+              autoFocus={button.focus === true}
               onClick={() => onAction(button.action)}
             >
               {button.label}
@@ -92,9 +93,17 @@ export function LivePairCard({
       reread();
       return;
     }
+    if (action === "cancel") {
+      setView({ state: "idle" });
+      return;
+    }
+    if (action === "again") {
+      setView({ state: "confirming" });
+      return;
+    }
     if (view.state === "working") return;
     setView({ state: "working" });
-    source.register(action === "again").then(
+    source.register(action === "confirm").then(
       (code) => setView({ state: "code", code }),
       (error: unknown) => {
         setView({ state: "failed", problem: problemOf(error) });

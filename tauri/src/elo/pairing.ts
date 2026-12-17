@@ -8,13 +8,20 @@ export type KeyView =
 
 export type PairView =
   | { state: "idle" }
+  | { state: "confirming" }
   | { state: "working" }
   | { state: "code"; code: string }
   | { state: "failed"; problem: string };
 
-export type PairAction = "register" | "again" | "done";
+export type PairAction = "register" | "again" | "confirm" | "cancel" | "done";
 
-export type PairButton = { label: string; action: PairAction; primary: boolean; enabled: boolean };
+export type PairButton = {
+  label: string;
+  action: PairAction;
+  primary: boolean;
+  enabled: boolean;
+  focus?: boolean;
+};
 
 export type PairCardModel = {
   says: string[];
@@ -41,6 +48,9 @@ export const pairTexts = {
   register: "Registrar no Mac",
   again: "Registrar de novo",
   done: "Pronto",
+  cancel: "Cancelar",
+  confirmAgain:
+    "A chave de agora deixa de valer. Até o Mac aceitar a nova, nada que mude o Mac pode ser aprovado deste Windows.",
   failed: "O registro não deu certo.",
 } as const;
 
@@ -87,6 +97,17 @@ export function pairCard(link: EloLinkState | null, key: KeyView, view: PairView
       problem: null,
       code: view.code,
       buttons: [{ label: pairTexts.done, action: "done", primary: true, enabled: true }],
+    };
+  }
+  if (view.state === "confirming") {
+    return {
+      says: [pairTexts.confirmAgain],
+      problem: null,
+      code: null,
+      buttons: [
+        { label: pairTexts.again, action: "confirm", primary: false, enabled: link === "ligado" },
+        { label: pairTexts.cancel, action: "cancel", primary: true, enabled: true, focus: true },
+      ],
     };
   }
   if (key.state === "reading")
