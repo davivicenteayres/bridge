@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use bridge_core::elo::{EloLink, EloLinkState};
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
+use tauri::ipc::Channel;
 
 #[derive(Clone, Default)]
 pub struct Elo(Arc<EloLink>);
@@ -13,21 +14,23 @@ impl Elo {
 }
 
 #[tauri::command]
-pub fn elo_state(elo: State<'_, Elo>) -> EloLinkState {
-    elo.0.state()
-}
-
-pub fn start(app: &AppHandle, elo: &Elo, demo: bool) {
+pub fn elo_state(elo: State<'_, Elo>, on_state: Channel<EloLinkState>) {
     let mut watching = elo.0.watch();
-    let screen = app.clone();
     tauri::async_runtime::spawn(async move {
-        while watching.changed().await.is_ok() {
+        loop {
             let state = *watching.borrow_and_update();
-            if let Err(error) = screen.emit("elo-state", state) {
+            if let Err(error) = on_state.send(state) {
                 eprintln!("o estado do elo não chegou à tela: {error}");
+                return;
+            }
+            if watching.changed().await.is_err() {
+                return;
             }
         }
     });
+}
+
+pub fn start(elo: &Elo, demo: bool) {
     if !demo {
         open_pipe(Arc::clone(&elo.0));
     }

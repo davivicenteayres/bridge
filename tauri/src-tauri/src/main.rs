@@ -43,7 +43,7 @@ fn main() -> ExitCode {
     let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
-            elo::start(app.handle(), &link, demo);
+            elo::start(&link, demo);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
