@@ -18,8 +18,14 @@ head SHA (40 hex), with a message git reads the trailers from:
 Runs gh pr merge PR --squash --auto --match-head-commit SHA --subject …
 --body …. --dry-run prints the subject and the body and merges nothing.
 
-Exit: 0 merge armed (or printed), 1 refused (head moved, no Agent
-trailer, gh failed), 2 bad usage.
+While GitHub has not worked out whether the PR can merge
+(mergeStateStatus UNKNOWN, right after main moves), it waits
+(MERGE_PR_POLL seconds, MERGE_PR_TRIES times). After gh, it reads the PR
+again: merged at SHA or auto-merge armed is a success, whatever gh said.
+If neither, it tries gh once more.
+
+Exit: 0 merged, armed or printed; 1 refused (head moved, no Agent
+trailer, gh failed twice, merged at another head); 2 bad usage.
 USAGE
 }
 
@@ -102,5 +108,52 @@ if [ "$dry" -eq 1 ]; then
 	printf '%s\n\n%s\n' "$subject" "$body"
 	exit 0
 fi
-gh pr merge "$pr" --squash --auto --match-head-commit "$sha" --subject "$subject" --body "$body" || refuse "o gh pr merge falhou"
-echo "merge-pr: #$pr entra em $sha quando o ci-ok ficar verde"
+poll=${MERGE_PR_POLL:-3}
+tries=${MERGE_PR_TRIES:-10}
+[[ "$poll" =~ ^[0-9]+$ ]] && [[ "$tries" =~ ^[1-9][0-9]*$ ]] || die_usage
+
+read_state() {
+	gh pr view "$pr" --json state,mergeStateStatus,headRefOid,autoMergeRequest \
+		--jq '[.state, .mergeStateStatus, .headRefOid, (.autoMergeRequest != null)] | @tsv'
+}
+
+state=""
+settled() {
+	local i
+	for ((i = 1; i <= tries; i++)); do
+		state=$(read_state) || refuse "não consegui ler o estado do PR #$pr"
+		[ "$(cut -f1 <<<"$state")" = "OPEN" ] && [ "$(cut -f4 <<<"$state")" = "false" ] &&
+			[ "$(cut -f2 <<<"$state")" = "UNKNOWN" ] || return 0
+		[ "$i" -eq "$tries" ] || sleep "$poll"
+	done
+	refuse "o GitHub não disse se o PR #$pr pode entrar (mergeStateStatus UNKNOWN); tente de novo daqui a pouco"
+}
+
+done_already() {
+	local status merged_head armed
+	status=$(cut -f1 <<<"$state")
+	merged_head=$(cut -f3 <<<"$state")
+	armed=$(cut -f4 <<<"$state")
+	if [ "$status" = "MERGED" ]; then
+		[ "$merged_head" = "$sha" ] || refuse "o PR #$pr entrou, mas com o head $merged_head, não $sha"
+		echo "merge-pr: #$pr entrou em $sha"
+		exit 0
+	fi
+	if [ "$status" = "OPEN" ] && [ "$armed" = "true" ]; then
+		echo "merge-pr: #$pr entra em $sha quando o ci-ok ficar verde"
+		exit 0
+	fi
+}
+
+for attempt in 1 2; do
+	settled
+	if gh pr merge "$pr" --squash --auto --match-head-commit "$sha" --subject "$subject" --body "$body"; then
+		settled
+		done_already
+		refuse "o gh pr merge respondeu ok, mas o PR #$pr não entrou nem ficou armado ($(cut -f1,2 <<<"$state"))"
+	fi
+	settled
+	done_already
+	[ "$attempt" -eq 2 ] || echo "merge-pr: o gh pr merge falhou com o PR em $(cut -f1,2 <<<"$state" | tr '\t' ' '); tento de novo" >&2
+done
+refuse "o gh pr merge falhou duas vezes, e o PR #$pr não entrou nem ficou armado ($(cut -f1,2 <<<"$state" | tr '\t' ' '))"

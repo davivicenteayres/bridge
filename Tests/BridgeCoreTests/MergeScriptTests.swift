@@ -6,23 +6,69 @@ import Testing
     static let sha = "c20474564b94986d1faf3abb27abb096402150de"
     static let agent = "Agent: claude-opus-5-5 on behalf of dev-handle"
     static let coauthor = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+    static let other = String(repeating: "a", count: 40)
+    static let armed = "OPEN\tCLEAN\t\(sha)\ttrue"
+    static let openClean = "OPEN\tCLEAN\t\(sha)\tfalse"
+    static let unknown = "OPEN\tUNKNOWN\t\(sha)\tfalse"
+    static let merged = "MERGED\tUNKNOWN\t\(sha)\tfalse"
+
+    struct Settle: Sendable, CustomTestStringConvertible {
+        let what: String
+        let states: [String]
+        let merges: [Int]
+        let status: Int32
+        let calls: Int
+        let says: String
+        var testDescription: String { what }
+    }
+
+    static let settles: [Settle] = [
+        Settle(what: "armado de primeira", states: [openClean, armed], merges: [0], status: 0, calls: 1, says: "quando o ci-ok ficar verde"),
+        Settle(what: "o gh fez o merge na hora", states: [openClean, merged], merges: [0], status: 0, calls: 1, says: "entrou em"),
+        Settle(
+            what: "espera o UNKNOWN passar antes do merge", states: [unknown, unknown, openClean, armed], merges: [0], status: 0, calls: 1,
+            says: "quando o ci-ok ficar verde"),
+        Settle(what: "o gh disse que falhou, mas o PR entrou", states: [unknown, merged], merges: [1], status: 0, calls: 1, says: "entrou em"),
+        Settle(
+            what: "falhou com o PR aberto e deu certo na segunda", states: [openClean, openClean, openClean, armed], merges: [1, 0], status: 0, calls: 2,
+            says: "tento de novo"),
+        Settle(what: "falhou duas vezes", states: [openClean], merges: [1, 1], status: 1, calls: 2, says: "falhou duas vezes"),
+        Settle(what: "entrou com outro head", states: [openClean, "MERGED\tCLEAN\t\(other)\tfalse"], merges: [1], status: 1, calls: 1, says: "com o head"),
+        Settle(what: "o gh disse ok, mas nada mudou", states: [openClean], merges: [0], status: 1, calls: 1, says: "não entrou nem ficou armado"),
+        Settle(what: "o UNKNOWN nunca passa", states: [unknown], merges: [0], status: 1, calls: 0, says: "mergeStateStatus UNKNOWN"),
+    ]
 
     struct FakeGitHub {
         let dir: String
         var log: String { dir + "/merge-args" }
 
-        init(head: String = MergeScriptTests.sha, subjects: [String], lastBody: String) throws {
+        init(
+            head: String = MergeScriptTests.sha,
+            subjects: [String],
+            lastBody: String,
+            states: [String] = [MergeScriptTests.armed],
+            merges: [Int] = [0]
+        ) throws {
             dir = NSTemporaryDirectory() + "kb-fake-gh-\(UUID().uuidString)"
             try FileManager.default.createDirectory(atPath: dir + "/bin", withIntermediateDirectories: true)
             try (subjects.joined(separator: "\n") + "\n").write(toFile: dir + "/subjects", atomically: true, encoding: .utf8)
             try (subjects.last.map { $0 + "\n\n" + lastBody } ?? lastBody).write(toFile: dir + "/last", atomically: true, encoding: .utf8)
+            try (states.joined(separator: "\n") + "\n").write(toFile: dir + "/states", atomically: true, encoding: .utf8)
+            try (merges.map(String.init).joined(separator: "\n") + "\n").write(toFile: dir + "/merges", atomically: true, encoding: .utf8)
             let gh = """
                 #!/bin/sh
+                next() {
+                  n=$(cat '\(dir)/'"$1"'.n' 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > '\(dir)/'"$1"'.n'
+                  line=$(sed -n "${n}p" '\(dir)/'"$1")
+                  [ -n "$line" ] || line=$(tail -n 1 '\(dir)/'"$1")
+                  printf '%s\\n' "$line"
+                }
                 if [ "$1 $2" = "pr merge" ]; then
                   for a in "$@"; do printf '%s\\0' "$a"; done > '\(dir)/merge-args'
-                  exit 0
+                  exit "$(next merges)"
                 fi
                 case "$*" in
+                  *"--json state,mergeStateStatus,headRefOid,autoMergeRequest"*) next states ;;
                   *"--jq .headRefOid"*) echo '\(head)' ;;
                   *"--jq .title"*) echo 'Roteiro do teste ao vivo (T1)' ;;
                   *"commits[-1]"*) cat '\(dir)/last' ;;
@@ -37,12 +83,19 @@ import Testing
         func run(_ args: [String]) async throws -> Ran {
             var env = ScratchRepo.env
             env["PATH"] = dir + "/bin:/usr/bin:/bin"
+            env["MERGE_PR_POLL"] = "0"
+            env["MERGE_PR_TRIES"] = "3"
             return try await TestProcess.run("/bin/bash", [MergeScriptTests.script] + args, in: dir, environment: env)
         }
 
         func mergeArgs() -> [String]? {
             guard let data = FileManager.default.contents(atPath: log) else { return nil }
             return String(decoding: data, as: UTF8.self).split(separator: "\0", omittingEmptySubsequences: false).dropLast().map(String.init)
+        }
+
+        func merges() -> Int {
+            guard let data = FileManager.default.contents(atPath: dir + "/merges.n") else { return 0 }
+            return Int(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
         }
 
         func remove() { try? FileManager.default.removeItem(atPath: dir) }
@@ -119,5 +172,15 @@ import Testing
         let r = try await gh.run(args)
         #expect(r.status == 2, "\(args)")
         #expect(gh.mergeArgs() == nil)
+    }
+
+    @Test(arguments: settles)
+    func theAnswerIsWhatThePullRequestSaysNotWhatGhSaid(settle: Settle) async throws {
+        let gh = try FakeGitHub(subjects: ["x"], lastBody: Self.agent, states: settle.states, merges: settle.merges)
+        defer { gh.remove() }
+        let r = try await gh.run(["12", Self.sha])
+        #expect(r.status == settle.status, "\(r.out)\(r.err)")
+        #expect(gh.merges() == settle.calls)
+        #expect((r.out + r.err).contains(settle.says), "\(r.out)\(r.err)")
     }
 }
