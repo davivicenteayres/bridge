@@ -13,7 +13,6 @@ pub fn home_relative(text: &str, home: &str) -> String {
     if base.chars().count() <= 1 {
         return text.to_owned();
     }
-    let windows = base.contains('\\');
     let forms: Vec<Vec<char>> = [
         base.to_owned(),
         base.replace('/', "\\/"),
@@ -26,7 +25,7 @@ pub fn home_relative(text: &str, home: &str) -> String {
     let mut out = String::new();
     let mut at = 0;
     while let Some(character) = text.get(at) {
-        if let Some(form) = forms.iter().find(|form| is_home(&text, at, form, windows)) {
+        if let Some(form) = forms.iter().find(|form| is_home(&text, at, form)) {
             out.push('~');
             at += form.len();
         } else {
@@ -37,18 +36,15 @@ pub fn home_relative(text: &str, home: &str) -> String {
     out
 }
 
-fn is_home(text: &[char], at: usize, base: &[char], ignore_case: bool) -> bool {
-    let same = |found: &char, wanted: &char| {
-        found == wanted || (ignore_case && found.eq_ignore_ascii_case(wanted))
-    };
+fn is_home(text: &[char], at: usize, base: &[char]) -> bool {
     text.get(at..at + base.len()).is_some_and(|found| {
         found
             .iter()
             .zip(base)
-            .all(|(found, wanted)| same(found, wanted))
-    }) && text
-        .get(at + base.len())
-        .is_none_or(|next| !next.is_alphanumeric() && !matches!(next, '_' | '-' | '.'))
+            .all(|(found, wanted)| found.eq_ignore_ascii_case(wanted))
+    }) && text.get(at + base.len()).is_none_or(|next| {
+        next.is_whitespace() || matches!(next, '/' | '\\' | '"' | '\'') || ends_a_name(*next)
+    })
 }
 
 pub fn command(executable: &str, arguments: &[String], home: &str) -> String {
@@ -97,17 +93,19 @@ pub fn first_line(text: &str) -> Option<String> {
     (!line.trim().is_empty()).then_some(line)
 }
 
+const fn ends_a_name(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+        )
+}
+
 fn name_after(text: &[char], from: usize) -> Option<usize> {
     let name: Vec<&char> = text
         .get(from..)?
         .iter()
-        .take_while(|character| {
-            !character.is_control()
-                && !matches!(
-                    character,
-                    '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
-                )
-        })
+        .take_while(|character| !ends_a_name(**character))
         .collect();
     let spaces = name
         .iter()
@@ -143,7 +141,20 @@ fn folder_named(text: &[char], at: usize, word: &str) -> Option<usize> {
 fn begins_a_path(text: &[char], at: usize) -> bool {
     at.checked_sub(1)
         .and_then(|before| text.get(before))
-        .is_none_or(|before| !before.is_alphanumeric() && !matches!(before, '_' | '-' | '.'))
+        .is_none_or(|before| {
+            !before.is_alphanumeric() && !matches!(before, '_' | '-' | '.' | '/' | '\\')
+        })
+}
+
+fn root_folder_named(text: &[char], at: usize, word: &str) -> Option<usize> {
+    let slashes = text
+        .get(at..)?
+        .iter()
+        .take_while(|character| matches!(character, '/' | '\\'))
+        .count();
+    (slashes > 0 && starts_with(text, at + slashes, word))
+        .then(|| separator(text, at + slashes + word.len()))
+        .flatten()
 }
 
 fn person_folder(text: &[char], at: usize) -> Option<(usize, usize, bool)> {
@@ -157,7 +168,7 @@ fn person_folder(text: &[char], at: usize) -> Option<(usize, usize, bool)> {
     let name = if starts_with(text, at, "/mnt/") && letter(at + 5) {
         folder_named(text, at + 6, "users")
     } else if begins_a_path(text, at) {
-        folder_named(text, at, "users").or_else(|| folder_named(text, at, "home"))
+        root_folder_named(text, at, "users").or_else(|| root_folder_named(text, at, "home"))
     } else {
         None
     }?;
@@ -329,6 +340,26 @@ mod tests {
 
     fn arguments(list: &[&str]) -> Vec<String> {
         list.iter().map(|text| (*text).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_cases_shared_with_the_swift_bridge_come_out_the_same() {
+        let cases = include_str!("../../../../Tests/shared/log-scrub.tsv");
+        let mut checked = 0;
+        let mut wrong = Vec::new();
+        for line in cases.lines().skip(1).filter(|line| !line.is_empty()) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [home, text, expected] = fields[..] else {
+                panic!("linha sem três campos: {line}");
+            };
+            checked += 1;
+            let clean = scrub(text, home);
+            if clean != expected {
+                wrong.push(format!("{home} | {text} | saiu {clean} | devia {expected}"));
+            }
+        }
+        assert!(checked >= 20, "só {checked} casos lidos");
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]
