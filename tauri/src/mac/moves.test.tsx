@@ -50,6 +50,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    resumeCommand: null,
     opensTerminal: false,
     parked: null,
     role: null,

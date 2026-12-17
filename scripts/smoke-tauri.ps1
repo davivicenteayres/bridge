@@ -91,6 +91,22 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $menu = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "agents", "--demo-menu" -PassThru
+  try {
+    $item = "Copiar a pasta"
+    $texts = @()
+    for ($i = 0; $i -lt 30 -and $texts -notcontains $item; $i++) {
+      Start-Sleep -Milliseconds 500
+      if ($menu.HasExited) { throw "com --demo-menu, o app fechou sozinho (saída $($menu.ExitCode))." }
+      $menu.Refresh()
+      if ($menu.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $menu.MainWindowHandle }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-menu-$sha.png")
+    if ($texts -notcontains $item) { throw "com --demo-menu, a primeira sessão devia abrir o menu com '$item'. O que ela diz: $($texts -join ' | ')" }
+  }
+  finally {
+    if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
+  }
   $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
   try {
     Start-Sleep -Seconds 6
@@ -135,7 +151,7 @@ if ($Demo) {
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do menu da sessão, do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Tray) {

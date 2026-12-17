@@ -23,6 +23,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
+    resumeCommand: null,
     opensTerminal: false,
     parked: null,
     role: null,

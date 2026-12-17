@@ -37,6 +37,11 @@ fn start_sheet() -> bool {
     bridge_core::demo::wants_demo_sheet(std::env::args())
 }
 
+#[tauri::command]
+fn start_menu() -> bool {
+    bridge_core::demo::wants_demo_menu(std::env::args())
+}
+
 fn home() -> Option<String> {
     std::env::var(match Computer::current() {
         Computer::Windows => "USERPROFILE",
@@ -203,6 +208,7 @@ fn main() -> ExitCode {
             this_computer,
             start_section,
             start_sheet,
+            start_menu,
             agents::list_agents,
             agents::open_in_terminal,
             agents::resume_agent,
