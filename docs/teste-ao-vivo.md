@@ -451,6 +451,10 @@ no Mac. Sessão de teste nunca é agente de verdade.
 que é clique na tela do Windows (instalar, a bandeja, o Windows Hello, os botões da Bridge de lá) é o
 dono quem faz, sentado no Windows, e o agente diz antes qual clique e o que esperar.
 
+**Todo passo que roda no Windows, com ou sem 🔑, é avisado no canal antes**, como pede a regra do dia
+("o que vai mudar é explicado no canal"): o que vai rodar, onde e o que se espera ver. O 🔑 é o ok do
+dono em cima do aviso, nunca no lugar dele.
+
 **O log da Bridge do Windows fica aberto o teste inteiro**, no Mac, em segundo plano. Cada passo
 abaixo diz a linha que tem que aparecer. A seção "O log da Bridge em Tauri" diz o que cada linha quer
 dizer.
@@ -478,13 +482,15 @@ depois; os outros rodam.
 
 | Passo | Por quê |
 |---|---|
-| 🔑 W1 Instalar | Instala um programa no Windows dele, sem assinatura. |
-| 🔑 W3.4 Reiniciar o Windows | Fecha tudo o que ele tem aberto lá. |
-| 🔑 W4.3 Desligar o Windows com a Bridge aberta | O mesmo. |
+| 🔑 W1.2 Instalar | Instala um programa no Windows dele, sem assinatura. |
+| 🔑 W3: o passo 4 da seção da bandeja (reiniciar o Windows) | Fecha tudo o que ele tem aberto lá. |
+| 🔑 W4: o passo 2 da seção do log (desligar o Windows com a Bridge aberta) | O mesmo. |
 | 🔑 W5.3 Pôr o Mac pra dormir | Para os agentes do canal no Mac enquanto ele dorme. |
 | 🔑 W6.1 Registrar a chave do Windows Hello | Cria uma chave no Windows Hello dele e registra no Mac com Touch ID. |
 | 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. O "Desligar tudo" para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
-| 🔑 W8.1 e W8.3 Liberar e religar o Windows | Muda o estado do Windows. |
+| 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
+| 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
+| 🔑 W10: os passos 1 e 2 do T1 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
 
 ## W1. Instalação
 
@@ -533,33 +539,17 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
 
 ## W3. Bandeja e "Abrir com o Windows"
 
-Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"**, com o dono no Windows e o
-`reg query` pelo `ssh`. O que prova cada um:
-1. **Fechar a janela:** a Bridge sai da barra de tarefas e fica na bandeja. Log: `Janela fechada: a
-   Bridge segue na bandeja.`
-2. **"Sair" no menu da bandeja:** o processo some (`ssh windows 'Get-Process bridge -ErrorAction
-   SilentlyContinue'` vazio). Log: `Fechando: sair.` e `Fechou.`
-3. **Ligar "Abrir com o Windows"** nos Ajustes: o `reg query` mostra o caminho do `bridge.exe`
-   instalado, entre aspas, com `--na-bandeja`.
-4. 🔑 **Reiniciar o Windows** com o elo ligado no Mac. Depois de entrar na conta: a Bridge na bandeja,
-   sem janela. Log: `Abriu com o Windows, sem janela: a Bridge está na bandeja.` O elo volta sozinho
-   (o rodapé do W5.1), sem ninguém abrir a Bridge.
-5. **Desligar o interruptor:** o `reg query` não acha mais o valor.
+Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"** (#105), como estão lá, com o
+dono no Windows. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
+(reiniciar o Windows), com o elo ligado no Mac: **o elo volta sozinho**, com o rodapé do W5.1, sem
+ninguém abrir a Bridge.
 → parte da caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows…"**.
 
 ## W4. O log
 
-Os passos 1 a 4 da seção **"O log da Bridge em Tauri"**. O que prova cada um:
-1. **Seguir o arquivo:** o `Get-Content -Wait` do começo desta parte mostra as linhas de cada passo
-   enquanto o teste anda.
-2. **Um giro com o arquivo aberto:** com o `Get-Content -Wait` ligado, o log passa do limite e gira
-   (`bridge.log` vira `bridge.1.log`). A linha `O arquivo do log passou do limite e não deu pra
-   girar…` aparece no máximo uma vez, e o log continua.
-3. **"Abrir o log"** nos Ajustes: o Explorador abre `%LOCALAPPDATA%\Bridge\Logs`.
-4. 🔑 **Desligar o Windows com a Bridge aberta** (Iniciar, Desligar). Depois de religar, a última
-   linha da abertura anterior é `Fechando: o Windows está desligando ou saindo da conta, ou um
-   instalador pediu pra fechar` e `Fechou.`. Se não for, a primeira linha da abertura nova diz que a
-   anterior não fechou direito, com o pid e a hora: anotar no relatório.
+Os passos 1 a 4 da seção **"O log da Bridge em Tauri"** (#91), como estão lá, com o dono no Windows. O
+passo 5 de lá é do Mac e fica fora desta parte. Este roteiro só acrescenta que o `Get-Content -Wait`
+do passo 1 de lá é o que fica aberto desde o começo desta parte.
 → parte da caixa **"As mesmas funções da Bridge do Mac…"**.
 
 ## W5. O elo
