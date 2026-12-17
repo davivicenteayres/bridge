@@ -41,8 +41,9 @@ try {
   }
   $wanted = "Voc$([char]0xEA) est$([char]0xE1) no Windows."
   $session = "side-project-b1"
+  $footer = "Mac $([char]0xB7) conectado"
   $texts = @()
-  for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and $texts -notcontains $session)); $i++) {
+  for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and ($texts -notcontains $session -or $texts -notcontains $footer))); $i++) {
     Start-Sleep -Milliseconds 500
     $texts = Read-Window $app.MainWindowHandle
   }
@@ -50,6 +51,7 @@ try {
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | ')" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
+  if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
   if (-not $app.CloseMainWindow()) { throw "o app não recebeu o pedido de fechar." }
   if (-not $app.WaitForExit(5000)) { throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido." }
   Write-Output "a Bridge em Tauri abriu, ficou de pé $Seconds s, disse '$wanted' e fechou (pid $($app.Id))."

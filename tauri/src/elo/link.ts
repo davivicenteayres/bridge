@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { computerName } from "../computer.ts";
 import type { Here } from "../here.ts";
@@ -33,48 +32,32 @@ export function footerLine(here: Here, link: EloLinkState | null): string {
 }
 
 export type LinkSource = {
-  read: () => Promise<EloLinkState | null>;
-  watch: (on: (state: EloLinkState) => void) => Promise<() => void>;
+  watch: (on: (state: EloLinkState) => void) => Promise<void>;
 };
 
 export const coreLink: LinkSource = {
-  read: async () => parseLinkState(await invoke("elo_state")),
-  watch: (on) =>
-    listen<unknown>("elo-state", (event) => {
-      const state = parseLinkState(event.payload);
+  watch: async (on) => {
+    const onState = new Channel<unknown>((message) => {
+      const state = parseLinkState(message);
       if (state) on(state);
-    }),
+    });
+    await invoke("elo_state", { onState });
+  },
 };
 
 export function useLink(source: LinkSource = coreLink): EloLinkState | null {
   const [link, setLink] = useState<EloLinkState | null>(null);
   useEffect(() => {
     let current = true;
-    let stop: (() => void) | null = null;
-    source.read().then(
-      (state) => {
-        if (current) setLink(state);
-      },
-      () => {
-        if (current) setLink(null);
-      },
-    );
     source
       .watch((state) => {
         if (current) setLink(state);
       })
-      .then(
-        (unlisten) => {
-          if (current) stop = unlisten;
-          else unlisten();
-        },
-        () => {
-          if (current) setLink(null);
-        },
-      );
+      .catch(() => {
+        // Sem o canal, o rodapé fica com o último estado que chegou; sem nenhum, diz que o Mac não está ligado.
+      });
     return () => {
       current = false;
-      stop?.();
     };
   }, [source]);
   return link;
