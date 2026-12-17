@@ -55,6 +55,7 @@ public enum AutoAccept {
         waits=$2
         yes=$3
         shift 3
+        [[ $waits == <-> ]] || exit 2
         screen=/usr/bin/screen
         name=kb-accept-$$-$RANDOM
         dump=$(/usr/bin/mktemp -t kb-accept) || exit 5

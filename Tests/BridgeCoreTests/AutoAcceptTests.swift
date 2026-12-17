@@ -339,6 +339,17 @@ private func runScript(
         #expect(ran.marked)
     }
 
+    @Test func aCountThatIsNotANumberStopsTheScriptBeforeAnythingRuns() async throws {
+        let proof = FileManager.default.temporaryDirectory.appending(path: "kb-accept-proof-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: proof) }
+
+        let ran = try await runScript(prompt: "once", moveWaits: "x[$(/usr/bin/touch \(proof.path))]")
+
+        #expect(ran.outcome == .failed(2))
+        #expect(!ran.marked)
+        #expect(!FileManager.default.fileExists(atPath: proof.path))
+    }
+
     @Test func aPromptWhereTheMarkNeverMovesIsGivenUpWithoutConfirmingAnything() async throws {
         let ran = try await runScript(prompt: "stuck", moveWaits: "3")
 
