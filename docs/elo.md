@@ -102,7 +102,7 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 - O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
 - `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
-- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando).
+- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). Sem `name`, o Mac escolhe como a folha do app (atalho do preset + pasta), mostra no `summary` e põe no texto assinado como `mac.name` (§5), e a sessão abre com esse nome.
 - **O convite não é texto livre** (#3132, #3136). Pelo elo, o primeiro prompt de uma sessão é sempre um `kiwi join`, que o Mac monta. O Windows manda só as partes, em `join`: `{"code","nick","invite"}`.
   - `code`: o código do canal (o que o `kiwi join` recebe), com a forma de token da Bridge (`CrossingAgent.isToken`: letras, números, `_`, `-`, até 200, sem começar com `-`), e **de um canal que o `kiwi` do Mac já conhece**, conferido pelo código → sala que a Bridge já lê (#3139, #3160). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá.
   - `nick`: letras minúsculas, números e `-`, até 32.
@@ -130,6 +130,7 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
 1. O Windows manda `elo.challenge` com a `action` e os `args` que vai pedir. O Mac confere os `args` como no pedido de verdade (forma, existência, preset, pasta, canal; num build, as portas do §3 do `SECURITY.md`) e devolve:
    - `nonce`: 32 bytes aleatórios em **base64url sem `=`** (43 caracteres), que vale **uma vez, por 2 minutos**, e só pra essa ação com esses `args`;
    - `summary`: as linhas que a Bridge do Windows mostra antes de pedir o Hello, em português (num build: repo, commit e comando, que vêm do Mac).
+   - `signed`: as linhas que o Mac põe no texto assinado depois dos args, já prontas (`nome:valor`) e na ordem do texto; `[]` quando não há (T3397). Hoje: `mac.name` num `session.start` sem `name`, e `repo`, `commit` e `command` num build.
 2. **A Bridge do Windows mostra o `summary` e só então pede o Windows Hello**, porque a caixa do Hello não mostra o que assina. Ela assina este texto, em UTF-8, com `\n` no fim de cada linha:
    ```
    kiwibridge-elo-action-v1
@@ -140,7 +141,7 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
    - O valor é a string que chegou, **exatamente igual**, sem normalizar (nada de NFC/NFD nem de resolver link no `folder`). Um valor com `\n` ou outro caractere de controle já é `bad_args` no `elo.challenge`.
    - Uma linha por arg, em **ordem dos bytes do nome** (`folder` < `join.code` < `join.invite.sha256` < `join.nick` < `name` < `preset`), pra Rust e Swift ordenarem igual. Um arg dentro de outro vira `pai.filho` (`join.code`, `join.invite`, `join.nick`). Arg opcional ausente não tem linha. `mac.park` e `mac.resume` não têm nenhuma.
    - O `join.invite` entra como `join.invite.sha256:<SHA-256 do convite, 64 hex minúsculos>`, não o texto inteiro.
-   - Num build, entram também as linhas que vêm do Mac, depois dos args: `repo:`, `commit:` (40 hex) e `command:`.
+   - Depois dos args entram as linhas do `signed` do challenge, cada uma como veio, na ordem em que veio. O Mac monta as dele com a mesma função do texto (`Elo.Line.text`), então as duas pontas não divergem. Num build, são `repo:`, `commit:` (40 hex) e `command:`. Num `session.start` sem `name`, é `mac.name:` com o nome que o Mac escolheu e mostrou no `summary`: se esse nome mudar entre o challenge e o pedido (outra sessão o tomou), o texto não bate e o pedido volta `not_allowed`.
 3. Manda o pedido com `"approval":{"key","nonce","signature"}` (`signature` em base64 padrão). O Mac remonta o texto **com os `args` do pedido conferidos e os dados dele**, nunca com um texto do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e só então roda.
 
 O `elo.challenge` é livre, então o Mac guarda **no máximo 8 `nonce` abertos** por conexão (o mais velho sai quando chega o 9º) e apaga todos quando a conexão cai.

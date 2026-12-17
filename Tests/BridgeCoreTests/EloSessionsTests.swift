@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import Testing
@@ -91,7 +92,8 @@ struct EloSessionsTests {
         #expect(planned.new.device == .mac)
         #expect(planned.new.preset.id == "builder")
         #expect(planned.new.name == "b-side-project-2")
-        #expect(planned.checked.signed.isEmpty)
+        #expect(planned.checked.signed == [Elo.Line("mac.name", "b-side-project-2")])
+        #expect(try EloSessionRules.start(F.start(name: "outra"), facts: F.facts()).get().checked.signed.isEmpty)
         #expect(
             planned.checked.summary == [
                 "Abrir uma sessão no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta: \(F.folder)/", "Nome: b-side-project-2",
@@ -160,15 +162,16 @@ struct EloSessionsTests {
 }
 
 final class FakeEloSessions: EloSessions {
-    let facts: EloSessionFacts
+    let facts: Mutex<EloSessionFacts>
     let ran = Mutex<[Elo.Action]>([])
 
-    init(facts: EloSessionFacts = EloSessionFixture.facts()) { self.facts = facts }
+    init(facts: EloSessionFacts = EloSessionFixture.facts()) { self.facts = Mutex(facts) }
 
-    func presets() async -> [Preset] { facts.presets }
+    func presets() async -> [Preset] { facts.withLock { $0.presets } }
 
     func check(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
-        switch command {
+        let facts = facts.withLock { $0 }
+        return switch command {
         case .sessionStart(let start): EloSessionRules.start(start, facts: facts).map(\.checked)
         case .sessionStop(let id): EloSessionRules.stop(session: id, facts: facts).map(\.1)
         default: .failure(.notServed)
@@ -188,6 +191,7 @@ final class FakeEloSessions: EloSessions {
         struct Result: Decodable {
             var nonce: String
             var summary: [String]
+            var signed: [String]
         }
         var result: Result?
         var error: EloConversationTests.Answer.Failure?
@@ -238,28 +242,59 @@ final class FakeEloSessions: EloSessions {
         #expect(try EloConversationTests.answer(refused).error?.code == "unknown_action")
     }
 
+    static func windowsText(_ result: Challenged.Result) -> String {
+        let invite = SHA256.hash(data: Data(F.invite().utf8)).map { String(format: "%02x", $0) }.joined()
+        let args = ["folder:\(F.folder)", "join.code:\(F.code)", "join.invite.sha256:\(invite)", "join.nick:b3", "preset:builder"]
+        let lines = ["kiwibridge-elo-action-v1", "action:session.start"] + args + result.signed + ["nonce:\(result.nonce)"]
+        return lines.map { $0 + "\n" }.joined()
+    }
+
     @Test func aSignedStartOpensTheSessionOnce() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let key = try TestHelloKey()
         let sessions = FakeEloSessions()
         let talk = try await talk(sessions, key: key)
         let args = Self.startArgs()
-        let challenged = try await challenge(talk, "session.start", args)
-        let result = try #require(challenged.result)
+        let result = try #require(try await challenge(talk, "session.start", args).result)
         #expect(result.summary.first == "Abrir uma sessão no Mac")
-        let command = try Self.command("session.start", args)
-        let checked = try await sessions.check(command).get()
-        let body = try #require(EloApproval.body(command, checked: checked))
-        #expect(body.contains("join.invite.sha256:"))
-        #expect(!body.contains(F.invite()))
-        let signature = try key.sign(EloApproval.text(body: body, nonce: result.nonce))
-        let line = approved("session.start", args, nonce: result.nonce, signature: signature)
+        #expect(result.summary.last == "Canal: side-project, como @b3")
+        #expect(result.summary.contains("Nome: b-side-project-2"))
+        #expect(result.signed == ["mac.name:b-side-project-2"])
+        let line = approved("session.start", args, nonce: result.nonce, signature: try key.sign(Self.windowsText(result)))
         let answer = try #require(await talk.receive(line).lines.first)
         #expect(answer.contains(#""ok":true"#) && answer.contains(#""shortID":"abcd1234""#))
         #expect(sessions.ran.withLock { $0 } == [.sessionStart])
         let again = await talk.receive(line).lines.first
         #expect(try EloConversationTests.answer(again).error?.code == "not_allowed")
         #expect(sessions.ran.withLock { $0 } == [.sessionStart])
+    }
+
+    @Test func aNameTheMacChoseThatChangesBeforeTheRequestIsRefused() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let key = try TestHelloKey()
+        let sessions = FakeEloSessions()
+        let talk = try await talk(sessions, key: key)
+        let args = Self.startArgs()
+        let result = try #require(try await challenge(talk, "session.start", args).result)
+        #expect(result.signed == ["mac.name:b-side-project-2"])
+        sessions.facts.withLock { facts in
+            facts.sessions.sessions.append(
+                BackgroundSession(
+                    sessionID: "99999999-2222-3333-4444-555555555555", name: "b-side-project-2", cwd: F.folder, kind: .background, pid: 44,
+                    startedAt: Date(timeIntervalSince1970: 0)))
+        }
+        let line = approved("session.start", args, nonce: result.nonce, signature: try key.sign(Self.windowsText(result)))
+        #expect(try EloConversationTests.answer(await talk.receive(line).lines.first).error?.code == "not_allowed")
+        #expect(sessions.ran.withLock { $0 }.isEmpty)
+    }
+
+    @Test func aNameTheWindowsChoseAddsNoMacLine() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let talk = try await talk(FakeEloSessions(), key: try TestHelloKey())
+        let named = #"{"preset":"builder","folder":"\#(F.folder)","name":"outra","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
+        let result = try #require(try await challenge(talk, "session.start", named).result)
+        #expect(result.signed.isEmpty)
+        #expect(result.summary.contains("Nome: outra"))
     }
 
     @Test func aClosedPresetGetsNoNonceAndNothingRuns() async throws {

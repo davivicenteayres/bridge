@@ -10,6 +10,8 @@ extension Elo {
             self.name = name
             self.value = value
         }
+
+        public var text: String { "\(name):\(value)" }
     }
 
     public struct Checked: Sendable, Equatable {
@@ -53,7 +55,7 @@ public enum EloApproval {
     public static func body(_ command: Elo.Command, checked: Elo.Checked) -> String? {
         let lines = [Elo.Line("action", command.action.rawValue)] + args(of: command) + checked.signed
         guard lines.allSatisfy({ isClean($0.name) && isClean($0.value) }) else { return nil }
-        return header + "\n" + lines.map { "\($0.name):\($0.value)\n" }.joined()
+        return header + "\n" + lines.map { $0.text + "\n" }.joined()
     }
 
     static func isClean(_ text: String) -> Bool {
