@@ -9,18 +9,26 @@ pub fn scrub(text: &str, home: &str) -> String {
 }
 
 pub fn home_relative(text: &str, home: &str) -> String {
-    let base: Vec<char> = home.trim_end_matches(['/', '\\']).chars().collect();
-    if base.len() <= 1 {
+    let base = home.trim_end_matches(['/', '\\']);
+    if base.chars().count() <= 1 {
         return text.to_owned();
     }
-    let windows = base.contains(&'\\');
+    let windows = base.contains('\\');
+    let forms: Vec<Vec<char>> = [
+        base.to_owned(),
+        base.replace('/', "\\/"),
+        base.replace('\\', "\\\\"),
+    ]
+    .iter()
+    .map(|form| form.chars().collect())
+    .collect();
     let text: Vec<char> = text.chars().collect();
     let mut out = String::new();
     let mut at = 0;
     while let Some(character) = text.get(at) {
-        if is_home(&text, at, &base, windows) {
+        if let Some(form) = forms.iter().find(|form| is_home(&text, at, form, windows)) {
             out.push('~');
-            at += base.len();
+            at += form.len();
         } else {
             out.push(*character);
             at += 1;
@@ -138,48 +146,42 @@ fn begins_a_path(text: &[char], at: usize) -> bool {
         .is_none_or(|before| !before.is_alphanumeric() && !matches!(before, '_' | '-' | '.'))
 }
 
-fn windows_users_folder(text: &[char], at: usize) -> Option<usize> {
+fn person_folder(text: &[char], at: usize) -> Option<(usize, usize, bool)> {
     let letter = |at: usize| text.get(at).is_some_and(char::is_ascii_alphabetic);
-    if letter(at) && text.get(at + 1) == Some(&':') {
-        return folder_named(text, at + 2, "users");
+    if letter(at)
+        && text.get(at + 1) == Some(&':')
+        && let Some(name) = folder_named(text, at + 2, "users")
+    {
+        return Some((name, name_after(text, name)?, true));
     }
-    (starts_with(text, at, "/mnt/") && letter(at + 5))
-        .then(|| folder_named(text, at + 6, "users"))
-        .flatten()
-}
-
-fn person_folder(text: &[char], at: usize) -> Option<(usize, String)> {
-    if let Some(name) = windows_users_folder(text, at) {
-        return Some((name_after(text, name)?, "%USERPROFILE%".to_owned()));
-    }
-    if !begins_a_path(text, at) {
-        return None;
-    }
-    let slash = text.get(at) == Some(&'/') || text.get(at + 1) == Some(&'/');
-    if let Some(name) = folder_named(text, at, "users") {
-        let with = if slash {
-            format!("/Users/{PERSON}")
-        } else {
-            "%USERPROFILE%".to_owned()
-        };
-        return Some((name_after(text, name)?, with));
-    }
-    if slash && let Some(name) = folder_named(text, at, "home") {
-        return Some((name_after(text, name)?, format!("/home/{PERSON}")));
-    }
-    None
+    let name = if starts_with(text, at, "/mnt/") && letter(at + 5) {
+        folder_named(text, at + 6, "users")
+    } else if begins_a_path(text, at) {
+        folder_named(text, at, "users").or_else(|| folder_named(text, at, "home"))
+    } else {
+        None
+    }?;
+    Some((name, name_after(text, name)?, false))
 }
 
 fn replace_people(text: &[char]) -> Vec<char> {
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
     while let Some(character) = text.get(at) {
-        if let Some((end, with)) = person_folder(text, at) {
-            out.extend(with.chars());
-            at = end;
-        } else {
-            out.push(*character);
-            at += 1;
+        match person_folder(text, at) {
+            Some((_, end, true)) => {
+                out.extend("%USERPROFILE%".chars());
+                at = end;
+            }
+            Some((name, end, false)) => {
+                out.extend(text.get(at..name).unwrap_or_default());
+                out.extend(PERSON.chars());
+                at = end;
+            }
+            None => {
+                out.push(*character);
+                at += 1;
+            }
         }
     }
     out
@@ -439,7 +441,7 @@ mod tests {
             ("abriu C:/Users/Dev Test/code", "abriu %USERPROFILE%/code"),
             (
                 "abriu /mnt/c/Users/Dev Test/code",
-                "abriu %USERPROFILE%/code",
+                "abriu /mnt/c/Users/‹pessoa›/code",
             ),
             (
                 "{\"cwd\":\"C:\\\\Users\\\\devtest\\\\code\"}",
@@ -450,13 +452,18 @@ mod tests {
                 "erro em \"~\" agora",
             ),
             (
+                "{\"cwd\":\"C:\\\\Users\\\\Dev Test\\\\code\"}",
+                "{\"cwd\":\"~\\\\code\"}",
+            ),
+            ("em C:\\Users\\O'Brien\\x", "em %USERPROFILE%\\x"),
+            (
                 "falhou: C:\\Users\\Outra Pessoa: acesso negado",
                 "falhou: %USERPROFILE%: acesso negado",
             ),
         ] {
             let clean = scrub(text, home);
             assert_eq!(clean, expected);
-            let lower = clean.to_lowercase();
+            let lower = clean.replace("‹pessoa›", "").to_lowercase();
             for name in ["dev", "test", "outra", "pessoa"] {
                 assert!(!lower.contains(name), "{clean}");
             }
@@ -484,24 +491,32 @@ mod tests {
         for (text, expected) in [
             (
                 "{\"cwd\":\"\\/Users\\/dev\\/code\\/app\"}",
-                "{\"cwd\":\"/Users/‹pessoa›\\/code\\/app\"}",
+                "{\"cwd\":\"~\\/code\\/app\"}",
             ),
             (
                 "{\"cwd\":\"\\/Users\\/outra\\/code\"}",
-                "{\"cwd\":\"/Users/‹pessoa›\\/code\"}",
+                "{\"cwd\":\"\\/Users\\/‹pessoa›\\/code\"}",
             ),
             (
                 "{\"cwd\":\"C:\\\\Users\\\\outra\\\\code\"}",
                 "{\"cwd\":\"%USERPROFILE%\\\\code\"}",
             ),
-            ("em /USERS/outra/code", "em /Users/‹pessoa›/code"),
+            ("em /USERS/outra/code", "em /USERS/‹pessoa›/code"),
             ("em C:\\USERS\\OUTRA\\code", "em %USERPROFILE%\\code"),
             ("em /Users/Outra Pessoa/code", "em /Users/‹pessoa›/code"),
             ("em /home/outra pessoa/code", "em /home/‹pessoa›/code"),
-            ("em \\Users\\Outra Pessoa\\code", "em %USERPROFILE%\\code"),
+            (
+                "em \\Users\\Outra Pessoa\\code",
+                "em \\Users\\‹pessoa›\\code",
+            ),
             (
                 "em file:///Users/outra/x.txt",
                 "em file:///Users/‹pessoa›/x.txt",
+            ),
+            ("em /Users/O'outra/x", "em /Users/‹pessoa›/x"),
+            (
+                "falhou: /Users/outra: sem acesso",
+                "falhou: /Users/‹pessoa›: sem acesso",
             ),
         ] {
             let clean = scrub(text, HOME);
