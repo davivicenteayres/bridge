@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod log_place;
 mod presets;
 mod settings;
 
@@ -24,12 +25,20 @@ fn start_section() -> Option<String> {
         .flatten()
 }
 
+fn home() -> Option<String> {
+    std::env::var(match Computer::current() {
+        Computer::Windows => "USERPROFILE",
+        Computer::Mac => "HOME",
+    })
+    .ok()
+}
+
 fn open_log(demo: bool) -> Arc<AppLog> {
     let computer = Computer::current();
     let variable = |name: &str| std::env::var(name).ok();
-    let (home, place) = match computer {
-        Computer::Windows => (variable("USERPROFILE"), "Windows"),
-        Computer::Mac => (variable("HOME"), "Mac"),
+    let place = match computer {
+        Computer::Windows => "Windows",
+        Computer::Mac => "Mac",
     };
     let file = if demo {
         Some(LogFile::new(
@@ -47,7 +56,7 @@ fn open_log(demo: bool) -> Arc<AppLog> {
     let what = format!("Bridge {} no {place}{mode}", env!("CARGO_PKG_VERSION"));
     Arc::new(AppLog::open(
         file,
-        home.as_deref().unwrap_or_default(),
+        home().as_deref().unwrap_or_default(),
         std::process::id(),
         &what,
         SystemTime::now(),
@@ -104,6 +113,7 @@ fn main() -> ExitCode {
         agents::Agents::logging_to(log.log())
     };
     let in_setup = Arc::clone(&log);
+    let place = log_place::LogPlace::new(log.log(), home().as_deref().unwrap_or_default(), demo);
     let built = tauri::Builder::default()
         .setup(move |app| {
             close_on_signals(app.handle().clone(), in_setup);
@@ -121,6 +131,7 @@ fn main() -> ExitCode {
             Ok(())
         })
         .manage(agents)
+        .manage(place)
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
@@ -137,6 +148,8 @@ fn main() -> ExitCode {
             presets::delete_preset,
             settings::read_settings,
             settings::set_accepts_warnings,
+            log_place::log_folder,
+            log_place::open_log,
         ])
         .build(tauri::generate_context!());
     let app = match built {

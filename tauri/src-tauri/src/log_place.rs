@@ -1,0 +1,53 @@
+use std::sync::Arc;
+
+use bridge_core::log::place::{open_outcome, open_request, shown_folder};
+use bridge_core::log::{BridgeLog, LoggingRunner};
+use bridge_core::{CommandRunner, Computer, ProcessRunner};
+use tauri::State;
+
+pub struct LogPlace {
+    log: Arc<BridgeLog>,
+    shown: Option<String>,
+    runner: Option<Arc<dyn CommandRunner>>,
+}
+
+impl LogPlace {
+    pub fn new(log: Arc<BridgeLog>, home: &str, demo: bool) -> Self {
+        let local = std::env::var("LOCALAPPDATA").ok();
+        let shown = log
+            .file()
+            .map(|file| shown_folder(Computer::current(), file.folder(), local.as_deref(), home));
+        let runner: Option<Arc<dyn CommandRunner>> = if demo {
+            None
+        } else {
+            Some(Arc::new(LoggingRunner::new(
+                ProcessRunner,
+                Arc::clone(&log),
+            )))
+        };
+        Self { log, shown, runner }
+    }
+}
+
+#[tauri::command]
+pub fn log_folder(place: State<'_, LogPlace>) -> Option<String> {
+    place.shown.clone()
+}
+
+#[tauri::command]
+pub async fn open_log(place: State<'_, LogPlace>) -> Result<(), String> {
+    let Some(file) = place.log.file() else {
+        return Err("A Bridge não achou onde gravar o log neste computador.".to_owned());
+    };
+    let Some(runner) = &place.runner else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(file.folder())
+        .map_err(|error| format!("Não deu pra criar a pasta do log: {error}"))?;
+    let computer = Computer::current();
+    let root = std::env::var("SystemRoot").ok();
+    let result = runner
+        .run(open_request(computer, file, root.as_deref()))
+        .await;
+    open_outcome(computer, &result)
+}
