@@ -57,7 +57,16 @@ const fromCore = {
       attachCommand: null,
     },
   ],
-  agents: [{ name: "@exp", role: "explorer", project: "web-server", task: null, mood: "resting" }],
+  agents: [
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+    },
+  ],
 };
 
 function live(): MacView {
@@ -81,7 +90,14 @@ test("the Mac view from the core is read, and anything else is refused", () => {
   const view = live();
   expect(view.status).toEqual({ onPower: true, lidOpen: true });
   expect(view.agents).toEqual([
-    { name: "@exp", role: "explorer", project: "web-server", task: null, mood: "resting" },
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+    },
   ]);
   expect(parseMacView({ ...fromCore, link: "maybe" })).toBeNull();
   expect(

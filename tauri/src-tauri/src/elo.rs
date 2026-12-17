@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bridge_core::elo::{
-    ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, EloLink, EloLinkState, KeyState,
-    demo_ask,
+    ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
+    KeyState, MacMover, demo_ask,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -16,6 +16,19 @@ pub struct Elo {
 }
 
 impl Elo {
+    pub fn mover(&self) -> Option<Arc<dyn MacMover>> {
+        if self.demo {
+            return Some(Arc::new(DemoMover));
+        }
+        self.link
+            .client()
+            .map(|client| Arc::new(client) as Arc<dyn MacMover>)
+    }
+
+    pub fn approver(&self) -> Arc<Approvals> {
+        Arc::clone(&self.approvals)
+    }
+
     pub fn real() -> Self {
         Self {
             link: Arc::new(EloLink::default()),

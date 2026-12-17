@@ -52,6 +52,17 @@ impl Agents {
     }
 }
 
+impl Agents {
+    pub async fn label_of(&self, session: &str) -> Option<String> {
+        let view = agents::view(&self.sessions.list().await);
+        view.background
+            .iter()
+            .chain(&view.in_terminal)
+            .find(|line| line.session_id.as_deref() == Some(session))
+            .map(|line| line.label.clone())
+    }
+}
+
 #[tauri::command]
 pub async fn list_agents(agents: State<'_, Agents>) -> Result<AgentsView, String> {
     Ok(agents::view(&agents.sessions.list().await))

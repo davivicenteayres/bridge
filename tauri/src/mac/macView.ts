@@ -15,6 +15,7 @@ export type MacStatus = {
 };
 
 export type MacAgent = {
+  session: string | null;
   name: string;
   role: Role | null;
   project: string;
@@ -81,12 +82,14 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
 function parseAgent(value: unknown): MacAgent | null {
   if (!isRecord(value)) return null;
   const { name, project } = value;
+  const session = optionalText(value["session"]);
   const role = parseRole(value["role"]);
   const task = optionalText(value["task"]);
   const mood = parseMood(value["mood"]);
   if (typeof name !== "string" || typeof project !== "string") return null;
-  if (role === undefined || task === undefined || mood === null) return null;
-  return { name, role, project, task, mood };
+  if (session === undefined || role === undefined || task === undefined || mood === null)
+    return null;
+  return { session, name, role, project, task, mood };
 }
 
 function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
@@ -126,7 +129,8 @@ export function seenLine(view: MacView): string | null {
 }
 
 export function placeAgents(view: MacView): Agent[] {
-  return view.agents.map(({ name, role, project, task, mood }) => ({
+  return view.agents.map(({ session, name, role, project, task, mood }) => ({
+    session,
     name,
     role,
     project,

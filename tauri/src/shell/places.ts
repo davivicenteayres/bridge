@@ -8,6 +8,7 @@ export type Agent = {
   task: string | null;
   mood: Mood;
   stays?: string;
+  session?: string | null;
 };
 
 export type Place = {

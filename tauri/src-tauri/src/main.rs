@@ -3,6 +3,7 @@
 mod agents;
 mod elo;
 mod game_mode;
+mod mac_moves;
 mod mac_view;
 mod presets;
 mod settings;
@@ -75,6 +76,7 @@ fn main() -> ExitCode {
         })
         .manage(agents)
         .manage(elo)
+        .manage(mac_moves::Moves::default())
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
@@ -100,6 +102,8 @@ fn main() -> ExitCode {
             elo::elo_register,
             elo::elo_approval,
             elo::elo_answer,
+            mac_moves::mac_moves_offered,
+            mac_moves::mac_move,
         ])
         .build(tauri::generate_context!());
     let app = match built {

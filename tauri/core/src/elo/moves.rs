@@ -319,7 +319,10 @@ pub async fn run_moves(
             on_event(index, event)
         })
         .await;
-        let stop = matches!(outcome, MoveOutcome::Refused | MoveOutcome::Expired);
+        let stop = matches!(
+            outcome,
+            MoveOutcome::Refused | MoveOutcome::Expired | MoveOutcome::NotOffered
+        );
         outcomes.push(outcome);
         if stop {
             break;
