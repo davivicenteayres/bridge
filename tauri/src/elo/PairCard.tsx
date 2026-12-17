@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import type { EloLinkState } from "./link.ts";
+import {
+  corePairing,
+  formatCode,
+  pairCard,
+  pairTexts,
+  problemOf,
+  type KeyView,
+  type PairAction,
+  type PairCardModel,
+  type PairSource,
+  type PairView,
+} from "./pairing.ts";
+
+export function PairCard({
+  model,
+  onAction,
+}: {
+  model: PairCardModel;
+  onAction: (action: PairAction) => void;
+}) {
+  return (
+    <section className="pair" aria-label={pairTexts.title}>
+      <h3>{pairTexts.title}</h3>
+      {model.code === null ? null : (
+        <p className="pair-code" aria-label={`Código ${formatCode(model.code)}`}>
+          {formatCode(model.code)}
+        </p>
+      )}
+      {model.says.map((line) => (
+        <small key={line} className="secondary">
+          {line}
+        </small>
+      ))}
+      {model.problem === null ? null : (
+        <small className="problem" role="alert">
+          {model.problem}
+        </small>
+      )}
+      {model.buttons.length > 0 ? (
+        <div className="pair-buttons">
+          {model.buttons.map((button) => (
+            <button
+              key={button.action}
+              type="button"
+              className={button.primary ? "capsule primary" : "capsule"}
+              disabled={!button.enabled}
+              autoFocus={button.focus === true}
+              onClick={() => onAction(button.action)}
+            >
+              {button.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function LivePairCard({
+  link,
+  source = corePairing,
+}: {
+  link: EloLinkState | null;
+  source?: PairSource;
+}) {
+  const [key, setKey] = useState<KeyView>({ state: "reading" });
+  const [view, setView] = useState<PairView>({ state: "idle" });
+
+  useEffect(() => {
+    let current = true;
+    source.keyState().then(
+      (read) => {
+        if (current) setKey(read);
+      },
+      () => {
+        if (current) setKey({ state: "unreadable" });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [source]);
+
+  function reread() {
+    source.keyState().then(setKey, () => setKey({ state: "unreadable" }));
+  }
+
+  function onAction(action: PairAction) {
+    if (action === "done") {
+      setView({ state: "idle" });
+      reread();
+      return;
+    }
+    if (action === "cancel") {
+      setView({ state: "idle" });
+      return;
+    }
+    if (action === "again") {
+      setView({ state: "confirming" });
+      return;
+    }
+    if (view.state === "working") return;
+    setView({ state: "working" });
+    source.register(action === "confirm").then(
+      (code) => setView({ state: "code", code }),
+      (error: unknown) => {
+        setView({ state: "failed", problem: problemOf(error) });
+        reread();
+      },
+    );
+  }
+
+  return <PairCard model={pairCard(link, key, view)} onAction={onAction} />;
+}

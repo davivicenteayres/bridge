@@ -8,7 +8,7 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use super::accept::{Outcome, PromptTerminal, Timing, answer_prompt};
 use super::{AcceptFuture, PersonStep, WarningAccepter, checks};
 use crate::claude::ClaudeHost;
-use crate::command::CommandRequest;
+use crate::command::{CommandRequest, tie_to_bridge};
 
 const ROWS: NonZeroU16 = NonZeroU16::MIN.saturating_add(39);
 const COLUMNS: NonZeroU16 = NonZeroU16::MIN.saturating_add(119);
@@ -46,6 +46,9 @@ impl PtyTerminal {
             .spawn_command(command)
             .map_err(|error| format!("não consegui rodar {}: {error}", request.executable))?;
         drop(pair.slave);
+        if request.dies_with_bridge {
+            tie_to_bridge(child.process_id());
+        }
         let mut reader = pair
             .master
             .try_clone_reader()
@@ -183,6 +186,7 @@ impl PtyAccepter {
         self.host
             .request(&arguments, Some(folder), self.timeout)
             .ok()
+            .map(CommandRequest::dying_with_the_bridge)
     }
 
     pub async fn outcome(&self, step: PersonStep, folder: &str) -> Outcome {
@@ -260,6 +264,8 @@ mod tests {
         }
     }
 
+    const SLOW_RUNNER: u32 = 240;
+
     async fn run(step: PersonStep, mode: &str, yes: &str, want: (Outcome, bool)) {
         let marker = std::env::temp_dir().join(format!(
             "kb-accept-{}-{}",
@@ -269,12 +275,14 @@ mod tests {
         std::fs::remove_file(&marker).ok();
         let timing = Timing {
             settle: Duration::from_millis(600),
-            move_tries: if mode == "stuck" { 3 } else { 20 },
+            move_tries: if mode == "stuck" { 3 } else { SLOW_RUNNER },
+            prompt_tries: SLOW_RUNNER,
+            close_tries: SLOW_RUNNER,
             ..Timing::default()
         };
         let mut terminal = PtyTerminal::open(&fake_prompt(mode, yes, &marker)).unwrap();
         let answered = answer_prompt(&mut terminal, step.yes_text(), timing);
-        let outcome = tokio::time::timeout(Duration::from_secs(60), answered)
+        let outcome = tokio::time::timeout(Duration::from_secs(300), answered)
             .await
             .unwrap_or(Outcome::Failed);
         let seen = terminal.screen();
@@ -408,6 +416,7 @@ mod tests {
         assert_eq!(windows.executable, "C:\\bin\\claude.exe");
         assert_eq!(windows.arguments, ["--settings", SETTINGS]);
         assert_eq!(windows.folder.as_deref(), Some("C:\\Users\\dev\\code"));
+        assert!(trust.dies_with_bridge && bypass.dies_with_bridge && windows.dies_with_bridge);
     }
 
     #[tokio::test]

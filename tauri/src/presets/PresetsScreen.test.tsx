@@ -74,7 +74,19 @@ test("the switches say their state, and acting without asking is orange", () => 
 
 test("Salvar starts off, with nothing changed", () => {
   const page = render({ state: "seen", presets: [preset()], choices });
-  expect(page).toMatch(/<button type="button" class="prominent" disabled="">Salvar<\/button>/);
+  expect(page).toMatch(
+    /<button type="button" class="capsule primary" disabled="">Salvar<\/button>/,
+  );
+});
+
+test("every action button is a capsule, like in the other tabs", () => {
+  const page = render({ state: "seen", presets: [mine], choices });
+  for (const label of ["Novo preset", "Apagar", "Duplicar", "Salvar"]) {
+    expect(page).toMatch(new RegExp(`<button[^>]* class="capsule[ "][^>]*>${label}</button>`));
+  }
+  expect(page).toMatch(/class="capsule danger"[^>]*>Apagar</);
+  expect(page).toMatch(/class="capsule add"[^>]*>Novo preset</);
+  expect(page).not.toContain("prominent");
 });
 
 test("while reading and on a failure the page says so", () => {

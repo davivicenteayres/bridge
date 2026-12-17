@@ -23,7 +23,7 @@ Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerS
 
 ## 2. As mensagens
 
-UTF-8, **um objeto JSON por linha**, no máximo 64 KiB por linha. Linha maior, JSON inválido ou campo com tipo errado: o Mac responde `bad_message` (quando dá pra saber o `id`) e não roda nada. Três linhas inválidas seguidas derrubam a conexão.
+UTF-8, **um objeto JSON por linha**, no máximo 64 KiB por linha. Linha maior, JSON inválido ou campo com tipo errado: o Mac responde `bad_message` (com o `id`, quando dá pra saber, ou com `"id":null`) e não roda nada. **Uma resposta sem `id` fecha o elo do lado do Windows** (T4309): o Mac só manda isso quando não entendeu a linha, e daí em diante não dá pra saber a qual pedido as respostas pertencem. O Windows entrega o erro ao pedido que esperava, fecha, e o próximo `connect` recomeça. Três linhas inválidas seguidas derrubam a conexão.
 
 Todo objeto tem `"elo": 1` e um `type`.
 
@@ -60,7 +60,9 @@ Todo objeto tem `"elo": 1` e um `type`.
 {"elo":1,"type":"event","id":"r-0009","event":{"step":"copiando a conversa","done":2,"of":5}}
 ```
 
-**Sinal de vida:** numa ação longa, se 30 s passam sem nenhuma linha do pedido, o Mac repete o último `event` dele, igual. Se ainda não houve nenhum, ele manda `{"step":"trabalhando","done":0,"of":0}`. Enquanto o `mac.park` espera turnos, o `step` diz por quem: `esperando o turno de side-project-b1`, ou `esperando o turno de 2 sessões`. Quando um turno acaba, sai um `event` novo com quem ainda falta, e o sinal passa a repetir esse; quando acabam todos, `desligando as sessões`. Depois da resposta, nenhum `event` sai mais com aquele `id`. O Windows trata qualquer linha do pedido como sinal de vida.
+**Sinal de vida e tempo máximo** (T4309, T4444; #4443): numa ação longa, se 30 s passam sem nenhuma linha do pedido, o Mac repete o último `event` dele, igual. Se ainda não houve nenhum, ele manda `{"step":"trabalhando","done":0,"of":0}`. Enquanto o `mac.park` espera turnos, o `step` diz por quem: `esperando o turno de side-project-b1`, ou `esperando o turno de 2 sessões`. Quando um turno acaba, sai um `event` novo com quem ainda falta, e o sinal passa a repetir esse; quando acabam todos, `desligando as sessões`. Depois da resposta, nenhum `event` sai mais com aquele `id`. O Windows trata qualquer linha do pedido como sinal de vida e dá o pedido por perdido depois de **120 s sem nenhuma linha dele** (resposta ou `event`): mostra que o Mac não respondeu e segue com os próximos. Uma resposta que chega depois, com o `id` desse pedido, é descartada e nunca vai pro pedido seguinte.
+
+**Elo parado** (T4686): sem pedido esperando, o Windows manda um `elo.ping` (§3) a cada 30 s, se o Mac anunciou essa ação no `hello`. Se a resposta não vem em 120 s, o Windows **fecha** o elo, em vez de só dar o pedido por perdido, e volta a esperar um relé novo. Sem isso, um relé preso (o Mac dormindo ou sem rede, sem FIN) seguraria o pipe de instância única por até 2 h, com o rodapé dizendo "conectado" e o relé novo do Mac sem conseguir entrar. Um Mac que não anuncia o `elo.ping` nunca recebe um, e o elo com ele fica como antes. O ping é rotina: não aparece no log.
 
 **Ordem:** o Mac atende um pedido por vez, na ordem em que chegam. Com 8 na fila, o 9º volta `busy` na hora.
 
@@ -77,6 +79,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
+| `elo.ping` | `{}` | `{}`, na hora. O Windows manda com o elo parado, pra saber que o Mac ainda está lá (§2). |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
 
 **Ações que mudam algo** (escolha do dono, #3144: **cada uma pede o Windows Hello**). O pedido leva, além dos `args`, um `approval` (§5):
@@ -184,7 +187,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 
 ## 9. Onde está no código
 
-**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). No app (T4471), o `EloLink` usa o mesmo pipe pra sempre (`connect`, elo, `disconnect`, de novo) e o rodapé mostra o estado: `nao-ligado` ("O Mac não está ligado ao Windows") enquanto o pipe espera o relé, inclusive entre o Mac sair e o próximo relé, `procurando` durante a apresentação e `ligado` depois dela. Se o `connect` ou o `disconnect` do pipe dá erro (por exemplo `ERROR_NO_DATA`, um relé que abriu e fechou antes do `connect`), o elo não para: solta o pipe e tenta de novo depois de 1 s, 2 s, 4 s… até 30 s, e volta a 1 s depois de um elo que ligou. No `--demo` o pipe nunca abre. O registro (T4483) fica nos Ajustes do Windows, no grupo "Conexão com o Mac": o `pairing.rs` reaproveita a chave da Bridge no Windows Hello e só cria uma quando falta ou num "Registrar de novo", manda pelo `elo.pair` com o nome `windows-hello` e mostra o código, que a pessoa confere no cartão do Mac. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
 
 **Lado do Mac:**
 
