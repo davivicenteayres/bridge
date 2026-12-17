@@ -158,7 +158,7 @@ final class FakeNativeWindows: NativeWindows {
         let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
         note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções") \(job ? "com" : "sem") jobs\(watched)")
         return state.withLock { s in
-            s.resumedWith = request.options + [request.message]
+            s.resumedWith = (request.name.map { ["--name", $0] } ?? []) + request.options + [request.message]
             guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
             guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
@@ -333,7 +333,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(!world.onWindows(".claude/jobs/7f3c2a10") && !world.onWindows(".kiwibridge/\(world.agent.sessionID).bundle"))
 
         let resumed = world.mac.state.withLock { $0.resumedWith }
-        #expect(Array(resumed.prefix(3)) == ["--resume", world.agent.sessionID, "--bg"])
+        #expect(Array(resumed.prefix(5)) == ["--resume", world.agent.sessionID, "--bg", "--name", world.agent.tab], "a ida mantém o nome")
         #expect(resumed.contains("--model") && resumed.last == world.agent.arrivalPrompt)
 
         #expect(try await world.git("git symbolic-ref --short HEAD") == "t12-fix")

@@ -48,6 +48,8 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         return nil
     }
 
+    public var sessionName: String? { BackgroundSessions.nameProblem(tab) == nil ? tab : nil }
+
     public var rejoinCommand: String { "kiwi join \(channelCode) --as \(handle)" }
 
     static func isName(_ s: String) -> Bool {

@@ -38,6 +38,7 @@ import Testing
 
         let resumed = world.windows.state.withLock { $0.resumedWith }
         #expect(resumed.contains("--model") && resumed.last == world.agent.returnPrompt)
+        #expect(Array(resumed.prefix(2)) == ["--name", world.agent.tab], "a volta mantém o nome da sessão")
         #expect(world.agent.returnPrompt.contains(nativeFolder))
 
         #expect(try await world.windowsGit("git symbolic-ref --short HEAD") == "t12-fix")
@@ -77,7 +78,7 @@ import Testing
         let mac = world.mac.state.withLock { $0 }
         #expect(mac.resumes == 2 && mac.alive)
         #expect(Array(mac.log.suffix(4)) == ["mac seat hold", "mac stop", "mac resume \(world.agent.macFolder)", "mac seat bind +token"])
-        #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", world.agent.stayedPrompt])
+        #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", "--name", world.agent.tab, world.agent.stayedPrompt])
     }
 
     @Test func aDirtyWindowsRepoOrAKeyAlreadyThereStopsNothingOnTheMac() async throws {

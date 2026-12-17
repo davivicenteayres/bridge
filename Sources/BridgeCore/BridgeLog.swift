@@ -27,6 +27,15 @@ public struct BridgeLog: Sendable {
 
     @TaskLocal public static var routine = false
 
+    @TaskLocal public static var expected: Set<Int32> = []
+
+    public static let notFound: Set<Int32> = [1]
+    public static let noSuchObject: Set<Int32> = [1, 128]
+
+    public static func probe<T: Sendable>(_ codes: Set<Int32>, _ body: () async -> T) async -> T {
+        await $expected.withValue(codes) { await body() }
+    }
+
     public static func doing<T: Sendable>(_ area: LogArea, _ text: String, _ body: () async -> T) async -> T {
         await $context.withValue(LogContext(area, text)) { await body() }
     }
@@ -84,6 +93,10 @@ public struct BridgeLog: Sendable {
         let time = LogText.duration(elapsed)
         if result.succeeded {
             write(.debug, area, "\(line)\(input) → 0 em \(time)")
+            return
+        }
+        if !result.timedOut, Self.expected.contains(result.exitCode) {
+            write(.debug, area, "\(line)\(input) → \(result.exitCode) em \(time) (esperado)")
             return
         }
         let end = result.timedOut ? "passou do tempo" : "saiu com \(result.exitCode)"
