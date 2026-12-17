@@ -53,7 +53,7 @@ pub async fn mac_move(
         let name = match &one {
             MacMove::ToMac { session } => agents.label_of(session).await,
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
-            MacMove::Park | MacMove::Resume => None,
+            MacMove::Park | MacMove::ParkNow | MacMove::Resume => None,
         };
         asked.push(Asked { kind: one, name });
     }

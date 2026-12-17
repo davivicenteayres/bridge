@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Session};
+use super::command::{Command, NoArgs, Park, Session};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
 pub const APPROVE_WITHIN: Duration = Duration::from_secs(110);
@@ -19,6 +19,7 @@ pub enum MacMove {
     ToMac { session: String },
     Stop { session: String },
     Park,
+    ParkNow,
     Resume,
 }
 
@@ -31,7 +32,8 @@ impl MacMove {
             Self::ToWindows { session: id } => Command::CrossingToWindows(session(id)),
             Self::ToMac { session: id } => Command::CrossingToMac(session(id)),
             Self::Stop { session: id } => Command::SessionStop(session(id)),
-            Self::Park => Command::MacPark(NoArgs {}),
+            Self::Park => Command::MacPark(Park { now: None }),
+            Self::ParkNow => Command::MacPark(Park { now: Some(true) }),
             Self::Resume => Command::MacResume(NoArgs {}),
         }
     }
@@ -49,6 +51,7 @@ pub enum MoveKind {
     ToMac,
     Stop,
     Park,
+    ParkNow,
     Resume,
 }
 
@@ -65,6 +68,7 @@ impl MacMove {
             MoveKind::ToMac => id().map(|session| Self::ToMac { session }),
             MoveKind::Stop => id().map(|session| Self::Stop { session }),
             MoveKind::Park => alone.then_some(Self::Park),
+            MoveKind::ParkNow => alone.then_some(Self::ParkNow),
             MoveKind::Resume => alone.then_some(Self::Resume),
         }
     }
@@ -76,6 +80,7 @@ impl MacMove {
             Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
             Self::Stop { .. } => format!("Parar {who} no Mac"),
             Self::Park => "Desligar tudo no Mac".to_owned(),
+            Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
         }
     }
@@ -135,6 +140,9 @@ impl MacMover for DemoMover {
             Command::CrossingToWindows(_) => "A sessão sai do Mac e abre no Windows.",
             Command::CrossingToMac(_) => "A sessão sai do Windows e abre no Mac.",
             Command::SessionStop(_) => "A sessão para no Mac.",
+            Command::MacPark(Park { now: Some(true) }) => {
+                "As sessões do Mac param já, sem esperar um ponto seguro, e ficam guardadas pra religar."
+            }
             Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
             _ => "As sessões guardadas voltam a rodar no Mac.",
         };

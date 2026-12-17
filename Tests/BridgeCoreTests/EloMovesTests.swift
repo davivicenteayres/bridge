@@ -100,7 +100,14 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(out[0] == #"{"elo":1,"event":{"done":1,"of":2,"step":"primeiro passo"},"id":"r-9","type":"event"}"#)
         #expect(out[1].contains(#""done":2"#))
         #expect(out[2] == #"{"elo":1,"id":"r-9","ok":true,"result":{"done":["b1"],"problems":[]},"type":"response"}"#)
-        #expect(target.runs == [.park])
+        #expect(target.runs == [.park(now: false)])
+    }
+
+    @Test func parkNowReachesTheMacAsNow() async throws {
+        let target = FakeMoveTarget()
+        let out = try await send(try await talk(target), "mac.park", #"{"now":true}"#)
+        #expect(out.last?.contains(#""ok":true"#) == true)
+        #expect(target.runs == [.park(now: true)])
     }
 
     @Test func aSignatureFromAnotherKeyNeverReachesTheMove() async throws {
@@ -182,7 +189,9 @@ final class FakeMoveTarget: EloMoveTarget {
     @Test func theSummarySaysHowManySessions() async {
         let target = FakeMoveTarget(running: 1, parked: 3)
         let moves = EloMoves(target: target)
-        #expect(await moves.check(.park) == .success(["Desligar tudo no Mac: 1 sessão param num ponto seguro."]))
+        #expect(await moves.check(.park(now: false)) == .success(["Desligar tudo no Mac: 1 sessão param num ponto seguro."]))
+        #expect(
+            await moves.check(.park(now: true)) == .success(["Desligar agora no Mac: 1 sessão param já, sem esperar um ponto seguro."]))
         #expect(await moves.check(.resume) == .success(["Religar o Mac: 3 sessões voltam de onde pararam."]))
     }
 }
@@ -217,7 +226,7 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(MacBusy().eloLine == nil)
         #expect(MacBusy(crossing: true).eloLine == nil)
         let lines = [
-            MacBusy(elo: .park), MacBusy(elo: .resume), MacBusy(elo: .toWindows(session: "a")), MacBusy(elo: .toMac(session: "a")),
+            MacBusy(elo: .park(now: false)), MacBusy(elo: .resume), MacBusy(elo: .toWindows(session: "a")), MacBusy(elo: .toMac(session: "a")),
         ].compactMap(\.eloLine)
         #expect(Set(lines).count == 4)
         for line in lines {
@@ -226,6 +235,6 @@ final class FakeMoveTarget: EloMoveTarget {
             #expect(!line.contains("PC") && !line.contains("elo"))
             #expect(line.count <= 110)
         }
-        #expect(MacBusy(elo: .park).eloLine == "O Windows está estacionando os agentes do Mac. Os botões voltam quando ele terminar.")
+        #expect(MacBusy(elo: .park(now: false)).eloLine == "O Windows está estacionando os agentes do Mac. Os botões voltam quando ele terminar.")
     }
 }

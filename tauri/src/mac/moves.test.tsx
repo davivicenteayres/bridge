@@ -4,14 +4,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
-import { AgentsTab, AwayCard } from "../tabs/AgentsTab.tsx";
+import { AgentsTab, AwayCard, ParkCard } from "../tabs/AgentsTab.tsx";
 import { BridgeTab } from "../tabs/BridgeTab.tsx";
 import type { MacAgent, MacView } from "./macView.ts";
 import { MoveNoteLine } from "./MoveNoteLine.tsx";
 import {
+  actionOf,
   canMove,
   noMoves,
   noteOf,
+  parkMessage,
   parseResults,
   parseStep,
   resultNote,
@@ -22,7 +24,7 @@ import {
 
 const windows: Here = { state: "known", computer: "windows" };
 const onMac: Here = { state: "known", computer: "mac" };
-const everything: MoveKind[] = ["toWindows", "toMac", "stop", "park", "resume"];
+const everything: MoveKind[] = ["toWindows", "toMac", "stop", "park", "parkNow", "resume"];
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const nothing: AgentActions = {
   resume: () => {},
@@ -244,4 +246,33 @@ test("the Mac header's button sits on the right, like ＋ Sessão on the Windows
   expect(html).toMatch(/<button[^>]*class="capsule small head-move"[^>]*>Desligar tudo<\/button>/);
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.head-move \{\s*margin-left: auto;/);
+});
+
+test("turning the Mac off asks first, like the Mac: wait for a safe point or stop now", () => {
+  const html = renderToStaticMarkup(
+    <ParkCard message={parkMessage(2, 1)} canNow onPick={() => {}} onCancel={() => {}} />,
+  );
+  const text = plain(html);
+  expect(text).toContain("Desligar todos os agentes do Mac?");
+  expect(text).toContain("Cancelar");
+  expect(html).toMatch(/<button[^>]*class="capsule danger"[^>]*>Desligar tudo<\/button>/);
+  expect(html).toMatch(
+    /<button[^>]*class="capsule danger"[^>]*>Desligar agora, sem esperar<\/button>/,
+  );
+  const old = plain(
+    renderToStaticMarkup(
+      <ParkCard message={parkMessage(1, 0)} canNow={false} onPick={() => {}} onCancel={() => {}} />,
+    ),
+  );
+  expect(old).not.toContain("sem esperar");
+});
+
+test("the choice says what stops and what stays, and both kinds ask the Mac for mac.park", () => {
+  expect(parkMessage(2, 1)).toStartWith("As 2 sessões em segundo plano do Mac param");
+  expect(parkMessage(2, 1)).toContain("A aberta num terminal fica ligada.");
+  expect(parkMessage(1, 3)).toStartWith("A sessão em segundo plano do Mac para, e o assento dela");
+  expect(parkMessage(1, 3)).toContain("As 3 abertas num terminal ficam ligadas.");
+  expect(parkMessage(1, 0)).not.toContain("terminal");
+  expect(parkMessage(1, 0)).toContain('Com "agora", todas param na hora.');
+  expect(actionOf.parkNow).toBe("mac.park");
 });

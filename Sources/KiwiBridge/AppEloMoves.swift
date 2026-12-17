@@ -38,7 +38,7 @@ final class AppEloMoves: EloMoveTarget {
             Task { await model.refresh() }
         }
         switch move {
-        case .park: return await park(model, progress)
+        case .park(let now): return await park(model, now: now, progress)
         case .resume: return await resume(model)
         case .toMac: return await toMac(move, model, progress)
         case .toWindows(let session): return await toWindows(session, model, progress)
@@ -53,10 +53,12 @@ final class AppEloMoves: EloMoveTarget {
             .mapError { Elo.Failure(.notAllowed, $0.reason) }
     }
 
-    private func park(_ model: AppModel, _ progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
+    private func park(
+        _ model: AppModel, now: Bool, _ progress: @escaping @Sendable (EloProgress) -> Void
+    ) async -> Result<EloMoved, Elo.Failure> {
         let agents = model.macAgents?.agents ?? []
         var park = EloParkProgress(of: agents.count)
-        for await event in model.service.parkMac(agents, now: false) {
+        for await event in model.service.parkMac(agents, now: now) {
             if let step = park.apply(event) { progress(step) }
         }
         return .success(park.moved)
