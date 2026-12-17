@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::file::{LogFile, stamp};
 use super::{Area, BridgeLog, Level};
+use crate::computer::Computer;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,12 +91,7 @@ impl AppLog {
             .as_ref()
             .and_then(|marker| marker.opened_after(pid, now))
         {
-            let level = if previous.closed_by.is_some() {
-                Level::Info
-            } else {
-                Level::Error
-            };
-            log.write(level, Area::App, &previous_line(&previous));
+            log.write(Level::Error, Area::App, &previous_line(&previous));
         }
         log.write(
             Level::Info,
@@ -119,12 +115,22 @@ impl AppLog {
             return false;
         }
         *closing = true;
+        let reason = self.log.clean(reason);
         self.log
             .write(level, Area::App, &format!("Fechando: {reason}."));
         if let Some(marker) = &self.marker {
-            marker.closing(reason);
+            marker.closing(&reason);
         }
         true
+    }
+
+    pub fn panicked(&self, what: &str) {
+        let what = self.log.clean(what);
+        self.log
+            .write(Level::Error, Area::App, &format!("Pânico: {what}"));
+        if let Some(marker) = &self.marker {
+            marker.closing(&format!("pânico: {what}"));
+        }
     }
 
     pub fn closed(&self) {
@@ -135,13 +141,25 @@ impl AppLog {
     }
 }
 
+pub const fn exit_reason(computer: Computer, asked: bool) -> &'static str {
+    match (asked, computer) {
+        (true, _) => "sair",
+        (false, Computer::Windows) => {
+            "o Windows está desligando ou saindo da conta, ou um instalador pediu pra fechar"
+        }
+        (false, Computer::Mac) => "sair pelo menu, ou o Mac está desligando ou saindo da conta",
+    }
+}
+
 pub fn previous_line(run: &AppRun) -> String {
     let since = stamp(UNIX_EPOCH + std::time::Duration::from_millis(run.started_at_ms));
     let pid = run.pid;
     match &run.closed_by {
-        Some(by) => format!("A abertura anterior (pid {pid}, desde {since}) foi fechada por {by}."),
+        Some(by) => format!(
+            "A abertura anterior (pid {pid}, desde {since}) não terminou de fechar. O último registro dela: {by}."
+        ),
         None => format!(
-            "A abertura anterior (pid {pid}, desde {since}) não fechou direito: nenhum fechamento registrado. Ela travou, foi morta à força, ou o computador desligou sem avisar."
+            "A abertura anterior (pid {pid}, desde {since}) não fechou direito: nenhum fechamento registrado. Ela travou, foi morta à força, o computador desligou sem avisar, ou ela ainda está aberta."
         ),
     }
 }
@@ -153,7 +171,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::{AppLog, AppRunMarker};
+    use super::{AppLog, AppRunMarker, exit_reason};
+    use crate::computer::Computer;
     use crate::log::{Level, LogFile};
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -211,7 +230,7 @@ mod tests {
         marker.closing("pânico: índice fora do limite");
         let line = marker.opened(200, UNIX_EPOCH).unwrap();
         assert!(
-            line.ends_with("foi fechada por pânico: índice fora do limite."),
+            line.ends_with("O último registro dela: pânico: índice fora do limite."),
             "{line}"
         );
         fs::remove_dir_all(folder).ok();
@@ -292,7 +311,7 @@ mod tests {
         };
         drop(open(100));
         let second = open(200);
-        second.closing("pânico: quebrou em src/main.rs:10", Level::Error);
+        second.panicked("quebrou em /Users/dev/code/src/main.rs:10:\nsem índice");
         drop(second);
         drop(open(300));
         let lines = lines(&folder);
@@ -304,17 +323,49 @@ mod tests {
         assert!(lines[1].contains("não fechou direito"), "{lines:?}");
         assert_eq!(
             lines[3],
-            "error app: Fechando: pânico: quebrou em src/main.rs:10."
+            "error app: Pânico: quebrou em ~/code/src/main.rs:10: sem índice"
         );
         assert!(
-            lines[4].starts_with("info app: A abertura anterior (pid 200, "),
+            lines[4].starts_with("error app: A abertura anterior (pid 200, "),
             "{lines:?}"
         );
         assert!(
-            lines[4].ends_with("foi fechada por pânico: quebrou em src/main.rs:10."),
+            lines[4].ends_with(
+                "O último registro dela: pânico: quebrou em ~/code/src/main.rs:10: sem índice."
+            ),
             "{lines:?}"
         );
+        let record = fs::read_to_string(AppRunMarker::new(&folder).path()).unwrap();
+        assert!(!record.contains("/Users/dev"), "{record}");
         fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_panic_the_app_survives_does_not_become_the_reason_it_closed() {
+        let folder = folder();
+        let app = AppLog::open(
+            Some(LogFile::new(&folder, "bridge")),
+            "/Users/dev",
+            100,
+            "Bridge",
+            UNIX_EPOCH,
+        );
+        app.panicked("uma tarefa quebrou");
+        assert!(app.closing(exit_reason(Computer::Mac, true), Level::Info));
+        app.closed();
+        let lines = lines(&folder);
+        assert_eq!(lines[1], "error app: Pânico: uma tarefa quebrou");
+        assert_eq!(lines[2], "info app: Fechando: sair.");
+        assert!(!AppRunMarker::new(&folder).path().exists());
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn an_exit_nobody_asked_for_is_the_computer_shutting_down() {
+        assert_eq!(exit_reason(Computer::Windows, true), "sair");
+        assert_eq!(exit_reason(Computer::Mac, true), "sair");
+        assert!(exit_reason(Computer::Windows, false).starts_with("o Windows está desligando"));
+        assert!(exit_reason(Computer::Mac, false).contains("o Mac está desligando"));
     }
 
     #[test]

@@ -457,8 +457,12 @@ ssh windows 'powershell -NoProfile -Command "Get-Content -Wait -Tail 50 -Encodin
 O que procurar:
 
 - **Uma linha por comando**, com a forma dele, o tempo e o código de saída: `error sessoes: claude.exe --bg --name ‹15› ‹17› → saiu com 1 em 2.3 s: …`. Só erro e o que não é rotina aparecem; a lista de sessões que dá certo não é escrita.
-- **Ao abrir:** `Bridge 0.1.0 no Windows abriu (pid N).` Se a abertura anterior não fechou direito (travou, foi morta, o computador desligou), a linha de cima diz isso, com o pid e a hora dela.
-- **Ao fechar:** `Fechando: sair.`, `Fechando: sinal SIGTERM.` (só no Mac) ou `Fechando: pânico: …`.
+- **Ao abrir:** `Bridge 0.1.0 no Windows abriu (pid N).` Se a abertura anterior deixou o registro dela pra trás (travou, foi morta, o computador desligou sem avisar), a linha de cima diz isso, com o pid e a hora dela.
+- **Ao fechar:** `Fechando: sair.` e depois `Fechou.`. Outros motivos: `sinal SIGTERM` (só no Mac) e, quando ninguém pediu pra sair, `o Windows está desligando ou saindo da conta, ou um instalador pediu pra fechar`.
+- **Pânico:** `error app: Pânico: …`. No app instalado o pânico derruba a Bridge, e a abertura seguinte repete a mensagem.
 
-O comando do `ssh` acima ainda não foi rodado contra o Windows de verdade: confira no primeiro teste e conserte aqui se precisar.
+**Pra conferir no primeiro teste (nunca rodou no Windows de verdade):**
 
+1. O comando do `ssh` acima.
+2. **Desligar o Windows com a Bridge aberta.** O Tauri (`tao` 0.38) trata o aviso de fim de sessão do Windows chamando o evento de saída e encerrando o processo em seguida; a Bridge escreve o `Fechando: o Windows está desligando…` dentro desse evento. Depois de religar, as duas últimas linhas da abertura anterior têm que ser o `Fechando: …` e o `Fechou.`, e a abertura nova **não** pode dizer "não fechou direito". Se disser, o aviso não chegou a tempo: anote aqui.
+3. No Mac, sair com ⌘Q e pelo botão de fechar a janela: os dois têm que deixar `Fechando` e `Fechou.`.

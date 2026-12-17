@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
-use bridge_core::log::{AppLog, Level, LogFile};
+use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
 use tauri::Manager;
 
 #[tauri::command]
@@ -57,7 +57,7 @@ fn log_panics(log: &Arc<AppLog>) {
     let log = Arc::clone(log);
     let print = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        log.closing(&format!("pânico: {info}"), Level::Error);
+        log.panicked(&info.to_string());
         print(info);
     }));
 }
@@ -134,12 +134,19 @@ fn main() -> ExitCode {
         Ok(app) => app,
         Err(error) => {
             log.closing(&format!("a Bridge não abriu: {error}"), Level::Error);
+            log.closed();
             eprintln!("a Bridge não abriu: {error}");
             return ExitCode::FAILURE;
         }
     };
-    let code = app.run_return(|_, _| {});
-    log.closing("sair", Level::Info);
-    log.closed();
+    let mut asked = false;
+    let code = app.run_return(move |_, event| match event {
+        tauri::RunEvent::ExitRequested { .. } => asked = true,
+        tauri::RunEvent::Exit => {
+            log.closing(exit_reason(Computer::current(), asked), Level::Info);
+            log.closed();
+        }
+        _ => {}
+    });
     u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }

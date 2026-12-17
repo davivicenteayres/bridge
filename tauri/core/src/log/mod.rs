@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 pub use file::LogFile;
-pub use run::{AppLog, AppRun, AppRunMarker};
+pub use run::{AppLog, AppRun, AppRunMarker, exit_reason};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
@@ -86,12 +86,16 @@ impl BridgeLog {
         self.file.as_ref()
     }
 
+    pub fn clean(&self, text: &str) -> String {
+        text::scrub(text, &self.home).replace(['\n', '\r'], " ")
+    }
+
     pub fn write(&self, level: Level, area: Area, text: &str) {
         let Some(file) = &self.file else {
             return;
         };
         let now = SystemTime::now();
-        let clean = text::scrub(text, &self.home).replace(['\n', '\r'], " ");
+        let clean = self.clean(text);
         file.append(
             &format!(
                 "{} {} {}: {clean}",
