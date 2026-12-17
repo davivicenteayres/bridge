@@ -47,9 +47,11 @@ final class GateModel {
     private var consumerTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var started = false
+    private let builds: BuildApprovals?
 
-    init(demo: Bool) {
+    init(demo: Bool, builds: BuildApprovals? = nil) {
         isDemo = demo
+        self.builds = builds
         if demo {
             store = nil
             activity = DemoGate.history()
@@ -131,7 +133,7 @@ final class GateModel {
         askForNotifications()
         let (stream, continuation) = AsyncStream<Item>.makeStream()
         let transport = KiwiCLI(kiwiPath: config.kiwiPath ?? KiwiCLI.defaultPath)
-        let service = BuildGateService(transport: transport, onEvent: { continuation.yield(.event($0)) })
+        let service = BuildGateService(transport: transport, builds: builds, onEvent: { continuation.yield(.event($0)) })
         let watcher = GateWatcher(service: service, transport: transport, channels: config.channels) {
             continuation.yield(.problem($0))
         }
