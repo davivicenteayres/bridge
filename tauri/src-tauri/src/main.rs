@@ -9,12 +9,14 @@ mod mac_moves;
 mod mac_view;
 mod presets;
 mod settings;
+mod tray;
 
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
+use bridge_core::instance::Opening;
 use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
 use tauri::Manager;
 
@@ -122,6 +124,14 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let alone = match bridge_core::instance::open(demo, std::env::args()) {
+        Opening::First(alone) => alone,
+        Opening::Second(None) => return ExitCode::SUCCESS,
+        Opening::Second(Some(why)) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
@@ -142,6 +152,7 @@ fn main() -> ExitCode {
         .setup(move |app| {
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
+            tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
@@ -153,6 +164,7 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             });
+            app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
@@ -179,8 +191,10 @@ fn main() -> ExitCode {
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
+            tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .manage(agents)
         .manage(place)
         .manage(elo)
@@ -209,6 +223,8 @@ fn main() -> ExitCode {
             presets::delete_preset,
             settings::read_settings,
             settings::set_accepts_warnings,
+            settings::set_opens_with_windows,
+            tray::page_visibility,
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,

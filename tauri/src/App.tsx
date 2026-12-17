@@ -9,6 +9,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { tellCore, watchVisibility } from "./shell/visibility.ts";
 import { Tabs } from "./shell/Tabs.tsx";
 import { invoke } from "@tauri-apps/api/core";
 import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
@@ -97,6 +98,8 @@ export function App() {
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
   const approval = useApproval();
+
+  useEffect(() => watchVisibility(document, tellCore), []);
 
   useEffect(() => {
     let current = true;
