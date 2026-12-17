@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
@@ -188,13 +189,15 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
   const [view, setView] = useState<MacView | null>(null);
   useEffect(() => {
     let alive = true;
+    const changed = changeWatcher();
     const look = () => {
       source().then(
         (answer) => {
-          if (alive) setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
+          if (alive && changed(answerKey(answer)))
+            setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
         },
         () => {
-          if (alive) setView(unlinked);
+          if (alive && changed(failedKey)) setView(unlinked);
         },
       );
     };

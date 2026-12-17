@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { moodOf, useAgents, type AgentLine, type AgentsState } from "../agents.ts";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { ModeButtons } from "../bridge/ModeButtons.tsx";
 import type { AgentCount } from "../bridge/windowsMode.ts";
 import { Character } from "../characters/Character.tsx";
@@ -8,14 +9,7 @@ import { hereComputer, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
-import {
-  notLinked,
-  placeAgents,
-  seenLine,
-  statusWords,
-  useMacView,
-  type MacView,
-} from "../mac/macView.ts";
+import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import {
@@ -222,7 +216,7 @@ export function BridgeTab({
 }
 
 export function LiveBridgeTab({ here, demo }: { here: Here; demo: Demo }) {
-  const mac = useMacView();
+  const mac = useSharedMacView();
   const { agents } = useAgents();
   const moves = useMacMoves(mac?.link ?? null);
   return <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} />;
