@@ -905,8 +905,7 @@ small {
   padding: 6px;
   list-style: none;
   border-radius: 12px;
-  background: var(--glass);
-  backdrop-filter: blur(24px) saturate(170%);
+  background: color-mix(in srgb, Canvas 94%, transparent);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 10px 30px var(--glass-shadow);

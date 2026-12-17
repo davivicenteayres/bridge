@@ -41,6 +41,25 @@ type ExtraFor = (line: AgentLine) => Extra | null;
 
 const noExtra: ExtraFor = () => null;
 
+export function closeWhenOutside(
+  page: EventTarget,
+  inside: (target: EventTarget | null) => boolean,
+  onClose: () => void,
+): () => void {
+  const pointer = (event: Event) => {
+    if (!inside(event.target)) onClose();
+  };
+  const key = (event: Event) => {
+    if ("key" in event && event.key === "Escape") onClose();
+  };
+  page.addEventListener("pointerdown", pointer);
+  page.addEventListener("keydown", key);
+  return () => {
+    page.removeEventListener("pointerdown", pointer);
+    page.removeEventListener("keydown", key);
+  };
+}
+
 export function CopyMenu({
   line,
   open,
@@ -54,16 +73,19 @@ export function CopyMenu({
   onClose: () => void;
   onCopy: (choice: Copy) => void;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    first.current?.focus();
+    return closeWhenOutside(
+      document,
+      (target) => target instanceof Node && (root.current?.contains(target) ?? false),
+      onClose,
+    );
+  }, [open, onClose]);
   return (
-    <div
-      className="row-menu"
-      onKeyDown={(event) => {
-        if (open && event.key === "Escape") onClose();
-      }}
-      onBlur={(event) => {
-        if (open && !event.currentTarget.contains(event.relatedTarget)) onClose();
-      }}
-    >
+    <div className="row-menu" ref={root}>
       <button
         type="button"
         className="capsule"
@@ -76,9 +98,10 @@ export function CopyMenu({
       </button>
       {open ? (
         <ul role="menu">
-          {copyChoices(line).map((choice) => (
+          {copyChoices(line).map((choice, index) => (
             <li key={choice.label} role="none">
               <button
+                ref={index === 0 ? first : undefined}
                 type="button"
                 role="menuitem"
                 title={choice.text}
@@ -118,6 +141,7 @@ function Row({
 }) {
   const [menu, setMenu] = useState<boolean | null>(null);
   const menuOpen = menu ?? startOpen;
+  const closeMenu = useCallback(() => setMenu(false), []);
   return (
     <li className="session-row">
       <div className="session-line">
@@ -197,7 +221,7 @@ function Row({
               line={line}
               open={menuOpen}
               onToggle={() => setMenu(!menuOpen)}
-              onClose={() => setMenu(false)}
+              onClose={closeMenu}
               onCopy={(choice) => actions.copy(line, choice)}
             />
           ) : null}
