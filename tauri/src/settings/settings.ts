@@ -1,0 +1,153 @@
+import { invoke } from "@tauri-apps/api/core";
+import { computerName } from "../computer.ts";
+import { hereComputer, type Here } from "../here.ts";
+import { other } from "../shell/places.ts";
+
+export type Saved = { acceptsWarnings: boolean | null };
+
+export type SettingsView =
+  | { state: "reading" }
+  | { state: "read"; saved: Saved; saving: boolean; problem: string | null }
+  | { state: "unreadable"; problem: string };
+
+export type Row = {
+  name: string;
+  says: string[];
+  on?: boolean;
+  enabled?: boolean;
+  more?: boolean;
+};
+
+export type Group = { id: string; title: string; says: string; rows: Row[] };
+
+export const texts = {
+  sessions:
+    "A Bridge responde sim por você quando o Claude Code pergunta se confia numa pasta nova ou mostra o aviso do ⚡.",
+  notAnswered: "Você ainda não respondeu. Até lá, a Bridge pergunta a cada aviso.",
+  reading: "Lendo os ajustes…",
+  onMac: "Esse ajuste fica na Bridge do Mac.",
+  macOpens: "Quem abre a conexão é o Mac: o elo liga nos Ajustes da Bridge de lá.",
+  terminal:
+    "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
+  log: "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
+  noLog: "A Bridge deste Windows ainda não grava log.",
+  question: "A Bridge pode aceitar sozinha os avisos do Claude Code?",
+  explanation: [
+    "O Claude Code faz duas perguntas antes de abrir certas sessões em segundo plano, e a Bridge pode responder sim por você.",
+    "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
+    "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todas as sessões ⚡ daquele computador: elas rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
+    "Com o sim, a Bridge aceita os dois sozinha, no Mac e no Windows. Com o não, ela mostra um botão a cada vez, e você decide na hora.",
+  ],
+} as const;
+
+export const acceptName = "Aceitar sozinha os avisos do Claude Code";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseSaved(value: unknown): Saved | null {
+  if (!isRecord(value)) return null;
+  const accepts = value["aceitaAvisos"] ?? null;
+  if (accepts !== null && typeof accepts !== "boolean") return null;
+  return { acceptsWarnings: accepts };
+}
+
+export type SettingsSource = {
+  read: () => Promise<Saved>;
+  setAcceptsWarnings: (on: boolean) => Promise<Saved>;
+};
+
+function said(error: unknown): string {
+  return typeof error === "string"
+    ? error
+    : error instanceof Error
+      ? error.message
+      : "erro sem texto";
+}
+
+async function checked(answer: Promise<unknown>): Promise<Saved> {
+  let value: unknown;
+  try {
+    value = await answer;
+  } catch (error) {
+    throw new Error(said(error), { cause: error });
+  }
+  const saved = parseSaved(value);
+  if (!saved) throw new Error("O núcleo mandou ajustes numa forma que a tela não conhece.");
+  return saved;
+}
+
+export const coreSettings: SettingsSource = {
+  read: () => checked(invoke("read_settings")),
+  setAcceptsWarnings: (on) => checked(invoke("set_accepts_warnings", { on })),
+};
+
+export function problemOf(error: unknown): string {
+  return said(error);
+}
+
+function sessionsRow(view: SettingsView): Row {
+  switch (view.state) {
+    case "reading":
+      return { name: acceptName, says: [texts.reading], on: false, enabled: false };
+    case "unreadable":
+      return {
+        name: acceptName,
+        says: [texts.sessions, view.problem],
+        on: false,
+        enabled: false,
+        more: true,
+      };
+    case "read": {
+      const says: string[] = [texts.sessions];
+      if (view.saved.acceptsWarnings === null) says.push(texts.notAnswered);
+      if (view.problem) says.push(view.problem);
+      return {
+        name: acceptName,
+        says,
+        on: view.saved.acceptsWarnings === true,
+        enabled: !view.saving,
+        more: true,
+      };
+    }
+  }
+}
+
+export function pageLine(here: Here): string {
+  const computer = hereComputer(here);
+  return computer
+    ? `Como a Bridge trabalha neste ${computerName(computer)}.`
+    : "Como a Bridge trabalha.";
+}
+
+export function settingsGroups(here: Here, view: SettingsView): Group[] {
+  const there = computerName(other(hereComputer(here) ?? "windows"));
+  const onMac = (id: string, title: string): Group => ({ id, title, says: texts.onMac, rows: [] });
+  return [
+    {
+      id: "sessions",
+      title: "Sessões",
+      says: "O que a Bridge faz quando abre uma sessão do Claude Code.",
+      rows: [sessionsRow(view)],
+    },
+    onMac("ponte", "Ponte"),
+    onMac("stay-here", "Nunca sai daqui"),
+    onMac("project-folders", "Pastas dos projetos"),
+    {
+      id: "connection",
+      title: `Conexão com o ${there}`,
+      says: there === "Mac" ? texts.macOpens : texts.onMac,
+      rows: [],
+    },
+    { id: "terminal", title: "No terminal", says: texts.terminal, rows: [] },
+    { id: "log", title: "Log", says: texts.log, rows: [{ name: "Log", says: [texts.noLog] }] },
+  ];
+}
+
+export function codeParts(text: string): { text: string; code: boolean }[] {
+  return text
+    .split("`")
+    .map((part, index) => ({ text: part, code: index % 2 === 1 }))
+    .filter((part) => part.text !== "");
+}

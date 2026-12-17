@@ -574,3 +574,24 @@ small {
 .switch[aria-checked="true"]::after {
   left: 19px;
 }
+
+.switch:disabled {
+  opacity: 0.5;
+}
+
+.link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: LinkText;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.more {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}

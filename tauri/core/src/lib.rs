@@ -5,6 +5,7 @@ mod fake;
 mod roles;
 mod seats;
 pub mod sessions;
+mod settings;
 
 pub use claude::ClaudeHost;
 pub use command::{
@@ -17,3 +18,4 @@ pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
     SeatState, SeatTask, kiwi_candidates, read_seats,
 };
+pub use settings::{ACCEPTS_WARNINGS, Settings, SettingsError, SettingsStore};

@@ -1,0 +1,210 @@
+use std::collections::HashSet;
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::sessions::PersonStep;
+
+pub const ACCEPTS_WARNINGS: &str = "aceitaAvisos";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    #[serde(
+        rename = "aceitaAvisos",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accepts_warnings: Option<bool>,
+    #[serde(flatten)]
+    pub others: Map<String, Value>,
+}
+
+impl Settings {
+    pub fn accepts_alone(&self) -> bool {
+        self.accepts_warnings == Some(true)
+    }
+
+    pub fn accepted_steps(&self) -> HashSet<PersonStep> {
+        if self.accepts_alone() {
+            HashSet::from([PersonStep::TrustFolder, PersonStep::AcceptBypass])
+        } else {
+            HashSet::new()
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsError {
+    Unreadable(String),
+    Unwritable(String),
+}
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreadable(why) => write!(f, "Não consegui ler os ajustes: {why}"),
+            Self::Unwritable(why) => write!(f, "Não consegui gravar os ajustes: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+pub struct SettingsStore {
+    path: PathBuf,
+}
+
+impl SettingsStore {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn load(&self) -> Result<Settings, SettingsError> {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(Settings::default());
+            }
+            Err(error) => return Err(SettingsError::Unreadable(error.to_string())),
+        };
+        serde_json::from_str(&text).map_err(|error| SettingsError::Unreadable(error.to_string()))
+    }
+
+    pub fn set_accepts_warnings(&self, on: bool) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.accepts_warnings = Some(on);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
+    fn write(&self, settings: &Settings) -> Result<(), SettingsError> {
+        let unwritable = |error: io::Error| SettingsError::Unwritable(error.to_string());
+        if let Some(folder) = self.path.parent() {
+            fs::create_dir_all(folder).map_err(unwritable)?;
+        }
+        let text = serde_json::to_string_pretty(settings)
+            .map_err(|error| SettingsError::Unwritable(error.to_string()))?;
+        let mut temporary = self.path.clone().into_os_string();
+        temporary.push(format!(".{}.{}.tmp", std::process::id(), next_write()));
+        fs::write(&temporary, text).map_err(unwritable)?;
+        fs::rename(&temporary, &self.path).map_err(unwritable)
+    }
+}
+
+fn next_write() -> u64 {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    WRITES.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "bridge-settings-{name}-{}-{}",
+                std::process::id(),
+                next_write()
+            ));
+            Self(path)
+        }
+
+        fn store(&self) -> SettingsStore {
+            SettingsStore::new(self.0.join("KiwiBridge").join("settings.json"))
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn nothing_saved_means_the_question_was_never_answered() -> Result<(), SettingsError> {
+        let folder = Folder::new("empty");
+        let settings = folder.store().load()?;
+        assert_eq!(settings.accepts_warnings, None);
+        assert!(!settings.accepts_alone());
+        assert!(settings.accepted_steps().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn the_answer_is_kept_under_the_mac_key() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("answer");
+        let store = folder.store();
+        let yes = store.set_accepts_warnings(true)?;
+        assert!(yes.accepts_alone());
+        assert_eq!(
+            yes.accepted_steps(),
+            HashSet::from([PersonStep::TrustFolder, PersonStep::AcceptBypass])
+        );
+        let text = fs::read_to_string(store.path())?;
+        assert!(text.contains("\"aceitaAvisos\": true"), "{text}");
+        assert_eq!(store.load()?.accepts_warnings, Some(true));
+        let no = store.set_accepts_warnings(false)?;
+        assert_eq!(no.accepts_warnings, Some(false));
+        assert!(no.accepted_steps().is_empty());
+        assert_eq!(store.load()?.accepts_warnings, Some(false));
+        Ok(())
+    }
+
+    #[test]
+    fn keys_from_other_parts_of_the_bridge_survive_a_change()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("others");
+        let store = folder.store();
+        if let Some(parent) = store.path().parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(store.path(), r#"{"eloComMac":true,"nested":{"a":1}}"#)?;
+        store.set_accepts_warnings(true)?;
+        let saved: Value = serde_json::from_str(&fs::read_to_string(store.path())?)?;
+        assert_eq!(saved["eloComMac"], Value::Bool(true));
+        assert_eq!(saved["nested"]["a"], Value::from(1));
+        assert_eq!(saved[ACCEPTS_WARNINGS], Value::Bool(true));
+        Ok(())
+    }
+
+    #[test]
+    fn a_broken_file_is_said_and_never_overwritten() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("broken");
+        let store = folder.store();
+        if let Some(parent) = store.path().parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(store.path(), "{not json")?;
+        assert!(matches!(store.load(), Err(SettingsError::Unreadable(_))));
+        assert!(matches!(
+            store.set_accepts_warnings(true),
+            Err(SettingsError::Unreadable(_))
+        ));
+        assert_eq!(fs::read_to_string(store.path())?, "{not json");
+        Ok(())
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_type_is_unreadable() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("type");
+        let store = folder.store();
+        if let Some(parent) = store.path().parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(store.path(), r#"{"aceitaAvisos":"sim"}"#)?;
+        assert!(matches!(store.load(), Err(SettingsError::Unreadable(_))));
+        Ok(())
+    }
+}
