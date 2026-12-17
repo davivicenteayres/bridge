@@ -606,7 +606,7 @@ Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/k
    ok do dono. Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac religou.").
 5. **Build pelo Windows (T5453, com o T5464 no Mac):** com o portão ligado no app do Mac ("Atender
    pedidos"), o `b3` pede um build pelo canal de teste. Enquanto o Touch ID espera no Mac, a aba
-   **Pedidos** do Windows mostra o pedido (quem pediu, comando, repo, commit, "espera mais …").
+   **Pedidos** do Windows mostra o pedido (quem pediu, comando, repo, commit, "Espera mais …").
    **"Aprovar"**, e o cartão do Windows Hello abre: aprovar. A caixa do Touch ID do Mac **fecha
    sozinha**, o canal recebe "Aprovado pelo Windows. Rodando …" e o resultado, e a aba diz
    "Aprovado: o build roda no Mac, e o resultado sai no canal.". De novo com **"Negar"**: o Hello

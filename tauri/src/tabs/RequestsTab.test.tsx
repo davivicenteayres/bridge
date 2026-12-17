@@ -14,7 +14,7 @@ const build: BuildLine = {
   from: "b1",
   channel: "web-server",
   task: "T12",
-  waits: "espera mais 1 min",
+  waits: "Espera mais 1 min",
 };
 
 function view(builds: BuildLine[] | null): MacView {
@@ -46,7 +46,7 @@ test("a build waiting on the Mac shows who asked, what runs and both answers", (
   expect(text).toContain("Commit 3f2a9c1e0b");
   expect(text).toContain("Canal web-server");
   expect(text).toContain("Tarefa T12");
-  expect(text).toContain(`espera mais 1 min. ${requestTexts.alsoMac}`);
+  expect(text).toContain(`Espera mais 1 min. ${requestTexts.alsoMac}`);
   expect(button(html, "Aprovar")).not.toContain("disabled");
   expect(button(html, "Negar")).not.toContain("disabled");
 });

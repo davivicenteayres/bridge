@@ -159,9 +159,9 @@ fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
         channel: build.channel.clone(),
         task: build.task.clone(),
         waits: if left < 60 {
-            format!("espera mais {left} s")
+            format!("Espera mais {left} s")
         } else {
-            format!("espera mais {} min", left / 60)
+            format!("Espera mais {} min", left / 60)
         },
     })
 }

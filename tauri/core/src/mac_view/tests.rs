@@ -532,14 +532,14 @@ async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_wai
             from: "b1".to_owned(),
             channel: "web-server".to_owned(),
             task: Some("T12".to_owned()),
-            waits: "espera mais 1 min".to_owned(),
+            waits: "Espera mais 1 min".to_owned(),
         }]
     );
     let late = Stamp::parse("2026-12-11T14:41:30Z").expect("a stamp");
     let last = super::view_of(&read, Link::Live, "agora".to_owned(), None, late);
     assert_eq!(
         last.builds.expect("the builds")[0].waits,
-        "espera mais 30 s"
+        "Espera mais 30 s"
     );
 }
 
