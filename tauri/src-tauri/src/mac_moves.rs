@@ -5,7 +5,8 @@ use bridge_core::elo::{
 };
 use bridge_core::mac_view::MacLink;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
+use tauri::ipc::Channel;
 
 use crate::agents::Agents;
 use crate::elo::Elo;
@@ -58,13 +59,13 @@ pub fn mac_moves_offered(elo: State<'_, Elo>) -> Vec<String> {
 
 #[tauri::command]
 pub async fn mac_move(
-    app: AppHandle,
     elo: State<'_, Elo>,
     mac: State<'_, Arc<MacLink>>,
     agents: State<'_, Agents>,
     moves: State<'_, Moves>,
     kind: MoveKind,
     sessions: Vec<String>,
+    on_event: Channel<MoveStep>,
 ) -> Result<Vec<MoveResult>, String> {
     let Some(_turn) = moves.gate.try_start() else {
         return Err(MOVING.to_owned());
@@ -99,7 +100,7 @@ pub async fn mac_move(
             done: event.done,
             of: event.of,
         };
-        if let Err(error) = app.emit("mac-move-progress", step) {
+        if let Err(error) = on_event.send(step) {
             eprintln!("o andamento da ação no Mac não chegou à tela: {error}");
         }
     })

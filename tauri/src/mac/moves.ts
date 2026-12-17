@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import type { Link } from "./macView.ts";
 
@@ -129,16 +128,12 @@ export type MoveSource = {
 
 export const coreMoves: MoveSource = {
   offered: () => invoke("mac_moves_offered"),
-  run: async (kind, sessions, onStep) => {
-    const stop = await listen<unknown>("mac-move-progress", (event) => {
-      const step = parseStep(event.payload);
+  run: (kind, sessions, onStep) => {
+    const onEvent = new Channel<unknown>((message) => {
+      const step = parseStep(message);
       if (step) onStep(step);
     });
-    try {
-      return await invoke("mac_move", { kind, sessions });
-    } finally {
-      stop();
-    }
+    return invoke("mac_move", { kind, sessions, onEvent });
   },
 };
 
