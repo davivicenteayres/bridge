@@ -11,6 +11,7 @@ public enum Elo {
         case macSeats = "mac.seats"
         case macPresets = "mac.presets"
         case macHistory = "mac.history"
+        case macSettings = "mac.settings"
         case eloChallenge = "elo.challenge"
         case eloPair = "elo.pair"
         case sessionStart = "session.start"
@@ -24,7 +25,7 @@ public enum Elo {
 
         public var changesTheMac: Bool {
             switch self {
-            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .eloChallenge, .eloPair: false
+            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .eloChallenge, .eloPair: false
             case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .buildApprove, .buildDeny: true
             }
         }
@@ -157,7 +158,7 @@ public enum Elo {
     }
 
     public indirect enum Command: Sendable, Equatable {
-        case macStatus, macSessions, macSeats, macPresets, macHistory
+        case macStatus, macSessions, macSeats, macPresets, macHistory, macSettings
         case eloChallenge(Command)
         case eloPair(Pair)
         case sessionStart(Start)
@@ -175,6 +176,7 @@ public enum Elo {
             case .macSeats: .macSeats
             case .macPresets: .macPresets
             case .macHistory: .macHistory
+            case .macSettings: .macSettings
             case .eloChallenge: .eloChallenge
             case .eloPair: .eloPair
             case .sessionStart: .sessionStart
@@ -268,6 +270,7 @@ public enum Elo {
             case .macSeats: return try none(data, decoder, .macSeats)
             case .macPresets: return try none(data, decoder, .macPresets)
             case .macHistory: return try none(data, decoder, .macHistory)
+            case .macSettings: return try none(data, decoder, .macSettings)
             case .macPark: return try none(data, decoder, .macPark)
             case .macResume: return try none(data, decoder, .macResume)
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }

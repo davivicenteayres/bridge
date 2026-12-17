@@ -27,6 +27,7 @@ O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh wi
 - O app não guarda nem pede senha, chave de `ssh`, token de nuvem ou chave de API.
 - Do `kiwi` do Windows saem só o assento do agente, o código e a sala do canal: o script do Windows lê o `config.json` do `kiwi` **lá** e imprime só esses dois campos do canal pedido (nem um erro ecoa o arquivo), e as chaves do canal ao lado deles não chegam ao Mac. O Mac confere os dois pelo formato antes de usar.
 - Do `kiwi` do Mac, o app lê só os apelidos dos canais, as salas e os assentos.
+- Dos Ajustes do Mac, o elo leva ao Windows só o "Ponte ao vivo" e o **nome** de cada pasta do "nunca sai daqui" e das "Pastas dos projetos", nunca o caminho (`mac.settings`, T4666). O Mac corta o caminho antes de mandar, e o Windows corta de novo antes de mostrar.
 - A única chave que anda é a identidade de um agente numa travessia (§4), e ela é movida, nunca copiada.
 
 ## 3. Builds pedidos por agentes: digital, usuário à parte e lista fechada

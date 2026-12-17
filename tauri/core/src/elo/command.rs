@@ -50,6 +50,8 @@ pub enum Command {
     MacPresets(NoArgs),
     #[serde(rename = "mac.history")]
     MacHistory(NoArgs),
+    #[serde(rename = "mac.settings")]
+    MacSettings(NoArgs),
     #[serde(rename = "elo.challenge")]
     EloChallenge(Box<Command>),
     #[serde(rename = "elo.pair")]
@@ -80,6 +82,7 @@ impl Command {
             Self::MacSeats(_) => "mac.seats",
             Self::MacPresets(_) => "mac.presets",
             Self::MacHistory(_) => "mac.history",
+            Self::MacSettings(_) => "mac.settings",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPair(_) => "elo.pair",
             Self::SessionStart(_) => "session.start",

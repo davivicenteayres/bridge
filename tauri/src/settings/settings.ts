@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { computerName } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
+import { seenLine, type MacSettings, type MacView } from "../mac/macView.ts";
 import { other } from "../shell/places.ts";
 
 export type Saved = { acceptsWarnings: boolean | null };
@@ -18,7 +19,9 @@ export type Row = {
   more?: boolean;
 };
 
-export type Group = { id: string; title: string; says: string; rows: Row[] };
+export type Seen = { text: string; stale: boolean };
+
+export type Group = { id: string; title: string; says: string; rows: Row[]; seen?: Seen };
 
 export const texts = {
   sessions:
@@ -26,6 +29,13 @@ export const texts = {
   notAnswered: "Você ainda não respondeu. Até lá, a Bridge pergunta a cada aviso.",
   reading: "Lendo os ajustes…",
   onMac: "Esse ajuste fica na Bridge do Mac.",
+  changesOnMac: "Muda no Mac.",
+  liveOn: "Ligada no Mac: os agentes atravessam pela Ponte.",
+  liveOff: "Desligada no Mac: nenhum agente atravessa pela Ponte.",
+  noStayHere: "Nenhuma pasta marcada no Mac.",
+  stayHereUnread:
+    "O Mac não conseguiu ler essa lista. Enquanto isso, nenhum agente muda de computador.",
+  noProjectFolders: "Nenhum projeto com pasta escolhida no Mac.",
   macOpens: "Quem abre a conexão é o Mac: o elo liga nos Ajustes da Bridge de lá.",
   terminal:
     "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
@@ -122,9 +132,44 @@ export function pageLine(here: Here): string {
     : "Como a Bridge trabalha.";
 }
 
-export function settingsGroups(here: Here, view: SettingsView): Group[] {
+function fromMac(mac: MacView | null | undefined): { settings: MacSettings; seen: Seen } | null {
+  if (!mac || mac.link === "notLinked" || !mac.settings) return null;
+  return {
+    settings: mac.settings,
+    seen: { text: seenLine(mac) ?? "", stale: mac.link === "stale" },
+  };
+}
+
+function macRows(id: string, settings: MacSettings): Row[] {
+  switch (id) {
+    case "ponte":
+      return [
+        { name: "Ponte ao vivo", says: [settings.liveCrossing ? texts.liveOn : texts.liveOff] },
+      ];
+    case "stay-here":
+      if (settings.stayHere === null) return [{ name: "Lista", says: [texts.stayHereUnread] }];
+      if (settings.stayHere.length === 0) return [{ name: texts.noStayHere, says: [] }];
+      return settings.stayHere.map((folder) => ({ name: folder, says: [] }));
+    default:
+      if (settings.projectFolders.length === 0) return [{ name: texts.noProjectFolders, says: [] }];
+      return settings.projectFolders.map(({ project, folder }) => ({
+        name: project,
+        says: [folder],
+      }));
+  }
+}
+
+export function settingsGroups(
+  here: Here,
+  view: SettingsView,
+  mac: MacView | null = null,
+): Group[] {
   const there = computerName(other(hereComputer(here) ?? "windows"));
-  const onMac = (id: string, title: string): Group => ({ id, title, says: texts.onMac, rows: [] });
+  const read = hereComputer(here) === "windows" ? fromMac(mac) : null;
+  const onMac = (id: string, title: string): Group =>
+    read
+      ? { id, title, says: texts.changesOnMac, rows: macRows(id, read.settings), seen: read.seen }
+      : { id, title, says: texts.onMac, rows: [] };
   return [
     {
       id: "sessions",

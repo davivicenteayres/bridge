@@ -8,7 +8,8 @@ use crate::computer::Computer;
 use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
 use crate::history::HistoryStore;
 use crate::mac_view::{
-    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSource, MacStatus,
+    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
+    MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -210,6 +211,20 @@ impl DemoMac {
                     running: true,
                 }],
             },
+            settings: Some(MacSettings {
+                live_crossing: true,
+                stay_here: Some(vec!["notas-pessoais".to_owned()]),
+                project_folders: vec![
+                    ProjectFolder {
+                        project: "side-project".to_owned(),
+                        folder: "side-project".to_owned(),
+                    },
+                    ProjectFolder {
+                        project: "work/web-server".to_owned(),
+                        folder: "web-server".to_owned(),
+                    },
+                ],
+            }),
         }
     }
 }

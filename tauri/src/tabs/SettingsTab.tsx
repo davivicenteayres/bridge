@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Here } from "../here.ts";
+import { useMacView, type MacView } from "../mac/macView.ts";
 import {
   codeParts,
   coreSettings,
@@ -101,21 +102,31 @@ export function SettingsScreen({
   view,
   onAccepts,
   startOpen = false,
+  mac = null,
 }: {
   here: Here;
   view: SettingsView;
   onAccepts: (on: boolean) => void;
   startOpen?: boolean;
+  mac?: MacView | null;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
     <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
-      {settingsGroups(here, view).map((group) => (
+      {settingsGroups(here, view, mac).map((group) => (
         <Glass key={group.id} className="card settings" label={group.title}>
           <h2>{group.title}</h2>
           <p className="secondary callout">
             <Text text={group.says} />
           </p>
+          {group.seen ? (
+            <p
+              className={group.seen.stale ? "session-notice problem" : "tertiary seen"}
+              role={group.seen.stale ? "status" : undefined}
+            >
+              {group.seen.text}
+            </p>
+          ) : null}
           {group.rows.length > 0 ? (
             <ul className="rows">
               {group.rows.map((row) => (
@@ -143,6 +154,7 @@ export function SettingsTab({
   source?: SettingsSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
+  const mac = useMacView();
 
   useEffect(() => {
     let current = true;
@@ -170,5 +182,5 @@ export function SettingsTab({
     );
   }
 
-  return <SettingsScreen here={here} view={view} onAccepts={onAccepts} />;
+  return <SettingsScreen here={here} view={view} onAccepts={onAccepts} mac={mac} />;
 }

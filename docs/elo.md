@@ -64,7 +64,7 @@ Todo objeto tem `"elo": 1` e um `type`.
 
 ## 3. As ações (lista fechada)
 
-Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `SECURITY.md` e na versão do `hello`.
+Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `SECURITY.md`, e entra na lista `actions` do `hello` do Mac que a atende. O Windows só pede uma ação que o Mac anunciou: com um Mac mais velho, que não a conhece, a tela fica como era antes dela (T4666). O `elo` só sobe quando muda a forma das mensagens (§2), e aí os dois lados mudam juntos.
 
 **Leituras** (livres):
 
@@ -75,6 +75,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
+| `mac.settings` | `{}` | Os Ajustes do Mac que a Bridge do Windows mostra, só pra ver: o "Ponte ao vivo" (`liveCrossing`), o "nunca sai daqui" (`stayHere`, ausente quando a lista não abre) e as "Pastas dos projetos" (`projectFolders`, cada uma com `project` e `folder`). **Só o nome de cada pasta, nunca o caminho.** |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
 
 **Ações que mudam algo** (escolha do dono, #3144: **cada uma pede o Windows Hello**). O pedido leva, além dos `args`, um `approval` (§5):
@@ -198,6 +199,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
   - A tela e o elo nunca mexem ao mesmo tempo: o `MacBusy` junta a troca de modo, o desligar ou religar, a travessia da tela e o move do elo (`AppModel.eloMove`). O elo recusa com `busy` enquanto a tela mexe, e os botões da Ponte, o "Desligar tudo" e a troca de modo ficam parados enquanto o elo mexe.
   - Toda ação daqui passa antes pelo portão do Windows Hello (T3191): o `checked(_:)` chama o `movesCheck`, e o `summary` é o que o Windows mostra antes de pedir a digital.
   - O `mac.park` pelo elo só estaciona o Mac. Ele não troca o modo do Windows como o "Desligar tudo" da tela, porque quem pede é o próprio Windows.
+- `BridgeCore/EloSettings.swift` (T4666): o `mac.settings`. O `EloMac` devolve os ajustes com os caminhos (`MacSettings`), e o `EloOut.Settings` reduz cada um ao nome da pasta antes de sair, em ordem; o `LiveEloMac` lê o `LiveCrossingSwitch`, o `StayHereStore` e o `ProjectFoldersStore`.
 - `BridgeCore/EloSwitch.swift` (T3188): o interruptor "Elo com o Windows" dos Ajustes (desligado de fábrica) e a frase de cada estado.
 - `BridgeCore/EloApproval.swift` (T3191): o texto assinado (`EloApproval.body`/`text`, args em ordem dos bytes do nome, `join.invite.sha256`, as linhas do Mac depois), o `nonce` (32 bytes em base64url) e os `nonce` abertos (`EloNonces`: 8 por conexão, 2 min, presos ao texto, gastos na primeira tentativa, certa ou errada). `Elo.Checked` é o que a área devolve: o `summary` e as linhas extras do texto.
 - `BridgeCore/EloKeys.swift` (T3191): o `elo-keys.json` (`EloKeyStore`, `600`; só chave pública) e a conferência RSA (`EloRSA`: só SPKI de RSA de 2048 a 4096 bits, sem byte a mais).
