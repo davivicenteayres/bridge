@@ -124,11 +124,9 @@ function Row({
 }
 
 function Running({ line, now }: { line: AgentLine; now: number }) {
-  const running = runningFor(line, now);
-  if (running === null) return null;
   return (
     <span className="secondary session-running" title={runningHint}>
-      {running}
+      {runningFor(line, now)}
     </span>
   );
 }

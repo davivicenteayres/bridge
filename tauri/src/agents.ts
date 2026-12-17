@@ -127,8 +127,12 @@ export function runningWords(seconds: number): string {
   return `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h`;
 }
 
-export function runningFor(line: AgentLine, now: number): string | null {
-  return line.runningSinceMs === null ? null : runningWords((now - line.runningSinceMs) / 1000);
+export const notRunning = "–";
+
+export function runningFor(line: AgentLine, now: number): string {
+  return line.runningSinceMs === null
+    ? notRunning
+    : runningWords((now - line.runningSinceMs) / 1000);
 }
 
 function parseLines(value: unknown): AgentLine[] | null {

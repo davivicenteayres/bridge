@@ -247,3 +247,9 @@ test("the Mac header's button sits on the right, like ＋ Sessão on the Windows
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.head-move \{\s*margin-left: auto;/);
 });
+
+test("the Mac's sessions seen from the Windows carry no running time", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
+  expect(html).toContain("session-row");
+  expect(html).not.toContain("session-running");
+});

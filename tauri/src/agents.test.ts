@@ -152,5 +152,5 @@ test("the start of a running session is checked before it becomes a number", () 
   }
   const started = parseLine({ ...base, runningSinceMs: 1_000_000 });
   expect(started === null ? null : runningFor(started, 1_000_000 + 90_000)).toBe("1 min");
-  expect(runningFor({ ...base, shown: "working", runningSinceMs: null }, 5)).toBeNull();
+  expect(runningFor({ ...base, shown: "asleep", runningSinceMs: null }, 5)).toBe("–");
 });
