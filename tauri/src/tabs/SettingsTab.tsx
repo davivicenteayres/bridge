@@ -9,6 +9,7 @@ import {
   problemOf,
   settingsGroups,
   texts,
+  type LogView,
   type Row,
   type SettingsSource,
   type SettingsView,
@@ -58,18 +59,20 @@ function Text({ text }: { text: string }) {
 function SettingsRow({
   row,
   onToggle,
+  onAction,
   open,
   onMore,
 }: {
   row: Row;
   onToggle: (on: boolean) => void;
+  onAction: () => void;
   open: boolean;
   onMore: () => void;
 }) {
   return (
     <li>
       <div>
-        <span>{row.name}</span>
+        <span className={row.mono ? "mono" : undefined}>{row.name}</span>
         {row.says.map((line) => (
           <small key={line} className="secondary">
             {line}
@@ -94,6 +97,11 @@ function SettingsRow({
       {row.on === undefined ? null : (
         <Switch name={row.name} on={row.on} enabled={row.enabled ?? false} onChange={onToggle} />
       )}
+      {row.action ? (
+        <button type="button" className="capsule" disabled={!row.action.enabled} onClick={onAction}>
+          {row.action.label}
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -101,20 +109,24 @@ function SettingsRow({
 export function SettingsScreen({
   here,
   view,
+  log,
   onAccepts,
+  onOpenLog,
   startOpen = false,
   pair,
 }: {
   here: Here;
   view: SettingsView;
+  log: LogView;
   onAccepts: (on: boolean) => void;
+  onOpenLog: () => void;
   startOpen?: boolean;
   pair?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
     <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
-      {settingsGroups(here, view).map((group) => (
+      {settingsGroups(here, view, log).map((group) => (
         <Glass key={group.id} className="card settings" label={group.title}>
           <h2>{group.title}</h2>
           <p className="secondary callout">
@@ -127,6 +139,7 @@ export function SettingsScreen({
                   key={row.name}
                   row={row}
                   onToggle={onAccepts}
+                  onAction={onOpenLog}
                   open={open}
                   onMore={() => setOpen(!open)}
                 />
@@ -150,6 +163,27 @@ export function SettingsTab({
   source?: SettingsSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
+  const [log, setLog] = useState<LogView>({ state: "reading" });
+
+  useEffect(() => {
+    let current = true;
+    source.logFolder().then(
+      (folder) => {
+        if (!current) return;
+        setLog(
+          folder === null
+            ? { state: "none" }
+            : { state: "known", folder, opening: false, problem: null },
+        );
+      },
+      () => {
+        if (current) setLog({ state: "none" });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [source]);
 
   useEffect(() => {
     let current = true;
@@ -177,6 +211,26 @@ export function SettingsTab({
     );
   }
 
+  function onOpenLog() {
+    if (log.state !== "known" || log.opening) return;
+    const folder = log.folder;
+    setLog({ state: "known", folder, opening: true, problem: null });
+    source.openLog().then(
+      () => setLog({ state: "known", folder, opening: false, problem: null }),
+      (error: unknown) =>
+        setLog({ state: "known", folder, opening: false, problem: problemOf(error) }),
+    );
+  }
+
   const pair = hereComputer(here) === "windows" ? <LivePairCard link={link} /> : undefined;
-  return <SettingsScreen here={here} view={view} onAccepts={onAccepts} pair={pair} />;
+  return (
+    <SettingsScreen
+      here={here}
+      view={view}
+      log={log}
+      onAccepts={onAccepts}
+      onOpenLog={onOpenLog}
+      pair={pair}
+    />
+  );
 }
