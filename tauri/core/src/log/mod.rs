@@ -6,6 +6,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 pub use file::LogFile;
+pub(crate) use text::is_session_id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {

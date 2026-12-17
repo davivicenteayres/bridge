@@ -413,3 +413,158 @@ async fn a_challenge_with_a_mac_line_named_like_an_arg_is_never_put_before_the_p
     assert!(approver.asked().is_empty());
     assert!(mac.0.sent().is_empty());
 }
+
+struct ScriptedApprover {
+    answers: Mutex<std::collections::VecDeque<ApprovalAnswer>>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl ScriptedApprover {
+    fn new(answers: impl IntoIterator<Item = ApprovalAnswer>) -> Self {
+        Self {
+            answers: Mutex::new(answers.into_iter().collect()),
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn titles(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Approver for ScriptedApprover {
+    fn approve(&self, ask: ApprovalAsk) -> ApproverFuture<'_> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(ask.what);
+        let answer = self
+            .answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+            .unwrap_or(ApprovalAnswer::Refused);
+        Box::pin(std::future::ready(answer))
+    }
+}
+
+const OTHER: &str = "0f0f0f0f-1111-4222-8333-444455556666";
+const THIRD: &str = "cc33dd44-0000-4000-8000-00000000b002";
+
+fn three() -> Vec<Asked> {
+    [(SESSION, "@b1"), (OTHER, "@b2"), (THIRD, "@rev")]
+        .map(|(session, name)| Asked {
+            kind: MacMove::ToWindows {
+                session: session.to_owned(),
+            },
+            name: Some(name.to_owned()),
+        })
+        .into_iter()
+        .collect()
+}
+
+#[test]
+fn what_the_screen_asks_becomes_a_move_only_with_a_session_id_where_one_belongs() {
+    assert_eq!(
+        MacMove::asked(MoveKind::Stop, Some(SESSION)),
+        Some(MacMove::Stop {
+            session: SESSION.to_owned()
+        })
+    );
+    assert_eq!(MacMove::asked(MoveKind::Stop, Some("../../etc")), None);
+    assert_eq!(MacMove::asked(MoveKind::ToWindows, None), None);
+    assert_eq!(MacMove::asked(MoveKind::Park, None), Some(MacMove::Park));
+    assert_eq!(MacMove::asked(MoveKind::Resume, Some(SESSION)), None);
+}
+
+#[test]
+fn the_card_title_is_said_by_the_windows_and_numbered_in_a_batch() {
+    let bring = bring();
+    assert_eq!(bring.what(Some("@b1")), "Trazer @b1 pra cá");
+    assert_eq!(bring.what(None), "Trazer a sessão pra cá");
+    assert_eq!(MacMove::Park.what(None), "Desligar tudo no Mac");
+    assert_eq!(
+        numbered(bring.what(Some("@b1")), 1, 3),
+        "Trazer @b1 pra cá (1 de 3)"
+    );
+    assert_eq!(numbered(bring.what(Some("@b1")), 1, 1), "Trazer @b1 pra cá");
+}
+
+#[test]
+fn only_one_move_runs_at_a_time() {
+    let gate = MoveGate::default();
+    let first = gate.try_start().expect("the first move starts");
+    assert!(gate.busy());
+    assert!(gate.try_start().is_none());
+    drop(first);
+    assert!(!gate.busy());
+    assert!(gate.try_start().is_some());
+}
+
+#[tokio::test]
+async fn bringing_three_asks_one_card_each_and_a_refusal_stops_the_rest() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = ScriptedApprover::new([signed(), ApprovalAnswer::Refused, signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(
+        outcomes,
+        [MoveOutcome::Done("{}".to_owned()), MoveOutcome::Refused]
+    );
+    assert_eq!(
+        approver.titles(),
+        ["Trazer @b1 pra cá (1 de 3)", "Trazer @b2 pra cá (2 de 3)"]
+    );
+    assert_eq!(
+        mac.sent(),
+        [
+            "elo.challenge crossing.toWindows",
+            "crossing.toWindows",
+            "elo.challenge crossing.toWindows"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_mac_refusing_one_session_does_not_stop_the_others() {
+    let mut mac = FakeMac::serving(&["crossing.toWindows"]);
+    mac.answer = Err(EloError::Refused(Failure {
+        code: "not_allowed".to_owned(),
+        message: "O @b1 trabalha numa pasta que nunca sai daqui.".to_owned(),
+    }));
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes.len(), 3);
+    assert!(
+        outcomes
+            .iter()
+            .all(|outcome| matches!(outcome, MoveOutcome::Failed(_)))
+    );
+}
+
+#[tokio::test]
+async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
+    let approver = FakeApprover::answering(signed());
+    let mut steps = Vec::new();
+    let outcome = run_move(
+        &DemoMover,
+        &approver,
+        "Desligar tudo no Mac".to_owned(),
+        &MacMove::Park,
+        |event| steps.push(event.step),
+    )
+    .await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    assert_eq!(steps, ["conferindo", "mudando", "pronto"]);
+    assert!(
+        approver.asked()[0]
+            .summary
+            .iter()
+            .any(|line| line.contains("Demonstração"))
+    );
+    for kind in [bring(), MacMove::Park, MacMove::Resume] {
+        assert!(kind.offered(&DemoMover.announced()));
+    }
+}
