@@ -133,12 +133,14 @@ public struct SessionResume: Sendable, Equatable {
     public var folder: String?
     public var message: String
     public var options: [String]
+    public var name: String?
 
-    public init(sessionID: String, folder: String? = nil, message: String, options: [String] = []) {
+    public init(sessionID: String, folder: String? = nil, message: String, options: [String] = [], name: String? = nil) {
         self.sessionID = sessionID
         self.folder = folder
         self.message = message
         self.options = options
+        self.name = name
     }
 }
 
@@ -230,14 +232,17 @@ public struct BackgroundSessions: Sendable {
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid("Sessão inválida: \(request.sessionID)")) }
-        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) { return .failure(.invalid(problem)) }
+        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.nameProblem) {
+            return .failure(.invalid(problem))
+        }
         let listed = await list()
         if let problem = listed.problem { return .failure(.failed(problem)) }
         let known = listed.sessions.first { $0.sessionID == request.sessionID }
         if known?.isAlive == true { return .failure(.stillRunning(request.sessionID)) }
         guard let folder = request.folder ?? known?.cwd else { return .failure(.notFound(request.sessionID)) }
         if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
-        let arguments = ["--resume", request.sessionID, "--bg"] + request.options + [request.message]
+        let named = request.name.map { ["--name", $0] } ?? []
+        let arguments = ["--resume", request.sessionID, "--bg"] + named + request.options + [request.message]
         return await launch(arguments, in: folder, doing: "Retomar a sessão") { $0.sessionID == request.sessionID && $0.isAlive }
     }
 

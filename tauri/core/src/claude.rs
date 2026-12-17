@@ -127,7 +127,7 @@ fn find_claude(computer: Computer, home: Option<&str>) -> Option<String> {
     };
     candidates
         .into_iter()
-        .find(|path| path.is_file())
+        .find(|path| path.is_absolute() && path.is_file())
         .map(|path| path.to_string_lossy().into_owned())
 }
 

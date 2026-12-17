@@ -1,0 +1,270 @@
+import Foundation
+
+public enum EloSessionTexts {
+    public static let presetSwitch = "Pode abrir pelo Windows"
+    public static let presetOn =
+        "A Bridge do Windows pode abrir uma sessão com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello."
+    public static let presetOff = "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello."
+}
+
+public protocol EloSessions: Sendable {
+    func presets() async -> [Preset]
+    func check(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure>
+    func run(_ command: Elo.Command) async -> Result<EloOut.SessionDone, Elo.Failure>
+}
+
+extension EloOut {
+    public struct Preset: Sendable, Equatable, Encodable {
+        public var id: String
+        public var name: String
+        public var shortcut: String
+        public var model: String
+        public var effort: String
+        public var skipPermissions: Bool
+        public var channelsRole: String?
+        public var openFromOutside: Bool
+
+        public init(_ preset: BridgeCore.Preset) {
+            id = preset.id
+            name = preset.name
+            shortcut = preset.shortcut
+            model = preset.model.rawValue
+            effort = preset.effort.rawValue
+            skipPermissions = preset.skipPermissions
+            channelsRole = preset.channelsRole
+            openFromOutside = preset.openFromOutside
+        }
+    }
+
+    public struct Presets: Sendable, Equatable, Encodable {
+        public var presets: [Preset]
+    }
+
+    public struct SessionDone: Sendable, Equatable, Encodable {
+        public var shortID: String?
+        public var name: String?
+        public var note: String?
+
+        public init(shortID: String?, name: String?, note: String? = nil) {
+            self.shortID = shortID
+            self.name = name
+            self.note = note
+        }
+    }
+}
+
+public struct KnownChannel: Sendable, Equatable {
+    public var roomId: String
+    public var title: String
+
+    public init(roomId: String, title: String) {
+        self.roomId = roomId
+        self.title = title
+    }
+}
+
+public struct EloSessionFacts: Sendable {
+    public var presets: [Preset]
+    public var folders: [String]
+    public var channels: [String: KnownChannel]
+    public var sessions: BackgroundSessionList
+
+    public init(presets: [Preset], folders: [String], channels: [String: KnownChannel], sessions: BackgroundSessionList) {
+        self.presets = presets
+        self.folders = folders
+        self.channels = channels
+        self.sessions = sessions
+    }
+}
+
+public enum EloSessionRules {
+    public struct Planned: Sendable, Equatable {
+        public var new: NewSession
+        public var checked: Elo.Checked
+    }
+
+    static let unknownPreset = Elo.Failure(.notFound, "Esse preset não existe neste Mac.")
+    static let presetClosed = Elo.Failure(.notAllowed, "Esse preset não pode ser aberto pelo Windows.")
+    static let folderOutside = Elo.Failure(.notAllowed, "Essa pasta não está nas Pastas dos projetos do Mac.")
+    static let unknownChannel = Elo.Failure(.notAllowed, "O kiwi do Mac não conhece esse canal.")
+    static let badInvite = Elo.Failure(.badArgs, "O convite não tem a forma de um convite do kiwi.")
+    static let otherRoom = Elo.Failure(.notAllowed, "Esse convite é de outro canal.")
+    static let noSession = Elo.Failure(.notFound, "Essa sessão não está na lista do Mac.")
+    static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar uma sessão em segundo plano.")
+    public static let needsPerson = Elo.Failure(.needsPerson, "Essa sessão precisa de você no Mac pra aceitar o aviso.")
+
+    static func listUnread(_ why: String) -> Elo.Failure {
+        Elo.Failure(.failed, "Não consegui conferir as sessões que já rodam no Mac, então não abri nada: \(why)")
+    }
+
+    static func nameTaken(_ name: String) -> Elo.Failure {
+        Elo.Failure(.notAllowed, "Já existe uma sessão rodando com o nome \(name) no Mac.")
+    }
+
+    public static func joinLine(_ join: Elo.Join) -> String {
+        "kiwi join \(join.code) --nick \(join.nick) --invite \(join.invite)"
+    }
+
+    public static func inviteRoom(_ invite: String) -> String? {
+        struct Invite: Decodable {
+            let what: String
+            let room: String
+        }
+        var base64 = invite.replacing("-", with: "+").replacing("_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let data = Data(base64Encoded: base64), let decoded = try? JSONDecoder().decode(Invite.self, from: data),
+            decoded.what == "kiwi-invite", CrossingAgent.isToken(decoded.room)
+        else { return nil }
+        return decoded.room
+    }
+
+    static func sameFolder(_ a: String, _ b: String) -> Bool {
+        func trimmed(_ path: String) -> Substring {
+            var p = Substring(path)
+            while p.count > 1, p.hasSuffix("/") { p = p.dropLast() }
+            return p
+        }
+        return trimmed(a) == trimmed(b)
+    }
+
+    static func shown(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }))
+    }
+
+    public static func start(_ start: Elo.Start, facts: EloSessionFacts) -> Result<Planned, Elo.Failure> {
+        guard let preset = facts.presets.first(where: { $0.id == start.preset }) else { return .failure(unknownPreset) }
+        guard preset.openFromOutside else { return .failure(presetClosed) }
+        guard let folder = facts.folders.first(where: { sameFolder($0, start.folder) }) else { return .failure(folderOutside) }
+        guard let channel = facts.channels[start.join.code] else { return .failure(unknownChannel) }
+        guard let room = inviteRoom(start.join.invite) else { return .failure(badInvite) }
+        guard room == channel.roomId else { return .failure(otherRoom) }
+        if let problem = facts.sessions.problem { return .failure(listUnread(problem)) }
+        let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
+        let name = start.name ?? SessionLaunch.suggestName(preset: preset, folder: folder, taken: taken)
+        if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
+        let summary = [
+            "Abrir uma sessão no Mac",
+            "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
+            "Pasta: \(StayHereList.displayPath(folder))",
+            "Nome: \(name)",
+            "Canal: \(shown(channel.title)), como @\(start.join.nick)",
+        ]
+        let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, invite: joinLine(start.join))
+        let chosen = start.name == nil ? [Elo.Line("mac.name", name)] : []
+        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen)))
+    }
+
+    public static func stop(session id: String, facts: EloSessionFacts) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
+        guard let session = facts.sessions.sessions.first(where: { $0.sessionID == id }) else {
+            if let problem = facts.sessions.problem { return .failure(Elo.Failure(.failed, "Não consegui ler as sessões do Mac: \(problem)")) }
+            return .failure(noSession)
+        }
+        guard SessionEnd.canEnd(session) else { return .failure(notBackground) }
+        let verb = session.isAlive ? "Parar a sessão" : "Tirar da lista a sessão"
+        let summary = ["\(verb) \(shown(session.label)) no Mac", "Pasta: \(StayHereList.displayPath(session.cwd))"]
+        return .success((session, Elo.Checked(summary: summary)))
+    }
+
+    public static func failure(_ refusal: SessionLaunch.Refusal) -> Elo.Failure {
+        switch refusal {
+        case .nameTaken(let name): nameTaken(name)
+        case .listUnread(let why): listUnread(why)
+        case .noFolder, .noInvite: Elo.Failure.badArgs
+        }
+    }
+
+    public static func failure(_ error: SessionError) -> Elo.Failure {
+        guard SessionLaunch.personStep(for: error) == nil else { return needsPerson }
+        return Elo.Failure(.failed, SessionLaunch.explain(error, on: .mac))
+    }
+}
+
+public struct LiveEloSessions: EloSessions {
+    let presetStore: PresetStore
+    let folders: ProjectFoldersStore
+    let kiwiConfig: URL
+    let background: @Sendable () -> BackgroundSessions
+
+    public init(
+        presetStore: PresetStore = PresetStore(), folders: ProjectFoldersStore = ProjectFoldersStore(),
+        kiwiConfig: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".kiwi/config.json"),
+        background: @escaping @Sendable () -> BackgroundSessions = { BackgroundSessions(device: .mac) }
+    ) {
+        self.presetStore = presetStore
+        self.folders = folders
+        self.kiwiConfig = kiwiConfig
+        self.background = background
+    }
+
+    public func presets() async -> [Preset] {
+        (try? presetStore.load()) ?? Preset.builtIns
+    }
+
+    static func channels(in config: Data?) -> [String: KnownChannel] {
+        struct Channel: Decodable {
+            let code: String?
+            let roomId: String?
+            let title: String?
+        }
+        struct Root: Decodable { let channels: [String: Lenient<Channel>] }
+        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return [:] }
+        var known: [String: KnownChannel] = [:]
+        for (alias, entry) in root.channels {
+            guard let channel = entry.value, let code = channel.code, let roomId = channel.roomId, CrossingAgent.isToken(code) else { continue }
+            known[code] = KnownChannel(roomId: roomId, title: channel.title ?? alias)
+        }
+        return known
+    }
+
+    func facts() async -> EloSessionFacts {
+        EloSessionFacts(
+            presets: await presets(), folders: Array(folders.load().values),
+            channels: Self.channels(in: try? Data(contentsOf: kiwiConfig)), sessions: await background().list())
+    }
+
+    public func check(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
+        switch command {
+        case .sessionStart(let start): EloSessionRules.start(start, facts: await facts()).map(\.checked)
+        case .sessionStop(let id): EloSessionRules.stop(session: id, facts: await facts()).map(\.1)
+        default: .failure(.notServed)
+        }
+    }
+
+    public func run(_ command: Elo.Command) async -> Result<EloOut.SessionDone, Elo.Failure> {
+        let facts = await facts()
+        switch command {
+        case .sessionStart(let start):
+            let planned: EloSessionRules.Planned
+            switch EloSessionRules.start(start, facts: facts) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let value): planned = value
+            }
+            let request: SessionStart
+            switch SessionLaunch.request(planned.new, among: facts.sessions, mcpConfig: Self.leanToolsFile()) {
+            case .failure(let refusal): return .failure(EloSessionRules.failure(refusal))
+            case .success(let value): request = value
+            }
+            switch await background().start(request) {
+            case .success(let started): return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: started.note))
+            case .failure(let error): return .failure(EloSessionRules.failure(error))
+            }
+        case .sessionStop(let id):
+            let session: BackgroundSession
+            switch EloSessionRules.stop(session: id, facts: facts) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let value): session = value.0
+            }
+            let outcome = await background().end(session)
+            let note = SessionEnd.notice(outcome, session: session, on: .mac)
+            if case .failed = outcome.state { return .failure(Elo.Failure(.failed, note)) }
+            return .success(EloOut.SessionDone(shortID: session.shortID, name: session.name, note: note))
+        default:
+            return .failure(.notServed)
+        }
+    }
+
+    static func leanToolsFile() -> String? {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/ccd-mcp.json").path
+        return FileManager.default.isReadableFile(atPath: file) ? file : nil
+    }
+}
