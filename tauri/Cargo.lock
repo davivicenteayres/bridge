@@ -178,6 +178,7 @@ name = "bridge-win-sys"
 version = "0.1.0"
 dependencies = [
  "tokio",
+ "windows",
  "windows-sys 0.61.2",
 ]
 
