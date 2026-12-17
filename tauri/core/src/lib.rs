@@ -8,7 +8,7 @@ pub mod sessions;
 
 pub use claude::ClaudeHost;
 pub use command::{
-    CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner,
+    CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
