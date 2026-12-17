@@ -34,7 +34,7 @@ fn main() -> ExitCode {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::default(),
     };
-    let ran = tauri::Builder::default()
+    let built = tauri::Builder::default()
         .setup(move |app| {
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
@@ -51,6 +51,12 @@ fn main() -> ExitCode {
                 None => game_mode::WindowsGameMode::at(&data),
             });
             app.manage(presets::Presets::at(data));
+            if demo
+                && let Some(window) = app.get_webview_window("main")
+                && let Err(why) = window.set_focus()
+            {
+                eprintln!("não trouxe a janela da demonstração pra frente: {why}");
+            }
             Ok(())
         })
         .manage(agents)
@@ -74,12 +80,21 @@ fn main() -> ExitCode {
             settings::read_settings,
             settings::set_accepts_warnings,
         ])
-        .run(tauri::generate_context!());
-    match ran {
-        Ok(()) => ExitCode::SUCCESS,
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
         Err(error) => {
             eprintln!("a Bridge não abriu: {error}");
-            ExitCode::FAILURE
+            return ExitCode::FAILURE;
         }
-    }
+    };
+    app.run(move |_, event| {
+        if demo && matches!(event, tauri::RunEvent::Exit) {
+            let folder = bridge_core::demo::demo_data_dir();
+            if let Err(why) = bridge_core::demo::forget_demo_data(&folder) {
+                eprintln!("não apaguei {}: {why}", folder.display());
+            }
+        }
+    });
+    ExitCode::SUCCESS
 }
