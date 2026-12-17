@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 
 use crate::sessions::PersonStep;
 
 pub const ACCEPTS_WARNINGS: &str = "aceitaAvisos";
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Settings {
     #[serde(
         rename = "aceitaAvisos",
@@ -20,8 +20,6 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub accepts_warnings: Option<bool>,
-    #[serde(flatten)]
-    pub others: Map<String, Value>,
 }
 
 impl Settings {
@@ -163,19 +161,21 @@ mod tests {
     }
 
     #[test]
-    fn keys_from_other_parts_of_the_bridge_survive_a_change()
+    fn a_key_this_bridge_does_not_know_is_unreadable_and_never_overwritten()
     -> Result<(), Box<dyn std::error::Error>> {
-        let folder = Folder::new("others");
+        let folder = Folder::new("unknown");
         let store = folder.store();
         if let Some(parent) = store.path().parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(store.path(), r#"{"eloComMac":true,"nested":{"a":1}}"#)?;
-        store.set_accepts_warnings(true)?;
-        let saved: Value = serde_json::from_str(&fs::read_to_string(store.path())?)?;
-        assert_eq!(saved["eloComMac"], Value::Bool(true));
-        assert_eq!(saved["nested"]["a"], Value::from(1));
-        assert_eq!(saved[ACCEPTS_WARNINGS], Value::Bool(true));
+        let newer = r#"{"aceitaAvisos":false,"eloComMac":true}"#;
+        fs::write(store.path(), newer)?;
+        assert!(matches!(store.load(), Err(SettingsError::Unreadable(_))));
+        assert!(matches!(
+            store.set_accepts_warnings(true),
+            Err(SettingsError::Unreadable(_))
+        ));
+        assert_eq!(fs::read_to_string(store.path())?, newer);
         Ok(())
     }
 

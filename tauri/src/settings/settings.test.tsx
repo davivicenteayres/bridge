@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Shell } from "../App.tsx";
 import type { Here } from "../here.ts";
 import { SettingsScreen, SettingsTab } from "../tabs/SettingsTab.tsx";
-import { parseSaved, settingsGroups, texts, type SettingsView } from "./settings.ts";
+import { FirstQuestion, firstAnswers } from "./FirstQuestion.tsx";
+import { firstAsk, parseSaved, settingsGroups, texts, type SettingsView } from "./settings.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -108,4 +110,56 @@ test("the tab starts reading, before the core answers", () => {
     <SettingsTab here={windows} source={{ read: () => never, setAcceptsWarnings: () => never }} />,
   );
   expect(html).toContain("Lendo os ajustes…");
+});
+
+test("with no answer saved, the app asks first; with any answer, it doesn't", () => {
+  expect(firstAsk({ acceptsWarnings: null })).toEqual({
+    state: "asking",
+    saving: false,
+    problem: null,
+  });
+  expect(firstAsk({ acceptsWarnings: true })).toEqual({ state: "answered" });
+  expect(firstAsk({ acceptsWarnings: false })).toEqual({ state: "answered" });
+});
+
+test("the first question explains both warnings and has two answers, neither the Enter default", () => {
+  const html = renderToStaticMarkup(
+    <FirstQuestion saving={false} problem={null} onAnswer={() => {}} />,
+  );
+  expect(html).toContain(texts.question);
+  for (const paragraph of texts.explanation) expect(plain(html)).toContain(paragraph);
+  expect(html).toContain(texts.changeLater);
+  const buttons = [...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)];
+  expect(buttons.map((match) => match[2])).toEqual([firstAnswers.no, firstAnswers.yes]);
+  for (const [, attributes] of buttons) {
+    expect(attributes).toContain('type="button"');
+    expect(attributes).not.toContain("autofocus");
+    expect(attributes).not.toContain("primary");
+  }
+  expect(html).not.toContain("<form");
+});
+
+test("while the answer is saved the buttons wait, and a failure is said on the card", () => {
+  const saving = renderToStaticMarkup(<FirstQuestion saving problem={null} onAnswer={() => {}} />);
+  expect(saving.match(/disabled=""/g)?.length).toBe(2);
+  const failed = renderToStaticMarkup(
+    <FirstQuestion
+      saving={false}
+      problem="Não consegui gravar os ajustes: disco cheio"
+      onAnswer={() => {}}
+    />,
+  );
+  expect(failed).toContain('<p class="problem">Não consegui gravar os ajustes: disco cheio</p>');
+});
+
+test("the question sits over every tab, and the rest of the window waits for it", () => {
+  const html = renderToStaticMarkup(
+    <Shell
+      here={windows}
+      over={<FirstQuestion saving={false} problem={null} onAnswer={() => {}} />}
+    />,
+  );
+  expect(html).toContain('role="dialog"');
+  expect(html).toMatch(/<div class="frame" inert="">/);
+  expect(html).toContain(texts.question);
 });

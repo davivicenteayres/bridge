@@ -32,6 +32,7 @@ export const texts = {
   log: "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
   noLog: "A Bridge deste Windows ainda não grava log.",
   question: "A Bridge pode aceitar sozinha os avisos do Claude Code?",
+  changeLater: "Dá pra trocar depois em Ajustes.",
   explanation: [
     "O Claude Code faz duas perguntas antes de abrir certas sessões em segundo plano, e a Bridge pode responder sim por você.",
     "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
@@ -150,4 +151,15 @@ export function codeParts(text: string): { text: string; code: boolean }[] {
     .split("`")
     .map((part, index) => ({ text: part, code: index % 2 === 1 }))
     .filter((part) => part.text !== "");
+}
+
+export type FirstAsk =
+  | { state: "checking" }
+  | { state: "asking"; saving: boolean; problem: string | null }
+  | { state: "answered" };
+
+export function firstAsk(saved: Saved): FirstAsk {
+  return saved.acceptsWarnings === null
+    ? { state: "asking", saving: false, problem: null }
+    : { state: "answered" };
 }
