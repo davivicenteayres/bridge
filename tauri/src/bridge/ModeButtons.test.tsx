@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { AgentLine, AgentsState } from "../agents.ts";
 import { BridgeTab } from "../tabs/BridgeTab.tsx";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
@@ -148,15 +149,43 @@ test("the end says how it went, and a problem is said in red", () => {
   expect(controls({ state: "reading" })).toContain("Vendo se o Windows está livre…");
 });
 
+function running(name: string): AgentLine {
+  return {
+    id: name,
+    label: `side-project-${name}`,
+    folder: "C:\\Users\\dev\\code\\side-project",
+    folderName: "side-project",
+    shortId: null,
+    sessionId: null,
+    shown: "working",
+    inTerminal: false,
+    canResume: false,
+    endAction: null,
+    attachCommand: null,
+    parked: null,
+  };
+}
+
 test("the buttons sit in the Windows card only, when this Bridge is the Windows", () => {
   const windows: Here = { state: "known", computer: "windows" };
   const mac: Here = { state: "known", computer: "mac" };
+  const three: AgentsState = {
+    state: "seen",
+    view: {
+      computer: "windows",
+      background: ["b1", "b2", "rev"].map(running),
+      inTerminal: [],
+      problem: null,
+    },
+  };
   const onWindows = renderToStaticMarkup(
-    <BridgeTab here={windows} demo={demo} modeButtons={marked} />,
+    <BridgeTab here={windows} demo={demo} sessions={three} modeButtons={marked} />,
   );
   expect(onWindows.match(/data-mode-buttons/g)?.length).toBe(1);
-  expect(onWindows).toMatch(/aria-label="Windows"[\s\S]*data-mode-buttons="3-false"/);
-  const onMac = renderToStaticMarkup(<BridgeTab here={mac} demo={demo} modeButtons={marked} />);
+  expect(onWindows).toMatch(/aria-label="Windows"[\s\S]*data-mode-buttons="3-true"/);
+  const onMac = renderToStaticMarkup(
+    <BridgeTab here={mac} demo={demo} sessions={three} modeButtons={marked} />,
+  );
   expect(onMac).not.toContain("data-mode-buttons");
 });
 

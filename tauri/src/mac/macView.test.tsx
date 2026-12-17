@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { AwayCard } from "../tabs/AgentsTab.tsx";
@@ -135,8 +136,12 @@ test("with no link, Agentes says so and shows no session", () => {
   expect(text).not.toContain("web-server-exp");
 });
 
+const none: AgentsState = { state: "looking" };
+
 test("on the Windows, the Ponte's Mac card comes from the link", () => {
-  const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />));
+  const text = plain(
+    renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={none} mac={live()} />),
+  );
   expect(text).toContain("@exp");
   expect(text).toContain("na tomada");
   expect(text).toContain("visto agora");
@@ -144,14 +149,18 @@ test("on the Windows, the Ponte's Mac card comes from the link", () => {
 });
 
 test("with no link, the Ponte's Mac card is empty and says why", () => {
-  const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={unlinked} />));
+  const text = plain(
+    renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={none} mac={unlinked} />),
+  );
   expect(text).toContain(notLinked);
   expect(text).not.toContain("@exp");
   expect(text).toContain("Nenhum agente pra trazer.");
 });
 
 test("on the Mac, the Ponte never uses the Mac view for the other card", () => {
-  const text = plain(renderToStaticMarkup(<BridgeTab here={mac} demo={demo} mac={live()} />));
+  const text = plain(
+    renderToStaticMarkup(<BridgeTab here={mac} demo={demo} sessions={none} mac={live()} />),
+  );
   expect(text).not.toContain("@exp");
   expect(text).toContain("b1");
 });
@@ -163,7 +172,9 @@ function rule(css: string, selector: string): string {
 }
 
 test("the Ponte's Mac header keeps the name and count whole, and the pills drop below together", () => {
-  const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
+  const html = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={none} mac={live()} />,
+  );
   const title = /<div class="computer-title">(.*?)<\/div>/.exec(
     html.slice(html.indexOf('aria-label="Mac"')),
   );
