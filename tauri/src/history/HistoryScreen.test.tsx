@@ -46,8 +46,8 @@ const gaveUp: HistoryCard = {
   agents: [],
 };
 
-function render(history: HistoryState): string {
-  return renderToStaticMarkup(<HistoryScreen history={history} />);
+function render(history: HistoryState, onMac = true): string {
+  return renderToStaticMarkup(<HistoryScreen history={history} onMac={onMac} />);
 }
 
 test("each time the Windows was freed says when, who was parked and who came back", () => {
@@ -78,12 +78,17 @@ test("the summary is green when everyone came back, orange when someone did not,
   expect(page).toContain('title="claude --resume aa11bb22-1111-4222-8333-444455556666"');
 });
 
-test("with nothing yet the page says the Windows was never freed", () => {
-  const page = plain(render({ state: "seen", history: { sessions: [], problems: [] }, now }));
-  expect(page).toContain("O Windows ainda não foi liberado nenhuma vez");
-  expect(page).toContain(
+test("with nothing yet the page says the Windows was never freed, and how it gets freed here", () => {
+  const empty: HistoryState = { state: "seen", history: { sessions: [], problems: [] }, now };
+  const mac = plain(render(empty, true));
+  expect(mac).toContain("O Windows ainda não foi liberado nenhuma vez");
+  expect(mac).toContain(
     "Aparece aqui cada vez que ele for liberado pelo app ou pelo kb-mode game .",
   );
+  const windows = plain(render(empty, false));
+  expect(windows).toContain("O Windows ainda não foi liberado nenhuma vez");
+  expect(windows).toContain("Aparece aqui cada vez que ele for liberado pela Bridge.");
+  expect(windows).not.toContain("kb-mode");
 });
 
 test("problems, reading and a failure are said at the top", () => {

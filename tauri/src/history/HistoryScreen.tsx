@@ -57,7 +57,7 @@ function Card({ card, now }: { card: HistoryCard; now: Date }) {
   );
 }
 
-export function HistoryScreen({ history }: { history: HistoryState }) {
+export function HistoryScreen({ history, onMac }: { history: HistoryState; onMac: boolean }) {
   if (history.state !== "seen") {
     const lines =
       history.state === "looking"
@@ -80,9 +80,13 @@ export function HistoryScreen({ history }: { history: HistoryState }) {
       {sessions.length === 0 ? (
         <Glass className="history-empty" label="O Windows ainda não foi liberado nenhuma vez">
           <b>O Windows ainda não foi liberado nenhuma vez</b>
-          <p className="secondary">
-            Aparece aqui cada vez que ele for liberado pelo app ou pelo <code>kb-mode game</code>.
-          </p>
+          {onMac ? (
+            <p className="secondary">
+              Aparece aqui cada vez que ele for liberado pelo app ou pelo <code>kb-mode game</code>.
+            </p>
+          ) : (
+            <p className="secondary">Aparece aqui cada vez que ele for liberado pela Bridge.</p>
+          )}
         </Glass>
       ) : (
         <div className="history-list">

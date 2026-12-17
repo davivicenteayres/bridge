@@ -44,7 +44,11 @@ impl HistoryCard {
                 .iter()
                 .map(|agent| HistoryLine {
                     id: agent.id().to_owned(),
-                    name: agent.agent.name(),
+                    name: agent
+                        .agent
+                        .session_name
+                        .clone()
+                        .unwrap_or_else(|| agent.agent.args.clone()),
                     project: agent.agent.project(),
                     session_id: agent.agent.claude_session_id.clone(),
                     state: agent.state,
@@ -164,6 +168,26 @@ mod tests {
             })
         );
         Ok(())
+    }
+
+    #[test]
+    fn an_agent_without_a_session_name_shows_its_whole_command_like_the_mac() {
+        let mut nameless = open_session();
+        for item in &mut nameless.agents {
+            item.agent.session_name = None;
+            item.agent.args = "claude --bg --model opus".to_owned();
+        }
+        let history = GameHistory {
+            sessions: vec![nameless],
+            problems: Vec::new(),
+        };
+        let shown = HistoryScreen::from(&history);
+        let name = shown
+            .sessions
+            .first()
+            .and_then(|card| card.agents.first())
+            .map(|line| line.name.as_str());
+        assert_eq!(name, Some("claude --bg --model opus"));
     }
 
     #[test]
