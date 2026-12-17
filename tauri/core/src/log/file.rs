@@ -215,6 +215,39 @@ mod tests {
         fs::remove_dir_all(folder).ok();
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_file_in_the_persons_app_folder_is_closed_to_other_people() {
+        const OPEN_TO_OTHERS: [&str; 3] = ["S-1-1-0", "S-1-5-11", "S-1-5-32-545"];
+        let base = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join(format!(
+            "Bridge-teste-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let file = LogFile::new(base.join("Logs"), "bridge");
+        file.append("uma linha", SystemTime::now());
+        let listed = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "(Get-Acl -LiteralPath $env:KB_LOG_FILE).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }",
+            ])
+            .env("KB_LOG_FILE", file.path())
+            .output()
+            .unwrap();
+        let allowed: Vec<String> = String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect();
+        fs::remove_dir_all(&base).ok();
+        assert!(!allowed.is_empty(), "não li a permissão do arquivo");
+        for group in OPEN_TO_OTHERS {
+            assert!(!allowed.iter().any(|sid| sid == group), "{allowed:?}");
+        }
+    }
+
     #[test]
     fn a_full_file_turns_and_only_the_last_ones_are_kept() {
         let folder = folder();

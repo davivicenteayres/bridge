@@ -9,11 +9,38 @@ pub fn scrub(text: &str, home: &str) -> String {
 }
 
 pub fn home_relative(text: &str, home: &str) -> String {
-    let base = home.trim_end_matches(['/', '\\']);
-    if base.chars().count() <= 1 {
+    let base: Vec<char> = home.trim_end_matches(['/', '\\']).chars().collect();
+    if base.len() <= 1 {
         return text.to_owned();
     }
-    text.replace(base, "~")
+    let windows = base.contains(&'\\');
+    let text: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(character) = text.get(at) {
+        if is_home(&text, at, &base, windows) {
+            out.push('~');
+            at += base.len();
+        } else {
+            out.push(*character);
+            at += 1;
+        }
+    }
+    out
+}
+
+fn is_home(text: &[char], at: usize, base: &[char], ignore_case: bool) -> bool {
+    let same = |found: &char, wanted: &char| {
+        found == wanted || (ignore_case && found.eq_ignore_ascii_case(wanted))
+    };
+    text.get(at..at + base.len()).is_some_and(|found| {
+        found
+            .iter()
+            .zip(base)
+            .all(|(found, wanted)| same(found, wanted))
+    }) && text
+        .get(at + base.len())
+        .is_none_or(|next| !next.is_alphanumeric() && !matches!(next, '_' | '-' | '.'))
 }
 
 pub fn command(executable: &str, arguments: &[String], home: &str) -> String {
@@ -62,45 +89,83 @@ pub fn first_line(text: &str) -> Option<String> {
     (!line.trim().is_empty()).then_some(line)
 }
 
-fn ends_a_name(character: char) -> bool {
-    character.is_whitespace() || matches!(character, '/' | '\\' | '"' | '\'')
-}
-
 fn name_after(text: &[char], from: usize) -> Option<usize> {
-    let length = text
+    let name: Vec<&char> = text
         .get(from..)?
         .iter()
-        .take_while(|character| !ends_a_name(**character))
+        .take_while(|character| {
+            !character.is_control()
+                && !matches!(
+                    character,
+                    '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+                )
+        })
+        .collect();
+    let spaces = name
+        .iter()
+        .rev()
+        .take_while(|character| character.is_whitespace())
         .count();
-    (length > 0).then_some(from + length)
+    (name.len() > spaces).then_some(from + name.len() - spaces)
 }
 
 fn starts_with(text: &[char], at: usize, word: &str) -> bool {
-    word.chars()
-        .enumerate()
-        .all(|(offset, wanted)| text.get(at + offset).is_some_and(|found| *found == wanted))
+    word.chars().enumerate().all(|(offset, wanted)| {
+        text.get(at + offset)
+            .is_some_and(|found| found.eq_ignore_ascii_case(&wanted))
+    })
 }
 
-fn users_folder(text: &[char], at: usize, slash: char) -> Option<usize> {
-    let first = *text.get(at + 1)?;
-    let fits = *text.get(at)? == slash
-        && (first == 'U' || first == 'u')
-        && starts_with(text, at + 2, "sers")
-        && *text.get(at + 6)? == slash;
-    fits.then_some(at + 7)
+fn separator(text: &[char], at: usize) -> Option<usize> {
+    match (text.get(at)?, text.get(at + 1)) {
+        ('/', _) => Some(at + 1),
+        ('\\', Some('\\' | '/')) => Some(at + 2),
+        ('\\', _) => Some(at + 1),
+        _ => None,
+    }
+}
+
+fn folder_named(text: &[char], at: usize, word: &str) -> Option<usize> {
+    let start = separator(text, at)?;
+    starts_with(text, start, word)
+        .then(|| separator(text, start + word.len()))
+        .flatten()
+}
+
+fn begins_a_path(text: &[char], at: usize) -> bool {
+    at.checked_sub(1)
+        .and_then(|before| text.get(before))
+        .is_none_or(|before| !before.is_alphanumeric() && !matches!(before, '_' | '-' | '.'))
+}
+
+fn windows_users_folder(text: &[char], at: usize) -> Option<usize> {
+    let letter = |at: usize| text.get(at).is_some_and(char::is_ascii_alphabetic);
+    if letter(at) && text.get(at + 1) == Some(&':') {
+        return folder_named(text, at + 2, "users");
+    }
+    (starts_with(text, at, "/mnt/") && letter(at + 5))
+        .then(|| folder_named(text, at + 6, "users"))
+        .flatten()
 }
 
 fn person_folder(text: &[char], at: usize) -> Option<(usize, String)> {
-    let drive = text.get(at).is_some_and(char::is_ascii_alphabetic)
-        && text.get(at + 1).is_some_and(|character| *character == ':');
-    if drive && let Some(name) = users_folder(text, at + 2, '\\') {
+    if let Some(name) = windows_users_folder(text, at) {
         return Some((name_after(text, name)?, "%USERPROFILE%".to_owned()));
     }
-    if let Some(name) = users_folder(text, at, '/') {
-        return Some((name_after(text, name)?, format!("/Users/{PERSON}")));
+    if !begins_a_path(text, at) {
+        return None;
     }
-    if starts_with(text, at, "/home/") {
-        return Some((name_after(text, at + 6)?, format!("/home/{PERSON}")));
+    let slash = text.get(at) == Some(&'/') || text.get(at + 1) == Some(&'/');
+    if let Some(name) = folder_named(text, at, "users") {
+        let with = if slash {
+            format!("/Users/{PERSON}")
+        } else {
+            "%USERPROFILE%".to_owned()
+        };
+        return Some((name_after(text, name)?, with));
+    }
+    if slash && let Some(name) = folder_named(text, at, "home") {
+        return Some((name_after(text, name)?, format!("/home/{PERSON}")));
     }
     None
 }
@@ -353,6 +418,118 @@ mod tests {
             ),
             "em ~\\code e %USERPROFILE%\\x"
         );
+    }
+
+    #[test]
+    fn the_windows_user_never_stays_whatever_the_case_the_slash_or_the_spaces() {
+        let home = "C:\\Users\\Dev Test";
+        for (text, expected) in [
+            ("abriu c:\\users\\dev test\\code\\app", "abriu ~\\code\\app"),
+            ("abriu C:\\USERS\\DEV TEST", "abriu ~"),
+            ("abriu C:\\Users\\Dev Testing\\x", "abriu %USERPROFILE%\\x"),
+            (
+                "abriu C:\\Users\\Outra Pessoa\\code",
+                "abriu %USERPROFILE%\\code",
+            ),
+            ("abriu D:\\Users\\outra pessoa", "abriu %USERPROFILE%"),
+            (
+                "abriu C:\\USERS\\DEVTEST\\code",
+                "abriu %USERPROFILE%\\code",
+            ),
+            ("abriu C:/Users/Dev Test/code", "abriu %USERPROFILE%/code"),
+            (
+                "abriu /mnt/c/Users/Dev Test/code",
+                "abriu %USERPROFILE%/code",
+            ),
+            (
+                "{\"cwd\":\"C:\\\\Users\\\\devtest\\\\code\"}",
+                "{\"cwd\":\"%USERPROFILE%\\\\code\"}",
+            ),
+            (
+                "erro em \"C:\\Users\\Dev Test\" agora",
+                "erro em \"~\" agora",
+            ),
+            (
+                "falhou: C:\\Users\\Outra Pessoa: acesso negado",
+                "falhou: %USERPROFILE%: acesso negado",
+            ),
+        ] {
+            let clean = scrub(text, home);
+            assert_eq!(clean, expected);
+            let lower = clean.to_lowercase();
+            for name in ["dev", "test", "outra", "pessoa"] {
+                assert!(!lower.contains(name), "{clean}");
+            }
+        }
+        assert_eq!(
+            command(
+                "c:\\users\\dev test\\.local\\bin\\claude.exe",
+                &arguments(&[
+                    "--add-dir",
+                    "c:\\users\\devtest\\code",
+                    "c:\\users\\dev test\\code"
+                ]),
+                home
+            ),
+            "claude.exe --add-dir c:\\users\\devtest\\code ‹22›"
+        );
+        assert_eq!(
+            scrub("claude.exe --add-dir c:\\users\\devtest\\code ‹22›", home),
+            "claude.exe --add-dir %USERPROFILE%\\code ‹22›"
+        );
+    }
+
+    #[test]
+    fn a_folder_of_a_person_goes_even_escaped_in_json_in_another_case_or_with_spaces() {
+        for (text, expected) in [
+            (
+                "{\"cwd\":\"\\/Users\\/dev\\/code\\/app\"}",
+                "{\"cwd\":\"/Users/‹pessoa›\\/code\\/app\"}",
+            ),
+            (
+                "{\"cwd\":\"\\/Users\\/outra\\/code\"}",
+                "{\"cwd\":\"/Users/‹pessoa›\\/code\"}",
+            ),
+            (
+                "{\"cwd\":\"C:\\\\Users\\\\outra\\\\code\"}",
+                "{\"cwd\":\"%USERPROFILE%\\\\code\"}",
+            ),
+            ("em /USERS/outra/code", "em /Users/‹pessoa›/code"),
+            ("em C:\\USERS\\OUTRA\\code", "em %USERPROFILE%\\code"),
+            ("em /Users/Outra Pessoa/code", "em /Users/‹pessoa›/code"),
+            ("em /home/outra pessoa/code", "em /home/‹pessoa›/code"),
+            ("em \\Users\\Outra Pessoa\\code", "em %USERPROFILE%\\code"),
+            (
+                "em file:///Users/outra/x.txt",
+                "em file:///Users/‹pessoa›/x.txt",
+            ),
+        ] {
+            let clean = scrub(text, HOME);
+            assert_eq!(clean, expected);
+            let lower = clean.to_lowercase();
+            assert!(
+                !lower.contains("outra") && !lower.contains("dev"),
+                "{clean}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_folder_called_users_or_home_inside_a_project_is_not_a_person() {
+        for text in [
+            "em src/users/model.rs",
+            "em C:\\code\\users\\list.txt",
+            "em ~/code/side-project/home/index.html",
+            "em app.users/x",
+        ] {
+            assert_eq!(scrub(text, HOME), text);
+        }
+    }
+
+    #[test]
+    fn a_name_that_only_starts_like_the_persons_folder_is_another_person() {
+        assert_eq!(scrub("em /Users/developer/x", HOME), "em /Users/‹pessoa›/x");
+        assert_eq!(scrub("em /Users/dev e /Users/dev/x", HOME), "em ~ e ~/x");
     }
 
     #[test]
