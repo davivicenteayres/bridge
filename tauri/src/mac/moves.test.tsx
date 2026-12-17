@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
@@ -234,4 +235,11 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
     />,
   );
   expect(onTheMac).not.toContain("pro Mac");
+});
+
+test("the Mac header's button sits on the right, like ＋ Sessão on the Windows", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
+  expect(html).toMatch(/<button[^>]*class="capsule small head-move"[^>]*>Desligar tudo<\/button>/);
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(css).toMatch(/\.head-move \{\s*margin-left: auto;/);
 });

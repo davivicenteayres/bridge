@@ -316,7 +316,7 @@ export function AwayCard({
         {moves.can(whole) ? (
           <button
             type="button"
-            className="capsule small"
+            className="capsule small head-move"
             disabled={moves.running}
             onClick={() => moves.run(whole, [])}
           >
