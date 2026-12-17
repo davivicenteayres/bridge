@@ -11,6 +11,10 @@ export type TabId = (typeof tabs)[number]["id"];
 
 export const firstTab: TabId = "agents";
 
+export function parseTab(value: unknown): TabId | null {
+  return tabs.find((tab) => tab.id === value)?.id ?? null;
+}
+
 export type Keys = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean };
 
 export function tabForKeys(keys: Keys, mac: boolean): TabId | null {

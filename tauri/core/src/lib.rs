@@ -2,6 +2,7 @@ pub mod agents;
 mod claude;
 mod command;
 mod computer;
+pub mod demo;
 pub mod elo;
 mod fake;
 mod game_mode;
@@ -11,18 +12,19 @@ mod preset_choices;
 mod presets;
 mod roles;
 mod seats;
+pub mod session_end;
 pub mod sessions;
 mod stamp;
 
 pub use claude::ClaudeHost;
 pub use command::{
-    CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner,
+    CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
-    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING,
-    SEAT_TOKEN_VARIABLE, SeatKeeper, StepState, WindowsMode, is_token,
+    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING, SeatKeeper,
+    StepState, WindowsMode, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,

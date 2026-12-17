@@ -9,7 +9,7 @@ use super::{
     WindowsMode,
 };
 use crate::claude::ClaudeHost;
-use crate::command::CommandResult;
+use crate::command::{CommandResult, Secret};
 use crate::computer::Computer;
 use crate::fake::{Call, FakeRunner};
 use crate::history::{HistoryStore, ReturnState};
@@ -421,7 +421,7 @@ async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_th
     assert_eq!(bind.len(), 1);
     assert_eq!(
         bind[0].env,
-        [("KIWI_SEAT_TOKEN".to_owned(), TOKEN.to_owned())]
+        [("KIWI_SEAT_TOKEN".to_owned(), Secret::new(TOKEN))]
     );
     assert!(!bind[0].arguments.iter().any(|a| a.contains(TOKEN)));
     assert_eq!(bind[0].arguments.last().map(String::as_str), Some(BUILDER));
@@ -491,7 +491,7 @@ async fn a_journal_written_by_the_mac_bridge_is_resumed_here()
         calls
             .iter()
             .any(|c| c.arguments.contains(&"bind".to_owned())
-                && c.env == [("KIWI_SEAT_TOKEN".to_owned(), TOKEN.to_owned())])
+                && c.env == [("KIWI_SEAT_TOKEN".to_owned(), Secret::new(TOKEN))])
     );
     Ok(())
 }

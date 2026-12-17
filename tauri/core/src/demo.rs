@@ -1,0 +1,519 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use crate::claude::ClaudeHost;
+use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
+use crate::computer::Computer;
+use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
+use crate::history::HistoryStore;
+use crate::parked::ParkedStore;
+use crate::sessions::Sessions;
+
+pub const DEMO_FLAG: &str = "--demo";
+pub const DEMO_CLAUDE: &str = "claude";
+pub const DEMO_KIWI: &str = "kiwi";
+const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
+
+pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_FLAG)
+}
+
+pub const SECTION_FLAG: &str = "--section";
+
+pub const SECTIONS: [&str; 6] = [
+    "agents", "bridge", "presets", "requests", "history", "settings",
+];
+
+pub fn section_of<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Result<Option<String>, String> {
+    let mut words = arguments.into_iter();
+    while let Some(word) = words.next() {
+        if word.as_ref() == SECTION_FLAG {
+            let name = words.next();
+            let name = name.as_ref().map_or("", AsRef::as_ref);
+            return if SECTIONS.contains(&name) {
+                Ok(Some(name.to_owned()))
+            } else {
+                Err(format!(
+                    "--section {name:?} não é uma aba. As abas são: {}.",
+                    SECTIONS.join(", ")
+                ))
+            };
+        }
+    }
+    Ok(None)
+}
+
+pub fn demo_data_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
+}
+
+pub const DEMO_TIMING: ModeTiming = ModeTiming {
+    turn_wait: Duration::from_secs(4),
+    poll_every: Duration::from_secs(1),
+};
+
+pub fn demo_runner(computer: Computer) -> Arc<dyn CommandRunner> {
+    Arc::new(DemoRunner::new(computer))
+}
+
+pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
+    let host = ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+    Sessions::new(host, runner)
+}
+
+pub fn demo_game_mode(
+    computer: Computer,
+    runner: Arc<dyn CommandRunner>,
+    data_dir: &Path,
+) -> GameMode {
+    GameMode::new(
+        demo_sessions(computer, runner.clone()),
+        SeatKeeper::new(runner, Some(DEMO_KIWI.to_owned())),
+        ParkedStore::windows_in(data_dir),
+        Some(HistoryStore::in_data_dir(data_dir)),
+    )
+    .with_timing(DEMO_TIMING)
+}
+
+struct DemoSession {
+    short_id: &'static str,
+    session_id: &'static str,
+    name: &'static str,
+    project: &'static str,
+    background: bool,
+    pid: Option<i64>,
+    state: &'static str,
+    started_at: u64,
+    seat: Option<&'static str>,
+    listed: bool,
+}
+
+impl DemoSession {
+    fn entry(&self, home: &str, separator: char) -> String {
+        let cwd = format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
+        let pid = self
+            .pid
+            .map(|pid| format!(r#""pid":{pid},"#))
+            .unwrap_or_default();
+        let kind = if self.background {
+            "background"
+        } else {
+            "interactive"
+        };
+        let id = if self.background {
+            format!(r#""id":"{}","#, self.short_id)
+        } else {
+            String::new()
+        };
+        let status = match (self.pid, self.state) {
+            (None, _) => String::new(),
+            (Some(_), "working") => r#""status":"busy","#.to_owned(),
+            (Some(_), _) => r#""status":"idle","#.to_owned(),
+        };
+        format!(
+            r#"{{{pid}{id}"cwd":"{cwd}","kind":"{kind}","startedAt":{},"sessionId":"{}","name":"{}",{status}"state":"{}"}}"#,
+            self.started_at, self.session_id, self.name, self.state
+        )
+    }
+
+    fn seat(&self, home: &str, separator: char) -> Option<String> {
+        let handle = self.seat?;
+        let pid = self.pid?;
+        let folder =
+            format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
+        Some(format!(
+            r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true}}"#,
+            self.project, self.session_id
+        ))
+    }
+}
+
+pub struct DemoRunner {
+    computer: Computer,
+    sessions: Mutex<Vec<DemoSession>>,
+}
+
+impl DemoRunner {
+    pub fn new(computer: Computer) -> Self {
+        Self {
+            computer,
+            sessions: Mutex::new(vec![
+                DemoSession {
+                    short_id: "aa11bb22",
+                    session_id: "aa11bb22-0000-4000-8000-00000000b001",
+                    name: "side-project-b1",
+                    project: "side-project",
+                    background: true,
+                    pid: Some(4101),
+                    state: "working",
+                    started_at: 1_797_268_338_669,
+                    seat: Some("b1"),
+                    listed: true,
+                },
+                DemoSession {
+                    short_id: "cc33dd44",
+                    session_id: "cc33dd44-0000-4000-8000-00000000b002",
+                    name: "side-project-b2",
+                    project: "side-project",
+                    background: true,
+                    pid: Some(4102),
+                    state: "blocked",
+                    started_at: 1_797_268_000_000,
+                    seat: Some("b2"),
+                    listed: true,
+                },
+                DemoSession {
+                    short_id: "ee55ff66",
+                    session_id: "ee55ff66-0000-4000-8000-00000000b003",
+                    name: "web-server-rev",
+                    project: "web-server",
+                    background: true,
+                    pid: None,
+                    state: "done",
+                    started_at: 1_797_260_000_000,
+                    seat: Some("rev"),
+                    listed: true,
+                },
+                DemoSession {
+                    short_id: "",
+                    session_id: "0b1c2d3e-0000-4000-8000-00000000e004",
+                    name: "web-server-exp",
+                    project: "web-server",
+                    background: false,
+                    pid: Some(4104),
+                    state: "done",
+                    started_at: 1_797_250_000_000,
+                    seat: None,
+                    listed: true,
+                },
+            ]),
+        }
+    }
+
+    const fn home(&self) -> (&'static str, char) {
+        match self.computer {
+            Computer::Mac => ("/Users/dev", '/'),
+            Computer::Windows => ("C:\\Users\\dev", '\\'),
+        }
+    }
+
+    fn answer(&self, request: &CommandRequest) -> CommandResult {
+        let words: Vec<&str> = if request.executable == "/bin/zsh" {
+            request
+                .arguments
+                .iter()
+                .skip_while(|word| word.as_str() != DEMO_CLAUDE)
+                .skip(1)
+                .map(String::as_str)
+                .collect()
+        } else {
+            request.arguments.iter().map(String::as_str).collect()
+        };
+        let program = if request.executable == DEMO_KIWI {
+            DEMO_KIWI
+        } else {
+            DEMO_CLAUDE
+        };
+        let (home, separator) = self.home();
+        let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        match (program, words.as_slice()) {
+            (DEMO_CLAUDE, ["agents", ..]) => {
+                let listed: Vec<String> = sessions
+                    .iter()
+                    .filter(|session| session.listed)
+                    .map(|session| session.entry(home, separator))
+                    .collect();
+                CommandResult::success(format!("[{}]", listed.join(",")))
+            }
+            (DEMO_CLAUDE, ["stop", id]) => {
+                if let Some(session) = sessions.iter_mut().find(|session| session.short_id == *id) {
+                    session.pid = None;
+                    session.state = "stopped";
+                }
+                CommandResult::success("")
+            }
+            (DEMO_CLAUDE, ["daemon", "stop", "--any"]) => {
+                for session in sessions.iter_mut().filter(|session| session.background) {
+                    session.pid = None;
+                    session.state = "stopped";
+                }
+                CommandResult::success("")
+            }
+            (DEMO_CLAUDE, ["rm", id]) => {
+                if let Some(session) = sessions.iter_mut().find(|session| session.short_id == *id) {
+                    session.listed = false;
+                }
+                CommandResult::success("")
+            }
+            (DEMO_CLAUDE, ["--resume", session_id, ..]) => {
+                match sessions
+                    .iter_mut()
+                    .find(|session| session.session_id == *session_id)
+                {
+                    Some(session) => {
+                        session.pid = Some(4199);
+                        session.state = "working";
+                        CommandResult::success(format!(
+                            "backgrounded · {} · {}\n",
+                            session.short_id, session.name
+                        ))
+                    }
+                    None => CommandResult::failure(1, "No session matching"),
+                }
+            }
+            (DEMO_KIWI, ["seat", "list", ..]) => {
+                let seats: Vec<String> = sessions
+                    .iter()
+                    .filter_map(|session| session.seat(home, separator))
+                    .collect();
+                CommandResult::success(format!(r#"{{"version":1,"seats":[{}]}}"#, seats.join(",")))
+            }
+            (DEMO_KIWI, ["-c", _, "--as", _, "seat", "hold"]) => {
+                CommandResult::success(format!("{DEMO_TOKEN}\n"))
+            }
+            (DEMO_KIWI, ["-c", _, "--as", _, "seat", "release" | "bind", ..]) => {
+                CommandResult::success("")
+            }
+            _ => CommandResult::failure(1, "a demonstração não conhece esse comando"),
+        }
+    }
+}
+
+impl CommandRunner for DemoRunner {
+    fn run(&self, request: CommandRequest) -> CommandFuture<'_> {
+        let result = self.answer(&request);
+        Box::pin(std::future::ready(result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use super::*;
+    use crate::agents::{Shown, view};
+    use crate::game_mode::ModeTarget;
+    use crate::session_end::{self, EndState, Kiwi};
+    use crate::sessions::{SessionResume, Sessions};
+
+    fn demo(computer: Computer) -> (Sessions, Kiwi) {
+        let runner = demo_runner(computer);
+        (
+            demo_sessions(computer, runner.clone()),
+            Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+        )
+    }
+
+    #[test]
+    fn only_the_demo_flag_turns_it_on() {
+        assert!(wants_demo(["bridge", "--demo"]));
+        assert!(!wants_demo(["bridge"]));
+        assert!(!wants_demo(["bridge", "--demonstration"]));
+    }
+
+    #[test]
+    fn the_section_is_one_of_the_six_tabs_and_anything_else_is_an_error() {
+        for tab in SECTIONS {
+            assert_eq!(
+                section_of(["bridge", "--demo", "--section", tab]),
+                Ok(Some(tab.to_owned()))
+            );
+        }
+        assert_eq!(section_of(["bridge", "--demo"]), Ok(None));
+        assert_eq!(
+            section_of(["bridge", "--section", "ponte"]),
+            Err(
+                "--section \"ponte\" não é uma aba. As abas são: agents, bridge, presets, requests, history, settings."
+                    .to_owned()
+            )
+        );
+        for wrong in ["", "../x", "Presets", "a b"] {
+            assert!(
+                section_of(["bridge", "--section", wrong]).is_err(),
+                "{wrong}"
+            );
+        }
+        assert!(section_of(["bridge", "--section"]).is_err());
+    }
+
+    #[test]
+    fn the_demo_keeps_its_files_in_a_folder_of_its_own() {
+        let folder = demo_data_dir();
+        assert!(folder.starts_with(std::env::temp_dir()));
+        assert!(folder.ends_with(format!("bridge-demo-{}", std::process::id())));
+    }
+
+    #[tokio::test]
+    async fn the_demo_fills_both_blocks_on_both_computers() {
+        for computer in [Computer::Mac, Computer::Windows] {
+            let (sessions, _) = demo(computer);
+            let shown = view(&sessions.list().await);
+            assert_eq!(shown.problem, None, "{computer:?}");
+            let names: Vec<&str> = shown
+                .background
+                .iter()
+                .map(|line| line.label.as_str())
+                .collect();
+            assert_eq!(
+                names,
+                ["side-project-b1", "side-project-b2", "web-server-rev"]
+            );
+            let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
+            assert_eq!(states, [Shown::Working, Shown::NeedsYou, Shown::Asleep]);
+            assert_eq!(shown.in_terminal.len(), 1);
+            assert!(shown.background[2].can_resume);
+        }
+        let (sessions, _) = demo(Computer::Windows);
+        let shown = view(&sessions.list().await);
+        assert_eq!(
+            shown.background[0].folder,
+            "C:\\Users\\dev\\code\\side-project"
+        );
+    }
+
+    #[tokio::test]
+    async fn stopping_in_the_demo_goes_through_the_seat_and_takes_the_line_off() {
+        let (sessions, kiwi) = demo(Computer::Mac);
+        let listed = sessions.list().await;
+        let b1 = session_end::find(&listed, "aa11bb22")
+            .cloned()
+            .expect("b1 is in the demo");
+        let seat = session_end::seat_of(&kiwi, &b1)
+            .await
+            .expect("the demo has seats");
+        assert_eq!(seat.map(|seat| seat.handle).as_deref(), Some("b1"));
+        let outcome = session_end::end(&sessions, &kiwi, &b1).await;
+        assert_eq!(outcome.state, EndState::Removed);
+        assert_eq!(outcome.freed_seat.as_deref(), Some("b1"));
+        let after = view(&sessions.list().await);
+        assert_eq!(after.background.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn resuming_in_the_demo_wakes_the_sleeping_one() {
+        let (sessions, _) = demo(Computer::Windows);
+        let request = SessionResume {
+            session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
+            folder: None,
+            message: crate::agents::RESUME_MESSAGE.to_owned(),
+            options: Vec::new(),
+            name: None,
+        };
+        assert!(sessions.resume(&request).await.is_ok());
+        let after = view(&sessions.list().await);
+        assert_eq!(after.background[2].shown, Shown::Working);
+    }
+
+    struct Watched {
+        demo: DemoRunner,
+        refused: Mutex<Vec<String>>,
+    }
+
+    impl CommandRunner for Watched {
+        fn run(&self, request: CommandRequest) -> CommandFuture<'_> {
+            let line = format!("{} {}", request.executable, request.arguments.join(" "));
+            let result = self.demo.answer(&request);
+            if !result.succeeded() {
+                self.refused
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(line);
+            }
+            Box::pin(std::future::ready(result))
+        }
+    }
+
+    fn files_in(folder: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut open = vec![folder.to_path_buf()];
+        while let Some(next) = open.pop() {
+            for entry in std::fs::read_dir(&next).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    open.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[tokio::test]
+    async fn the_demo_game_mode_frees_and_wakes_the_windows_only_inside_the_demo()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "bridge-demo-game-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let watched = Arc::new(Watched {
+            demo: DemoRunner::new(Computer::Windows),
+            refused: Mutex::new(Vec::new()),
+        });
+        let runner: Arc<dyn CommandRunner> = watched.clone();
+        let game = demo_game_mode(Computer::Windows, runner.clone(), &folder);
+        let sessions = demo_sessions(Computer::Windows, runner);
+        let cancel = AtomicBool::new(false);
+
+        assert!(
+            game.switch(ModeTarget::Game { now: true }, &cancel, &|_| {})
+                .await
+        );
+        assert!(game.store().path().starts_with(&folder));
+        let parked: Vec<String> = game
+            .store()
+            .load()?
+            .map(|parked| parked.sessions)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|session| session.session_id)
+            .collect();
+        assert_eq!(parked.len(), 3);
+        assert_eq!(
+            files_in(&folder),
+            [
+                folder.join("KiwiBridge").join("game-history.json"),
+                folder
+                    .join("KiwiBridge")
+                    .join("game-mode")
+                    .join("windows-parked.json"),
+            ]
+        );
+        let running = sessions.list().await.sessions;
+        assert!(
+            running
+                .iter()
+                .filter(|session| session.short_id.is_some())
+                .all(|session| session.pid.is_none())
+        );
+
+        assert!(game.switch(ModeTarget::Code, &cancel, &|_| {}).await);
+        assert_eq!(game.store().load()?, None);
+        let woken = sessions.list().await.sessions;
+        for id in &parked {
+            assert!(
+                woken
+                    .iter()
+                    .any(|session| session.session_id.as_deref() == Some(id.as_str())
+                        && session.pid.is_some()),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            *watched
+                .refused
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            Vec::<String>::new()
+        );
+        std::fs::remove_dir_all(&folder)?;
+        Ok(())
+    }
+}
