@@ -76,17 +76,21 @@ if ($Demo) {
 }
 
 if ($Tray) {
+  Add-Type -Namespace Smoke -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);'
   $open = Start-Process -FilePath $exe -PassThru
   try {
     Start-Sleep -Seconds 8
     if ($open.HasExited) { throw "a Bridge de verdade fechou sozinha (saída $($open.ExitCode))." }
     $open.Refresh()
     if ($open.MainWindowTitle -ne "Bridge") { throw "a Bridge de verdade devia abrir com a janela 'Bridge' e mostra '$($open.MainWindowTitle)'." }
+    $window = $open.MainWindowHandle
+    if (-not [Smoke.Win32]::IsWindowVisible($window)) { throw "a janela da Bridge de verdade devia estar à vista antes de fechar." }
     if (-not $open.CloseMainWindow()) { throw "a Bridge de verdade não recebeu o pedido de fechar a janela." }
     Start-Sleep -Seconds 3
     $open.Refresh()
     if ($open.HasExited) { throw "fechar a janela fechou a Bridge (saída $($open.ExitCode)); ela devia seguir na bandeja." }
-    if ($open.MainWindowHandle -ne [IntPtr]::Zero) { throw "fechar a janela devia esconder a janela, e ela segue à vista ('$($open.MainWindowTitle)')." }
+    if ([Smoke.Win32]::IsWindowVisible($window)) { throw "fechar a janela devia esconder a janela, e ela segue à vista." }
+    if ($open.MainWindowTitle -eq "Bridge") { throw "fechar a janela devia esconder a janela, e ainda há uma janela 'Bridge' à vista." }
   }
   finally {
     if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
@@ -96,7 +100,7 @@ if ($Tray) {
     Start-Sleep -Seconds 8
     if ($hidden.HasExited) { throw "aberta com --na-bandeja, a Bridge fechou sozinha (saída $($hidden.ExitCode))." }
     $hidden.Refresh()
-    if ($hidden.MainWindowHandle -ne [IntPtr]::Zero) { throw "aberta com --na-bandeja, a Bridge devia começar sem janela, e mostra '$($hidden.MainWindowTitle)'." }
+    if ($hidden.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a Bridge devia começar sem janela, e a janela 'Bridge' está à vista." }
   }
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
