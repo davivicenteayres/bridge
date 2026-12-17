@@ -94,6 +94,26 @@ struct GatedMac: EloMac {
         #expect(script.contains("$pipe.Connect(5000)"))
     }
 
+    @Test func theRelayReadsTheMacThroughInputBecauseTheHostAlreadyReadsStdin() {
+        let script = EloRelay.script
+        #expect(script.contains("foreach ($line in $input)"))
+        #expect(script.contains("[Text.Encoding]::ASCII.GetBytes($line + \"`n\")"))
+        #expect(!script.contains("OpenStandardInput"))
+        #expect(!PowerShell.commandLine(script).contains("-InputFormat"))
+    }
+
+    @Test func linesToWindowsGoInPlainASCIIAndStillMeanTheSame() throws {
+        struct Line: Codable, Equatable { let text: String }
+        let original = Line(text: "olá, ação, ã é ç 🥝 \u{7F}\u{80}")
+        let raw = String(decoding: try JSONEncoder().encode(original), as: UTF8.self)
+        let ascii = EloRelay.asciiOnly(raw)
+        #expect(ascii.unicodeScalars.allSatisfy { $0.isASCII })
+        #expect(ascii.contains("\\u00e3"))
+        #expect(ascii.contains("\\ud83e\\udd5d"))
+        #expect(try JSONDecoder().decode(Line.self, from: Data(ascii.utf8)) == original)
+        #expect(EloRelay.asciiOnly(#"{"elo":1}"#) == #"{"elo":1}"#)
+    }
+
     @Test func theSSHIsKeptAliveAndOnlyRunsTheRelay() throws {
         var config = BridgeConfig()
         config.windowsHost = "windows"
