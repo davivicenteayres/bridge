@@ -2,6 +2,7 @@ pub mod agents;
 mod claude;
 mod command;
 mod computer;
+pub mod demo;
 mod fake;
 mod roles;
 mod seats;

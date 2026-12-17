@@ -12,8 +12,13 @@ fn this_computer() -> Computer {
 }
 
 fn main() -> ExitCode {
+    let agents = if bridge_core::demo::wants_demo(std::env::args()) {
+        agents::Agents::demo()
+    } else {
+        agents::Agents::default()
+    };
     let ran = tauri::Builder::default()
-        .manage(agents::Agents::default())
+        .manage(agents)
         .invoke_handler(tauri::generate_handler![
             this_computer,
             agents::list_agents,

@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 seconds=${1:-10}
+shift || true
 bin="tauri/target/release/bundle/macos/Bridge.app/Contents/MacOS/bridge"
 shots="tauri/target/smoke"
 wanted="Você está no Mac."
@@ -11,7 +12,7 @@ if [ ! -x "$bin" ]; then
 fi
 mkdir -p "$shots"
 log=$(mktemp -t bridge-tauri-smoke)
-"$bin" >"$log" 2>&1 &
+"$bin" ${@+"$@"} >"$log" 2>&1 &
 pid=$!
 trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
 
