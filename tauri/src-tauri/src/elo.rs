@@ -28,15 +28,18 @@ pub fn start(app: &AppHandle, elo: &Elo, demo: bool) {
             }
         }
     });
-    if demo {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        let link = Arc::clone(&elo.0);
-        tauri::async_runtime::spawn(async move { pipe::serve(&link).await });
+    if !demo {
+        open_pipe(Arc::clone(&elo.0));
     }
 }
+
+#[cfg(windows)]
+fn open_pipe(link: Arc<EloLink>) {
+    tauri::async_runtime::spawn(async move { pipe::serve(&link).await });
+}
+
+#[cfg(not(windows))]
+fn open_pipe(_link: Arc<EloLink>) {}
 
 #[cfg(windows)]
 mod pipe {
