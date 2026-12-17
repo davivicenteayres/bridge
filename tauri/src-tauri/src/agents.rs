@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
+use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
@@ -20,6 +20,7 @@ use crate::settings::SettingsFile;
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
+    demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
     mcp_config: Option<String>,
 }
@@ -43,6 +44,7 @@ impl Agents {
             sessions: Sessions::new(host.clone(), runner)
                 .with_accepter(Arc::new(PtyAccepter::new(host))),
             kiwi,
+            demo: false,
             launcher: Arc::new(NewConsole),
             mcp_config,
         }
@@ -54,6 +56,7 @@ impl Agents {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            demo: true,
             launcher: Arc::new(NoTerminal),
             mcp_config: None,
         }
@@ -89,6 +92,14 @@ impl Agents {
 
 fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(), String> {
     agents::refuse_parked(&game.parked(), session_id).map_err(str::to_owned)
+}
+
+#[tauri::command]
+pub async fn shell_status(agents: State<'_, Agents>) -> Result<ShellStatus, String> {
+    Ok(ShellStatus {
+        demo: agents.demo,
+        channels: agents.kiwi.answers().await,
+    })
 }
 
 #[tauri::command]

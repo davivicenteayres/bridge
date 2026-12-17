@@ -102,6 +102,12 @@ impl Kiwi {
         self.runner.run(request).await
     }
 
+    pub async fn answers(&self) -> bool {
+        crate::seats::read_seats(self.runner.as_ref(), self.path.as_deref(), self.timeout)
+            .await
+            .is_some()
+    }
+
     async fn seats(&self) -> Result<Option<ChannelSeats>, SessionError> {
         let Some(path) = self.path.as_deref() else {
             return Ok(None);
