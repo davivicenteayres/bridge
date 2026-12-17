@@ -19,7 +19,7 @@ pub use client::{
 pub use command::{Command, Join, NoArgs, Pair, Request, Session, Start, sha256_hex};
 pub use lines::{LineError, MAX_LINE};
 pub use moves::{
-    APPROVE_WITHIN, LINK_DOWN, MacMove, MacMover, MoveOutcome, MoverFuture, NONCE_LIFE, run_move,
-    run_move_within,
+    APPROVE_WITHIN, LINK_DOWN, MacMove, MacMover, MoveOutcome, MoverFuture, NONCE_LIFE,
+    NOT_SIGNABLE, run_move, run_move_within,
 };
 pub use pair::pair_code;
