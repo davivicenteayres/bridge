@@ -108,13 +108,7 @@ mod tests {
             },
         };
         let text = signed_text(&Command::SessionStart(start.clone()), &[], NONCE).unwrap();
-        assert_eq!(
-            text,
-            format!(
-                "kiwibridge-elo-action-v1\naction:session.start\njoin.code:kc-abc-def\njoin.invite.sha256:{}\njoin.nick:b1\nname:b1-side-project\npreset:builder\nproject:work/side-project\nnonce:{NONCE}\n",
-                sha256_hex_of("eyJyb29tIjoieCJ9")
-            )
-        );
+        assert_eq!(text, include_str!("signed-start.txt"));
         assert!(!text.contains("eyJyb29tIjoieCJ9"));
         start.name = None;
         assert!(
