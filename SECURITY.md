@@ -109,12 +109,13 @@ Nada de dado pessoal ou do trabalho entra no repo: nome de pessoa, e-mail, IP, u
 
 ## 8. A Bridge em Tauri (base nova, `tauri/`)
 
-A base que vai rodar no Windows e no Mac ainda só abre uma janela. O que já vale nela:
+A base que vai rodar no Windows e no Mac. Por enquanto, além da janela, ela lista, para e retoma as sessões do Claude Code deste computador (T3597). O que já vale nela:
 
 - **A tela só fala com o próprio app.** A regra de conteúdo (CSP) do `tauri.conf.json` só deixa carregar o que veio dentro do app e só deixa a tela chamar o núcleo dele. Nenhuma página de fora, nenhum script de fora.
 - **Nenhuma permissão de plugin.** O `capabilities/default.json` não dá à janela acesso a arquivo, a shell, a rede nem a nada do sistema. A tela só chama os comandos que o `main.rs` registra, e cada um deles é código nosso, revisado.
 - **Nenhuma porta aberta e nenhuma credencial**, como na Bridge do Mac (§1 e §2).
 - **O que a tela recebe do núcleo é conferido** antes de virar tipo, e o que o núcleo recebe de fora segue a §5.
+- **Os comandos de sessão conferem a entrada no Rust.** O `stop_agent` só aceita o id curto de 8 letras hexadecimais que o próprio `claude agents` mostra, e o `resume_agent` só aceita um id de sessão na forma do núcleo, com a pasta tirada da lista, nunca da tela. A mensagem da retomada é fixa. O comando que a pessoa copia (`claude attach <id>`) só sai pra um id nessa forma.
 - **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo.
 
 Permissão nova, plugin novo ou endereço novo na CSP muda esta seção no mesmo PR. O instalador ainda não é assinado; assinatura e atualização entram com a tarefa do instalador.
