@@ -21,13 +21,25 @@ public enum SettingsTexts {
 
     public static let elo = "A Bridge do Windows vê este Mac e pede coisas pela conexão que o Mac abre. O que muda algo aqui pede o Windows Hello."
 
+    public static let eloKeysEmpty = "Nenhuma chave do Windows Hello registrada: a Bridge do Windows só lê. Ela pede o registro, e você aceita aqui."
+
+    public static let eloPairTitle = "A Bridge do Windows quer controlar este Mac"
+
+    public static let eloPair =
+        "Com essa chave, o Windows pode abrir e parar sessões, desligar tudo e mover agentes deste Mac, sempre com o Windows Hello."
+
+    public static let eloPairCheck = "Confira se o Windows mostra o mesmo código. Se não for igual, recuse."
+
+    public static let eloPairClash =
+        "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows."
+
     public static let terminal =
         "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`."
 
     public static let log = "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
 
     public static let all = [
-        subtitle, sessions, ponte, ponteDemo, stayHere, stayHereEmpty, projectFolders, projectFoldersEmpty, connection, elo, terminal,
-        log,
+        subtitle, sessions, ponte, ponteDemo, stayHere, stayHereEmpty, projectFolders, projectFoldersEmpty, connection, elo, eloKeysEmpty,
+        eloPairTitle, eloPair, eloPairCheck, eloPairClash, terminal, log,
     ]
 }
