@@ -8,6 +8,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { Glass } from "./shell/Glass.tsx";
 import { Tabs } from "./shell/Tabs.tsx";
 import { invoke } from "@tauri-apps/api/core";
 import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
@@ -82,7 +83,7 @@ export function Shell({
       {covered ? (
         <div className="over">
           <div className="over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
-            {over}
+            <Glass className="card">{over}</Glass>
           </div>
         </div>
       ) : null}
