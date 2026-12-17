@@ -94,6 +94,8 @@ O comando que a Bridge copia pro PowerShell leva a pasta entre aspas simples. O 
 
 Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqui", as pastas de cada projeto, os últimos pedidos de build (`600`), os diários das travessias (`600`, pasta `700`), os diários do modo jogo e do "Desligar tudo" do Mac (`game-mode/windows-parked.json` e `game-mode/mac-parked.json`, `600`, numa pasta própria que a Bridge deixa em `700` a cada gravação, com o token de cada assento segurado, apagado quando a sessão volta) e a trava que impede o app e o `kb-gate` de atenderem pedidos juntos. Nenhum desses arquivos tem senha ou chave, a não ser o token do assento enquanto o agente está fora.
 
+Também lá, o `elo-keys.json` (`600`, T3331): as chaves **públicas** do Windows Hello que a pessoa aceitou com o Touch ID, cada uma com nome e data. Ele decide quem pode mudar o Mac pelo elo (§1), então só o app grava nele, e só depois do Touch ID. Os Ajustes listam as chaves e tiram.
+
 ### O log (T3058)
 
 A Bridge escreve o que faz no log do sistema (subsistema `com.kiwiinit.kiwibridge`) e numa cópia em `~/Library/Logs/Bridge/` (`bridge.log`, `600`, que gira a cada 2 MB ou 1 dia e guarda as 3 anteriores; mais `aberta.json`, que diz se a última abertura fechou direito). Pra os agentes acharem erro durante os testes, os dois são lidos sem senha (`log stream`, o arquivo), então **nada de segredo entra**:
@@ -123,6 +125,8 @@ Permissão nova, plugin novo ou endereço novo na CSP muda esta seção no mesmo
 - **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join <código> --as <nome>`). Sozinho ele não abre nada sem a chave do membro. O `--as` é o que faz o `kiwi` usar a chave que a travessia levou: sem ele, o `kiwi` inventa outro nome e pede uma entrada nova ao dono (T3346).
 - **Depois da volta**, o `kiwi` do Mac guarda um registro velho do assento do agente. Ele não serve pra nada sem a chave, e a Bridge não limpa porque a limpeza do `kiwi` soltaria os de outros agentes também.
 - **O `ssh`** confia nas chaves e no `known_hosts` que a pessoa configurou. A Bridge não muda nenhum dos dois.
+- **O código de 6 dígitos do registro** é a única coisa que liga a chave que chega ao Windows da pessoa. Quem aceita sem conferir os dois códigos pode registrar a chave de outro programa que fale pelo elo. Pra o código não trocar enquanto a pessoa confere, um segundo pedido com um cartão aberto fecha os dois e nada é registrado, e o código também aparece na caixa do Touch ID.
+- **O Windows Hello aceita o PIN**, e a caixa dele não mostra o que assina. A Bridge do Windows mostra o `summary` antes, mas um programa que já roda como a pessoa no Windows pode pedir o Hello com outro texto.
 
 ## Achou um problema?
 

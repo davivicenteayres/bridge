@@ -57,10 +57,21 @@ final class AppModel {
     private var pollTask: Task<Void, Never>?
     private(set) var eloState: EloLink.State = .off
     private var eloTask: Task<Void, Never>?
+    let eloKeys: EloKeyStore
+    let pairings: EloPairings
+    let pairChangesStream: AsyncStream<EloPairCard?>
+    var pairCard: EloPairCard?
+    var registeredKeys: [EloKey] = []
+    var eloNotice: String?
 
     init(demo: Bool) {
         isDemo = demo
         service = demo ? DemoService() : WindowsBridge(config: .live())
+        eloKeys = demo ? Self.demoKeys : EloKeyStore()
+        let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
+        pairChangesStream = changes
+        pairings = EloPairings(keys: eloKeys, onChange: { changed.yield($0) })
+        registeredKeys = eloKeys.load()
     }
 
     var mode: BridgeStatus.Mode? { status?.mode }
@@ -79,7 +90,9 @@ final class AppModel {
         let moves = EloMoves(target: AppEloMoves(model: self))
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
-            transport: ProcessEloTransport.ssh(.live()), conversation: { EloConversation(mac: mac, moves: moves) }, onState: { changed.yield($0) })
+            transport: ProcessEloTransport.ssh(.live()),
+            conversation: { [keys = eloKeys, pairings] in EloConversation(mac: mac, moves: moves, keys: keys, pairings: pairings) },
+            onState: { changed.yield($0) })
         eloTask = Task { [weak self] in
             async let running: Void = link.run()
             for await state in states {
@@ -93,6 +106,7 @@ final class AppModel {
     func startPolling(every interval: Duration = .seconds(10)) {
         guard pollTask == nil else { return }
         setElo(EloSwitch.isOn())
+        watchPairings()
         pollTask = Task { [weak self] in
             if let self {
                 let recovery = await self.service.recoverCrossings()
