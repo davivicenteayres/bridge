@@ -3,6 +3,7 @@
 mod agents;
 mod game_mode;
 mod presets;
+mod settings;
 
 use std::process::ExitCode;
 
@@ -27,6 +28,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
+    let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
@@ -39,6 +41,11 @@ fn main() -> ExitCode {
             } else {
                 app.path().data_dir()?
             };
+            app.manage(if demo {
+                settings::SettingsFile::for_demo(data.clone(), demo_ask)
+            } else {
+                settings::SettingsFile::at(data.clone())
+            });
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data),
@@ -64,6 +71,8 @@ fn main() -> ExitCode {
             presets::duplicate_preset,
             presets::reset_preset,
             presets::delete_preset,
+            settings::read_settings,
+            settings::set_accepts_warnings,
         ])
         .run(tauri::generate_context!());
     match ran {

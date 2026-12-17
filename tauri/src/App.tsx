@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { hereComputer, type Here } from "./here.ts";
+import { FirstQuestion } from "./settings/FirstQuestion.tsx";
+import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
 import { Tabs } from "./shell/Tabs.tsx";
 import { invoke } from "@tauri-apps/api/core";
@@ -86,6 +88,31 @@ export function Shell({
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
   const [start, setStart] = useState<TabId>(firstTab);
+  const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
+
+  useEffect(() => {
+    let current = true;
+    coreSettings.read().then(
+      (saved) => {
+        if (current) setAsk(firstAsk(saved));
+      },
+      () => {
+        if (current) setAsk({ state: "answered" });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  function answerFirst(yes: boolean) {
+    if (ask.state !== "asking" || ask.saving) return;
+    setAsk({ state: "asking", saving: true, problem: null });
+    coreSettings.setAcceptsWarnings(yes).then(
+      () => setAsk({ state: "answered" }),
+      (error: unknown) => setAsk({ state: "asking", saving: false, problem: problemOf(error) }),
+    );
+  }
 
   useEffect(() => {
     let current = true;
@@ -111,5 +138,9 @@ export function App() {
     };
   }, []);
 
-  return <Shell key={start} here={here} start={start} />;
+  const over =
+    ask.state === "asking" ? (
+      <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
+    ) : undefined;
+  return <Shell key={start} here={here} start={start} over={over} />;
 }

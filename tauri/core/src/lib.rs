@@ -14,6 +14,7 @@ mod roles;
 mod seats;
 pub mod session_end;
 pub mod sessions;
+mod settings;
 mod stamp;
 
 pub use claude::ClaudeHost;
@@ -43,4 +44,5 @@ pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
     SeatState, SeatTask, find_kiwi, kiwi_candidates, read_seats,
 };
+pub use settings::{ACCEPTS_WARNINGS, Settings, SettingsError, SettingsStore};
 pub use stamp::Stamp;
