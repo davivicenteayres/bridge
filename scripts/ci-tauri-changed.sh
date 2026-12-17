@@ -5,7 +5,7 @@ while IFS= read -r file || [ -n "$file" ]; do
   case $file in
     tauri/* | .github/workflows/ci.yml | scripts/smoke-tauri.sh | scripts/smoke-tauri.ps1 | scripts/read-image-text.swift | \
       scripts/check-forbidden.sh | scripts/ci-tauri-changed.sh | scripts/ci-ok.sh | scripts/test-ci-rules.sh | \
-      scripts/ci-cargo-deny.sh | scripts/fixtures/deny-forbidden-license/*)
+      scripts/ci-cargo-deny.sh | scripts/fixtures/deny-forbidden-license/* | Tests/shared/*)
       touched=true
       ;;
   esac
