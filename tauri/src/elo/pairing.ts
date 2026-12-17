@@ -73,7 +73,7 @@ export const pairTexts = {
     "A chave saiu deste Windows. No Mac ela ainda aparece em Elo com o Windows, nos Ajustes da Bridge: tire lá também.",
   removeFailed: "A chave não saiu do Windows Hello.",
   failedRead:
-    "A chave pode existir, então a Bridge só oferece registrar depois de conseguir ler. Se o Windows Hello estiver bloqueado, desbloqueie com o PIN nos Ajustes do Windows.",
+    "A chave pode existir, então a Bridge só oferece registrar depois de conseguir ler. Se o Windows Hello estiver bloqueado, desbloqueie com o PIN nos Ajustes do Windows. Tirar a chave funciona mesmo sem ler.",
   retry: "Tentar de novo",
 } as const;
 
@@ -163,11 +163,15 @@ export function pairCard(link: EloLinkState | null, key: KeyView, view: PairView
     return { says: [], problem: pairTexts.unreadable, code: null, buttons: [] };
   }
   if (key.state === "failedRead") {
+    const removing = view.state === "removing";
     return {
-      says: [pairTexts.failedRead],
+      says: removing ? [pairTexts.failedRead, pairTexts.removing] : [pairTexts.failedRead],
       problem: readProblem(key.problem),
       code: null,
-      buttons: [{ label: pairTexts.retry, action: "retry", primary: true, enabled: true }],
+      buttons: [
+        { label: pairTexts.retry, action: "retry", primary: true, enabled: !removing },
+        { label: pairTexts.remove, action: "remove", primary: false, enabled: !removing },
+      ],
     };
   }
   if (!key.supported) return { says: [pairTexts.noHello], problem: null, code: null, buttons: [] };

@@ -206,7 +206,7 @@ test("a key the Hello could not read is its own state, with the reason, never no
   });
 });
 
-test("when the key could not be read, the card says why and only offers to try again", () => {
+test("when the key could not be read, the card says why and offers to try again or remove it, never to register", () => {
   for (const link of ["ligado", "nao-ligado", null] as const) {
     const card = pairCard(
       link,
@@ -219,7 +219,21 @@ test("when the key could not be read, the card says why and only offers to try a
     );
     expect(card.buttons).toEqual([
       { label: "Tentar de novo", action: "retry", primary: true, enabled: true },
+      { label: "Tirar a chave", action: "remove", primary: false, enabled: true },
     ]);
   }
+  const removing = pairCard(
+    "ligado",
+    { state: "failedRead", problem: "bloqueado" },
+    { state: "removing" },
+  );
+  expect(removing.says).toEqual([pairTexts.failedRead, pairTexts.removing]);
+  expect(removing.buttons.every((button) => !button.enabled)).toBe(true);
+  const asking = pairCard(
+    "ligado",
+    { state: "failedRead", problem: "bloqueado" },
+    { state: "confirmingRemove" },
+  );
+  expect(asking.buttons.map((button) => button.action)).toEqual(["confirmRemove", "cancel"]);
   expect(readProblem("x")).toBe("Não deu pra ler a chave do Windows Hello: x.");
 });
