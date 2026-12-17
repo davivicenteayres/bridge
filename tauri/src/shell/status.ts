@@ -18,9 +18,71 @@ export type StatusSource = { read: () => Promise<unknown> };
 
 export const coreStatus: StatusSource = { read: () => invoke("shell_status") };
 
+export type Page = {
+  hidden: () => boolean;
+  onChange: (then: () => void) => () => void;
+};
+
+export const documentPage: Page = {
+  hidden: () => document.visibilityState === "hidden",
+  onChange: (then) => {
+    document.addEventListener("visibilitychange", then);
+    return () => document.removeEventListener("visibilitychange", then);
+  },
+};
+
+export type Timers = {
+  soon: (then: () => void) => () => void;
+  every: (ms: number, then: () => void) => () => void;
+};
+
+export const windowTimers: Timers = {
+  soon: (then) => {
+    const id = window.setTimeout(then, 0);
+    return () => window.clearTimeout(id);
+  },
+  every: (ms, then) => {
+    const id = window.setInterval(then, ms);
+    return () => window.clearInterval(id);
+  },
+};
+
+export function lookWhileShown(
+  look: () => void,
+  page: Page,
+  every: number,
+  timers: Timers = windowTimers,
+): () => void {
+  let stopLooking: (() => void) | null = null;
+  function show() {
+    if (stopLooking !== null) return;
+    const stopSoon = timers.soon(look);
+    const stopEvery = timers.every(every, look);
+    stopLooking = () => {
+      stopSoon();
+      stopEvery();
+    };
+  }
+  function hide() {
+    stopLooking?.();
+    stopLooking = null;
+  }
+  function follow() {
+    if (page.hidden()) hide();
+    else show();
+  }
+  follow();
+  const stopFollowing = page.onChange(follow);
+  return () => {
+    stopFollowing();
+    hide();
+  };
+}
+
 export function useShellStatus(
   source: StatusSource = coreStatus,
   every: number = statusEvery,
+  page: Page = documentPage,
 ): ShellStatus {
   const [status, setStatus] = useState<ShellStatus>(unknownStatus);
   useEffect(() => {
@@ -33,13 +95,11 @@ export function useShellStatus(
         // Sem resposta do núcleo, o rodapé fica com o que já sabia: um selo que some por um erro passageiro piscaria à toa.
       }
     }
-    const first = window.setTimeout(() => void look(), 0);
-    const again = window.setInterval(() => void look(), every);
+    const stop = lookWhileShown(() => void look(), page, every);
     return () => {
       current = false;
-      window.clearTimeout(first);
-      window.clearInterval(again);
+      stop();
     };
-  }, [source, every]);
+  }, [source, every, page]);
   return status;
 }
