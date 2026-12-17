@@ -176,6 +176,15 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/smoke-tauri.ps1 10 -Demo -Tray
+      - name: how long each startup step took on Windows
+        if: steps.smoke_windows.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
+          $lines = @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_.Contains("abriu (pid") -or $_.Contains("subida:") })
+          if (@($lines | Where-Object { $_.Contains("subida:") }).Count -eq 0) { throw "o $log não tem nenhuma linha 'subida:'." }
+          $lines | Select-Object -Last 16
       - name: only prints from this build
         if: steps.smoke_windows.outcome == 'success'
         working-directory: tauri/target/smoke

@@ -13,11 +13,11 @@ mod tray;
 
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use bridge_core::Computer;
 use bridge_core::instance::Opening;
-use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
+use bridge_core::log::{AppLog, Level, LogFile, Startup, exit_reason};
 use tauri::Manager;
 
 #[tauri::command]
@@ -115,6 +115,7 @@ fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
 fn close_on_signals(_app: tauri::AppHandle, _log: Arc<AppLog>) {}
 
 fn main() -> ExitCode {
+    let startup = Arc::new(Startup::new(Instant::now()));
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
         eprintln!("{why}");
         return ExitCode::FAILURE;
@@ -137,7 +138,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    startup.step("a Bridge única conferida");
     let log = open_log(demo);
+    startup.log_to(log.log());
+    startup.step("o log abriu");
     bridge_core::log::start(log.log());
     log_panics(&log);
     let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
@@ -153,12 +157,18 @@ fn main() -> ExitCode {
         elo::Elo::real()
     };
     let link = elo.clone();
+    let in_steps = Arc::clone(&startup);
+    startup.step("o app começa a montar");
     let built = tauri::Builder::default()
         .setup(move |app| {
+            let startup = in_steps;
+            startup.step("o .setup começou");
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
             tray::start(app.handle(), demo);
+            startup.step("a bandeja");
             elo::start(app.handle(), &link, demo, demo_approval);
+            startup.step("o elo");
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -170,10 +180,12 @@ fn main() -> ExitCode {
                 settings::SettingsFile::at(data.clone())
             });
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
+            startup.step("os ajustes");
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
+            startup.step("o modo jogo");
             app.manage(if demo {
                 match bridge_core::demo::demo_history(&data, bridge_core::Stamp::now()) {
                     Ok(store) => history::History::demo(store),
@@ -185,11 +197,14 @@ fn main() -> ExitCode {
             } else {
                 history::History::at(&data, Computer::current())
             });
+            startup.step("o histórico");
             app.manage(presets::Presets::at(data));
+            startup.step("os presets");
             let mac = mac_view::link(demo);
             let watching = mac.clone();
             tauri::async_runtime::spawn(async move { watching.watch_forever().await });
             app.manage(mac);
+            startup.step("o Mac");
             if demo
                 && let Some(window) = app.get_webview_window("main")
                 && let Err(why) = window.set_focus()
@@ -197,6 +212,7 @@ fn main() -> ExitCode {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
             tray::answer_second_openings(app.handle(), alone);
+            startup.step("o .setup acabou");
             Ok(())
         })
         .on_window_event(tray::on_window_event)
@@ -255,8 +271,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    startup.step("o app montou");
     let mut asked = false;
     let code = app.run_return(move |_, event| match event {
+        tauri::RunEvent::Ready => startup.step("o app ficou pronto"),
         tauri::RunEvent::ExitRequested { .. } => asked = true,
         tauri::RunEvent::Exit => {
             log.closing(exit_reason(Computer::current(), asked), Level::Info);
