@@ -58,11 +58,19 @@ pub fn enable_request(
     executable: &str,
     system_root: Option<&str>,
 ) -> Result<CommandRequest, String> {
+    enable_request_in(RUN_KEY, executable, system_root)
+}
+
+fn enable_request_in(
+    key: &str,
+    executable: &str,
+    system_root: Option<&str>,
+) -> Result<CommandRequest, String> {
     let data = run_data(executable)?;
     Ok(reg(
         system_root,
         &[
-            "add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &data, "/f",
+            "add", key, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &data, "/f",
         ],
     ))
 }
@@ -332,5 +340,36 @@ mod tests {
             "--demo",
             "--na-bandeja-x"
         ]));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn on_windows_the_registry_keeps_the_quoted_path_exactly_as_written() {
+        use crate::command::ProcessRunner;
+
+        let key = format!(r"HKCU\Software\KiwiBridgeTest-{}", std::process::id());
+        let root = std::env::var("SystemRoot").ok();
+        let root = root.as_deref();
+        let spaced = r"C:\Users\Dev Test\AppData\Local\Bridge\bridge.exe";
+        let request = enable_request_in(&key, spaced, root).unwrap();
+        assert!(!request.arguments.iter().any(|argument| argument == RUN_KEY));
+        let added = ProcessRunner.run(request).await;
+        let read = ProcessRunner
+            .run(reg(root, &["query", &key, "/v", RUN_VALUE]))
+            .await;
+        let removed = ProcessRunner.run(reg(root, &["delete", &key, "/f"])).await;
+        let gone = ProcessRunner.run(reg(root, &["query", &key])).await;
+        assert!(added.succeeded(), "{}", added.stderr);
+        assert!(read.succeeded(), "{}", read.stderr);
+        let data = read.stdout.lines().find_map(|line| {
+            line.split_once("REG_SZ")
+                .map(|(_, data)| data.trim().to_owned())
+        });
+        assert_eq!(
+            data.as_deref(),
+            Some(r#""C:\Users\Dev Test\AppData\Local\Bridge\bridge.exe" --na-bandeja"#)
+        );
+        assert!(removed.succeeded(), "{}", removed.stderr);
+        assert!(!gone.succeeded());
     }
 }
