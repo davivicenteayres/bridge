@@ -208,7 +208,7 @@ mod tests {
 
     use super::{Area, BridgeLog, Level, LogFile, LoggingRunner};
     use crate::claude::ClaudeHost;
-    use crate::command::{CommandRequest, CommandResult, CommandRunner};
+    use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
     use crate::computer::Computer;
     use crate::fake::{Call, FakeRunner};
     use crate::seats::read_seats;
@@ -283,6 +283,7 @@ mod tests {
             "3f9ac2e1b7d04a5e9c8f1b2a3d4e5f60",
             "kst_9fQ2",
             "siga o canal",
+            "KIWI_SEAT_TOKEN",
         ] {
             assert!(!all.contains(secret), "{secret} chegou ao log:\n{all}");
         }
@@ -361,7 +362,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_token_in_the_input_or_in_an_error_never_reaches_the_file() {
+    async fn a_token_in_the_input_in_the_environment_or_in_an_error_never_reaches_the_file() {
         let written = Written::new("/Users/dev");
         let runner = written.runner(|_| {
             CommandResult::failure(
@@ -379,7 +380,8 @@ mod tests {
             ],
             LONG,
         )
-        .with_stdin(TOKEN.as_bytes());
+        .with_stdin(TOKEN.as_bytes())
+        .with_env("KIWI_SEAT_TOKEN", Secret::new(TOKEN));
         runner.run(request).await;
         let lines = written.lines();
         no_secret_in(&lines);
