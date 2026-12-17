@@ -77,6 +77,14 @@ test("on the Windows, the three Mac groups show the Mac's values and say they ch
   ]);
 });
 
+test("the group sentences hold when read on the Windows", () => {
+  for (const sentence of [texts.macPonte, texts.macStayHere, texts.macProjectFolders]) {
+    expect(sentence).not.toContain("pro Windows");
+    expect(sentence).not.toContain("pra cá");
+    expect(sentence).not.toContain("neste Mac");
+  }
+});
+
 test("the Mac values never come with a switch", () => {
   const html = renderToStaticMarkup(
     <SettingsScreen here={windows} view={read} onAccepts={() => {}} mac={live} />,

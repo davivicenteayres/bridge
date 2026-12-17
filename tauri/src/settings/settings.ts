@@ -31,7 +31,7 @@ export const texts = {
   onMac: "Esse ajuste fica na Bridge do Mac.",
   changesOnMac: "Muda no Mac",
   macPonte:
-    'Liga de verdade o "Trazer pra cá" e o "Mandar pro Windows". "Só liberar o Windows" e "Desligar tudo" funcionam dos dois jeitos.',
+    "Liga de verdade a travessia dos agentes entre o Mac e o Windows, pelos botões da Ponte nas duas Bridges.",
   macStayHere:
     "Os agentes dessas pastas, e das pastas dentro delas, não vão pra outro computador: nem os arquivos nem a conversa.",
   macProjectFolders:
