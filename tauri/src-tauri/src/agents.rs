@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
-use bridge_core::demo::{DEMO_CLAUDE, DEMO_KIWI, DemoRunner};
+use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
@@ -31,13 +31,9 @@ impl Agents {
 }
 
 impl Agents {
-    pub fn demo() -> Self {
-        let computer = Computer::current();
-        let runner: Arc<dyn CommandRunner> = Arc::new(DemoRunner::new(computer));
-        let host =
-            ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+    pub fn demo(runner: Arc<dyn CommandRunner>) -> Self {
         Self {
-            sessions: Sessions::new(host, runner.clone()),
+            sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
         }
     }
@@ -97,6 +93,7 @@ pub async fn resume_agent(agents: State<'_, Agents>, session_id: String) -> Resu
         folder: None,
         message: RESUME_MESSAGE.to_owned(),
         options: Vec::new(),
+        name: None,
     };
     match agents.sessions.resume(&request).await {
         Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),

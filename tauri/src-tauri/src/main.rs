@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod game_mode;
 mod log_place;
 mod presets;
 mod settings;
@@ -107,15 +108,16 @@ fn main() -> ExitCode {
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
-    let agents = if demo {
-        agents::Agents::demo()
-    } else {
-        agents::Agents::logging_to(log.log())
+    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
+    let agents = match &demo_runner {
+        Some(runner) => agents::Agents::demo(runner.clone()),
+        None => agents::Agents::logging_to(log.log()),
     };
     let in_setup = Arc::clone(&log);
     let place = log_place::LogPlace::new(log.log(), home().as_deref().unwrap_or_default(), demo);
     let built = tauri::Builder::default()
         .setup(move |app| {
+            let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
@@ -127,6 +129,10 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             });
+            app.manage(match &demo_runner {
+                Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
+                None => game_mode::WindowsGameMode::at(&data, log),
+            });
             app.manage(presets::Presets::at(data));
             Ok(())
         })
@@ -137,6 +143,9 @@ fn main() -> ExitCode {
             start_section,
             agents::list_agents,
             agents::resume_agent,
+            game_mode::windows_mode,
+            game_mode::switch_windows_mode,
+            game_mode::cancel_windows_mode,
             agents::end_confirmation,
             agents::end_agent,
             presets::preset_choices,

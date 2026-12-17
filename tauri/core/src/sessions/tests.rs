@@ -430,7 +430,38 @@ fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
         folder: folder.map(str::to_owned),
         message: "voltei".to_owned(),
         options: strings(&["--model", "opus"]),
+        name: None,
     }
+}
+
+#[tokio::test]
+async fn a_resume_keeps_the_session_name_and_refuses_a_bad_one() {
+    let (sessions, runner) = windows(|call| {
+        if is_list(call) {
+            list_of(&[WIN_ASLEEP])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let mut request = resume_of(WIN_SESSION, None);
+    request.name = Some("side-project-rev".to_owned());
+    assert!(sessions.resume(&request).await.is_ok());
+    assert_eq!(
+        claude_arguments(&runner.calls()[1])[..5],
+        strings(&[
+            "--resume",
+            WIN_SESSION,
+            "--bg",
+            "--name",
+            "side-project-rev"
+        ])
+    );
+    request.name = Some("--model x".to_owned());
+    assert!(matches!(
+        sessions.resume(&request).await,
+        Err(SessionError::Invalid(_))
+    ));
+    assert_eq!(runner.calls().len(), 2);
 }
 
 #[tokio::test]
