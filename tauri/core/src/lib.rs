@@ -3,9 +3,11 @@ mod claude;
 mod command;
 mod computer;
 mod fake;
+mod history;
 mod roles;
 mod seats;
 pub mod sessions;
+mod stamp;
 
 pub use claude::ClaudeHost;
 pub use command::{
@@ -13,8 +15,13 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use history::{
+    GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
+    HistoryStore, ParkedEntry, ReturnState,
+};
 pub use roles::AgentRole;
 pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
     SeatState, SeatTask, kiwi_candidates, read_seats,
 };
+pub use stamp::Stamp;
