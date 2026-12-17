@@ -27,9 +27,16 @@ fn main() -> ExitCode {
         eprintln!("{why}");
         return ExitCode::FAILURE;
     }
+    let demo_count = match bridge_core::demo::demo_session_count(std::env::args()) {
+        Ok(count) => count,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
-    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
+    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::default(),

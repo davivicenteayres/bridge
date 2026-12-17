@@ -438,3 +438,23 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
 | Passar uma sessão do Windows pro Mac pela Bridge, sem Rex | R4 |
 | CPU e memória abaixo do teto, parado e com 5 sessões | R5 |
 | `docs/codigo.md`, `SECURITY.md` e `docs/teste-ao-vivo.md` sem Rex e sem WSL | — (revisão dos docs depois do #18) |
+
+## Bridge em Tauri (spec #2818)
+
+### T1. O peso da Bridge em Tauri no Windows
+
+O CI já mede a demonstração nos dois sistemas (`scripts/weigh-tauri.ps1` e `scripts/weigh-tauri.sh`,
+no job `tauri / windows` e no `tauri / macos`). Aqui a medida é a da Bridge instalada, com sessões de
+verdade, no Windows.
+
+1. 🔑 **Abrir a Bridge instalada** no Windows, parada na aba Agentes, sem sessão de teste. No
+   PowerShell, com o `scripts\weigh-tauri.ps1` deste repo:
+   ```powershell
+   .\scripts\weigh-tauri.ps1 -Running (Get-Process bridge | Sort-Object StartTime | Select-Object -First 1).Id
+   ```
+   Ele soma o `bridge.exe` e os processos do WebView2 que nascem dele, por 60 s, e sai com erro se
+   passar do teto.
+2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
+   **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
+→ caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"** (#2818).

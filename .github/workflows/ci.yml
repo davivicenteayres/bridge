@@ -176,6 +176,15 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: .
         run: scripts/smoke-tauri.sh 10 --demo
+      - name: weigh the app on Windows, idle and with 5 sessions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/weigh-tauri.ps1
+      - name: weigh the app on macOS, idle and with 5 sessions
+        if: runner.os == 'macOS'
+        working-directory: .
+        run: scripts/weigh-tauri.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
