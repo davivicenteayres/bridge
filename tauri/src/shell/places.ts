@@ -8,6 +8,7 @@ export type Agent = {
   task: string | null;
   mood: Mood;
   stays?: string;
+  session?: string | null;
 };
 
 export type Place = {
@@ -21,7 +22,6 @@ export type Request = { who: string; what: string };
 export type Demo = {
   places: Place[];
   requests: Request[];
-  history: { what: string; when: string; tint?: "green" | "red" }[];
   presets: { role: Role | null; name: string; model: string; noConfirm: boolean }[];
 };
 
@@ -48,8 +48,10 @@ export function countsLine(places: Place[], here: Computer | null): string {
   return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
 }
 
-export function bringButton(count: number): string | null {
-  return count > 0 ? `Trazer ${count} pra cá` : null;
+export function bringButton(coming: Agent[]): string | null {
+  const [first] = coming;
+  if (!first) return null;
+  return coming.length === 1 ? `Trazer o ${first.name} pra cá` : `Trazer ${coming.length} pra cá`;
 }
 
 export function stayLine(agent: Agent, there: Computer): string {

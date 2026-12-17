@@ -642,17 +642,25 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
    [ -e "$K" ] && echo "já existe: para" || { mkdir -p "$(dirname "$K")" && echo '{}' > "$K"; }
    ```
    🔑 **"Mandar pro Mac" o `b1`** na Bridge do Windows. A travessia recusa antes de segurar o
-   assento, com "O Mac já tem uma chave de b1 nesse canal: um agente com esse nome já mora aqui.". O
+   assento. O Windows diz só "O Mac não deixou essa travessia. Ficaram avisos no Mac: abra a Ponte
+   lá." (sem nenhum caminho do Mac, T5289), e a **Ponte do Mac** mostra a travessia com "O Mac já tem
+   uma chave de b1 nesse canal: um agente com esse nome já mora aqui." até alguém fechar. O
    `b1` continua rodando no Windows (pid no `claude agents` de lá), e o assento dele não muda no
    `kiwi seat list`. Desfazer: `rm "$K"`.
 2. **O contrário:** com o `b1` no Mac (depois de uma travessia normal) e a mesma chave de mentira em
-   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa com
-   "O Windows já tem a chave do b1: nunca duas cópias." Desfazer apagando o arquivo.
+   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa. A
+   Ponte do Mac mostra "O Windows já tem a chave do b1: nunca duas cópias.", e o Windows recebe só a
+   frase fixa. Desfazer apagando o arquivo.
 3. **Uma sessão com o mesmo nome no destino:** com uma sessão de teste `b1` já aberta no Mac, numa
    outra pasta (`claude --bg --name b1 --model haiku` em `/private/tmp/kb-w-9`), mandar o `b1` do
    Windows pro Mac. **Anotar** o que a Bridge faz: o `claude agents` do Mac nunca pode ficar com duas
    sessões que o canal confunda (o mesmo `@b1` em dois pids). Se ficar, para e abre tarefa.
-4. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
+4. **Dois agentes em seguida, pedidos pelo Windows:** com a chave de mentira do passo 1 e um `b2` de
+   teste que atravessa normal, mandar os dois pro Mac de uma vez na Bridge do Windows ("1 de 2", "2 de
+   2"). A Ponte do Mac fica com **um cartão com as duas linhas**: a recusa do `b1`, com a frase da
+   chave, e o `b2` chegado, com os avisos dele. Nada some quando o segundo começa; o cartão só sai
+   quando alguém fecha. O Windows recebe só as frases fixas.
+5. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
    normal do `b1` volta a passar.
 → parte da caixa **"As mesmas funções…"** (a travessia nos dois sentidos).
 
@@ -685,3 +693,34 @@ sessões de verdade.
 | O caminho Windows→Mac escolhido pelo dono e provado ao vivo | W5, W6 |
 | Modo jogo pelo próprio Windows: estaciona, libera e retoma | W8 |
 | Memória e CPU abaixo do teto, parado e com 5 sessões | W10 |
+
+# O log da Bridge em Tauri (T4236, T4418)
+
+A Bridge em Tauri escreve o que faz num arquivo, sem segredo dentro (as regras estão no `SECURITY.md`, §8). É o primeiro lugar pra olhar quando um passo do teste dá errado.
+
+- **No Windows:** `%LOCALAPPDATA%\Bridge\Logs\bridge.log` (e `bridge.1.log` a `bridge.3.log`, os anteriores).
+- **No Mac:** `~/Library/Logs/Bridge/bridge-tauri.log`. O `bridge.log` da mesma pasta é o da Bridge em Swift.
+- **No `--demo`:** dentro da pasta da demonstração, nunca no arquivo de verdade.
+
+Seguir o arquivo enquanto o teste roda:
+
+```sh
+tail -F ~/Library/Logs/Bridge/bridge-tauri.log
+ssh windows 'powershell -NoProfile -Command "Get-Content -Wait -Tail 50 -Encoding UTF8 $env:LOCALAPPDATA\Bridge\Logs\bridge.log"'
+```
+
+O que procurar:
+
+- **Uma linha por comando**, com a forma dele, o tempo e o código de saída: `error sessoes: claude.exe --bg --name ‹15› ‹17› → saiu com 1 em 2.3 s: …`. Só erro e o que não é rotina aparecem; a lista de sessões que dá certo não é escrita.
+- **Ao abrir:** `Bridge 0.1.0 no Windows abriu (pid N).` Se a abertura anterior deixou o registro dela pra trás (travou, foi morta, o computador desligou sem avisar), a linha de cima diz isso, com o pid e a hora dela.
+- **Ao fechar:** `Fechando: sair.` e depois `Fechou.`. Outros motivos: `sinal SIGTERM` (só no Mac) e, quando ninguém pediu pra sair, `o Windows está desligando ou saindo da conta, ou um instalador pediu pra fechar`.
+- **Job Object (só no Windows):** `error app: Não deu pra criar o Job Object dos comandos curtos: …` não pode aparecer num Windows saudável; se aparecer, os comandos curtos deixam de morrer junto com a Bridge.
+- **Pânico:** `error app: Pânico: …`. No app instalado o pânico derruba a Bridge, e a abertura seguinte repete a mensagem.
+
+**Pra conferir no primeiro teste (nunca rodou no Windows de verdade):**
+
+1. O comando do `ssh` acima.
+2. **Desligar o Windows com a Bridge aberta.** O Tauri (`tao` 0.38) trata o aviso de fim de sessão do Windows chamando o evento de saída e encerrando o processo em seguida; a Bridge escreve o `Fechando: o Windows está desligando…` dentro desse evento. Depois de religar, as duas últimas linhas da abertura anterior têm que ser o `Fechando: …` e o `Fechou.`, e a abertura nova **não** pode dizer "não fechou direito". Se disser, o aviso não chegou a tempo: anote aqui.
+3. **Seguir o arquivo com o `Get-Content -Wait` enquanto ele gira.** Quem segura o arquivo aberto pode impedir o giro no Windows. O esperado: a linha `O arquivo do log passou do limite e não deu pra girar…` aparece no máximo uma vez por minuto, nenhuma linha se perde, os `bridge.1.log` a `bridge.3.log` continuam lá, e o giro acontece depois que o `Get-Content` fecha.
+4. **O botão "Abrir o log" no Windows.** Tem que abrir a pasta `%LOCALAPPDATA%\Bridge\Logs` no Explorador. A pasta vai entre aspas na linha de comando, pra uma vírgula ou um espaço no nome do usuário não abrir outra pasta; isso só foi conferido pela linha de comando num teste do CI, nunca com o Explorador abrindo de verdade.
+5. No Mac, sair com ⌘Q e pelo botão de fechar a janela: os dois têm que deixar `Fechando` e `Fechou.`.

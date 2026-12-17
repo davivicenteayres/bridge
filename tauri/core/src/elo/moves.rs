@@ -1,0 +1,373 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use tokio::time::Instant;
+
+use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
+use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
+use super::command::{Command, NoArgs, Session};
+
+pub const NONCE_LIFE: Duration = Duration::from_secs(120);
+pub const APPROVE_WITHIN: Duration = Duration::from_secs(110);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacMove {
+    ToWindows { session: String },
+    ToMac { session: String },
+    Stop { session: String },
+    Park,
+    Resume,
+}
+
+impl MacMove {
+    pub fn command(&self) -> Command {
+        let session = |id: &String| Session {
+            session: id.clone(),
+        };
+        match self {
+            Self::ToWindows { session: id } => Command::CrossingToWindows(session(id)),
+            Self::ToMac { session: id } => Command::CrossingToMac(session(id)),
+            Self::Stop { session: id } => Command::SessionStop(session(id)),
+            Self::Park => Command::MacPark(NoArgs {}),
+            Self::Resume => Command::MacResume(NoArgs {}),
+        }
+    }
+
+    pub fn offered(&self, announced: &[String]) -> bool {
+        let action = self.command().action();
+        announced.iter().any(|served| served == action)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MoveKind {
+    ToWindows,
+    ToMac,
+    Stop,
+    Park,
+    Resume,
+}
+
+impl MacMove {
+    pub fn asked(kind: MoveKind, session: Option<&str>) -> Option<Self> {
+        let id = || {
+            session
+                .filter(|id| crate::log::is_session_id(id))
+                .map(str::to_owned)
+        };
+        let alone = session.is_none();
+        match kind {
+            MoveKind::ToWindows => id().map(|session| Self::ToWindows { session }),
+            MoveKind::ToMac => id().map(|session| Self::ToMac { session }),
+            MoveKind::Stop => id().map(|session| Self::Stop { session }),
+            MoveKind::Park => alone.then_some(Self::Park),
+            MoveKind::Resume => alone.then_some(Self::Resume),
+        }
+    }
+
+    pub fn what(&self, name: Option<&str>) -> String {
+        let who = name.unwrap_or("a sessão");
+        match self {
+            Self::ToWindows { .. } => format!("Trazer {who} pra cá"),
+            Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
+            Self::Stop { .. } => format!("Parar {who} no Mac"),
+            Self::Park => "Desligar tudo no Mac".to_owned(),
+            Self::Resume => "Religar o Mac".to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct MoveGate(std::sync::atomic::AtomicBool);
+
+pub struct MoveTurn<'a>(&'a MoveGate);
+
+impl MoveGate {
+    pub fn try_start(&self) -> Option<MoveTurn<'_>> {
+        self.0
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .ok()
+            .map(|_| MoveTurn(self))
+    }
+
+    pub fn busy(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl Drop for MoveTurn<'_> {
+    fn drop(&mut self) {
+        self.0.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+pub const MOVING: &str = "Já tem uma ação no Mac em andamento. Espere ela terminar.";
+
+pub struct DemoMover;
+
+impl MacMover for DemoMover {
+    fn announced(&self) -> Vec<String> {
+        [
+            "mac.status",
+            "mac.sessions",
+            "mac.seats",
+            "crossing.toWindows",
+            "crossing.toMac",
+            "session.stop",
+            "mac.park",
+            "mac.resume",
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
+    fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
+        let summary = match command {
+            Command::CrossingToWindows(_) => "A sessão sai do Mac e abre no Windows.",
+            Command::CrossingToMac(_) => "A sessão sai do Windows e abre no Mac.",
+            Command::SessionStop(_) => "A sessão para no Mac.",
+            Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
+            _ => "As sessões guardadas voltam a rodar no Mac.",
+        };
+        Box::pin(std::future::ready(Ok(Challenge {
+            nonce: "A".repeat(43),
+            summary: vec![
+                summary.to_owned(),
+                "Demonstração: nada muda no Mac.".to_owned(),
+            ],
+            signed: Vec::new(),
+        })))
+    }
+
+    fn approved<'a>(
+        &'a self,
+        _command: &'a Command,
+        _key: &'a str,
+        _nonce: &'a str,
+        _signature: &'a [u8],
+        on_event: &'a mut (dyn FnMut(Progress) + Send),
+    ) -> MoverFuture<'a, Box<RawValue>> {
+        for (done, step) in ["conferindo", "mudando", "pronto"].iter().enumerate() {
+            on_event(Progress {
+                step: (*step).to_owned(),
+                done: u32::try_from(done).unwrap_or(0) + 1,
+                of: 3,
+            });
+        }
+        Box::pin(std::future::ready(
+            RawValue::from_string("{}".to_owned()).map_err(|_| EloError::BadResult),
+        ))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveOutcome {
+    Done(String),
+    NotOffered,
+    Refused,
+    Expired,
+    Failed(String),
+}
+
+pub type MoverFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, EloError>> + Send + 'a>>;
+
+pub trait MacMover: Send + Sync {
+    fn announced(&self) -> Vec<String>;
+    fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge>;
+    fn approved<'a>(
+        &'a self,
+        command: &'a Command,
+        key: &'a str,
+        nonce: &'a str,
+        signature: &'a [u8],
+        on_event: &'a mut (dyn FnMut(Progress) + Send),
+    ) -> MoverFuture<'a, Box<RawValue>>;
+}
+
+impl MacMover for EloClient {
+    fn announced(&self) -> Vec<String> {
+        self.mac().actions.clone()
+    }
+
+    fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
+        Box::pin(EloClient::challenge(self, command))
+    }
+
+    fn approved<'a>(
+        &'a self,
+        command: &'a Command,
+        key: &'a str,
+        nonce: &'a str,
+        signature: &'a [u8],
+        on_event: &'a mut (dyn FnMut(Progress) + Send),
+    ) -> MoverFuture<'a, Box<RawValue>> {
+        Box::pin(EloClient::approved(
+            self, command, key, nonce, signature, on_event,
+        ))
+    }
+}
+
+pub const LINK_DOWN: &str = "O elo com o Mac caiu.";
+pub const NO_ANSWER: &str = "O Mac não respondeu a tempo.";
+pub const UNKNOWN_ANSWER: &str = "O Mac respondeu num formato que esta Bridge não conhece.";
+pub const NOT_SIGNABLE: &str = "O Mac mandou uma aprovação que esta Bridge não sabe assinar.";
+
+fn words(error: EloError) -> String {
+    match error {
+        EloError::Refused(failure) => failure.message,
+        EloError::Closed | EloError::Bye(_) | EloError::Io(_) | EloError::Silent => {
+            LINK_DOWN.to_owned()
+        }
+        EloError::TimedOut => NO_ANSWER.to_owned(),
+        EloError::NotSignable => NOT_SIGNABLE.to_owned(),
+        EloError::TooLong | EloError::BadLine | EloError::OtherVersion | EloError::BadResult => {
+            UNKNOWN_ANSWER.to_owned()
+        }
+    }
+}
+
+pub async fn run_move(
+    mover: &dyn MacMover,
+    approver: &dyn Approver,
+    what: String,
+    kind: &MacMove,
+    on_event: impl FnMut(Progress) + Send,
+) -> MoveOutcome {
+    run_move_within(mover, approver, what, kind, APPROVE_WITHIN, on_event).await
+}
+
+pub async fn run_move_within(
+    mover: &dyn MacMover,
+    approver: &dyn Approver,
+    what: String,
+    kind: &MacMove,
+    within: Duration,
+    mut on_event: impl FnMut(Progress) + Send,
+) -> MoveOutcome {
+    if !kind.offered(&mover.announced()) {
+        return MoveOutcome::NotOffered;
+    }
+    let command = kind.command();
+    let challenge = match mover.challenge(&command).await {
+        Ok(challenge) => challenge,
+        Err(error) => return MoveOutcome::Failed(words(error)),
+    };
+    let deadline = Instant::now() + within;
+    let text = match text_to_sign(&command, &challenge) {
+        Ok(text) => text,
+        Err(error) => return MoveOutcome::Failed(words(error)),
+    };
+    let ask = ApprovalAsk {
+        action: command.action(),
+        what,
+        summary: challenge.summary.clone(),
+        text,
+        deadline,
+    };
+    let Ok(answer) = tokio::time::timeout_at(deadline, approver.approve(ask)).await else {
+        return MoveOutcome::Expired;
+    };
+    let (key, signature) = match answer {
+        ApprovalAnswer::Signed { key, signature } => (key, signature),
+        ApprovalAnswer::Refused => return MoveOutcome::Refused,
+        ApprovalAnswer::Failed(why) => return MoveOutcome::Failed(why),
+    };
+    if Instant::now() >= deadline {
+        return MoveOutcome::Expired;
+    }
+    match mover
+        .approved(&command, &key, &challenge.nonce, &signature, &mut on_event)
+        .await
+    {
+        Ok(answer) => MoveOutcome::Done(answer.get().to_owned()),
+        Err(error) => MoveOutcome::Failed(words(error)),
+    }
+}
+
+pub struct Asked {
+    pub kind: MacMove,
+    pub name: Option<String>,
+}
+
+pub fn numbered(what: String, at: usize, of: usize) -> String {
+    if of > 1 {
+        format!("{what} ({at} de {of})")
+    } else {
+        what
+    }
+}
+
+pub async fn run_moves(
+    mover: &dyn MacMover,
+    approver: &dyn Approver,
+    asked: &[Asked],
+    mut on_event: impl FnMut(usize, Progress) + Send,
+) -> Vec<MoveOutcome> {
+    let mut outcomes = Vec::new();
+    for (index, one) in asked.iter().enumerate() {
+        let what = numbered(one.kind.what(one.name.as_deref()), index + 1, asked.len());
+        let outcome = run_move(mover, approver, what, &one.kind, |event| {
+            on_event(index, event)
+        })
+        .await;
+        let stop = !matches!(outcome, MoveOutcome::Done(_));
+        outcomes.push(outcome);
+        if stop {
+            break;
+        }
+    }
+    outcomes
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveStep {
+    pub agent: usize,
+    pub agents: usize,
+    pub step: String,
+    pub done: u32,
+    pub of: u32,
+}
+
+impl MoveStep {
+    pub fn of_agent(agent: usize, agents: usize, progress: Progress) -> Self {
+        Self {
+            agent: agent + 1,
+            agents,
+            step: progress.step,
+            done: progress.done,
+            of: progress.of,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum MoveResult {
+    Done,
+    NotOffered,
+    Refused,
+    Expired,
+    Failed { why: String },
+}
+
+impl From<MoveOutcome> for MoveResult {
+    fn from(outcome: MoveOutcome) -> Self {
+        match outcome {
+            MoveOutcome::Done(_) => Self::Done,
+            MoveOutcome::NotOffered => Self::NotOffered,
+            MoveOutcome::Refused => Self::Refused,
+            MoveOutcome::Expired => Self::Expired,
+            MoveOutcome::Failed(why) => Self::Failed { why },
+        }
+    }
+}

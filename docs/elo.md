@@ -68,17 +68,20 @@ Todo objeto tem `"elo": 1` e um `type`.
 
 ## 3. As ações (lista fechada)
 
-Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `SECURITY.md` e na versão do `hello`.
+Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `SECURITY.md`, e entra na lista `actions` do `hello` do Mac que a atende. O Windows só pede uma ação que o Mac anunciou: com um Mac mais velho, que não a conhece, a tela fica como era antes dela (T4666). O `elo` só sobe quando muda a forma das mensagens (§2), e aí os dois lados mudam juntos.
+
+**Nenhum caminho do Mac sai pelo elo, em ação nenhuma (T5289).** As leituras mandam só o nome da pasta (`mac.sessions`, `mac.history`, `mac.settings`), e os `summary`, as `note`, os `problems` e os erros são frases fixas da Bridge do Mac. O que vem do `claude`, do `git`, do `ssh` ou do macOS, que costuma trazer caminho, fica no Mac. Numa travessia pedida pelo Windows, a Ponte do Mac mostra os avisos e as falhas inteiros, como numa travessia feita lá, até a pessoa fechar, e o Windows recebe "Ficaram avisos no Mac: abra a Ponte lá.". O `EloPrivacyTests` passa um caminho por cada fonte e confere a resposta.
 
 **Leituras** (livres):
 
 | Ação | `args` | O que devolve |
 |---|---|---|
 | `mac.status` | `{}` | O que a Ponte mostra do Mac: tomada, tampa, monitor, memória, versão da Bridge. |
-| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, pasta, estado, desde quando. |
+| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, o nome da pasta (nunca o caminho), estado, desde quando. |
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
+| `mac.settings` | `{}` | Os Ajustes do Mac que a Bridge do Windows mostra, só pra ver: o "Ponte ao vivo" (`liveCrossing`), o "nunca sai daqui" (`stayHere`, ausente quando a lista não abre) e as "Pastas dos projetos" (`projectFolders`, cada uma com `project` e `folder`). **Só o nome de cada pasta, nunca o caminho.** |
 | `elo.ping` | `{}` | `{}`, na hora. O Windows manda com o elo parado, pra saber que o Mac ainda está lá (§2). |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
 
@@ -86,7 +89,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `S
 
 | Ação | `args` | O que faz no Mac |
 |---|---|---|
-| `session.start` | `{"preset","folder","name"?,"join"}` | Abre uma sessão em segundo plano no Mac (§4). |
+| `session.start` | `{"preset","project","name"?,"join"}` | Abre uma sessão em segundo plano no Mac (§4). |
 | `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`, com o assento segurado antes). Só sessão em segundo plano. |
 | `mac.park` | `{}` | O "Desligar tudo" do Mac (`MacParker`). |
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
@@ -106,7 +109,7 @@ Cada `session`/`request` é conferido pelo formato antes de qualquer coisa (id d
 Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 - O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
-- `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
+- `project` é o **projeto** de uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia): a chave do `project-folders.json`, que o `mac.settings` já mostra ao Windows como `project` (T5250, lead #5247). O Mac acha o caminho na lista dele; projeto fora dela, ou com um caminho que não é absoluto, é `not_allowed`. **Pelo elo não passa caminho do Mac, nem na ida nem na volta:** o arg `folder` não existe (`bad_args`), o `project` só aceita nomes separados por `/` (até 8 partes, cada uma com a regra do `name`, sem `/` no começo nem `..`), o `summary` diz "Pasta do projeto: <projeto>", sem caminho, e o erro de uma sessão que não abre também não leva caminho: a pasta que sumiu vira "A pasta do projeto <projeto> não existe no Mac.", e o texto do `claude` fica no Mac ("O Claude Code não abriu a sessão no Mac.").
 - `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). Sem `name`, o Mac escolhe como a folha do app (atalho do preset + pasta), mostra no `summary` e põe no texto assinado como `mac.name` (§5), e a sessão abre com esse nome: o portão passa ao `run` o que aprovou, e o `run` não escolhe outro. Se uma sessão tomou o nome depois do portão, a resposta é `not_allowed` ("Já existe uma sessão rodando com o nome…"), e nada abre.
 - **O convite não é texto livre** (#3132, #3136). Pelo elo, o primeiro prompt de uma sessão é sempre um `kiwi join`, que o Mac monta. O Windows manda só as partes, em `join`: `{"code","nick","invite"}`.
   - `code`: o código do canal (o que o `kiwi join` recebe), com a forma de token da Bridge (`CrossingAgent.isToken`: letras, números, `_`, `-`, até 200, sem começar com `-`), e **de um canal que o `kiwi` do Mac já conhece**, conferido pelo código → sala que a Bridge já lê (#3139, #3160). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá.
@@ -143,11 +146,13 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
    <arg>:<valor>
    nonce:<nonce>
    ```
-   - O valor é a string que chegou, **exatamente igual**, sem normalizar (nada de NFC/NFD nem de resolver link no `folder`). Um valor com `\n` ou outro caractere de controle já é `bad_args` no `elo.challenge`.
-   - Uma linha por arg, em **ordem dos bytes do nome** (`folder` < `join.code` < `join.invite.sha256` < `join.nick` < `name` < `preset`), pra Rust e Swift ordenarem igual. Um arg dentro de outro vira `pai.filho` (`join.code`, `join.invite`, `join.nick`). Arg opcional ausente não tem linha. `mac.park` e `mac.resume` não têm nenhuma.
+   - O valor é a string que chegou, **exatamente igual**, sem normalizar (nada de NFC/NFD nem de resolver link). Um valor com `\n` ou outro caractere de controle já é `bad_args` no `elo.challenge`.
+   - Uma linha por arg, em **ordem dos bytes do nome** (`join.code` < `join.invite.sha256` < `join.nick` < `name` < `preset` < `project`), pra Rust e Swift ordenarem igual. Um arg dentro de outro vira `pai.filho` (`join.code`, `join.invite`, `join.nick`). Arg opcional ausente não tem linha. `mac.park` e `mac.resume` não têm nenhuma.
    - O `join.invite` entra como `join.invite.sha256:<SHA-256 do convite, 64 hex minúsculos>`, não o texto inteiro.
    - Depois dos args entram as linhas do `signed` do challenge, cada uma como veio, na ordem em que veio. O Mac monta as dele com a mesma função do texto (`Elo.Line.text`), então as duas pontas não divergem. Num build, são `repo:`, `commit:` (40 hex) e `command:`. Num `session.start` sem `name`, é `mac.name:` com o nome que o Mac escolheu e mostrou no `summary`: se esse nome mudar entre o challenge e o pedido (outra sessão o tomou), o texto não bate e o pedido volta `not_allowed`.
 3. Manda o pedido com `"approval":{"key","nonce","signature"}` (`signature` em base64 padrão). O Mac remonta o texto **com os `args` do pedido conferidos e os dados dele**, nunca com um texto do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e só então roda.
+
+**No Windows (T4863), quem pede a digital é o cartão, não o Mac.** O cartão tem como título a ação nas palavras do Windows, montada por quem pediu (`what`, por exemplo "Trazer @b1 pra cá"); o `summary` do Mac vem embaixo, só como detalhe. O texto assinado é sempre o do passo 2, montado no Windows: o `summary` nunca entra nele, então um Mac que mente no `summary` não faz a pessoa assinar outra coisa. O Windows também se recusa a assinar um `challenge` com linha do `signed` cujo nome seja `action`, `nonce` ou o de um arg do pedido: quem lê o que assinou nunca vê, por exemplo, dois `session:` (o Mac só manda o `mac.name`, que não colide). O Windows dá 110 s pra aprovar (o `nonce` vale 120 s): passou disso, ele larga o pedido de aprovação, o cartão fecha, e nada é mandado. Uma recusa também não manda nada.
 
 O `elo.challenge` é livre, então o Mac guarda **no máximo 8 `nonce` abertos** por conexão (o mais velho sai quando chega o 9º) e apaga todos quando a conexão cai.
 
@@ -187,7 +192,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 
 ## 9. Onde está no código
 
-**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). No app (T4471), o `EloLink` usa o mesmo pipe pra sempre (`connect`, elo, `disconnect`, de novo) e o rodapé mostra o estado: `nao-ligado` ("O Mac não está ligado ao Windows") enquanto o pipe espera o relé, inclusive entre o Mac sair e o próximo relé, `procurando` durante a apresentação e `ligado` depois dela. Se o `connect` ou o `disconnect` do pipe dá erro (por exemplo `ERROR_NO_DATA`, um relé que abriu e fechou antes do `connect`), o elo não para: solta o pipe e tenta de novo depois de 1 s, 2 s, 4 s… até 30 s, e volta a 1 s depois de um elo que ligou. No `--demo` o pipe nunca abre. O registro (T4483) fica nos Ajustes do Windows, no grupo "Conexão com o Mac": o `pairing.rs` reaproveita a chave da Bridge no Windows Hello e só cria uma quando falta ou num "Registrar de novo", manda pelo `elo.pair` com o nome `windows-hello` e mostra o código, que a pessoa confere no cartão do Mac. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. O `moves.rs` (T4863) é o executor das cinco ações que mudam o Mac pelo Windows (`MacMove`), e o `approver.rs` é a fronteira com o cartão do Windows Hello (`Approver`). Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). No app (T4471), o `EloLink` usa o mesmo pipe pra sempre (`connect`, elo, `disconnect`, de novo) e o rodapé mostra o estado: `nao-ligado` ("O Mac não está ligado ao Windows") enquanto o pipe espera o relé, inclusive entre o Mac sair e o próximo relé, `procurando` durante a apresentação e `ligado` depois dela. Se o `connect` ou o `disconnect` do pipe dá erro (por exemplo `ERROR_NO_DATA`, um relé que abriu e fechou antes do `connect`), o elo não para: solta o pipe e tenta de novo depois de 1 s, 2 s, 4 s… até 30 s, e volta a 1 s depois de um elo que ligou. No `--demo` o pipe nunca abre. O registro (T4483) fica nos Ajustes do Windows, no grupo "Conexão com o Mac": o `pairing.rs` reaproveita a chave da Bridge no Windows Hello e só cria uma quando falta ou num "Registrar de novo", manda pelo `elo.pair` com o nome `windows-hello` e mostra o código, que a pessoa confere no cartão do Mac. A aprovação (T4487) é o `Approvals`: um cartão por cima do app, com a janela vindo pra frente, o título nas palavras do Windows e o `summary` do Mac só como detalhe; com o sim, o Windows Hello assina o texto que o Windows montou (§5), e o cartão fecha quando o executor desiste, no prazo ou depois da resposta. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
 
 **Lado do Mac:**
 
@@ -204,6 +209,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
   - A tela e o elo nunca mexem ao mesmo tempo: o `MacBusy` junta a troca de modo, o desligar ou religar, a travessia da tela e o move do elo (`AppModel.eloMove`). O elo recusa com `busy` enquanto a tela mexe, e os botões da Ponte, o "Desligar tudo" e a troca de modo ficam parados enquanto o elo mexe.
   - Toda ação daqui passa antes pelo portão do Windows Hello (T3191): o `checked(_:)` chama o `movesCheck`, e o `summary` é o que o Windows mostra antes de pedir a digital.
   - O `mac.park` pelo elo só estaciona o Mac. Ele não troca o modo do Windows como o "Desligar tudo" da tela, porque quem pede é o próprio Windows.
+- `BridgeCore/EloSettings.swift` (T4666): o `mac.settings`. O `EloMac` devolve os ajustes com os caminhos (`MacSettings`), e o `EloOut.Settings` reduz cada um ao nome da pasta antes de sair, em ordem; o `LiveEloMac` lê o `LiveCrossingSwitch`, o `StayHereStore` e o `ProjectFoldersStore`.
 - `BridgeCore/EloSwitch.swift` (T3188): o interruptor "Elo com o Windows" dos Ajustes (desligado de fábrica) e a frase de cada estado.
 - `BridgeCore/EloApproval.swift` (T3191): o texto assinado (`EloApproval.body`/`text`, args em ordem dos bytes do nome, `join.invite.sha256`, as linhas do Mac depois), o `nonce` (32 bytes em base64url) e os `nonce` abertos (`EloNonces`: 8 por conexão, 2 min, presos ao texto, gastos na primeira tentativa, certa ou errada). `Elo.Checked` é o que a área devolve: o `summary` e as linhas extras do texto.
 - `BridgeCore/EloKeys.swift` (T3191): o `elo-keys.json` (`EloKeyStore`, `600`; só chave pública) e a conferência RSA (`EloRSA`: só SPKI de RSA de 2048 a 4096 bits, sem byte a mais).
