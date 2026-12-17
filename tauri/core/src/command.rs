@@ -8,6 +8,8 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{ChildStdin, Command};
 
+use crate::log::{Area, LogHint};
+
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -73,6 +75,8 @@ pub struct CommandRequest {
     pub folder: Option<String>,
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
+    pub dies_with_bridge: bool,
+    pub log: LogHint,
 }
 
 impl CommandRequest {
@@ -89,6 +93,8 @@ impl CommandRequest {
             folder: None,
             timeout,
             on_line: None,
+            dies_with_bridge: false,
+            log: LogHint::default(),
         }
     }
 
@@ -107,6 +113,30 @@ impl CommandRequest {
     #[must_use]
     pub fn with_stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn dying_with_the_bridge(mut self) -> Self {
+        self.dies_with_bridge = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn in_area(mut self, area: Area) -> Self {
+        self.log.area = Some(area);
+        self
+    }
+
+    #[must_use]
+    pub fn expecting(mut self, codes: impl IntoIterator<Item = i32>) -> Self {
+        self.log.expected = codes.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub const fn as_routine(mut self) -> Self {
+        self.log.routine = true;
         self
     }
 
@@ -131,6 +161,18 @@ impl CommandRunner for ProcessRunner {
         Box::pin(run_process(request))
     }
 }
+
+#[cfg(windows)]
+pub(crate) fn tie_to_bridge(process_id: Option<u32>) {
+    static JOB: std::sync::OnceLock<Option<bridge_win_sys::Job>> = std::sync::OnceLock::new();
+    let job = JOB.get_or_init(|| bridge_win_sys::Job::new().ok());
+    if let (Some(job), Some(process_id)) = (job, process_id) {
+        job.assign(process_id).ok();
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) const fn tie_to_bridge(_process_id: Option<u32>) {}
 
 async fn run_process(request: CommandRequest) -> CommandResult {
     let mut command = Command::new(&request.executable);
@@ -165,6 +207,9 @@ async fn run_process(request: CommandRequest) -> CommandResult {
             );
         }
     };
+    if request.dies_with_bridge {
+        tie_to_bridge(child.id());
+    }
     let input = child.stdin.take().zip(request.stdin);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -272,6 +317,16 @@ mod tests {
         } else {
             CommandRequest::new("/bin/sh", ["-c", script], LONG)
         }
+    }
+
+    #[tokio::test]
+    async fn a_command_tied_to_the_bridge_runs_like_any_other() {
+        let request = echo("amarrado").dying_with_the_bridge();
+        assert!(request.dies_with_bridge);
+        assert!(!echo("solto").dies_with_bridge);
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded());
+        assert_eq!(result.stdout.trim(), "amarrado");
     }
 
     fn copy_stdin() -> CommandRequest {

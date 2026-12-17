@@ -204,7 +204,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(polls.count >= 3)
         #expect(polls.last.map { $0 < position(log, "kiwi -c") } == true)
         #expect(!log.contains("claude stop 99887766") && !log.contains("claude stop 12121212"))
-        #expect(sim.bridge(store: store).config.parkedStore?.exists == true)
+        #expect(store.exists)
     }
 
     @Test func theSeatsAreHeldEvenWhenKiwiCallsThemStopped() async throws {
@@ -418,9 +418,23 @@ func position(_ log: [String], _ prefix: String) -> Int {
         _ = await collect(sim.bridge(store: store).switchMode(to: .code))
         let seated = try #require(sim.log.first { $0.hasPrefix("claude --resume aa11bb22-") })
         let seatless = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
-        #expect(seated.contains("--bg O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
-        #expect(seatless.contains("--bg O Windows voltou do modo jogo. "))
+        #expect(seated.contains("--bg --name side-project-b1 O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
+        #expect(seatless.contains("--bg --name web-server-b2 O Windows voltou do modo jogo. "))
         #expect(!seatless.contains("assento") && !seatless.contains("kiwi") && !seatless.contains("canal"))
+    }
+
+    @Test func aNameTheResumeWouldRefuseStaysOutAndTheSessionStillComesBack() async throws {
+        let (sim, store) = try parkedSim()
+        var parked = try #require(try store.load())
+        parked.sessions[1].name = "web server!"
+        try store.save(parked)
+
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+
+        #expect(finalStates(events)[.resumeSessions] == .done("2 de 2"))
+        let odd = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
+        #expect(!odd.contains("--name"))
+        #expect(sim.log.contains { $0.hasPrefix("claude --resume aa11bb22-") && $0.contains("--bg --name side-project-b1 ") })
     }
 
     @Test func failedResumeStaysInTheJournal() async throws {
