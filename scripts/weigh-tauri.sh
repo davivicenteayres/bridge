@@ -5,6 +5,14 @@ seconds=${WEIGH_SECONDS:-60}
 settle=${WEIGH_SETTLE:-15}
 max_mb=${WEIGH_MAX_MB:-150}
 max_cpu=${WEIGH_MAX_CPU:-1}
+samples=${WEIGH_SAMPLES:-3}
+case "$samples" in
+  *[!0-9]* | "" | 0) echo "WEIGH_SAMPLES precisa ser um número ímpar, como 3." >&2; exit 2 ;;
+esac
+if ((samples % 2 == 0)); then
+  echo "WEIGH_SAMPLES precisa ser um número ímpar, como 3: com par não há medida do meio." >&2
+  exit 2
+fi
 bundle="$PWD/tauri/target/release/bundle/macos/Bridge.app"
 bin="$bundle/Contents/MacOS/bridge"
 work=$(mktemp -d -t bridge-weigh)
@@ -14,27 +22,39 @@ trap '[ -n "$pid" ] && kill -9 "$pid" 2>/dev/null; rm -rf "$work"' EXIT
 running_bridges() {
   pgrep -f "^$bin" | sort || true
 }
-swiftc -O scripts/weigh-process.swift -o "$work/weigh"
+measurer=${WEIGH_PROCESS:-$work/weigh}
+[ -n "${WEIGH_PROCESS:-}" ] || swiftc -O scripts/weigh-process.swift -o "$work/weigh"
 
 over=0
-judge() {
-  local label=$1 numbers=$2 needs_page=${3:-} mb cpu processes peak draws
-  read -r mb cpu processes peak draws <<<"$numbers"
-  echo "$label: ${mb} MB (pico ${peak} MB) e ${cpu}% de CPU de média em ${seconds} s, somando ${processes} processos (teto: ${max_mb} MB e ${max_cpu}%)."
+middle() {
+  sort -g | sed -n "$(((samples + 1) / 2))p"
+}
+weigh() {
+  local label=$1 pid=$2 needs_page=${3:-} all="" numbers mb cpu processes peak draws n
+  for ((n = 1; n <= samples; n++)); do
+    numbers=$("$measurer" "$pid" "$seconds")
+    read -r mb cpu processes peak draws <<<"$numbers"
+    echo "$label, medida $n de $samples: ${mb} MB (pico ${peak} MB) e ${cpu}% de CPU de média em ${seconds} s, somando ${processes} processos."
+    if [ -n "$needs_page" ] && [ "$draws" != 1 ]; then
+      echo "  a medida $n não achou o com.apple.WebKit.WebContent, o processo que desenha a página: a soma não vale." >&2
+      over=1
+    fi
+    all+="$mb $cpu $processes $peak"$'\n'
+  done
+  mb=$(cut -d' ' -f1 <<<"${all%$'\n'}" | middle)
+  cpu=$(cut -d' ' -f2 <<<"${all%$'\n'}" | middle)
+  processes=$(cut -d' ' -f3 <<<"${all%$'\n'}" | sort -g | tail -1)
+  peak=$(cut -d' ' -f4 <<<"${all%$'\n'}" | sort -g | tail -1)
+  echo "$label: ${mb} MB (pico ${peak} MB) e ${cpu}% de CPU de média em ${seconds} s, a mediana de $samples medidas, somando ${processes} processos (teto: ${max_mb} MB e ${max_cpu}%)."
   if awk -v mb="$mb" -v cpu="$cpu" -v max_mb="$max_mb" -v max_cpu="$max_cpu" 'BEGIN { exit !(mb > max_mb || cpu > max_cpu) }'; then
     echo "  passou do teto." >&2
-    over=1
-  fi
-  if [ -n "$needs_page" ] && [ "$draws" != 1 ]; then
-    echo "  a medida não achou o com.apple.WebKit.WebContent, o processo que desenha a página: a soma não vale." >&2
     over=1
   fi
 }
 
 if [ "${1:-}" = "--running" ]; then
   [ -n "${2:-}" ] || { echo "uso: scripts/weigh-tauri.sh --running PID" >&2; exit 2; }
-  numbers=$("$work/weigh" "$2" "$seconds")
-  judge "a Bridge (pid $2)" "$numbers"
+  weigh "a Bridge (pid $2)" "$2"
   exit "$over"
 fi
 
@@ -61,8 +81,7 @@ for sessions in 0 5; do
     cat "$work/app.log" >&2
     exit 1
   fi
-  numbers=$("$work/weigh" "$pid" "$seconds")
-  judge "demonstração com $sessions sessões" "$numbers" needs-page
+  weigh "demonstração com $sessions sessões" "$pid" needs-page
   kill "$pid"
   for ((i = 0; i < 50; i++)); do
     kill -0 "$pid" 2>/dev/null || break

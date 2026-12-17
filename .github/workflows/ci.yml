@@ -65,6 +65,8 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
+      - name: the weigh judges by the median of 3
+        run: scripts/test-weigh.sh
       - name: privileged deps
         run: scripts/check-privileged-deps.sh
       - name: agent trailer
@@ -151,6 +153,11 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: .
         run: scripts/ci-cargo-deny.sh
+      - name: the weigh judges by the median of 3
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-weigh.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests

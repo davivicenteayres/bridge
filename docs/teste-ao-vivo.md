@@ -675,10 +675,10 @@ sessões de verdade.
    ```powershell
    .\scripts\weigh-tauri.ps1 -Running (Get-Process bridge | Sort-Object StartTime | Select-Object -First 1).Id
    ```
-   Ele soma o `bridge.exe` e os processos do WebView2 que nascem dele por 60 s, imprime a média e o
-   pico, e sai com erro se a média passar do teto.
+   Ele soma o `bridge.exe` e os processos do WebView2 que nascem dele por 60 s, três vezes seguidas,
+   imprime a média e o pico de cada vez, e sai com erro se a mediana das três passar do teto.
 2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
-   **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+   **Teto:** até 150 MB e 1% de CPU de média, na mediana das três medidas, nas duas pesagens.
 3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
 
