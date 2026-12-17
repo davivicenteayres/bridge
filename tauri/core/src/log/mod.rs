@@ -1,4 +1,5 @@
 pub mod file;
+pub mod run;
 pub mod text;
 
 use std::sync::{Arc, OnceLock};
@@ -6,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 pub use file::LogFile;
+pub use run::{AppRun, AppRunMarker};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
