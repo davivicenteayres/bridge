@@ -4,14 +4,16 @@ use std::sync::{Arc, Mutex};
 
 use super::checks::{parse_list, parse_started};
 use super::{
-    AcceptFuture, Kind, NewSession, PersonStep, Refusal, Session, SessionError, SessionList,
-    SessionResume, SessionStart, Sessions, SessionsConfig, State, Status, WarningAccepter, explain,
-    live_names, person_step, request, suggest_name,
+    AcceptFuture, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal,
+    Session, SessionError, SessionList, SessionResume, SessionStart, Sessions, SessionsConfig,
+    State, Status, WarningAccepter, explain, live_names, open, options, person_step,
+    powershell_command, request, suggest_name, suggested_name,
 };
 use crate::claude::{CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING};
 use crate::command::CommandResult;
 use crate::computer::Computer;
 use crate::fake::{Call, FakeRunner};
+use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 
 const MAC_WORKING: &str = r#"{"pid":60552,"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338669,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","status":"busy","state":"working"}"#;
 const MAC_STOPPED: &str = r#"{"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338014,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","state":"done"}"#;
@@ -862,5 +864,294 @@ async fn a_session_is_never_tied_to_the_bridge_but_the_short_commands_around_it_
             ("stop".to_owned(), true),
             ("daemon".to_owned(), true),
         ]
+    );
+}
+
+fn builder() -> Preset {
+    Preset::built_ins()
+        .into_iter()
+        .find(|preset| preset.id == "builder")
+        .unwrap()
+}
+
+#[test]
+fn a_lean_preset_without_the_mcp_file_opens_without_it_and_with_it_points_at_it() {
+    let lean = builder();
+    let tools = PresetTools::LEAN_LIST.join(",");
+    let without = options(&lean, None);
+    assert_eq!(
+        without[..4],
+        strings(&["--tools", &tools, "--strict-mcp-config", "--settings"])
+    );
+    assert!(
+        !without
+            .iter()
+            .any(|word| word == "--mcp-config" || word == MCP_CONFIG_PATH)
+    );
+    let file = "C:\\Users\\dev\\.claude\\ccd-mcp.json";
+    let with = options(&lean, Some(file));
+    assert_eq!(
+        with[..5],
+        strings(&[
+            "--tools",
+            &tools,
+            "--mcp-config",
+            file,
+            "--strict-mcp-config"
+        ])
+    );
+    assert_eq!(with[5..], without[3..]);
+    let mut full = builder();
+    full.tools = PresetTools::Full;
+    assert_eq!(options(&full, None), full.claude_args(MCP_CONFIG_PATH, &[]));
+    assert_eq!(options(&full, Some(file)), options(&full, None));
+    assert!(without.contains(&"--dangerously-skip-permissions".to_owned()));
+    assert_eq!(
+        without[without.len() - 4..],
+        strings(&["--model", "claude-opus-5-5", "--effort", "high"])
+    );
+}
+
+#[test]
+fn the_powershell_line_quotes_the_folder_and_refuses_one_it_cannot_quote() {
+    assert_eq!(
+        powershell_command(
+            PersonStep::TrustFolder,
+            " C:\\Users\\dev\\code\\side-project "
+        ),
+        Some("Set-Location -LiteralPath 'C:\\Users\\dev\\code\\side-project'; claude".to_owned())
+    );
+    assert_eq!(
+        powershell_command(PersonStep::AcceptBypass, "C:\\code\\it's\u{2019}x"),
+        Some(
+            "Set-Location -LiteralPath 'C:\\code\\it''s\u{2019}\u{2019}x'; claude --dangerously-skip-permissions"
+                .to_owned()
+        )
+    );
+    for bad in [
+        "",
+        "side-project",
+        "/Users/dev/code",
+        "C:\\code\\a\"b",
+        "C:\\code\\a\nb",
+        "C:\\code\\..\\x",
+        "C:\\code\\a\u{1b}b",
+    ] {
+        assert_eq!(
+            powershell_command(PersonStep::TrustFolder, bad),
+            None,
+            "{bad:?}"
+        );
+    }
+}
+
+const PROJECT: &str = "C:\\Users\\dev\\code\\side-project";
+
+fn opening(start: CommandResult) -> (Sessions, Arc<FakeRunner>) {
+    windows(move |call| {
+        if is_list(call) {
+            list_of(&[WIN_IDLE])
+        } else {
+            start.clone()
+        }
+    })
+}
+
+fn ask<'a>(preset: &'a Preset, name: &'a str, invite: &'a str) -> OpenAsk<'a> {
+    OpenAsk {
+        preset,
+        mcp_config: None,
+        folder: " C:\\Users\\dev\\code\\side-project ",
+        name,
+        invite,
+        accepts: HashSet::new(),
+    }
+}
+
+fn started_args(runner: &FakeRunner) -> Vec<Vec<String>> {
+    runner
+        .calls()
+        .iter()
+        .filter(|call| !is_list(call))
+        .map(claude_arguments)
+        .collect()
+}
+
+#[tokio::test]
+async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_last() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    let outcome = open(&sessions, ask(&preset, " b1 ", "kiwi join abc\n")).await;
+    assert_eq!(
+        outcome,
+        OpenOutcome::Started {
+            name: "side-project-b1".to_owned()
+        }
+    );
+    let calls = started_args(&runner);
+    let mut want = strings(&["--bg", "--name", "b1"]);
+    want.extend(options(&preset, None));
+    want.push("kiwi join abc".to_owned());
+    assert_eq!(calls, [want]);
+    let folders: Vec<Option<String>> = runner
+        .calls()
+        .iter()
+        .filter(|call| !is_list(call))
+        .map(|call| call.folder.clone())
+        .collect();
+    assert_eq!(folders, [Some(PROJECT.to_owned())]);
+}
+
+#[tokio::test]
+async fn without_a_name_it_takes_the_suggested_one_and_skips_a_live_one() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    assert_eq!(
+        suggested_name(&sessions, &preset.shortcut, " C:\\x\\side-project ").await,
+        "b-side-project"
+    );
+    assert_eq!(
+        suggested_name(&sessions, "side-project", "C:\\x\\rev").await,
+        "side-project-rev-2"
+    );
+    open(&sessions, ask(&preset, " ", "kiwi join abc")).await;
+    assert_eq!(
+        started_args(&runner)[0][..3],
+        strings(&["--bg", "--name", "b-side-project"])
+    );
+    let mut rev = builder();
+    rev.shortcut = "side-project".to_owned();
+    let mut asked = ask(&rev, "", "kiwi join abc");
+    asked.folder = "C:\\x\\rev";
+    open(&sessions, asked).await;
+    assert_eq!(
+        started_args(&runner)[1][..3],
+        strings(&["--bg", "--name", "side-project-rev-2"])
+    );
+}
+
+#[tokio::test]
+async fn a_missing_invite_or_a_taken_name_starts_nothing() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    for (name, invite, why) in [
+        ("b1", " \n", "Cole o convite do canal"),
+        (
+            "Side-Project-Rev",
+            "kiwi join abc",
+            "Já existe uma sessão rodando com o nome Side-Project-Rev",
+        ),
+    ] {
+        match open(&sessions, ask(&preset, name, invite)).await {
+            OpenOutcome::Refused { why: said } => assert!(said.starts_with(why), "{said}"),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(started_args(&runner).is_empty());
+}
+
+#[tokio::test]
+async fn a_warning_asks_the_person_with_the_powershell_line_and_says_if_the_bridge_tried() {
+    let preset = builder();
+    let (sessions, _) = opening(CommandResult::failure(1, "Workspace not trusted"));
+    assert_eq!(
+        open(&sessions, ask(&preset, "b1", "kiwi join abc")).await,
+        OpenOutcome::NeedsPerson {
+            step: PersonStep::TrustFolder,
+            tried: false,
+            command: Some(format!("Set-Location -LiteralPath '{PROJECT}'; claude")),
+        }
+    );
+    let (sessions, runner) = opening(CommandResult::failure(
+        1,
+        "accept the disclaimer for --dangerously-skip-permissions first",
+    ));
+    let mut asked = ask(&preset, "b1", "kiwi join abc");
+    asked.accepts = HashSet::from([PersonStep::AcceptBypass]);
+    assert_eq!(
+        open(&sessions, asked).await,
+        OpenOutcome::NeedsPerson {
+            step: PersonStep::AcceptBypass,
+            tried: true,
+            command: Some(format!(
+                "Set-Location -LiteralPath '{PROJECT}'; claude --dangerously-skip-permissions"
+            )),
+        }
+    );
+    assert_eq!(started_args(&runner).len(), 1);
+    let (sessions, _) = opening(CommandResult::failure(
+        1,
+        "not trusted: the home directory can't be trusted",
+    ));
+    match open(&sessions, ask(&preset, "b1", "kiwi join abc")).await {
+        OpenOutcome::Refused { why } => assert!(why.contains("pasta pessoal do Windows"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_accepted_step_is_answered_by_the_accepter_and_then_it_opens() {
+    let preset = builder();
+    let tries = Arc::new(AtomicUsize::new(0));
+    let counted = tries.clone();
+    let (sessions, runner) = windows(move |call| {
+        if is_list(call) {
+            list_of(&[])
+        } else if counted.fetch_add(1, Ordering::SeqCst) == 0 {
+            CommandResult::failure(1, "Workspace not trusted")
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let accepter = Arc::new(CountingAccepter {
+        answer: true,
+        asked: Mutex::new(Vec::new()),
+    });
+    let sessions = sessions.with_accepter(accepter.clone());
+    let mut asked = ask(&preset, "b1", "kiwi join abc");
+    asked.accepts = HashSet::from([PersonStep::TrustFolder]);
+    assert!(matches!(
+        open(&sessions, asked).await,
+        OpenOutcome::Started { .. }
+    ));
+    assert_eq!(
+        *accepter.asked.lock().unwrap(),
+        [(PersonStep::TrustFolder, PROJECT.to_owned())]
+    );
+    assert_eq!(started_args(&runner).len(), 2);
+    let (plain, _) = opening(CommandResult::failure(1, "Workspace not trusted"));
+    let plain = plain.with_accepter(accepter.clone());
+    assert!(matches!(
+        open(&plain, ask(&preset, "b1", "kiwi join abc")).await,
+        OpenOutcome::NeedsPerson { tried: false, .. }
+    ));
+    assert_eq!(accepter.asked.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn the_outcome_goes_to_the_screen_in_camel_case() {
+    let json = serde_json::to_string(&OpenOutcome::NeedsPerson {
+        step: PersonStep::AcceptBypass,
+        tried: true,
+        command: None,
+    })
+    .unwrap();
+    assert_eq!(
+        json,
+        r#"{"outcome":"needsPerson","step":"acceptBypass","tried":true,"command":null}"#
+    );
+    let asked: OpenRequest = serde_json::from_str(
+        r#"{"presetId":"builder","folder":"C:\\x","name":"","invite":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        asked,
+        OpenRequest {
+            preset_id: "builder".to_owned(),
+            folder: "C:\\x".to_owned(),
+            name: String::new(),
+            invite: "kiwi join abc".to_owned(),
+            accepting: vec![PersonStep::TrustFolder, PersonStep::AcceptBypass],
+        }
     );
 }
