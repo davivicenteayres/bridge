@@ -5,6 +5,8 @@ use std::ptr::null_mut;
 
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+
+const ERROR_PIPE_BUSY: i32 = 231;
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
@@ -155,9 +157,14 @@ pub fn create_owner_only_pipe(name: &str) -> Result<NamedPipeServer, PipeError> 
     // SAFETY: `attributes` is a valid SECURITY_ATTRIBUTES whose descriptor stays alive until the call returns.
     let created =
         unsafe { options.create_with_security_attributes_raw(name, (&raw mut attributes).cast()) };
-    created.map_err(|error| match error.kind() {
-        io::ErrorKind::PermissionDenied => PipeError::Taken,
-        _ => PipeError::Failed(error),
+    created.map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied
+            || error.raw_os_error() == Some(ERROR_PIPE_BUSY)
+        {
+            PipeError::Taken
+        } else {
+            PipeError::Failed(error)
+        }
     })
 }
 
@@ -166,7 +173,7 @@ mod tests {
     use std::os::windows::io::AsRawHandle;
 
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    use tokio::net::windows::named_pipe::ClientOptions;
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
     use windows_sys::Win32::Security::Authorization::{
         ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SE_KERNEL_OBJECT,
     };
@@ -212,6 +219,24 @@ mod tests {
         read_wide(text.0.cast())
     }
 
+    fn shown_sid(sid: &str) -> String {
+        let descriptor = descriptor(&format!("O:{sid}")).unwrap();
+        let mut text: *mut u16 = null_mut();
+        // SAFETY: `descriptor` came from ConvertStringSecurityDescriptorToSecurityDescriptorW and `text` is a valid place for the string pointer.
+        let ok = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor.0,
+                SDDL_REVISION_1,
+                OWNER_SECURITY_INFORMATION,
+                &mut text,
+                null_mut(),
+            )
+        };
+        assert_ne!(ok, 0);
+        let text = Local(text.cast());
+        read_wide(text.0.cast()).trim_start_matches("O:").to_owned()
+    }
+
     #[test]
     fn the_user_sid_is_read_from_the_process() {
         let sid = current_user_sid().unwrap();
@@ -221,11 +246,9 @@ mod tests {
     #[tokio::test]
     async fn the_pipe_belongs_to_the_user_and_lets_only_the_user_in() {
         let sid = current_user_sid().unwrap();
+        let shown = shown_sid(&sid);
         let server = create_owner_only_pipe(&test_pipe("acl")).unwrap();
-        let sddl = sddl_of(&server);
-        assert!(sddl.starts_with(&format!("O:{sid}D:P(A;;")), "{sddl}");
-        assert!(sddl.ends_with(&format!(";;;{sid})")), "{sddl}");
-        assert_eq!(sddl.matches("(A;").count(), 1, "{sddl}");
+        assert_eq!(sddl_of(&server), format!("O:{shown}D:P(A;;FA;;;{shown})"));
     }
 
     #[tokio::test]
@@ -242,9 +265,10 @@ mod tests {
     async fn the_user_connects_and_lines_go_both_ways_on_one_instance() {
         let name = test_pipe("lines");
         let mut server = create_owner_only_pipe(&name).unwrap();
-        for round in 0..2 {
-            let mut client = ClientOptions::new().open(&name).unwrap();
-            server.connect().await.unwrap();
+        for round in 0..3 {
+            let (connected, client) = tokio::join!(server.connect(), open_when_listening(&name));
+            connected.unwrap();
+            let mut client = client;
             client
                 .write_all(format!("mac {round}\n").as_bytes())
                 .await
@@ -265,6 +289,19 @@ mod tests {
             drop(client);
             server.disconnect().unwrap();
         }
+    }
+
+    async fn open_when_listening(name: &str) -> NamedPipeClient {
+        for _ in 0..100 {
+            match ClientOptions::new().open(name) {
+                Ok(client) => return client,
+                Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+        panic!("the pipe never listened again")
     }
 
     #[tokio::test]
