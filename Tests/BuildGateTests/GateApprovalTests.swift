@@ -2,6 +2,7 @@ import BridgeCore
 import Foundation
 import KiwiBridgeGate
 import Synchronization
+import TestSupport
 import Testing
 @testable import BuildGate
 
@@ -25,7 +26,8 @@ final class WaitingFinger: Authenticator {
 
 @Suite struct GateApprovalTests {
     static func pending(_ builds: BuildApprovals) async -> PendingBuild? {
-        for _ in 0..<400 where builds.pending.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        let tries = Int(WallClock.slowRunner / .milliseconds(5))
+        for _ in 0..<tries where builds.pending.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
         return builds.pending.first
     }
 
@@ -88,13 +90,19 @@ final class WaitingFinger: Authenticator {
         #expect(await handled.value == .built(passed: true))
     }
 
+    static func settled(_ arriving: [BuildGateService.Approval]) -> BuildGateService.Approval? {
+        var settling = BuildGateService.Settling()
+        return arriving.lazy.compactMap { settling.take($0) }.first
+    }
+
     @Test func withNobodyAnsweringTheMacSaysWhyItsTouchIDCouldNotAsk() async {
-        let builds = BuildApprovals()
-        let build = PendingBuild(id: "r", repo: "kiwinotes", commit: sha, command: "test", from: "a", channel: "c", task: nil, until: now)
-        let approval = await BuildGateService.approval(
-            finger: { .denied(.lockedOut) }, windows: { await builds.answer(for: build) }, timeout: .milliseconds(50))
-        #expect(approval == .finger(.denied(.lockedOut)))
-        #expect(builds.pending.isEmpty)
+        let timer = BuildGateService.Approval.finger(.denied(.timedOut))
+        #expect(Self.settled([.finger(.denied(.lockedOut)), timer]) == .finger(.denied(.lockedOut)))
+        #expect(Self.settled([timer]) == timer)
+        #expect(Self.settled([.finger(.denied(.lockedOut)), .windows(.approved)]) == .windows(.approved))
+        #expect(Self.settled([.finger(.denied(.notInteractive)), .windows(.denied)]) == .windows(.denied))
+        #expect(Self.settled([.finger(.approved), .windows(.denied)]) == .finger(.approved))
+        #expect(Self.settled([.windows(.denied), .finger(.approved)]) == .windows(.denied))
         let alone = await BuildGateService.approval(finger: { .denied(.lockedOut) }, windows: nil, timeout: .milliseconds(50))
         #expect(alone == .finger(.denied(.lockedOut)))
     }

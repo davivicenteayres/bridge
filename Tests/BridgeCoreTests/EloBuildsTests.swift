@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -11,7 +12,8 @@ import Testing
     }
 
     static func waitUntil(_ builds: BuildApprovals, has count: Int) async {
-        for _ in 0..<400 where builds.pending.count != count { try? await Task.sleep(for: .milliseconds(5)) }
+        let tries = Int(WallClock.slowRunner / .milliseconds(5))
+        for _ in 0..<tries where builds.pending.count != count { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     @Test func theAnswerReachesTheOneWaitingAndClosesTheRequest() async {

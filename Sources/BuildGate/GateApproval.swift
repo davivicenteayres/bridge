@@ -8,6 +8,19 @@ extension BuildGateService {
         case windows(BuildApprovals.Answer)
     }
 
+    struct Settling {
+        private var fingerSaid: AuthResult?
+
+        mutating func take(_ next: Approval) -> Approval? {
+            if case .finger(let said) = next, !BuildGateService.decides(said) {
+                fingerSaid = said
+                return nil
+            }
+            if case .finger(.denied(.timedOut)) = next, let fingerSaid { return .finger(fingerSaid) }
+            return next
+        }
+    }
+
     static func decides(_ finger: AuthResult) -> Bool {
         switch finger {
         case .approved, .denied(.canceledByUser), .denied(.failed), .denied(.timedOut): true
@@ -28,19 +41,11 @@ extension BuildGateService {
                 try? await Task.sleep(for: timeout)
                 return Task.isCancelled ? nil : .finger(.denied(.timedOut))
             }
-            var fingerSaid: AuthResult?
+            var settling = Settling()
             var result: Approval = .finger(.denied(.timedOut))
             while let next = await group.next() {
-                guard let next else { continue }
-                if case .finger(let said) = next, !decides(said) {
-                    fingerSaid = said
-                    continue
-                }
-                if case .finger(.denied(.timedOut)) = next, let fingerSaid {
-                    result = .finger(fingerSaid)
-                } else {
-                    result = next
-                }
+                guard let next, let settled = settling.take(next) else { continue }
+                result = settled
                 break
             }
             group.cancelAll()
