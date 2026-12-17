@@ -13,14 +13,14 @@ case "$(uname -s)" in
     ;;
 esac
 name=cargo-deny-$version-$triple
-tools=${RUNNER_TEMP:-$(mktemp -d)}/cargo-deny
-mkdir -p "$tools"
+mkdir -p "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/cargo-deny"
+cd "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/cargo-deny"
 curl --fail --silent --show-error --location --retry 3 \
-  --output "$tools/$name.tar.gz" \
+  --output "$name.tar.gz" \
   "https://github.com/EmbarkStudios/cargo-deny/releases/download/$version/$name.tar.gz"
-echo "$sha256  $tools/$name.tar.gz" | sha256sum --check --strict -
-tar -xzf "$tools/$name.tar.gz" -C "$tools"
-deny=$tools/$name/cargo-deny
+echo "$sha256  $name.tar.gz" | sha256sum --check --strict -
+tar -xzf "$name.tar.gz"
+deny=$(pwd)/$name/cargo-deny
 cd "$root/tauri"
 "$deny" --version
 
