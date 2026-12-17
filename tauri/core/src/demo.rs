@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -63,6 +64,13 @@ pub fn section_of<S: AsRef<str>>(
 
 pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
+}
+
+pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
@@ -450,6 +458,18 @@ mod tests {
         let folder = demo_data_dir();
         assert!(folder.starts_with(std::env::temp_dir()));
         assert!(folder.ends_with(format!("bridge-demo-{}", std::process::id())));
+    }
+
+    #[test]
+    fn closing_the_demo_takes_its_folder_with_it() -> std::io::Result<()> {
+        let folder =
+            std::env::temp_dir().join(format!("bridge-demo-test-{}-forget", std::process::id()));
+        std::fs::create_dir_all(folder.join("inner"))?;
+        std::fs::write(folder.join("inner").join("presets.json"), "[]")?;
+        forget_demo_data(&folder)?;
+        assert!(!folder.exists());
+        forget_demo_data(&folder)?;
+        Ok(())
     }
 
     #[tokio::test]
