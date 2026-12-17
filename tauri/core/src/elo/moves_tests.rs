@@ -568,3 +568,43 @@ async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
         assert!(kind.offered(&DemoMover.announced()));
     }
 }
+
+#[test]
+fn the_screen_gets_each_outcome_and_step_in_its_own_words() {
+    let as_json = |value: &MoveResult| serde_json::to_string(value).unwrap_or_default();
+    assert_eq!(
+        as_json(&MoveOutcome::Done("{}".to_owned()).into()),
+        r#"{"outcome":"done"}"#
+    );
+    assert_eq!(
+        as_json(&MoveOutcome::NotOffered.into()),
+        r#"{"outcome":"notOffered"}"#
+    );
+    assert_eq!(
+        as_json(&MoveOutcome::Failed("caiu".to_owned()).into()),
+        r#"{"outcome":"failed","why":"caiu"}"#
+    );
+    let step = MoveStep::of_agent(
+        1,
+        3,
+        Progress {
+            step: "mudando".to_owned(),
+            done: 2,
+            of: 3,
+        },
+    );
+    assert_eq!(
+        serde_json::to_string(&step).unwrap_or_default(),
+        r#"{"agent":2,"agents":3,"step":"mudando","done":2,"of":3}"#
+    );
+}
+
+#[test]
+fn a_batch_of_moves_can_run_on_any_thread_of_the_app() {
+    fn sendable<T: Send>(_: &T) {}
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(signed());
+    let asked = three();
+    let batch = run_moves(&mac, &approver, &asked, |_, _| {});
+    sendable(&batch);
+}

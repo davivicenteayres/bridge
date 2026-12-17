@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use bridge_core::elo::{
-    Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveOutcome, Progress, run_moves,
+    Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, Progress,
+    run_moves,
 };
 use bridge_core::mac_view::MacLink;
-use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -16,38 +16,6 @@ pub const NOT_A_MOVE: &str = "A tela pediu uma ação que o Mac não tem.";
 #[derive(Default)]
 pub struct Moves {
     gate: MoveGate,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MoveStep {
-    agent: usize,
-    agents: usize,
-    step: String,
-    done: u32,
-    of: u32,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "outcome", rename_all = "camelCase")]
-pub enum MoveResult {
-    Done,
-    NotOffered,
-    Refused,
-    Expired,
-    Failed { why: String },
-}
-
-impl From<MoveOutcome> for MoveResult {
-    fn from(outcome: MoveOutcome) -> Self {
-        match outcome {
-            MoveOutcome::Done(_) => Self::Done,
-            MoveOutcome::NotOffered => Self::NotOffered,
-            MoveOutcome::Refused => Self::Refused,
-            MoveOutcome::Expired => Self::Expired,
-            MoveOutcome::Failed(why) => Self::Failed { why },
-        }
-    }
 }
 
 #[tauri::command]
@@ -93,13 +61,7 @@ pub async fn mac_move(
     let approver = elo.approver();
     let total = asked.len();
     let outcomes = run_moves(&*mover, &*approver, &asked, |agent, event: Progress| {
-        let step = MoveStep {
-            agent: agent + 1,
-            agents: total,
-            step: event.step,
-            done: event.done,
-            of: event.of,
-        };
+        let step = MoveStep::of_agent(agent, total, event);
         if let Err(error) = on_event.send(step) {
             eprintln!("o andamento da ação no Mac não chegou à tela: {error}");
         }

@@ -2,7 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
@@ -329,4 +329,48 @@ pub async fn run_moves(
         }
     }
     outcomes
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveStep {
+    pub agent: usize,
+    pub agents: usize,
+    pub step: String,
+    pub done: u32,
+    pub of: u32,
+}
+
+impl MoveStep {
+    pub fn of_agent(agent: usize, agents: usize, progress: Progress) -> Self {
+        Self {
+            agent: agent + 1,
+            agents,
+            step: progress.step,
+            done: progress.done,
+            of: progress.of,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum MoveResult {
+    Done,
+    NotOffered,
+    Refused,
+    Expired,
+    Failed { why: String },
+}
+
+impl From<MoveOutcome> for MoveResult {
+    fn from(outcome: MoveOutcome) -> Self {
+        match outcome {
+            MoveOutcome::Done(_) => Self::Done,
+            MoveOutcome::NotOffered => Self::NotOffered,
+            MoveOutcome::Refused => Self::Refused,
+            MoveOutcome::Expired => Self::Expired,
+            MoveOutcome::Failed(why) => Self::Failed { why },
+        }
+    }
 }
