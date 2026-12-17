@@ -25,6 +25,8 @@ fn main() -> ExitCode {
             this_computer,
             agents::list_agents,
             agents::resume_agent,
+            agents::end_confirmation,
+            agents::end_agent,
             presets::preset_choices,
             presets::list_presets,
             presets::save_preset,

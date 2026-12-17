@@ -1,3 +1,4 @@
+use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::process::Stdio;
@@ -46,10 +47,30 @@ impl CommandResult {
 
 pub type LineSink = Arc<dyn Fn(&str) + Send + Sync>;
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("***")
+    }
+}
+
 #[derive(Clone)]
 pub struct CommandRequest {
     pub executable: String,
     pub arguments: Vec<String>,
+    pub env: Vec<(String, Secret)>,
     pub stdin: Option<Vec<u8>>,
     pub folder: Option<String>,
     pub timeout: Duration,
@@ -66,6 +87,7 @@ impl CommandRequest {
         Self {
             executable: executable.into(),
             arguments: arguments.into_iter().map(Into::into).collect(),
+            env: Vec::new(),
             stdin: None,
             folder: None,
             timeout,
@@ -77,6 +99,12 @@ impl CommandRequest {
     #[must_use]
     pub fn in_folder(mut self, folder: impl Into<String>) -> Self {
         self.folder = Some(folder.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_env(mut self, name: impl Into<String>, value: Secret) -> Self {
+        self.env.push((name.into(), value));
         self
     }
 
@@ -141,6 +169,12 @@ async fn run_process(request: CommandRequest) -> CommandResult {
     if let Some(folder) = &request.folder {
         command.current_dir(folder);
     }
+    command.envs(
+        request
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.reveal())),
+    );
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
@@ -242,7 +276,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use super::{CommandRequest, CommandResult, CommandRunner, ProcessRunner, clean_line};
+    use super::{CommandRequest, CommandResult, CommandRunner, ProcessRunner, Secret, clean_line};
 
     const LONG: Duration = Duration::from_secs(30);
 
@@ -311,6 +345,33 @@ mod tests {
             "{result:?}"
         );
         assert!(!result.timed_out);
+    }
+
+    #[tokio::test]
+    async fn a_secret_reaches_the_command_in_its_environment_and_the_path_stays() {
+        let script = if cfg!(windows) {
+            "echo %KB_TEST_SECRET% & where cmd"
+        } else {
+            "echo \"$KB_TEST_SECRET\"; command -v sh"
+        };
+        let result = ProcessRunner
+            .run(shell(script).with_env("KB_TEST_SECRET", Secret::new("s3cr3t-value")))
+            .await;
+        assert!(result.succeeded(), "{result:?}");
+        let mut lines = result.stdout.lines();
+        assert_eq!(lines.next().map(str::trim), Some("s3cr3t-value"));
+        assert!(lines.next().is_some_and(|line| !line.trim().is_empty()));
+    }
+
+    #[test]
+    fn a_secret_never_shows_in_debug_output() {
+        let request = shell("true").with_env(
+            "KIWI_SEAT_TOKEN",
+            Secret::new("tok_abcdefghijklmnopqrstuvwxyz"),
+        );
+        let shown = format!("{:?}", request.env);
+        assert!(!shown.contains("tok_abc"), "{shown}");
+        assert!(shown.contains("***"));
     }
 
     #[tokio::test]

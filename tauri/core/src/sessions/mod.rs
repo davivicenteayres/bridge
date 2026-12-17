@@ -1,5 +1,5 @@
 mod accept;
-mod checks;
+pub(crate) mod checks;
 mod launch;
 mod pty;
 #[cfg(test)]
@@ -361,6 +361,32 @@ impl Sessions {
             .claude(&["stop", id], None, self.config.stop_timeout)
             .await;
         error_of(&result, "Parar a sessão", None).map_or(Ok(()), Err)
+    }
+
+    pub async fn remove(&self, id: &str) -> Result<(), SessionError> {
+        if !checks::is_valid_short_id(id) {
+            return Err(SessionError::Invalid(format!("Sessão inválida: {id}")));
+        }
+        let listed = self.list().await;
+        if let Some(problem) = listed.problem {
+            return Err(SessionError::Failed(problem));
+        }
+        let Some(known) = listed
+            .sessions
+            .iter()
+            .find(|session| session.short_id.as_deref() == Some(id))
+        else {
+            return Err(SessionError::NotFound(id.to_owned()));
+        };
+        if known.is_alive() {
+            return Err(SessionError::Invalid(format!(
+                "A sessão {id} ainda está rodando: ela só sai da lista depois de parar."
+            )));
+        }
+        let result = self
+            .claude(&["rm", id], None, self.config.stop_timeout)
+            .await;
+        error_of(&result, "Tirar a sessão da lista", None).map_or(Ok(()), Err)
     }
 
     pub async fn stop_all(&self) -> Result<(), SessionError> {
