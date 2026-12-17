@@ -42,3 +42,12 @@ test("two characters on one page don't share a mask", () => {
   expect(ids.length).toBe(2);
   expect(new Set(ids).size).toBe(2);
 });
+
+test("the orange mark grows with the character, so it shows at any size", () => {
+  expect(renderToStaticMarkup(<Character role="builder" mood="needsYou" size={28} />)).toContain(
+    "font-size:12.88px",
+  );
+  expect(renderToStaticMarkup(<Character role="builder" mood="needsYou" size={56} />)).toContain(
+    "font-size:25.76px",
+  );
+});

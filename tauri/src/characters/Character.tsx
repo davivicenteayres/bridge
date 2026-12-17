@@ -44,7 +44,7 @@ export function Character({
     <span
       className={`character role-${role ?? "none"} ${mood}`}
       data-character={character}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, fontSize: size * 0.46 }}
       aria-hidden="true"
     >
       <svg viewBox="0 0 100 100">

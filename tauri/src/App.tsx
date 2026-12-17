@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { hereComputer, type Here } from "./here.ts";
@@ -29,12 +29,27 @@ function Content({ tab, here }: { tab: TabId; here: Here }) {
   }
 }
 
-export function Shell({ here, start = firstTab }: { here: Here; start?: TabId }) {
+export function Shell({
+  here,
+  start = firstTab,
+  over,
+}: {
+  here: Here;
+  start?: TabId;
+  over?: ReactNode | undefined;
+}) {
   const [tab, setTab] = useState<TabId>(start);
   const mac = hereComputer(here) === "mac";
+  const card = useRef<HTMLDivElement>(null);
+  const covered = over !== undefined && over !== null;
+
+  useEffect(() => {
+    if (covered) card.current?.focus();
+  }, [covered]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (covered) return;
       const next = tabForKeys(event, mac);
       if (!next) return;
       event.preventDefault();
@@ -42,18 +57,27 @@ export function Shell({ here, start = firstTab }: { here: Here; start?: TabId })
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac]);
+  }, [mac, covered]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
   return (
     <div className="shell">
-      <nav className="top">
-        <Tabs selected={tab} onSelect={setTab} badges={{ requests: demo.requests.length }} />
-      </nav>
-      <main className="scroll" role="tabpanel" aria-label={title}>
-        <Content tab={tab} here={here} />
-      </main>
-      <Footer here={here} demo channels />
+      <div className="frame" inert={covered}>
+        <nav className="top">
+          <Tabs selected={tab} onSelect={setTab} badges={{ requests: demo.requests.length }} />
+        </nav>
+        <main className="scroll" role="tabpanel" aria-label={title}>
+          <Content tab={tab} here={here} />
+        </main>
+        <Footer here={here} demo channels />
+      </div>
+      {covered ? (
+        <div className="over">
+          <div className="over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
+            {over}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

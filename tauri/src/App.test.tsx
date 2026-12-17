@@ -86,3 +86,16 @@ test("Ajustes has one card per group, in order, and the connection names the oth
   ]);
   expect(page).toContain('role="switch"');
 });
+
+test("a card over everything covers any tab and takes the screen away from the tabs", () => {
+  const page = renderToStaticMarkup(
+    <Shell here={windows} start="history" over={<p>Aprovar com o Windows Hello?</p>} />,
+  );
+  expect(page).toContain('role="dialog"');
+  expect(page).toContain('aria-modal="true"');
+  expect(page).toContain("Aprovar com o Windows Hello?");
+  expect(page).toMatch(/<div class="frame" inert="">/);
+  const plain = renderToStaticMarkup(<Shell here={windows} />);
+  expect(plain).not.toContain('role="dialog"');
+  expect(plain).not.toContain("inert");
+});

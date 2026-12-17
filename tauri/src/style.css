@@ -9,7 +9,7 @@
   --green: light-dark(#1f8f3a, #30d158);
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
-  --channels: #c4b5fd;
+  --channels: light-dark(#6d4fc9, #c4b5fd);
   --glass: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.07));
   --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
   --glass-shadow: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
@@ -85,9 +85,29 @@ small {
 }
 
 .shell {
+  position: relative;
   height: 100vh;
+}
+
+.frame {
+  height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
+}
+
+.over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
+  backdrop-filter: blur(6px);
+}
+
+.over-card {
+  width: min(520px, 100%);
+  outline: none;
 }
 
 .top {
@@ -354,7 +374,7 @@ small {
   position: absolute;
   top: -14%;
   right: -16%;
-  font-size: 46%;
+  font-size: 1em;
   font-weight: 900;
   line-height: 1;
   color: var(--orange);
