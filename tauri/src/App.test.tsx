@@ -65,9 +65,10 @@ test("no tab uses a machine word or calls the Windows a PC", () => {
   }
 });
 
-test("the bridge button says how many come, and who stays says why", () => {
+test("the bridge button names the one who comes, or says how many, as the Mac's does", () => {
   const fromWindows = text(renderToStaticMarkup(<Shell here={windows} start="bridge" />));
-  expect(fromWindows).toContain("Trazer 1 pra cá");
+  expect(fromWindows).toContain("Trazer o exp pra cá");
+  expect(fromWindows).not.toContain("Trazer 1 pra cá");
   const fromMac = text(renderToStaticMarkup(<Shell here={mac} start="bridge" />));
   expect(fromMac).toContain("Trazer 2 pra cá");
   expect(fromMac).toContain("O rev fica no Windows: nunca sai daqui.");

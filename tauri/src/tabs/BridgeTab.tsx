@@ -109,7 +109,7 @@ export function BridgeTab({
   const therePlace = fromMac?.place ?? demo.places.find((place) => place.computer === there);
   const coming = therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
-  const button = bringButton(coming.length);
+  const button = bringButton(coming);
   const sessions = coming.flatMap((agent) => (agent.session ? [agent.session] : []));
   const canBring =
     fromMac !== null &&

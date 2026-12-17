@@ -24,11 +24,10 @@ export const actionOf: Record<MoveKind, string> = {
 };
 
 export const moveTexts = {
-  bring: (count: number) => `Trazer ${count} pra cá`,
   send: "Mandar pro Mac",
   stop: "Parar",
   park: "Desligar tudo",
-  resume: "Religar",
+  resume: "Religar o Mac",
   failed: "A ação no Mac não andou.",
   unknown: "O núcleo respondeu num formato que a tela não conhece.",
   refused: "Recusado no Windows Hello: nada mudou no Mac.",

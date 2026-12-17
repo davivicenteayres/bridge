@@ -81,7 +81,7 @@ function view(over: Partial<MacView> = {}): MacView {
 }
 
 function bringButton(html: string): string {
-  const found = /<button[^>]*>Trazer \d+ pra cá<\/button>/.exec(html);
+  const found = /<button[^>]*>Trazer [^<]+ pra cá<\/button>/.exec(html);
   if (!found) throw new Error("the Ponte should show the bring button");
   return found[0];
 }
@@ -190,13 +190,13 @@ test("the Mac card in Agentes stops a background session and turns the whole Mac
   expect(html).toContain('aria-label="Parar a sessão web-server-exp no Mac"');
   expect(html).not.toContain("Parar a sessão notas");
   expect(plain(html)).toContain("Desligar tudo");
-  expect(plain(html)).not.toContain("Religar");
+  expect(plain(html)).not.toContain("Religar o Mac");
 });
 
 test("with no session on the Mac, the header offers to turn it back on", () => {
   const empty = view({ background: [], inTerminal: [], agents: [] });
   const text = plain(renderToStaticMarkup(<AwayCard computer="mac" mac={empty} moves={moves()} />));
-  expect(text).toContain("Religar");
+  expect(text).toContain("Religar o Mac");
   expect(text).not.toContain("Desligar tudo");
 });
 

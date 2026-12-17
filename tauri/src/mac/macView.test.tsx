@@ -156,7 +156,7 @@ test("on the Windows, the Ponte's Mac card comes from the link", () => {
   expect(text).toContain("@exp");
   expect(text).toContain("na tomada");
   expect(text).toContain("visto agora");
-  expect(text).toContain("Trazer 1 pra cá");
+  expect(text).toContain("Trazer o @exp pra cá");
 });
 
 test("with no link, the Ponte's Mac card is empty and says why", () => {
