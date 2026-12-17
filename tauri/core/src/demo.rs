@@ -198,8 +198,17 @@ impl DemoSession {
         let pid = self.pid?;
         let folder =
             format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
+        let doing = match handle {
+            "b1" => {
+                r#","role":"builder","state":"working","task":{"id":"T7","title":"Lista de sessões"}"#
+            }
+            "b2" => {
+                r#","role":"builder","state":"waiting","task":{"id":"T9","title":"Escolher o nome"},"gate":{"kind":"decision","ask":31}"#
+            }
+            _ => "",
+        };
         Some(format!(
-            r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true}}"#,
+            r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true{doing}}}"#,
             self.project, self.session_id
         ))
     }
@@ -608,7 +617,7 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use super::*;
-    use crate::agents::{Shown, view};
+    use crate::agents::{Shown, listed, view};
     use crate::game_mode::ModeTarget;
     use crate::session_end::{self, EndState, Kiwi};
     use crate::sessions::{SessionResume, SessionStart, Sessions};
@@ -768,6 +777,49 @@ mod tests {
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_demo_sessions_show_their_channels_seat() {
+        for computer in [Computer::Mac, Computer::Windows] {
+            let (sessions, kiwi) = demo(computer);
+            let shown = listed(&sessions, &kiwi).await;
+            let seats: Vec<(&str, Option<&str>, Option<&str>, bool)> = shown
+                .background
+                .iter()
+                .map(|line| {
+                    let seat = line.seat.as_ref();
+                    (
+                        line.label.as_str(),
+                        seat.map(|seat| seat.handle.as_str()),
+                        seat.and_then(|seat| seat.task.as_ref())
+                            .map(|task| task.title.as_str()),
+                        seat.is_some_and(|seat| seat.needs_person),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                seats,
+                [
+                    (
+                        "side-project-b1",
+                        Some("b1"),
+                        Some("Lista de sessões"),
+                        false
+                    ),
+                    ("side-project-b2", Some("b2"), Some("Escolher o nome"), true),
+                    ("web-server-rev", None, None, false),
+                ],
+                "{computer:?}"
+            );
+            assert_eq!(
+                shown.background[1]
+                    .seat
+                    .as_ref()
+                    .and_then(|seat| seat.waiting.as_deref()),
+                Some("Espera uma resposta sua no canal side-project (pergunta #31).")
+            );
+        }
     }
 
     #[tokio::test]

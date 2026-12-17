@@ -27,6 +27,8 @@ function line(over: Partial<AgentLine>): AgentLine {
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
     parked: null,
+    role: null,
+    seat: null,
     ...over,
   };
 }
@@ -196,6 +198,54 @@ test("how a stop went stays on the card after the line leaves the list", () => {
     />,
   );
   expect(stuck).toContain('class="session-notice problem"');
+});
+
+test("a session with a channels seat shows its character, @name, task and when it needs you", () => {
+  const seat = {
+    handle: "wren",
+    channel: "side-project",
+    task: { id: "T7", title: "Lista de sessões" },
+    needsPerson: false,
+    waiting: null,
+  };
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ role: "builder", seat }),
+        line({
+          id: "a-2",
+          label: "side-project-rev",
+          role: "reviewer",
+          shown: "waiting",
+          seat: {
+            ...seat,
+            handle: "owl",
+            task: null,
+            needsPerson: true,
+            waiting: "Espera uma resposta sua no canal side-project (pergunta #31).",
+          },
+        }),
+        line({ id: "a-3", label: "web-server-exp" }),
+      ])}
+    />,
+  );
+  expect(page).toContain('class="character role-builder working"');
+  expect(page).toContain('class="character role-reviewer needsYou"');
+  expect(page).toContain('class="character role-none working"');
+  expect(page).toContain('title="@wren no canal side-project">side-project-b1</b>');
+  expect(page).toContain('<span class="secondary session-handle">@wren</span>');
+  expect(page).toContain(
+    '<span class="session-task" title="T7 · Lista de sessões">Lista de sessões</span>',
+  );
+  expect(page).toContain('<span class="session-task secondary">sem tarefa</span>');
+  expect(page).toContain(
+    '<span class="pill orange" title="Espera uma resposta sua no canal side-project (pergunta #31).">precisa de você</span>',
+  );
+  expect(page).not.toContain(">esperando<");
+  expect(plain(page)).not.toContain("@web-server");
+  expect(page.match(/session-handle/g)?.length).toBe(2);
 });
 
 test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => {
