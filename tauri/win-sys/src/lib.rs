@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod file;
 #[cfg(windows)]
+mod hello;
+#[cfg(windows)]
 mod job;
 #[cfg(windows)]
 mod pipe;
@@ -8,6 +10,8 @@ mod sddl;
 
 #[cfg(windows)]
 pub use file::restrict_file_to_owner;
+#[cfg(windows)]
+pub use hello::{HELLO_KEY, HelloError, create_key, delete_key, hello_supported, public_key, sign};
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]
