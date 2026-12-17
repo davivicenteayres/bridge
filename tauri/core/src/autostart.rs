@@ -1,0 +1,321 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::command::{CommandRequest, CommandResult, CommandRunner};
+use crate::computer::Computer;
+use crate::log::{Area, text};
+
+pub const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+pub const RUN_VALUE: &str = "Bridge";
+pub const TRAY_FLAG: &str = "--na-bandeja";
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+pub fn starts_in_the_tray<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == TRAY_FLAG)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseAction {
+    Hide,
+    Quit,
+}
+
+pub const fn on_window_close(computer: Computer, has_tray: bool) -> CloseAction {
+    match (computer, has_tray) {
+        (Computer::Windows, true) => CloseAction::Hide,
+        _ => CloseAction::Quit,
+    }
+}
+
+pub fn run_data(executable: &str) -> Result<String, String> {
+    if executable.is_empty() {
+        return Err("Não achei o caminho do programa da Bridge.".to_owned());
+    }
+    if executable.contains('"') {
+        return Err("O caminho do programa da Bridge tem aspas: não dá pra registrar.".to_owned());
+    }
+    Ok(format!("\"{executable}\" {TRAY_FLAG}"))
+}
+
+fn reg(system_root: Option<&str>, arguments: &[&str]) -> CommandRequest {
+    let root = system_root
+        .map(|root| root.trim_end_matches('\\'))
+        .filter(|root| !root.is_empty())
+        .unwrap_or(r"C:\Windows");
+    CommandRequest::new(
+        format!(r"{root}\System32\reg.exe"),
+        arguments.iter().copied(),
+        TIMEOUT,
+    )
+    .dying_with_the_bridge()
+    .in_area(Area::App)
+}
+
+pub fn enable_request(
+    executable: &str,
+    system_root: Option<&str>,
+) -> Result<CommandRequest, String> {
+    let data = run_data(executable)?;
+    Ok(reg(
+        system_root,
+        &[
+            "add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &data, "/f",
+        ],
+    ))
+}
+
+pub fn disable_request(system_root: Option<&str>) -> CommandRequest {
+    reg(system_root, &["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]).expecting([1])
+}
+
+pub fn query_request(system_root: Option<&str>) -> CommandRequest {
+    reg(system_root, &["query", RUN_KEY, "/v", RUN_VALUE]).expecting([1])
+}
+
+fn refusal(what: &str, result: &CommandResult) -> String {
+    let said = text::first_line(&result.stderr);
+    let said = said.as_deref().unwrap_or("sem mensagem de erro");
+    format!("{what}: {said}")
+}
+
+pub struct Autostart {
+    computer: Computer,
+    runner: Option<Arc<dyn CommandRunner>>,
+    executable: String,
+    system_root: Option<String>,
+}
+
+impl Autostart {
+    pub fn new(
+        computer: Computer,
+        runner: Arc<dyn CommandRunner>,
+        executable: impl Into<String>,
+        system_root: Option<String>,
+    ) -> Self {
+        Self {
+            computer,
+            runner: Some(runner),
+            executable: executable.into(),
+            system_root,
+        }
+    }
+
+    pub const fn for_demo(computer: Computer) -> Self {
+        Self {
+            computer,
+            runner: None,
+            executable: String::new(),
+            system_root: None,
+        }
+    }
+
+    pub const fn available(&self) -> bool {
+        matches!(self.computer, Computer::Windows)
+    }
+
+    pub async fn set(&self, on: bool) -> Result<(), String> {
+        if !self.available() {
+            return Err("Abrir com o sistema só existe na Bridge do Windows.".to_owned());
+        }
+        let Some(runner) = &self.runner else {
+            return Ok(());
+        };
+        let root = self.system_root.as_deref();
+        if on {
+            let result = runner.run(enable_request(&self.executable, root)?).await;
+            return if result.succeeded() {
+                Ok(())
+            } else {
+                Err(refusal(
+                    "Não deu pra registrar a Bridge pra abrir com o Windows",
+                    &result,
+                ))
+            };
+        }
+        let removed = runner.run(disable_request(root)).await;
+        if removed.succeeded() {
+            return Ok(());
+        }
+        let still = runner.run(query_request(root)).await;
+        if still.succeeded() || still.timed_out || still.exit_code < 0 {
+            return Err(refusal(
+                "Não deu pra tirar a Bridge do abrir com o Windows",
+                &removed,
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::fake::{Call, FakeRunner};
+
+    const EXE: &str = r"C:\Users\dev\AppData\Local\Bridge\bridge.exe";
+    const REG: &str = r"C:\Windows\System32\reg.exe";
+
+    fn windows(
+        answer: impl Fn(&Call) -> CommandResult + Send + Sync + 'static,
+    ) -> (Autostart, Arc<FakeRunner>) {
+        let runner = Arc::new(FakeRunner::new(answer));
+        let autostart = Autostart::new(Computer::Windows, runner.clone(), EXE, None);
+        (autostart, runner)
+    }
+
+    fn verbs(runner: &FakeRunner) -> Vec<String> {
+        runner
+            .calls()
+            .iter()
+            .map(|call| call.arguments.first().cloned().unwrap_or_default())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn turning_it_on_writes_the_bridge_under_the_run_key_of_the_person_only() {
+        let (autostart, runner) = windows(|_| CommandResult::success(""));
+        assert_eq!(autostart.set(true).await, Ok(()));
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].executable, REG);
+        assert_eq!(
+            calls[0].arguments,
+            [
+                "add",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "Bridge",
+                "/t",
+                "REG_SZ",
+                "/d",
+                r#""C:\Users\dev\AppData\Local\Bridge\bridge.exe" --na-bandeja"#,
+                "/f",
+            ]
+        );
+        assert!(calls[0].dies_with_bridge);
+    }
+
+    #[test]
+    fn every_request_stays_in_the_persons_own_hive_and_never_the_machines() {
+        let requests = [
+            enable_request(EXE, Some(r"D:\Windows\")).unwrap(),
+            disable_request(Some(r"D:\Windows")),
+            query_request(None),
+        ];
+        for request in &requests {
+            assert!(request.executable.ends_with(r"\System32\reg.exe"));
+            assert!(
+                request.arguments[1].starts_with(r"HKCU\"),
+                "{:?}",
+                request.arguments
+            );
+            assert!(
+                !request.arguments.iter().any(|argument| {
+                    let upper = argument.to_uppercase();
+                    upper.starts_with("HKLM") || upper.starts_with("HKEY_LOCAL_MACHINE")
+                }),
+                "{:?}",
+                request.arguments
+            );
+        }
+        assert_eq!(requests[0].executable, r"D:\Windows\System32\reg.exe");
+        assert_eq!(requests[2].executable, REG);
+    }
+
+    #[tokio::test]
+    async fn turning_it_off_deletes_the_value() {
+        let (autostart, runner) = windows(|_| CommandResult::success(""));
+        assert_eq!(autostart.set(false).await, Ok(()));
+        let calls = runner.calls();
+        assert_eq!(
+            calls[0].arguments,
+            ["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]
+        );
+        assert_eq!(verbs(&runner), ["delete"]);
+    }
+
+    #[tokio::test]
+    async fn turning_off_what_was_never_on_is_fine_because_the_value_is_not_there() {
+        let (autostart, runner) = windows(|_| CommandResult::failure(1, "ERROR: not found"));
+        assert_eq!(autostart.set(false).await, Ok(()));
+        assert_eq!(verbs(&runner), ["delete", "query"]);
+    }
+
+    #[tokio::test]
+    async fn a_value_that_stays_after_the_delete_is_an_error() {
+        let (autostart, _) = windows(|call| {
+            if call.arguments.first().map(String::as_str) == Some("query") {
+                CommandResult::success("Bridge    REG_SZ    ...")
+            } else {
+                CommandResult::failure(1, "ERROR: Access is denied.\n")
+            }
+        });
+        assert_eq!(
+            autostart.set(false).await,
+            Err(
+                "Não deu pra tirar a Bridge do abrir com o Windows: ERROR: Access is denied."
+                    .to_owned()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_write_is_said_with_what_the_system_answered() {
+        let (autostart, _) = windows(|_| CommandResult::failure(1, "ERROR: Access is denied.\n"));
+        assert_eq!(
+            autostart.set(true).await,
+            Err(
+                "Não deu pra registrar a Bridge pra abrir com o Windows: ERROR: Access is denied."
+                    .to_owned()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn the_demo_and_the_mac_never_touch_the_registry() {
+        let demo = Autostart::for_demo(Computer::Windows);
+        assert_eq!(demo.set(true).await, Ok(()));
+        assert_eq!(demo.set(false).await, Ok(()));
+        let runner = Arc::new(FakeRunner::new(|_| CommandResult::success("")));
+        let mac = Autostart::new(
+            Computer::Mac,
+            runner.clone(),
+            "/Applications/Bridge.app",
+            None,
+        );
+        assert!(!mac.available());
+        assert!(mac.set(true).await.is_err());
+        assert!(runner.calls().is_empty());
+    }
+
+    #[test]
+    fn a_path_with_quotes_or_no_path_is_refused_before_anything_runs() {
+        assert!(run_data(r#"C:\Users\dev" /d calc.exe"#).is_err());
+        assert!(run_data("").is_err());
+        assert!(enable_request(r#"C:\a"b\bridge.exe"#, None).is_err());
+    }
+
+    #[test]
+    fn closing_the_window_hides_it_only_where_there_is_a_tray_to_bring_it_back() {
+        assert_eq!(on_window_close(Computer::Windows, true), CloseAction::Hide);
+        assert_eq!(on_window_close(Computer::Windows, false), CloseAction::Quit);
+        assert_eq!(on_window_close(Computer::Mac, true), CloseAction::Quit);
+        assert_eq!(on_window_close(Computer::Mac, false), CloseAction::Quit);
+    }
+
+    #[test]
+    fn only_the_tray_flag_starts_without_a_window() {
+        assert!(starts_in_the_tray(["bridge.exe", "--na-bandeja"]));
+        assert!(!starts_in_the_tray(["bridge.exe"]));
+        assert!(!starts_in_the_tray([
+            "bridge.exe",
+            "--demo",
+            "--na-bandeja-x"
+        ]));
+    }
+}

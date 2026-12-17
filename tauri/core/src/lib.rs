@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod autostart;
 mod claude;
 mod command;
 mod computer;
