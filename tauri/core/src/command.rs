@@ -77,6 +77,7 @@ pub struct CommandRequest {
     pub on_line: Option<LineSink>,
     pub dies_with_bridge: bool,
     pub log: LogHint,
+    pub raw_argument: Option<String>,
 }
 
 impl CommandRequest {
@@ -95,6 +96,7 @@ impl CommandRequest {
             on_line: None,
             dies_with_bridge: false,
             log: LogHint::default(),
+            raw_argument: None,
         }
     }
 
@@ -113,6 +115,12 @@ impl CommandRequest {
     #[must_use]
     pub fn with_stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_raw_argument(mut self, text: impl Into<String>) -> Self {
+        self.raw_argument = Some(text.into());
         self
     }
 
@@ -164,10 +172,24 @@ impl CommandRunner for ProcessRunner {
 
 #[cfg(windows)]
 pub(crate) fn tie_to_bridge(process_id: Option<u32>) {
+    use crate::log::{self, JobTrouble};
+
     static JOB: std::sync::OnceLock<Option<bridge_win_sys::Job>> = std::sync::OnceLock::new();
-    let job = JOB.get_or_init(|| bridge_win_sys::Job::new().ok());
-    if let (Some(job), Some(process_id)) = (job, process_id) {
-        job.assign(process_id).ok();
+    let say = |trouble: JobTrouble, error: &std::io::Error| {
+        let (level, line) = log::job_trouble(trouble, &error.to_string());
+        log::write(level, Area::App, &line);
+    };
+    let job = JOB.get_or_init(|| match bridge_win_sys::Job::new() {
+        Ok(job) => Some(job),
+        Err(error) => {
+            say(JobTrouble::Create, &error);
+            None
+        }
+    });
+    if let (Some(job), Some(process_id)) = (job, process_id)
+        && let Err(error) = job.assign(process_id)
+    {
+        say(JobTrouble::Assign(process_id), &error);
     }
 }
 
@@ -197,6 +219,10 @@ async fn run_process(request: CommandRequest) -> CommandResult {
     );
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(windows)]
+    if let Some(raw) = &request.raw_argument {
+        command.raw_arg(raw);
+    }
 
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -309,6 +335,17 @@ mod tests {
         } else {
             CommandRequest::new("/bin/echo", [text], LONG)
         }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn on_windows_a_raw_argument_reaches_the_program_exactly_as_written() {
+        let quoted = r#""C:\Users\Dev, Test\AppData\Local\Bridge\Logs""#;
+        let request =
+            CommandRequest::new("cmd", ["/d", "/c", "echo"], LONG).with_raw_argument(quoted);
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded(), "{}", result.stderr);
+        assert_eq!(result.stdout.trim(), quoted);
     }
 
     fn shell(script: &str) -> CommandRequest {

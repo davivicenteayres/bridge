@@ -190,7 +190,8 @@ struct FakeEloMac: EloMac {
         let hello = EloConversation(mac: FakeEloMac()).opening()
         #expect(
             hello
-                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#)
+                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
+        )
     }
 
     @Test func thePingIsAnsweredAtOnceWithNothing() async throws {

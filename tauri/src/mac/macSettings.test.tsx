@@ -33,7 +33,7 @@ const stale: MacView = {
 };
 
 const group = (id: string, view: MacView | null, here: Here = windows) =>
-  settingsGroups(here, read, view).find((item) => item.id === id);
+  settingsGroups(here, read, { state: "none" }, view).find((item) => item.id === id);
 
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -87,7 +87,14 @@ test("the group sentences hold when read on the Windows", () => {
 
 test("the Mac values never come with a switch", () => {
   const html = renderToStaticMarkup(
-    <SettingsScreen here={windows} view={read} onAccepts={() => {}} mac={live} />,
+    <SettingsScreen
+      here={windows}
+      view={read}
+      log={{ state: "none" }}
+      onAccepts={() => {}}
+      onOpenLog={() => {}}
+      mac={live}
+    />,
   );
   expect(html.match(/role="switch"/g)?.length).toBe(1);
   expect(plain(html)).toContain("Ponte ao vivo");
@@ -110,7 +117,14 @@ test("an old reading is marked on each group, never shown as now", () => {
     stale: true,
   });
   const html = renderToStaticMarkup(
-    <SettingsScreen here={windows} view={read} onAccepts={() => {}} mac={stale} />,
+    <SettingsScreen
+      here={windows}
+      view={read}
+      log={{ state: "none" }}
+      onAccepts={() => {}}
+      onOpenLog={() => {}}
+      mac={stale}
+    />,
   );
   expect(html.match(/class="session-notice problem"/g)?.length).toBe(3);
   expect(plain(html)).not.toContain("visto agora");

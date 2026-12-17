@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufRead, AsyncWrite};
 
 use crate::agents::{AgentLine, Shown, folder_name};
 use crate::elo::{Command, EloClient, EloError, NoArgs};
@@ -326,22 +325,18 @@ pub const SETTINGS_ACTION: &str = "mac.settings";
 pub trait MacAsk {
     fn announced(&self) -> &[String];
     fn ask<T: DeserializeOwned + Send>(
-        &mut self,
+        &self,
         command: &Command,
     ) -> impl Future<Output = Result<T, EloError>> + Send;
 }
 
-impl<R, W> MacAsk for EloClient<R, W>
-where
-    R: AsyncBufRead + Unpin + Send,
-    W: AsyncWrite + Unpin + Send,
-{
+impl MacAsk for EloClient {
     fn announced(&self) -> &[String] {
         &self.mac().actions
     }
 
     fn ask<T: DeserializeOwned + Send>(
-        &mut self,
+        &self,
         command: &Command,
     ) -> impl Future<Output = Result<T, EloError>> + Send {
         EloClient::ask(self, command)
@@ -350,7 +345,11 @@ where
 
 fn problem_of(error: EloError) -> MacProblem {
     match error {
-        EloError::Closed | EloError::Bye(_) | EloError::Io(_) => MacProblem::NotLinked,
+        EloError::Closed
+        | EloError::Bye(_)
+        | EloError::Io(_)
+        | EloError::TimedOut
+        | EloError::Silent => MacProblem::NotLinked,
         EloError::Refused(failure) => MacProblem::Failed(failure.message),
         EloError::TooLong
         | EloError::BadLine
@@ -362,7 +361,7 @@ fn problem_of(error: EloError) -> MacProblem {
     }
 }
 
-pub async fn read_over_elo(mac: &mut impl MacAsk) -> Result<MacReading, MacProblem> {
+pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
     let status = mac
         .ask(&Command::MacStatus(NoArgs {}))
         .await

@@ -11,12 +11,19 @@ export type SettingsView =
   | { state: "read"; saved: Saved; saving: boolean; problem: string | null }
   | { state: "unreadable"; problem: string };
 
+export type LogView =
+  | { state: "reading" }
+  | { state: "none" }
+  | { state: "known"; folder: string; opening: boolean; problem: string | null };
+
 export type Row = {
   name: string;
   says: string[];
   on?: boolean;
   enabled?: boolean;
   more?: boolean;
+  mono?: boolean;
+  action?: { label: string; enabled: boolean };
 };
 
 export type Seen = { text: string; stale: boolean };
@@ -46,7 +53,8 @@ export const texts = {
   terminal:
     "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
   log: "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
-  noLog: "A Bridge deste Windows ainda não grava log.",
+  noLog: "A Bridge não achou onde gravar o log neste computador.",
+  openLog: "Abrir o log",
   question: "A Bridge pode aceitar sozinha os avisos do Claude Code?",
   changeLater: "Dá pra trocar depois em Ajustes.",
   explanation: [
@@ -73,6 +81,8 @@ export function parseSaved(value: unknown): Saved | null {
 export type SettingsSource = {
   read: () => Promise<Saved>;
   setAcceptsWarnings: (on: boolean) => Promise<Saved>;
+  logFolder: () => Promise<string | null>;
+  openLog: () => Promise<void>;
 };
 
 function said(error: unknown): string {
@@ -95,9 +105,24 @@ async function checked(answer: Promise<unknown>): Promise<Saved> {
   return saved;
 }
 
+async function saidOr<T>(answer: Promise<T>): Promise<T> {
+  try {
+    return await answer;
+  } catch (error) {
+    throw new Error(said(error), { cause: error });
+  }
+}
+
 export const coreSettings: SettingsSource = {
   read: () => checked(invoke("read_settings")),
   setAcceptsWarnings: (on) => checked(invoke("set_accepts_warnings", { on })),
+  logFolder: async () => {
+    const folder: unknown = await saidOr(invoke("log_folder"));
+    return typeof folder === "string" && folder !== "" ? folder : null;
+  },
+  openLog: async () => {
+    await saidOr(invoke("open_log"));
+  },
 };
 
 export function problemOf(error: unknown): string {
@@ -128,6 +153,22 @@ function sessionsRow(view: SettingsView): Row {
         more: true,
       };
     }
+  }
+}
+
+function logRow(log: LogView): Row {
+  switch (log.state) {
+    case "reading":
+      return { name: "Log", says: [texts.reading] };
+    case "none":
+      return { name: "Log", says: [texts.noLog] };
+    case "known":
+      return {
+        name: log.folder,
+        says: log.problem ? [log.problem] : [],
+        mono: true,
+        action: { label: texts.openLog, enabled: !log.opening },
+      };
   }
 }
 
@@ -182,6 +223,7 @@ function macRows(id: string, settings: MacSettings): Row[] {
 export function settingsGroups(
   here: Here,
   view: SettingsView,
+  log: LogView,
   mac: MacView | null = null,
 ): Group[] {
   const there = computerName(other(hereComputer(here) ?? "windows"));
@@ -207,7 +249,7 @@ export function settingsGroups(
       rows: [],
     },
     { id: "terminal", title: "No terminal", says: texts.terminal, rows: [] },
-    { id: "log", title: "Log", says: texts.log, rows: [{ name: "Log", says: [texts.noLog] }] },
+    { id: "log", title: "Log", says: texts.log, rows: [logRow(log)] },
   ];
 }
 

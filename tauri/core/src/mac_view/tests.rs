@@ -371,7 +371,7 @@ fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_w
 
 struct ScriptedMac {
     announced: Vec<String>,
-    asked: Vec<&'static str>,
+    asked: std::sync::Mutex<Vec<&'static str>>,
     refuse_settings: bool,
 }
 
@@ -379,7 +379,7 @@ impl ScriptedMac {
     fn announcing(actions: &[&str]) -> Self {
         Self {
             announced: actions.iter().map(|action| (*action).to_owned()).collect(),
-            asked: Vec::new(),
+            asked: std::sync::Mutex::new(Vec::new()),
             refuse_settings: false,
         }
     }
@@ -391,11 +391,14 @@ impl MacAsk for ScriptedMac {
     }
 
     fn ask<T: DeserializeOwned + Send>(
-        &mut self,
+        &self,
         command: &Command,
     ) -> impl Future<Output = Result<T, EloError>> + Send {
         let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
-        self.asked.push(command.action());
+        self.asked
+            .lock()
+            .expect("the asks are kept")
+            .push(command.action());
         let answer = match command.action() {
             "mac.settings" if self.refuse_settings => Err(EloError::Refused(Failure {
                 code: "failed".to_owned(),
@@ -415,9 +418,12 @@ const READS: [&str; 3] = ["mac.status", "mac.sessions", "mac.seats"];
 
 #[tokio::test]
 async fn a_mac_that_announces_its_settings_is_asked_for_them() {
-    let mut mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
-    let read = read_over_elo(&mut mac).await.expect("the Mac answers");
-    assert_eq!(mac.asked, [READS[0], READS[1], READS[2], "mac.settings"]);
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(
+        *mac.asked.lock().expect("the asks are kept"),
+        [READS[0], READS[1], READS[2], "mac.settings"]
+    );
     let (watch, at) = watching([Ok(read)]).await;
     let settings = watch
         .view(at(1))
@@ -435,9 +441,9 @@ async fn a_mac_that_announces_its_settings_is_asked_for_them() {
 
 #[tokio::test]
 async fn a_mac_that_does_not_announce_its_settings_is_never_asked_and_the_view_has_none() {
-    let mut mac = ScriptedMac::announcing(&READS);
-    let read = read_over_elo(&mut mac).await.expect("the Mac answers");
-    assert_eq!(mac.asked, READS);
+    let mac = ScriptedMac::announcing(&READS);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(*mac.asked.lock().expect("the asks are kept"), READS);
     assert_eq!(read.settings, None);
     let (watch, at) = watching([Ok(read)]).await;
     let view = watch.view(at(1));
@@ -450,7 +456,7 @@ async fn a_refused_reading_says_the_mac_words() {
     let mut mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
     mac.refuse_settings = true;
     assert_eq!(
-        read_over_elo(&mut mac).await,
+        read_over_elo(&mac).await,
         Err(MacProblem::Failed(
             "O Mac não conseguiu ler os ajustes.".to_owned()
         ))
