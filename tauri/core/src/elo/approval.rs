@@ -39,14 +39,18 @@ fn is_clean(text: &str) -> bool {
 
 pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Option<String> {
     let mut text = format!("{HEADER}\naction:{}\n", command.action());
-    for (name, value) in command.signed_args() {
-        if !is_clean(&name) || !is_clean(&value) {
+    let args = command.signed_args();
+    for (name, value) in &args {
+        if !is_clean(name) || !is_clean(value) {
             return None;
         }
         text.push_str(&format!("{name}:{value}\n"));
     }
     for line in mac_lines {
-        if !is_clean(line) || !line.contains(':') {
+        let (name, _) = line.split_once(':')?;
+        let reserved =
+            name == "action" || name == "nonce" || args.iter().any(|(arg, _)| arg == name);
+        if !is_clean(line) || reserved {
             return None;
         }
         text.push_str(line);
@@ -195,5 +199,50 @@ mod tests {
             );
         }
         assert!(signed_text(&stop(), &["repo:dev/side-project-ção".to_owned()], NONCE).is_some());
+    }
+
+    #[test]
+    fn a_mac_line_named_like_the_action_the_nonce_or_an_arg_is_never_signed() {
+        for line in [
+            "action:mac.status".to_owned(),
+            format!("nonce:{NONCE}"),
+            "session:0f0f0f0f-1111-4222-8333-444455556666".to_owned(),
+        ] {
+            assert_eq!(
+                signed_text(&stop(), std::slice::from_ref(&line), NONCE),
+                None,
+                "{line}"
+            );
+        }
+        let park = Command::MacPark(NoArgs {});
+        assert_eq!(
+            signed_text(&park, &["session:x".to_owned()], NONCE)
+                .map(|text| text.contains("session:x")),
+            Some(true)
+        );
+        assert!(signed_text(&stop(), &["mac.name:side-project-b1".to_owned()], NONCE).is_some());
+    }
+
+    #[test]
+    fn a_start_without_a_name_still_signs_the_mac_name_line() {
+        let start = Start {
+            preset: "builder".to_owned(),
+            folder: "/Users/dev/code/side-project".to_owned(),
+            name: None,
+            join: Join {
+                code: "kc-abc-def".to_owned(),
+                nick: "b1".to_owned(),
+                invite: "eyJyb29tIjoieCJ9".to_owned(),
+            },
+        };
+        let text = signed_text(
+            &Command::SessionStart(start),
+            &["mac.name:side-project-b1".to_owned()],
+            NONCE,
+        )
+        .expect("the Mac's own name line is signed");
+        assert!(text.ends_with(&format!(
+            "preset:builder\nmac.name:side-project-b1\nnonce:{NONCE}\n"
+        )));
     }
 }
