@@ -1,21 +1,92 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
-use bridge_core::sessions::{SessionError, SessionResume, Sessions};
-use bridge_core::{ClaudeHost, ProcessRunner};
+use bridge_core::demo::{DEMO_CLAUDE, DEMO_KIWI, DemoRunner};
+use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
+use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
+use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
-pub struct Agents(Sessions);
+pub struct Agents {
+    sessions: Sessions,
+    kiwi: Kiwi,
+}
 
 impl Default for Agents {
     fn default() -> Self {
-        Self(Sessions::new(ClaudeHost::detect(), Arc::new(ProcessRunner)))
+        let host = ClaudeHost::detect();
+        let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
+        let kiwi = Kiwi::detect(
+            host.computer,
+            host.home.as_deref().map(Path::new),
+            runner.clone(),
+        );
+        Self {
+            sessions: Sessions::new(host, runner),
+            kiwi,
+        }
+    }
+}
+
+impl Agents {
+    pub fn demo() -> Self {
+        let computer = Computer::current();
+        let runner: Arc<dyn CommandRunner> = Arc::new(DemoRunner::new(computer));
+        let host =
+            ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+        Self {
+            sessions: Sessions::new(host, runner.clone()),
+            kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+        }
+    }
+
+    async fn session(&self, short_id: &str) -> Result<Session, String> {
+        if !agents::is_attach_id(short_id) {
+            return Err(format!("Sessão inválida: {short_id}"));
+        }
+        let listed = self.sessions.list().await;
+        if let Some(problem) = listed.problem {
+            return Err(problem);
+        }
+        session_end::find(&listed, short_id)
+            .filter(|session| session_end::can_end(session))
+            .cloned()
+            .ok_or_else(|| format!("Não achei a sessão {short_id} na lista."))
     }
 }
 
 #[tauri::command]
 pub async fn list_agents(agents: State<'_, Agents>) -> Result<AgentsView, String> {
-    Ok(agents::view(&agents.0.list().await))
+    Ok(agents::view(&agents.sessions.list().await))
+}
+
+#[tauri::command]
+pub async fn end_confirmation(
+    agents: State<'_, Agents>,
+    short_id: String,
+) -> Result<Confirmation, String> {
+    let session = agents.session(&short_id).await?;
+    let seat = session_end::seat_of(&agents.kiwi, &session)
+        .await
+        .ok()
+        .flatten();
+    Ok(session_end::confirmation(
+        &session,
+        agents.sessions.computer(),
+        seat.as_ref(),
+    ))
+}
+
+#[tauri::command]
+pub async fn end_agent(agents: State<'_, Agents>, short_id: String) -> Result<EndNotice, String> {
+    let session = agents.session(&short_id).await?;
+    let outcome = session_end::end(&agents.sessions, &agents.kiwi, &session).await;
+    Ok(session_end::report(
+        &outcome,
+        &session,
+        agents.sessions.computer(),
+    ))
 }
 
 #[tauri::command]
@@ -26,7 +97,7 @@ pub async fn resume_agent(agents: State<'_, Agents>, session_id: String) -> Resu
         message: RESUME_MESSAGE.to_owned(),
         options: Vec::new(),
     };
-    match agents.0.resume(&request).await {
+    match agents.sessions.resume(&request).await {
         Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
         Err(error) => Err(error.to_string()),
     }

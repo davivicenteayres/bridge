@@ -1,4 +1,4 @@
-param([int]$Seconds = 10)
+param([int]$Seconds = 10, [switch]$Demo)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
@@ -25,7 +25,7 @@ function Read-Window([IntPtr]$handle) {
   return @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
 }
 
-$app = Start-Process -FilePath $exe -PassThru
+$app = if ($Demo) { Start-Process -FilePath $exe -ArgumentList "--demo" -PassThru } else { Start-Process -FilePath $exe -PassThru }
 try {
   for ($i = 1; $i -le $Seconds; $i++) {
     Start-Sleep -Seconds 1
@@ -36,18 +36,41 @@ try {
     throw "a janela devia se chamar 'Bridge' e se chama '$($app.MainWindowTitle)'."
   }
   $wanted = "Voc$([char]0xEA) est$([char]0xE1) no Windows."
+  $session = "side-project-b1"
   $texts = @()
-  for ($i = 0; $i -lt 20 -and $texts -notcontains $wanted; $i++) {
+  for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and $texts -notcontains $session)); $i++) {
     Start-Sleep -Milliseconds 500
     $texts = Read-Window $app.MainWindowHandle
   }
   Save-Screen (Join-Path $shots "bridge-windows.png")
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | ')" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
+  if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
   if (-not $app.CloseMainWindow()) { throw "o app não recebeu o pedido de fechar." }
   if (-not $app.WaitForExit(5000)) { throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido." }
   Write-Output "a Bridge em Tauri abriu, ficou de pé $Seconds s, disse '$wanted' e fechou (pid $($app.Id))."
 }
 finally {
   if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+}
+
+if ($Demo) {
+  foreach ($section in @("bridge", "presets", "requests", "history", "settings")) {
+    $tab = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", $section -PassThru
+    try {
+      Start-Sleep -Seconds 6
+      if ($tab.HasExited) { throw "na demonstração, o app fechou sozinho na aba '$section' (saída $($tab.ExitCode))." }
+      Save-Screen (Join-Path $shots "bridge-windows-$section.png")
+    }
+    finally {
+      if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
+    }
+  }
+  $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
+  if (-not $wrong.WaitForExit(15000)) {
+    & taskkill /PID $wrong.Id /T /F | Out-Null
+    throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
+  }
+  if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
+  Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
 }
