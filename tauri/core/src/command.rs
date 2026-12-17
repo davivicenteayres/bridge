@@ -164,10 +164,24 @@ impl CommandRunner for ProcessRunner {
 
 #[cfg(windows)]
 pub(crate) fn tie_to_bridge(process_id: Option<u32>) {
+    use crate::log::{self, JobTrouble};
+
     static JOB: std::sync::OnceLock<Option<bridge_win_sys::Job>> = std::sync::OnceLock::new();
-    let job = JOB.get_or_init(|| bridge_win_sys::Job::new().ok());
-    if let (Some(job), Some(process_id)) = (job, process_id) {
-        job.assign(process_id).ok();
+    let say = |trouble: JobTrouble, error: &std::io::Error| {
+        let (level, line) = log::job_trouble(trouble, &error.to_string());
+        log::write(level, Area::App, &line);
+    };
+    let job = JOB.get_or_init(|| match bridge_win_sys::Job::new() {
+        Ok(job) => Some(job),
+        Err(error) => {
+            say(JobTrouble::Create, &error);
+            None
+        }
+    });
+    if let (Some(job), Some(process_id)) = (job, process_id)
+        && let Err(error) = job.assign(process_id)
+    {
+        say(JobTrouble::Assign(process_id), &error);
     }
 }
 

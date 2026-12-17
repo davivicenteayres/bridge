@@ -176,6 +176,29 @@ pub fn start(log: Arc<BridgeLog>) -> bool {
     ACTIVE.set(log).is_ok()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobTrouble {
+    Create,
+    Assign(u32),
+}
+
+pub fn job_trouble(trouble: JobTrouble, error: &str) -> (Level, String) {
+    match trouble {
+        JobTrouble::Create => (
+            Level::Error,
+            format!(
+                "Não deu pra criar o Job Object dos comandos curtos: {error}. Até a Bridge reabrir, um comando que estiver rodando não morre junto se ela cair."
+            ),
+        ),
+        JobTrouble::Assign(process_id) => (
+            Level::Debug,
+            format!(
+                "Não deu pra pôr o processo {process_id} no Job Object: {error}. Ele pode já ter acabado; se não, não morre junto se a Bridge cair."
+            ),
+        ),
+    }
+}
+
 pub fn active() -> Option<Arc<BridgeLog>> {
     ACTIVE.get().cloned()
 }
@@ -217,7 +240,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use super::{Area, BridgeLog, Level, LogFile, LoggingRunner};
+    use super::{Area, BridgeLog, JobTrouble, Level, LogFile, LoggingRunner, job_trouble};
     use crate::claude::ClaudeHost;
     use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
     use crate::computer::Computer;
@@ -349,6 +372,20 @@ mod tests {
         );
         assert!(lines[3].ends_with("info app: terceira"), "{lines:?}");
         fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_job_that_cannot_be_made_is_an_error_and_a_process_that_does_not_enter_is_a_note() {
+        let (level, line) = job_trouble(JobTrouble::Create, "Acesso negado. (os error 5)");
+        assert_eq!(level, Level::Error);
+        assert!(
+            line.starts_with("Não deu pra criar o Job Object dos comandos curtos: Acesso negado."),
+            "{line}"
+        );
+        let (level, line) = job_trouble(JobTrouble::Assign(4242), "Acesso negado. (os error 5)");
+        assert_eq!(level, Level::Debug);
+        assert!(line.contains("o processo 4242 no Job Object"), "{line}");
+        assert!(line.contains("Ele pode já ter acabado"), "{line}");
     }
 
     #[test]
