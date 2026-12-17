@@ -987,6 +987,21 @@ small {
   margin-top: 4px;
 }
 
+.approval {
+  display: grid;
+  gap: 8px;
+}
+
+.approval h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.approval-detail ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 .history-list {
   display: grid;
   gap: 14px;

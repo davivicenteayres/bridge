@@ -24,6 +24,13 @@ pub const DEMO_KIWI: &str = "kiwi";
 const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
+pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
+
+pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_APPROVAL_FLAG)
+}
 
 pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
@@ -586,6 +593,8 @@ mod tests {
         assert!(!wants_demo(["bridge", "--demonstration"]));
         assert!(wants_demo_ask(["bridge", "--demo", "--demo-ask"]));
         assert!(!wants_demo_ask(["bridge", "--demo"]));
+        assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
+        assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
     }
 
     #[test]
