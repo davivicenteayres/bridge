@@ -79,6 +79,29 @@ if [ "${1:-}" = "--demo" ]; then
     kill "$pid"
     wait "$pid" 2>/dev/null || true
   done
+  "$bin" --demo --section agents --demo-new-session >"$log" 2>&1 &
+  pid=$!
+  sheet="$shots/bridge-macos-new-session-$sha.png"
+  title="Nova sessão no Mac"
+  texts=""
+  for ((i = 0; i < 6; i++)); do
+    sleep 3
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "com --demo-new-session, o app fechou sozinho. O que ele escreveu:" >&2
+      cat "$log" >&2
+      exit 1
+    fi
+    screencapture -x "$sheet" 2>/dev/null || true
+    texts=$(swift scripts/read-image-text.swift "$sheet" 2>&1 || true)
+    if grep -qxF "$title" <<<"$texts"; then break; fi
+  done
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
+  if ! grep -qxF "$title" <<<"$texts"; then
+    echo "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O texto lido ($sheet):" >&2
+    echo "$texts" >&2
+    exit 1
+  fi
   code=0
   "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
   if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
@@ -86,5 +109,5 @@ if [ "${1:-}" = "--demo" ]; then
     cat "$log" >&2
     exit 1
   fi
-  echo "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+  echo "tirei um print de cada aba da demonstração e da folha Nova sessão em $shots, e um --section desconhecido sai com erro."
 fi

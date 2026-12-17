@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   moodOf,
   sessionsLine,
@@ -18,6 +19,8 @@ import { hereComputer, hereLine, type Here } from "../here.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
+import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
+import { sheetTexts } from "../sessions/newSession.ts";
 
 function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
@@ -137,6 +140,7 @@ function HereCard({
   notes,
   notice,
   actions,
+  onNew,
 }: {
   computer: Computer;
   agents: AgentsState;
@@ -144,6 +148,7 @@ function HereCard({
   notes: LineNotes;
   notice: Note | null;
   actions: AgentActions;
+  onNew: (() => void) | null;
 }) {
   return (
     <Glass className="computer" label={computerName(computer)}>
@@ -154,7 +159,12 @@ function HereCard({
           <span className="secondary"> · {kindOf(computer)}</span>
         </div>
         <span className="pill here">você está aqui</span>
-        <button type="button" className="capsule add" disabled title="Chega na próxima versão">
+        <button
+          type="button"
+          className="capsule add"
+          disabled={onNew === null}
+          onClick={onNew ?? undefined}
+        >
           ＋ Sessão
         </button>
       </div>
@@ -241,6 +251,8 @@ export function AgentsTab({
   asking = null,
   notice = null,
   actions,
+  onNew = null,
+  sheet = null,
 }: {
   here: Here;
   agents: AgentsState;
@@ -249,6 +261,8 @@ export function AgentsTab({
   asking?: Asking | null;
   notice?: Note | null;
   actions: AgentActions;
+  onNew?: (() => void) | null;
+  sheet?: ReactNode;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
@@ -269,6 +283,7 @@ export function AgentsTab({
             notes={notes}
             notice={notice}
             actions={actions}
+            onNew={onNew}
           />
           <Glass className="computer away" label={computerName(other(computer))}>
             <div className="computer-head">
@@ -286,12 +301,36 @@ export function AgentsTab({
         </>
       ) : null}
       {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
+      {sheet}
     </Page>
   );
 }
 
 export function LiveAgentsTab({ here }: { here: Here }) {
-  const { agents, busy, notes, asking, notice, actions } = useAgents();
+  const { agents, busy, notes, asking, notice, actions, announce } = useAgents();
+  const [newOpen, setNewOpen] = useState(false);
+  const computer = hereComputer(here);
+  useEffect(() => {
+    let live = true;
+    invoke("start_sheet").then(
+      (open) => {
+        if (live && open === true) setNewOpen(true);
+      },
+      () => {
+        if (live) setNewOpen(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const opened = useCallback(
+    (name: string) => {
+      setNewOpen(false);
+      if (computer) announce({ text: sheetTexts.opened(name, computer), problem: false });
+    },
+    [announce, computer],
+  );
   return (
     <AgentsTab
       here={here}
@@ -301,6 +340,16 @@ export function LiveAgentsTab({ here }: { here: Here }) {
       asking={asking}
       notice={notice}
       actions={actions}
+      onNew={computer ? () => setNewOpen(true) : null}
+      sheet={
+        newOpen && computer ? (
+          <NewSessionDialog
+            computer={computer}
+            onOpened={opened}
+            onCancel={() => setNewOpen(false)}
+          />
+        ) : null
+      }
     />
   );
 }

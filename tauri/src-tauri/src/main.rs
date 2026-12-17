@@ -23,6 +23,11 @@ fn start_section() -> Option<String> {
         .flatten()
 }
 
+#[tauri::command]
+fn start_sheet() -> bool {
+    bridge_core::demo::wants_demo_sheet(std::env::args())
+}
+
 fn main() -> ExitCode {
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
         eprintln!("{why}");
@@ -72,6 +77,7 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
+            start_sheet,
             agents::list_agents,
             agents::resume_agent,
             agents::open_session,

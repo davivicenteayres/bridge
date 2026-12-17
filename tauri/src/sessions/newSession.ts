@@ -1,0 +1,305 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useState } from "react";
+import { computerName, type Computer } from "../computer.ts";
+import {
+  coreCalls,
+  labelOf,
+  parseChoices,
+  parsePresets,
+  strange,
+  why,
+  windowText,
+  type Choices,
+  type Preset,
+} from "../presets/presets.ts";
+
+export type PersonStep = "trustFolder" | "acceptBypass";
+
+export type OpenOutcome =
+  | { outcome: "started"; name: string }
+  | { outcome: "needsPerson"; step: PersonStep; tried: boolean; command: string | null }
+  | { outcome: "refused"; why: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseStep(value: unknown): PersonStep | null {
+  return value === "trustFolder" || value === "acceptBypass" ? value : null;
+}
+
+export function parseOutcome(value: unknown): OpenOutcome | null {
+  if (!isRecord(value)) return null;
+  switch (value["outcome"]) {
+    case "started":
+      return typeof value["name"] === "string" ? { outcome: "started", name: value["name"] } : null;
+    case "refused":
+      return typeof value["why"] === "string" ? { outcome: "refused", why: value["why"] } : null;
+    case "needsPerson": {
+      const step = parseStep(value["step"]);
+      const tried = value["tried"];
+      const command = value["command"];
+      if (step === null || typeof tried !== "boolean") return null;
+      if (command !== null && typeof command !== "string") return null;
+      return { outcome: "needsPerson", step, tried, command };
+    }
+    default:
+      return null;
+  }
+}
+
+export const sheetTexts = {
+  title: (computer: Computer) => `Nova sessão no ${computerName(computer)}`,
+  subtitle: "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.",
+  preset: "Preset",
+  startsWith: "Começa com",
+  noConfirmation: "Age sem pedir confirmação",
+  folder: "Pasta",
+  folderHint: (computer: Computer) =>
+    computer === "mac" ? "/caminho/do/projeto" : "C:\\caminho\\do\\projeto",
+  name: "Nome",
+  nameHint: (suggested: string) => (suggested === "" ? "automático" : `automático (${suggested})`),
+  invite: "Convite do canal",
+  inviteNote: "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
+  cancel: "Cancelar",
+  open: "Abrir",
+  again: "Tentar de novo",
+  opening: "Abrindo…",
+  loading: "Lendo os presets…",
+  copy: "Copiar o comando",
+  opened: (name: string, computer: Computer) =>
+    `A sessão ${name} abriu em segundo plano no ${computerName(computer)}.`,
+} as const;
+
+export function acceptWhy(step: PersonStep, computer: Computer): string {
+  const name = computerName(computer);
+  return step === "trustFolder"
+    ? `O Claude Code ainda não conhece essa pasta no ${name}. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece.`
+    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} ainda não teve o aviso desse modo aceito. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+}
+
+export function acceptButton(step: PersonStep): string {
+  return step === "trustFolder"
+    ? "Confiar na pasta e abrir"
+    : "Aceitar o modo sem confirmação e abrir";
+}
+
+export function acceptFailed(step: PersonStep, computer: Computer): string {
+  const name = computerName(computer);
+  const what = step === "trustFolder" ? "a pasta" : "o aviso";
+  return `A Bridge tentou aceitar ${what} por você no ${name} e não conseguiu.`;
+}
+
+export function stepWhy(step: PersonStep, computer: Computer): string {
+  const name = computerName(computer);
+  return step === "trustFolder"
+    ? `O Claude Code ainda não conhece essa pasta no ${name}. Ele só abre em segundo plano depois que você aceitar a pasta uma vez.`
+    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+}
+
+export function copied(step: PersonStep): string {
+  return step === "trustFolder"
+    ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
+    : "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão.";
+}
+
+export const notCopied =
+  "Não consegui copiar. Selecione o comando acima, copie e cole no PowerShell.";
+
+export function presetLabel(preset: Preset): string {
+  return preset.skipPermissions ? `${preset.name}  ⚡` : preset.name;
+}
+
+export function startsWith(preset: Preset, choices: Choices): string {
+  return `${labelOf(choices.models, preset.model)} · esforço ${labelOf(choices.efforts, preset.effort)} · janela ${windowText(preset.contextWindow)}`;
+}
+
+export function firstPreset(presets: Preset[]): string {
+  return (presets.find((preset) => preset.id === "builder") ?? presets[0])?.id ?? "";
+}
+
+export type Ask = { step: PersonStep; tried: boolean; command: string | null };
+
+export type Sheet = {
+  presets:
+    | { state: "reading" }
+    | { state: "read"; list: Preset[]; choices: Choices }
+    | { state: "failed"; why: string };
+  presetId: string;
+  folder: string;
+  name: string;
+  invite: string;
+  suggested: string;
+  accepting: PersonStep[];
+  opening: boolean;
+  ask: Ask | null;
+  note: string | null;
+  problem: string | null;
+};
+
+export const emptySheet: Sheet = {
+  presets: { state: "reading" },
+  presetId: "",
+  folder: "",
+  name: "",
+  invite: "",
+  suggested: "",
+  accepting: [],
+  opening: false,
+  ask: null,
+  note: null,
+  problem: null,
+};
+
+export function afterOutcome(sheet: Sheet, outcome: OpenOutcome): Sheet {
+  const base = { ...sheet, opening: false };
+  switch (outcome.outcome) {
+    case "started":
+      return { ...base, ask: null, note: null, problem: null };
+    case "refused":
+      return { ...base, ask: null, note: null, problem: outcome.why };
+    case "needsPerson":
+      return {
+        ...base,
+        ask: { step: outcome.step, tried: outcome.tried, command: outcome.command },
+        note: sheet.ask?.step === outcome.step ? sheet.note : null,
+        problem: null,
+      };
+  }
+}
+
+export function accepted(sheet: Sheet, step: PersonStep): Sheet {
+  return sheet.accepting.includes(step)
+    ? sheet
+    : { ...sheet, accepting: [...sheet.accepting, step] };
+}
+
+export type SheetCalls = {
+  presets: () => Promise<unknown>;
+  choices: () => Promise<unknown>;
+  suggest: (presetId: string, folder: string) => Promise<unknown>;
+  open: (ask: {
+    presetId: string;
+    folder: string;
+    name: string;
+    invite: string;
+    accepting: PersonStep[];
+  }) => Promise<unknown>;
+  copy: (text: string) => Promise<void>;
+};
+
+export const sheetCalls: SheetCalls = {
+  presets: coreCalls.list,
+  choices: coreCalls.choices,
+  suggest: (presetId, folder) => invoke("new_session_name", { presetId, folder }),
+  open: (ask) => invoke("open_session", { ask }),
+  copy: (text) => navigator.clipboard.writeText(text),
+};
+
+export type SheetActions = {
+  choose: (presetId: string) => void;
+  type: (field: "folder" | "name" | "invite", value: string) => void;
+  open: () => void;
+  accept: (step: PersonStep) => void;
+  copy: () => void;
+};
+
+export function useNewSession(
+  onOpened: (name: string) => void,
+  calls: SheetCalls = sheetCalls,
+): { sheet: Sheet; actions: SheetActions } {
+  const [sheet, setSheet] = useState<Sheet>(emptySheet);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([calls.presets(), calls.choices()]).then(
+      ([list, choices]) => {
+        if (!live) return;
+        const presets = parsePresets(list);
+        const parsed = parseChoices(choices);
+        setSheet((now) =>
+          presets && parsed
+            ? {
+                ...now,
+                presets: { state: "read", list: presets, choices: parsed },
+                presetId: firstPreset(presets),
+              }
+            : { ...now, presets: { state: "failed", why: strange } },
+        );
+      },
+      (error: unknown) => {
+        if (live) setSheet((now) => ({ ...now, presets: { state: "failed", why: why(error) } }));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [calls]);
+
+  const { presetId, folder } = sheet;
+  useEffect(() => {
+    if (presetId === "") return;
+    let live = true;
+    const wait = window.setTimeout(() => {
+      calls.suggest(presetId, folder).then(
+        (answer) => {
+          if (live)
+            setSheet((now) => ({ ...now, suggested: typeof answer === "string" ? answer : "" }));
+        },
+        () => {
+          if (live) setSheet((now) => ({ ...now, suggested: "" }));
+        },
+      );
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(wait);
+    };
+  }, [calls, presetId, folder]);
+
+  const run = useCallback(
+    (now: Sheet) => {
+      setSheet({ ...now, opening: true, problem: null });
+      calls
+        .open({
+          presetId: now.presetId,
+          folder: now.folder,
+          name: now.name,
+          invite: now.invite,
+          accepting: now.accepting,
+        })
+        .then(
+          (answer) => {
+            const outcome = parseOutcome(answer);
+            if (outcome === null) {
+              setSheet((later) => ({ ...later, opening: false, problem: strange }));
+              return;
+            }
+            setSheet((later) => afterOutcome(later, outcome));
+            if (outcome.outcome === "started") onOpened(outcome.name);
+          },
+          (error: unknown) =>
+            setSheet((later) => ({ ...later, opening: false, problem: why(error) })),
+        );
+    },
+    [calls, onOpened],
+  );
+
+  const actions: SheetActions = {
+    choose: (id) => setSheet((now) => ({ ...now, presetId: id })),
+    type: (field, value) => setSheet((now) => ({ ...now, [field]: value })),
+    open: () => run(sheet),
+    accept: (step) => run(accepted(sheet, step)),
+    copy: () => {
+      const command = sheet.ask?.command;
+      const step = sheet.ask?.step;
+      if (!command || !step) return;
+      calls.copy(command).then(
+        () => setSheet((now) => ({ ...now, note: copied(step) })),
+        () => setSheet((now) => ({ ...now, note: notCopied })),
+      );
+    },
+  };
+
+  return { sheet, actions };
+}

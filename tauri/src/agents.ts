@@ -231,6 +231,7 @@ export function useAgents(every = 10_000): {
   asking: Asking | null;
   notice: Note | null;
   actions: AgentActions;
+  announce: (note: Note) => void;
 } {
   const [agents, setAgents] = useState<AgentsState>({ state: "looking" });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -346,5 +347,13 @@ export function useAgents(every = 10_000): {
     },
   };
 
-  return { agents, busy, notes, asking, notice, actions };
+  const announce = useCallback(
+    (note: Note) => {
+      setNotice(note);
+      void look();
+    },
+    [look],
+  );
+
+  return { agents, busy, notes, asking, notice, actions, announce };
 }
