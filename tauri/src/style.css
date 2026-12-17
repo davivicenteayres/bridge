@@ -991,6 +991,50 @@ small {
   margin-top: 4px;
 }
 
+.sheet-dialog {
+  width: min(640px, calc(100% - 64px));
+}
+
+.sheet .preset-rows li {
+  grid-template-columns: 130px 1fr;
+  padding: 8px 0;
+}
+
+.sheet .sheet-folder {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet .preset-field textarea {
+  min-height: 64px;
+}
+
+.warning {
+  color: var(--orange);
+  line-height: 1.4;
+}
+
+.sheet-ask {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+
+.sheet-ask p {
+  margin: 0;
+}
+
+.sheet-command {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--fill);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .approval {
   display: grid;
   gap: 8px;

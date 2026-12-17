@@ -75,6 +75,22 @@ if ($Demo) {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
     }
   }
+  $sheet = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "agents", "--demo-new-session" -PassThru
+  try {
+    $title = "Nova sess$([char]0xE3)o no Windows"
+    $texts = @()
+    for ($i = 0; $i -lt 30 -and $texts -notcontains $title; $i++) {
+      Start-Sleep -Milliseconds 500
+      if ($sheet.HasExited) { throw "com --demo-new-session, o app fechou sozinho (saída $($sheet.ExitCode))." }
+      $sheet.Refresh()
+      if ($sheet.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $sheet.MainWindowHandle }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
+    if ($texts -notcontains $title) { throw "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O que ela diz: $($texts -join ' | ')" }
+  }
+  finally {
+    if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
+  }
   $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
   try {
     Start-Sleep -Seconds 6
@@ -119,7 +135,7 @@ if ($Demo) {
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração e do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Tray) {
