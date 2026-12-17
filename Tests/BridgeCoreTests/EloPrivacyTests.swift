@@ -32,6 +32,10 @@ struct PathyMac: EloMac {
         ])
     }
 
+    func settings() async -> MacSettings {
+        MacSettings(liveCrossing: true, stayHere: [Self.folder + "/secret"], projectFolders: ["hidden-project": Self.folder])
+    }
+
     func history() async -> GameHistory {
         let agent = Agent(pid: 4242, block: "b1", claudeSessionID: Self.sessionID, cwd: Self.folder, args: "claude")
         return GameHistory(
@@ -52,15 +56,16 @@ struct PathyMac: EloMac {
         let talk = EloConversation(mac: PathyMac())
         _ = await talk.receive(EloConversationTests.hello)
         var lines: [String] = []
-        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.history"] {
+        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.history", "mac.settings"] {
             lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
         }
-        #expect(lines.count == 4)
+        #expect(lines.count == 5)
         for line in lines { #expect(Self.clean(line), "\(line)") }
         #expect(lines[1].contains(#""folder":"hidden-project""#), "\(lines[1])")
         #expect(lines[1].contains(#""problem":"\#(Elo.sessionsUnread)""#), "\(lines[1])")
         #expect(lines[3].contains(#""problems":["\#(Elo.historyUnread)"]"#), "\(lines[3])")
         #expect(lines[3].contains(#""project":"hidden-project""#), "\(lines[3])")
+        #expect(lines[4].contains(#""folder":"hidden-project""#) && lines[4].contains(#""secret""#), "\(lines[4])")
     }
 
     @Test func theFolderNameIsTheLastPieceOfAnyPath() {

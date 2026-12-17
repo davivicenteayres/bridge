@@ -6,6 +6,7 @@ public protocol EloMac: Sendable {
     func sessions() async -> BackgroundSessionList
     func seats() async -> ChannelSeats?
     func history() async -> GameHistory
+    func settings() async -> MacSettings
 }
 
 public enum EloOut {
@@ -186,7 +187,7 @@ public actor EloConversation {
         }
     }
 
-    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .eloPing]
+    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .macSettings, .eloPing]
 
     let mac: any EloMac
     let moves: EloMoves?
@@ -270,6 +271,8 @@ public actor EloConversation {
             let history = await mac.history()
             return EloOut.ok(
                 id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems.isEmpty ? [] : [Elo.historyUnread]))
+        case .macSettings:
+            return EloOut.ok(id, EloOut.Settings(await mac.settings()))
         case .macPresets, .sessionStart, .sessionStop:
             return await sessionsAnswer(request, approved: approved)
         case .eloChallenge(let asked):

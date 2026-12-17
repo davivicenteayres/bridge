@@ -3,9 +3,11 @@ use std::pin::Pin;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::agents::{AgentLine, Shown, folder_name};
+use crate::elo::{Command, EloClient, EloError, NoArgs};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
@@ -71,11 +73,56 @@ pub struct MacSeats {
     pub seats: Vec<MacSeat>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectFolder {
+    pub project: String,
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacSettings {
+    pub live_crossing: bool,
+    #[serde(default)]
+    pub stay_here: Option<Vec<String>>,
+    pub project_folders: Vec<ProjectFolder>,
+}
+
+impl MacSettings {
+    fn names_only(&self) -> Self {
+        Self {
+            live_crossing: self.live_crossing,
+            stay_here: self
+                .stay_here
+                .as_ref()
+                .map(|folders| folders.iter().map(|folder| name_only(folder)).collect()),
+            project_folders: self
+                .project_folders
+                .iter()
+                .map(|kept| ProjectFolder {
+                    project: kept.project.clone(),
+                    folder: name_only(&kept.folder),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn name_only(folder: &str) -> String {
+    let trimmed = folder.trim_end_matches(['/', '\\']);
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(trimmed)
+        .to_owned()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacReading {
     pub status: MacStatus,
     pub sessions: MacSessions,
     pub seats: MacSeats,
+    pub settings: Option<MacSettings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +173,7 @@ pub struct MacView {
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
+    pub settings: Option<MacSettings>,
 }
 
 impl MacView {
@@ -138,6 +186,7 @@ impl MacView {
             background: Vec::new(),
             in_terminal: Vec::new(),
             agents: Vec::new(),
+            settings: None,
         }
     }
 }
@@ -267,12 +316,117 @@ fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<Strin
         background,
         in_terminal,
         agents,
+        settings: reading.settings.as_ref().map(MacSettings::names_only),
     }
+}
+
+pub const SETTINGS_ACTION: &str = "mac.settings";
+
+pub trait MacAsk {
+    fn announced(&self) -> &[String];
+    fn ask<T: DeserializeOwned + Send>(
+        &self,
+        command: &Command,
+    ) -> impl Future<Output = Result<T, EloError>> + Send;
+}
+
+impl MacAsk for EloClient {
+    fn announced(&self) -> &[String] {
+        &self.mac().actions
+    }
+
+    fn ask<T: DeserializeOwned + Send>(
+        &self,
+        command: &Command,
+    ) -> impl Future<Output = Result<T, EloError>> + Send {
+        EloClient::ask(self, command)
+    }
+}
+
+fn problem_of(error: EloError) -> MacProblem {
+    match error {
+        EloError::Closed
+        | EloError::Bye(_)
+        | EloError::Io(_)
+        | EloError::TimedOut
+        | EloError::Silent => MacProblem::NotLinked,
+        EloError::Refused(failure) => MacProblem::Failed(failure.message),
+        EloError::TooLong
+        | EloError::BadLine
+        | EloError::OtherVersion
+        | EloError::BadResult
+        | EloError::NotSignable => MacProblem::Failed(
+            "O Mac respondeu num formato que esta Bridge não conhece.".to_owned(),
+        ),
+    }
+}
+
+pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
+    let status = mac
+        .ask(&Command::MacStatus(NoArgs {}))
+        .await
+        .map_err(problem_of)?;
+    let sessions = mac
+        .ask(&Command::MacSessions(NoArgs {}))
+        .await
+        .map_err(problem_of)?;
+    let seats = mac
+        .ask(&Command::MacSeats(NoArgs {}))
+        .await
+        .map_err(problem_of)?;
+    let settings = if mac
+        .announced()
+        .iter()
+        .any(|action| action == SETTINGS_ACTION)
+    {
+        Some(
+            mac.ask(&Command::MacSettings(NoArgs {}))
+                .await
+                .map_err(problem_of)?,
+        )
+    } else {
+        None
+    };
+    Ok(MacReading {
+        status,
+        sessions,
+        seats,
+        settings,
+    })
+}
+
+pub const MAC_TICK: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Moment {
+    pub steady: Instant,
+    pub wall: Stamp,
+}
+
+impl Moment {
+    pub fn now() -> Self {
+        Self {
+            steady: Instant::now(),
+            wall: Stamp::now(),
+        }
+    }
+}
+
+pub fn woke(before: Stamp, now: Stamp, tick: Duration) -> bool {
+    let expected = i64::try_from(tick.as_secs()).unwrap_or(i64::MAX);
+    now.unix().saturating_sub(before.unix()) > expected.saturating_add(30)
+}
+
+fn age(read_at: Moment, now: Moment) -> Option<Duration> {
+    let steady = now.steady.checked_duration_since(read_at.steady)?;
+    let wall = u64::try_from(now.wall.unix().saturating_sub(read_at.wall.unix()))
+        .map_or(Duration::ZERO, Duration::from_secs);
+    Some(steady.max(wall))
 }
 
 #[derive(Default)]
 struct Watched {
-    last: Option<(MacReading, Instant)>,
+    last: Option<(MacReading, Moment)>,
     problem: Option<MacProblem>,
 }
 
@@ -282,7 +436,7 @@ pub struct MacWatch {
 }
 
 impl MacWatch {
-    pub async fn refresh(&self, source: &dyn MacSource, now: Instant) {
+    pub async fn refresh(&self, source: &dyn MacSource, now: Moment) {
         let read = source.read().await;
         let mut watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         match read {
@@ -294,7 +448,7 @@ impl MacWatch {
         }
     }
 
-    pub fn view(&self, now: Instant) -> MacView {
+    pub fn view(&self, now: Moment) -> MacView {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
             MacProblem::NotLinked => LINK_LOST.to_owned(),
@@ -306,13 +460,63 @@ impl MacWatch {
                 Some(MacProblem::NotLinked) | None => None,
             });
         };
-        let age = now.checked_duration_since(*read_at);
+        let age = age(*read_at, now);
         let link = match age {
             Some(age) if watched.problem.is_none() && age <= MAC_FRESH_FOR => Link::Live,
             _ => Link::Stale,
         };
         let seconds = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
         view_of(reading, link, ago(seconds), problem)
+    }
+}
+
+pub fn due(last_read: Option<Moment>, last_tick: Moment, now: Moment) -> bool {
+    let Some(read) = last_read else {
+        return true;
+    };
+    now.steady
+        .checked_duration_since(read.steady)
+        .is_none_or(|since| since >= MAC_READ_EVERY)
+        || woke(last_tick.wall, now.wall, MAC_TICK)
+}
+
+pub struct NoElo;
+
+impl MacSource for NoElo {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(std::future::ready(Err(MacProblem::NotLinked)))
+    }
+}
+
+pub struct MacLink {
+    watch: MacWatch,
+    source: std::sync::Arc<dyn MacSource>,
+}
+
+impl MacLink {
+    pub fn new(source: std::sync::Arc<dyn MacSource>) -> Self {
+        Self {
+            watch: MacWatch::default(),
+            source,
+        }
+    }
+
+    pub fn view(&self) -> MacView {
+        self.watch.view(Moment::now())
+    }
+
+    pub async fn watch_forever(&self) {
+        let mut last_read = None;
+        let mut last_tick = Moment::now();
+        loop {
+            let now = Moment::now();
+            if due(last_read, last_tick, now) {
+                self.watch.refresh(self.source.as_ref(), now).await;
+                last_read = Some(now);
+            }
+            last_tick = now;
+            tokio::time::sleep(MAC_TICK).await;
+        }
     }
 }
 
