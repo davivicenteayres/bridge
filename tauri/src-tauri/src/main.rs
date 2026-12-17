@@ -206,6 +206,7 @@ fn main() -> ExitCode {
             settings::read_settings,
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
+            tray::page_visibility,
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,

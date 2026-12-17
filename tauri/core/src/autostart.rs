@@ -17,6 +17,14 @@ pub fn starts_in_the_tray<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>)
         .any(|argument| argument.as_ref() == TRAY_FLAG)
 }
 
+pub const fn page_line(hidden: bool) -> &'static str {
+    if hidden {
+        "A página parou: a janela não está à vista."
+    } else {
+        "A página voltou: a janela está à vista."
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {
     Hide,
@@ -340,6 +348,17 @@ mod tests {
             "--demo",
             "--na-bandeja-x"
         ]));
+    }
+
+    #[test]
+    fn the_log_says_when_the_page_stops_and_when_it_is_back() {
+        assert_eq!(
+            page_line(true),
+            "A página parou: a janela não está à vista."
+        );
+        assert_eq!(page_line(false), "A página voltou: a janela está à vista.");
+        assert!(page_line(true).contains("parou: a janela"));
+        assert!(page_line(false).contains("voltou: a janela"));
     }
 
     #[cfg(windows)]

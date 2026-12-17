@@ -1,12 +1,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bridge_core::Computer;
-use bridge_core::autostart::{CloseAction, on_window_close, starts_in_the_tray};
+use bridge_core::autostart::{CloseAction, on_window_close, page_line, starts_in_the_tray};
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri::{AppHandle, Manager, State, Webview, WebviewWindow, Window, WindowEvent};
 
 const WINDOW: &str = "main";
 const OPEN: &str = "abrir";
@@ -15,12 +15,36 @@ const QUIT: &str = "sair";
 #[derive(Default)]
 pub struct Tray(AtomicBool);
 
+#[derive(Default)]
+pub struct PageHidden(AtomicBool);
+
+#[tauri::command]
+pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
+    if seen.0.swap(hidden, Ordering::Relaxed) != hidden {
+        log::write(Level::Info, Area::App, page_line(hidden));
+    }
+}
+
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW) {
+        let page: &Webview = window.as_ref();
+        page.show().ok();
         window.show().ok();
         window.unminimize().ok();
         window.set_focus().ok();
     }
+}
+
+fn hide(window: &WebviewWindow) -> tauri::Result<()> {
+    let page: &Webview = window.as_ref();
+    if let Err(error) = page.hide() {
+        log::write(
+            Level::Error,
+            Area::App,
+            &format!("A janela foi escondida, mas a página segue rodando: {error}"),
+        );
+    }
+    window.hide()
 }
 
 fn install(app: &AppHandle) -> tauri::Result<()> {
@@ -70,11 +94,12 @@ pub fn start(app: &AppHandle, demo: bool) {
             }
         };
     app.manage(Tray(AtomicBool::new(has_tray)));
+    app.manage(PageHidden::default());
     if has_tray
         && starts_in_the_tray(std::env::args())
         && let Some(window) = app.get_webview_window(WINDOW)
     {
-        let hidden = window.hide();
+        let hidden = hide(&window);
         let (level, line) = match hidden {
             Ok(()) => (
                 Level::Info,
@@ -113,7 +138,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         .is_some_and(|tray| tray.0.load(Ordering::Relaxed));
     if on_window_close(Computer::current(), has_tray) == CloseAction::Hide {
         api.prevent_close();
-        window.hide().ok();
+        match window.app_handle().get_webview_window(WINDOW) {
+            Some(main) => hide(&main).ok(),
+            None => window.hide().ok(),
+        };
         log::write(
             Level::Info,
             Area::App,

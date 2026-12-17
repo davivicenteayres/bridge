@@ -86,6 +86,17 @@ if ($Demo) {
 
 if ($Tray) {
   Add-Type -Namespace Smoke -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);'
+  $log = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
+  function Count-Log([string]$needle) {
+    if (-not (Test-Path -LiteralPath $log)) { return 0 }
+    return @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_.Contains($needle) }).Count
+  }
+  function Wait-Log([string]$needle, [int]$before, [string]$what) {
+    for ($i = 0; $i -lt 20 -and (Count-Log $needle) -le $before; $i++) { Start-Sleep -Milliseconds 500 }
+    if ((Count-Log $needle) -le $before) { throw "$what O log ($log) não ganhou a linha com '$needle'." }
+  }
+  $stopped = Count-Log "parou: a janela"
+  $back = Count-Log "voltou: a janela"
   $open = Start-Process -FilePath $exe -PassThru
   try {
     Start-Sleep -Seconds 8
@@ -100,6 +111,7 @@ if ($Tray) {
     if ($open.HasExited) { throw "fechar a janela fechou a Bridge (saída $($open.ExitCode)); ela devia seguir na bandeja." }
     if ([Smoke.Win32]::IsWindowVisible($window)) { throw "fechar a janela devia esconder a janela, e ela segue à vista." }
     if ($open.MainWindowTitle -eq "Bridge") { throw "fechar a janela devia esconder a janela, e ainda há uma janela 'Bridge' à vista." }
+    Wait-Log "parou: a janela" $stopped "com a janela na bandeja, a página devia saber que está escondida e parar."
     $again = Start-Process -FilePath $exe -PassThru
     try {
       if (-not $again.WaitForExit(15000)) { throw "aberta de novo com a Bridge na bandeja, a segunda (pid $($again.Id)) devia sair logo e segue de pé." }
@@ -113,21 +125,24 @@ if ($Tray) {
     if ($bridges.Count -ne 1 -or $bridges[0].Id -ne $open.Id) { throw "aberta de novo, devia haver uma Bridge só (pid $($open.Id)), e há $($bridges.Count): $(($bridges | ForEach-Object { $_.Id }) -join ', ')." }
     if ($open.HasExited) { throw "abrir de novo fechou a Bridge que estava na bandeja (saída $($open.ExitCode))." }
     if (-not [Smoke.Win32]::IsWindowVisible($window)) { throw "abrir de novo devia trazer a janela da Bridge de volta, e ela segue escondida." }
+    Wait-Log "voltou: a janela" $back "com a janela de volta, a página devia saber que está à vista."
   }
   finally {
     if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
     if (-not $open.WaitForExit(10000)) { throw "a Bridge de verdade (pid $($open.Id)) não fechou em 10 s." }
   }
+  $stopped = Count-Log "parou: a janela"
   $hidden = Start-Process -FilePath $exe -ArgumentList "--na-bandeja" -PassThru
   try {
     Start-Sleep -Seconds 8
     if ($hidden.HasExited) { throw "aberta com --na-bandeja, a Bridge fechou sozinha (saída $($hidden.ExitCode))." }
     $hidden.Refresh()
     if ($hidden.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a Bridge devia começar sem janela, e a janela 'Bridge' está à vista." }
+    Wait-Log "parou: a janela" $stopped "aberta com --na-bandeja, a página devia começar parada."
   }
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
   }
-  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, e com --na-bandeja ela começa sem janela."
+  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, e com --na-bandeja ela começa sem janela e parada."
 }
 
