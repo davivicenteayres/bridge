@@ -60,6 +60,8 @@ Todo objeto tem `"elo": 1` e um `type`.
 {"elo":1,"type":"event","id":"r-0009","event":{"step":"copiando a conversa","done":2,"of":5}}
 ```
 
+**Sinal de vida:** numa ação longa, se 30 s passam sem nenhuma linha do pedido, o Mac repete o último `event` dele, igual. Se ainda não houve nenhum, ele manda `{"step":"trabalhando","done":0,"of":0}`. Enquanto o `mac.park` espera o turno de uma sessão, o `step` diz de quem: `esperando o turno de side-project-b1`. Depois da resposta, nenhum `event` sai mais com aquele `id`. O Windows trata qualquer linha do pedido como sinal de vida.
+
 **Ordem:** o Mac atende um pedido por vez, na ordem em que chegam. Com 8 na fila, o 9º volta `busy` na hora.
 
 ## 3. As ações (lista fechada)
@@ -195,6 +197,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
   - Na travessia, ele confere a forma do id, o "Ponte ao vivo" (travado: `not_allowed` com a frase da Ponte), a sessão no lado certo (`not_found`) e o "nunca sai daqui" (ou a lista que não abre: ninguém atravessa).
   - O `run` confere de novo e roda. Cada passo vira um `event` (`step`, `done`, `of`) antes da resposta, pelo `emit` que o `EloLink` passa ao `receive`.
   - No app, o `AppEloMoves` chama as mesmas peças dos botões: `MacParker` pelo `parkMac`, `resumeMac`, `cross` e `sendBack` do serviço.
+  - O `EloMoves.run` põe o sinal de vida (§2) em volta de toda ação: o `EloHeartbeat` guarda o último `event` e o repete a cada `EloMoves.heartbeat` (30 s) de silêncio. O `sleep` é injetado, e os testes (`EloHeartbeatTests`) avançam o tempo na mão. Depois da resposta, ele não manda mais nada (T4444).
   - A tela e o elo nunca mexem ao mesmo tempo: o `MacBusy` junta a troca de modo, o desligar ou religar, a travessia da tela e o move do elo (`AppModel.eloMove`). O elo recusa com `busy` enquanto a tela mexe, e os botões da Ponte, o "Desligar tudo" e a troca de modo ficam parados enquanto o elo mexe.
   - Toda ação daqui passa antes pelo portão do Windows Hello (T3191): o `checked(_:)` chama o `movesCheck`, e o `summary` é o que o Windows mostra antes de pedir a digital.
   - O `mac.park` pelo elo só estaciona o Mac. Ele não troca o modo do Windows como o "Desligar tudo" da tela, porque quem pede é o próprio Windows.

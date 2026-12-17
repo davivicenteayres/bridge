@@ -58,13 +58,19 @@ final class AppEloMoves: EloMoveTarget {
         var moved = EloMoved()
         var finished = 0
         for await event in model.service.parkMac(agents, now: false) {
-            guard case .done(let agent, let outcome) = event else { continue }
-            finished += 1
-            let name = agent.sessionName ?? agent.project
-            progress(EloProgress(step: "\(name) parou", done: finished, of: agents.count))
-            switch outcome {
-            case .parked: moved.done.append(name)
-            case .leftRunning(let why): moved.problems.append("\(name): \(why)")
+            switch event {
+            case .waiting(let agent):
+                progress(EloProgress(step: EloMoves.waitingStep(agent), done: finished, of: agents.count))
+            case .done(let agent, let outcome):
+                finished += 1
+                let name = agent.sessionName ?? agent.project
+                progress(EloProgress(step: "\(name) parou", done: finished, of: agents.count))
+                switch outcome {
+                case .parked: moved.done.append(name)
+                case .leftRunning(let why): moved.problems.append("\(name): \(why)")
+                }
+            case .found, .stopping:
+                continue
             }
         }
         return .success(moved)

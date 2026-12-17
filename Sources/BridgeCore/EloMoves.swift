@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public enum EloMove: Sendable, Equatable {
     case park
@@ -66,17 +67,23 @@ public protocol EloMoveTarget: Sendable {
 }
 
 public struct EloMoves: Sendable {
+    public static let heartbeat: Duration = .seconds(30)
+    public static let working = EloProgress(step: "trabalhando", done: 0, of: 0)
+
     let target: any EloMoveTarget
     let liveCrossing: @Sendable () -> Bool
     let stayHere: @Sendable () throws -> StayHereList
+    let sleep: @Sendable (Duration) async throws -> Void
 
     public init(
         target: any EloMoveTarget, liveCrossing: @escaping @Sendable () -> Bool = { LiveCrossingSwitch.isOn() },
-        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() }
+        stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.target = target
         self.liveCrossing = liveCrossing
         self.stayHere = stayHere
+        self.sleep = sleep
     }
 
     public func check(_ move: EloMove) async -> Result<[String], Elo.Failure> {
@@ -107,7 +114,24 @@ public struct EloMoves: Sendable {
 
     public func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
         if case .failure(let failure) = await check(move) { return .failure(failure) }
-        return await target.run(move, progress: progress)
+        let beat = EloHeartbeat(send: progress)
+        let sleep = sleep
+        let beating = Task {
+            while true {
+                let seen = beat.sent
+                do {
+                    try await sleep(Self.heartbeat)
+                } catch {
+                    return
+                }
+                if Task.isCancelled { return }
+                beat.repeatIfQuiet(since: seen)
+            }
+        }
+        let result = await target.run(move, progress: beat.record)
+        beat.finish()
+        beating.cancel()
+        return result
     }
 
     private func stayHereRefusal(_ subject: EloMoveSubject) -> Elo.Failure? {
@@ -124,6 +148,10 @@ public struct EloMoves: Sendable {
     public static func notHere(_ move: EloMove) -> Elo.Failure {
         if case .toMac = move { return Elo.Failure(.notFound, "Essa sessão não está no Windows agora.") }
         return Elo.Failure(.notFound, "Essa sessão não está no Mac agora.")
+    }
+
+    public static func waitingStep(_ agent: Agent) -> String {
+        "esperando o turno de \(agent.sessionName ?? agent.project)"
     }
 
     static func sessions(_ n: Int) -> String {
@@ -171,5 +199,42 @@ public struct MacBusy: Sendable, Equatable {
         case .toMac: doing = "O Windows está mandando um agente pra cá."
         }
         return "\(doing) Os botões voltam quando ele terminar."
+    }
+}
+
+final class EloHeartbeat: Sendable {
+    private struct State {
+        var last: EloProgress?
+        var sent = 0
+        var finished = false
+    }
+
+    private let state = Mutex(State())
+    private let send: @Sendable (EloProgress) -> Void
+
+    init(send: @escaping @Sendable (EloProgress) -> Void) {
+        self.send = send
+    }
+
+    var sent: Int { state.withLock { $0.sent } }
+
+    func record(_ progress: EloProgress) {
+        state.withLock { state in
+            guard !state.finished else { return }
+            state.last = progress
+            state.sent += 1
+            send(progress)
+        }
+    }
+
+    func repeatIfQuiet(since seen: Int) {
+        state.withLock { state in
+            guard !state.finished, state.sent == seen else { return }
+            send(state.last ?? EloMoves.working)
+        }
+    }
+
+    func finish() {
+        state.withLock { $0.finished = true }
     }
 }
