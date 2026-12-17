@@ -1,0 +1,28 @@
+import Foundation
+import Testing
+@testable import BridgeCore
+
+@Suite struct EloReadsFixtureTests {
+    static let fixture = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "tauri/core/src/mac_view/swift-reads.jsonl")
+
+    static func reads() async -> String {
+        let talk = EloConversation(mac: FakeEloMac())
+        _ = await talk.receive(EloConversationTests.hello)
+        var lines: [String] = []
+        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.settings"] {
+            lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    @Test func theFileTheRustReadsIsWhatTheMacWrites() async throws {
+        let written = await Self.reads()
+        if ProcessInfo.processInfo.environment["KIWIBRIDGE_WRITE_FIXTURES"] == "1" {
+            try written.write(to: Self.fixture, atomically: true, encoding: .utf8)
+        }
+        let kept = try String(contentsOf: Self.fixture, encoding: .utf8)
+        #expect(kept == written, "rode com KIWIBRIDGE_WRITE_FIXTURES=1 e confira o diff do swift-reads.jsonl")
+    }
+}

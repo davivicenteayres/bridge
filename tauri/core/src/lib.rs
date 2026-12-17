@@ -9,6 +9,7 @@ mod game_mode;
 mod history;
 mod history_screen;
 pub mod log;
+pub mod mac_view;
 mod parked;
 mod preset_choices;
 mod presets;

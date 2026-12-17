@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -8,6 +9,10 @@ use crate::computer::Computer;
 use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
 use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
+};
+use crate::mac_view::{
+    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
+    MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -61,6 +66,13 @@ pub fn section_of<S: AsRef<str>>(
 
 pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
+}
+
+pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
@@ -141,6 +153,95 @@ impl DemoSession {
             r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true}}"#,
             self.project, self.session_id
         ))
+    }
+}
+
+pub struct DemoMac;
+
+impl DemoMac {
+    pub fn reading() -> MacReading {
+        let session = |id: &str,
+                       short: Option<&str>,
+                       name: &str,
+                       project: &str,
+                       kind: &str,
+                       state: &str,
+                       started: i64| MacSession {
+            session: Some(id.to_owned()),
+            short_id: short.map(str::to_owned),
+            name: Some(name.to_owned()),
+            folder: format!("/Users/dev/code/{project}"),
+            kind: kind.to_owned(),
+            state: state.to_owned(),
+            started_at: Stamp::from_unix(started),
+        };
+        MacReading {
+            status: MacStatus {
+                bridge: "0.1.0".to_owned(),
+                on_power: Some(true),
+                lid_open: Some(true),
+                external_display: Some(false),
+                memory_used_bytes: 9_663_676_416,
+                memory_total_bytes: 17_179_869_184,
+                available_bytes: 7_516_192_768,
+            },
+            sessions: MacSessions {
+                sessions: vec![
+                    session(
+                        "5e6f7a8b-0000-4000-8000-00000000a001",
+                        Some("5e6f7a8b"),
+                        "web-server-exp",
+                        "web-server",
+                        "background",
+                        "waiting",
+                        1_797_260_000,
+                    ),
+                    session(
+                        "9c8d7e6f-0000-4000-8000-00000000a002",
+                        None,
+                        "notas",
+                        "side-project",
+                        "terminal",
+                        "working",
+                        1_797_250_000,
+                    ),
+                ],
+                problem: None,
+            },
+            seats: MacSeats {
+                channels: true,
+                seats: vec![MacSeat {
+                    channel: "web-server".to_owned(),
+                    handle: "exp".to_owned(),
+                    role: Some("explorer".to_owned()),
+                    state: Some("waiting".to_owned()),
+                    task: None,
+                    needs_person: false,
+                    session: Some("5e6f7a8b-0000-4000-8000-00000000a001".to_owned()),
+                    running: true,
+                }],
+            },
+            settings: Some(MacSettings {
+                live_crossing: true,
+                stay_here: Some(vec!["notas-pessoais".to_owned()]),
+                project_folders: vec![
+                    ProjectFolder {
+                        project: "side-project".to_owned(),
+                        folder: "side-project".to_owned(),
+                    },
+                    ProjectFolder {
+                        project: "work/web-server".to_owned(),
+                        folder: "web-server".to_owned(),
+                    },
+                ],
+            }),
+        }
+    }
+}
+
+impl MacSource for DemoMac {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(std::future::ready(Ok(Self::reading())))
     }
 }
 
@@ -519,6 +620,18 @@ mod tests {
         assert!(folder.ends_with(format!("bridge-demo-{}", std::process::id())));
     }
 
+    #[test]
+    fn closing_the_demo_takes_its_folder_with_it() -> std::io::Result<()> {
+        let folder =
+            std::env::temp_dir().join(format!("bridge-demo-test-{}-forget", std::process::id()));
+        std::fs::create_dir_all(folder.join("inner"))?;
+        std::fs::write(folder.join("inner").join("presets.json"), "[]")?;
+        forget_demo_data(&folder)?;
+        assert!(!folder.exists());
+        forget_demo_data(&folder)?;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn the_demo_fills_both_blocks_on_both_computers() {
         for computer in [Computer::Mac, Computer::Windows] {
@@ -686,5 +799,24 @@ mod tests {
         );
         std::fs::remove_dir_all(&folder)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_demo_mac_shows_the_explorer_that_the_mac_card_always_showed() {
+        let watch = crate::mac_view::MacWatch::default();
+        let now = crate::mac_view::Moment::now();
+        watch.refresh(&DemoMac, now).await;
+        let view = watch.view(now);
+        assert_eq!(view.link, crate::mac_view::Link::Live);
+        assert_eq!(view.background.len(), 1);
+        assert_eq!(view.in_terminal.len(), 1);
+        let names: Vec<&str> = view
+            .agents
+            .iter()
+            .map(|agent| agent.name.as_str())
+            .collect();
+        assert_eq!(names, ["@exp"]);
+        assert_eq!(view.agents[0].role, Some(crate::roles::AgentRole::Explorer));
+        assert_eq!(view.agents[0].mood, crate::mac_view::Mood::Resting);
     }
 }

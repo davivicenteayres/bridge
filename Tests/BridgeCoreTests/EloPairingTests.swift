@@ -185,7 +185,7 @@ final class PairChanges: Sendable {
 
     @Test func theHelloListsPairOnlyWhenTheMacCanPair() async {
         #expect(await talk(nil).opening().contains("elo.pair") == false)
-        #expect(await talk(EloPairings()).opening().contains(#""mac.history","elo.pair"]"#))
+        #expect(await talk(EloPairings()).opening().contains(#""mac.history","mac.settings","elo.ping","elo.pair"]"#))
     }
 
     @Test func aGoodKeyGetsAPairNonceAndTheCardShowsTheSameCode() async throws {
