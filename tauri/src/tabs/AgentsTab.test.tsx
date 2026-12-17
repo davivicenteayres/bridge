@@ -26,6 +26,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
+    parked: null,
     ...over,
   };
 }
@@ -94,6 +95,23 @@ test("a button for a session being changed waits, and a note says how it went", 
   expect(page).toMatch(/<button type="button" class="capsule" disabled="">Retomar<\/button>/);
   expect(page).toMatch(/<button type="button" class="capsule" disabled="">Parar<\/button>/);
   expect(page).toContain('<p class="session-note problem">Não achei a sessão a-1.</p>');
+});
+
+test("a parked session says who brings it back, with no Retomar or Parar", () => {
+  const why =
+    'Estacionado enquanto o Windows está livre. Volta de onde parou quando você tocar em "Religar o Windows", na Ponte.';
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([line({ shown: "asleep", canResume: false, endAction: null, parked: why })])}
+    />,
+  );
+  expect(page).toContain('<span class="pill gray">estacionado</span>');
+  expect(page).not.toContain("dormindo");
+  expect(page).not.toContain(">Retomar<");
+  expect(page).not.toContain(">Parar<");
+  expect(page).toContain(`<p class="session-note tertiary">${why.replaceAll('"', "&quot;")}</p>`);
 });
 
 test("looking, an empty list, a problem and a failure each say so", () => {

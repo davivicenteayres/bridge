@@ -1,0 +1,51 @@
+home	entra	sai
+/Users/dev	em /Users/dev/code e /Users/outra/x	em ~/code e /Users/‹pessoa›/x
+/Users/dev	{"cwd":"\/Users\/dev\/code\/app"}	{"cwd":"~\/code\/app"}
+/Users/dev	{"cwd":"\/Users\/outra\/code"}	{"cwd":"\/Users\/‹pessoa›\/code"}
+/Users/dev	{"cwd":"C:\\Users\\outra\\code"}	{"cwd":"%USERPROFILE%\\code"}
+/Users/dev	/USERS/outra/code	/USERS/‹pessoa›/code
+/Users/dev	/users/DEV/code	~/code
+/Users/dev	C:\USERS\OUTRA\code	%USERPROFILE%\code
+/Users/dev	/Users/outra/code e depois	/Users/‹pessoa›/code e depois
+/Users/dev	C:\Users\Dev Test\code	%USERPROFILE%\code
+/Users/dev	C:/Users/outra/x	%USERPROFILE%/x
+/Users/dev	c:\users\outra	%USERPROFILE%
+/Users/dev	/home/outra/y	/home/‹pessoa›/y
+/Users/dev	/users/dev	~
+/Users/dev	a pasta '/Users/outra' sumiu	a pasta '/Users/‹pessoa›' sumiu
+C:\Users\Dev Test	c:\users\Dev Test\code\app	~\code\app
+C:\Users\Dev Test	{"cwd":"C:\\Users\\Dev Test\\code"}	{"cwd":"~\\code"}
+C:\Users\Dev Test	C:\Users\Outra Pessoa\code	%USERPROFILE%\code
+C:\Users\Dev Test	{"cwd":"C:\\Users\\devtest\\code"}	{"cwd":"%USERPROFILE%\\code"}
+C:\Users\Dev Test	C:\USERS\DEVTEST\code	%USERPROFILE%\code
+/Users/dev	src/users/model.rs	src/users/model.rs
+/Users/dev	C:\code\users\list.txt	C:\code\users\list.txt
+/Users/dev	{"f":"C:\\code\\users\\list.txt"}	{"f":"C:\\code\\users\\list.txt"}
+/Users/dev	/mnt/c/Users/outra/x	/mnt/c/Users/‹pessoa›/x
+/Users/dev	C:\Users\O'Brien\x	%USERPROFILE%\x
+/Users/dev	\Users\O'Brien\x	\Users\‹pessoa›\x
+/Users/dev	falhou: C:\Users\Outra Pessoa: acesso negado	falhou: %USERPROFILE%: acesso negado
+/Users/dev	C:\Users\outra | x	%USERPROFILE% | x
+/Users/dev	/Users/developer/x	/Users/‹pessoa›/x
+/Users/dev	em /Users/dev e depois	em ~ e depois
+/Users/dev	{"cwd":"\/Users\/developer"}	{"cwd":"\/Users\/‹pessoa›"}
+/Users/dev	não achei /Users/outra e depois deu erro 42	não achei /Users/‹pessoa› e depois deu erro 42
+/Users/dev	/home/outra deu erro	/home/‹pessoa› deu erro
+/Users/dev	/Users/Shared/kiwibridge/mirrors	/Users/Shared/kiwibridge/mirrors
+/Users/dev	{"p":"\/Users\/Shared\/x"}	{"p":"\/Users\/Shared\/x"}
+/Users/dev	/Users/Shared	/Users/Shared
+/Users/dev	/Users/SharedStuff/x	/Users/‹pessoa›/x
+/Users/dev	/mnt/c/Users/Outra Pessoa/x	/mnt/c/Users/‹pessoa›/x
+/Users/dev	\Users\Outra Pessoa\x	\Users\‹pessoa›\x
+/Users/dev	em file:///Users/outra/x.txt	em file:///Users/‹pessoa›/x.txt
+/Users/dev	src//users/x	src//users/x
+/Users/dev	/Users/Outra Pessoa/code	/Users/‹pessoa› Pessoa/code
+/Users/dev	/home/Shared/x	/home/‹pessoa›/x
+/Users/dev	/USERS/shared/x	/USERS/shared/x
+/Users/dev	C:\Users\Shared\x	%USERPROFILE%\x
+/Users/dev	falhou em /c/Users/outra/code	falhou em /c/Users/‹pessoa›/code
+/Users/dev	/c/Users/Outra Pessoa/x	/c/Users/‹pessoa›/x
+/Users/dev	/cygdrive/c/Users/outra/x	/cygdrive/c/Users/‹pessoa›/x
+/Users/dev	src/c/Users/x	src/c/Users/x
+/Users/dev	src/mnt/c/Users/x	src/mnt/c/Users/x
+/Users/dev	/mnt/d/Users/O'Brien/x	/mnt/d/Users/‹pessoa›/x

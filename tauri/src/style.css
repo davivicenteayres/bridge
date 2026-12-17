@@ -284,6 +284,16 @@ small {
   opacity: 0.55;
 }
 
+.capsule.primary:disabled {
+  background: var(--glass);
+  color: var(--secondary);
+  opacity: 1;
+}
+
+.capsule.danger {
+  color: var(--red);
+}
+
 .footer {
   display: flex;
   align-items: center;
@@ -427,11 +437,11 @@ small {
 }
 
 .tokens {
-  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 12px;
-  padding-top: 16px;
+  padding-top: 14px;
 }
 
 .token {
@@ -642,7 +652,14 @@ small {
 .preset-list li > button > span:nth-child(2) {
   display: grid;
   gap: 1px;
+  min-width: 0;
   margin-right: auto;
+}
+
+.preset-list li > button > span:nth-child(2) > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .preset-list .add {
@@ -781,20 +798,6 @@ small {
 .ask {
   display: grid;
   gap: 6px;
-}
-
-.presets button.prominent {
-  color: white;
-  background: var(--green);
-  font-weight: 600;
-}
-
-.presets button.danger {
-  color: var(--red);
-}
-
-.presets button:disabled {
-  opacity: 0.45;
 }
 
 .session-block {
@@ -946,4 +949,30 @@ small {
 
 .done-line {
   color: var(--green);
+}
+
+.pair {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fill);
+}
+
+.pair h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pair-code {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.pair-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
 }

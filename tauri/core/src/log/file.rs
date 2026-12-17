@@ -1,0 +1,324 @@
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crate::computer::Computer;
+
+pub const MAX_BYTES: u64 = 2_000_000;
+pub const KEEP: u32 = 3;
+pub const MAX_AGE: Duration = Duration::from_secs(86_400);
+
+#[derive(Default)]
+struct State {
+    file: Option<File>,
+    bytes: u64,
+    opened: Option<SystemTime>,
+}
+
+pub struct LogFile {
+    folder: PathBuf,
+    name: String,
+    max_bytes: u64,
+    keep: u32,
+    max_age: Duration,
+    state: Mutex<State>,
+}
+
+impl LogFile {
+    pub fn new(folder: impl Into<PathBuf>, name: impl Into<String>) -> Self {
+        Self {
+            folder: folder.into(),
+            name: name.into(),
+            max_bytes: MAX_BYTES,
+            keep: KEEP,
+            max_age: MAX_AGE,
+            state: Mutex::new(State::default()),
+        }
+    }
+
+    #[must_use]
+    pub const fn with_limits(mut self, max_bytes: u64, keep: u32, max_age: Duration) -> Self {
+        self.max_bytes = max_bytes;
+        self.keep = keep;
+        self.max_age = max_age;
+        self
+    }
+
+    pub fn standard(
+        computer: Computer,
+        local_app_data: Option<&str>,
+        home: Option<&str>,
+    ) -> Option<Self> {
+        match computer {
+            Computer::Windows => {
+                let base = local_app_data.filter(|base| !base.is_empty())?;
+                Some(Self::new(
+                    Path::new(base).join("Bridge").join("Logs"),
+                    "bridge",
+                ))
+            }
+            Computer::Mac => {
+                let home = home.filter(|home| !home.is_empty())?;
+                Some(Self::new(
+                    Path::new(home).join("Library").join("Logs").join("Bridge"),
+                    "bridge-tauri",
+                ))
+            }
+        }
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.folder.join(format!("{}.log", self.name))
+    }
+
+    fn old(&self, number: u32) -> PathBuf {
+        self.folder.join(format!("{}.{number}.log", self.name))
+    }
+
+    pub fn files(&self) -> Vec<PathBuf> {
+        std::iter::once(self.path())
+            .chain((1..=self.keep.max(1)).map(|number| self.old(number)))
+            .filter(|path| path.exists())
+            .collect()
+    }
+
+    pub fn append(&self, line: &str, now: SystemTime) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.file.is_none() {
+            self.open(&mut state, now);
+        }
+        let length = line.len() as u64 + 1;
+        let too_old = state
+            .opened
+            .and_then(|opened| now.duration_since(opened).ok())
+            .is_some_and(|age| age > self.max_age);
+        if state.file.is_some() && (state.bytes + length > self.max_bytes || too_old) {
+            state.file = None;
+            self.rotate();
+            self.open(&mut state, now);
+        }
+        let Some(file) = state.file.as_mut() else {
+            return;
+        };
+        if writeln!(file, "{line}").is_ok() {
+            state.bytes += length;
+        } else {
+            state.file = None;
+        }
+    }
+
+    fn open(&self, state: &mut State, now: SystemTime) {
+        fs::create_dir_all(&self.folder).ok();
+        let path = self.path();
+        let known = fs::metadata(&path).ok();
+        state.bytes = known.as_ref().map_or(0, fs::Metadata::len);
+        state.opened = Some(
+            known
+                .and_then(|known| known.created().ok())
+                .filter(|_| state.bytes > 0)
+                .unwrap_or(now),
+        );
+        let mut options = OpenOptions::new();
+        options.append(true).create(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        state.file = options.open(&path).ok();
+    }
+
+    fn rotate(&self) {
+        fs::remove_file(self.old(self.keep)).ok();
+        for number in (1..self.keep).rev() {
+            fs::rename(self.old(number), self.old(number + 1)).ok();
+        }
+        fs::rename(self.path(), self.old(1)).ok();
+    }
+}
+
+pub fn stamp(now: SystemTime) -> String {
+    let since = now.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let seconds = since.as_secs();
+    let (year, month, day) = civil(seconds / 86_400);
+    let of_day = seconds % 86_400;
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        of_day / 3600,
+        of_day % 3600 / 60,
+        of_day % 60,
+        since.subsec_millis()
+    )
+}
+
+const fn civil(days: u64) -> (u64, u64, u64) {
+    let shifted = days + 719_468;
+    let era = shifted / 146_097;
+    let day_of_era = shifted % 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + if month <= 2 { 1 } else { 0 };
+    (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use super::{LogFile, stamp};
+    use crate::computer::Computer;
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    fn folder() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "kb-log-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ))
+    }
+
+    fn read(path: PathBuf) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn lines_are_appended_and_the_file_is_only_for_the_person() {
+        let folder = folder();
+        let file = LogFile::new(&folder, "bridge");
+        file.append("um", SystemTime::now());
+        file.append("dois", SystemTime::now());
+        drop(file);
+        let again = LogFile::new(&folder, "bridge");
+        again.append("três", SystemTime::now());
+        assert_eq!(read(again.path()), "um\ndois\ntrês\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(again.path()).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_file_in_the_persons_app_folder_is_closed_to_other_people() {
+        const OPEN_TO_OTHERS: [&str; 3] = ["S-1-1-0", "S-1-5-11", "S-1-5-32-545"];
+        let base = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join(format!(
+            "Bridge-teste-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let file = LogFile::new(base.join("Logs"), "bridge");
+        file.append("uma linha", SystemTime::now());
+        let listed = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "(Get-Acl -LiteralPath $env:KB_LOG_FILE).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }",
+            ])
+            .env("KB_LOG_FILE", file.path())
+            .output()
+            .unwrap();
+        let allowed: Vec<String> = String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect();
+        fs::remove_dir_all(&base).ok();
+        assert!(!allowed.is_empty(), "não li a permissão do arquivo");
+        for group in OPEN_TO_OTHERS {
+            assert!(!allowed.iter().any(|sid| sid == group), "{allowed:?}");
+        }
+    }
+
+    #[test]
+    fn a_full_file_turns_and_only_the_last_ones_are_kept() {
+        let folder = folder();
+        let file = LogFile::new(&folder, "bridge").with_limits(10, 2, Duration::from_secs(3600));
+        for line in ["aaaaaa", "bbbbbb", "cccccc", "dddddd"] {
+            file.append(line, SystemTime::now());
+        }
+        assert_eq!(read(file.path()), "dddddd\n");
+        assert_eq!(read(folder.join("bridge.1.log")), "cccccc\n");
+        assert_eq!(read(folder.join("bridge.2.log")), "bbbbbb\n");
+        assert!(!folder.join("bridge.3.log").exists());
+        assert_eq!(file.files().len(), 3);
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_day_old_file_turns_even_when_small() {
+        let folder = folder();
+        let file = LogFile::new(&folder, "bridge");
+        let start = SystemTime::now();
+        file.append("ontem", start);
+        file.append("ainda ontem", start + Duration::from_secs(3600));
+        file.append("hoje", start + Duration::from_secs(90_000));
+        assert_eq!(read(file.path()), "hoje\n");
+        assert_eq!(read(folder.join("bridge.1.log")), "ontem\nainda ontem\n");
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_folder_that_cannot_exist_loses_the_line_and_nothing_else() {
+        let blocker = folder();
+        fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+        fs::write(&blocker, "um arquivo no lugar da pasta").unwrap();
+        let file = LogFile::new(blocker.join("Logs"), "bridge");
+        file.append("perdida", SystemTime::now());
+        assert!(file.files().is_empty());
+        fs::remove_file(blocker).ok();
+    }
+
+    #[test]
+    fn each_computer_has_its_folder_and_the_mac_does_not_share_the_swift_file() {
+        let windows = LogFile::standard(
+            Computer::Windows,
+            Some("C:\\Users\\dev\\AppData\\Local"),
+            None,
+        )
+        .unwrap();
+        assert!(
+            windows
+                .path()
+                .ends_with(PathBuf::from("Bridge").join("Logs").join("bridge.log"))
+        );
+        let mac = LogFile::standard(Computer::Mac, None, Some("/Users/dev")).unwrap();
+        assert_eq!(
+            mac.path(),
+            PathBuf::from("/Users/dev/Library/Logs/Bridge/bridge-tauri.log")
+        );
+        assert!(LogFile::standard(Computer::Windows, None, Some("/Users/dev")).is_none());
+        assert!(LogFile::standard(Computer::Mac, None, Some("")).is_none());
+    }
+
+    #[test]
+    fn the_time_is_written_in_utc_with_milliseconds() {
+        assert_eq!(stamp(UNIX_EPOCH), "1970-01-01T00:00:00.000Z");
+        assert_eq!(
+            stamp(UNIX_EPOCH + Duration::from_millis(1_797_472_233_456)),
+            "2026-12-17T01:50:33.456Z"
+        );
+        assert_eq!(
+            stamp(UNIX_EPOCH + Duration::from_secs(1_709_251_199)),
+            "2024-02-29T23:59:59.000Z"
+        );
+    }
+}
