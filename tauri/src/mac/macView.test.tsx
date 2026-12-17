@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { AwayCard } from "../tabs/AgentsTab.tsx";
@@ -58,7 +57,16 @@ const fromCore = {
       attachCommand: null,
     },
   ],
-  agents: [{ name: "@exp", role: "explorer", project: "web-server", task: null, mood: "resting" }],
+  agents: [
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+    },
+  ],
 };
 
 function live(): MacView {
@@ -82,7 +90,14 @@ test("the Mac view from the core is read, and anything else is refused", () => {
   const view = live();
   expect(view.status).toEqual({ onPower: true, lidOpen: true });
   expect(view.agents).toEqual([
-    { name: "@exp", role: "explorer", project: "web-server", task: null, mood: "resting" },
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+    },
   ]);
   expect(parseMacView({ ...fromCore, link: "maybe" })).toBeNull();
   expect(
@@ -136,31 +151,23 @@ test("with no link, Agentes says so and shows no session", () => {
   expect(text).not.toContain("web-server-exp");
 });
 
-const none: AgentsState = { state: "looking" };
-
 test("on the Windows, the Ponte's Mac card comes from the link", () => {
-  const text = plain(
-    renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={none} mac={live()} />),
-  );
+  const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />));
   expect(text).toContain("@exp");
   expect(text).toContain("na tomada");
   expect(text).toContain("visto agora");
-  expect(text).toContain("Trazer 1 pra cá");
+  expect(text).toContain("Trazer o @exp pra cá");
 });
 
 test("with no link, the Ponte's Mac card is empty and says why", () => {
-  const text = plain(
-    renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={none} mac={unlinked} />),
-  );
+  const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={unlinked} />));
   expect(text).toContain(notLinked);
   expect(text).not.toContain("@exp");
   expect(text).toContain("Nenhum agente pra trazer.");
 });
 
 test("on the Mac, the Ponte never uses the Mac view for the other card", () => {
-  const text = plain(
-    renderToStaticMarkup(<BridgeTab here={mac} demo={demo} sessions={none} mac={live()} />),
-  );
+  const text = plain(renderToStaticMarkup(<BridgeTab here={mac} demo={demo} mac={live()} />));
   expect(text).not.toContain("@exp");
   expect(text).toContain("b1");
 });
@@ -172,9 +179,7 @@ function rule(css: string, selector: string): string {
 }
 
 test("the Ponte's Mac header keeps the name and count whole, and the pills drop below together", () => {
-  const html = renderToStaticMarkup(
-    <BridgeTab here={windows} demo={demo} sessions={none} mac={live()} />,
-  );
+  const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
   const title = /<div class="computer-title">(.*?)<\/div>/.exec(
     html.slice(html.indexOf('aria-label="Mac"')),
   );
