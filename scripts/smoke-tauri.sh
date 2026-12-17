@@ -5,11 +5,18 @@ seconds=${1:-10}
 shift || true
 bin="tauri/target/release/bundle/macos/Bridge.app/Contents/MacOS/bridge"
 shots="tauri/target/smoke"
+sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
+if ! [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]]; then
+  echo "SMOKE_SHA devia ser um sha do git, e é '$sha'." >&2
+  exit 1
+fi
+sha=${sha:0:7}
 wanted="Você está no Mac."
 if [ ! -x "$bin" ]; then
   echo "não achei $bin. Monte antes: (cd tauri && bun run tauri build --bundles app)" >&2
   exit 1
 fi
+rm -rf "$shots"
 mkdir -p "$shots"
 log=$(mktemp -t bridge-tauri-smoke)
 "$bin" ${@+"$@"} >"$log" 2>&1 &
@@ -17,8 +24,8 @@ pid=$!
 trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
 
 read_window() {
-  screencapture -x "$shots/bridge-macos.png" 2>/dev/null || return 0
-  swift scripts/read-image-text.swift "$shots/bridge-macos.png" 2>&1 || true
+  screencapture -x "$shots/bridge-macos-$sha.png" 2>/dev/null || return 0
+  swift scripts/read-image-text.swift "$shots/bridge-macos-$sha.png" 2>&1 || true
 }
 
 for ((i = 1; i <= seconds; i++)); do
@@ -38,7 +45,7 @@ for ((i = 0; i < 6; i++)); do
   sleep 3
 done
 if ! grep -qxF "$wanted" <<<"$texts"; then
-  echo "a janela não mostra '$wanted'. O texto lido da imagem da tela ($shots/bridge-macos.png):" >&2
+  echo "a janela não mostra '$wanted'. O texto lido da imagem da tela ($shots/bridge-macos-$sha.png):" >&2
   echo "$texts" >&2
   echo "O que o app escreveu:" >&2
   cat "$log" >&2
@@ -68,7 +75,7 @@ if [ "${1:-}" = "--demo" ]; then
       cat "$log" >&2
       exit 1
     fi
-    screencapture -x "$shots/bridge-macos-$section.png" 2>/dev/null || true
+    screencapture -x "$shots/bridge-macos-$section-$sha.png" 2>/dev/null || true
     kill "$pid"
     wait "$pid" 2>/dev/null || true
   done
