@@ -91,7 +91,12 @@ foreach ($sessions in 0, 5) {
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    Test-Weight "demonstração com $sessions sessões" (Measure-Tree $app.Id)
+    $weight = Measure-Tree $app.Id
+    Test-Weight "demonstração com $sessions sessões" $weight
+    if ($weight.Processes -lt 2) {
+      Write-Output "  a medida achou só o processo do app, sem os do WebView2: a soma não vale."
+      $over = $true
+    }
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }

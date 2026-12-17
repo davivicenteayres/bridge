@@ -5,10 +5,15 @@ seconds=${WEIGH_SECONDS:-60}
 settle=${WEIGH_SETTLE:-15}
 max_mb=${WEIGH_MAX_MB:-150}
 max_cpu=${WEIGH_MAX_CPU:-1}
-bin="tauri/target/release/bundle/macos/Bridge.app/Contents/MacOS/bridge"
+bundle="$PWD/tauri/target/release/bundle/macos/Bridge.app"
+bin="$bundle/Contents/MacOS/bridge"
 work=$(mktemp -d -t bridge-weigh)
 pid=""
 trap '[ -n "$pid" ] && kill -9 "$pid" 2>/dev/null; rm -rf "$work"' EXIT
+
+running_bridges() {
+  pgrep -f "^$bin" | sort || true
+}
 swiftc -O scripts/weigh-process.swift -o "$work/weigh"
 
 over=0
@@ -34,8 +39,18 @@ if [ ! -x "$bin" ]; then
   exit 1
 fi
 for sessions in 0 5; do
-  "$bin" --demo --demo-sessions "$sessions" >"$work/app.log" 2>&1 &
-  pid=$!
+  before=$(running_bridges)
+  open -n --stdout "$work/app.log" --stderr "$work/app.log" "$bundle" --args --demo --demo-sessions "$sessions"
+  for ((i = 0; i < 50; i++)); do
+    sleep 0.2
+    pid=$(comm -13 <(echo "$before") <(running_bridges) | head -1)
+    [ -z "$pid" ] || break
+  done
+  if [ -z "$pid" ]; then
+    echo "a demonstração com $sessions sessões não abriu. O que ela escreveu:" >&2
+    cat "$work/app.log" >&2
+    exit 1
+  fi
   sleep "$settle"
   if ! kill -0 "$pid" 2>/dev/null; then
     echo "a demonstração com $sessions sessões fechou sozinha. O que ela escreveu:" >&2
@@ -44,8 +59,15 @@ for sessions in 0 5; do
   fi
   numbers=$("$work/weigh" "$pid" "$seconds")
   judge "demonstração com $sessions sessões" "$numbers"
+  if [ "$(cut -d' ' -f3 <<<"$numbers")" -lt 2 ]; then
+    echo "  a medida achou só o processo do app, sem os do WebKit: a soma não vale." >&2
+    over=1
+  fi
   kill "$pid"
-  wait "$pid" 2>/dev/null || true
+  for ((i = 0; i < 50; i++)); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
   pid=""
 done
 exit "$over"
