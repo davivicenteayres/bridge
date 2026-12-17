@@ -20,7 +20,7 @@ struct FakeKeys {
     deleted: AtomicUsize,
     refuse: Option<&'static str>,
     refuse_delete: Option<&'static str>,
-    unreadable: bool,
+    unreadable: Option<&'static str>,
 }
 
 impl HelloKeys for FakeKeys {
@@ -30,11 +30,11 @@ impl HelloKeys for FakeKeys {
         !self.unsupported
     }
 
-    fn public_key(&self) -> Option<Vec<u8>> {
-        if self.unreadable {
-            return None;
+    fn public_key(&self) -> Result<Option<Vec<u8>>, String> {
+        if let Some(why) = self.unreadable {
+            return Err(why.to_owned());
         }
-        self.key.lock().unwrap().clone()
+        Ok(self.key.lock().unwrap().clone())
     }
 
     fn create_key(&self) -> Result<Vec<u8>, String> {
@@ -224,23 +224,26 @@ async fn the_key_state_says_whether_this_windows_has_a_key() {
         key_state(&keys(None)).await,
         KeyState {
             supported: true,
-            has_key: false
+            has_key: false,
+            problem: None
         }
     );
     assert_eq!(
         key_state(&keys(Some(vec![1]))).await,
         KeyState {
             supported: true,
-            has_key: true
+            has_key: true,
+            problem: None
         }
     );
     assert_eq!(
         serde_json::to_string(&KeyState {
             supported: true,
-            has_key: false
+            has_key: false,
+            problem: None
         })
         .unwrap(),
-        r#"{"supported":true,"hasKey":false}"#
+        r#"{"supported":true,"hasKey":false,"problem":null}"#
     );
 }
 
@@ -251,11 +254,12 @@ async fn removing_the_key_deletes_it_from_the_hello_and_says_there_is_none() {
         remove_key(&with).await,
         Ok(KeyState {
             supported: true,
-            has_key: false
+            has_key: false,
+            problem: None
         })
     );
     assert_eq!(with.deleted.load(Ordering::SeqCst), 1);
-    assert_eq!(with.public_key(), None);
+    assert_eq!(with.public_key(), Ok(None));
 }
 
 #[tokio::test]
@@ -265,7 +269,8 @@ async fn removing_with_no_key_still_asks_the_hello_which_has_nothing_to_delete()
         remove_key(&without).await,
         Ok(KeyState {
             supported: true,
-            has_key: false
+            has_key: false,
+            problem: None
         })
     );
     assert_eq!(without.deleted.load(Ordering::SeqCst), 1);
@@ -275,7 +280,7 @@ async fn removing_with_no_key_still_asks_the_hello_which_has_nothing_to_delete()
 async fn a_key_that_cannot_be_read_is_still_deleted_never_taken_for_gone() {
     let hidden = Arc::new(FakeKeys {
         key: Mutex::new(Some(vec![7; 8])),
-        unreadable: true,
+        unreadable: Some("o Windows Hello está bloqueado por tentativas erradas"),
         ..FakeKeys::default()
     });
     assert!(remove_key(&hidden).await.is_ok());
@@ -294,5 +299,55 @@ async fn a_hello_that_will_not_delete_says_why_and_keeps_the_key() {
         remove_key(&stubborn).await,
         Err(PairProblem::Hello("o Windows Hello disse não".to_owned()))
     );
-    assert!(stubborn.public_key().is_some());
+    assert!(stubborn.public_key().unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_read_is_a_problem_never_no_key() {
+    let locked = Arc::new(FakeKeys {
+        key: Mutex::new(Some(vec![7; 8])),
+        unreadable: Some("o Windows Hello está bloqueado por tentativas erradas"),
+        ..FakeKeys::default()
+    });
+    assert_eq!(
+        key_state(&locked).await,
+        KeyState {
+            supported: true,
+            has_key: false,
+            problem: Some("o Windows Hello está bloqueado por tentativas erradas".to_owned()),
+        }
+    );
+    assert_eq!(
+        serde_json::to_string(&key_state(&locked).await).unwrap(),
+        r#"{"supported":true,"hasKey":false,"problem":"o Windows Hello está bloqueado por tentativas erradas"}"#
+    );
+}
+
+#[tokio::test]
+async fn a_windows_without_hello_is_not_read_at_all() {
+    let none = Arc::new(FakeKeys {
+        unsupported: true,
+        unreadable: Some("não devia ler"),
+        ..FakeKeys::default()
+    });
+    assert_eq!(key_state(&none).await, KeyState::without_key(false));
+}
+
+#[tokio::test]
+async fn registering_over_a_key_that_cannot_be_read_stops_before_the_mac_and_makes_nothing() {
+    let (_mac, client) = linked(PAIRING_HELLO).await;
+    let locked = Arc::new(FakeKeys {
+        key: Mutex::new(Some(vec![7; 8])),
+        unreadable: Some("o Windows Hello está bloqueado por tentativas erradas"),
+        ..FakeKeys::default()
+    });
+    assert_eq!(
+        register(Some(client), &locked, false).await,
+        Err(PairProblem::Hello(
+            "o Windows Hello está bloqueado por tentativas erradas".to_owned()
+        ))
+    );
+    assert_eq!(locked.created.load(Ordering::SeqCst), 0);
+    assert_eq!(locked.deleted.load(Ordering::SeqCst), 0);
+    assert_eq!(*locked.key.lock().unwrap(), Some(vec![7; 8]));
 }

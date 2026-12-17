@@ -94,6 +94,11 @@ export function LivePairCard({
       reread();
       return;
     }
+    if (action === "retry") {
+      setKey({ state: "reading" });
+      reread();
+      return;
+    }
     if (action === "cancel") {
       setView({ state: "idle" });
       return;

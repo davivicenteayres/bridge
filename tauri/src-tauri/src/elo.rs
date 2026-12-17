@@ -93,10 +93,7 @@ pub fn elo_state(elo: State<'_, Elo>, on_state: Channel<EloLinkState>) {
 #[tauri::command]
 pub async fn elo_key_state(elo: State<'_, Elo>) -> Result<KeyState, String> {
     if elo.demo {
-        return Ok(KeyState {
-            supported: true,
-            has_key: false,
-        });
+        return Ok(KeyState::without_key(true));
     }
     Ok(hello::key_state().await)
 }
@@ -121,10 +118,7 @@ pub async fn elo_register(
 #[tauri::command]
 pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
     if elo.demo {
-        return Ok(KeyState {
-            supported: true,
-            has_key: false,
-        });
+        return Ok(KeyState::without_key(true));
     }
     hello::remove_key()
         .await
@@ -268,8 +262,8 @@ mod hello {
             bridge_win_sys::hello_supported().unwrap_or(false)
         }
 
-        fn public_key(&self) -> Option<Vec<u8>> {
-            bridge_win_sys::public_key().ok().flatten()
+        fn public_key(&self) -> Result<Option<Vec<u8>>, HelloError> {
+            bridge_win_sys::public_key()
         }
 
         fn create_key(&self) -> Result<Vec<u8>, HelloError> {
@@ -310,10 +304,7 @@ mod hello {
     }
 
     pub async fn key_state() -> KeyState {
-        KeyState {
-            supported: false,
-            has_key: false,
-        }
+        KeyState::without_key(false)
     }
 
     pub async fn register(_client: Option<EloClient>, _again: bool) -> Result<String, PairProblem> {

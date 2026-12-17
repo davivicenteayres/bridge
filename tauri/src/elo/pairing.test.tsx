@@ -10,6 +10,7 @@ import {
   parseCode,
   parseKeyState,
   problemOf,
+  readProblem,
   removeProblemOf,
   type KeyView,
 } from "./pairing.ts";
@@ -190,4 +191,51 @@ test("the card sits in the Mac connection group on Windows, and never on the Mac
     />,
   );
   expect(onMac).not.toContain("Windows Hello");
+});
+
+test("a key the Hello could not read is its own state, with the reason, never no key", () => {
+  const locked = "o Windows Hello está bloqueado por tentativas erradas";
+  expect(parseKeyState({ supported: true, hasKey: false, problem: locked })).toEqual({
+    state: "failedRead",
+    problem: locked,
+  });
+  expect(parseKeyState({ supported: true, hasKey: true, problem: null })).toEqual(withKey);
+  expect(parseKeyState({ supported: true, hasKey: false, problem: 3 })).toEqual({
+    state: "unreadable",
+  });
+  expect(parseKeyState({ supported: true, hasKey: false, problem: "" })).toEqual({
+    state: "unreadable",
+  });
+});
+
+test("when the key could not be read, the card says why and offers to try again or remove it, never to register", () => {
+  for (const link of ["ligado", "nao-ligado", null] as const) {
+    const card = pairCard(
+      link,
+      { state: "failedRead", problem: "o Windows Hello está bloqueado por tentativas erradas" },
+      { state: "idle" },
+    );
+    expect(card.says).toEqual([pairTexts.failedRead]);
+    expect(card.problem).toBe(
+      "Não deu pra ler a chave do Windows Hello: o Windows Hello está bloqueado por tentativas erradas.",
+    );
+    expect(card.buttons).toEqual([
+      { label: "Tentar de novo", action: "retry", primary: true, enabled: true },
+      { label: "Tirar a chave", action: "remove", primary: false, enabled: true },
+    ]);
+  }
+  const removing = pairCard(
+    "ligado",
+    { state: "failedRead", problem: "bloqueado" },
+    { state: "removing" },
+  );
+  expect(removing.says).toEqual([pairTexts.failedRead, pairTexts.removing]);
+  expect(removing.buttons.every((button) => !button.enabled)).toBe(true);
+  const asking = pairCard(
+    "ligado",
+    { state: "failedRead", problem: "bloqueado" },
+    { state: "confirmingRemove" },
+  );
+  expect(asking.buttons.map((button) => button.action)).toEqual(["confirmRemove", "cancel"]);
+  expect(readProblem("x")).toBe("Não deu pra ler a chave do Windows Hello: x.");
 });
