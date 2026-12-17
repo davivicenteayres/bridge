@@ -220,7 +220,7 @@ extension NativeCrossingOps {
         if let problem = listed.problem { throw .failedBack(.startOnWindows, problem) }
         let saved = listed.sessions.contains { $0.sessionID == a.sessionID }
         let options = saved ? [] : SessionLaunch.options(for: preset, mcpConfig: nil)
-        switch await windows.resume(SessionResume(sessionID: a.sessionID, folder: folder, message: a.returnPrompt, options: options)) {
+        switch await windows.resume(SessionResume(sessionID: a.sessionID, folder: folder, message: a.returnPrompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
             throw .failedBack(.startOnWindows, problem.description)
         case .success(let started) where started.isCopy:

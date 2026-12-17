@@ -192,7 +192,7 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func restartAgent(_ a: CrossingAgent) async throws(CrossingError) {
-        let request = SessionResume(sessionID: a.sessionID, folder: try folder(a, .stopAgent), message: Self.stayedMessage)
+        let request = SessionResume(sessionID: a.sessionID, folder: try folder(a, .stopAgent), message: Self.stayedMessage, name: a.sessionName)
         switch await windows.resume(request) {
         case .success, .failure(.stillRunning):
             return
@@ -368,7 +368,7 @@ public struct NativeCrossingOps: CrossingOps {
         let saved = listed.sessions.contains { $0.sessionID == a.sessionID }
         let options =
             saved ? [] : a.preset.map { SessionLaunch.options(for: $0, mcpConfig: FileManager.default.fileExists(atPath: tools) ? tools : nil) } ?? []
-        switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options)) {
+        switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
             throw .failed(.startOnMac, problem.description)
         case .success(let started) where started.isCopy:
