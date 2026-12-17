@@ -99,7 +99,7 @@ mod tests {
     fn a_start_sorts_its_args_by_the_bytes_of_the_name_and_signs_only_the_hash_of_the_invite() {
         let mut start = Start {
             preset: "builder".to_owned(),
-            folder: "/Users/dev/code/side-project".to_owned(),
+            project: "work/side-project".to_owned(),
             name: Some("b1-side-project".to_owned()),
             join: Join {
                 code: "kc-abc-def".to_owned(),
@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(
             text,
             format!(
-                "kiwibridge-elo-action-v1\naction:session.start\nfolder:/Users/dev/code/side-project\njoin.code:kc-abc-def\njoin.invite.sha256:{}\njoin.nick:b1\nname:b1-side-project\npreset:builder\nnonce:{NONCE}\n",
+                "kiwibridge-elo-action-v1\naction:session.start\njoin.code:kc-abc-def\njoin.invite.sha256:{}\njoin.nick:b1\nname:b1-side-project\npreset:builder\nproject:work/side-project\nnonce:{NONCE}\n",
                 sha256_hex_of("eyJyb29tIjoieCJ9")
             )
         );

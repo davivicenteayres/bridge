@@ -65,13 +65,15 @@ public struct KnownChannel: Sendable, Equatable {
 
 public struct EloSessionFacts: Sendable {
     public var presets: [Preset]
-    public var folders: [String]
+    public var projects: [String: String]
     public var channels: [String: KnownChannel]
     public var sessions: BackgroundSessionList
 
-    public init(presets: [Preset], folders: [String], channels: [String: KnownChannel], sessions: BackgroundSessionList) {
+    public init(
+        presets: [Preset], projects: [String: String], channels: [String: KnownChannel], sessions: BackgroundSessionList
+    ) {
         self.presets = presets
-        self.folders = folders
+        self.projects = projects
         self.channels = channels
         self.sessions = sessions
     }
@@ -85,7 +87,7 @@ public enum EloSessionRules {
 
     static let unknownPreset = Elo.Failure(.notFound, "Esse preset não existe neste Mac.")
     static let presetClosed = Elo.Failure(.notAllowed, "Esse preset não pode ser aberto pelo Windows.")
-    static let folderOutside = Elo.Failure(.notAllowed, "Essa pasta não está nas Pastas dos projetos do Mac.")
+    static let projectOutside = Elo.Failure(.notAllowed, "Esse projeto não está nas Pastas dos projetos do Mac.")
     static let unknownChannel = Elo.Failure(.notAllowed, "O kiwi do Mac não conhece esse canal.")
     static let badInvite = Elo.Failure(.badArgs, "O convite não tem a forma de um convite do kiwi.")
     static let otherRoom = Elo.Failure(.notAllowed, "Esse convite é de outro canal.")
@@ -127,15 +129,6 @@ public enum EloSessionRules {
         return decoded.room
     }
 
-    static func sameFolder(_ a: String, _ b: String) -> Bool {
-        func trimmed(_ path: String) -> Substring {
-            var p = Substring(path)
-            while p.count > 1, p.hasSuffix("/") { p = p.dropLast() }
-            return p
-        }
-        return trimmed(a) == trimmed(b)
-    }
-
     static func shown(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }))
     }
@@ -143,7 +136,7 @@ public enum EloSessionRules {
     public static func start(_ start: Elo.Start, facts: EloSessionFacts) -> Result<Planned, Elo.Failure> {
         guard let preset = facts.presets.first(where: { $0.id == start.preset }) else { return .failure(unknownPreset) }
         guard preset.openFromOutside else { return .failure(presetClosed) }
-        guard let folder = facts.folders.first(where: { sameFolder($0, start.folder) }) else { return .failure(folderOutside) }
+        guard let folder = facts.projects[start.project], Elo.isFolder(folder) else { return .failure(projectOutside) }
         guard let channel = facts.channels[start.join.code] else { return .failure(unknownChannel) }
         guard let room = inviteRoom(start.join.invite) else { return .failure(badInvite) }
         guard room == channel.roomId else { return .failure(otherRoom) }
@@ -154,7 +147,7 @@ public enum EloSessionRules {
         let summary = [
             "Abrir uma sessão no Mac",
             "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
-            "Pasta: \(StayHereList.displayPath(folder))",
+            "Pasta do projeto: \(shown(start.project))",
             "Nome: \(name)",
             "Canal: \(shown(channel.title)), como @\(start.join.nick)",
         ]
@@ -227,7 +220,7 @@ public struct LiveEloSessions: EloSessions {
 
     func facts() async -> EloSessionFacts {
         EloSessionFacts(
-            presets: await presets(), folders: Array(folders.load().values),
+            presets: await presets(), projects: folders.load(),
             channels: Self.channels(in: try? Data(contentsOf: kiwiConfig)), sessions: await background().list())
     }
 

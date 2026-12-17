@@ -89,28 +89,28 @@ public enum Elo {
 
     public struct Start: Sendable, Equatable, Decodable {
         public var preset: String
-        public var folder: String
+        public var project: String
         public var name: String?
         public var join: Join
 
-        public init(preset: String, folder: String, name: String? = nil, join: Join) {
+        public init(preset: String, project: String, name: String? = nil, join: Join) {
             self.preset = preset
-            self.folder = folder
+            self.project = project
             self.name = name
             self.join = join
         }
 
         public init(from decoder: any Decoder) throws {
-            try Strict.only(["preset", "folder", "name", "join"], in: decoder)
+            try Strict.only(["preset", "project", "name", "join"], in: decoder)
             let c = try decoder.container(keyedBy: Strict.Key.self)
             preset = try c.decode(String.self, forKey: "preset")
-            folder = try c.decode(String.self, forKey: "folder")
+            project = try c.decode(String.self, forKey: "project")
             name = try c.decodeIfPresent(String.self, forKey: "name")
             join = try c.decode(Join.self, forKey: "join")
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && Elo.isFolder(folder) && (name.map(Elo.isName) ?? true) && join.isWellFormed
+            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && join.isWellFormed
         }
     }
 
@@ -322,6 +322,11 @@ public enum Elo {
 
     public static func isName(_ text: String) -> Bool {
         text.wholeMatch(of: /[A-Za-z0-9._-]{1,64}/) != nil && !text.hasPrefix("-") && !text.hasPrefix(".")
+    }
+
+    public static func isProject(_ text: String) -> Bool {
+        let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+        return text.utf8.count <= 256 && (1...8).contains(parts.count) && parts.allSatisfy { isName(String($0)) }
     }
 
     public static func isFolder(_ text: String) -> Bool {

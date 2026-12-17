@@ -33,18 +33,18 @@ import Testing
 
     @Test func aStartSortsItsArgsByTheBytesOfTheNameAndSignsOnlyTheHashOfTheInvite() {
         let join = Elo.Join(code: "kc-abc-def", nick: "b1", invite: "eyJyb29tIjoieCJ9")
-        let start = Elo.Start(preset: "builder", folder: "/Users/dev/code/side-project", name: "b1-side-project", join: join)
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", join: join)
         #expect(
             Self.text(.sessionStart(start))
                 == """
                 kiwibridge-elo-action-v1
                 action:session.start
-                folder:/Users/dev/code/side-project
                 join.code:kc-abc-def
                 join.invite.sha256:\(EloApproval.sha256Hex("eyJyb29tIjoieCJ9"))
                 join.nick:b1
                 name:b1-side-project
                 preset:builder
+                project:work/side-project
                 nonce:\(Self.nonce)
 
                 """)
