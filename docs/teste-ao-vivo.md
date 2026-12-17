@@ -484,6 +484,7 @@ depois; os outros rodam.
 |---|---|
 | 🔑 W1.2 Instalar | Instala um programa no Windows dele, sem assinatura. |
 | 🔑 W3: o passo 4 da seção da bandeja (reiniciar o Windows) | Fecha tudo o que ele tem aberto lá. |
+| 🔑 W3: o passo 9 da seção da bandeja (liberar e religar pela bandeja) | Muda o estado do Windows. |
 | 🔑 W4: o passo 2 da seção do log (desligar o Windows com a Bridge aberta) | O mesmo. |
 | 🔑 W5.3 Pôr o Mac pra dormir | Para os agentes do canal no Mac enquanto ele dorme. |
 | 🔑 W6.1 Registrar a chave do Windows Hello | Cria uma chave no Windows Hello dele e registra no Mac com Touch ID. |
@@ -728,7 +729,7 @@ O que procurar:
 
 # A bandeja e o "Abrir com o Windows" (T4764)
 
-Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde, que abrir de novo traz a mesma janela sem subir outra Bridge e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`); um teste grava o valor numa chave descartável do registro do runner e confere as aspas. O ícone, o menu e a chave `Run` de verdade ficam pra este teste.
+Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde, que abrir de novo traz a mesma janela sem subir outra Bridge e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`), e, na demonstração, que o pedido do item do modo abre a Ponte com as duas escolhas (`--demo-tray-ask`); um teste grava o valor numa chave descartável do registro do runner e confere as aspas. O ícone, o menu e a chave `Run` de verdade ficam pra este teste.
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
@@ -744,4 +745,5 @@ ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bri
 6. **O instalador.** Instalar pelo `.exe` do CI não pode pedir admin (instalação por usuário).
 7. **Abrir de novo com a Bridge na bandeja.** Fechar a janela e abrir a Bridge pelo menu Iniciar: a mesma janela volta, pra frente das outras, e o Gerenciador de Tarefas mostra um `bridge.exe` só. O log ganha `Abriram a Bridge de novo: a janela desta voltou.` e **não** ganha outra linha de `abriu (pid N)`. O ícone da bandeja continua um só.
 8. **Um pedido do Windows Hello com a Bridge na bandeja.** Com dois agentes no Mac, clicar em "Trazer 2 pra cá" na Ponte, aprovar o primeiro cartão e fechar a janela na hora. O cartão do segundo agente tem que trazer a janela de volta sozinho, com o cartão do Windows Hello na tela, e o log ganha `A página voltou: a janela está à vista.`
+9. 🔑 **Liberar e religar pela bandeja (T5456).** Com o Windows trabalhando, o menu da bandeja tem "Liberar o Windows" e não tem "Religar". Com a janela fechada, clicar no item: a janela volta na aba Ponte, com "Estacionar quem está lá e liberar" e "Liberar agora, parando no meio" abertos, e nada muda até o "Liberar o Windows" da pergunta. Escolher "Estacionar quem está lá e liberar" e confirmar. Com o Windows livre, o menu passa a ter "Religar o Windows"; clicar traz a janela na Ponte e começa a religar, com os passos à vista. O log ganha `Pela bandeja: Liberar o Windows.` e `Pela bandeja: Religar o Windows.`
 
