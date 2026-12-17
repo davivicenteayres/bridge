@@ -4,9 +4,7 @@ use std::mem::size_of;
 use std::ptr::null_mut;
 
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
-
-const ERROR_PIPE_BUSY: i32 = 231;
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_PIPE_BUSY, HANDLE, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
@@ -138,6 +136,13 @@ fn descriptor(sddl: &str) -> io::Result<Local> {
     Ok(Local(descriptor))
 }
 
+fn is_busy(error: &io::Error) -> bool {
+    error
+        .raw_os_error()
+        .and_then(|code| u32::try_from(code).ok())
+        == Some(ERROR_PIPE_BUSY)
+}
+
 pub fn create_owner_only_pipe(name: &str) -> Result<NamedPipeServer, PipeError> {
     let sid = current_user_sid().map_err(PipeError::NoUser)?;
     let sddl = owner_only_sddl(&sid)
@@ -158,9 +163,7 @@ pub fn create_owner_only_pipe(name: &str) -> Result<NamedPipeServer, PipeError> 
     let created =
         unsafe { options.create_with_security_attributes_raw(name, (&raw mut attributes).cast()) };
     created.map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied
-            || error.raw_os_error() == Some(ERROR_PIPE_BUSY)
-        {
+        if error.kind() == io::ErrorKind::PermissionDenied || is_busy(&error) {
             PipeError::Taken
         } else {
             PipeError::Failed(error)
@@ -295,7 +298,7 @@ mod tests {
         for _ in 0..100 {
             match ClientOptions::new().open(name) {
                 Ok(client) => return client,
-                Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
+                Err(error) if is_busy(&error) => {
                     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                 }
                 Err(error) => panic!("{error}"),
