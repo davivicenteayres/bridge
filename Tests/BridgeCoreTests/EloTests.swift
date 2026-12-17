@@ -4,6 +4,7 @@ import Testing
 
 struct FakeEloMac: EloMac {
     var bridgeVersion = "0.1.0"
+    var parkWait: Duration = .seconds(180)
     var list = BackgroundSessionList(
         device: .mac,
         sessions: [
@@ -245,7 +246,7 @@ struct FakeEloMac: EloMac {
         let status = try #require(await talk.receive(EloProtocolTests.request("mac.status", "{}")).lines.first)
         #expect(
             status
-                == #"{"elo":1,"id":"r-1","ok":true,"result":{"availableBytes":10000,"bridge":"0.1.0","externalDisplay":false,"lidOpen":true,"memoryTotalBytes":16000,"memoryUsedBytes":6000,"onPower":true},"type":"response"}"#
+                == #"{"elo":1,"id":"r-1","ok":true,"result":{"availableBytes":10000,"bridge":"0.1.0","externalDisplay":false,"lidOpen":true,"memoryTotalBytes":16000,"memoryUsedBytes":6000,"onPower":true,"parkWaitSeconds":180},"type":"response"}"#
         )
         let sessions = try #require(await talk.receive(EloProtocolTests.request("mac.sessions", "{}")).lines.first)
         #expect(sessions.contains(#""kind":"background""#))
@@ -329,5 +330,24 @@ struct FakeEloMac: EloMac {
         _ = await talk.receive(Self.hello)
         let answer = try Self.answer(await talk.receive(Self.hello).lines.first)
         #expect(answer.error?.code == "bad_message")
+    }
+}
+
+@Suite struct ParkWaitTests {
+    @Test func theTurnNoteSaysTheMacsOwnWait() {
+        #expect(MacParker.turnNote(waitSeconds: 180).hasPrefix("Quem está no meio de um turno tem até 3 min pra terminar;"))
+        #expect(MacParker.turnNote(waitSeconds: 300).contains("até 5 min pra"))
+        #expect(MacParker.turnNote(waitSeconds: 90).contains("até 1 min e 30 s pra"))
+        #expect(MacParker.turnNote(waitSeconds: 45).contains("até 45 s pra"))
+        #expect(MacParker().waitLimit == MacParker.defaultWaitLimit)
+    }
+
+    @Test func macStatusSaysHowLongTheParkWaits() async throws {
+        var mac = FakeEloMac()
+        mac.parkWait = .seconds(300)
+        let talk = EloConversation(mac: mac)
+        _ = await talk.receive(EloConversationTests.hello)
+        let line = try #require(await talk.receive(EloProtocolTests.request("mac.status", "{}")).lines.first)
+        #expect(line.contains(#""parkWaitSeconds":300"#))
     }
 }

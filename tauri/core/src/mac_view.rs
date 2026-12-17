@@ -27,6 +27,8 @@ pub struct MacStatus {
     pub memory_used_bytes: u64,
     pub memory_total_bytes: u64,
     pub available_bytes: u64,
+    #[serde(default)]
+    pub park_wait_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

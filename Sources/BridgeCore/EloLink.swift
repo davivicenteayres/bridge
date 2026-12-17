@@ -333,6 +333,7 @@ extension Elo.Failure {
 
 public struct LiveEloMac: EloMac {
     public let bridgeVersion: String
+    public var parkWait: Duration { MacParker.defaultWaitLimit }
 
     public init(bridgeVersion: String) {
         self.bridgeVersion = bridgeVersion

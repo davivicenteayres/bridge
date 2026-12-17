@@ -74,7 +74,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 
 | Ação | `args` | O que devolve |
 |---|---|---|
-| `mac.status` | `{}` | O que a Ponte mostra do Mac: tomada, tampa, monitor, memória, versão da Bridge. |
+| `mac.status` | `{}` | O que a Ponte mostra do Mac: tomada, tampa, monitor, memória, versão da Bridge, e quanto o "Desligar tudo" espera um turno acabar (`parkWaitSeconds`, do `MacParker`, T5767; um Mac de antes não manda, e o Windows não diz o número). |
 | `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, pasta, estado, desde quando. |
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |

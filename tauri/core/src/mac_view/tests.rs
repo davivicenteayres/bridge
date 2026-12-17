@@ -285,6 +285,7 @@ async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
         settings: Some(result::<MacSettings>(lines[3])),
     };
     assert_eq!(read.status.memory_used_bytes, 6000);
+    assert_eq!(read.status.park_wait_seconds, Some(180));
     assert_eq!(
         read.settings
             .as_ref()
@@ -501,4 +502,10 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
         .expect("the view carries the settings");
     assert_eq!(settings.stay_here, Some(vec!["private-notes".to_owned()]));
     assert_eq!(settings.project_folders[0].folder, "side-project");
+}
+
+#[test]
+fn a_mac_from_before_the_wait_was_announced_still_reads() {
+    let old = r#"{"elo":1,"id":"r-1","ok":true,"result":{"availableBytes":1,"bridge":"0.1.0","externalDisplay":null,"lidOpen":null,"memoryTotalBytes":2,"memoryUsedBytes":1,"onPower":null},"type":"response"}"#;
+    assert_eq!(result::<MacStatus>(old).park_wait_seconds, None);
 }

@@ -191,6 +191,7 @@ impl DemoMac {
                 memory_used_bytes: 9_663_676_416,
                 memory_total_bytes: 17_179_869_184,
                 available_bytes: 7_516_192_768,
+                park_wait_seconds: Some(180),
             },
             sessions: MacSessions {
                 sessions: vec![

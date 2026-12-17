@@ -48,7 +48,18 @@ const doneWords: Record<MoveKind, (count: number) => string> = {
   resume: () => "O Mac religou.",
 };
 
-export function parkMessage(background: number, inTerminal: number): string {
+export function waitWords(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${minutes} min` : `${minutes} min e ${rest} s`;
+}
+
+export function parkMessage(
+  background: number,
+  inTerminal: number,
+  waitSeconds: number | null,
+): string {
   const parts = [
     background === 1
       ? "A sessão em segundo plano do Mac para, e o assento dela no canal fica guardado pra religar."
@@ -61,8 +72,9 @@ export function parkMessage(background: number, inTerminal: number): string {
         : `As ${inTerminal} abertas num terminal ficam ligadas.`,
     );
   }
+  const until = waitSeconds === null ? "um tempo" : `até ${waitWords(waitSeconds)}`;
   parts.push(
-    'Quem está no meio de um turno tem até 3 min pra terminar; quem não terminar fica ligado. Com "agora", todas param na hora.',
+    `Quem está no meio de um turno tem ${until} pra terminar; quem não terminar fica ligado. Com "agora", todas param na hora.`,
   );
   return parts.join(" ");
 }
