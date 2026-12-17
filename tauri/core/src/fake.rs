@@ -9,6 +9,7 @@ pub struct Call {
     pub arguments: Vec<String>,
     pub stdin: Option<Vec<u8>>,
     pub folder: Option<String>,
+    pub dies_with_bridge: bool,
 }
 
 type Answer = Box<dyn Fn(&Call) -> CommandResult + Send + Sync>;
@@ -60,6 +61,7 @@ impl CommandRunner for FakeRunner {
             arguments: request.arguments,
             stdin: request.stdin,
             folder: request.folder,
+            dies_with_bridge: request.dies_with_bridge,
         };
         let result = (self.answer)(&call);
         self.calls
@@ -103,6 +105,7 @@ mod tests {
                 arguments: vec!["--version".to_owned()],
                 stdin: None,
                 folder: None,
+                dies_with_bridge: false,
             }]
         );
     }

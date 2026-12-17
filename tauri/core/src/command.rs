@@ -52,6 +52,7 @@ pub struct CommandRequest {
     pub folder: Option<String>,
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
+    pub dies_with_bridge: bool,
 }
 
 impl CommandRequest {
@@ -67,6 +68,7 @@ impl CommandRequest {
             folder: None,
             timeout,
             on_line: None,
+            dies_with_bridge: false,
         }
     }
 
@@ -79,6 +81,12 @@ impl CommandRequest {
     #[must_use]
     pub fn with_stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn dying_with_the_bridge(mut self) -> Self {
+        self.dies_with_bridge = true;
         self
     }
 
@@ -103,6 +111,18 @@ impl CommandRunner for ProcessRunner {
         Box::pin(run_process(request))
     }
 }
+
+#[cfg(windows)]
+pub(crate) fn tie_to_bridge(process_id: Option<u32>) {
+    static JOB: std::sync::OnceLock<Option<bridge_win_sys::Job>> = std::sync::OnceLock::new();
+    let job = JOB.get_or_init(|| bridge_win_sys::Job::new().ok());
+    if let (Some(job), Some(process_id)) = (job, process_id) {
+        job.assign(process_id).ok();
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) const fn tie_to_bridge(_process_id: Option<u32>) {}
 
 async fn run_process(request: CommandRequest) -> CommandResult {
     let mut command = Command::new(&request.executable);
@@ -131,6 +151,9 @@ async fn run_process(request: CommandRequest) -> CommandResult {
             );
         }
     };
+    if request.dies_with_bridge {
+        tie_to_bridge(child.id());
+    }
     let input = child.stdin.take().zip(request.stdin);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -238,6 +261,16 @@ mod tests {
         } else {
             CommandRequest::new("/bin/sh", ["-c", script], LONG)
         }
+    }
+
+    #[tokio::test]
+    async fn a_command_tied_to_the_bridge_runs_like_any_other() {
+        let request = echo("amarrado").dying_with_the_bridge();
+        assert!(request.dies_with_bridge);
+        assert!(!echo("solto").dies_with_bridge);
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded());
+        assert_eq!(result.stdout.trim(), "amarrado");
     }
 
     fn copy_stdin() -> CommandRequest {

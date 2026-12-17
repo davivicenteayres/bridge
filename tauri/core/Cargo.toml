@@ -19,3 +19,6 @@ vt100 = "0.18"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt"] }
+
+[target.'cfg(windows)'.dependencies]
+bridge-win-sys = { path = "../win-sys" }

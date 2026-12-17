@@ -116,7 +116,7 @@ A base que vai rodar no Windows e no Mac. Por enquanto, além da janela, ela lis
 - **Nenhuma porta aberta e nenhuma credencial**, como na Bridge do Mac (§1 e §2).
 - **O que a tela recebe do núcleo é conferido** antes de virar tipo, e o que o núcleo recebe de fora segue a §5.
 - **Os comandos de sessão conferem a entrada no Rust.** O `resume_agent` só aceita um id de sessão na forma do núcleo, com a pasta tirada da lista, nunca da tela. A mensagem da retomada é fixa. O comando que a pessoa copia (`claude attach <id>`) só sai pra um id nessa forma.
-- **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo.
+- **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo. No Windows, os filhos curtos (uma consulta ao `claude` ou ao `kiwi`, o terminal do aceite) ficam num Job Object e morrem junto se a Bridge cair, sem deixar processo órfão. As sessões do Claude Code ficam de fora de propósito: elas têm que continuar quando a Bridge fecha.
 
 Permissão nova, plugin novo ou endereço novo na CSP muda esta seção no mesmo PR. O instalador ainda não é assinado; assinatura e atualização entram com a tarefa do instalador.
 

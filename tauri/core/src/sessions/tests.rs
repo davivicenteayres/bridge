@@ -739,3 +739,48 @@ fn a_session_the_list_gives_is_what_the_seat_matches_by_id() {
     let session: Session = parse_list(&list_of(&[WIN_IDLE]).stdout).unwrap().remove(0);
     assert_eq!(session.session_id.as_deref(), Some(WIN_SESSION));
 }
+
+#[tokio::test]
+async fn a_session_is_never_tied_to_the_bridge_but_the_short_commands_around_it_are() {
+    let (sessions, runner) = windows(|call| {
+        if is_list(call) {
+            list_of(&[WIN_ASLEEP])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    sessions
+        .start(&start_in("C:\\Users\\dev\\code\\side-project"))
+        .await
+        .unwrap();
+    sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap();
+    sessions.list().await;
+    sessions.stop("5af853de").await.unwrap();
+    sessions.stop_all().await.unwrap();
+    let tied: Vec<(String, bool)> = runner
+        .calls()
+        .iter()
+        .map(|call| {
+            let what = claude_arguments(call)
+                .iter()
+                .find(|argument| ["--bg", "agents", "stop", "daemon"].contains(&argument.as_str()))
+                .cloned()
+                .unwrap_or_default();
+            (what, call.dies_with_bridge)
+        })
+        .collect();
+    assert_eq!(
+        tied,
+        [
+            ("--bg".to_owned(), false),
+            ("agents".to_owned(), true),
+            ("--bg".to_owned(), false),
+            ("agents".to_owned(), true),
+            ("stop".to_owned(), true),
+            ("daemon".to_owned(), true),
+        ]
+    );
+}

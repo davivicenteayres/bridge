@@ -261,7 +261,7 @@ pub async fn read_seats(
 ) -> Option<ChannelSeats> {
     let kiwi = kiwi?;
     let result = runner
-        .run(CommandRequest::new(kiwi, SEATS_ARGUMENTS, timeout))
+        .run(CommandRequest::new(kiwi, SEATS_ARGUMENTS, timeout).dying_with_the_bridge())
         .await;
     ChannelSeats::parse(&result)
 }
