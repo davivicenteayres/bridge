@@ -1,9 +1,13 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use super::{
-    LINK_LOST, Link, MacAgent, MacFuture, MacProblem, MacReading, MacSeats, MacSessions, MacSource,
-    MacStatus, MacWatch, Mood, ago,
+    LINK_LOST, Link, MacAgent, MacFuture, MacProblem, MacReading, MacSeat, MacSeats, MacSessions,
+    MacSource, MacStatus, MacWatch, Mood, ago,
 };
 use crate::agents::Shown;
 use crate::roles::AgentRole;
@@ -26,9 +30,9 @@ const SEATS: &str = r#"{"channels":true,"seats":[
 
 fn reading() -> MacReading {
     MacReading {
-        status: serde_json::from_str::<MacStatus>(STATUS).expect("the Swift status reads"),
-        sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the Swift sessions read"),
-        seats: serde_json::from_str::<MacSeats>(SEATS).expect("the Swift seats read"),
+        status: serde_json::from_str::<MacStatus>(STATUS).expect("the status reads"),
+        sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the sessions read"),
+        seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
     }
 }
 
@@ -52,10 +56,18 @@ impl MacSource for QueuedMac {
     }
 }
 
-const NOON: Stamp = Stamp::from_unix(1_797_508_800);
+fn clock() -> impl Fn(u64) -> Instant {
+    let start = Instant::now();
+    move |seconds| start + Duration::from_secs(seconds)
+}
 
-const fn at(seconds: i64) -> Stamp {
-    Stamp::from_unix(NOON.unix() + seconds)
+async fn watching(
+    answers: impl IntoIterator<Item = Result<MacReading, MacProblem>>,
+) -> (MacWatch, impl Fn(u64) -> Instant) {
+    let watch = MacWatch::default();
+    let at = clock();
+    watch.refresh(&QueuedMac::new(answers), at(0)).await;
+    (watch, at)
 }
 
 #[test]
@@ -84,8 +96,7 @@ fn what_the_mac_writes_is_read_field_by_field() {
 
 #[test]
 fn before_any_reading_the_mac_card_says_the_bridges_are_not_linked() {
-    let watch = MacWatch::default();
-    let view = watch.view(NOON);
+    let view = MacWatch::default().view(Instant::now());
     assert_eq!(view.link, Link::NotLinked);
     assert_eq!(view.seen, None);
     assert_eq!(view.status, None);
@@ -94,8 +105,7 @@ fn before_any_reading_the_mac_card_says_the_bridges_are_not_linked() {
 
 #[tokio::test]
 async fn a_fresh_reading_shows_the_mac_sessions_without_any_button() {
-    let watch = MacWatch::default();
-    watch.refresh(&QueuedMac::new([Ok(reading())]), NOON).await;
+    let (watch, at) = watching([Ok(reading())]).await;
     let view = watch.view(at(2));
     assert_eq!(view.link, Link::Live);
     assert_eq!(view.seen.as_deref(), Some("agora"));
@@ -126,10 +136,9 @@ async fn a_fresh_reading_shows_the_mac_sessions_without_any_button() {
 
 #[tokio::test]
 async fn the_ponte_shows_who_each_running_agent_is_on_the_channels() {
-    let watch = MacWatch::default();
-    watch.refresh(&QueuedMac::new([Ok(reading())]), NOON).await;
+    let (watch, at) = watching([Ok(reading())]).await;
     assert_eq!(
-        watch.view(NOON).agents,
+        watch.view(at(0)).agents,
         [
             MacAgent {
                 name: "@b2".to_owned(),
@@ -151,8 +160,7 @@ async fn the_ponte_shows_who_each_running_agent_is_on_the_channels() {
 
 #[tokio::test]
 async fn an_old_reading_says_how_old_it_is_and_never_passes_for_live() {
-    let watch = MacWatch::default();
-    watch.refresh(&QueuedMac::new([Ok(reading())]), NOON).await;
+    let (watch, at) = watching([Ok(reading())]).await;
     assert_eq!(watch.view(at(45)).link, Link::Live);
     let old = watch.view(at(46));
     assert_eq!(old.link, Link::Stale);
@@ -161,15 +169,27 @@ async fn an_old_reading_says_how_old_it_is_and_never_passes_for_live() {
 }
 
 #[tokio::test]
+async fn a_clock_that_goes_back_never_turns_an_old_reading_live() {
+    let watch = MacWatch::default();
+    let at = clock();
+    watch
+        .refresh(&QueuedMac::new([Ok(reading())]), at(60))
+        .await;
+    assert_eq!(watch.view(at(0)).link, Link::Stale);
+    assert_eq!(watch.view(at(61)).link, Link::Live);
+}
+
+#[tokio::test]
 async fn when_the_link_drops_the_last_reading_stays_marked_old_with_the_reason() {
     let watch = MacWatch::default();
+    let at = clock();
     let mac = QueuedMac::new([
         Ok(reading()),
         Err(MacProblem::NotLinked),
         Err(MacProblem::Failed("O Mac não respondeu.".to_owned())),
         Ok(reading()),
     ]);
-    watch.refresh(&mac, NOON).await;
+    watch.refresh(&mac, at(0)).await;
     watch.refresh(&mac, at(15)).await;
     let dropped = watch.view(at(16));
     assert_eq!(dropped.link, Link::Stale);
@@ -192,24 +212,16 @@ async fn when_the_link_drops_the_last_reading_stays_marked_old_with_the_reason()
 
 #[tokio::test]
 async fn a_mac_that_never_answered_is_not_linked_and_says_why_when_it_knows() {
-    let watch = MacWatch::default();
-    watch
-        .refresh(&QueuedMac::new([Err(MacProblem::NotLinked)]), NOON)
-        .await;
-    assert_eq!(watch.view(NOON).link, Link::NotLinked);
-    assert_eq!(watch.view(NOON).problem, None);
-    let failed = MacWatch::default();
-    failed
-        .refresh(
-            &QueuedMac::new([Err(MacProblem::Failed(
-                "O Mac recusou a leitura.".to_owned(),
-            ))]),
-            NOON,
-        )
-        .await;
-    assert_eq!(failed.view(NOON).link, Link::NotLinked);
+    let (unlinked, at) = watching([Err(MacProblem::NotLinked)]).await;
+    assert_eq!(unlinked.view(at(0)).link, Link::NotLinked);
+    assert_eq!(unlinked.view(at(0)).problem, None);
+    let (failed, at) = watching([Err(MacProblem::Failed(
+        "O Mac recusou a leitura.".to_owned(),
+    ))])
+    .await;
+    assert_eq!(failed.view(at(0)).link, Link::NotLinked);
     assert_eq!(
-        failed.view(NOON).problem.as_deref(),
+        failed.view(at(0)).problem.as_deref(),
         Some("O Mac recusou a leitura.")
     );
 }
@@ -241,4 +253,54 @@ fn the_session_problem_from_the_mac_reaches_the_card() {
         view.problem.as_deref(),
         Some("Não consegui listar as sessões.")
     );
+}
+
+#[derive(Deserialize)]
+struct Answer<T> {
+    result: T,
+}
+
+fn result<T: DeserializeOwned>(line: &str) -> T {
+    serde_json::from_str::<Answer<T>>(line)
+        .expect("a response line from the Swift")
+        .result
+}
+
+#[tokio::test]
+async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
+    let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
+    assert_eq!(lines.len(), 3);
+    let read = MacReading {
+        status: result::<MacStatus>(lines[0]),
+        sessions: result::<MacSessions>(lines[1]),
+        seats: result::<MacSeats>(lines[2]),
+    };
+    assert_eq!(read.status.memory_used_bytes, 6000);
+    assert_eq!(read.sessions.problem, None);
+    let (watch, at) = watching([Ok(read)]).await;
+    let view = watch.view(at(1));
+    assert_eq!(view.link, Link::Live);
+    assert_eq!(view.background.len(), 1);
+    assert_eq!(view.in_terminal.len(), 1);
+    assert_eq!(view.in_terminal[0].label, "0f0f0f0f");
+    assert_eq!(
+        view.agents,
+        [MacAgent {
+            name: "@warm-koala".to_owned(),
+            role: Some(AgentRole::Builder),
+            project: "side-project".to_owned(),
+            task: Some("Exportar em PDF".to_owned()),
+            mood: Mood::NeedsYou,
+        }]
+    );
+}
+
+#[test]
+fn a_seat_that_comes_with_a_token_or_a_link_keeps_neither() {
+    let line = r#"{"channel":"side-project","handle":"b1","link":"kiwi://open/0123456789abcdef0123456789abcdef?ask=57","needsPerson":false,"running":true,"token":"kst_0123456789abcdef0123456789"}"#;
+    let seat: MacSeat = serde_json::from_str(line).expect("extra keys are ignored");
+    let kept = format!("{seat:?}");
+    assert!(!kept.contains("kst_"), "{kept}");
+    assert!(!kept.contains("kiwi://"), "{kept}");
+    assert_eq!(seat.handle, "b1");
 }

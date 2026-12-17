@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -271,7 +271,7 @@ fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<Strin
 
 #[derive(Default)]
 struct Watched {
-    last: Option<(MacReading, Stamp)>,
+    last: Option<(MacReading, Instant)>,
     problem: Option<MacProblem>,
 }
 
@@ -281,7 +281,7 @@ pub struct MacWatch {
 }
 
 impl MacWatch {
-    pub async fn refresh(&self, source: &dyn MacSource, now: Stamp) {
+    pub async fn refresh(&self, source: &dyn MacSource, now: Instant) {
         let read = source.read().await;
         let mut watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         match read {
@@ -293,7 +293,7 @@ impl MacWatch {
         }
     }
 
-    pub fn view(&self, now: Stamp) -> MacView {
+    pub fn view(&self, now: Instant) -> MacView {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
             MacProblem::NotLinked => LINK_LOST.to_owned(),
@@ -305,14 +305,13 @@ impl MacWatch {
                 Some(MacProblem::NotLinked) | None => None,
             });
         };
-        let age = now.unix().saturating_sub(read_at.unix()).max(0);
-        let fresh = i64::try_from(MAC_FRESH_FOR.as_secs()).unwrap_or(i64::MAX);
-        let link = if watched.problem.is_none() && age <= fresh {
-            Link::Live
-        } else {
-            Link::Stale
+        let age = now.checked_duration_since(*read_at);
+        let link = match age {
+            Some(age) if watched.problem.is_none() && age <= MAC_FRESH_FOR => Link::Live,
+            _ => Link::Stale,
         };
-        view_of(reading, link, ago(age), problem)
+        let seconds = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
+        view_of(reading, link, ago(seconds), problem)
     }
 }
 
