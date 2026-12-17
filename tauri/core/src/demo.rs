@@ -1,7 +1,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
@@ -118,13 +118,21 @@ struct DemoSession {
     background: bool,
     pid: Option<i64>,
     state: &'static str,
-    started_at: u64,
+    started_ago_ms: u64,
     seat: Option<&'static str>,
     listed: bool,
 }
 
+fn demo_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 impl DemoSession {
-    fn entry(&self, home: &str, separator: char) -> String {
+    fn entry(&self, home: &str, separator: char, now_ms: u64) -> String {
         let cwd = format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
         let pid = self
             .pid
@@ -147,7 +155,10 @@ impl DemoSession {
         };
         format!(
             r#"{{{pid}{id}"cwd":"{cwd}","kind":"{kind}","startedAt":{},"sessionId":"{}","name":"{}",{status}"state":"{}"}}"#,
-            self.started_at, self.session_id, self.name, self.state
+            now_ms.saturating_sub(self.started_ago_ms),
+            self.session_id,
+            self.name,
+            self.state
         )
     }
 
@@ -270,7 +281,7 @@ impl DemoRunner {
                     background: true,
                     pid: Some(4101),
                     state: "working",
-                    started_at: 1_797_268_338_669,
+                    started_ago_ms: 42 * 60_000,
                     seat: Some("b1"),
                     listed: true,
                 },
@@ -282,7 +293,7 @@ impl DemoRunner {
                     background: true,
                     pid: Some(4102),
                     state: "blocked",
-                    started_at: 1_797_268_000_000,
+                    started_ago_ms: (2 * 60 + 5) * 60_000,
                     seat: Some("b2"),
                     listed: true,
                 },
@@ -294,7 +305,7 @@ impl DemoRunner {
                     background: true,
                     pid: None,
                     state: "done",
-                    started_at: 1_797_260_000_000,
+                    started_ago_ms: (5 * 60 + 20) * 60_000,
                     seat: Some("rev"),
                     listed: true,
                 },
@@ -306,7 +317,7 @@ impl DemoRunner {
                     background: false,
                     pid: Some(4104),
                     state: "done",
-                    started_at: 1_797_250_000_000,
+                    started_ago_ms: 27 * 60 * 60_000,
                     seat: None,
                     listed: true,
                 },
@@ -342,10 +353,11 @@ impl DemoRunner {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         match (program, words.as_slice()) {
             (DEMO_CLAUDE, ["agents", ..]) => {
+                let now_ms = demo_now_ms();
                 let listed: Vec<String> = sessions
                     .iter()
                     .filter(|session| session.listed)
-                    .map(|session| session.entry(home, separator))
+                    .map(|session| session.entry(home, separator, now_ms))
                     .collect();
                 CommandResult::success(format!("[{}]", listed.join(",")))
             }
@@ -667,6 +679,29 @@ mod tests {
             shown.background[0].folder,
             "C:\\Users\\dev\\code\\side-project"
         );
+    }
+
+    #[tokio::test]
+    async fn the_demo_sessions_started_a_while_ago_counted_from_now() {
+        let (sessions, _) = demo(Computer::Windows);
+        let before = demo_now_ms();
+        let shown = view(&sessions.list().await);
+        let after = demo_now_ms();
+        let ago = |line: &crate::agents::AgentLine, since: u64| {
+            line.running_since_ms.map(|start| {
+                let start = start as u64;
+                (since.saturating_sub(start), start)
+            })
+        };
+        let b1 = ago(&shown.background[0], before).expect("b1 is running");
+        let b1_upper = ago(&shown.background[0], after).expect("b1 is running");
+        assert!(
+            b1.0 <= 42 * 60_000 && b1_upper.0 >= 42 * 60_000,
+            "{b1:?} {b1_upper:?}"
+        );
+        let b2 = ago(&shown.background[1], after).expect("b2 is running");
+        assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
+        assert_eq!(shown.background[2].running_since_ms, None);
     }
 
     #[tokio::test]

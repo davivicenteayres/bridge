@@ -77,6 +77,7 @@ pub struct AgentLine {
     pub end_action: Option<String>,
     pub attach_command: Option<String>,
     pub parked: Option<String>,
+    pub running_since_ms: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -144,6 +145,7 @@ fn line(session: &Session) -> AgentLine {
         end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
         parked: None,
+        running_since_ms: session.is_alive().then_some(session.started_at_ms),
     }
 }
 
@@ -203,6 +205,23 @@ mod tests {
             waiting_for: None,
             started_at_ms: 1.0,
         }
+    }
+
+    #[test]
+    fn a_running_session_says_since_when_and_a_stopped_one_does_not() {
+        let mut alive = session(Kind::Background, Some(State::Working), Some(10));
+        alive.started_at_ms = 1_797_268_338_669.0;
+        assert_eq!(
+            super::line(&alive).running_since_ms,
+            Some(1_797_268_338_669.0)
+        );
+        let asleep = session(Kind::Background, Some(State::Done), None);
+        assert_eq!(super::line(&asleep).running_since_ms, None);
+        let json = serde_json::to_string(&super::line(&alive)).unwrap();
+        assert!(
+            json.contains(r#""runningSinceMs":1797268338669.0"#),
+            "{json}"
+        );
     }
 
     #[test]

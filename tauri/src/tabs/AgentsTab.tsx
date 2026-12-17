@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import {
   moodOf,
+  runningFor,
+  runningHint,
   sessionsLine,
   shownTint,
   shownWords,
@@ -40,6 +42,7 @@ function Row({
   note,
   actions,
   extra,
+  now,
 }: {
   line: AgentLine;
   computer: Computer;
@@ -47,6 +50,7 @@ function Row({
   note: LineNotes[string];
   actions: AgentActions;
   extra: Extra | null;
+  now: number | null;
 }) {
   return (
     <li className="session-row">
@@ -56,6 +60,7 @@ function Row({
         <span className="mono secondary session-folder" title={line.folder}>
           {line.folderName}
         </span>
+        {now === null ? null : <Running line={line} now={now} />}
         {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
         {line.parked ? (
           <span className="pill gray">estacionado</span>
@@ -118,6 +123,16 @@ function Row({
   );
 }
 
+function Running({ line, now }: { line: AgentLine; now: number }) {
+  const running = runningFor(line, now);
+  if (running === null) return null;
+  return (
+    <span className="secondary session-running" title={runningHint}>
+      {running}
+    </span>
+  );
+}
+
 function Block({
   title,
   lines,
@@ -126,6 +141,7 @@ function Block({
   notes,
   actions,
   extraFor = noExtra,
+  now = null,
 }: {
   title: string;
   lines: AgentLine[];
@@ -134,6 +150,7 @@ function Block({
   notes: LineNotes;
   actions: AgentActions;
   extraFor?: ExtraFor;
+  now?: number | null;
 }) {
   if (lines.length === 0) return null;
   return (
@@ -149,6 +166,7 @@ function Block({
             note={notes[line.id]}
             actions={actions}
             extra={extraFor(line)}
+            now={now}
           />
         ))}
       </ul>
@@ -217,6 +235,7 @@ function HereCard({
             notes={notes}
             actions={actions}
             extraFor={send}
+            now={agents.now}
           />
           <Block
             title="Abertas num terminal"
@@ -225,6 +244,7 @@ function HereCard({
             busy={busy}
             notes={notes}
             actions={actions}
+            now={agents.now}
           />
         </>
       ) : null}

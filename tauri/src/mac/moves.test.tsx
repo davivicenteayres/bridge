@@ -50,6 +50,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     endAction: null,
     attachCommand: null,
     parked: null,
+    runningSinceMs: null,
     ...over,
   };
 }
@@ -223,6 +224,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const html = renderToStaticMarkup(
     <AgentsTab here={windows} actions={nothing} agents={agents} mac={view()} moves={moves()} />,

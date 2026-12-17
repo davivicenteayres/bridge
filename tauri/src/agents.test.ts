@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   moodOf,
+  parseLine,
+  runningFor,
+  runningWords,
   parseAgents,
   parseConfirmation,
   parseNote,
@@ -106,4 +109,48 @@ test("the confirmation and the note of a stop are checked too", () => {
   });
   expect(parseNote({ text: "x", problem: "no" })).toBeNull();
   expect(parseNote("x")).toBeNull();
+});
+
+test("how long a session has run reads like the Mac's Format.running", () => {
+  const cases: [number, string][] = [
+    [0, "agora"],
+    [59, "agora"],
+    [60, "1 min"],
+    [3599, "59 min"],
+    [3600, "1 h"],
+    [3600 + 60, "1 h 1 min"],
+    [86_399, "23 h 59 min"],
+    [86_400, "1 d 0 h"],
+    [3 * 86_400 + 5 * 3600 + 59, "3 d 5 h"],
+    [-30, "agora"],
+  ];
+  for (const [seconds, words] of cases) expect(runningWords(seconds)).toBe(words);
+});
+
+test("the start of a running session is checked before it becomes a number", () => {
+  const base = {
+    id: "a-1",
+    label: "side-project-b1",
+    folder: "/home/dev/side-project",
+    folderName: "side-project",
+    shortId: null,
+    sessionId: null,
+    shown: "working",
+    inTerminal: false,
+    canResume: false,
+    endAction: null,
+    attachCommand: null,
+    parked: null,
+  };
+  expect(parseLine({ ...base, runningSinceMs: 1_797_268_338_669 })?.runningSinceMs).toBe(
+    1_797_268_338_669,
+  );
+  expect(parseLine({ ...base, runningSinceMs: null })?.runningSinceMs).toBeNull();
+  expect(parseLine(base)?.runningSinceMs).toBeNull();
+  for (const bad of ["1797268338669", -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(parseLine({ ...base, runningSinceMs: bad })).toBeNull();
+  }
+  const started = parseLine({ ...base, runningSinceMs: 1_000_000 });
+  expect(started === null ? null : runningFor(started, 1_000_000 + 90_000)).toBe("1 min");
+  expect(runningFor({ ...base, shown: "working", runningSinceMs: null }, 5)).toBeNull();
 });

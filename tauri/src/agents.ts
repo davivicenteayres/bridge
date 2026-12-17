@@ -28,6 +28,7 @@ export type AgentLine = {
   endAction: string | null;
   attachCommand: string | null;
   parked: string | null;
+  runningSinceMs: number | null;
 };
 
 export type AgentsView = {
@@ -39,7 +40,7 @@ export type AgentsView = {
 
 export type AgentsState =
   | { state: "looking" }
-  | { state: "seen"; view: AgentsView }
+  | { state: "seen"; view: AgentsView; now: number }
   | { state: "failed"; why: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,6 +54,11 @@ function text(value: unknown): string | null {
 function optionalText(value: unknown): string | null | undefined {
   if (value === null || value === undefined) return null;
   return typeof value === "string" ? value : undefined;
+}
+
+function optionalStamp(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 function parseShown(value: unknown): Shown | null {
@@ -70,6 +76,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const attachCommand = optionalText(value["attachCommand"]);
   const endAction = optionalText(value["endAction"]);
   const parked = optionalText(value["parked"]);
+  const runningSinceMs = optionalStamp(value["runningSinceMs"]);
   const shown = parseShown(value["shown"]);
   const { inTerminal, canResume } = value;
   if (
@@ -82,6 +89,7 @@ export function parseLine(value: unknown): AgentLine | null {
     attachCommand === undefined ||
     endAction === undefined ||
     parked === undefined ||
+    runningSinceMs === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
     typeof canResume !== "boolean"
@@ -101,7 +109,26 @@ export function parseLine(value: unknown): AgentLine | null {
     endAction,
     attachCommand,
     parked,
+    runningSinceMs,
   };
+}
+
+export const runningHint = "Há quanto tempo este agente está rodando";
+
+export function runningWords(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return "agora";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86_400) {
+    const minutes = Math.floor((s % 3600) / 60);
+    const hours = Math.floor(s / 3600);
+    return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+  }
+  return `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h`;
+}
+
+export function runningFor(line: AgentLine, now: number): string | null {
+  return line.runningSinceMs === null ? null : runningWords((now - line.runningSinceMs) / 1000);
 }
 
 function parseLines(value: unknown): AgentLine[] | null {
@@ -241,7 +268,9 @@ export function useAgents(every = 10_000): {
   const look = useCallback(async () => {
     try {
       const view = parseAgents(await invoke("list_agents"));
-      setAgents(view ? { state: "seen", view } : { state: "failed", why: unknownAnswer });
+      setAgents(
+        view ? { state: "seen", view, now: Date.now() } : { state: "failed", why: unknownAnswer },
+      );
     } catch (error) {
       setAgents({ state: "failed", why: why(error) });
     }
