@@ -8,6 +8,8 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{ChildStdin, Command};
 
+use crate::log::{Area, LogHint};
+
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -74,6 +76,7 @@ pub struct CommandRequest {
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
     pub dies_with_bridge: bool,
+    pub log: LogHint,
 }
 
 impl CommandRequest {
@@ -91,6 +94,7 @@ impl CommandRequest {
             timeout,
             on_line: None,
             dies_with_bridge: false,
+            log: LogHint::default(),
         }
     }
 
@@ -115,6 +119,24 @@ impl CommandRequest {
     #[must_use]
     pub const fn dying_with_the_bridge(mut self) -> Self {
         self.dies_with_bridge = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn in_area(mut self, area: Area) -> Self {
+        self.log.area = Some(area);
+        self
+    }
+
+    #[must_use]
+    pub fn expecting(mut self, codes: impl IntoIterator<Item = i32>) -> Self {
+        self.log.expected = codes.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub const fn as_routine(mut self) -> Self {
+        self.log.routine = true;
         self
     }
 
