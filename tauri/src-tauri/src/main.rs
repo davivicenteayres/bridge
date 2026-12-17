@@ -17,8 +17,9 @@ use std::time::SystemTime;
 
 use bridge_core::Computer;
 use bridge_core::instance::Opening;
-use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
+use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
+use tauri::webview::PageLoadEvent;
 
 #[tauri::command]
 fn this_computer() -> Computer {
@@ -198,6 +199,14 @@ fn main() -> ExitCode {
             }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
+        })
+        .on_page_load(|_, payload| {
+            let finished = matches!(payload.event(), PageLoadEvent::Finished);
+            bridge_core::log::write(
+                Level::Info,
+                Area::App,
+                &page_load_line(finished, payload.url().as_str()),
+            );
         })
         .on_window_event(tray::on_window_event)
         .manage(agents)

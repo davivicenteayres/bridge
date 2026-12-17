@@ -1,4 +1,4 @@
-param([int]$Seconds = 10, [switch]$Demo, [switch]$Tray)
+param([int]$Seconds = 10, [int]$LoadSeconds = 30, [switch]$Demo, [switch]$Tray)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
@@ -29,6 +29,38 @@ function Read-Window([IntPtr]$handle) {
   return @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
 }
 
+function Get-PageProcesses([int]$appId) {
+  $all = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'")
+  $ours = @{ $appId = $true }
+  do {
+    $grew = $false
+    foreach ($process in $all) {
+      if (-not $ours.ContainsKey([int]$process.ProcessId) -and $ours.ContainsKey([int]$process.ParentProcessId)) {
+        $ours[[int]$process.ProcessId] = $true
+        $grew = $true
+      }
+    }
+  } while ($grew)
+  return @($all | Where-Object { $ours.ContainsKey([int]$_.ProcessId) })
+}
+
+function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [double]$waited) {
+  $client = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+  $runtime = @(
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$client",
+    "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$client",
+    "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$client"
+  ) | ForEach-Object { (Get-ItemProperty -LiteralPath $_ -Name pv -ErrorAction SilentlyContinue).pv } | Where-Object { $_ } | Select-Object -First 1
+  if (-not $runtime) { $runtime = "não achei a versão" }
+  $pages = Get-PageProcesses $app.Id
+  $renderers = @($pages | Where-Object { $_.CommandLine -match '--type=renderer' }).Count
+  $answer = if ($null -eq $firstAnswer) { "a página não respondeu em $([math]::Round($waited, 1)) s" } else { "a primeira resposta da página veio $firstAnswer s depois de abrir" }
+  $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
+  $loads = if (Test-Path -LiteralPath $appLog) { @(Select-String -LiteralPath $appLog -SimpleMatch "A p$([char]0xE1)gina" | Select-Object -Last 4 | ForEach-Object { $_.Line }) } else { @() }
+  $said = if ($loads.Count -gt 0) { $loads -join " / " } else { "nenhuma linha da página no log ($appLog): o WebView2 não começou a carregar" }
+  return "$answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
+}
+
 $app = if ($Demo) { Start-Process -FilePath $exe -ArgumentList "--demo" -PassThru } else { Start-Process -FilePath $exe -PassThru }
 try {
   for ($i = 1; $i -le $Seconds; $i++) {
@@ -43,12 +75,18 @@ try {
   $session = "side-project-b1"
   $footer = "Mac $([char]0xB7) conectado"
   $texts = @()
-  for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and ($texts -notcontains $session -or $texts -notcontains $footer))); $i++) {
+  $firstAnswer = $null
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  do {
     Start-Sleep -Milliseconds 500
-    $texts = Read-Window $app.MainWindowHandle
-  }
+    $texts = @(Read-Window $app.MainWindowHandle)
+    if ($null -eq $firstAnswer -and $texts.Count -gt 0) { $firstAnswer = [math]::Round(((Get-Date) - $app.StartTime).TotalSeconds, 1) }
+    $ready = $texts -contains $wanted -and (-not $Demo -or ($texts -contains $session -and $texts -contains $footer))
+  } while (-not $ready -and $clock.Elapsed.TotalSeconds -lt $LoadSeconds)
+  $page = Explain-Page $app $firstAnswer $clock.Elapsed.TotalSeconds
+  Write-Output "a página: $page"
   Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
-  if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | ')" }
+  if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | '). A página: $page" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
