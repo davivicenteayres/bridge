@@ -48,6 +48,8 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         return nil
     }
 
+    public var rejoinCommand: String { "kiwi join \(channelCode) --as \(handle)" }
+
     static func isName(_ s: String) -> Bool {
         !s.isEmpty && s.count <= 64 && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }
     }
@@ -60,7 +62,8 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         """
         A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
         O código chegou como estava, com as mudanças ainda sem commit. Antes de qualquer outra coisa, rode daqui \
-        `kiwi join \(channelCode)` pra retomar teu assento no canal como \(handle): é a mesma chave, então não precisa de convite. \
+        `\(rejoinCommand)` pra retomar teu assento no canal como \(handle): é a mesma chave, então não precisa de convite. \
+        Rode exatamente assim, sem `--invite` e sem trocar o `--as`: sem ele, o `kiwi` pede uma entrada nova com outro nome. \
         Depois continue de onde parou; caminhos do Windows (\(windowsFolder == nil ? "/home/…" : "C:\\…")) nas mensagens antigas agora ficam nesta pasta.
         """
     }
