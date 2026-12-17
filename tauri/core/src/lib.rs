@@ -8,6 +8,7 @@ mod fake;
 mod game_mode;
 mod history;
 mod history_screen;
+pub mod log;
 mod parked;
 mod preset_choices;
 mod presets;
