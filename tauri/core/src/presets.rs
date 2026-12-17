@@ -102,24 +102,26 @@ impl PresetTools {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
-    pub id: String,
-    pub name: String,
-    pub shortcut: String,
-    pub program: String,
-    pub model: PresetModel,
-    pub effort: PresetEffort,
-    pub context_window: u32,
-    pub tools: PresetTools,
-    pub extra_instructions: String,
-    pub skip_permissions: bool,
+    pub built_in: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels_role: Option<String>,
-    pub built_in: bool,
+    pub context_window: i64,
+    pub effort: PresetEffort,
+    pub extra_instructions: String,
+    pub id: String,
+    pub model: PresetModel,
+    pub name: String,
+    #[serde(default)]
+    pub open_from_outside: bool,
+    pub program: String,
+    pub shortcut: String,
+    pub skip_permissions: bool,
+    pub tools: PresetTools,
 }
 
 pub const MCP_CONFIG_PATH: &str = "$HOME/.claude/ccd-mcp.json";
-pub const WINDOW_MIN: u32 = 50_000;
-pub const WINDOW_MAX: u32 = 1_000_000;
+pub const WINDOW_MIN: i64 = 50_000;
+pub const WINDOW_MAX: i64 = 1_000_000;
 
 impl Preset {
     fn built_in(
@@ -128,7 +130,7 @@ impl Preset {
         shortcut: &str,
         model: PresetModel,
         effort: PresetEffort,
-        context_window: u32,
+        context_window: i64,
         role: &str,
     ) -> Self {
         Self {
@@ -144,6 +146,7 @@ impl Preset {
             skip_permissions: true,
             channels_role: Some(role.to_owned()),
             built_in: true,
+            open_from_outside: false,
         }
     }
 
@@ -180,6 +183,7 @@ impl Preset {
             skip_permissions: false,
             channels_role: None,
             built_in: false,
+            open_from_outside: false,
         }
     }
 
@@ -279,8 +283,8 @@ impl std::error::Error for StoreError {}
 
 #[derive(Serialize, Deserialize)]
 struct PresetFile {
-    version: u32,
     presets: Vec<Preset>,
+    version: u32,
 }
 
 pub struct PresetStore {
@@ -374,6 +378,7 @@ impl PresetStore {
             name: unique_name(&format!("{} (cópia)", original.name), &all),
             shortcut: String::new(),
             skip_permissions: false,
+            open_from_outside: false,
             built_in: false,
             ..original.clone()
         };
@@ -415,7 +420,7 @@ impl PresetStore {
         let text = serde_json::to_string_pretty(&file)
             .map_err(|error| StoreError::Unwritable(error.to_string()))?;
         let mut temporary = self.path.clone().into_os_string();
-        temporary.push(".tmp");
+        temporary.push(format!(".{}.{}.tmp", std::process::id(), new_id()));
         fs::write(&temporary, text).map_err(unwritable)?;
         fs::rename(&temporary, &self.path).map_err(unwritable)
     }
@@ -445,7 +450,7 @@ fn new_id() -> String {
 mod tests {
     use super::*;
 
-    fn ccd_args(window: u32, model: &str, effort: &str) -> Vec<String> {
+    fn ccd_args(window: i64, model: &str, effort: &str) -> Vec<String> {
         [
             "--tools",
             "Bash,Read,Edit,Write,Grep,Glob,ToolSearch,WebFetch,WebSearch,Monitor,NotebookEdit,TaskStop",
@@ -664,6 +669,72 @@ mod tests {
         ] {
             assert!(text.contains(key), "{key}");
         }
+    }
+
+    #[test]
+    fn the_windows_choice_survives_a_save_and_never_goes_into_a_copy() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","openFromOutside":true,"program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean"}],"version":1}"#;
+        fs::write(temp.store.path(), swift).unwrap();
+        assert!(temp.store.load().unwrap()[6].open_from_outside);
+        let other = temp.store.create("Outro").unwrap();
+        assert!(!other.open_from_outside);
+        temp.store.delete(&other.id).unwrap();
+        temp.store.reset("lead").unwrap();
+        let docs = temp.store.load().unwrap().remove(6);
+        assert_eq!(docs.id, "docs");
+        assert!(docs.open_from_outside);
+        assert!(!temp.store.duplicate("docs").unwrap().open_from_outside);
+        assert!(Preset::built_ins().iter().all(|p| !p.open_from_outside));
+    }
+
+    #[test]
+    fn a_window_out_of_range_in_the_file_is_refused_on_save_not_on_load() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let file = r#"{"presets":[{"builtIn":false,"contextWindow":5000000000,"effort":"medium","extraInstructions":"","id":"big","model":"claude-opus-5-5","name":"Grande","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"},{"builtIn":false,"contextWindow":-1,"effort":"medium","extraInstructions":"","id":"neg","model":"claude-opus-5-5","name":"Negativo","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}"#;
+        fs::write(temp.store.path(), file).unwrap();
+        let all = temp.store.load().unwrap();
+        assert_eq!(all.len(), 8);
+        assert_eq!(all[6].context_window, 5_000_000_000);
+        assert!(all[6].problem().is_some() && all[7].problem().is_some());
+        assert!(matches!(
+            temp.store.save(&all[6]),
+            Err(StoreError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn the_keys_come_out_in_the_order_swift_writes_them() {
+        let temp = TempStore::new();
+        temp.store.create("Docs").unwrap();
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        let keys = [
+            "\"builtIn\"",
+            "\"channelsRole\"",
+            "\"contextWindow\"",
+            "\"effort\"",
+            "\"extraInstructions\"",
+            "\"id\"",
+            "\"model\"",
+            "\"name\"",
+            "\"openFromOutside\"",
+            "\"program\"",
+            "\"shortcut\"",
+            "\"skipPermissions\"",
+            "\"tools\"",
+        ];
+        let lead = &text[..text.find("\"tools\"").unwrap() + 7];
+        let places: Vec<usize> = keys.iter().map(|key| lead.find(key).unwrap()).collect();
+        assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "{lead}");
+        assert!(text.find("\"presets\"").unwrap() < text.find("\"version\"").unwrap());
+        let left: Vec<_> = fs::read_dir(&temp.folder)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(left, ["presets.json"]);
     }
 
     #[test]
