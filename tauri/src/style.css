@@ -427,11 +427,11 @@ small {
 }
 
 .tokens {
-  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 12px;
-  padding-top: 16px;
+  padding-top: 14px;
 }
 
 .token {
