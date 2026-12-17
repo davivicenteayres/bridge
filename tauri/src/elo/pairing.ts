@@ -1,0 +1,136 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { EloLinkState } from "./link.ts";
+
+export type KeyView =
+  | { state: "reading" }
+  | { state: "read"; supported: boolean; hasKey: boolean }
+  | { state: "unreadable" };
+
+export type PairView =
+  | { state: "idle" }
+  | { state: "confirming" }
+  | { state: "working" }
+  | { state: "code"; code: string }
+  | { state: "failed"; problem: string };
+
+export type PairAction = "register" | "again" | "confirm" | "cancel" | "done";
+
+export type PairButton = {
+  label: string;
+  action: PairAction;
+  primary: boolean;
+  enabled: boolean;
+  focus?: boolean;
+};
+
+export type PairCardModel = {
+  says: string[];
+  problem: string | null;
+  code: string | null;
+  buttons: PairButton[];
+};
+
+export const pairTexts = {
+  title: "Windows Hello",
+  needed:
+    "Pra este Windows pedir coisas ao Mac, a chave do Windows Hello precisa estar registrada lá. É uma vez só.",
+  hasKey:
+    "Este Windows já tem a chave da Bridge. Registre no Mac pra usar a mesma, ou registre de novo com uma chave nova.",
+  noLink: "Ligue o elo nos Ajustes da Bridge do Mac pra registrar.",
+  noHello:
+    "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows.",
+  reading: "Olhando o Windows Hello…",
+  unreadable: "A Bridge não conseguiu olhar o Windows Hello. Feche e abra de novo.",
+  working: "Registrando… se o Windows Hello pedir, confirme com o PIN ou a biometria.",
+  compare:
+    "Confira no Mac: o cartão da Bridge de lá mostra o mesmo código. Se for igual, aceite no Mac com o Touch ID.",
+  noAnswer: "O Mac não avisa este Windows: a chave vale a partir do aceite lá.",
+  register: "Registrar no Mac",
+  again: "Registrar de novo",
+  done: "Pronto",
+  cancel: "Cancelar",
+  confirmAgain:
+    "A chave de agora deixa de valer. Até o Mac aceitar a nova, nada que mude o Mac pode ser aprovado deste Windows.",
+  failed: "O registro não deu certo.",
+} as const;
+
+export function formatCode(code: string): string {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+}
+
+export function parseKeyState(value: unknown): KeyView {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { state: "unreadable" };
+  }
+  const supported: unknown = Reflect.get(value, "supported");
+  const hasKey: unknown = Reflect.get(value, "hasKey");
+  if (typeof supported !== "boolean" || typeof hasKey !== "boolean") return { state: "unreadable" };
+  return { state: "read", supported, hasKey };
+}
+
+export function parseCode(value: unknown): string | null {
+  return typeof value === "string" && /^[0-9]{6}$/.test(value) ? value : null;
+}
+
+export function problemOf(error: unknown): string {
+  return typeof error === "string" && error !== "" ? error : pairTexts.failed;
+}
+
+export type PairSource = {
+  keyState: () => Promise<KeyView>;
+  register: (again: boolean) => Promise<string>;
+};
+
+export const corePairing: PairSource = {
+  keyState: async () => parseKeyState(await invoke("elo_key_state")),
+  register: async (again) => {
+    const code = parseCode(await invoke("elo_register", { again }));
+    if (code === null) throw pairTexts.failed;
+    return code;
+  },
+};
+
+export function pairCard(link: EloLinkState | null, key: KeyView, view: PairView): PairCardModel {
+  if (view.state === "code") {
+    return {
+      says: [pairTexts.compare, pairTexts.noAnswer],
+      problem: null,
+      code: view.code,
+      buttons: [{ label: pairTexts.done, action: "done", primary: true, enabled: true }],
+    };
+  }
+  if (view.state === "confirming") {
+    return {
+      says: [pairTexts.confirmAgain],
+      problem: null,
+      code: null,
+      buttons: [
+        { label: pairTexts.again, action: "confirm", primary: false, enabled: link === "ligado" },
+        { label: pairTexts.cancel, action: "cancel", primary: true, enabled: true, focus: true },
+      ],
+    };
+  }
+  if (key.state === "reading")
+    return { says: [pairTexts.reading], problem: null, code: null, buttons: [] };
+  if (key.state === "unreadable") {
+    return { says: [], problem: pairTexts.unreadable, code: null, buttons: [] };
+  }
+  if (!key.supported) return { says: [pairTexts.noHello], problem: null, code: null, buttons: [] };
+  const linked = link === "ligado";
+  const working = view.state === "working";
+  const says: string[] = [key.hasKey ? pairTexts.hasKey : pairTexts.needed];
+  if (working) says.push(pairTexts.working);
+  else if (!linked) says.push(pairTexts.noLink);
+  const enabled = linked && !working;
+  const buttons: PairButton[] = [
+    { label: pairTexts.register, action: "register", primary: true, enabled },
+  ];
+  if (key.hasKey)
+    buttons.push({ label: pairTexts.again, action: "again", primary: false, enabled });
+  return {
+    says,
+    problem: view.state === "failed" ? view.problem : null,
+    code: null,
+    buttons,
+  };
+}

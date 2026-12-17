@@ -1,0 +1,237 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+
+use super::tests::{FakeMac, wire};
+use super::*;
+
+const PAIRING_HELLO: &str =
+    r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.3.0","actions":["mac.status","elo.pair"]}"#;
+const OLD_HELLO: &str =
+    r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.2.0","actions":["mac.status"]}"#;
+
+#[derive(Default)]
+struct FakeKeys {
+    unsupported: bool,
+    key: Mutex<Option<Vec<u8>>>,
+    created: AtomicUsize,
+    deleted: AtomicUsize,
+    refuse: Option<&'static str>,
+}
+
+impl HelloKeys for FakeKeys {
+    type Error = String;
+
+    fn supported(&self) -> bool {
+        !self.unsupported
+    }
+
+    fn public_key(&self) -> Option<Vec<u8>> {
+        self.key.lock().unwrap().clone()
+    }
+
+    fn create_key(&self) -> Result<Vec<u8>, String> {
+        if let Some(why) = self.refuse {
+            return Err(why.to_owned());
+        }
+        let made = self.created.fetch_add(1, Ordering::SeqCst) + 1;
+        let spki = vec![u8::try_from(made).unwrap(); 8];
+        *self.key.lock().unwrap() = Some(spki.clone());
+        Ok(spki)
+    }
+
+    fn delete_key(&self) -> Result<(), String> {
+        self.deleted.fetch_add(1, Ordering::SeqCst);
+        *self.key.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Asked {
+    id: String,
+    action: String,
+    args: PairArgs,
+}
+
+#[derive(serde::Deserialize)]
+struct PairArgs {
+    key: String,
+    #[serde(rename = "publicKey")]
+    public_key: String,
+}
+
+async fn linked(hello: &str) -> (FakeMac, EloClient) {
+    let (mut mac, reader, writer) = wire();
+    mac.say(hello).await;
+    let Ok((client, connection)) = connect(reader, writer, "0.1.0").await else {
+        panic!("the hello failed");
+    };
+    mac.hear().await;
+    tokio::spawn(async move { connection.serve().await.0 });
+    (mac, client)
+}
+
+fn nonce() -> String {
+    URL_SAFE_NO_PAD.encode([7u8; 32])
+}
+
+async fn answer_the_pair(mac: &mut FakeMac) -> Vec<u8> {
+    let asked: Asked = serde_json::from_str(&mac.hear().await).unwrap();
+    assert_eq!(asked.action, "elo.pair");
+    assert_eq!(asked.args.key, MAC_KEY_NAME);
+    mac.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{"pairNonce":"{}"}}}}"#,
+        asked.id,
+        nonce()
+    ))
+    .await;
+    STANDARD.decode(asked.args.public_key).unwrap()
+}
+
+fn keys(with: Option<Vec<u8>>) -> Arc<FakeKeys> {
+    Arc::new(FakeKeys {
+        key: Mutex::new(with),
+        ..FakeKeys::default()
+    })
+}
+
+#[tokio::test]
+async fn a_key_that_already_exists_is_sent_again_without_a_new_one() {
+    let (mut mac, client) = linked(PAIRING_HELLO).await;
+    let keys = keys(Some(vec![9; 8]));
+    let asking = tokio::spawn({
+        let keys = Arc::clone(&keys);
+        async move { register(Some(client), &keys, false).await }
+    });
+    let sent = answer_the_pair(&mut mac).await;
+    assert_eq!(sent, vec![9; 8]);
+    assert_eq!(
+        asking.await.unwrap(),
+        Ok(pair_code(&sent, &nonce()).unwrap())
+    );
+    assert_eq!(keys.created.load(Ordering::SeqCst), 0);
+    assert_eq!(keys.deleted.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn with_no_key_one_is_made_and_its_code_matches_the_mac() {
+    let (mut mac, client) = linked(PAIRING_HELLO).await;
+    let keys = keys(None);
+    let asking = tokio::spawn({
+        let keys = Arc::clone(&keys);
+        async move { register(Some(client), &keys, false).await }
+    });
+    let sent = answer_the_pair(&mut mac).await;
+    assert_eq!(sent, vec![1; 8]);
+    assert_eq!(
+        asking.await.unwrap(),
+        Ok(pair_code(&sent, &nonce()).unwrap())
+    );
+    assert_eq!(keys.created.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn registering_again_throws_the_old_key_away_and_sends_a_new_one() {
+    let (mut mac, client) = linked(PAIRING_HELLO).await;
+    let keys = keys(Some(vec![9; 8]));
+    let asking = tokio::spawn({
+        let keys = Arc::clone(&keys);
+        async move { register(Some(client), &keys, true).await }
+    });
+    let sent = answer_the_pair(&mut mac).await;
+    assert_eq!(sent, vec![1; 8]);
+    assert!(asking.await.unwrap().is_ok());
+    assert_eq!(keys.deleted.load(Ordering::SeqCst), 1);
+    assert_eq!(keys.created.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn without_the_link_nothing_touches_the_hello() {
+    let keys = keys(None);
+    assert_eq!(register(None, &keys, true).await, Err(PairProblem::NoLink));
+    assert_eq!(keys.created.load(Ordering::SeqCst), 0);
+    assert_eq!(keys.deleted.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_mac_that_does_not_take_keys_is_told_apart_before_the_hello() {
+    let (_mac, client) = linked(OLD_HELLO).await;
+    let keys = keys(None);
+    assert_eq!(
+        register(Some(client), &keys, false).await,
+        Err(PairProblem::MacTooOld)
+    );
+    assert_eq!(keys.created.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_windows_without_hello_or_a_hello_that_says_no_never_reaches_the_mac() {
+    let (_mac, client) = linked(PAIRING_HELLO).await;
+    let none = Arc::new(FakeKeys {
+        unsupported: true,
+        ..FakeKeys::default()
+    });
+    assert_eq!(
+        register(Some(client.clone()), &none, false).await,
+        Err(PairProblem::NoHello)
+    );
+    let canceled = Arc::new(FakeKeys {
+        refuse: Some("o pedido do Windows Hello foi cancelado"),
+        ..FakeKeys::default()
+    });
+    let problem = register(Some(client), &canceled, false).await.unwrap_err();
+    assert_eq!(
+        problem.to_string(),
+        "Não deu pra usar o Windows Hello: o pedido do Windows Hello foi cancelado."
+    );
+}
+
+#[tokio::test]
+async fn the_mac_refusal_is_shown_in_its_own_words() {
+    let (mut mac, client) = linked(PAIRING_HELLO).await;
+    let keys = keys(Some(vec![9; 8]));
+    let asking = tokio::spawn({
+        let keys = Arc::clone(&keys);
+        async move { register(Some(client), &keys, false).await }
+    });
+    let asked: Asked = serde_json::from_str(&mac.hear().await).unwrap();
+    mac.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{}","ok":false,"error":{{"code":"not_allowed","message":"Chegaram dois pedidos de registro ao mesmo tempo."}}}}"#,
+        asked.id
+    ))
+    .await;
+    let problem = asking.await.unwrap().unwrap_err();
+    assert_eq!(
+        problem.to_string(),
+        "Chegaram dois pedidos de registro ao mesmo tempo."
+    );
+}
+
+#[tokio::test]
+async fn the_key_state_says_whether_this_windows_has_a_key() {
+    assert_eq!(
+        key_state(&keys(None)).await,
+        KeyState {
+            supported: true,
+            has_key: false
+        }
+    );
+    assert_eq!(
+        key_state(&keys(Some(vec![1]))).await,
+        KeyState {
+            supported: true,
+            has_key: true
+        }
+    );
+    assert_eq!(
+        serde_json::to_string(&KeyState {
+            supported: true,
+            has_key: false
+        })
+        .unwrap(),
+        r#"{"supported":true,"hasKey":false}"#
+    );
+}

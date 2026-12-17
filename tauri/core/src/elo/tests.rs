@@ -8,25 +8,25 @@ const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
 
 type Link = tokio::task::JoinHandle<EloError>;
 
-struct FakeMac {
+pub(super) struct FakeMac {
     reader: BufReader<ReadHalf<DuplexStream>>,
     writer: WriteHalf<DuplexStream>,
 }
 
 impl FakeMac {
-    async fn say(&mut self, line: &str) {
+    pub(super) async fn say(&mut self, line: &str) {
         self.writer
             .write_all(format!("{line}\n").as_bytes())
             .await
             .unwrap();
     }
 
-    async fn hear(&mut self) -> String {
+    pub(super) async fn hear(&mut self) -> String {
         read_line(&mut self.reader).await.unwrap()
     }
 }
 
-fn wire() -> (
+pub(super) fn wire() -> (
     FakeMac,
     BufReader<ReadHalf<DuplexStream>>,
     WriteHalf<DuplexStream>,
