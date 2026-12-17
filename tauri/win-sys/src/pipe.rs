@@ -239,29 +239,28 @@ mod tests {
     #[tokio::test]
     async fn the_user_connects_and_lines_go_both_ways_on_one_instance() {
         let name = test_pipe("lines");
-        let server = create_owner_only_pipe(&name).unwrap();
+        let mut server = create_owner_only_pipe(&name).unwrap();
         for round in 0..2 {
-            let client = ClientOptions::new().open(&name).unwrap();
+            let mut client = ClientOptions::new().open(&name).unwrap();
             server.connect().await.unwrap();
-            let (server_read, mut server_write) = tokio::io::split(&server);
-            let (client_read, mut client_write) = tokio::io::split(client);
-            client_write
+            client
                 .write_all(format!("mac {round}\n").as_bytes())
                 .await
                 .unwrap();
             let mut line = String::new();
-            BufReader::new(server_read)
+            BufReader::new(&mut server)
                 .read_line(&mut line)
                 .await
                 .unwrap();
             assert_eq!(line, format!("mac {round}\n"));
-            server_write.write_all(b"windows\n").await.unwrap();
+            server.write_all(b"windows\n").await.unwrap();
             let mut answer = String::new();
-            BufReader::new(client_read)
+            BufReader::new(&mut client)
                 .read_line(&mut answer)
                 .await
                 .unwrap();
             assert_eq!(answer, "windows\n");
+            drop(client);
             server.disconnect().unwrap();
         }
     }
