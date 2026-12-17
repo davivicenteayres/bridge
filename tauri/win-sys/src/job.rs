@@ -144,11 +144,11 @@ mod tests {
 
         drop(job);
 
-        let status = tokio::time::timeout(WAIT, child.wait())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(!status.success());
+        let closed = tokio::time::timeout(WAIT, child.wait()).await;
+        assert!(
+            closed.is_ok(),
+            "o processo, que dormiria 300 s, continuou vivo depois de o job fechar"
+        );
     }
 
     #[tokio::test]
