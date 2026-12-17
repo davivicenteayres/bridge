@@ -70,11 +70,20 @@ if ($Demo) {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
     }
   }
+  $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($card.HasExited) { throw "na demonstração, o app fechou sozinho com o cartão de aprovação (saída $($card.ExitCode))." }
+    Save-Screen (Join-Path $shots "bridge-windows-approval-$sha.png")
+  }
+  finally {
+    if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
+  }
   $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração e do cartão de aprovação em $shots, e um --section desconhecido sai com erro."
 }
