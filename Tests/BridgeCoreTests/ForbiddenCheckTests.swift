@@ -191,6 +191,23 @@ struct ForbiddenCheckTests {
         #expect(sameLine.output.contains("2 uso(s)"), "\(sameLine.output)")
     }
 
+    @Test func setupWrittenInATextOrInACommentDoesNotCount() async throws {
+        let talk =
+            "fn hint() -> &'static str {\n    \"junte tudo num .setup(|app| …) só, veja https://example.invalid/.setup(\"\n}\n"
+            + "fn other() {\n    // SAFETY: nada aqui chama .setup( de verdade\n}\n"
+        let fine = try await run(
+            ["tauri/src-tauri/src/main.rs": Self.oneSetup, "tauri/src-tauri/src/hint.rs": talk], folders: Self.appFolders)
+        #expect(fine.status == 0, "\(fine.output)")
+        let real = try await run(
+            [
+                "tauri/src-tauri/src/main.rs": Self.oneSetup,
+                "tauri/src-tauri/src/hint.rs": talk + "fn add(b: B) -> B {\n    b.setup(|_| Ok(())) // de novo\n}\n",
+            ], folders: Self.appFolders)
+        #expect(real.status == 1)
+        #expect(real.output.contains("tauri/src-tauri/src/hint.rs:8: mais de um .setup("), "\(real.output)")
+        #expect(real.output.contains("2 uso(s)"), "\(real.output)")
+    }
+
     @Test func setupOutsideTheAppDoesNotCount() async throws {
         let result = try await run(
             ["tauri/src-tauri/src/main.rs": Self.oneSetup, "tauri/core/src/a.rs": "fn x() { a.setup(1); b.setup(2); }\n"],

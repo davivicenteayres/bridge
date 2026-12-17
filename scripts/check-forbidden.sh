@@ -36,7 +36,9 @@ if [ -d tauri ]; then
     fi
     app=tauri/src-tauri/src
     if [ -d "$app" ]; then
-        setups=$(grep -rnoE --include='*.rs' -e '\.setup[[:space:]]*\(' "$app" | cut -d: -f1,2)
+        setups=$(find "$app" -name '*.rs' -print0 | sort -z | while IFS= read -r -d '' file; do
+            sed -E -e 's/"([^"\\]|\\.)*"//g' -e 's|//.*$||' "$file" | grep -noE -e '\.setup[[:space:]]*\(' | cut -d: -f1 | sed "s|^|$file:|"
+        done)
         if [ "$(grep -c . <<< "$setups")" -gt 1 ]; then
             report "mais de um .setup( no app: o Builder do Tauri só roda o último; junte os app.manage(...) num .setup só" <<< "$setups"
         fi
