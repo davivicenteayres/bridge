@@ -13,11 +13,14 @@ use crate::command::CommandRequest;
 const ROWS: NonZeroU16 = NonZeroU16::MIN.saturating_add(39);
 const COLUMNS: NonZeroU16 = NonZeroU16::MIN.saturating_add(119);
 const STOP: &[u8] = b"\x03";
+const CURSOR_QUERY: &[u8] = b"\x1b[6n";
 const SETTINGS: &str = r#"{"disableAllHooks":true}"#;
+
+type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
 
 pub struct PtyTerminal {
     screen: Arc<Mutex<vt100::Parser>>,
-    writer: Box<dyn Write + Send>,
+    writer: SharedWriter,
     child: Box<dyn Child + Send + Sync>,
     _master: Box<dyn MasterPty + Send>,
 }
@@ -51,18 +54,28 @@ impl PtyTerminal {
             .master
             .take_writer()
             .map_err(|error| format!("não consegui escrever no terminal: {error}"))?;
+        let writer: SharedWriter = Arc::new(Mutex::new(writer));
         let screen = Arc::new(Mutex::new(vt100::Parser::new(ROWS, COLUMNS, 0)));
         let shared = Arc::clone(&screen);
+        let answers = Arc::clone(&writer);
         std::thread::spawn(move || {
             let mut chunk = [0_u8; 4096];
+            let mut tail: Vec<u8> = Vec::new();
             while let Ok(read) = reader.read(&mut chunk) {
                 let Some(bytes) = chunk.get(..read).filter(|bytes| !bytes.is_empty()) else {
                     break;
                 };
-                shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .process(bytes);
+                let (row, column) = {
+                    let mut parser = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    parser.process(bytes);
+                    parser.screen().cursor_position()
+                };
+                for _ in 0..cursor_queries(&mut tail, bytes) {
+                    write_keys(
+                        &answers,
+                        format!("\x1b[{};{}R", row + 1, column + 1).as_bytes(),
+                    );
+                }
             }
         });
         Ok(Self {
@@ -110,10 +123,26 @@ impl PromptTerminal for PtyTerminal {
     }
 
     fn send(&mut self, keys: &[u8]) {
-        if self.writer.write_all(keys).is_ok() {
-            self.writer.flush().ok();
-        }
+        write_keys(&self.writer, keys);
     }
+}
+
+fn write_keys(writer: &SharedWriter, keys: &[u8]) {
+    let mut writer = writer.lock().unwrap_or_else(PoisonError::into_inner);
+    if writer.write_all(keys).is_ok() {
+        writer.flush().ok();
+    }
+}
+
+fn cursor_queries(tail: &mut Vec<u8>, bytes: &[u8]) -> usize {
+    tail.extend_from_slice(bytes);
+    let found = tail
+        .windows(CURSOR_QUERY.len())
+        .filter(|window| *window == CURSOR_QUERY)
+        .count();
+    let keep = tail.len().min(CURSOR_QUERY.len() - 1);
+    *tail = tail.split_off(tail.len() - keep);
+    found
 }
 
 impl Drop for PtyTerminal {
@@ -192,11 +221,11 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use super::{PtyAccepter, SETTINGS, answer_in_terminal};
+    use super::{PtyAccepter, PtyTerminal, SETTINGS, answer_in_terminal, cursor_queries};
     use crate::claude::ClaudeHost;
     use crate::command::CommandRequest;
     use crate::computer::Computer;
-    use crate::sessions::accept::{Outcome, Timing};
+    use crate::sessions::accept::{Outcome, PromptTerminal, Timing, answer_prompt};
     use crate::sessions::{PersonStep, WarningAccepter};
 
     static RUN: AtomicUsize = AtomicUsize::new(0);
@@ -231,7 +260,7 @@ mod tests {
         }
     }
 
-    async fn run(step: PersonStep, mode: &str, yes: &str) -> (Outcome, bool) {
+    async fn run(step: PersonStep, mode: &str, yes: &str, want: (Outcome, bool)) {
         let marker = std::env::temp_dir().join(format!(
             "kb-accept-{}-{}",
             std::process::id(),
@@ -242,24 +271,42 @@ mod tests {
             settle: Duration::from_millis(600),
             ..Timing::default()
         };
-        let request = fake_prompt(mode, yes, &marker);
-        let outcome =
-            answer_in_terminal(&request, step.yes_text(), timing, Duration::from_secs(60)).await;
+        let mut terminal = PtyTerminal::open(&fake_prompt(mode, yes, &marker)).unwrap();
+        let answered = answer_prompt(&mut terminal, step.yes_text(), timing);
+        let outcome = tokio::time::timeout(Duration::from_secs(60), answered)
+            .await
+            .unwrap_or(Outcome::Failed);
+        let seen = terminal.screen();
+        terminal.finish().await;
         let marked = marker.exists();
         std::fs::remove_file(&marker).ok();
-        (outcome, marked)
+        assert_eq!(
+            (outcome, marked),
+            want,
+            "o que o terminal mostrava: {seen:?}"
+        );
     }
 
     #[tokio::test]
     async fn in_a_real_terminal_yes_is_confirmed_even_when_the_prompt_jumps_back_once() {
-        let ran = run(PersonStep::TrustFolder, "once", "Yes, I trust this folder").await;
-        assert_eq!(ran, (Outcome::Accepted, true));
+        run(
+            PersonStep::TrustFolder,
+            "once",
+            "Yes, I trust this folder",
+            (Outcome::Accepted, true),
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn in_a_real_terminal_a_mark_that_never_moves_confirms_nothing() {
-        let ran = run(PersonStep::TrustFolder, "stuck", "Yes, I trust this folder").await;
-        assert_eq!(ran, (Outcome::NotAccepted, false));
+        run(
+            PersonStep::TrustFolder,
+            "stuck",
+            "Yes, I trust this folder",
+            (Outcome::NotAccepted, false),
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -276,8 +323,26 @@ mod tests {
     #[tokio::test]
     async fn in_a_real_terminal_the_warning_is_accepted_when_the_folder_question_comes_right_after()
     {
-        let ran = run(PersonStep::AcceptBypass, "chain", "Yes, I accept").await;
-        assert_eq!(ran, (Outcome::Accepted, true));
+        run(
+            PersonStep::AcceptBypass,
+            "chain",
+            "Yes, I accept",
+            (Outcome::Accepted, true),
+        )
+        .await;
+    }
+
+    #[test]
+    fn a_cursor_question_is_counted_once_even_when_it_arrives_in_pieces() {
+        let mut tail = Vec::new();
+        assert_eq!(cursor_queries(&mut tail, b"oi\x1b[6n"), 1);
+        assert_eq!(cursor_queries(&mut tail, b"mais texto"), 0);
+        assert_eq!(cursor_queries(&mut tail, b"\x1b[6n\x1b[2J\x1b[6n"), 2);
+        assert_eq!(cursor_queries(&mut tail, b"fim \x1b["), 0);
+        assert_eq!(cursor_queries(&mut tail, b"6"), 0);
+        assert_eq!(cursor_queries(&mut tail, b"n e segue"), 1);
+        assert_eq!(cursor_queries(&mut tail, b"[6n sem o escape"), 0);
+        assert_eq!(cursor_queries(&mut tail, b""), 0);
     }
 
     #[tokio::test]
