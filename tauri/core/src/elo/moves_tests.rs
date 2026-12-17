@@ -14,6 +14,7 @@ struct FakeMac {
     events: Vec<Progress>,
     answer: Result<String, EloError>,
     sent: Mutex<Vec<String>>,
+    commands: Mutex<Vec<Command>>,
     signed_with: Mutex<Option<(String, String, Vec<u8>)>>,
 }
 
@@ -25,6 +26,7 @@ impl FakeMac {
             events: Vec::new(),
             answer: Ok("{}".to_owned()),
             sent: Mutex::new(Vec::new()),
+            commands: Mutex::new(Vec::new()),
             signed_with: Mutex::new(None),
         }
     }
@@ -47,6 +49,10 @@ impl MacMover for FakeMac {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(format!("elo.challenge {}", command.action()));
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command.clone());
         Box::pin(std::future::ready(Ok(Challenge {
             nonce: "A".repeat(43),
             summary: self.summary.clone(),
@@ -66,6 +72,10 @@ impl MacMover for FakeMac {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(command.action().to_owned());
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(command.clone());
         *self
             .signed_with
             .lock()
@@ -335,5 +345,31 @@ async fn a_mac_refusal_comes_back_in_the_mac_words() {
     assert_eq!(
         run(&mac, &approver).await,
         MoveOutcome::Failed(LINK_DOWN.to_owned())
+    );
+}
+
+#[tokio::test]
+async fn the_approval_goes_only_with_the_exact_request_that_was_challenged() {
+    let mac = FakeMac::serving(&["session.stop"]);
+    let approver = FakeApprover::answering(signed());
+    let stop = MacMove::Stop {
+        session: SESSION.to_owned(),
+    };
+    let outcome = run_move(&mac, &approver, "Parar @b1".to_owned(), &stop, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    let commands = mac
+        .commands
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    assert_eq!(commands, [stop.command(), stop.command()]);
+    let challenge = Challenge {
+        nonce: "A".repeat(43),
+        summary: Vec::new(),
+        signed: vec!["mac:side-project-b1".to_owned()],
+    };
+    assert_eq!(
+        approver.asked()[0].text,
+        text_to_sign(&stop.command(), &challenge).expect("signable")
     );
 }
