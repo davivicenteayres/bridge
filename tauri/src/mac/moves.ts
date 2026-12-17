@@ -9,7 +9,8 @@ export type MoveResult =
   | { outcome: "notOffered" }
   | { outcome: "refused" }
   | { outcome: "expired" }
-  | { outcome: "failed"; why: string };
+  | { outcome: "failed"; why: string }
+  | { outcome: "notTried" };
 
 export type MoveStep = { agent: number; agents: number; step: string; done: number; of: number };
 
@@ -51,7 +52,7 @@ function parseResult(value: unknown): MoveResult | null {
   if (!isRecord(value)) return null;
   const outcome = value["outcome"];
   if (outcome === "done" || outcome === "notOffered" || outcome === "refused") return { outcome };
-  if (outcome === "expired") return { outcome };
+  if (outcome === "expired" || outcome === "notTried") return { outcome };
   const why = value["why"];
   return outcome === "failed" && typeof why === "string" ? { outcome, why } : null;
 }
@@ -90,15 +91,29 @@ function whyWords(result: MoveResult): string {
       return moveTexts.notOffered;
     case "failed":
       return result.why;
+    case "notTried":
+      return "";
   }
+}
+
+function stayedWords(count: number): string {
+  return count === 1
+    ? "1 não foi tentado e continua no Mac."
+    : `${count} não foram tentados e continuam no Mac.`;
 }
 
 export function resultNote(kind: MoveKind, asked: number, results: MoveResult[]): MoveNote {
   const done = results.filter((result) => result.outcome === "done").length;
-  const missed = results.find((result) => result.outcome !== "done");
-  if (!missed && done === asked) return { text: doneWords[kind](done), problem: false };
+  const stayed = results.filter((result) => result.outcome === "notTried").length;
+  const missed = results.find(
+    (result) => result.outcome !== "done" && result.outcome !== "notTried",
+  );
+  if (!missed && stayed === 0 && done === asked)
+    return { text: doneWords[kind](done), problem: false };
   const why = missed ? whyWords(missed) : moveTexts.failed;
-  if (asked > 1) return { text: `${done} de ${asked} vieram pra cá. ${why}`, problem: true };
+  const still = stayed === 0 ? "" : ` ${stayedWords(stayed)}`;
+  if (asked > 1)
+    return { text: `${done} de ${asked} vieram pra cá. ${why}${still}`, problem: true };
   return { text: why, problem: true };
 }
 
