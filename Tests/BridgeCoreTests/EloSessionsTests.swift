@@ -146,7 +146,7 @@ struct EloSessionsTests {
     @Test func stoppingOnlyTakesABackgroundSessionThatIsThere() throws {
         let (session, checked) = try EloSessionRules.stop(session: F.running, facts: F.facts()).get()
         #expect(session.name == "b-side-project")
-        #expect(checked.summary == ["Parar a sessão b-side-project no Mac", "Pasta: \(F.folder)"])
+        #expect(checked.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
         func failure(_ id: String) -> Elo.Failure? {
             guard case .failure(let failure) = EloSessionRules.stop(session: id, facts: F.facts()) else { return nil }
             return failure
@@ -358,7 +358,7 @@ final class FakeEloSessions: EloSessions {
         let talk = try await talk(sessions, key: key)
         let args = #"{"session":"\#(F.running)"}"#
         let result = try #require(try await challenge(talk, "session.stop", args).result)
-        #expect(result.summary == ["Parar a sessão b-side-project no Mac", "Pasta: \(F.folder)"])
+        #expect(result.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
         let text = "kiwibridge-elo-action-v1\naction:session.stop\nsession:\(F.running)\nnonce:\(result.nonce)\n"
         let answer = await talk.receive(approved("session.stop", args, nonce: result.nonce, signature: try key.sign(text))).lines.first
         #expect(try EloConversationTests.answer(answer).ok)

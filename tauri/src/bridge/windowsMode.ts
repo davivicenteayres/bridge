@@ -137,11 +137,16 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
+export type AgentCount = number | "counting" | "unseen";
+
+export const unseenAgents = "Não consegui ver os agentes deste Windows. Liberar mesmo assim?";
+
 export function freeMessage(
   target: Exclude<Target, "code">,
-  agents: number,
+  agents: number | "unseen",
   minutes: number,
 ): string {
+  if (agents === "unseen") return unseenAgents;
   if (agents === 0) return "Nenhum agente está rodando lá. A memória do Windows fica livre.";
   const parked = plural(agents, "agente fica estacionado", "agentes ficam estacionados");
   return target === "freeNow"

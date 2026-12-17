@@ -2,12 +2,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use std::time::Duration;
 
+use bridge_core::autostart::starts_in_the_tray;
 use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
     KeyState, MacMover, demo_ask,
 };
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 type CardChannel = Channel<Option<ApprovalCard>>;
 
@@ -125,12 +126,7 @@ pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
 }
 
 fn to_front(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    if let Err(why) = window.unminimize().and_then(|()| window.set_focus()) {
-        eprintln!("não trouxe a janela pra frente antes do Windows Hello: {why}");
-    }
+    crate::tray::show(app);
 }
 
 fn watch_approvals(app: &AppHandle, elo: &Elo) {
@@ -138,10 +134,9 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     let screen = Arc::clone(&elo.screen);
     let mut changes = approvals.changes();
     let window = app.clone();
-    let demo = elo.demo;
     tauri::async_runtime::spawn(async move {
         while changes.changed().await {
-            if approvals.card().is_some() && !demo {
+            if approvals.card().is_some() {
                 to_front(&window);
             }
             send_card(&approvals, &screen);
@@ -149,9 +144,12 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     });
 }
 
-fn show_demo_approval(elo: &Elo) {
+const HIDDEN_DEMO_WAIT: Duration = Duration::from_secs(6);
+
+fn show_demo_approval(elo: &Elo, wait: Duration) {
     let approvals = Arc::clone(&elo.approvals);
     tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(wait).await;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
         approvals.approve(demo_ask(deadline)).await;
     });
@@ -160,7 +158,12 @@ fn show_demo_approval(elo: &Elo) {
 pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
     watch_approvals(app, elo);
     if demo && demo_approval {
-        show_demo_approval(elo);
+        let wait = if starts_in_the_tray(std::env::args()) {
+            HIDDEN_DEMO_WAIT
+        } else {
+            Duration::ZERO
+        };
+        show_demo_approval(elo, wait);
     }
     if !demo {
         open_pipe(Arc::clone(&elo.link));

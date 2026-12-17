@@ -1,16 +1,16 @@
 import { Glass, Page } from "../shell/Glass.tsx";
 import type { Demo } from "../shell/places.ts";
 
-export function RequestsTab({ demo }: { demo: Demo }) {
+export function RequestsTab({ requests }: { requests: Demo["requests"] }) {
   const lines = [{ text: "O que os agentes pedem e espera você: um build, uma aprovação." }];
   return (
     <Page title="Pedidos" lines={lines}>
-      {demo.requests.length === 0 ? (
+      {requests.length === 0 ? (
         <Glass className="card">
           <p className="secondary">Nenhum pedido agora.</p>
         </Glass>
       ) : (
-        demo.requests.map((request) => (
+        requests.map((request) => (
           <Glass
             key={request.who}
             className="card request"

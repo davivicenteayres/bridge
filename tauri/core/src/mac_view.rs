@@ -108,6 +108,24 @@ impl MacSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacPreset {
+    pub id: String,
+    pub name: String,
+    pub shortcut: String,
+    pub model: String,
+    pub effort: String,
+    #[serde(default)]
+    pub channels_role: Option<String>,
+    pub open_from_outside: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacPresets {
+    pub presets: Vec<MacPreset>,
+}
+
 fn name_only(folder: &str) -> String {
     let trimmed = folder.trim_end_matches(['/', '\\']);
     trimmed
@@ -123,6 +141,7 @@ pub struct MacReading {
     pub sessions: MacSessions,
     pub seats: MacSeats,
     pub settings: Option<MacSettings>,
+    pub presets: Option<Vec<MacPreset>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,6 +194,7 @@ pub struct MacView {
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
     pub settings: Option<MacSettings>,
+    pub starts: Vec<MacPreset>,
 }
 
 impl MacView {
@@ -188,6 +208,7 @@ impl MacView {
             in_terminal: Vec::new(),
             agents: Vec::new(),
             settings: None,
+            starts: Vec::new(),
         }
     }
 
@@ -267,7 +288,10 @@ fn line(session: &MacSession) -> AgentLine {
         can_resume: false,
         end_action: None,
         attach_command: None,
+        opens_terminal: false,
         parked: None,
+        role: None,
+        seat: None,
     }
 }
 
@@ -307,7 +331,12 @@ fn is_on_the_ponte(session: &MacSession) -> bool {
         && matches!(session.state.as_str(), "working" | "waiting" | "needsYou")
 }
 
-fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<String>) -> MacView {
+fn view_of(
+    reading: &MacReading,
+    link: Link,
+    seen: Option<String>,
+    problem: Option<String>,
+) -> MacView {
     let mut sessions: Vec<&MacSession> = reading
         .sessions
         .sessions
@@ -326,17 +355,26 @@ fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<Strin
         .collect();
     MacView {
         link,
-        seen: Some(seen),
+        seen,
         problem: problem.or_else(|| reading.sessions.problem.clone()),
         status: Some(reading.status.clone()),
         background,
         in_terminal,
         agents,
         settings: reading.settings.as_ref().map(MacSettings::names_only),
+        starts: reading
+            .presets
+            .iter()
+            .flatten()
+            .filter(|preset| preset.open_from_outside)
+            .cloned()
+            .collect(),
     }
 }
 
 pub const SETTINGS_ACTION: &str = "mac.settings";
+pub const PRESETS_ACTION: &str = "mac.presets";
+pub const START_ACTION: &str = "session.start";
 
 pub trait MacAsk {
     fn announced(&self) -> &[String];
@@ -403,11 +441,24 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
     } else {
         None
     };
+    let starts = [PRESETS_ACTION, START_ACTION]
+        .iter()
+        .all(|wanted| mac.announced().iter().any(|action| action == wanted));
+    let presets = if starts {
+        let read: MacPresets = mac
+            .ask(&Command::MacPresets(NoArgs {}))
+            .await
+            .map_err(problem_of)?;
+        Some(read.presets)
+    } else {
+        None
+    };
     Ok(MacReading {
         status,
         sessions,
         seats,
         settings,
+        presets,
     })
 }
 
@@ -481,8 +532,9 @@ impl MacWatch {
             Some(age) if watched.problem.is_none() && age <= MAC_FRESH_FOR => Link::Live,
             _ => Link::Stale,
         };
-        let seconds = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
-        view_of(reading, link, ago(seconds), problem)
+        let seen = (link == Link::Stale)
+            .then(|| ago(age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX))));
+        view_of(reading, link, seen, problem)
     }
 }
 
