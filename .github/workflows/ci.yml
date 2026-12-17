@@ -61,6 +61,8 @@ jobs:
         run: scripts/check-action-pins.sh
       - name: forbidden
         run: scripts/check-forbidden.sh
+      - name: conflict markers
+        run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
       - name: privileged deps
