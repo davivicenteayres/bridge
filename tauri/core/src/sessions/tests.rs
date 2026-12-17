@@ -1,0 +1,741 @@
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use super::checks::{parse_list, parse_started};
+use super::{
+    AcceptFuture, Kind, NewSession, PersonStep, Refusal, Session, SessionError, SessionList,
+    SessionResume, SessionStart, Sessions, SessionsConfig, State, Status, WarningAccepter, explain,
+    live_names, person_step, request, suggest_name,
+};
+use crate::claude::{CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING};
+use crate::command::CommandResult;
+use crate::computer::Computer;
+use crate::fake::{Call, FakeRunner};
+
+const MAC_WORKING: &str = r#"{"pid":60552,"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338669,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","status":"busy","state":"working"}"#;
+const MAC_STOPPED: &str = r#"{"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338014,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","state":"done"}"#;
+const WIN_IDLE: &str = r#"{"pid":13196,"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797261269617,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-rev","status":"idle","state":"done"}"#;
+const WIN_ASLEEP: &str = r#"{"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797256610638,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-rev","state":"done"}"#;
+const WIN_STOPPED: &str = r#"{"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797256610638,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-rev","state":"stopped"}"#;
+const INTERACTIVE: &str = r#"{"pid":5715,"cwd":"/Users/dev/code/work/web-server","kind":"interactive","startedAt":1797200000000,"sessionId":"0b1c2d3e-4f50-4617-8899-aabbccddeeff","name":"web-server","status":"idle"}"#;
+const STARTED: &str = "Starting background service…\nbackgrounded · 7c5dcf5d · side-project-b1\n  claude agents             list sessions\n  claude attach 7c5dcf5d    open in this terminal\n";
+const WIN_SESSION: &str = "4c86d518-b982-4015-a022-6f47f914e501";
+
+fn list_of(entries: &[&str]) -> CommandResult {
+    CommandResult::success(format!("[\n  {}\n]\n", entries.join(",\n  ")))
+}
+
+fn strings(list: &[&str]) -> Vec<String> {
+    list.iter().map(|text| (*text).to_owned()).collect()
+}
+
+fn mac(
+    answer: impl Fn(&Call) -> CommandResult + Send + Sync + 'static,
+) -> (Sessions, Arc<FakeRunner>) {
+    let runner = Arc::new(FakeRunner::new(answer));
+    let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+    (Sessions::new(host, runner.clone()), runner)
+}
+
+fn windows(
+    answer: impl Fn(&Call) -> CommandResult + Send + Sync + 'static,
+) -> (Sessions, Arc<FakeRunner>) {
+    let runner = Arc::new(FakeRunner::new(answer));
+    let host = ClaudeHost::new(Computer::Windows, Some("C:\\bin\\claude.exe".to_owned()))
+        .with_folder_check(|_| true);
+    (Sessions::new(host, runner.clone()), runner)
+}
+
+fn claude_arguments(call: &Call) -> Vec<String> {
+    if call.executable == "/bin/zsh" {
+        call.arguments.iter().skip(6).cloned().collect()
+    } else {
+        call.arguments.clone()
+    }
+}
+
+fn is_list(call: &Call) -> bool {
+    claude_arguments(call).first().map(String::as_str) == Some("agents")
+}
+
+fn start_in(folder: &str) -> SessionStart {
+    SessionStart {
+        name: "side-project-b1".to_owned(),
+        folder: folder.to_owned(),
+        prompt: "entre no canal".to_owned(),
+        options: strings(&["--model", "opus"]),
+    }
+}
+
+#[tokio::test]
+async fn the_mac_samples_decode() {
+    let (sessions, runner) = mac(|_| list_of(&[MAC_WORKING, INTERACTIVE]));
+    let list = sessions.list().await;
+    assert_eq!(list.problem, None);
+    assert_eq!(list.computer, Computer::Mac);
+    let first = &list.sessions[0];
+    assert_eq!(first.short_id.as_deref(), Some("5af853de"));
+    assert_eq!(
+        first.session_id.as_deref(),
+        Some("5af853de-38d0-483b-94c0-0f58eb87dc79")
+    );
+    assert_eq!(first.name.as_deref(), Some("side-project-b1"));
+    assert_eq!(first.cwd, "/private/tmp/work");
+    assert_eq!(first.kind, Kind::Background);
+    assert_eq!(first.state, Some(State::Working));
+    assert_eq!(first.status, Some(Status::Busy));
+    assert_eq!(first.pid, Some(60552));
+    assert!(first.is_alive() && !first.is_asleep());
+    assert!((first.started_at_ms - 1_797_268_338_669.0).abs() < 0.5);
+    let second = &list.sessions[1];
+    assert_eq!(second.kind, Kind::Interactive);
+    assert_eq!(second.short_id, None);
+    assert_eq!(second.state, None);
+    assert_eq!(
+        claude_arguments(&runner.calls()[0]),
+        ["agents", "--json", "--all"]
+    );
+}
+
+#[test]
+fn asleep_is_normal_and_stopped_is_not_asleep() {
+    let asleep = parse_list(&list_of(&[WIN_ASLEEP]).stdout).unwrap();
+    assert!(asleep[0].is_asleep() && !asleep[0].is_alive());
+    let done_on_mac = parse_list(&list_of(&[MAC_STOPPED]).stdout).unwrap();
+    assert!(done_on_mac[0].is_asleep());
+    let stopped = parse_list(&list_of(&[WIN_STOPPED]).stdout).unwrap();
+    assert!(!stopped[0].is_asleep() && !stopped[0].is_alive());
+    let idle = parse_list(&list_of(&[WIN_IDLE]).stdout).unwrap();
+    assert!(idle[0].is_alive() && !idle[0].is_asleep());
+}
+
+#[test]
+fn unknown_values_and_broken_entries_do_not_break_the_list() {
+    let odd = r#"{"cwd":"/x","kind":"daemon","startedAt":1,"state":"paused","status":"napping"}"#;
+    let broken = r#"{"kind":"background"}"#;
+    let sessions = parse_list(&list_of(&[odd, broken, "42", MAC_WORKING]).stdout).unwrap();
+    assert_eq!(sessions.len(), 2);
+    assert_eq!(sessions[0].kind, Kind::Other("daemon".to_owned()));
+    assert_eq!(sessions[0].state, Some(State::Other("paused".to_owned())));
+    assert_eq!(
+        sessions[0].status,
+        Some(Status::Other("napping".to_owned()))
+    );
+    assert_eq!(sessions[1].name.as_deref(), Some("side-project-b1"));
+}
+
+#[test]
+fn shell_noise_before_the_json_and_an_empty_list_are_fine() {
+    let noisy = format!(
+        "bem-vindo ao shell\naviso: algo\n{}",
+        list_of(&[MAC_WORKING]).stdout
+    );
+    assert_eq!(parse_list(&noisy).unwrap().len(), 1);
+    assert_eq!(parse_list("[]\n").unwrap().len(), 0);
+    assert_eq!(parse_list("nada de json aqui"), None);
+    assert_eq!(parse_list("[ isto não fecha"), None);
+}
+
+#[tokio::test]
+async fn a_list_that_fails_says_why_in_plain_words() {
+    let (sessions, _) = mac(|_| CommandResult::failure(CLAUDE_MISSING, ""));
+    assert_eq!(
+        sessions.list().await.problem.as_deref(),
+        Some("Não achei o Claude Code nesse computador.")
+    );
+    let (sessions, _) = mac(|_| CommandResult::failure(2, "\n  boom: algo quebrou\nmais"));
+    assert_eq!(
+        sessions.list().await.problem.as_deref(),
+        Some("A lista de sessões saiu com erro 2: boom: algo quebrou")
+    );
+    let (sessions, _) = mac(|_| CommandResult::success("oi"));
+    assert_eq!(
+        sessions.list().await.problem.as_deref(),
+        Some("O Claude Code do Mac respondeu num formato que não conheço.")
+    );
+    let (sessions, _) = mac(|_| CommandResult {
+        timed_out: true,
+        ..CommandResult::failure(-1, "")
+    });
+    assert_eq!(
+        sessions.list().await.problem.as_deref(),
+        Some("A lista de sessões passou do tempo.")
+    );
+}
+
+#[tokio::test]
+async fn starting_on_the_mac_runs_claude_in_the_folder_with_the_preset_options() {
+    let (sessions, runner) = mac(|_| CommandResult::success(STARTED));
+    let started = sessions
+        .start(&start_in("/Users/dev/code/side-project"))
+        .await
+        .unwrap();
+    assert_eq!(started.short_id, "7c5dcf5d");
+    assert_eq!(started.name.as_deref(), Some("side-project-b1"));
+    assert!(!started.is_copy());
+    let call = &runner.calls()[0];
+    assert_eq!(call.executable, "/bin/zsh");
+    assert_eq!(call.arguments[4], "/Users/dev/code/side-project");
+    assert_eq!(call.arguments[5], "/opt/claude");
+    assert_eq!(
+        claude_arguments(call),
+        [
+            "--bg",
+            "--name",
+            "side-project-b1",
+            "--model",
+            "opus",
+            "entre no canal"
+        ]
+    );
+    assert_eq!(call.stdin, None);
+}
+
+#[tokio::test]
+async fn starting_on_windows_runs_claude_directly_and_arguments_arrive_untouched() {
+    let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
+    let mut request = start_in("C:\\Users\\dev\\code\\side-project");
+    request.prompt = "diga \"oi\" pro canal\ne siga".to_owned();
+    sessions.start(&request).await.unwrap();
+    let call = &runner.calls()[0];
+    assert_eq!(call.executable, "C:\\bin\\claude.exe");
+    assert_eq!(
+        call.folder.as_deref(),
+        Some("C:\\Users\\dev\\code\\side-project")
+    );
+    assert_eq!(
+        call.arguments,
+        [
+            "--bg",
+            "--name",
+            "side-project-b1",
+            "--model",
+            "opus",
+            "diga \"oi\" pro canal\ne siga"
+        ]
+    );
+}
+
+#[test]
+fn the_started_line_gives_the_id_and_a_note_means_a_copy() {
+    let plain = parse_started("backgrounded · abc123\n").unwrap();
+    assert_eq!((plain.short_id.as_str(), plain.name), ("abc123", None));
+    let copy = parse_started(
+        "Note: session was still running\nbackgrounded · 9f8e7d6c · side-project-b1\r\nnote: forked a copy\n",
+    )
+    .unwrap();
+    assert_eq!(copy.short_id, "9f8e7d6c");
+    assert!(copy.is_copy());
+    assert_eq!(
+        copy.note.as_deref(),
+        Some("session was still running forked a copy")
+    );
+    assert_eq!(parse_started("backgrounded · tem espaco · x"), None);
+    assert_eq!(parse_started("nada aqui"), None);
+}
+
+#[tokio::test]
+async fn no_id_in_the_output_and_a_missing_folder_are_errors() {
+    let (sessions, _) = mac(|_| CommandResult::success("pronto"));
+    assert_eq!(
+        sessions.start(&start_in("/tmp/x")).await,
+        Err(SessionError::Failed(
+            "Abrir a sessão: o Claude Code não disse qual sessão abriu.".to_owned()
+        ))
+    );
+    let (sessions, _) = mac(|_| CommandResult::failure(FOLDER_MISSING, ""));
+    let error = sessions
+        .start(&start_in("/tmp/nao-existe"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error,
+        SessionError::FolderMissing("/tmp/nao-existe".to_owned())
+    );
+    assert_eq!(
+        error.to_string(),
+        "A pasta /tmp/nao-existe não existe nesse computador."
+    );
+}
+
+#[tokio::test]
+async fn bad_names_folders_prompts_and_options_never_reach_claude() {
+    let (sessions, runner) = mac(|_| CommandResult::success(STARTED));
+    let long_name = "a".repeat(65);
+    for name in [
+        "",
+        "-h",
+        "a b",
+        "x;y",
+        "ação",
+        long_name.as_str(),
+        "../x",
+        "a/b",
+    ] {
+        let mut request = start_in("/tmp/x");
+        request.name = name.to_owned();
+        assert!(
+            matches!(
+                sessions.start(&request).await,
+                Err(SessionError::Invalid(_))
+            ),
+            "{name}"
+        );
+    }
+    let long_folder = format!("/{}", "a".repeat(1024));
+    for folder in [
+        "",
+        "tmp/x",
+        "/tmp/../etc",
+        "/tmp/x\u{7}",
+        long_folder.as_str(),
+        "C:\\Users\\dev",
+    ] {
+        assert!(
+            matches!(
+                sessions.start(&start_in(folder)).await,
+                Err(SessionError::Invalid(_))
+            ),
+            "{folder}"
+        );
+    }
+    let long_prompt = "a".repeat(4001);
+    for prompt in [
+        "",
+        "  \n ",
+        "-p oi",
+        "oi\u{1B}[2~",
+        "oi\r",
+        long_prompt.as_str(),
+    ] {
+        let mut request = start_in("/tmp/x");
+        request.prompt = prompt.to_owned();
+        assert!(
+            matches!(
+                sessions.start(&request).await,
+                Err(SessionError::Invalid(_))
+            ),
+            "{prompt:?}"
+        );
+    }
+    let bad_options: [&[&str]; 8] = [
+        &["--bg"],
+        &["-p"],
+        &["--print"],
+        &["--resume", "x"],
+        &["--name", "x"],
+        &["--name=x"],
+        &["-c"],
+        &["--model", "a\u{7}"],
+    ];
+    for options in bad_options {
+        let mut request = start_in("/tmp/x");
+        request.options = strings(options);
+        assert!(
+            matches!(
+                sessions.start(&request).await,
+                Err(SessionError::Invalid(_))
+            ),
+            "{options:?}"
+        );
+    }
+    assert_eq!(runner.calls(), []);
+}
+
+#[tokio::test]
+async fn windows_folders_follow_the_windows_rules() {
+    let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
+    for folder in [
+        "/tmp/x",
+        "C:",
+        "C:x",
+        "1:\\x",
+        "C:\\a\\..\\b",
+        "C:\\a\"b",
+        "\\\\server\\share",
+    ] {
+        assert!(
+            matches!(
+                sessions.start(&start_in(folder)).await,
+                Err(SessionError::Invalid(_))
+            ),
+            "{folder}"
+        );
+    }
+    assert_eq!(runner.calls(), []);
+    for folder in ["C:\\Users\\dev\\code", "D:/code/side-project"] {
+        assert!(sessions.start(&start_in(folder)).await.is_ok(), "{folder}");
+    }
+}
+
+#[tokio::test]
+async fn a_command_too_long_for_windows_is_refused_before_running() {
+    let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
+    let mut request = start_in("C:\\Users\\dev\\code");
+    request.options = (0..9)
+        .flat_map(|_| ["--append-system-prompt".to_owned(), "a".repeat(3990)])
+        .collect();
+    let error = sessions.start(&request).await.unwrap_err();
+    assert_eq!(
+        error,
+        SessionError::Invalid(
+            "O comando ficou grande demais pro Windows; encurte o prompt ou as opções.".to_owned()
+        )
+    );
+    assert_eq!(runner.calls(), []);
+    let (sessions, _) = mac(|_| CommandResult::success(STARTED));
+    request.folder = "/tmp/x".to_owned();
+    assert!(sessions.start(&request).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_timeout_is_a_success_only_if_the_session_shows_up_alive() {
+    let timed_out = || CommandResult {
+        timed_out: true,
+        ..CommandResult::failure(-1, "")
+    };
+    let (sessions, runner) = mac(move |call| {
+        if is_list(call) {
+            list_of(&[MAC_WORKING])
+        } else {
+            timed_out()
+        }
+    });
+    let started = sessions
+        .start(&start_in("/private/tmp/work"))
+        .await
+        .unwrap();
+    assert_eq!(started.short_id, "5af853de");
+    assert_eq!(runner.calls().len(), 2);
+    let (sessions, _) = mac(move |call| {
+        if is_list(call) {
+            list_of(&[MAC_STOPPED])
+        } else {
+            timed_out()
+        }
+    });
+    assert_eq!(
+        sessions.start(&start_in("/private/tmp/work")).await,
+        Err(SessionError::Failed(
+            "Abrir a sessão passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."
+                .to_owned()
+        ))
+    );
+}
+
+fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
+    SessionResume {
+        session_id: id.to_owned(),
+        folder: folder.map(str::to_owned),
+        message: "voltei".to_owned(),
+        options: strings(&["--model", "opus"]),
+    }
+}
+
+#[tokio::test]
+async fn a_live_session_is_never_resumed() {
+    let (sessions, runner) = windows(|_| list_of(&[WIN_IDLE]));
+    let error = sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap_err();
+    assert_eq!(error, SessionError::StillRunning(WIN_SESSION.to_owned()));
+    assert_eq!(
+        error.to_string(),
+        format!("A sessão {WIN_SESSION} ainda está rodando: retomar agora criaria uma cópia.")
+    );
+    assert_eq!(runner.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn an_asleep_session_is_resumed_in_its_folder_with_the_preset() {
+    let (sessions, runner) = windows(|call| {
+        if is_list(call) {
+            list_of(&[WIN_ASLEEP])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let started = sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap();
+    assert_eq!(started.short_id, "7c5dcf5d");
+    let call = &runner.calls()[1];
+    assert_eq!(
+        call.folder.as_deref(),
+        Some("C:\\Users\\dev\\code\\side-project")
+    );
+    assert_eq!(
+        call.arguments,
+        ["--resume", WIN_SESSION, "--bg", "--model", "opus", "voltei"]
+    );
+}
+
+#[tokio::test]
+async fn an_arriving_session_uses_the_given_folder_and_an_unknown_one_needs_it() {
+    let (sessions, runner) = mac(|call| {
+        if is_list(call) {
+            list_of(&[])
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    sessions
+        .resume(&resume_of(
+            WIN_SESSION,
+            Some("/Users/dev/code/side-project"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        runner.calls()[1].arguments[4],
+        "/Users/dev/code/side-project"
+    );
+    assert_eq!(
+        sessions.resume(&resume_of(WIN_SESSION, None)).await,
+        Err(SessionError::NotFound(WIN_SESSION.to_owned()))
+    );
+}
+
+#[tokio::test]
+async fn a_list_failure_or_a_bad_id_stops_the_resume() {
+    let (sessions, runner) = mac(|_| CommandResult::failure(1, "sem daemon"));
+    assert_eq!(
+        sessions
+            .resume(&resume_of(WIN_SESSION, Some("/tmp/x")))
+            .await,
+        Err(SessionError::Failed(
+            "A lista de sessões saiu com erro 1: sem daemon".to_owned()
+        ))
+    );
+    assert_eq!(runner.calls().len(), 1);
+    let long_id = "a".repeat(65);
+    for id in ["", "-h", "a b", "x;rm", long_id.as_str()] {
+        assert!(
+            matches!(
+                sessions.resume(&resume_of(id, None)).await,
+                Err(SessionError::Invalid(_))
+            ),
+            "{id}"
+        );
+    }
+    assert_eq!(runner.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn stopping_one_and_stopping_all() {
+    let (sessions, runner) = mac(|_| CommandResult::success(""));
+    assert_eq!(sessions.stop("5af853de").await, Ok(()));
+    assert_eq!(sessions.stop_all().await, Ok(()));
+    let calls = runner.calls();
+    assert_eq!(claude_arguments(&calls[0]), ["stop", "5af853de"]);
+    assert_eq!(calls[0].arguments[4], "~");
+    assert_eq!(claude_arguments(&calls[1]), ["daemon", "stop", "--any"]);
+    for id in ["", "-h", "a b", "x;rm", "--any"] {
+        assert!(
+            matches!(sessions.stop(id).await, Err(SessionError::Invalid(_))),
+            "{id}"
+        );
+    }
+    assert_eq!(runner.calls().len(), 2);
+    let (sessions, _) = mac(|_| CommandResult::failure(1, "No session matching"));
+    assert_eq!(
+        sessions.stop("5af853de").await,
+        Err(SessionError::Failed(
+            "Parar a sessão saiu com erro 1: No session matching".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn the_name_comes_from_the_shortcut_and_the_folder_and_skips_the_ones_in_use() {
+    assert_eq!(
+        suggest_name("b1", "/Users/dev/code/side-project", &[]),
+        "b1-side-project"
+    );
+    assert_eq!(
+        suggest_name("rev", "C:\\Users\\dev\\code\\web server\\", &[]),
+        "rev-web-server"
+    );
+    let taken = strings(&["B1-side-project", "b1-side-project-2"]);
+    assert_eq!(
+        suggest_name("b1", "/Users/dev/code/side-project", &taken),
+        "b1-side-project-3"
+    );
+    assert_eq!(suggest_name("", "", &[]), "sessao");
+    assert_eq!(suggest_name("ação", "/x/çã", &[]), "a--o---");
+    assert_eq!(
+        suggest_name("b1", &format!("/x/{}", "p".repeat(80)), &[])
+            .chars()
+            .count(),
+        48
+    );
+}
+
+fn listed(entries: &[&str]) -> SessionList {
+    SessionList {
+        computer: Computer::Mac,
+        sessions: parse_list(&list_of(entries).stdout).unwrap(),
+        problem: None,
+    }
+}
+
+fn new_session(name: &str) -> NewSession {
+    NewSession {
+        folder: "  /Users/dev/code/side-project ".to_owned(),
+        name: format!(" {name} "),
+        invite: "\nkiwi join abc\n".to_owned(),
+        options: strings(&["--model", "opus"]),
+    }
+}
+
+#[test]
+fn the_invite_is_the_first_prompt_and_the_options_go_as_given() {
+    let start = request(&new_session("side-project-b2"), &listed(&[MAC_WORKING])).unwrap();
+    assert_eq!(
+        start,
+        SessionStart {
+            name: "side-project-b2".to_owned(),
+            folder: "/Users/dev/code/side-project".to_owned(),
+            prompt: "kiwi join abc".to_owned(),
+            options: strings(&["--model", "opus"]),
+        }
+    );
+}
+
+#[test]
+fn a_name_of_a_live_session_is_refused_and_one_that_sleeps_or_runs_in_a_terminal_is_not() {
+    let live = listed(&[MAC_WORKING]);
+    assert_eq!(live_names(&live.sessions), ["side-project-b1"]);
+    let refused = request(&new_session("Side-Project-B1"), &live).unwrap_err();
+    assert_eq!(refused, Refusal::NameTaken("Side-Project-B1".to_owned()));
+    assert!(refused.to_string().contains("Side-Project-B1"));
+    assert!(request(&new_session("side-project-b1"), &listed(&[MAC_STOPPED])).is_ok());
+    assert!(request(&new_session("web-server"), &listed(&[INTERACTIVE])).is_ok());
+}
+
+#[test]
+fn a_list_that_could_not_be_read_or_a_missing_folder_or_invite_starts_nothing() {
+    let unread = SessionList {
+        computer: Computer::Mac,
+        sessions: Vec::new(),
+        problem: Some("sem daemon".to_owned()),
+    };
+    assert_eq!(
+        request(&new_session("x"), &unread),
+        Err(Refusal::ListUnread("sem daemon".to_owned()))
+    );
+    let mut no_folder = new_session("x");
+    no_folder.folder = "  ".to_owned();
+    assert_eq!(request(&no_folder, &unread), Err(Refusal::NoFolder));
+    let mut no_invite = new_session("x");
+    no_invite.invite = " \n ".to_owned();
+    assert_eq!(request(&no_invite, &listed(&[])), Err(Refusal::NoInvite));
+}
+
+fn failed(why: &str) -> SessionError {
+    SessionError::Failed(why.to_owned())
+}
+
+#[test]
+fn only_the_right_errors_ask_for_a_person_step() {
+    let untrusted =
+        failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run claude in /x first");
+    assert_eq!(person_step(&untrusted), Some(PersonStep::TrustFolder));
+    let home =
+        failed("Abrir a sessão saiu com erro 1: not trusted: the home directory can't be trusted");
+    assert_eq!(person_step(&home), None);
+    assert!(explain(&home, Computer::Windows).contains("pasta pessoal do Windows"));
+    let bypass = failed("erro 1: accept the disclaimer for --dangerously-skip-permissions first");
+    assert_eq!(person_step(&bypass), Some(PersonStep::AcceptBypass));
+    let bypass_mode = failed("erro 1: Disclaimer not accepted for bypassPermissions mode");
+    assert_eq!(person_step(&bypass_mode), Some(PersonStep::AcceptBypass));
+    assert_eq!(person_step(&failed("erro 1: disclaimer")), None);
+    assert_eq!(person_step(&failed("erro 1: outra coisa")), None);
+    assert_eq!(
+        person_step(&SessionError::Invalid("not trusted".to_owned())),
+        None
+    );
+    assert_eq!(explain(&untrusted, Computer::Mac), untrusted.to_string());
+}
+
+struct CountingAccepter {
+    answer: bool,
+    asked: Mutex<Vec<(PersonStep, String)>>,
+}
+
+impl WarningAccepter for CountingAccepter {
+    fn accept<'a>(&'a self, step: PersonStep, folder: &'a str) -> AcceptFuture<'a> {
+        self.asked.lock().unwrap().push((step, folder.to_owned()));
+        Box::pin(std::future::ready(self.answer))
+    }
+}
+
+fn accepting(
+    steps: &[PersonStep],
+    answer: bool,
+) -> (Sessions, Arc<FakeRunner>, Arc<CountingAccepter>) {
+    let attempts = AtomicUsize::new(0);
+    let (sessions, runner) = mac(move |_| match attempts.fetch_add(1, Ordering::SeqCst) {
+        0 => CommandResult::failure(1, "disclaimer: accept bypassPermissions first"),
+        1 => CommandResult::failure(1, "Workspace not trusted"),
+        _ => CommandResult::success(STARTED),
+    });
+    let accepter = Arc::new(CountingAccepter {
+        answer,
+        asked: Mutex::new(Vec::new()),
+    });
+    let config = SessionsConfig {
+        accepts: steps.iter().copied().collect::<HashSet<_>>(),
+        ..SessionsConfig::default()
+    };
+    (
+        sessions.with_config(config).with_accepter(accepter.clone()),
+        runner,
+        accepter,
+    )
+}
+
+#[tokio::test]
+async fn with_the_accept_on_each_warning_is_accepted_once_and_the_start_tried_again() {
+    let both = [PersonStep::TrustFolder, PersonStep::AcceptBypass];
+    let (sessions, runner, accepter) = accepting(&both, true);
+    let started = sessions.start(&start_in("/tmp/novo")).await.unwrap();
+    assert_eq!(started.short_id, "7c5dcf5d");
+    assert_eq!(runner.calls().len(), 3);
+    assert_eq!(
+        *accepter.asked.lock().unwrap(),
+        [
+            (PersonStep::AcceptBypass, "/tmp/novo".to_owned()),
+            (PersonStep::TrustFolder, "/tmp/novo".to_owned())
+        ]
+    );
+}
+
+#[tokio::test]
+async fn without_the_accept_or_when_it_fails_the_error_goes_to_the_person() {
+    let (sessions, runner, accepter) = accepting(&[], true);
+    let error = sessions.start(&start_in("/tmp/novo")).await.unwrap_err();
+    assert_eq!(person_step(&error), Some(PersonStep::AcceptBypass));
+    assert_eq!(runner.calls().len(), 1);
+    assert_eq!(accepter.asked.lock().unwrap().len(), 0);
+
+    let (sessions, runner, accepter) = accepting(&[PersonStep::AcceptBypass], false);
+    let error = sessions.start(&start_in("/tmp/novo")).await.unwrap_err();
+    assert_eq!(person_step(&error), Some(PersonStep::AcceptBypass));
+    assert_eq!(runner.calls().len(), 1);
+    assert_eq!(accepter.asked.lock().unwrap().len(), 1);
+
+    let (sessions, runner, _) = accepting(&[PersonStep::AcceptBypass], true);
+    let error = sessions.start(&start_in("/tmp/novo")).await.unwrap_err();
+    assert_eq!(person_step(&error), Some(PersonStep::TrustFolder));
+    assert_eq!(runner.calls().len(), 2);
+}
+
+#[test]
+fn a_session_the_list_gives_is_what_the_seat_matches_by_id() {
+    let session: Session = parse_list(&list_of(&[WIN_IDLE]).stdout).unwrap().remove(0);
+    assert_eq!(session.session_id.as_deref(), Some(WIN_SESSION));
+}
