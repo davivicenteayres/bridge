@@ -45,6 +45,18 @@ struct PathyMac: EloMac {
             ],
             problems: ["Não consegui ler \(Self.folder)/history.json"])
     }
+
+    func stuck() async -> [CrossingRecord] {
+        let agent = CrossingAgent(
+            handle: "b2", channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "hidden-project", macAlias: "hidden-project",
+            sessionID: Self.sessionID, pid: 4242, project: "hidden-project", macFolder: Self.folder, tab: "b2")
+        var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSince1970: 1_797_268_000))
+        record.done = [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation]
+        record.undone = [.moveConversation]
+        record.files = [CrossingFile(kind: .conversation, windowsPath: #"C:\Users\dev\.claude\c.jsonl"#, macPath: Self.folder + "/.claude/c.jsonl")]
+        record.warnings = ["O código ficou em \(Self.folder)/wip"]
+        return [record]
+    }
 }
 
 @Suite struct EloPrivacyTests {
@@ -56,16 +68,17 @@ struct PathyMac: EloMac {
         let talk = EloConversation(mac: PathyMac())
         _ = await talk.receive(EloConversationTests.hello)
         var lines: [String] = []
-        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.history", "mac.settings"] {
+        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.history", "mac.settings", "mac.stuck"] {
             lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
         }
-        #expect(lines.count == 5)
+        #expect(lines.count == 6)
         for line in lines { #expect(Self.clean(line), "\(line)") }
         #expect(lines[1].contains(#""folder":"hidden-project""#), "\(lines[1])")
         #expect(lines[1].contains(#""problem":"\#(Elo.sessionsUnread)""#), "\(lines[1])")
         #expect(lines[3].contains(#""problems":["\#(Elo.historyUnread)"]"#), "\(lines[3])")
         #expect(lines[3].contains(#""project":"hidden-project""#), "\(lines[3])")
         #expect(lines[4].contains(#""folder":"hidden-project""#) && lines[4].contains(#""secret""#), "\(lines[4])")
+        #expect(lines[5].contains(#""lastStep":"Trazendo a conversa""#) && !lines[5].contains("hidden-project"), "\(lines[5])")
     }
 
     @Test func theFolderNameIsTheLastPieceOfAnyPath() {

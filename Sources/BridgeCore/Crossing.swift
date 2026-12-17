@@ -186,6 +186,10 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
 }
 
 extension CrossingRecord {
+    public var lastStepDone: CrossingStep? { done.last { $0 != .preflight } }
+
+    public var partlyUndone: Bool { (undone ?? []).contains { $0 != .preflight } }
+
     public func brought(_ here: Agent) -> Bool {
         if here.isInTerminal { return false }
         if !here.claudeSessionID.isEmpty, here.claudeSessionID == agent.sessionID { return true }

@@ -36,6 +36,10 @@ struct FakeEloMac: EloMac {
         projectFolders: ["side-project": "/Users/dev/code/side-project", "work/web-server": "/Users/dev/code/web-server"])
 
     func settings() async -> MacSettings { macSettings }
+
+    var stuckRecords: [CrossingRecord] = []
+
+    func stuck() async -> [CrossingRecord] { stuckRecords }
 }
 
 @Suite struct EloProtocolTests {
@@ -204,7 +208,7 @@ struct FakeEloMac: EloMac {
         let hello = EloConversation(mac: FakeEloMac()).opening()
         #expect(
             hello
-                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
+                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.stuck","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
         )
     }
 
