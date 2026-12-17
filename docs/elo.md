@@ -70,12 +70,14 @@ Todo objeto tem `"elo": 1` e um `type`.
 
 Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `SECURITY.md`, e entra na lista `actions` do `hello` do Mac que a atende. O Windows só pede uma ação que o Mac anunciou: com um Mac mais velho, que não a conhece, a tela fica como era antes dela (T4666). O `elo` só sobe quando muda a forma das mensagens (§2), e aí os dois lados mudam juntos.
 
+**Nenhum caminho do Mac sai pelo elo, em ação nenhuma (T5289).** As leituras mandam só o nome da pasta (`mac.sessions`, `mac.history`, `mac.settings`), e os `summary`, as `note`, os `problems` e os erros são frases fixas da Bridge do Mac. O que vem do `claude`, do `git`, do `ssh` ou do macOS, que costuma trazer caminho, fica no Mac. Numa travessia pedida pelo Windows, a Ponte do Mac mostra os avisos e as falhas inteiros, como numa travessia feita lá, até a pessoa fechar, e o Windows recebe "Ficaram avisos no Mac: abra a Ponte lá.". O `EloPrivacyTests` passa um caminho por cada fonte e confere a resposta.
+
 **Leituras** (livres):
 
 | Ação | `args` | O que devolve |
 |---|---|---|
 | `mac.status` | `{}` | O que a Ponte mostra do Mac: tomada, tampa, monitor, memória, versão da Bridge. |
-| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, pasta, estado, desde quando. |
+| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, o nome da pasta (nunca o caminho), estado, desde quando. |
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
@@ -87,7 +89,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 
 | Ação | `args` | O que faz no Mac |
 |---|---|---|
-| `session.start` | `{"preset","folder","name"?,"join"}` | Abre uma sessão em segundo plano no Mac (§4). |
+| `session.start` | `{"preset","project","name"?,"join"}` | Abre uma sessão em segundo plano no Mac (§4). |
 | `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`, com o assento segurado antes). Só sessão em segundo plano. |
 | `mac.park` | `{}` | O "Desligar tudo" do Mac (`MacParker`). |
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
@@ -107,7 +109,7 @@ Cada `session`/`request` é conferido pelo formato antes de qualquer coisa (id d
 Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 - O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
-- `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
+- `project` é o **projeto** de uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia): a chave do `project-folders.json`, que o `mac.settings` já mostra ao Windows como `project` (T5250, lead #5247). O Mac acha o caminho na lista dele; projeto fora dela, ou com um caminho que não é absoluto, é `not_allowed`. **Pelo elo não passa caminho do Mac, nem na ida nem na volta:** o arg `folder` não existe (`bad_args`), o `project` só aceita nomes separados por `/` (até 8 partes, cada uma com a regra do `name`, sem `/` no começo nem `..`), o `summary` diz "Pasta do projeto: <projeto>", sem caminho, e o erro de uma sessão que não abre também não leva caminho: a pasta que sumiu vira "A pasta do projeto <projeto> não existe no Mac.", e o texto do `claude` fica no Mac ("O Claude Code não abriu a sessão no Mac.").
 - `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). Sem `name`, o Mac escolhe como a folha do app (atalho do preset + pasta), mostra no `summary` e põe no texto assinado como `mac.name` (§5), e a sessão abre com esse nome: o portão passa ao `run` o que aprovou, e o `run` não escolhe outro. Se uma sessão tomou o nome depois do portão, a resposta é `not_allowed` ("Já existe uma sessão rodando com o nome…"), e nada abre.
 - **O convite não é texto livre** (#3132, #3136). Pelo elo, o primeiro prompt de uma sessão é sempre um `kiwi join`, que o Mac monta. O Windows manda só as partes, em `join`: `{"code","nick","invite"}`.
   - `code`: o código do canal (o que o `kiwi join` recebe), com a forma de token da Bridge (`CrossingAgent.isToken`: letras, números, `_`, `-`, até 200, sem começar com `-`), e **de um canal que o `kiwi` do Mac já conhece**, conferido pelo código → sala que a Bridge já lê (#3139, #3160). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá.
@@ -144,8 +146,8 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
    <arg>:<valor>
    nonce:<nonce>
    ```
-   - O valor é a string que chegou, **exatamente igual**, sem normalizar (nada de NFC/NFD nem de resolver link no `folder`). Um valor com `\n` ou outro caractere de controle já é `bad_args` no `elo.challenge`.
-   - Uma linha por arg, em **ordem dos bytes do nome** (`folder` < `join.code` < `join.invite.sha256` < `join.nick` < `name` < `preset`), pra Rust e Swift ordenarem igual. Um arg dentro de outro vira `pai.filho` (`join.code`, `join.invite`, `join.nick`). Arg opcional ausente não tem linha. `mac.park` e `mac.resume` não têm nenhuma.
+   - O valor é a string que chegou, **exatamente igual**, sem normalizar (nada de NFC/NFD nem de resolver link). Um valor com `\n` ou outro caractere de controle já é `bad_args` no `elo.challenge`.
+   - Uma linha por arg, em **ordem dos bytes do nome** (`join.code` < `join.invite.sha256` < `join.nick` < `name` < `preset` < `project`), pra Rust e Swift ordenarem igual. Um arg dentro de outro vira `pai.filho` (`join.code`, `join.invite`, `join.nick`). Arg opcional ausente não tem linha. `mac.park` e `mac.resume` não têm nenhuma.
    - O `join.invite` entra como `join.invite.sha256:<SHA-256 do convite, 64 hex minúsculos>`, não o texto inteiro.
    - Depois dos args entram as linhas do `signed` do challenge, cada uma como veio, na ordem em que veio. O Mac monta as dele com a mesma função do texto (`Elo.Line.text`), então as duas pontas não divergem. Num build, são `repo:`, `commit:` (40 hex) e `command:`. Num `session.start` sem `name`, é `mac.name:` com o nome que o Mac escolheu e mostrou no `summary`: se esse nome mudar entre o challenge e o pedido (outra sessão o tomou), o texto não bate e o pedido volta `not_allowed`.
 3. Manda o pedido com `"approval":{"key","nonce","signature"}` (`signature` em base64 padrão). O Mac remonta o texto **com os `args` do pedido conferidos e os dados dele**, nunca com um texto do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e só então roda.

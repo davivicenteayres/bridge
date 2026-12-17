@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MacViewProvider } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
@@ -9,6 +10,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { tellCore, watchVisibility } from "./shell/visibility.ts";
 import { Tabs } from "./shell/Tabs.tsx";
 import { unknownStatus, useShellStatus, type ShellStatus } from "./shell/status.ts";
 import { invoke } from "@tauri-apps/api/core";
@@ -113,6 +115,8 @@ export function App() {
   const status = useShellStatus();
   const approval = useApproval();
 
+  useEffect(() => watchVisibility(document, tellCore), []);
+
   useEffect(() => {
     let current = true;
     coreSettings.read().then(
@@ -167,5 +171,9 @@ export function App() {
     ) : ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
-  return <Shell key={start} here={here} link={link} status={status} start={start} over={over} />;
+  return (
+    <MacViewProvider>
+      <Shell key={start} here={here} link={link} status={status} start={start} over={over} />
+    </MacViewProvider>
+  );
 }

@@ -26,7 +26,7 @@ enum EloSessionFixture {
     static func facts(sessions: BackgroundSessionList? = nil, presets: [Preset]? = nil) -> EloSessionFacts {
         EloSessionFacts(
             presets: presets ?? [Preset.builtIns[0], openPreset],
-            folders: [folder + "/", "/Users/dev/work/web-server"],
+            projects: ["side-project": folder + "/", "work/web-server": "/Users/dev/work/web-server"],
             channels: [code: KnownChannel(roomId: room, title: "side-project")],
             sessions: sessions
                 ?? BackgroundSessionList(
@@ -40,10 +40,12 @@ enum EloSessionFixture {
                     ]))
     }
 
-    static func start(preset: String = "builder", folder: String = folder, name: String? = nil, code: String = code, invite: String? = nil)
+    static func start(
+        preset: String = "builder", project: String = "side-project", name: String? = nil, code: String = code, invite: String? = nil
+    )
         -> Elo.Start
     {
-        Elo.Start(preset: preset, folder: folder, name: name, join: Elo.Join(code: code, nick: "b3", invite: invite ?? self.invite()))
+        Elo.Start(preset: preset, project: project, name: name, join: Elo.Join(code: code, nick: "b3", invite: invite ?? self.invite()))
     }
 }
 
@@ -96,7 +98,7 @@ struct EloSessionsTests {
         #expect(try EloSessionRules.start(F.start(name: "outra"), facts: F.facts()).get().checked.signed.isEmpty)
         #expect(
             planned.checked.summary == [
-                "Abrir uma sessão no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta: \(F.folder)/", "Nome: b-side-project-2",
+                "Abrir uma sessão no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta do projeto: side-project", "Nome: b-side-project-2",
                 "Canal: side-project, como @b3",
             ])
     }
@@ -108,15 +110,18 @@ struct EloSessionsTests {
         }
         #expect(code(F.start(preset: "nope")) == EloSessionRules.unknownPreset)
         #expect(code(F.start(preset: "lead")) == EloSessionRules.presetClosed)
-        #expect(code(F.start(folder: "/Users/dev/code")) == EloSessionRules.folderOutside)
-        #expect(code(F.start(folder: F.folder + "/other")) == EloSessionRules.folderOutside)
+        #expect(code(F.start(project: "other")) == EloSessionRules.projectOutside)
+        #expect(code(F.start(project: "work")) == EloSessionRules.projectOutside)
+        var relative = F.facts()
+        relative.projects["side-project"] = "code/side-project"
+        #expect(code(F.start(), relative) == EloSessionRules.projectOutside)
         #expect(code(F.start(code: "mc2-unknown")) == EloSessionRules.unknownChannel)
         #expect(code(F.start(invite: "e30")) == EloSessionRules.badInvite)
         #expect(code(F.start(invite: F.invite(room: "r0000000000000000000000000000002"))) == EloSessionRules.otherRoom)
         #expect(code(F.start(name: "B-SIDE-PROJECT"))?.code == .notAllowed)
         #expect(code(F.start(), F.facts(sessions: BackgroundSessionList(device: .mac, problem: "sem claude")))?.code == .failed)
         #expect(code(F.start(name: "outra"), F.facts(presets: Preset.builtIns)) == EloSessionRules.presetClosed)
-        #expect(code(F.start(folder: "/Users/dev/work/web-server")) == nil)
+        #expect(code(F.start(project: "work/web-server")) == nil)
     }
 
     @Test func theRunOpensWithTheApprovedNameOrRefuses() throws {
@@ -141,7 +146,7 @@ struct EloSessionsTests {
     @Test func stoppingOnlyTakesABackgroundSessionThatIsThere() throws {
         let (session, checked) = try EloSessionRules.stop(session: F.running, facts: F.facts()).get()
         #expect(session.name == "b-side-project")
-        #expect(checked.summary == ["Parar a sessão b-side-project no Mac", "Pasta: \(F.folder)"])
+        #expect(checked.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
         func failure(_ id: String) -> Elo.Failure? {
             guard case .failure(let failure) = EloSessionRules.stop(session: id, facts: F.facts()) else { return nil }
             return failure
@@ -151,10 +156,25 @@ struct EloSessionsTests {
     }
 
     @Test func theClaudeCodeWarningsBecomeNeedsPerson() {
-        #expect(EloSessionRules.failure(SessionError.failed("Workspace not trusted")) == EloSessionRules.needsPerson)
-        #expect(EloSessionRules.failure(SessionError.failed("bypassPermissions disclaimer not accepted")) == EloSessionRules.needsPerson)
-        #expect(EloSessionRules.failure(SessionError.claudeMissing).code == .failed)
+        #expect(EloSessionRules.failure(SessionError.failed("Workspace not trusted"), project: "x") == EloSessionRules.needsPerson)
+        #expect(
+            EloSessionRules.failure(SessionError.failed("bypassPermissions disclaimer not accepted"), project: "x") == EloSessionRules.needsPerson)
+        #expect(EloSessionRules.failure(SessionError.claudeMissing, project: "x").code == .failed)
         #expect(EloSessionRules.failure(SessionLaunch.Refusal.nameTaken("x")).code == .notAllowed)
+    }
+
+    @Test func aSessionThatDoesNotOpenNeverSendsAMacPathBack() {
+        let path = "/Users/dev/code/side-project"
+        let gone = EloSessionRules.failure(SessionError.folderMissing(path), project: "work/side-project")
+        #expect(gone == Elo.Failure(.failed, "A pasta do projeto work/side-project não existe no Mac."))
+        for error in [
+            SessionError.failed("Error: ENOENT \(path)/.claude/settings.json"), .invalid("A pasta \(path) não serve."),
+            .timedOut("Abrir \(path)"), .stillRunning(path), .notFound(path), .unreachable,
+        ] {
+            let failure = EloSessionRules.failure(error, project: "work/side-project")
+            #expect(failure == EloSessionRules.notOpened)
+            #expect(!failure.message.contains("/Users"))
+        }
     }
 
     @Test func theMacKnowsAChannelOnlyByACodeInItsKiwiConfig() {
@@ -229,7 +249,7 @@ final class FakeEloSessions: EloSessions {
     }
 
     static func startArgs(preset: String = "builder") -> String {
-        #"{"preset":"\#(preset)","folder":"\#(F.folder)","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
+        #"{"preset":"\#(preset)","project":"side-project","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
     }
 
     static func command(_ action: String, _ args: String) throws -> Elo.Command {
@@ -265,7 +285,7 @@ final class FakeEloSessions: EloSessions {
 
     static func windowsText(_ result: Challenged.Result) -> String {
         let invite = SHA256.hash(data: Data(F.invite().utf8)).map { String(format: "%02x", $0) }.joined()
-        let args = ["folder:\(F.folder)", "join.code:\(F.code)", "join.invite.sha256:\(invite)", "join.nick:b3", "preset:builder"]
+        let args = ["join.code:\(F.code)", "join.invite.sha256:\(invite)", "join.nick:b3", "preset:builder", "project:side-project"]
         let lines = ["kiwibridge-elo-action-v1", "action:session.start"] + args + result.signed + ["nonce:\(result.nonce)"]
         return lines.map { $0 + "\n" }.joined()
     }
@@ -313,7 +333,7 @@ final class FakeEloSessions: EloSessions {
     @Test func aNameTheWindowsChoseAddsNoMacLine() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let talk = try await talk(FakeEloSessions(), key: try TestHelloKey())
-        let named = #"{"preset":"builder","folder":"\#(F.folder)","name":"outra","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
+        let named = #"{"preset":"builder","project":"side-project","name":"outra","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
         let result = try #require(try await challenge(talk, "session.start", named).result)
         #expect(result.signed.isEmpty)
         #expect(result.summary.contains("Nome: outra"))
@@ -338,7 +358,7 @@ final class FakeEloSessions: EloSessions {
         let talk = try await talk(sessions, key: key)
         let args = #"{"session":"\#(F.running)"}"#
         let result = try #require(try await challenge(talk, "session.stop", args).result)
-        #expect(result.summary == ["Parar a sessão b-side-project no Mac", "Pasta: \(F.folder)"])
+        #expect(result.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
         let text = "kiwibridge-elo-action-v1\naction:session.stop\nsession:\(F.running)\nnonce:\(result.nonce)\n"
         let answer = await talk.receive(approved("session.stop", args, nonce: result.nonce, signature: try key.sign(text))).lines.first
         #expect(try EloConversationTests.answer(answer).ok)

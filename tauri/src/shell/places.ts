@@ -2,10 +2,12 @@ import { computerName, type Computer } from "../computer.ts";
 import type { Mood, Role } from "../characters/characters.ts";
 
 export type Agent = {
+  id?: string;
   name: string;
   role: Role | null;
   project: string;
   task: string | null;
+  under?: string;
   mood: Mood;
   stays?: string;
   session?: string | null;

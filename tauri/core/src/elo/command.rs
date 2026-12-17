@@ -4,17 +4,30 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoArgs {}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct Join {
     pub code: String,
     pub nick: String,
     pub invite: String,
 }
 
+impl std::fmt::Debug for Join {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Join")
+            .field("code", &self.code)
+            .field("nick", &self.nick)
+            .field(
+                "invite",
+                &format_args!("‹{} caracteres›", self.invite.chars().count()),
+            )
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Start {
     pub preset: String,
-    pub folder: String,
+    pub project: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub join: Join,
@@ -117,7 +130,6 @@ impl Command {
         let mut lines = match self {
             Self::SessionStart(start) => {
                 let mut lines = vec![
-                    ("folder".to_owned(), start.folder.clone()),
                     ("join.code".to_owned(), start.join.code.clone()),
                     (
                         "join.invite.sha256".to_owned(),
@@ -125,6 +137,7 @@ impl Command {
                     ),
                     ("join.nick".to_owned(), start.join.nick.clone()),
                     ("preset".to_owned(), start.preset.clone()),
+                    ("project".to_owned(), start.project.clone()),
                 ];
                 if let Some(name) = &start.name {
                     lines.push(("name".to_owned(), name.clone()));

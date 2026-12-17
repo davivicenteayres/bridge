@@ -1,0 +1,137 @@
+use crate::autostart::starts_in_the_tray;
+use crate::computer::Computer;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecondOpening {
+    ShowsTheFirst,
+    LeavesQuietly,
+}
+
+pub fn on_second_opening<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> SecondOpening {
+    if starts_in_the_tray(arguments) {
+        SecondOpening::LeavesQuietly
+    } else {
+        SecondOpening::ShowsTheFirst
+    }
+}
+
+pub const fn one_at_a_time(computer: Computer, demo: bool) -> bool {
+    matches!(computer, Computer::Windows) && !demo
+}
+
+pub struct Alone {
+    #[cfg(windows)]
+    first: Option<bridge_win_sys::FirstInstance>,
+    trouble: Option<String>,
+}
+
+pub enum Opening {
+    First(Alone),
+    Second(Option<String>),
+}
+
+impl Alone {
+    const fn unclaimed(trouble: Option<String>) -> Self {
+        Self {
+            #[cfg(windows)]
+            first: None,
+            trouble,
+        }
+    }
+
+    pub fn on_second(self, opened: impl FnMut() + Send + 'static) -> Option<String> {
+        #[cfg(windows)]
+        if let Some(first) = self.first {
+            return first.on_second(opened).err().map(|why| {
+                format!(
+                    "Não deu pra ficar de olho numa segunda abertura da Bridge: {why}. Abrir de novo não traz esta janela de volta."
+                )
+            });
+        }
+        drop(opened);
+        self.trouble
+    }
+}
+
+pub fn open<A: AsRef<str>>(demo: bool, arguments: impl IntoIterator<Item = A>) -> Opening {
+    if one_at_a_time(Computer::current(), demo) {
+        claim(arguments)
+    } else {
+        Opening::First(Alone::unclaimed(None))
+    }
+}
+
+#[cfg(windows)]
+fn claim<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> Opening {
+    use bridge_win_sys::{BRIDGE_INSTANCE, Instance, claim_instance};
+
+    match claim_instance(BRIDGE_INSTANCE) {
+        Ok(Instance::First(first)) => Opening::First(Alone {
+            first: Some(first),
+            trouble: None,
+        }),
+        Ok(Instance::Second(second)) => Opening::Second(
+            match on_second_opening(arguments) {
+                SecondOpening::ShowsTheFirst => second.wake_first().err(),
+                SecondOpening::LeavesQuietly => None,
+            }
+            .map(|why| {
+                format!("Já há uma Bridge aberta, e não deu pra chamar a janela dela: {why}.")
+            }),
+        ),
+        Err(why) => Opening::First(Alone::unclaimed(Some(format!(
+            "Não deu pra conferir se já há uma Bridge aberta: {why}. Esta abriu mesmo assim."
+        )))),
+    }
+}
+
+#[cfg(not(windows))]
+fn claim<A: AsRef<str>>(_arguments: impl IntoIterator<Item = A>) -> Opening {
+    Opening::First(Alone::unclaimed(None))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    #[test]
+    fn only_the_real_bridge_on_windows_is_one_at_a_time() {
+        assert!(one_at_a_time(Computer::Windows, false));
+        assert!(!one_at_a_time(Computer::Windows, true));
+        assert!(!one_at_a_time(Computer::Mac, false));
+        assert!(!one_at_a_time(Computer::Mac, true));
+    }
+
+    #[test]
+    fn a_second_opening_shows_the_first_unless_windows_started_it() {
+        assert_eq!(
+            on_second_opening([r"C:\Bridge\bridge.exe"]),
+            SecondOpening::ShowsTheFirst
+        );
+        assert_eq!(
+            on_second_opening([r"C:\Bridge\bridge.exe", "--na-bandeja"]),
+            SecondOpening::LeavesQuietly
+        );
+    }
+
+    #[test]
+    fn a_demonstration_always_opens_and_never_listens_for_a_second_one() {
+        let Opening::First(alone) = open(true, ["bridge", "--demo"]) else {
+            panic!("a demonstração devia abrir");
+        };
+        let called = Arc::new(AtomicBool::new(false));
+        let mark = Arc::clone(&called);
+        assert_eq!(
+            alone.on_second(move || mark.store(true, Ordering::SeqCst)),
+            None
+        );
+        assert!(matches!(
+            open(true, ["bridge", "--demo"]),
+            Opening::First(_)
+        ));
+        assert!(!called.load(Ordering::SeqCst));
+    }
+}

@@ -103,7 +103,7 @@ mod tests {
     fn a_start_sorts_its_args_by_the_bytes_of_the_name_and_signs_only_the_hash_of_the_invite() {
         let mut start = Start {
             preset: "builder".to_owned(),
-            folder: "/Users/dev/code/side-project".to_owned(),
+            project: "work/side-project".to_owned(),
             name: Some("b1-side-project".to_owned()),
             join: Join {
                 code: "kc-abc-def".to_owned(),
@@ -112,13 +112,7 @@ mod tests {
             },
         };
         let text = signed_text(&Command::SessionStart(start.clone()), &[], NONCE).unwrap();
-        assert_eq!(
-            text,
-            format!(
-                "kiwibridge-elo-action-v1\naction:session.start\nfolder:/Users/dev/code/side-project\njoin.code:kc-abc-def\njoin.invite.sha256:{}\njoin.nick:b1\nname:b1-side-project\npreset:builder\nnonce:{NONCE}\n",
-                sha256_hex_of("eyJyb29tIjoieCJ9")
-            )
-        );
+        assert_eq!(text, include_str!("signed-start.txt"));
         assert!(!text.contains("eyJyb29tIjoieCJ9"));
         start.name = None;
         assert!(
@@ -227,7 +221,7 @@ mod tests {
     fn a_start_without_a_name_still_signs_the_mac_name_line() {
         let start = Start {
             preset: "builder".to_owned(),
-            folder: "/Users/dev/code/side-project".to_owned(),
+            project: "work/side-project".to_owned(),
             name: None,
             join: Join {
                 code: "kc-abc-def".to_owned(),
@@ -242,7 +236,7 @@ mod tests {
         )
         .expect("the Mac's own name line is signed");
         assert!(text.ends_with(&format!(
-            "preset:builder\nmac.name:side-project-b1\nnonce:{NONCE}\n"
+            "preset:builder\nproject:work/side-project\nmac.name:side-project-b1\nnonce:{NONCE}\n"
         )));
     }
 }
