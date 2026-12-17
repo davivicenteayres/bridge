@@ -94,10 +94,19 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
     @Test func aTurnThatEndsIsAwaitedThenStopped() async throws {
         let mac = MacSim(sessions: [.alive("cc33cc33", "b1-a", busyPolls: 3)])
         let store = try tempParkedStore()
+        let agents = await mac.agents()
+        let events = Mutex<[ParkEvent]>([])
 
-        let result = await outcomes(mac.parker(store: store, wait: .seconds(60)), await mac.agents())
+        let result = await mac.parker(store: store, wait: .seconds(60)).park(agents, now: false) { event in
+            events.withLock { $0.append(event) }
+        }
 
         #expect(result == ["mac-bg:cc33cc33": .parked])
+        let seen = events.withLock { $0 }
+        #expect(
+            seen.filter { if case .found = $0 { false } else { true } } == [
+                .waiting(agents[0]), .turnEnded(agents[0]), .stopping(agents[0]), .done(agents[0], .parked),
+            ])
         #expect(mac.log.contains("claude stop cc33cc33"))
         #expect(try store.load()?.sessions.compactMap(\.shortID) == ["cc33cc33"])
     }

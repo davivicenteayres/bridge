@@ -55,25 +55,11 @@ final class AppEloMoves: EloMoveTarget {
 
     private func park(_ model: AppModel, _ progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
         let agents = model.macAgents?.agents ?? []
-        var moved = EloMoved()
-        var finished = 0
+        var park = EloParkProgress(of: agents.count)
         for await event in model.service.parkMac(agents, now: false) {
-            switch event {
-            case .waiting(let agent):
-                progress(EloProgress(step: EloMoves.waitingStep(agent), done: finished, of: agents.count))
-            case .done(let agent, let outcome):
-                finished += 1
-                let name = agent.sessionName ?? agent.project
-                progress(EloProgress(step: "\(name) parou", done: finished, of: agents.count))
-                switch outcome {
-                case .parked: moved.done.append(name)
-                case .leftRunning(let why): moved.problems.append("\(name): \(why)")
-                }
-            case .found, .stopping:
-                continue
-            }
+            if let step = park.apply(event) { progress(step) }
         }
-        return .success(moved)
+        return .success(park.moved)
     }
 
     private func resume(_ model: AppModel) async -> Result<EloMoved, Elo.Failure> {

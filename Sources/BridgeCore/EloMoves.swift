@@ -150,10 +150,6 @@ public struct EloMoves: Sendable {
         return Elo.Failure(.notFound, "Essa sessão não está no Mac agora.")
     }
 
-    public static func waitingStep(_ agent: Agent) -> String {
-        "esperando o turno de \(agent.sessionName ?? agent.project)"
-    }
-
     static func sessions(_ n: Int) -> String {
         n == 1 ? "1 sessão" : "\(n) sessões"
     }
@@ -236,5 +232,54 @@ final class EloHeartbeat: Sendable {
 
     func finish() {
         state.withLock { $0.finished = true }
+    }
+}
+
+public struct EloParkProgress: Sendable {
+    public static let stopping = "desligando as sessões"
+
+    public let of: Int
+    public private(set) var done = 0
+    public private(set) var moved = EloMoved()
+    private var waiting: [Agent] = []
+
+    public init(of: Int) {
+        self.of = of
+    }
+
+    public static func name(_ agent: Agent) -> String { agent.sessionName ?? agent.project }
+
+    public static func waitingStep(_ waiting: [Agent]) -> String? {
+        switch waiting.count {
+        case 0: nil
+        case 1: "esperando o turno de \(name(waiting[0]))"
+        default: "esperando o turno de \(waiting.count) sessões"
+        }
+    }
+
+    public mutating func apply(_ event: ParkEvent) -> EloProgress? {
+        switch event {
+        case .found, .stopping:
+            return nil
+        case .waiting(let agent):
+            if !waiting.contains(where: { $0.id == agent.id }) { waiting.append(agent) }
+            return progress(Self.waitingStep(waiting))
+        case .turnEnded(let agent):
+            waiting.removeAll { $0.id == agent.id }
+            return progress(Self.waitingStep(waiting) ?? Self.stopping)
+        case .done(let agent, let outcome):
+            waiting.removeAll { $0.id == agent.id }
+            done += 1
+            let name = Self.name(agent)
+            switch outcome {
+            case .parked: moved.done.append(name)
+            case .leftRunning(let why): moved.problems.append("\(name): \(why)")
+            }
+            return progress("\(name) parou")
+        }
+    }
+
+    private func progress(_ step: String?) -> EloProgress? {
+        step.map { EloProgress(step: $0, done: done, of: of) }
     }
 }

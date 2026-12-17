@@ -33,6 +33,7 @@ final class WaitingTarget: EloMoveTarget {
     private struct State {
         var gate: CheckedContinuation<Void, Never>?
         var progress: (@Sendable (EloProgress) -> Void)?
+        var park = EloParkProgress(of: 2)
     }
 
     let first: EloProgress?
@@ -62,6 +63,11 @@ final class WaitingTarget: EloMoveTarget {
     func say(_ progress: EloProgress) {
         let send = state.withLock { $0.progress }
         send?(progress)
+    }
+
+    func feed(_ event: ParkEvent) {
+        let (send, step) = state.withLock { ($0.progress, $0.park.apply(event)) }
+        if let step { send?(step) }
     }
 
     func release() {
@@ -158,15 +164,17 @@ func eventually(_ condition: () -> Bool) async -> Bool {
             args: "", sessionName: "side-project-b1")
         let unnamed = Agent(
             pid: 4102, block: "block:4102", claudeSessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", cwd: "/Users/dev/code/web-server", args: "")
-        #expect(EloMoves.waitingStep(named) == "esperando o turno de side-project-b1")
-        #expect(EloMoves.waitingStep(unnamed) == "esperando o turno de web-server")
+        #expect(EloParkProgress.waitingStep([named]) == "esperando o turno de side-project-b1")
+        #expect(EloParkProgress.waitingStep([unnamed]) == "esperando o turno de web-server")
+        #expect(EloParkProgress.waitingStep([named, unnamed]) == "esperando o turno de 2 sessões")
+        #expect(EloParkProgress.waitingStep([]) == nil)
     }
 
     @Test func aSessionNameGoesOutEscapedLikeEveryOtherLine() throws {
         let agent = Agent(
             pid: 4103, block: "block:4103", claudeSessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", cwd: "/Users/dev/code/side-project",
             args: "", sessionName: "revisão\u{2028}\"b1\"\n")
-        let progress = EloProgress(step: EloMoves.waitingStep(agent), done: 0, of: 1)
+        let progress = EloProgress(step: EloParkProgress.waitingStep([agent]) ?? "", done: 0, of: 1)
         let line = EloRelay.asciiOnly(EloOut.line(EloOut.Event(id: "r-0009", event: progress)))
         #expect(line.unicodeScalars.allSatisfy { $0.isASCII && $0.value >= 0x20 })
         #expect(line.contains(#"revis\u00e3o\u2028\"b1\"\n"#))
@@ -175,5 +183,62 @@ func eventually(_ condition: () -> Bool) async -> Bool {
             var event: Event
         }
         #expect(try JSONDecoder().decode(Read.self, from: Data(line.utf8)).event.step == progress.step)
+    }
+
+    static func agent(_ pid: Int, _ name: String) -> Agent {
+        Agent(
+            pid: pid, block: "block:\(pid)", claudeSessionID: "5af853de-38d0-483b-94c0-0f58eb87dc7\(pid % 10)", cwd: "/Users/dev/code/side-project",
+            args: "", sessionName: name)
+    }
+
+    @Test func whenTheFirstOfTwoTurnsEndsTheSignNamesTheOneStillWorking() async {
+        let first = Self.agent(4101, "side-project-b1")
+        let second = Self.agent(4102, "side-project-b2")
+        let clock = ManualSleep()
+        let target = WaitingTarget(first: nil)
+        let lines = SentLines()
+        let moves = Self.moves(target, clock)
+        let run = Task { await moves.run(.park, progress: lines.add) }
+        #expect(await eventually { target.holding && clock.pending == 1 })
+        target.feed(.waiting(first))
+        target.feed(.waiting(second))
+        clock.pass()
+        #expect(await eventually { clock.pending == 1 })
+        #expect(lines.all.count == 2)
+        clock.pass()
+        #expect(await eventually { lines.all.count == 3 && clock.pending == 1 })
+        #expect(lines.all.last?.step == "esperando o turno de 2 sessões")
+        target.feed(.turnEnded(first))
+        #expect(lines.all.last?.step == "esperando o turno de side-project-b2")
+        clock.pass()
+        #expect(await eventually { clock.pending == 1 })
+        #expect(lines.all.count == 4)
+        clock.pass()
+        #expect(await eventually { lines.all.count == 5 && clock.pending == 1 })
+        #expect(lines.all.last?.step == "esperando o turno de side-project-b2")
+        target.release()
+        _ = await run.value
+        clock.pass()
+    }
+
+    @Test func theParkStepsFollowTheTurnsAndTheStops() {
+        let first = Self.agent(4101, "side-project-b1")
+        let second = Self.agent(4102, "side-project-b2")
+        var park = EloParkProgress(of: 2)
+        let steps = [
+            ParkEvent.found([first, second]), .waiting(first), .waiting(second), .waiting(second), .turnEnded(second), .turnEnded(first),
+            .stopping(first), .done(first, .parked), .stopping(second), .done(second, .leftRunning("ainda trabalhando")),
+        ].compactMap { park.apply($0) }
+        #expect(
+            steps == [
+                EloProgress(step: "esperando o turno de side-project-b1", done: 0, of: 2),
+                EloProgress(step: "esperando o turno de 2 sessões", done: 0, of: 2),
+                EloProgress(step: "esperando o turno de 2 sessões", done: 0, of: 2),
+                EloProgress(step: "esperando o turno de side-project-b1", done: 0, of: 2),
+                EloProgress(step: "desligando as sessões", done: 0, of: 2),
+                EloProgress(step: "side-project-b1 parou", done: 1, of: 2),
+                EloProgress(step: "side-project-b2 parou", done: 2, of: 2),
+            ])
+        #expect(park.moved == EloMoved(done: ["side-project-b1"], problems: ["side-project-b2: ainda trabalhando"]))
     }
 }
