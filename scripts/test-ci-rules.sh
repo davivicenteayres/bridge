@@ -78,6 +78,9 @@ grep -q 'runs-on: macos-latest' <<<"$smoke_job" || broken "o tauri / macos-smoke
 grep -q 'timeout-minutes:' <<<"$smoke_job" || broken "o tauri / macos-smoke precisa de timeout-minutes"
 grep -q 'scripts/smoke-tauri.sh' <<<"$smoke_job" || broken "o tauri / macos-smoke devia abrir a janela"
 grep -q 'tauri-macos-window-' <<<"$smoke_job" || broken "o tauri / macos-smoke devia subir o print com o sha no nome"
+grep -q 'weigh-tauri.ps1' <<<"$tauri_job" || broken "a pesagem do Windows fica no tauri / windows"
+grep -q 'weigh-tauri.sh' <<<"$tauri_job" && broken "o tauri / macos não pesa o app: no xcode-27 a janela abre em branco"
+grep -q 'scripts/weigh-tauri.sh' <<<"$smoke_job" || broken "a pesagem do Mac fica no tauri / macos-smoke"
 [ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri]" ] || broken "o ci-ok espera só changes, static, unit, app e tauri (o smoke do Mac fica de fora): $ci_ok_needs"
 
 pack() {

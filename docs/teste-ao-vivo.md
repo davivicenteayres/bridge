@@ -667,7 +667,7 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
 ## W10. Memória e CPU
 
 O CI já pesa a demonstração nos dois sistemas (`scripts/weigh-tauri.ps1` e `scripts/weigh-tauri.sh`,
-no `tauri / windows` e no `tauri / macos`, #104, T4725). Aqui o peso é o da Bridge instalada, com
+no `tauri / windows` e no `tauri / macos-smoke`, #104, T4725). Aqui o peso é o da Bridge instalada, com
 sessões de verdade.
 
 1. 🔑 **Parada:** a Bridge instalada aberta na aba Agentes, sem sessão de teste. No PowerShell, com o
