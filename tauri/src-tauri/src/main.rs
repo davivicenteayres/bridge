@@ -30,6 +30,11 @@ fn start_section() -> Option<String> {
         .flatten()
 }
 
+#[tauri::command]
+fn start_sheet() -> bool {
+    bridge_core::demo::wants_demo_sheet(std::env::args())
+}
+
 fn home() -> Option<String> {
     std::env::var(match Computer::current() {
         Computer::Windows => "USERPROFILE",
@@ -183,6 +188,7 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
+            start_sheet,
             agents::list_agents,
             agents::resume_agent,
             agents::open_session,
