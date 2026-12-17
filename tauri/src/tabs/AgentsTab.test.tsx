@@ -197,3 +197,22 @@ test("how a stop went stays on the card after the line leaves the list", () => {
   );
   expect(stuck).toContain('class="session-notice problem"');
 });
+
+test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => {
+  const off = renderToStaticMarkup(
+    <AgentsTab here={windows} agents={seen([])} actions={nothing} />,
+  );
+  expect(off).toMatch(/<button type="button" class="capsule add" disabled="">＋ Sessão<\/button>/);
+  const on = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      agents={seen([])}
+      actions={nothing}
+      onNew={() => {}}
+      sheet={<p>folha aberta</p>}
+    />,
+  );
+  expect(on).toContain('<button type="button" class="capsule add">＋ Sessão</button>');
+  expect(on).toContain("folha aberta");
+  expect(on).not.toContain("Chega na próxima versão");
+});
