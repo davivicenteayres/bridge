@@ -42,6 +42,9 @@ final class AppModel {
     var crossingAgents: [String: Result<CrossingAgent, CrossingRefusal>] = [:]
     var arrived: [CrossingRecord] = []
     var crossing: CrossingRun?
+    var bringAsk: BringConsent?
+    var bringNotice: String?
+    let ownerCheck: any OwnerCheck
     var recoveryProblems: [String] = []
     var stuckRecords: [CrossingRecord] = []
     var stuckProblems: [String: [String]] = [:]
@@ -67,6 +70,7 @@ final class AppModel {
     init(demo: Bool) {
         isDemo = demo
         service = demo ? DemoService() : WindowsBridge(config: .live())
+        ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
         pairChangesStream = changes
@@ -175,7 +179,7 @@ final class AppModel {
     private(set) var eloMove: EloMove?
 
     var busy: MacBusy {
-        MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true, elo: eloMove)
+        MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true || bringAsk != nil, elo: eloMove)
     }
 
     func beginEloMove(_ move: EloMove) -> Bool {
