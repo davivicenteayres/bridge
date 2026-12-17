@@ -14,7 +14,7 @@ pub struct Join {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Start {
     pub preset: String,
-    pub folder: String,
+    pub project: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub join: Join,
@@ -120,7 +120,6 @@ impl Command {
         let mut lines = match self {
             Self::SessionStart(start) => {
                 let mut lines = vec![
-                    ("folder".to_owned(), start.folder.clone()),
                     ("join.code".to_owned(), start.join.code.clone()),
                     (
                         "join.invite.sha256".to_owned(),
@@ -128,6 +127,7 @@ impl Command {
                     ),
                     ("join.nick".to_owned(), start.join.nick.clone()),
                     ("preset".to_owned(), start.preset.clone()),
+                    ("project".to_owned(), start.project.clone()),
                 ];
                 if let Some(name) = &start.name {
                     lines.push(("name".to_owned(), name.clone()));
