@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PresetModel {
@@ -121,6 +122,8 @@ pub struct Preset {
     pub shortcut: String,
     pub skip_permissions: bool,
     pub tools: PresetTools,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 pub const MCP_CONFIG_PATH: &str = "$HOME/.claude/ccd-mcp.json";
@@ -151,6 +154,7 @@ impl Preset {
             channels_role: Some(role.to_owned()),
             built_in: true,
             open_from_outside: false,
+            extra: Map::new(),
         }
     }
 
@@ -188,6 +192,7 @@ impl Preset {
             channels_role: None,
             built_in: false,
             open_from_outside: false,
+            extra: Map::new(),
         }
     }
 
@@ -289,6 +294,19 @@ impl std::error::Error for StoreError {}
 struct PresetFile {
     presets: Vec<Preset>,
     version: u32,
+    #[serde(flatten)]
+    extra: Map<String, Value>,
+}
+
+fn sorted(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.sort_keys();
+            map.values_mut().for_each(sorted);
+        }
+        Value::Array(items) => items.iter_mut().for_each(sorted),
+        _ => {}
+    }
 }
 
 pub struct PresetStore {
@@ -353,11 +371,13 @@ impl PresetStore {
         if let Some(slot) = all.iter_mut().find(|p| p.id == preset.id) {
             *slot = Preset {
                 built_in: slot.built_in,
+                extra: slot.extra.clone(),
                 ..preset.clone()
             };
         } else {
             all.push(Preset {
                 built_in: false,
+                extra: Map::new(),
                 ..preset.clone()
             });
         }
@@ -384,6 +404,7 @@ impl PresetStore {
             skip_permissions: false,
             open_from_outside: false,
             built_in: false,
+            extra: Map::new(),
             ..original.clone()
         };
         self.save(&copy)?;
@@ -417,12 +438,20 @@ impl PresetStore {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(unwritable)?;
         }
+        let extra = fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<PresetFile>(&text).ok())
+            .map(|file| file.extra)
+            .unwrap_or_default();
         let file = PresetFile {
             version: 1,
             presets: presets.to_vec(),
+            extra,
         };
-        let text = serde_json::to_string_pretty(&file)
-            .map_err(|error| StoreError::Unwritable(error.to_string()))?;
+        let failed = |error: serde_json::Error| StoreError::Unwritable(error.to_string());
+        let mut value = serde_json::to_value(&file).map_err(failed)?;
+        sorted(&mut value);
+        let text = serde_json::to_string_pretty(&value).map_err(failed)?;
         let mut temporary = self.path.clone().into_os_string();
         temporary.push(format!(".{}.{}.tmp", std::process::id(), new_id()));
         fs::write(&temporary, text).map_err(unwritable)?;
@@ -871,6 +900,7 @@ mod tests {
         let file = PresetFile {
             version: 1,
             presets: vec![built_in("lead"), custom],
+            extra: Map::new(),
         };
         fs::create_dir_all(&temp.folder).unwrap();
         fs::write(temp.store.path(), serde_json::to_string(&file).unwrap()).unwrap();
@@ -883,6 +913,69 @@ mod tests {
             ]
         );
         assert!(!all[6].built_in);
+    }
+
+    #[test]
+    fn fields_only_the_swift_bridge_knows_survive_a_save_here() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","zNew":{"b":1,"a":[2]},"aNew":"x"},{"builtIn":true,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"lead","model":"claude-opus-5-5","name":"Lead","program":"claude","shortcut":"lead","skipPermissions":true,"tools":"lean","colour":"blue"}],"settings":{"theme":"dark"},"version":1}"#;
+        fs::write(temp.store.path(), swift).unwrap();
+        let mut docs = temp.store.load().unwrap().remove(6);
+        docs.name = "Docs 2".to_owned();
+        docs.extra = Map::new();
+        temp.store.save(&docs).unwrap();
+        temp.store.reset("lead").unwrap();
+        temp.store.create("Outro").unwrap();
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        let file: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(file["settings"]["theme"], "dark");
+        assert_eq!(file["version"], 1);
+        let all = file["presets"].as_array().unwrap();
+        let lead = all.iter().find(|p| p["id"] == "lead").unwrap();
+        assert_eq!(lead["colour"], "blue");
+        let docs = all.iter().find(|p| p["id"] == "docs").unwrap();
+        assert_eq!(docs["name"], "Docs 2");
+        assert_eq!(docs["aNew"], "x");
+        assert_eq!(docs["zNew"]["a"][0], 2);
+        assert!(
+            text.contains("{\n      \"aNew\": \"x\",\n      \"builtIn\": false,"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"tools\": \"lean\",\n      \"zNew\": {\n        \"a\": [\n          2\n        ],\n        \"b\": 1\n      }\n    }"),
+            "{text}"
+        );
+        assert!(text.find("\"presets\"").unwrap() < text.find("\"settings\"").unwrap());
+        assert!(text.find("\"settings\"").unwrap() < text.find("\"version\"").unwrap());
+    }
+
+    #[test]
+    fn only_what_was_in_the_file_survives_and_a_copy_takes_none_of_it() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","mayDeploy":true}],"version":1}"#;
+        fs::write(temp.store.path(), swift).unwrap();
+        let mut docs = temp.store.load().unwrap().remove(6);
+        docs.extra
+            .insert("fromScreen".to_owned(), Value::Bool(true));
+        docs.extra
+            .insert("mayDeploy".to_owned(), Value::Bool(false));
+        temp.store.save(&docs).unwrap();
+        let mut fresh = Preset::blank("new", "Novo");
+        fresh
+            .extra
+            .insert("fromScreen".to_owned(), Value::Bool(true));
+        temp.store.save(&fresh).unwrap();
+        let copy = temp.store.duplicate("docs").unwrap();
+        assert!(copy.extra.is_empty());
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        assert!(!text.contains("fromScreen"), "{text}");
+        assert_eq!(text.matches("mayDeploy").count(), 1, "{text}");
+        assert!(text.contains("\"mayDeploy\": true"), "{text}");
+        let all = temp.store.load().unwrap();
+        let stored = all.iter().find(|p| p.id == copy.id).unwrap();
+        assert!(stored.extra.is_empty());
     }
 
     #[test]

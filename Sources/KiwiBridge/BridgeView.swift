@@ -409,7 +409,11 @@ struct BridgeColumn: View {
             .controlSize(.extraLarge)
             .disabled(model.liveRefusal != nil || !model.busy.canCross)
             .help("Traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
-            if let refusal = model.liveRefusal { switchedOff(refusal) }
+            if let refusal = model.liveRefusal {
+                switchedOff(refusal)
+            } else if let line = model.busy.eloLine {
+                eloWorking(line)
+            }
         } else if let blocked = plan.blocked {
             Label(blocked, systemImage: "bolt.slash")
                 .font(.callout.bold())
@@ -525,6 +529,8 @@ struct BridgeColumn: View {
         .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
         if let refusal = model.liveRefusal {
             switchedOff(refusal)
+        } else if let line = model.busy.eloLine {
+            eloWorking(line)
         } else {
             note("Leva menos de 1 minuto. Cada um continua de onde parou.")
         }
@@ -544,6 +550,14 @@ struct BridgeColumn: View {
         Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
             .font(.caption)
             .foregroundStyle(.orange)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func eloWorking(_ line: String) -> some View {
+        Label(line, systemImage: "arrow.triangle.2.circlepath")
+            .font(.caption)
+            .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
