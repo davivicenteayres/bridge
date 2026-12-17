@@ -1,7 +1,9 @@
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use bridge_core::{Settings, SettingsStore};
+use bridge_core::autostart::Autostart;
+use bridge_core::log::{BridgeLog, LoggingRunner};
+use bridge_core::{CommandRunner, Computer, ProcessRunner, Settings, SettingsStore};
 use tauri::State;
 
 pub struct SettingsFile(Mutex<SettingsStore>);
@@ -40,5 +42,39 @@ pub fn set_accepts_warnings(
     settings
         .store()
         .set_accepts_warnings(on)
+        .map_err(|e| e.to_string())
+}
+
+pub struct OpensWithWindows(Autostart);
+
+impl OpensWithWindows {
+    pub fn new(log: Arc<BridgeLog>, demo: bool) -> Self {
+        let computer = Computer::current();
+        if demo {
+            return Self(Autostart::for_demo(computer));
+        }
+        let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
+        let executable = std::env::current_exe()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Self(Autostart::new(
+            computer,
+            runner,
+            executable,
+            std::env::var("SystemRoot").ok(),
+        ))
+    }
+}
+
+#[tauri::command]
+pub async fn set_opens_with_windows(
+    autostart: State<'_, OpensWithWindows>,
+    settings: State<'_, SettingsFile>,
+    on: bool,
+) -> Result<Settings, String> {
+    autostart.0.set(on).await?;
+    settings
+        .store()
+        .set_opens_with_windows(on)
         .map_err(|e| e.to_string())
 }

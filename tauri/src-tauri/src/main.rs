@@ -5,6 +5,7 @@ mod game_mode;
 mod log_place;
 mod presets;
 mod settings;
+mod tray;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -129,13 +130,16 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             });
+            app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
             app.manage(presets::Presets::at(data));
+            tray::start(app.handle(), demo);
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .manage(agents)
         .manage(place)
         .invoke_handler(tauri::generate_handler![
@@ -157,6 +161,7 @@ fn main() -> ExitCode {
             presets::delete_preset,
             settings::read_settings,
             settings::set_accepts_warnings,
+            settings::set_opens_with_windows,
             log_place::log_folder,
             log_place::open_log,
         ])

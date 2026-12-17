@@ -1,0 +1,99 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use bridge_core::Computer;
+use bridge_core::autostart::{CloseAction, on_window_close, starts_in_the_tray};
+use bridge_core::log::{self, Area, Level};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Window, WindowEvent};
+
+const WINDOW: &str = "main";
+const OPEN: &str = "abrir";
+const QUIT: &str = "sair";
+
+#[derive(Default)]
+pub struct Tray(AtomicBool);
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        window.show().ok();
+        window.unminimize().ok();
+        window.set_focus().ok();
+    }
+}
+
+fn install(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, OPEN, "Abrir a Bridge", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Sair", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("bridge")
+        .tooltip("Bridge")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            OPEN => show(app),
+            QUIT => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+pub fn start(app: &AppHandle, demo: bool) {
+    let wanted = Computer::current() == Computer::Windows && !demo;
+    let has_tray = wanted
+        && match install(app) {
+            Ok(()) => true,
+            Err(error) => {
+                log::write(
+                    Level::Error,
+                    Area::App,
+                    &format!(
+                        "Não deu pra criar o ícone da bandeja: {error}. Fechar a janela fecha a Bridge."
+                    ),
+                );
+                false
+            }
+        };
+    app.manage(Tray(AtomicBool::new(has_tray)));
+    if has_tray && starts_in_the_tray(std::env::args()) {
+        log::write(
+            Level::Info,
+            Area::App,
+            "Abriu com o Windows, sem janela: a Bridge está na bandeja.",
+        );
+    } else {
+        show(app);
+    }
+}
+
+pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    let has_tray = window
+        .try_state::<Tray>()
+        .is_some_and(|tray| tray.0.load(Ordering::Relaxed));
+    if on_window_close(Computer::current(), has_tray) == CloseAction::Hide {
+        api.prevent_close();
+        window.hide().ok();
+        log::write(
+            Level::Info,
+            Area::App,
+            "Janela fechada: a Bridge segue na bandeja.",
+        );
+    }
+}
