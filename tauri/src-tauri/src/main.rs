@@ -26,6 +26,11 @@ fn this_computer() -> Computer {
 }
 
 #[tauri::command]
+fn demo_start() -> bool {
+    bridge_core::demo::wants_demo_start(std::env::args())
+}
+
+#[tauri::command]
 fn start_section() -> Option<String> {
     bridge_core::demo::section_of(std::env::args())
         .ok()
@@ -207,8 +212,10 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
+            demo_start,
             start_sheet,
             agents::list_agents,
+            agents::open_in_terminal,
             agents::resume_agent,
             agents::open_session,
             agents::new_session_name,
@@ -240,6 +247,7 @@ fn main() -> ExitCode {
             elo::elo_answer,
             mac_moves::mac_moves_offered,
             mac_moves::mac_move,
+            mac_moves::mac_start,
         ])
         .build(tauri::generate_context!());
     let app = match built {

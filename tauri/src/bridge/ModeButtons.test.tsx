@@ -167,6 +167,7 @@ function running(name: string): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    opensTerminal: false,
     parked: null,
     role: null,
     seat: null,

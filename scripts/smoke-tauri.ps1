@@ -145,13 +145,32 @@ if ($Demo) {
   finally {
     if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
   }
+  $sheet = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-start", "--section", "agents" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($sheet.HasExited) { throw "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac (saída $($sheet.ExitCode))." }
+    $title = "Nova sessão no Mac"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $title; $i++) {
+      $sheet.Refresh()
+      $said = Read-Window $sheet.MainWindowHandle
+      if ($said -notcontains $title) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-start-$sha.png")
+    if ($said -notcontains $title) {
+      throw "com --demo-start, a janela devia mostrar a folha '$title'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
+  }
   $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Tray) {
