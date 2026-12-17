@@ -579,6 +579,38 @@ small {
   left: 19px;
 }
 
+.switch:disabled {
+  opacity: 0.5;
+}
+
+.link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: LinkText;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.more {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.first-question {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+}
+
+.first-question h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .presets {
   display: grid;
   grid-template-columns: minmax(220px, 280px) 1fr;
