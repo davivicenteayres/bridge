@@ -438,3 +438,277 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
 | Passar uma sessão do Windows pro Mac pela Bridge, sem Rex | R4 |
 | CPU e memória abaixo do teto, parado e com 5 sessões | R5 |
 | `docs/codigo.md`, `SECURITY.md` e `docs/teste-ao-vivo.md` sem Rex e sem WSL | — (revisão dos docs depois do #18) |
+
+# Bridge do Windows (Tauri, spec #2818)
+
+Roteiro do T5132 pras caixas do spec #2818 que só fecham com o Windows de verdade. **Ainda não rodou:**
+o Windows está fechado pra testes até o dono liberar. Ele usa as regras do dia, o 🔑 e o passo 0 do
+começo deste arquivo, e os nomes do R: o canal `kb-teste`, os agentes de teste `b1`, `b2` e `b3`, as
+pastas `%TEMP%\kb-w-<n>` no Windows e `/private/tmp/kb-w-<n>` no Mac, e as saídas em `/tmp/kb-teste/`
+no Mac. Sessão de teste nunca é agente de verdade.
+
+**Quem faz o quê:** o agente que roda o roteiro fica no Mac e confere pelo `ssh windows` e pelo log. O
+que é clique na tela do Windows (instalar, a bandeja, o Windows Hello, os botões da Bridge de lá) é o
+dono quem faz, sentado no Windows, e o agente diz antes qual clique e o que esperar.
+
+**Todo passo que roda no Windows, com ou sem 🔑, é avisado no canal antes**, como pede a regra do dia
+("o que vai mudar é explicado no canal"): o que vai rodar, onde e o que se espera ver. O 🔑 é o ok do
+dono em cima do aviso, nunca no lugar dele.
+
+**O log da Bridge do Windows fica aberto o teste inteiro**, no Mac, em segundo plano. Cada passo
+abaixo diz a linha que tem que aparecer. A seção "O log da Bridge em Tauri" diz o que cada linha quer
+dizer.
+
+```sh
+ssh windows 'powershell -NoProfile -Command "Get-Content -Wait -Tail 50 -Encoding UTF8 $env:LOCALAPPDATA\Bridge\Logs\bridge.log"' > /tmp/kb-teste/bridge-windows.log 2>&1 &
+```
+
+**Antes de começar, o que precisa estar no `main`.** Um passo cujo pré-requisito falta fica pra
+depois; os outros rodam.
+
+| Passo | Precisa |
+|---|---|
+| W1 | O instalador NSIS como artefato do CI, com o `sha256` (T5145) |
+| W2 | O "＋ Sessão" da Bridge do Windows ligado (T5151; hoje desligado no `main`) |
+| W3 | A bandeja e o "Abrir com o Windows" (#105, T4764) |
+| W4 | O log ligado no app (#91, T4418) |
+| W5 | O rodapé do elo por `Channel` (#113, T5042) e os cartões do Mac (#99, T4590) |
+| W6 | O cartão de aprovação do Windows Hello (#109, T4487) e uma ação do W7 (#111) |
+| W7 | Os botões que mudam o Mac (#111, T4864) e os cartões do Mac (#99, T4590) |
+| W8, W9 | Nada além do `main` de hoje (o W9 precisa do W7 pra travessia pela Ponte do Windows) |
+| W10 | O peso no Windows (#104, T4725) |
+
+## O que precisa do ok do dono (parte #2818)
+
+| Passo | Por quê |
+|---|---|
+| 🔑 W1.2 Instalar | Instala um programa no Windows dele, sem assinatura. |
+| 🔑 W3: o passo 4 da seção da bandeja (reiniciar o Windows) | Fecha tudo o que ele tem aberto lá. |
+| 🔑 W4: o passo 2 da seção do log (desligar o Windows com a Bridge aberta) | O mesmo. |
+| 🔑 W5.3 Pôr o Mac pra dormir | Para os agentes do canal no Mac enquanto ele dorme. |
+| 🔑 W6.1 Registrar a chave do Windows Hello | Cria uma chave no Windows Hello dele e registra no Mac com Touch ID. |
+| 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. O "Desligar tudo" para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
+| 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
+| 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
+| 🔑 W10: os passos 1 e 2 do T1 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
+
+## W1. Instalação
+
+1. **Baixar o instalador** do run do `main` que vai pro teste (artefato do T5145). Conferir o
+   `sha256` do `.exe` com o publicado junto, no Windows:
+   `Get-FileHash -Algorithm SHA256 .\Bridge_*_x64-setup.exe`. Diferente: para.
+2. 🔑 **Instalar** com dois cliques. **O instalador não é assinado:** o SmartScreen mostra "O Windows
+   protegeu o computador". "Mais informações" e "Executar assim mesmo" seguem. Nenhuma caixa do
+   controle de conta (UAC) aparece: a instalação é por usuário, o padrão do Tauri (`installMode`
+   `currentUser`), sem admin.
+3. **Conferir onde entrou**, sem admin:
+   ```sh
+   ssh windows 'Test-Path "$env:LOCALAPPDATA\Bridge\bridge.exe"'
+   ssh windows 'Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq Bridge | Select-Object DisplayName, DisplayVersion, InstallLocation'
+   ```
+   O primeiro dá `True`. O segundo mostra a Bridge no `HKCU`, nunca no `HKLM`.
+→ parte da caixa **"Bridge no Windows abre, lista as sessões `--bg` de lá e abre uma nova, sem o
+Mac"**.
+
+## W2. Primeira abertura, sem o Mac
+
+Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fechada).
+
+1. **Abrir a Bridge** pelo menu Iniciar. O log diz `Bridge 0.1.0 no Windows abriu (pid N).` A
+   primeira tela é a pergunta "A Bridge pode aceitar sozinha os avisos do Claude Code?", com "Sim,
+   pode aceitar sozinha" e "Não, eu decido a cada vez". O dono responde **"Não"** (o "sim" é dele,
+   depois do teste). Os Ajustes mostram "Aceitar sozinha os avisos do Claude Code" desligado, e a
+   resposta fica em `%APPDATA%\KiwiBridge\settings.json`:
+   `ssh windows 'Get-Content "$env:APPDATA\KiwiBridge\settings.json"'`.
+2. **Reabrir:** a pergunta não volta.
+3. **Listar sem o Mac:** com uma sessão de teste aberta antes, pelo `ssh`, num lugar à parte:
+   ```sh
+   ssh windows 'New-Item -ItemType Directory -Force "$env:TEMP\kb-w-2" | Out-Null; Set-Location "$env:TEMP\kb-w-2"; claude --bg --name kb-w2 --model haiku'
+   ssh windows 'claude agents --json --all'
+   ```
+   A aba Agentes mostra a `kb-w2` em "Em segundo plano", com o mesmo id do `claude agents`. O rodapé
+   diz "O Mac não está ligado ao Windows", e as abas respondem ao clique.
+4. **Abrir uma nova sem o Mac:** "＋ Sessão" na aba Agentes, preset Builder, pasta `%TEMP%\kb-w-2`,
+   nome `kb-w2b`. Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
+   mostra o botão pra aceitar, e o dono decide. A sessão aparece na lista e no `claude agents`, com
+   pid.
+5. **Limpar:** "Parar" nas duas, conferir que somem do `claude agents`, e apagar a pasta, a conversa
+   de cada uma em `%USERPROFILE%\.claude\projects\` (na pasta com `kb-w-2` no nome) e os
+   `%USERPROFILE%\.claude\jobs\<id>`.
+→ caixa **"Bridge no Windows abre, lista as sessões `--bg` de lá e abre uma nova, sem o Mac"**.
+
+## W3. Bandeja e "Abrir com o Windows"
+
+Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"** (#105), como estão lá, com o
+dono no Windows. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
+(reiniciar o Windows), com o elo ligado no Mac: **o elo volta sozinho**, com o rodapé do W5.1, sem
+ninguém abrir a Bridge.
+→ parte da caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows…"**.
+
+## W4. O log
+
+Os passos 1 a 4 da seção **"O log da Bridge em Tauri"** (#91), como estão lá, com o dono no Windows. O
+passo 5 de lá é do Mac e fica fora desta parte. Este roteiro só acrescenta que o `Get-Content -Wait`
+do passo 1 de lá é o que fica aberto desde o começo desta parte.
+→ parte da caixa **"As mesmas funções da Bridge do Mac…"**.
+
+## W5. O elo
+
+1. **O Mac liga:** "Elo com o Windows" nos Ajustes da Bridge do Mac. O rodapé da Bridge do Windows
+   passa de "O Mac não está ligado ao Windows" a "Falando com o Mac…" e a "Mac · conectado". Anotar
+   quanto tempo leva.
+2. **Ver o Mac:** as abas Agentes e Ponte do Windows mostram as sessões do Mac, sem pedir o Windows
+   Hello (ver é livre).
+3. 🔑 **O Mac dorme** (menu Apple, Repouso). **Em até 150 s** (o `elo.ping` a cada 30 s e 120 s sem
+   resposta, §2 do `docs/elo.md`), o rodapé do Windows volta a "O Mac não está ligado ao Windows", e
+   os botões que mudam o Mac ficam desligados. Anotar o tempo do Repouso até o rodapé mudar.
+4. **O Mac acorda:** o elo volta sozinho (o Mac religa esperando 2 s, 4 s… até 60 s), e o rodapé
+   volta a "Mac · conectado".
+→ caixa **"O caminho Windows→Mac escolhido pelo dono e provado ao vivo"**.
+
+## W6. Windows Hello
+
+1. 🔑 **Registrar:** nos Ajustes do Windows, "Registrar no Mac". O Windows Hello pede o PIN. Os dois
+   cartões, no Mac e no Windows, mostram o **mesmo código de 6 dígitos**, e a caixa do Touch ID no Mac
+   também ("registrar a chave do Windows Hello com o código …"). Aceitar no Mac com Touch ID.
+   Conferir no Mac: `jq 'length' ~/Library/Application\ Support/KiwiBridge/elo-keys.json` dá `1`, e
+   `stat -f %Lp` do arquivo dá `600`.
+2. **Aprovar:** uma ação do W7 (o "Parar" numa sessão de teste do Mac). O cartão abre na frente, com
+   o título, "O que o Mac diz que vai acontecer:" e "Pedido pelo elo. Aprove só se foi você que
+   pediu.". "Aprovar com o Windows Hello", o PIN, e a ação acontece no Mac.
+3. **Recusar:** o mesmo, com "Recusar" no cartão (e de novo cancelando o PIN do Windows Hello). A
+   linha embaixo diz "Recusado no Windows Hello: nada mudou no Mac.", e a sessão continua no `claude
+   agents` do Mac.
+4. **Deixar vencer com o PIN aberto** (nota do #5068): pedir a ação, clicar "Aprovar com o Windows
+   Hello" e deixar a caixa do PIN aberta até o cartão vencer (o tempo dele aparece no cartão, "Vence
+   em…"). O cartão some com "O pedido venceu antes da aprovação: nada mudou no Mac.", e nada muda no
+   Mac. **Conferir se a caixa do Windows Hello fica na tela** depois de o cartão sumir; se ficar,
+   digitar o PIN nela não pode mudar nada no Mac. Anotar o que aconteceu: se a caixa sobra, a linha
+   entra neste roteiro, como o #5068 pede.
+→ parte da caixa **"O caminho Windows→Mac…"** e da **"As mesmas funções…"**.
+
+## W7. Ações no Mac pela Bridge do Windows (🔑 cada uma)
+
+Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/kb-w-7-1` a `-3`, nomes
+`b1`, `b2` e `b3`, numa das Pastas dos projetos do Mac (a travessia só aceita pasta da lista).
+
+1. **"Trazer 3 pra cá"** na Ponte do Windows. Abre **um cartão por agente, em sequência**, com
+   "(1 de 3)", "(2 de 3)" e "(3 de 3)" no título. Aprovar o 1º, **recusar o 2º**, aprovar o 3º. No
+   fim: `b1` e `b3` no `claude agents` do Windows, com o mesmo id, e `b2` continua no do Mac. A linha
+   de baixo diz o resultado de cada um ("Veio pra cá." e "Recusado no Windows Hello: nada mudou no
+   Mac.").
+2. **"Mandar pro Mac"** no cartão do Windows, na aba Agentes, pro `b1`. Um cartão, aprovar: o `b1`
+   volta pro `claude agents` do Mac, com o mesmo id ("Foi pro Mac.").
+3. **"Parar"** no cartão do Mac, pro `b2`: aprovar, e ele some do `claude agents` do Mac ("Parou no
+   Mac.").
+4. **"Desligar tudo"** no cabeçalho do cartão do Mac: aprovar. As sessões do Mac ficam estacionadas
+   ("O Mac desligou tudo."). **Para os agentes deste canal também:** avisar no canal antes e só com o
+   ok do dono. Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac religou.").
+5. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
+   `jobs/<id>` nos dois.
+→ caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows, controlando os dois
+computadores"**.
+
+## W8. Modo jogo pelo próprio Windows (🔑)
+
+Com duas sessões de teste no Windows, `kb-w8a` (com um turno em andamento, como no R3.1) e `kb-w8b`.
+
+1. 🔑 **Estacionar e liberar:** na Ponte do Windows, "Liberar o Windows", "Estacionar quem está lá e
+   liberar". A confirmação diz "2 agentes ficam estacionados: eles esperam terminar o que estão
+   fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho." Os passos aparecem em ordem
+   ("Esperar os turnos acabarem", "Segurar os assentos no canal", "Parar as sessões", "Liberar a
+   memória do Windows"), e o `kb-w8a` termina o turno antes de parar. No fim: "O Windows está livre ·
+   2 sessões guardadas.", e o `claude agents` do Windows não tem as duas.
+2. **O diário mora no Windows** (#82): `ssh windows 'Get-Content
+   "$env:APPDATA\KiwiBridge\game-mode\windows-parked.json"'` tem as duas, e a Bridge do Mac mostra as
+   duas como estacionadas, lendo o diário de lá. Na aba Agentes do Windows, as duas têm a pílula
+   "estacionado" e nenhum "Retomar" nem "Parar" (#94).
+3. **"Retomar" não acorda as estacionadas** (nota 2 do #94): com uma terceira sessão parada que
+   **não** foi estacionada (`kb-w8c`, aberta e parada antes do passo 1), "Retomar" nela. Só a `kb-w8c`
+   volta; as duas estacionadas continuam fora do `claude agents`, e o diário não muda.
+4. 🔑 **Religar:** "Religar o Windows". As duas voltam com o **mesmo** id (`claude --resume <id>
+   --bg`), os assentos voltam, e o `windows-parked.json` some.
+5. **Limpar:** parar as três e apagar as pastas, as conversas e os `jobs/<id>`.
+→ caixa **"Modo jogo pelo próprio Windows: estaciona, libera e retoma"**.
+
+## W9. Travessia com nome repetido no destino
+
+Com o `b1` de teste no Windows (como no R4) e o elo ligado. A travessia confere a chave do agente no
+destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossingOps+Return`).
+
+1. **Uma chave `b1` já no Mac:** no Mac, uma chave de mentira no lugar da dele, só no canal de teste:
+   ```sh
+   K="$HOME/.kiwi/identities/<id do kb-teste>/b1.json"
+   [ -e "$K" ] && echo "já existe: para" || { mkdir -p "$(dirname "$K")" && echo '{}' > "$K"; }
+   ```
+   🔑 **"Mandar pro Mac" o `b1`** na Bridge do Windows. A travessia recusa antes de segurar o
+   assento. O Windows diz só "O Mac não deixou essa travessia. Ficaram avisos no Mac: abra a Ponte
+   lá." (sem nenhum caminho do Mac, T5289), e a **Ponte do Mac** mostra a travessia com "O Mac já tem
+   uma chave de b1 nesse canal: um agente com esse nome já mora aqui." até alguém fechar. O
+   `b1` continua rodando no Windows (pid no `claude agents` de lá), e o assento dele não muda no
+   `kiwi seat list`. Desfazer: `rm "$K"`.
+2. **O contrário:** com o `b1` no Mac (depois de uma travessia normal) e a mesma chave de mentira em
+   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa. A
+   Ponte do Mac mostra "O Windows já tem a chave do b1: nunca duas cópias.", e o Windows recebe só a
+   frase fixa. Desfazer apagando o arquivo.
+3. **Uma sessão com o mesmo nome no destino:** com uma sessão de teste `b1` já aberta no Mac, numa
+   outra pasta (`claude --bg --name b1 --model haiku` em `/private/tmp/kb-w-9`), mandar o `b1` do
+   Windows pro Mac. **Anotar** o que a Bridge faz: o `claude agents` do Mac nunca pode ficar com duas
+   sessões que o canal confunda (o mesmo `@b1` em dois pids). Se ficar, para e abre tarefa.
+4. **Dois agentes em seguida, pedidos pelo Windows:** com a chave de mentira do passo 1 e um `b2` de
+   teste que atravessa normal, mandar os dois pro Mac de uma vez na Bridge do Windows ("1 de 2", "2 de
+   2"). A Ponte do Mac fica com **um cartão com as duas linhas**: a recusa do `b1`, com a frase da
+   chave, e o `b2` chegado, com os avisos dele. Nada some quando o segundo começa; o cartão só sai
+   quando alguém fecha. O Windows recebe só as frases fixas.
+5. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
+   normal do `b1` volta a passar.
+→ parte da caixa **"As mesmas funções…"** (a travessia nos dois sentidos).
+
+## W10. Memória e CPU
+
+O passo **T1 (#104, T4725)**: a Bridge instalada, parada e com 5 sessões, com o
+`scripts\weigh-tauri.ps1 -Running <pid>`. **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+→ caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
+
+## Caixas do "Done when" (#2818) e o passo que prova cada uma
+
+| Caixa | Passo |
+|---|---|
+| Comparação Livewire × Rust/Tauri (já marcada) | — |
+| Stack escolhida e escopo fechado (já marcada) | — |
+| Bridge no Windows abre, lista as sessões `--bg` de lá e abre uma nova, sem o Mac | W1, W2 |
+| As mesmas funções da Bridge do Mac, pela Bridge do Windows, controlando os dois | W3, W4, W6, W7, W9 |
+| O caminho Windows→Mac escolhido pelo dono e provado ao vivo | W5, W6 |
+| Modo jogo pelo próprio Windows: estaciona, libera e retoma | W8 |
+| Memória e CPU abaixo do teto, parado e com 5 sessões | W10 |
+
+# O log da Bridge em Tauri (T4236, T4418)
+
+A Bridge em Tauri escreve o que faz num arquivo, sem segredo dentro (as regras estão no `SECURITY.md`, §8). É o primeiro lugar pra olhar quando um passo do teste dá errado.
+
+- **No Windows:** `%LOCALAPPDATA%\Bridge\Logs\bridge.log` (e `bridge.1.log` a `bridge.3.log`, os anteriores).
+- **No Mac:** `~/Library/Logs/Bridge/bridge-tauri.log`. O `bridge.log` da mesma pasta é o da Bridge em Swift.
+- **No `--demo`:** dentro da pasta da demonstração, nunca no arquivo de verdade.
+
+Seguir o arquivo enquanto o teste roda:
+
+```sh
+tail -F ~/Library/Logs/Bridge/bridge-tauri.log
+ssh windows 'powershell -NoProfile -Command "Get-Content -Wait -Tail 50 -Encoding UTF8 $env:LOCALAPPDATA\Bridge\Logs\bridge.log"'
+```
+
+O que procurar:
+
+- **Uma linha por comando**, com a forma dele, o tempo e o código de saída: `error sessoes: claude.exe --bg --name ‹15› ‹17› → saiu com 1 em 2.3 s: …`. Só erro e o que não é rotina aparecem; a lista de sessões que dá certo não é escrita.
+- **Ao abrir:** `Bridge 0.1.0 no Windows abriu (pid N).` Se a abertura anterior deixou o registro dela pra trás (travou, foi morta, o computador desligou sem avisar), a linha de cima diz isso, com o pid e a hora dela.
+- **Ao fechar:** `Fechando: sair.` e depois `Fechou.`. Outros motivos: `sinal SIGTERM` (só no Mac) e, quando ninguém pediu pra sair, `o Windows está desligando ou saindo da conta, ou um instalador pediu pra fechar`.
+- **Job Object (só no Windows):** `error app: Não deu pra criar o Job Object dos comandos curtos: …` não pode aparecer num Windows saudável; se aparecer, os comandos curtos deixam de morrer junto com a Bridge.
+- **Pânico:** `error app: Pânico: …`. No app instalado o pânico derruba a Bridge, e a abertura seguinte repete a mensagem.
+
+**Pra conferir no primeiro teste (nunca rodou no Windows de verdade):**
+
+1. O comando do `ssh` acima.
+2. **Desligar o Windows com a Bridge aberta.** O Tauri (`tao` 0.38) trata o aviso de fim de sessão do Windows chamando o evento de saída e encerrando o processo em seguida; a Bridge escreve o `Fechando: o Windows está desligando…` dentro desse evento. Depois de religar, as duas últimas linhas da abertura anterior têm que ser o `Fechando: …` e o `Fechou.`, e a abertura nova **não** pode dizer "não fechou direito". Se disser, o aviso não chegou a tempo: anote aqui.
+3. **Seguir o arquivo com o `Get-Content -Wait` enquanto ele gira.** Quem segura o arquivo aberto pode impedir o giro no Windows. O esperado: a linha `O arquivo do log passou do limite e não deu pra girar…` aparece no máximo uma vez por minuto, nenhuma linha se perde, os `bridge.1.log` a `bridge.3.log` continuam lá, e o giro acontece depois que o `Get-Content` fecha.
+4. **O botão "Abrir o log" no Windows.** Tem que abrir a pasta `%LOCALAPPDATA%\Bridge\Logs` no Explorador. A pasta vai entre aspas na linha de comando, pra uma vírgula ou um espaço no nome do usuário não abrir outra pasta; isso só foi conferido pela linha de comando num teste do CI, nunca com o Explorador abrindo de verdade.
+5. No Mac, sair com ⌘Q e pelo botão de fechar a janela: os dois têm que deixar `Fechando` e `Fechou.`.

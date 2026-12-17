@@ -8,6 +8,7 @@ public enum ParkOutcome: Sendable, Equatable {
 public enum ParkEvent: Sendable, Equatable {
     case found([Agent])
     case waiting(Agent)
+    case turnEnded(Agent)
     case stopping(Agent)
     case done(Agent, ParkOutcome)
 }
@@ -137,7 +138,9 @@ public struct MacParker: Sendable {
             try? await Task.sleep(for: pollEvery)
             let fresh = await sessions.list()
             guard fresh.problem == nil else { continue }
-            busy = busy.filter { item in fresh.sessions.first { $0.sessionID == item.parked.sessionID }?.status == .busy }
+            let still = busy.filter { item in fresh.sessions.first { $0.sessionID == item.parked.sessionID }?.status == .busy }
+            for item in busy where !still.contains(where: { $0.agent.id == item.agent.id }) { onEvent(.turnEnded(item.agent)) }
+            busy = still
         }
         return busy
     }

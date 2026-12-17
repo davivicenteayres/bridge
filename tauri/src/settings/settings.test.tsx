@@ -4,7 +4,14 @@ import { Shell } from "../App.tsx";
 import type { Here } from "../here.ts";
 import { SettingsScreen, SettingsTab } from "../tabs/SettingsTab.tsx";
 import { FirstQuestion, firstAnswers } from "./FirstQuestion.tsx";
-import { firstAsk, parseSaved, settingsGroups, texts, type SettingsView } from "./settings.ts";
+import {
+  firstAsk,
+  parseSaved,
+  settingsGroups,
+  texts,
+  type LogView,
+  type SettingsView,
+} from "./settings.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -18,9 +25,32 @@ const read = (
   problem: extra.problem ?? null,
 });
 
-function page(view: SettingsView, here: Here = windows, startOpen = false): string {
+const logAt = (
+  folder: string,
+  extra: Partial<{ opening: boolean; problem: string }> = {},
+): LogView => ({
+  state: "known",
+  folder,
+  opening: extra.opening ?? false,
+  problem: extra.problem ?? null,
+});
+const windowsLog = logAt("%LOCALAPPDATA%\\Bridge\\Logs");
+
+function page(
+  view: SettingsView,
+  here: Here = windows,
+  startOpen = false,
+  log: LogView = windowsLog,
+): string {
   return renderToStaticMarkup(
-    <SettingsScreen here={here} view={view} onAccepts={() => {}} startOpen={startOpen} />,
+    <SettingsScreen
+      here={here}
+      view={view}
+      log={log}
+      onAccepts={() => {}}
+      onOpenLog={() => {}}
+      startOpen={startOpen}
+    />,
   );
 }
 
@@ -38,7 +68,7 @@ test("the saved answer comes under the Mac key, and anything else is refused", (
 });
 
 test("the groups follow the Mac's order, with the connection named after the other computer", () => {
-  expect(settingsGroups(windows, read(null)).map((group) => group.title)).toEqual([
+  expect(settingsGroups(windows, read(null), windowsLog).map((group) => group.title)).toEqual([
     "Sessões",
     "Ponte",
     "Nunca sai daqui",
@@ -47,14 +77,14 @@ test("the groups follow the Mac's order, with the connection named after the oth
     "No terminal",
     "Log",
   ]);
-  expect(settingsGroups(mac, read(null)).find((group) => group.id === "connection")?.title).toBe(
-    "Conexão com o Windows",
-  );
+  expect(
+    settingsGroups(mac, read(null), windowsLog).find((group) => group.id === "connection")?.title,
+  ).toBe("Conexão com o Windows");
 });
 
 test("what belongs to the Mac only says so, with no switch and no made-up data", () => {
   for (const id of ["ponte", "stay-here", "project-folders"]) {
-    const group = settingsGroups(windows, read(true)).find((item) => item.id === id);
+    const group = settingsGroups(windows, read(true), windowsLog).find((item) => item.id === id);
     expect(group?.says).toBe(texts.onMac);
     expect(group?.rows).toEqual([]);
   }
@@ -100,14 +130,57 @@ test("the terminal commands are shown as code, and the Windows side has no ssh l
   expect(html).toContain('<code class="mono">claude agents</code>');
   expect(html).toContain('<code class="mono">claude --resume</code>');
   expect(plain(html)).not.toContain("ssh");
-  expect(html).toContain(texts.noLog);
   expect(html).toContain("Como a Bridge trabalha neste Windows.");
+});
+
+test("the log card shows the folder and a button to open it", () => {
+  const html = page(read(true));
+  expect(html).toContain('<span class="mono">%LOCALAPPDATA%\\Bridge\\Logs</span>');
+  expect(html).toMatch(/<button type="button" class="capsule">Abrir o log<\/button>/);
+  expect(plain(html)).toContain(texts.log);
+  expect(html).not.toContain(texts.noLog);
+});
+
+test("while the folder opens the button waits, and a failure is said under the folder", () => {
+  const opening = page(
+    read(true),
+    windows,
+    false,
+    logAt("~/Library/Logs/Bridge", { opening: true }),
+  );
+  expect(opening).toMatch(
+    /<button type="button" class="capsule" disabled="">Abrir o log<\/button>/,
+  );
+  const failed = page(
+    read(true),
+    mac,
+    false,
+    logAt("~/Library/Logs/Bridge", { problem: "Não deu pra abrir a pasta do log: sem permissão" }),
+  );
+  expect(plain(failed)).toContain("Não deu pra abrir a pasta do log: sem permissão");
+  expect(failed).not.toContain("disabled");
+});
+
+test("with nowhere to write the log, the card says so and has no button", () => {
+  const html = page(read(true), windows, false, { state: "none" });
+  expect(html).toContain(texts.noLog);
+  expect(html).not.toContain("Abrir o log");
+  const reading = page(read(true), windows, false, { state: "reading" });
+  expect(reading).not.toContain("Abrir o log");
 });
 
 test("the tab starts reading, before the core answers", () => {
   const never = new Promise<never>(() => {});
   const html = renderToStaticMarkup(
-    <SettingsTab here={windows} source={{ read: () => never, setAcceptsWarnings: () => never }} />,
+    <SettingsTab
+      here={windows}
+      source={{
+        read: () => never,
+        setAcceptsWarnings: () => never,
+        logFolder: () => never,
+        openLog: () => never,
+      }}
+    />,
   );
   expect(html).toContain("Lendo os ajustes…");
 });

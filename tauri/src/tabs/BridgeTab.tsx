@@ -3,6 +3,17 @@ import { ModeButtons } from "../bridge/ModeButtons.tsx";
 import { Character } from "../characters/Character.tsx";
 import { computerName } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
+import { StatusPills } from "../mac/StatusPills.tsx";
+import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
+import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import {
+  notLinked,
+  placeAgents,
+  seenLine,
+  statusWords,
+  useMacView,
+  type MacView,
+} from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import {
@@ -14,13 +25,22 @@ import {
   type Place,
 } from "../shell/places.ts";
 
+export type PlaceNote = {
+  words: string[];
+  line: string | null;
+  stale: boolean;
+  empty: string | null;
+};
+
 function PlaceCard({
   place,
   here,
+  note = null,
   children,
 }: {
   place: Place;
   here: boolean;
+  note?: PlaceNote | null;
   children?: ReactNode;
 }) {
   return (
@@ -31,12 +51,17 @@ function PlaceCard({
     >
       <div className="computer-head">
         <ComputerIcon kind={place.kind} />
-        <div>
+        <div className="computer-title">
           <b className="computer-name">{computerName(place.computer)}</b>
           <span className="secondary"> · {agentCount(place.agents.length)}</span>
         </div>
         {here ? <span className="pill here">você está aqui</span> : null}
+        <StatusPills words={note?.words ?? []} />
       </div>
+      {note?.line ? (
+        <p className={note.stale ? "session-notice problem" : "tertiary seen"}>{note.line}</p>
+      ) : null}
+      {note?.empty ? <p className="secondary empty">{note.empty}</p> : null}
       <ul className="tokens">
         {place.agents.map((agent) => (
           <li key={agent.name} className="token">
@@ -51,22 +76,46 @@ function PlaceCard({
   );
 }
 
+export function macPlace(mac: MacView): { place: Place; note: PlaceNote } {
+  const linked = mac.link !== "notLinked";
+  return {
+    place: { computer: "mac", kind: "notebook", agents: linked ? placeAgents(mac) : [] },
+    note: {
+      words: linked ? statusWords(mac.status) : [],
+      line: linked ? seenLine(mac) : null,
+      stale: mac.link === "stale",
+      empty: linked ? null : (mac.problem ?? notLinked),
+    },
+  };
+}
+
 export function BridgeTab({
   here,
   demo,
+  mac = null,
+  moves = noMoves,
   modeButtons,
 }: {
   here: Here;
   demo: Demo;
+  mac?: MacView | null;
+  moves?: Moves;
   modeButtons?: (agents: number, prominent: boolean) => ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
   const herePlace = demo.places.find((place) => place.computer === computer);
-  const therePlace = demo.places.find((place) => place.computer === there);
+  const fromMac = computer === "windows" && mac ? macPlace(mac) : null;
+  const therePlace = fromMac?.place ?? demo.places.find((place) => place.computer === there);
   const coming = therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
-  const button = bringButton(coming.length);
+  const button = bringButton(coming);
+  const sessions = coming.flatMap((agent) => (agent.session ? [agent.session] : []));
+  const canBring =
+    fromMac !== null &&
+    sessions.length === coming.length &&
+    moves.can("toWindows") &&
+    !moves.running;
   const windowsButtons = (agents: number) =>
     (modeButtons ?? ((count, prominent) => <ModeButtons agents={count} prominent={prominent} />))(
       agents,
@@ -87,20 +136,34 @@ export function BridgeTab({
         ) : null}
         <div className="crossing">
           {button ? (
-            <button type="button" className="capsule primary big" disabled>
+            <button
+              type="button"
+              className="capsule primary big"
+              disabled={!canBring}
+              onClick={() => moves.run("toWindows", sessions)}
+            >
               {button}
             </button>
           ) : (
             <p className="secondary">Nenhum agente pra trazer.</p>
           )}
+          <MoveNoteLine moves={moves} />
           {staying.map((agent) => (
             <p key={agent.name} className="secondary small">
               {stayLine(agent, there)}
             </p>
           ))}
         </div>
-        {therePlace ? <PlaceCard place={therePlace} here={false} /> : null}
+        {therePlace ? (
+          <PlaceCard place={therePlace} here={false} note={fromMac?.note ?? null} />
+        ) : null}
       </div>
     </Page>
   );
+}
+
+export function LiveBridgeTab({ here, demo }: { here: Here; demo: Demo }) {
+  const mac = useMacView();
+  const moves = useMacMoves(mac?.link ?? null);
+  return <BridgeTab here={here} demo={demo} mac={mac} moves={moves} />;
 }

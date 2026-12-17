@@ -41,8 +41,9 @@ try {
   }
   $wanted = "Voc$([char]0xEA) est$([char]0xE1) no Windows."
   $session = "side-project-b1"
+  $footer = "Mac $([char]0xB7) conectado"
   $texts = @()
-  for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and $texts -notcontains $session)); $i++) {
+  for ($i = 0; $i -lt 20 -and ($texts -notcontains $wanted -or ($Demo -and ($texts -notcontains $session -or $texts -notcontains $footer))); $i++) {
     Start-Sleep -Milliseconds 500
     $texts = Read-Window $app.MainWindowHandle
   }
@@ -50,8 +51,12 @@ try {
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | ')" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
+  if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
+  $left = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
+  if ($Demo -and -not (Test-Path -LiteralPath $left)) { throw "na demonstração, a pasta $left devia existir com o app aberto." }
   if (-not $app.CloseMainWindow()) { throw "o app não recebeu o pedido de fechar." }
   if (-not $app.WaitForExit(5000)) { throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido." }
+  if ($Demo -and (Test-Path -LiteralPath $left)) { throw "a demonstração fechou e deixou a pasta $left pra trás." }
   Write-Output "a Bridge em Tauri abriu, ficou de pé $Seconds s, disse '$wanted' e fechou (pid $($app.Id))."
 }
 finally {
@@ -70,11 +75,49 @@ if ($Demo) {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
     }
   }
+  $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($card.HasExited) { throw "na demonstração, o app fechou sozinho com o cartão de aprovação (saída $($card.ExitCode))." }
+    $approve = "Aprovar com o Windows Hello"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $approve; $i++) {
+      $card.Refresh()
+      $said = Read-Window $card.MainWindowHandle
+      if ($said -notcontains $approve) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-approval-$sha.png")
+    if ($said -notcontains $approve -or $said -notcontains "Desligar tudo no Mac") {
+      throw "com --demo-approval, a janela devia mostrar o cartão 'Desligar tudo no Mac' com '$approve'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
+  }
+  $first = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-ask", "--section", "agents" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($first.HasExited) { throw "na demonstração, o app fechou sozinho com a pergunta da primeira abertura (saída $($first.ExitCode))." }
+    $question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $question; $i++) {
+      $first.Refresh()
+      $said = Read-Window $first.MainWindowHandle
+      if ($said -notcontains $question) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-ask-$sha.png")
+    if ($said -notcontains $question) {
+      throw "com --demo-ask, a janela devia mostrar a pergunta '$question'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
+  }
   $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração e do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
 }

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bridge_core::agents::ParkedRead;
 use bridge_core::demo;
+use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
     ClaudeHost, CommandRunner, Computer, GameMode, HistoryStore, ModeEvent, ModeTarget,
@@ -18,8 +19,8 @@ pub struct WindowsGameMode {
 }
 
 impl WindowsGameMode {
-    pub fn at(data_dir: &Path) -> Self {
-        let runner = Arc::new(ProcessRunner);
+    pub fn at(data_dir: &Path, log: Arc<BridgeLog>) -> Self {
+        let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
         let sessions = Sessions::new(ClaudeHost::detect(), runner.clone());
         let seats = SeatKeeper::new(runner, find_kiwi(Computer::Windows));
         Self::with(GameMode::new(
@@ -35,7 +36,7 @@ impl WindowsGameMode {
     }
 
     pub fn parked(&self) -> ParkedRead {
-        self.mode.store().load()
+        bridge_core::agents::parked_on(Computer::current(), || self.mode.store().load())
     }
 
     const fn with(mode: GameMode) -> Self {
