@@ -50,10 +50,10 @@ function AskCard({ ask, cancel }: { ask: Ask; cancel: () => void }) {
       <b>{ask.title}</b>
       <p className="callout">{ask.says}</p>
       <div className="buttons">
-        <button type="button" onClick={cancel}>
+        <button type="button" className="capsule" onClick={cancel}>
           Cancelar
         </button>
-        <button type="button" className="danger" onClick={ask.run}>
+        <button type="button" className="capsule danger" onClick={ask.run}>
           {ask.yes}
         </button>
       </div>
@@ -108,7 +108,7 @@ function PresetList({
           </li>
         ))}
       </ul>
-      <button type="button" className="add" onClick={create}>
+      <button type="button" className="capsule add" onClick={create}>
         Novo preset
       </button>
     </Glass>
@@ -170,6 +170,7 @@ export function PresetsBoard({
         differsFromCcd(saved, choices) ? (
           <button
             type="button"
+            className="capsule"
             title="Põe os valores do ccd de volta"
             onClick={() =>
               setAsk({
@@ -188,7 +189,7 @@ export function PresetsBoard({
       ) : (
         <button
           type="button"
-          className="danger"
+          className="capsule danger"
           onClick={() =>
             setAsk({
               ...texts.remove,
@@ -207,6 +208,7 @@ export function PresetsBoard({
       )}
       <button
         type="button"
+        className="capsule"
         disabled={edited}
         title={edited ? "Salve antes de duplicar" : "Uma cópia, que nasce pedindo confirmação"}
         onClick={() => void actions.duplicate(saved.id).then(made)}
@@ -215,7 +217,7 @@ export function PresetsBoard({
       </button>
       <button
         type="button"
-        className="prominent"
+        className="capsule primary"
         disabled={!canSave(current, saved)}
         onClick={() =>
           void actions.save(current).then((result) => {

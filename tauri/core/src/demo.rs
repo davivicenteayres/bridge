@@ -1,8 +1,14 @@
-use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
+use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
+use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
+use crate::history::HistoryStore;
+use crate::parked::ParkedStore;
+use crate::sessions::Sessions;
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -52,6 +58,34 @@ pub fn section_of<S: AsRef<str>>(
 
 pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
+}
+
+pub const DEMO_TIMING: ModeTiming = ModeTiming {
+    turn_wait: Duration::from_secs(4),
+    poll_every: Duration::from_secs(1),
+};
+
+pub fn demo_runner(computer: Computer) -> Arc<dyn CommandRunner> {
+    Arc::new(DemoRunner::new(computer))
+}
+
+pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
+    let host = ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+    Sessions::new(host, runner)
+}
+
+pub fn demo_game_mode(
+    computer: Computer,
+    runner: Arc<dyn CommandRunner>,
+    data_dir: &Path,
+) -> GameMode {
+    GameMode::new(
+        demo_sessions(computer, runner.clone()),
+        SeatKeeper::new(runner, Some(DEMO_KIWI.to_owned())),
+        ParkedStore::windows_in(data_dir),
+        Some(HistoryStore::in_data_dir(data_dir)),
+    )
+    .with_timing(DEMO_TIMING)
 }
 
 struct DemoSession {
@@ -211,6 +245,13 @@ impl DemoRunner {
                 }
                 CommandResult::success("")
             }
+            (DEMO_CLAUDE, ["daemon", "stop", "--any"]) => {
+                for session in sessions.iter_mut().filter(|session| session.background) {
+                    session.pid = None;
+                    session.state = "stopped";
+                }
+                CommandResult::success("")
+            }
             (DEMO_CLAUDE, ["rm", id]) => {
                 if let Some(session) = sessions.iter_mut().find(|session| session.short_id == *id) {
                     session.listed = false;
@@ -260,20 +301,18 @@ impl CommandRunner for DemoRunner {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
 
     use super::*;
     use crate::agents::{Shown, view};
-    use crate::claude::ClaudeHost;
+    use crate::game_mode::ModeTarget;
     use crate::session_end::{self, EndState, Kiwi};
     use crate::sessions::{SessionResume, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner: Arc<dyn CommandRunner> = Arc::new(DemoRunner::new(computer));
-        let host =
-            ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+        let runner = demo_runner(computer);
         (
-            Sessions::new(host, runner.clone()),
+            demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
         )
     }
@@ -373,9 +412,118 @@ mod tests {
             folder: None,
             message: crate::agents::RESUME_MESSAGE.to_owned(),
             options: Vec::new(),
+            name: None,
         };
         assert!(sessions.resume(&request).await.is_ok());
         let after = view(&sessions.list().await);
         assert_eq!(after.background[2].shown, Shown::Working);
+    }
+
+    struct Watched {
+        demo: DemoRunner,
+        refused: Mutex<Vec<String>>,
+    }
+
+    impl CommandRunner for Watched {
+        fn run(&self, request: CommandRequest) -> CommandFuture<'_> {
+            let line = format!("{} {}", request.executable, request.arguments.join(" "));
+            let result = self.demo.answer(&request);
+            if !result.succeeded() {
+                self.refused
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(line);
+            }
+            Box::pin(std::future::ready(result))
+        }
+    }
+
+    fn files_in(folder: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut open = vec![folder.to_path_buf()];
+        while let Some(next) = open.pop() {
+            for entry in std::fs::read_dir(&next).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    open.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[tokio::test]
+    async fn the_demo_game_mode_frees_and_wakes_the_windows_only_inside_the_demo()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "bridge-demo-game-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let watched = Arc::new(Watched {
+            demo: DemoRunner::new(Computer::Windows),
+            refused: Mutex::new(Vec::new()),
+        });
+        let runner: Arc<dyn CommandRunner> = watched.clone();
+        let game = demo_game_mode(Computer::Windows, runner.clone(), &folder);
+        let sessions = demo_sessions(Computer::Windows, runner);
+        let cancel = AtomicBool::new(false);
+
+        assert!(
+            game.switch(ModeTarget::Game { now: true }, &cancel, &|_| {})
+                .await
+        );
+        assert!(game.store().path().starts_with(&folder));
+        let parked: Vec<String> = game
+            .store()
+            .load()?
+            .map(|parked| parked.sessions)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|session| session.session_id)
+            .collect();
+        assert_eq!(parked.len(), 3);
+        assert_eq!(
+            files_in(&folder),
+            [
+                folder.join("KiwiBridge").join("game-history.json"),
+                folder
+                    .join("KiwiBridge")
+                    .join("game-mode")
+                    .join("windows-parked.json"),
+            ]
+        );
+        let running = sessions.list().await.sessions;
+        assert!(
+            running
+                .iter()
+                .filter(|session| session.short_id.is_some())
+                .all(|session| session.pid.is_none())
+        );
+
+        assert!(game.switch(ModeTarget::Code, &cancel, &|_| {}).await);
+        assert_eq!(game.store().load()?, None);
+        let woken = sessions.list().await.sessions;
+        for id in &parked {
+            assert!(
+                woken
+                    .iter()
+                    .any(|session| session.session_id.as_deref() == Some(id.as_str())
+                        && session.pid.is_some()),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            *watched
+                .refused
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            Vec::<String>::new()
+        );
+        std::fs::remove_dir_all(&folder)?;
+        Ok(())
     }
 }

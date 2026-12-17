@@ -2,6 +2,7 @@
 
 mod agents;
 mod elo;
+mod game_mode;
 mod presets;
 mod settings;
 
@@ -29,10 +30,10 @@ fn main() -> ExitCode {
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
-    let agents = if demo {
-        agents::Agents::demo()
-    } else {
-        agents::Agents::default()
+    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
+    let agents = match &demo_runner {
+        Some(runner) => agents::Agents::demo(runner.clone()),
+        None => agents::Agents::default(),
     };
     let elo = if demo {
         elo::Elo::demo()
@@ -53,6 +54,10 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             });
+            app.manage(match &demo_runner {
+                Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
+                None => game_mode::WindowsGameMode::at(&data),
+            });
             app.manage(presets::Presets::at(data));
             Ok(())
         })
@@ -63,6 +68,9 @@ fn main() -> ExitCode {
             start_section,
             agents::list_agents,
             agents::resume_agent,
+            game_mode::windows_mode,
+            game_mode::switch_windows_mode,
+            game_mode::cancel_windows_mode,
             agents::end_confirmation,
             agents::end_agent,
             presets::preset_choices,

@@ -254,6 +254,14 @@ pub fn kiwi_candidates(computer: Computer, home: Option<&Path>) -> Vec<PathBuf> 
     }
 }
 
+pub fn find_kiwi(computer: Computer) -> Option<String> {
+    let home = crate::claude::home_folder(computer).map(PathBuf::from);
+    kiwi_candidates(computer, home.as_deref())
+        .into_iter()
+        .find(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
 pub async fn read_seats(
     runner: &dyn CommandRunner,
     kiwi: Option<&str>,
@@ -261,7 +269,7 @@ pub async fn read_seats(
 ) -> Option<ChannelSeats> {
     let kiwi = kiwi?;
     let result = runner
-        .run(CommandRequest::new(kiwi, SEATS_ARGUMENTS, timeout))
+        .run(CommandRequest::new(kiwi, SEATS_ARGUMENTS, timeout).dying_with_the_bridge())
         .await;
     ChannelSeats::parse(&result)
 }
