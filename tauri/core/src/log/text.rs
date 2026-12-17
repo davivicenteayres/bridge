@@ -157,6 +157,21 @@ fn root_folder_named(text: &[char], at: usize, word: &str) -> Option<usize> {
         .flatten()
 }
 
+fn short_name_after(text: &[char], from: usize) -> Option<usize> {
+    let length = text
+        .get(from..)?
+        .iter()
+        .take_while(|character| {
+            !ends_a_name(**character) && !character.is_whitespace() && **character != '\''
+        })
+        .count();
+    (length > 0).then_some(from + length)
+}
+
+fn is_shared(text: &[char], from: usize, end: usize) -> bool {
+    end - from == 6 && starts_with(text, from, "shared")
+}
+
 fn person_folder(text: &[char], at: usize) -> Option<(usize, usize, bool)> {
     let letter = |at: usize| text.get(at).is_some_and(char::is_ascii_alphabetic);
     if letter(at)
@@ -165,14 +180,27 @@ fn person_folder(text: &[char], at: usize) -> Option<(usize, usize, bool)> {
     {
         return Some((name, name_after(text, name)?, true));
     }
-    let name = if starts_with(text, at, "/mnt/") && letter(at + 5) {
-        folder_named(text, at + 6, "users")
-    } else if begins_a_path(text, at) {
-        root_folder_named(text, at, "users").or_else(|| root_folder_named(text, at, "home"))
-    } else {
-        None
-    }?;
-    Some((name, name_after(text, name)?, false))
+    if !begins_a_path(text, at) {
+        return None;
+    }
+    let mounted = ["/mnt/", "/cygdrive/", "/"]
+        .iter()
+        .find(|mount| starts_with(text, at, mount) && letter(at + mount.len()))
+        .and_then(|mount| folder_named(text, at + mount.len() + 1, "users"));
+    if let Some(name) = mounted {
+        return Some((name, name_after(text, name)?, false));
+    }
+    let users = root_folder_named(text, at, "users");
+    let name = users.or_else(|| root_folder_named(text, at, "home"))?;
+    let windows = text
+        .get(at..name)?
+        .iter()
+        .all(|character| *character != '/');
+    if windows {
+        return Some((name, name_after(text, name)?, false));
+    }
+    let end = short_name_after(text, name)?;
+    (users.is_none() || !is_shared(text, name, end)).then_some((name, end, false))
 }
 
 fn replace_people(text: &[char]) -> Vec<char> {
@@ -534,8 +562,18 @@ mod tests {
             ),
             ("em /USERS/outra/code", "em /USERS/‹pessoa›/code"),
             ("em C:\\USERS\\OUTRA\\code", "em %USERPROFILE%\\code"),
-            ("em /Users/Outra Pessoa/code", "em /Users/‹pessoa›/code"),
-            ("em /home/outra pessoa/code", "em /home/‹pessoa›/code"),
+            (
+                "em /Users/Outra Pessoa/code",
+                "em /Users/‹pessoa› Pessoa/code",
+            ),
+            (
+                "em /home/outra pessoa/code",
+                "em /home/‹pessoa› pessoa/code",
+            ),
+            (
+                "não achei /Users/outra e depois deu erro 42",
+                "não achei /Users/‹pessoa› e depois deu erro 42",
+            ),
             (
                 "em \\Users\\Outra Pessoa\\code",
                 "em \\Users\\‹pessoa›\\code",
@@ -544,7 +582,7 @@ mod tests {
                 "em file:///Users/outra/x.txt",
                 "em file:///Users/‹pessoa›/x.txt",
             ),
-            ("em /Users/O'outra/x", "em /Users/‹pessoa›/x"),
+            ("em '/Users/outra' e parou", "em '/Users/‹pessoa›' e parou"),
             (
                 "falhou: /Users/outra: sem acesso",
                 "falhou: /Users/‹pessoa›: sem acesso",
@@ -558,6 +596,41 @@ mod tests {
                 "{clean}"
             );
         }
+    }
+
+    #[test]
+    fn the_windows_disk_seen_from_wsl_git_bash_or_cygwin_is_a_windows_folder() {
+        for (text, expected) in [
+            (
+                "falhou em /c/Users/outra/code",
+                "falhou em /c/Users/‹pessoa›/code",
+            ),
+            ("/c/Users/Outra Pessoa/x", "/c/Users/‹pessoa›/x"),
+            ("/cygdrive/c/Users/outra/x", "/cygdrive/c/Users/‹pessoa›/x"),
+            ("/mnt/d/USERS/Outra O'Pessoa/x", "/mnt/d/USERS/‹pessoa›/x"),
+            ("em src/c/Users/x", "em src/c/Users/x"),
+            ("em lib/mnt/c/Users/x", "em lib/mnt/c/Users/x"),
+            ("em /cd/Users/x", "em /cd/Users/x"),
+        ] {
+            assert_eq!(scrub(text, HOME), expected);
+        }
+    }
+
+    #[test]
+    fn the_shared_folder_of_the_mac_is_nobody() {
+        for text in [
+            "espelho em /Users/Shared/kiwibridge/mirrors",
+            "espelho em /Users/Shared",
+            "{\"f\":\"\\/Users\\/Shared\\/x\"}",
+        ] {
+            assert_eq!(scrub(text, HOME), text);
+        }
+        assert_eq!(scrub("em /Users/Sharedx/y", HOME), "em /Users/‹pessoa›/y");
+        assert_eq!(scrub("em /home/Shared/y", HOME), "em /home/‹pessoa›/y");
+        assert_eq!(
+            scrub("em C:\\Users\\Shared\\y", HOME),
+            "em %USERPROFILE%\\y"
+        );
     }
 
     #[test]
