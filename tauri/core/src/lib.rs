@@ -4,6 +4,7 @@ mod computer;
 mod fake;
 mod roles;
 mod seats;
+pub mod session_end;
 pub mod sessions;
 
 pub use claude::ClaudeHost;
