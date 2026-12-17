@@ -167,6 +167,8 @@ function running(name: string): AgentLine {
     endAction: null,
     attachCommand: null,
     parked: null,
+    role: null,
+    seat: null,
   };
 }
 

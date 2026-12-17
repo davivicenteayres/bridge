@@ -103,14 +103,25 @@ export function isOnThePonte(line: AgentLine): boolean {
 }
 
 function sessionAgent(line: AgentLine): Agent {
+  const seat = line.seat;
+  if (seat === null) {
+    return {
+      id: line.id,
+      name: line.label,
+      role: line.role,
+      project: line.folderName,
+      task: null,
+      under: line.folderName,
+      mood: moodOf(line.shown),
+    };
+  }
   return {
     id: line.id,
-    name: line.label,
-    role: null,
+    name: `@${seat.handle}`,
+    role: line.role,
     project: line.folderName,
-    task: null,
-    under: line.folderName,
-    mood: moodOf(line.shown),
+    task: seat.task?.title ?? null,
+    mood: seat.needsPerson ? "needsYou" : moodOf(line.shown),
   };
 }
 
