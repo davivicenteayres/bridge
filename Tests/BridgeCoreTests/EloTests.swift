@@ -186,7 +186,9 @@ struct FakeEloMac: EloMac {
         #expect(command("{}") == .macPark(now: nil))
         #expect(command(#"{"now":true}"#) == .macPark(now: true))
         #expect(command(#"{"now":false}"#) == .macPark(now: false))
-        #expect(Self.failure(Self.request("mac.park", #"{"now":"yes"}"#, extra: Self.approval)) == .badArgs)
+        for wrong in [#"{"now":"yes"}"#, #"{"now":1}"#, #"{"now":0}"#, #"{"now":null}"#] {
+            #expect(Self.failure(Self.request("mac.park", wrong, extra: Self.approval)) == .badArgs)
+        }
         #expect(Self.failure(Self.request("mac.park", #"{"now":true,"all":true}"#, extra: Self.approval)) == .badArgs)
     }
 

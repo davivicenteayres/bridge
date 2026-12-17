@@ -123,7 +123,7 @@ public enum Elo {
         public init(from decoder: any Decoder) throws {
             try Strict.only(["now"], in: decoder)
             let c = try decoder.container(keyedBy: Strict.Key.self)
-            now = try c.decodeIfPresent(Bool.self, forKey: "now")
+            now = c.contains("now") ? try c.decode(Bool.self, forKey: "now") : nil
         }
     }
 
