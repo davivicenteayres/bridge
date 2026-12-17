@@ -1,6 +1,86 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer.ts";
-import { Home, type Here } from "./Home.tsx";
+import { demo } from "./demo.ts";
+import { hereComputer, type Here } from "./here.ts";
+import { Footer } from "./shell/Footer.tsx";
+import { Tabs } from "./shell/Tabs.tsx";
+import { firstTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
+import { AgentsTab } from "./tabs/AgentsTab.tsx";
+import { BridgeTab } from "./tabs/BridgeTab.tsx";
+import { HistoryTab } from "./tabs/HistoryTab.tsx";
+import { PresetsTab } from "./tabs/PresetsTab.tsx";
+import { RequestsTab } from "./tabs/RequestsTab.tsx";
+import { SettingsTab } from "./tabs/SettingsTab.tsx";
+
+function Content({ tab, here }: { tab: TabId; here: Here }) {
+  switch (tab) {
+    case "agents":
+      return <AgentsTab here={here} demo={demo} />;
+    case "bridge":
+      return <BridgeTab here={here} demo={demo} />;
+    case "presets":
+      return <PresetsTab demo={demo} />;
+    case "requests":
+      return <RequestsTab demo={demo} />;
+    case "history":
+      return <HistoryTab demo={demo} />;
+    case "settings":
+      return <SettingsTab here={here} />;
+  }
+}
+
+export function Shell({
+  here,
+  start = firstTab,
+  over,
+}: {
+  here: Here;
+  start?: TabId;
+  over?: ReactNode | undefined;
+}) {
+  const [tab, setTab] = useState<TabId>(start);
+  const mac = hereComputer(here) === "mac";
+  const card = useRef<HTMLDivElement>(null);
+  const covered = over !== undefined && over !== null;
+
+  useEffect(() => {
+    if (covered) card.current?.focus();
+  }, [covered]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (covered) return;
+      const next = tabForKeys(event, mac);
+      if (!next) return;
+      event.preventDefault();
+      setTab(next);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mac, covered]);
+
+  const title = tabs.find((item) => item.id === tab)?.title;
+  return (
+    <div className="shell">
+      <div className="frame" inert={covered}>
+        <nav className="top">
+          <Tabs selected={tab} onSelect={setTab} badges={{ requests: demo.requests.length }} />
+        </nav>
+        <main className="scroll" role="tabpanel" aria-label={title}>
+          <Content tab={tab} here={here} />
+        </main>
+        <Footer here={here} demo channels />
+      </div>
+      {covered ? (
+        <div className="over">
+          <div className="over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
+            {over}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
@@ -20,5 +100,5 @@ export function App() {
     };
   }, []);
 
-  return <Home here={here} />;
+  return <Shell here={here} />;
 }

@@ -1,0 +1,101 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Shell } from "./App.tsx";
+import type { Here } from "./here.ts";
+import { tabs } from "./shell/tabs.ts";
+
+const windows: Here = { state: "known", computer: "windows" };
+const mac: Here = { state: "known", computer: "mac" };
+
+function text(page: string): string {
+  return page.replace(/<[^>]+>/g, " ");
+}
+
+test("the app opens in Agentes, with the six tabs in order", () => {
+  const page = renderToStaticMarkup(<Shell here={windows} />);
+  const titles = [...page.matchAll(/role="tab"[^>]*>([^<]+)/g)].map((match) => match[1]);
+  expect(titles).toEqual(["Agentes", "Ponte", "Presets", "Pedidos", "Histórico", "Ajustes"]);
+  expect(page).toMatch(/aria-selected="true"[^>]*>Agentes/);
+  expect(page).toContain("<h1>Agentes</h1>");
+});
+
+test("the line under Agentes says where the person is, alone, as the smoke tests read it", () => {
+  expect(renderToStaticMarkup(<Shell here={windows} />)).toContain("<p>Você está no Windows.</p>");
+  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("<p>Você está no Mac.</p>");
+  expect(renderToStaticMarkup(<Shell here={{ state: "asking" }} />)).not.toContain("Você está");
+});
+
+test("a computer the screen can't tell is said in plain words", () => {
+  const page = renderToStaticMarkup(<Shell here={{ state: "unknown" }} />);
+  expect(page).toContain('class="problem"');
+  expect(page).toContain("A Bridge não conseguiu saber em que computador está.");
+});
+
+test("the computer the person is on comes first, with the pin", () => {
+  const page = text(renderToStaticMarkup(<Shell here={mac} />));
+  expect(page.indexOf("Mac")).toBeLessThan(page.indexOf("Windows"));
+  expect(page).toContain("você está aqui");
+  const fromWindows = text(renderToStaticMarkup(<Shell here={windows} />));
+  expect(fromWindows.indexOf(" Windows ")).toBeLessThan(fromWindows.indexOf(" Mac "));
+});
+
+test("the footer says it's a demonstration, the other computer and Channels, without a line", () => {
+  const page = renderToStaticMarkup(<Shell here={windows} />);
+  expect(page).toContain("Demonstração");
+  expect(page).toContain("Mac · conectado · visto agora");
+  expect(page).toContain("Channels conectado");
+  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
+});
+
+test("Pedidos shows how many requests wait", () => {
+  const page = renderToStaticMarkup(<Shell here={windows} />);
+  expect(page).toMatch(/aria-label="Pedidos, 1"/);
+  expect(page).toContain('<span class="count">1</span>');
+});
+
+test("no tab uses a machine word or calls the Windows a PC", () => {
+  for (const here of [windows, mac]) {
+    for (const tab of tabs) {
+      const page = text(renderToStaticMarkup(<Shell here={here} start={tab.id} />));
+      expect(page).toContain(tab.title);
+      for (const word of [/\bPC\b/, /\bWSL\b/, /\bssh\b/i, /modo (jogo|código)/]) {
+        expect(page).not.toMatch(word);
+      }
+    }
+  }
+});
+
+test("the bridge button says how many come, and who stays says why", () => {
+  const fromWindows = text(renderToStaticMarkup(<Shell here={windows} start="bridge" />));
+  expect(fromWindows).toContain("Trazer 1 pra cá");
+  const fromMac = text(renderToStaticMarkup(<Shell here={mac} start="bridge" />));
+  expect(fromMac).toContain("Trazer 2 pra cá");
+  expect(fromMac).toContain("O rev fica no Windows: nunca sai daqui.");
+});
+
+test("Ajustes has one card per group, in order, and the connection names the other computer", () => {
+  const page = renderToStaticMarkup(<Shell here={windows} start="settings" />);
+  const groups = [...page.matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1]);
+  expect(groups).toEqual([
+    "Sessões",
+    "Ponte",
+    "Nunca sai daqui",
+    "Pastas dos projetos",
+    "Conexão com o Mac",
+    "Log",
+  ]);
+  expect(page).toContain('role="switch"');
+});
+
+test("a card over everything covers any tab and takes the screen away from the tabs", () => {
+  const page = renderToStaticMarkup(
+    <Shell here={windows} start="history" over={<p>Aprovar com o Windows Hello?</p>} />,
+  );
+  expect(page).toContain('role="dialog"');
+  expect(page).toContain('aria-modal="true"');
+  expect(page).toContain("Aprovar com o Windows Hello?");
+  expect(page).toMatch(/<div class="frame" inert="">/);
+  const plain = renderToStaticMarkup(<Shell here={windows} />);
+  expect(plain).not.toContain('role="dialog"');
+  expect(plain).not.toContain("inert");
+});

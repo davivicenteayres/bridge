@@ -95,3 +95,13 @@ Toda tela nova tem um caminho no `--demo` que chega nela sem tocar em computador
 - **Interruptor à direita**, com o nome à esquerda e uma frase embaixo dizendo o que ele liga. A explicação longa não vai na tela: "Saiba mais" abre a mesma da primeira abertura.
 - **A conexão aparece como ela é** (`ssh windows`, em monoespaçado): é o único lugar da tela com termo de máquina (§6).
 - "No terminal" diz numa frase o que dá pra fazer fora da Bridge (`claude agents`, `claude --resume`). Os textos ficam em `SettingsTexts`, com teste: curtos e sem o `win` de antes. Prints, claro e escuro, em `docs/design/ajustes/`.
+
+## 9. A Bridge em Tauri (`tauri/`)
+
+A mesma tela, no Windows e no Mac, em React (T2974). O que muda por não ser SwiftUI:
+- **Vidro:** `backdrop-filter` (desfoque e saturação) com um fundo translúcido e um brilho de 1 px no alto do cartão. É o único desfoque feito à mão, porque a janela web não tem o `glassEffect`. Cantos e cápsulas seguem o §3.
+- **Cores:** as do §4 e do §5, claras e escuras pelo `light-dark()` do CSS, seguindo o tema do sistema. O selo do Channels usa o `#C4B5FD` no escuro e o `#6D4FC9` no claro, porque o lilás claro some no fundo claro. Os textos de apoio são a cor do texto a 62% e a 40%, no lugar do `.secondary` e do `.tertiary`.
+- **Desenhos dos computadores:** notebook e torre em traço, os mesmos do protótipo, já que no Windows não há SF Symbols. Nunca um logo.
+- **Atalhos das abas:** Ctrl+1…6 no Windows, ⌘1…6 no Mac. As setas andam pela faixa das abas.
+- **Ponto de vista:** de quem está naquele computador. No Windows, "Trazer pra cá" traz do Mac, e o rodapé fala do Mac.
+- **Enquanto as abas não têm o núcleo**, mostram dados de demonstração, e o rodapé diz "Demonstração". Os botões que ainda não fazem nada ficam desligados.

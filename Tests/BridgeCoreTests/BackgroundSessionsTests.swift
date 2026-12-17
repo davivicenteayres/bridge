@@ -397,6 +397,24 @@ extension SessionStart {
         #expect(Array(runner.recorded[1].arguments.suffix(4)) == ["--resume", sid, "--bg", "Chegou no Mac."])
     }
 
+    @Test func resumingKeepsTheSessionName() async {
+        let (bg, runner) = sessions(.mac) { call in
+            call.arguments.contains("agents") ? Sample.list() : CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518\n")
+        }
+        let request = SessionResume(sessionID: sid, folder: "/Users/dev/code/side-project", message: "Chegou.", name: "side-project-b1")
+        #expect(await bg.resume(request) == .success(StartedSession(shortID: "4c86d518")))
+        #expect(Array(runner.recorded[1].arguments.suffix(6)) == ["--resume", sid, "--bg", "--name", "side-project-b1", "Chegou."])
+
+        let before = runner.recorded.count
+        var bad = request
+        bad.name = "-x; rm"
+        guard case .failure(.invalid) = await bg.resume(bad) else {
+            Issue.record("um nome fora da forma não vira opção")
+            return
+        }
+        #expect(runner.recorded.count == before)
+    }
+
     @Test func unknownSessionWithoutFolder() async {
         let (bg, runner) = sessions(.mac) { _ in Sample.list() }
         #expect(await bg.resume(SessionResume(sessionID: sid, message: "oi")) == .failure(.notFound(sid)))
