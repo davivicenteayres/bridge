@@ -7,6 +7,7 @@ pub mod elo;
 mod fake;
 mod game_mode;
 mod history;
+pub mod log;
 mod parked;
 mod preset_choices;
 mod presets;
