@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 pub use file::{LogFile, Rotation};
+pub(crate) use text::is_session_id;
 
 const STUCK: &str = "O arquivo do log passou do limite e não deu pra girar: outro programa pode estar com ele aberto. A Bridge segue escrevendo nele e tenta de novo em 1 min.";
 pub use run::{AppLog, AppRun, AppRunMarker, exit_reason};

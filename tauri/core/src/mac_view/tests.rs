@@ -147,6 +147,7 @@ async fn the_ponte_shows_who_each_running_agent_is_on_the_channels() {
         watch.view(at(0)).agents,
         [
             MacAgent {
+                session: Some("cc33dd44-0000-4000-8000-00000000b002".to_owned()),
                 name: "@b2".to_owned(),
                 role: Some(AgentRole::Builder),
                 project: "side-project".to_owned(),
@@ -154,6 +155,7 @@ async fn the_ponte_shows_who_each_running_agent_is_on_the_channels() {
                 mood: Mood::NeedsYou,
             },
             MacAgent {
+                session: Some("aa11bb22-0000-4000-8000-00000000b001".to_owned()),
                 name: "@b1".to_owned(),
                 role: Some(AgentRole::Builder),
                 project: "side-project".to_owned(),
@@ -307,6 +309,7 @@ async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
     assert_eq!(
         view.agents,
         [MacAgent {
+            session: Some("5af853de-38d0-483b-94c0-0f58eb87dc79".to_owned()),
             name: "@warm-koala".to_owned(),
             role: Some(AgentRole::Builder),
             project: "side-project".to_owned(),
@@ -375,6 +378,23 @@ fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_w
         wall: Stamp::from_unix(at(0).wall.unix() + 600),
     };
     assert!(super::due(Some(at(0)), at(0), slept));
+}
+
+#[tokio::test]
+async fn the_card_title_names_the_agent_by_its_seat_or_by_its_line() {
+    let (watch, at) = watching([Ok(reading())]).await;
+    let view = watch.view(at(0));
+    assert_eq!(
+        view.name_of("aa11bb22-0000-4000-8000-00000000b001")
+            .as_deref(),
+        Some("@b1")
+    );
+    assert_eq!(
+        view.name_of("ee55ff66-0000-4000-8000-00000000b003")
+            .as_deref(),
+        Some("web-server-rev")
+    );
+    assert_eq!(view.name_of("99999999-0000-4000-8000-000000000999"), None);
 }
 
 struct ScriptedMac {
