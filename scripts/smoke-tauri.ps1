@@ -91,21 +91,21 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
-  $tray = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-tray-ask" -PassThru
+  $trayAsk = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-tray-ask" -PassThru
   try {
     $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"
     $texts = @()
     for ($i = 0; $i -lt 30 -and $texts -notcontains $choice; $i++) {
       Start-Sleep -Milliseconds 500
-      if ($tray.HasExited) { throw "com --demo-tray-ask, o app fechou sozinho (saída $($tray.ExitCode))." }
-      $tray.Refresh()
-      if ($tray.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $tray.MainWindowHandle }
+      if ($trayAsk.HasExited) { throw "com --demo-tray-ask, o app fechou sozinho (saída $($trayAsk.ExitCode))." }
+      $trayAsk.Refresh()
+      if ($trayAsk.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $trayAsk.MainWindowHandle }
     }
     Save-Screen (Join-Path $shots "bridge-windows-tray-ask-$sha.png")
     if ($texts -notcontains $choice) { throw "com --demo-tray-ask, o pedido da bandeja devia abrir a Ponte com as duas escolhas ('$choice'). O que ela diz: $($texts -join ' | ')" }
   }
   finally {
-    if (-not $tray.HasExited) { & taskkill /PID $tray.Id /T /F | Out-Null }
+    if (-not $trayAsk.HasExited) { & taskkill /PID $trayAsk.Id /T /F | Out-Null }
   }
   $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
   try {
