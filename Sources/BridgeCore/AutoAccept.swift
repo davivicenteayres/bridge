@@ -41,6 +41,7 @@ public enum AutoAccept {
 
     static let shellPath = "/bin/zsh"
     static let settleSeconds = "1.5"
+    static let moveWaits = "20"
     static let timeout: Duration = .seconds(90)
     static let claudeOptions = ["--settings", #"{"disableAllHooks":true}"#]
 
@@ -51,8 +52,9 @@ public enum AutoAccept {
 
     static let script = #"""
         settle=$1
-        yes=$2
-        shift 2
+        waits=$2
+        yes=$3
+        shift 3
         screen=/usr/bin/screen
         name=kb-accept-$$-$RANDOM
         dump=$(/usr/bin/mktemp -t kb-accept) || exit 5
@@ -121,7 +123,13 @@ public enum AutoAccept {
           [[ $at == yes ]] && break
           (( ++moves > 3 )) && exit 3
           $screen -S $name -p 0 -X stuff $'\033[B'
-          /bin/sleep 0.3
+          waited=0
+          while true; do
+            /bin/sleep 0.3
+            look
+            [[ $at != no ]] && break
+            (( ++waited >= waits )) && break
+          done
         done
         $screen -S $name -p 0 -X stuff $'\r'
         waited=0
@@ -143,8 +151,10 @@ public enum AutoAccept {
         & $exe OPTIONS --settings '{\"disableAllHooks\":true}'
         """#
 
-    static func arguments(for step: SessionLaunch.PersonStep, settle: String = settleSeconds, command: [String]) -> [String] {
-        ["-f", "-c", script, "kb-accept", settle, step.yesText] + command
+    static func arguments(
+        for step: SessionLaunch.PersonStep, settle: String = settleSeconds, moveWaits: String = moveWaits, command: [String]
+    ) -> [String] {
+        ["-f", "-c", script, "kb-accept", settle, moveWaits, step.yesText] + command
     }
 
     static func macCommand(for step: SessionLaunch.PersonStep, folder: String, claudePath: String) -> [String] {
