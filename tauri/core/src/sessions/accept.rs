@@ -74,6 +74,7 @@ pub struct Timing {
     pub poll: Duration,
     pub settle: Duration,
     pub after_move: Duration,
+    pub move_tries: u32,
     pub prompt_tries: u32,
     pub rounds: u32,
     pub moves: u32,
@@ -86,6 +87,7 @@ impl Default for Timing {
             poll: Duration::from_millis(500),
             settle: Duration::from_millis(1500),
             after_move: Duration::from_millis(300),
+            move_tries: 20,
             prompt_tries: 50,
             rounds: 12,
             moves: 3,
@@ -139,7 +141,13 @@ pub async fn answer_prompt(
             return Outcome::NotAccepted;
         }
         terminal.send(DOWN);
-        tokio::time::sleep(timing.after_move).await;
+        for _ in 0..timing.move_tries.max(1) {
+            tokio::time::sleep(timing.after_move).await;
+            let moved = terminal.screen().map(|screen| look(&screen, yes));
+            if moved != Some(Marked::No) {
+                break;
+            }
+        }
     }
     terminal.send(ENTER);
     let mut waited = 0;
@@ -165,6 +173,7 @@ mod tests {
     use crate::sessions::PersonStep;
 
     const TRUST: &str = "Yes, I trust";
+    const SLOW_LOOKS: u32 = 6;
 
     fn dialog(marked_yes: bool, yes: &str, numbered: bool) -> String {
         let row = |marked: bool, number: u8, text: &str| {
@@ -223,6 +232,7 @@ mod tests {
         Chain,
         Closes,
         NeverOpens,
+        Slow,
     }
 
     struct FakePrompt {
@@ -233,6 +243,7 @@ mod tests {
         looks_since_move: u32,
         bounced: bool,
         gone: bool,
+        pending: Vec<u32>,
         sent: Vec<Vec<u8>>,
     }
 
@@ -246,6 +257,7 @@ mod tests {
                 looks_since_move: 0,
                 bounced: false,
                 gone: false,
+                pending: Vec::new(),
                 sent: Vec::new(),
             }
         }
@@ -266,6 +278,18 @@ mod tests {
                     "❯ Try \"refactor\"\n".to_owned()
                 });
             }
+            for looks_left in &mut self.pending {
+                *looks_left = looks_left.saturating_sub(1);
+            }
+            let landed = self
+                .pending
+                .iter()
+                .filter(|looks_left| **looks_left == 0)
+                .count();
+            self.pending.retain(|looks_left| *looks_left > 0);
+            if landed % 2 == 1 {
+                self.marked_yes = !self.marked_yes;
+            }
             self.looks_since_move += 1;
             if self.mode == Mode::Once
                 && self.marked_yes
@@ -284,6 +308,10 @@ mod tests {
 
         fn send(&mut self, keys: &[u8]) {
             self.sent.push(keys.to_vec());
+            if keys == DOWN && self.mode == Mode::Slow {
+                self.pending.push(SLOW_LOOKS);
+                return;
+            }
             if keys == DOWN && self.mode != Mode::Stuck {
                 self.marked_yes = !self.marked_yes;
                 self.looks_since_move = 0;
@@ -326,6 +354,14 @@ mod tests {
         assert_eq!(outcome, Outcome::Accepted);
         assert!(prompt.answered);
         assert_eq!(prompt.sent, [DOWN.to_vec(), DOWN.to_vec(), ENTER.to_vec()]);
+    }
+
+    #[tokio::test]
+    async fn a_slow_prompt_gets_one_arrow_and_no_second_one_while_the_first_is_on_its_way() {
+        let (outcome, prompt) = run(Mode::Slow, "Yes, I trust this folder", TRUST).await;
+        assert_eq!(outcome, Outcome::Accepted);
+        assert!(prompt.answered);
+        assert_eq!(prompt.sent, [DOWN.to_vec(), ENTER.to_vec()]);
     }
 
     #[tokio::test]
