@@ -13,6 +13,11 @@ fn this_computer() -> Computer {
     Computer::current()
 }
 
+#[tauri::command]
+fn start_section() -> Option<String> {
+    bridge_core::demo::section_of(std::env::args())
+}
+
 fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let agents = if demo {
@@ -33,6 +38,7 @@ fn main() -> ExitCode {
         .manage(agents)
         .invoke_handler(tauri::generate_handler![
             this_computer,
+            start_section,
             agents::list_agents,
             agents::resume_agent,
             agents::end_confirmation,

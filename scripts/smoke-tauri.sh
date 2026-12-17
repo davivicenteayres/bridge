@@ -57,3 +57,20 @@ if kill -0 "$pid" 2>/dev/null; then
 fi
 wait "$pid" 2>/dev/null || true
 echo "a Bridge em Tauri abriu, ficou de pé ${seconds} s, mostrou '$wanted' e fechou (pid $pid)."
+
+if [ "${1:-}" = "--demo" ]; then
+  for section in bridge presets requests history settings; do
+    "$bin" --demo --section "$section" >"$log" 2>&1 &
+    pid=$!
+    sleep 6
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "na demonstração, o app fechou sozinho na aba '$section'. O que ele escreveu:" >&2
+      cat "$log" >&2
+      exit 1
+    fi
+    screencapture -x "$shots/bridge-macos-$section.png" 2>/dev/null || true
+    kill "$pid"
+    wait "$pid" 2>/dev/null || true
+  done
+  echo "tirei um print de cada aba da demonstração em $shots."
+fi

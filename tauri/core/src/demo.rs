@@ -15,6 +15,24 @@ pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool
         .any(|argument| argument.as_ref() == DEMO_FLAG)
 }
 
+pub const SECTION_FLAG: &str = "--section";
+
+pub fn section_of<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    let mut words = arguments.into_iter();
+    while let Some(word) = words.next() {
+        if word.as_ref() == SECTION_FLAG {
+            return words.next().and_then(|name| {
+                let name = name.as_ref();
+                (!name.is_empty()
+                    && name.len() <= 20
+                    && name.chars().all(|character| character.is_ascii_lowercase()))
+                .then(|| name.to_owned())
+            });
+        }
+    }
+    None
+}
+
 pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
@@ -248,6 +266,19 @@ mod tests {
         assert!(wants_demo(["bridge", "--demo"]));
         assert!(!wants_demo(["bridge"]));
         assert!(!wants_demo(["bridge", "--demonstration"]));
+    }
+
+    #[test]
+    fn the_section_is_the_word_after_the_flag_and_only_a_plain_name() {
+        assert_eq!(
+            section_of(["bridge", "--demo", "--section", "presets"]).as_deref(),
+            Some("presets")
+        );
+        assert_eq!(section_of(["bridge", "--demo"]), None);
+        assert_eq!(section_of(["bridge", "--section"]), None);
+        for wrong in ["", "../x", "Presets", "a b", "averyveryverylongsectionname"] {
+            assert_eq!(section_of(["bridge", "--section", wrong]), None, "{wrong}");
+        }
     }
 
     #[test]

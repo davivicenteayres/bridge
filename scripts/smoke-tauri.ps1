@@ -53,3 +53,18 @@ try {
 finally {
   if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
 }
+
+if ($Demo) {
+  foreach ($section in @("bridge", "presets", "requests", "history", "settings")) {
+    $tab = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", $section -PassThru
+    try {
+      Start-Sleep -Seconds 6
+      if ($tab.HasExited) { throw "na demonstração, o app fechou sozinho na aba '$section' (saída $($tab.ExitCode))." }
+      Save-Screen (Join-Path $shots "bridge-windows-$section.png")
+    }
+    finally {
+      if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
+    }
+  }
+  Write-Output "tirei um print de cada aba da demonstração em $shots."
+}
