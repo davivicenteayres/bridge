@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
@@ -153,4 +154,39 @@ test("on the Mac, the Ponte never uses the Mac view for the other card", () => {
   const text = plain(renderToStaticMarkup(<BridgeTab here={mac} demo={demo} mac={live()} />));
   expect(text).not.toContain("@exp");
   expect(text).toContain("b1");
+});
+
+function rule(css: string, selector: string): string {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start < 0) throw new Error(`no rule for ${selector}`);
+  return css.slice(start, css.indexOf("}", start));
+}
+
+test("the Ponte's Mac header keeps the name and count whole, and the pills drop below together", () => {
+  const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
+  const title = /<div class="computer-title">(.*?)<\/div>/.exec(
+    html.slice(html.indexOf('aria-label="Mac"')),
+  );
+  expect(plain(title?.[1] ?? "").trim()).toBe("Mac · 1 agente");
+  expect(html).toContain(
+    '<div class="status-pills"><span class="pill gray">na tomada</span><span class="pill gray">tampa aberta</span></div>',
+  );
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(rule(css, ".computer-title")).toContain("white-space: nowrap");
+  expect(rule(css, ".computer-head")).toContain("flex-wrap: wrap");
+});
+
+test("even if the core sends actions, the Mac card in Agentes has no button", () => {
+  const withActions = {
+    ...live(),
+    background: live().background.map((line) => ({
+      ...line,
+      canResume: true,
+      endAction: "Parar",
+      attachCommand: "claude attach 5e6f7a8b",
+    })),
+  };
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={withActions} />);
+  expect(html).not.toContain("<button");
+  expect(plain(html)).toContain("web-server-exp");
 });

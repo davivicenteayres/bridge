@@ -3,6 +3,7 @@ import { ModeButtons } from "../bridge/ModeButtons.tsx";
 import { Character } from "../characters/Character.tsx";
 import { computerName } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
+import { StatusPills } from "../mac/StatusPills.tsx";
 import {
   notLinked,
   placeAgents,
@@ -48,16 +49,12 @@ function PlaceCard({
     >
       <div className="computer-head">
         <ComputerIcon kind={place.kind} />
-        <div>
+        <div className="computer-title">
           <b className="computer-name">{computerName(place.computer)}</b>
           <span className="secondary"> · {agentCount(place.agents.length)}</span>
         </div>
         {here ? <span className="pill here">você está aqui</span> : null}
-        {note?.words.map((word) => (
-          <span key={word} className="pill gray">
-            {word}
-          </span>
-        ))}
+        <StatusPills words={note?.words ?? []} />
       </div>
       {note?.line ? (
         <p className={note.stale ? "session-notice problem" : "tertiary seen"}>{note.line}</p>

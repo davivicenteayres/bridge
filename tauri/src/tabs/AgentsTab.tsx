@@ -15,6 +15,7 @@ import {
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
+import { StatusPills } from "../mac/StatusPills.tsx";
 import { seenLine, statusWords, useMacView, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -240,6 +241,10 @@ const readOnly: AgentActions = {
 
 const noneBusy: ReadonlySet<string> = new Set();
 
+export function seeOnly(lines: AgentLine[]): AgentLine[] {
+  return lines.map((line) => ({ ...line, canResume: false, endAction: null, attachCommand: null }));
+}
+
 export function AwayCard({ computer, mac }: { computer: Computer; mac: MacView | null }) {
   const name = computerName(computer);
   const words = mac ? statusWords(mac.status) : [];
@@ -248,15 +253,11 @@ export function AwayCard({ computer, mac }: { computer: Computer; mac: MacView |
     <Glass className="computer away" label={name}>
       <div className="computer-head">
         <ComputerIcon kind={kindOf(computer)} />
-        <div>
+        <div className="computer-title">
           <b className="computer-name">{name}</b>
           <span className="secondary"> · {kindOf(computer)}</span>
         </div>
-        {words.map((word) => (
-          <span key={word} className="pill gray">
-            {word}
-          </span>
-        ))}
+        <StatusPills words={words} />
       </div>
       {!mac || mac.link === "notLinked" ? (
         <p className="secondary empty">
@@ -277,7 +278,7 @@ export function AwayCard({ computer, mac }: { computer: Computer; mac: MacView |
           ) : null}
           <Block
             title="Em segundo plano"
-            lines={mac.background}
+            lines={seeOnly(mac.background)}
             computer={computer}
             busy={noneBusy}
             notes={{}}
@@ -285,7 +286,7 @@ export function AwayCard({ computer, mac }: { computer: Computer; mac: MacView |
           />
           <Block
             title="Abertas num terminal"
-            lines={mac.inTerminal}
+            lines={seeOnly(mac.inTerminal)}
             computer={computer}
             busy={noneBusy}
             notes={{}}
