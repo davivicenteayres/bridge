@@ -8,6 +8,7 @@ pub struct Call {
     pub executable: String,
     pub arguments: Vec<String>,
     pub stdin: Option<Vec<u8>>,
+    pub folder: Option<String>,
 }
 
 type Answer = Box<dyn Fn(&Call) -> CommandResult + Send + Sync>;
@@ -58,6 +59,7 @@ impl CommandRunner for FakeRunner {
             executable: request.executable,
             arguments: request.arguments,
             stdin: request.stdin,
+            folder: request.folder,
         };
         let result = (self.answer)(&call);
         self.calls
@@ -100,6 +102,7 @@ mod tests {
                 executable: "kiwi".to_owned(),
                 arguments: vec!["--version".to_owned()],
                 stdin: None,
+                folder: None,
             }]
         );
     }
