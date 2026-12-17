@@ -1,5 +1,6 @@
 mod command;
 mod computer;
+pub mod elo;
 mod fake;
 
 pub use command::{

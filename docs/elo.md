@@ -177,7 +177,11 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 - §6: o `elo-keys.json` (`600`).
 - §8: os limites do §7 deste arquivo.
 
-## 9. Onde está no código (lado do Mac)
+## 9. Onde está no código
+
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+
+**Lado do Mac:**
 
 - `BridgeCore/EloProtocol.swift` (T2975): as mensagens que chegam, os limites e a conferência estrita dos `args` de cada ação (campo a mais ou a menos é `bad_args`), inclusive os de dentro do `elo.challenge` e o `approval`.
 - `BridgeCore/EloHandler.swift` (T2975): o que o Mac responde. `EloConversation` faz a apresentação, conta as linhas ruins seguidas e atende a lista; `EloOut` são as formas das respostas, sem token, link nem pasta de assento. Por enquanto atende só as leituras (`mac.status`, `mac.sessions`, `mac.seats`, `mac.history`); uma ação que muda algo sem `approval` volta `not_allowed`, e o resto volta `unknown_action` ("ainda não atende").
