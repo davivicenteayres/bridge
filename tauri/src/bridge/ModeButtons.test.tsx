@@ -10,6 +10,7 @@ import {
   ConfirmFree,
   ModeButtons,
   ModeControls,
+  countingAgents,
   type Action,
   type ModeView,
 } from "./ModeButtons.tsx";
@@ -27,13 +28,14 @@ const working: WindowsMode = { free: false, parked: 0, problem: null, turnWaitMi
 const free: WindowsMode = { free: true, parked: 3, problem: null, turnWaitMinutes: 3 };
 const known = (mode: WindowsMode): ModeView => ({ state: "known", mode });
 const nothing = () => {};
-const marked = (agents: number, prominent: boolean) => (
+const marked = (agents: number | null, prominent: boolean) => (
   <i data-mode-buttons={`${agents}-${prominent}`} />
 );
 
 function controls(
   view: ModeView,
   extra: Partial<{
+    agents: number | null;
     prominent: boolean;
     menuOpen: boolean;
     running: boolean;
@@ -43,7 +45,7 @@ function controls(
   return renderToStaticMarkup(
     <ModeControls
       view={view}
-      agents={2}
+      agents={extra.agents === undefined ? 2 : extra.agents}
       prominent={extra.prominent ?? true}
       progress={extra.progress ?? null}
       running={extra.running ?? false}
@@ -165,6 +167,20 @@ function running(name: string): AgentLine {
     parked: null,
   };
 }
+
+test("until the agents here are counted, freeing is off and religar is not", () => {
+  const notCounted = controls(known(working), { agents: null });
+  expect(notCounted).toMatch(/<button[^>]*disabled=""[^>]*>Liberar o Windows<\/button>/);
+  expect(notCounted).toContain(`title="${countingAgents}"`);
+  const small = controls(known(working), { agents: null, prominent: false });
+  expect(small).toMatch(/<button[^>]*disabled=""[^>]*>Só liberar o Windows<\/button>/);
+  const counted = controls(known(working), { agents: 0 });
+  expect(counted).not.toContain('disabled=""');
+  expect(counted).not.toContain(countingAgents);
+  const wake = controls(known(free), { agents: null });
+  expect(wake).toContain("Religar o Windows");
+  expect(wake).not.toContain('disabled=""');
+});
 
 test("the buttons sit in the Windows card only, when this Bridge is the Windows", () => {
   const windows: Here = { state: "known", computer: "windows" };

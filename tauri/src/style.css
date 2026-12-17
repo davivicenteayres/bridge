@@ -459,11 +459,19 @@ small {
 }
 
 .token {
-  width: 84px;
+  min-width: 84px;
+  max-width: 168px;
   display: grid;
   justify-items: center;
   gap: 4px;
   text-align: center;
+}
+
+.token b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .token small {

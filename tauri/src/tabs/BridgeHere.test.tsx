@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentLine, AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
@@ -40,7 +41,7 @@ function card(html: string, name: string): string {
   return html.slice(start, next < 0 ? undefined : next);
 }
 
-function marked(agents: number, prominent: boolean) {
+function marked(agents: number | null, prominent: boolean) {
   return <i data-mode-buttons={`${agents}-${prominent}`} />;
 }
 
@@ -165,4 +166,37 @@ test("before the Mac answers, the Mac card invents nobody either", () => {
   expect(there).not.toContain('class="token"');
   expect(plain(html)).toContain("Nenhum agente pra trazer.");
   expect(html).not.toContain("exp");
+});
+
+test("while the card is looking or could not read, the mode buttons get no count", () => {
+  const first = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={{ state: "looking" }} modeButtons={marked} />,
+  );
+  expect(first).toContain('data-mode-buttons="null-true"');
+  const failed = renderToStaticMarkup(
+    <BridgeTab
+      here={windows}
+      demo={demo}
+      sessions={{ state: "failed", why: "O claude não respondeu." }}
+      modeButtons={marked}
+    />,
+  );
+  expect(failed).toContain('data-mode-buttons="null-true"');
+});
+
+test("an agent's name stays on one line, whole in the title, and the token grows before it cuts", () => {
+  const long = line({ label: "work-web-server-reviewer-2" });
+  const html = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={seen([long])} />,
+  );
+  expect(html).toContain('<b title="work-web-server-reviewer-2">work-web-server-reviewer-2</b>');
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const start = css.indexOf("\n.token b {");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const name = css.slice(start, css.indexOf("}", start));
+  expect(name).toContain("white-space: nowrap");
+  expect(name).toContain("text-overflow: ellipsis");
+  const token = css.slice(css.indexOf("\n.token {"), css.indexOf("}", css.indexOf("\n.token {")));
+  expect(token).toContain("min-width: 84px");
+  expect(token).not.toMatch(/\n  width:/);
 });

@@ -147,6 +147,8 @@ export function ConfirmFree({
   );
 }
 
+export const countingAgents = "Contando os agentes daqui antes de liberar.";
+
 export function ModeControls({
   view,
   agents,
@@ -163,7 +165,7 @@ export function ModeControls({
   onCancelRun,
 }: {
   view: ModeView;
-  agents: number;
+  agents: number | null;
   prominent: boolean;
   progress: Progress | null;
   running: boolean;
@@ -204,6 +206,8 @@ export function ModeControls({
             className={prominent ? "capsule primary big" : "capsule small"}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
+            disabled={agents === null}
+            title={agents === null ? countingAgents : undefined}
             onClick={onMenu}
           >
             {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
@@ -222,7 +226,7 @@ export function ModeControls({
         </div>
       )}
       {mode.problem ? <p className="problem">{mode.problem}</p> : null}
-      {asking ? (
+      {asking && agents !== null ? (
         <ConfirmFree
           target={asking}
           agents={agents}
@@ -240,7 +244,7 @@ export function ModeButtons({
   prominent,
   source = coreMode,
 }: {
-  agents: number;
+  agents: number | null;
   prominent: boolean;
   source?: ModeSource;
 }) {

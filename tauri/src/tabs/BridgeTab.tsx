@@ -68,7 +68,7 @@ function PlaceCard({
         {place.agents.map((agent) => (
           <li key={agent.id ?? agent.name} className="token">
             <Character role={agent.role} mood={agent.mood} size={56} />
-            <b>{agent.name}</b>
+            <b title={agent.name}>{agent.name}</b>
             <small className="secondary">{agent.under ?? agent.task ?? "sem tarefa"}</small>
           </li>
         ))}
@@ -155,7 +155,7 @@ export function BridgeTab({
   sessions?: AgentsState;
   mac?: MacView | null;
   moves?: Moves;
-  modeButtons?: (agents: number, prominent: boolean) => ReactNode;
+  modeButtons?: (agents: number | null, prominent: boolean) => ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -171,7 +171,7 @@ export function BridgeTab({
     comingIds.length === coming.length &&
     moves.can("toWindows") &&
     !moves.running;
-  const windowsButtons = (agents: number) =>
+  const windowsButtons = (agents: number | null) =>
     (modeButtons ?? ((count, prominent) => <ModeButtons agents={count} prominent={prominent} />))(
       agents,
       button === null,
@@ -185,7 +185,9 @@ export function BridgeTab({
     >
       <div className="stage">
         <PlaceCard place={mine.place} here note={mine.note}>
-          {computer === "windows" ? windowsButtons(mine.place.agents.length) : null}
+          {computer === "windows"
+            ? windowsButtons(sessions.state === "seen" ? mine.place.agents.length : null)
+            : null}
         </PlaceCard>
         <div className="crossing">
           {button ? (
