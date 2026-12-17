@@ -3,6 +3,7 @@
 mod agents;
 mod elo;
 mod game_mode;
+mod mac_view;
 mod presets;
 mod settings;
 
@@ -60,6 +61,10 @@ fn main() -> ExitCode {
                 None => game_mode::WindowsGameMode::at(&data),
             });
             app.manage(presets::Presets::at(data));
+            let mac = mac_view::link(demo);
+            let watching = mac.clone();
+            tauri::async_runtime::spawn(async move { watching.watch_forever().await });
+            app.manage(mac);
             if demo
                 && let Some(window) = app.get_webview_window("main")
                 && let Err(why) = window.set_focus()
@@ -76,6 +81,7 @@ fn main() -> ExitCode {
             agents::list_agents,
             agents::resume_agent,
             game_mode::windows_mode,
+            mac_view::mac_view,
             game_mode::switch_windows_mode,
             game_mode::cancel_windows_mode,
             agents::end_confirmation,

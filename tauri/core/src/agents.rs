@@ -68,7 +68,7 @@ pub fn attach_command(short_id: &str) -> Option<String> {
     is_attach_id(short_id).then(|| format!("claude attach {short_id}"))
 }
 
-fn folder_name(cwd: &str) -> String {
+pub(crate) fn folder_name(cwd: &str) -> String {
     cwd.split(['/', '\\'])
         .rfind(|part| !part.is_empty())
         .unwrap_or(cwd)
