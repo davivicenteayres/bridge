@@ -16,9 +16,15 @@ fn this_computer() -> Computer {
 #[tauri::command]
 fn start_section() -> Option<String> {
     bridge_core::demo::section_of(std::env::args())
+        .ok()
+        .flatten()
 }
 
 fn main() -> ExitCode {
+    if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
+        eprintln!("{why}");
+        return ExitCode::FAILURE;
+    }
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let agents = if demo {
         agents::Agents::demo()

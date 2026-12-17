@@ -66,5 +66,11 @@ if ($Demo) {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
     }
   }
-  Write-Output "tirei um print de cada aba da demonstração em $shots."
+  $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
+  if (-not $wrong.WaitForExit(15000)) {
+    & taskkill /PID $wrong.Id /T /F | Out-Null
+    throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
+  }
+  if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
+  Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
 }

@@ -17,20 +17,29 @@ pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool
 
 pub const SECTION_FLAG: &str = "--section";
 
-pub fn section_of<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+pub const SECTIONS: [&str; 6] = [
+    "agents", "bridge", "presets", "requests", "history", "settings",
+];
+
+pub fn section_of<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Result<Option<String>, String> {
     let mut words = arguments.into_iter();
     while let Some(word) = words.next() {
         if word.as_ref() == SECTION_FLAG {
-            return words.next().and_then(|name| {
-                let name = name.as_ref();
-                (!name.is_empty()
-                    && name.len() <= 20
-                    && name.chars().all(|character| character.is_ascii_lowercase()))
-                .then(|| name.to_owned())
-            });
+            let name = words.next();
+            let name = name.as_ref().map_or("", AsRef::as_ref);
+            return if SECTIONS.contains(&name) {
+                Ok(Some(name.to_owned()))
+            } else {
+                Err(format!(
+                    "--section {name:?} não é uma aba. As abas são: {}.",
+                    SECTIONS.join(", ")
+                ))
+            };
         }
     }
-    None
+    Ok(None)
 }
 
 pub fn demo_data_dir() -> PathBuf {
@@ -269,16 +278,28 @@ mod tests {
     }
 
     #[test]
-    fn the_section_is_the_word_after_the_flag_and_only_a_plain_name() {
-        assert_eq!(
-            section_of(["bridge", "--demo", "--section", "presets"]).as_deref(),
-            Some("presets")
-        );
-        assert_eq!(section_of(["bridge", "--demo"]), None);
-        assert_eq!(section_of(["bridge", "--section"]), None);
-        for wrong in ["", "../x", "Presets", "a b", "averyveryverylongsectionname"] {
-            assert_eq!(section_of(["bridge", "--section", wrong]), None, "{wrong}");
+    fn the_section_is_one_of_the_six_tabs_and_anything_else_is_an_error() {
+        for tab in SECTIONS {
+            assert_eq!(
+                section_of(["bridge", "--demo", "--section", tab]),
+                Ok(Some(tab.to_owned()))
+            );
         }
+        assert_eq!(section_of(["bridge", "--demo"]), Ok(None));
+        assert_eq!(
+            section_of(["bridge", "--section", "ponte"]),
+            Err(
+                "--section \"ponte\" não é uma aba. As abas são: agents, bridge, presets, requests, history, settings."
+                    .to_owned()
+            )
+        );
+        for wrong in ["", "../x", "Presets", "a b"] {
+            assert!(
+                section_of(["bridge", "--section", wrong]).is_err(),
+                "{wrong}"
+            );
+        }
+        assert!(section_of(["bridge", "--section"]).is_err());
     }
 
     #[test]

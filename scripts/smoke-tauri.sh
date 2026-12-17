@@ -72,5 +72,12 @@ if [ "${1:-}" = "--demo" ]; then
     kill "$pid"
     wait "$pid" 2>/dev/null || true
   done
-  echo "tirei um print de cada aba da demonstração em $shots."
+  code=0
+  "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
+  if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
+    echo "um --section desconhecido devia sair com erro e listar as abas (saída $code):" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  echo "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
 fi
