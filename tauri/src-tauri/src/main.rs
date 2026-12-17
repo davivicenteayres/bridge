@@ -4,8 +4,11 @@ mod agents;
 mod presets;
 
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use bridge_core::Computer;
+use bridge_core::log::{AppLog, Level, LogFile};
 use tauri::Manager;
 
 #[tauri::command]
@@ -20,19 +23,88 @@ fn start_section() -> Option<String> {
         .flatten()
 }
 
+fn open_log(demo: bool) -> Arc<AppLog> {
+    let computer = Computer::current();
+    let variable = |name: &str| std::env::var(name).ok();
+    let (home, place) = match computer {
+        Computer::Windows => (variable("USERPROFILE"), "Windows"),
+        Computer::Mac => (variable("HOME"), "Mac"),
+    };
+    let file = if demo {
+        Some(LogFile::new(
+            bridge_core::demo::demo_data_dir().join("Logs"),
+            "bridge",
+        ))
+    } else {
+        LogFile::standard(
+            computer,
+            variable("LOCALAPPDATA").as_deref(),
+            variable("HOME").as_deref(),
+        )
+    };
+    let mode = if demo { " (demonstração)" } else { "" };
+    let what = format!("Bridge {} no {place}{mode}", env!("CARGO_PKG_VERSION"));
+    Arc::new(AppLog::open(
+        file,
+        home.as_deref().unwrap_or_default(),
+        std::process::id(),
+        &what,
+        SystemTime::now(),
+    ))
+}
+
+fn log_panics(log: &Arc<AppLog>) {
+    let log = Arc::clone(log);
+    let print = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log.closing(&format!("pânico: {info}"), Level::Error);
+        print(info);
+    }));
+}
+
+#[cfg(unix)]
+fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    drop(tauri::async_runtime::spawn(async move {
+        let (Ok(mut terminate), Ok(mut interrupt), Ok(mut hangup)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::interrupt()),
+            signal(SignalKind::hangup()),
+        ) else {
+            return;
+        };
+        let name = tokio::select! {
+            _ = terminate.recv() => "SIGTERM",
+            _ = interrupt.recv() => "SIGINT",
+            _ = hangup.recv() => "SIGHUP",
+        };
+        log.closing(&format!("sinal {name}"), Level::Info);
+        app.exit(0);
+    }));
+}
+
+#[cfg(not(unix))]
+fn close_on_signals(_app: tauri::AppHandle, _log: Arc<AppLog>) {}
+
 fn main() -> ExitCode {
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
         eprintln!("{why}");
         return ExitCode::FAILURE;
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
+    let log = open_log(demo);
+    bridge_core::log::start(log.log());
+    log_panics(&log);
     let agents = if demo {
         agents::Agents::demo()
     } else {
-        agents::Agents::default()
+        agents::Agents::logging_to(log.log())
     };
-    let ran = tauri::Builder::default()
+    let in_setup = Arc::clone(&log);
+    let built = tauri::Builder::default()
         .setup(move |app| {
+            close_on_signals(app.handle().clone(), in_setup);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -57,12 +129,17 @@ fn main() -> ExitCode {
             presets::reset_preset,
             presets::delete_preset,
         ])
-        .run(tauri::generate_context!());
-    match ran {
-        Ok(()) => ExitCode::SUCCESS,
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
         Err(error) => {
+            log.closing(&format!("a Bridge não abriu: {error}"), Level::Error);
             eprintln!("a Bridge não abriu: {error}");
-            ExitCode::FAILURE
+            return ExitCode::FAILURE;
         }
-    }
+    };
+    let code = app.run_return(|_, _| {});
+    log.closing("sair", Level::Info);
+    log.closed();
+    u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }

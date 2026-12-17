@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
 use bridge_core::demo::{DEMO_CLAUDE, DEMO_KIWI, DemoRunner};
+use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
@@ -13,10 +14,10 @@ pub struct Agents {
     kiwi: Kiwi,
 }
 
-impl Default for Agents {
-    fn default() -> Self {
+impl Agents {
+    pub fn logging_to(log: Arc<BridgeLog>) -> Self {
         let host = ClaudeHost::detect();
-        let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
+        let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
         let kiwi = Kiwi::detect(
             host.computer,
             host.home.as_deref().map(Path::new),

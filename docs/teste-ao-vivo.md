@@ -438,3 +438,27 @@ Depois: `ssh windows 'Test-Path "$env:USERPROFILE\.kiwibridge"'` dá `False`, e
 | Passar uma sessão do Windows pro Mac pela Bridge, sem Rex | R4 |
 | CPU e memória abaixo do teto, parado e com 5 sessões | R5 |
 | `docs/codigo.md`, `SECURITY.md` e `docs/teste-ao-vivo.md` sem Rex e sem WSL | — (revisão dos docs depois do #18) |
+
+# O log da Bridge em Tauri (T4236, T4418)
+
+A Bridge em Tauri escreve o que faz num arquivo, sem segredo dentro (as regras estão no `SECURITY.md`, §8). É o primeiro lugar pra olhar quando um passo do teste dá errado.
+
+- **No Windows:** `%LOCALAPPDATA%\Bridge\Logs\bridge.log` (e `bridge.1.log` a `bridge.3.log`, os anteriores).
+- **No Mac:** `~/Library/Logs/Bridge/bridge-tauri.log`. O `bridge.log` da mesma pasta é o da Bridge em Swift.
+- **No `--demo`:** dentro da pasta da demonstração, nunca no arquivo de verdade.
+
+Seguir o arquivo enquanto o teste roda:
+
+```sh
+tail -F ~/Library/Logs/Bridge/bridge-tauri.log
+ssh windows 'powershell -NoProfile -Command "Get-Content -Wait -Tail 50 -Encoding UTF8 $env:LOCALAPPDATA\Bridge\Logs\bridge.log"'
+```
+
+O que procurar:
+
+- **Uma linha por comando**, com a forma dele, o tempo e o código de saída: `error sessoes: claude.exe --bg --name ‹15› ‹17› → saiu com 1 em 2.3 s: …`. Só erro e o que não é rotina aparecem; a lista de sessões que dá certo não é escrita.
+- **Ao abrir:** `Bridge 0.1.0 no Windows abriu (pid N).` Se a abertura anterior não fechou direito (travou, foi morta, o computador desligou), a linha de cima diz isso, com o pid e a hora dela.
+- **Ao fechar:** `Fechando: sair.`, `Fechando: sinal SIGTERM.` (só no Mac) ou `Fechando: pânico: …`.
+
+O comando do `ssh` acima ainda não foi rodado contra o Windows de verdade: confira no primeiro teste e conserte aqui se precisar.
+
