@@ -293,6 +293,21 @@ mod tests {
         assert!(runner.calls().is_empty());
     }
 
+    #[tokio::test]
+    async fn a_folder_with_a_space_goes_inside_quotes_so_windows_opens_the_whole_path() {
+        let spaced = r"C:\Users\Dev Test\AppData\Local\Bridge\bridge.exe";
+        let runner = Arc::new(FakeRunner::new(|_| CommandResult::success("")));
+        let autostart = Autostart::new(Computer::Windows, runner.clone(), spaced, None);
+        assert_eq!(autostart.set(true).await, Ok(()));
+        let calls = runner.calls();
+        let data = calls[0].arguments.get(7).map(String::as_str);
+        assert_eq!(
+            data,
+            Some(r#""C:\Users\Dev Test\AppData\Local\Bridge\bridge.exe" --na-bandeja"#)
+        );
+        assert_eq!(calls[0].arguments.get(6).map(String::as_str), Some("/d"));
+    }
+
     #[test]
     fn a_path_with_quotes_or_no_path_is_refused_before_anything_runs() {
         assert!(run_data(r#"C:\Users\dev" /d calc.exe"#).is_err());
