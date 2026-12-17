@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { moodOf, useAgents, type AgentLine, type AgentsState } from "../agents.ts";
 import { ModeButtons } from "../bridge/ModeButtons.tsx";
+import type { AgentCount } from "../bridge/windowsMode.ts";
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
@@ -142,6 +143,11 @@ export function herePlace(
   };
 }
 
+export function countOf(sessions: AgentsState, place: Place): AgentCount {
+  if (sessions.state === "looking") return "counting";
+  return sessions.state === "failed" ? "unseen" : place.agents.length;
+}
+
 export function BridgeTab({
   here,
   demo,
@@ -155,7 +161,7 @@ export function BridgeTab({
   sessions?: AgentsState;
   mac?: MacView | null;
   moves?: Moves;
-  modeButtons?: (agents: number | null, prominent: boolean) => ReactNode;
+  modeButtons?: (agents: AgentCount, prominent: boolean) => ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -171,7 +177,7 @@ export function BridgeTab({
     comingIds.length === coming.length &&
     moves.can("toWindows") &&
     !moves.running;
-  const windowsButtons = (agents: number | null) =>
+  const windowsButtons = (agents: AgentCount) =>
     (modeButtons ?? ((count, prominent) => <ModeButtons agents={count} prominent={prominent} />))(
       agents,
       button === null,
@@ -185,9 +191,7 @@ export function BridgeTab({
     >
       <div className="stage">
         <PlaceCard place={mine.place} here note={mine.note}>
-          {computer === "windows"
-            ? windowsButtons(sessions.state === "seen" ? mine.place.agents.length : null)
-            : null}
+          {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
         </PlaceCard>
         <div className="crossing">
           {button ? (

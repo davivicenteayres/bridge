@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentLine, AgentsState } from "../agents.ts";
+import type { AgentCount } from "../bridge/windowsMode.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { BridgeTab, herePlace, isOnThePonte, looking } from "./BridgeTab.tsx";
@@ -41,7 +42,7 @@ function card(html: string, name: string): string {
   return html.slice(start, next < 0 ? undefined : next);
 }
 
-function marked(agents: number | null, prominent: boolean) {
+function marked(agents: AgentCount, prominent: boolean) {
   return <i data-mode-buttons={`${agents}-${prominent}`} />;
 }
 
@@ -168,11 +169,11 @@ test("before the Mac answers, the Mac card invents nobody either", () => {
   expect(html).not.toContain("exp");
 });
 
-test("while the card is looking or could not read, the mode buttons get no count", () => {
+test("the mode buttons hear counting while the card looks, and unseen when it could not read", () => {
   const first = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={{ state: "looking" }} modeButtons={marked} />,
   );
-  expect(first).toContain('data-mode-buttons="null-true"');
+  expect(first).toContain('data-mode-buttons="counting-true"');
   const failed = renderToStaticMarkup(
     <BridgeTab
       here={windows}
@@ -181,7 +182,7 @@ test("while the card is looking or could not read, the mode buttons get no count
       modeButtons={marked}
     />,
   );
-  expect(failed).toContain('data-mode-buttons="null-true"');
+  expect(failed).toContain('data-mode-buttons="unseen-true"');
 });
 
 test("an agent's name stays on one line, whole in the title, and the token grows before it cuts", () => {

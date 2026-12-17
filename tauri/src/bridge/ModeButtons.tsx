@@ -4,6 +4,7 @@ import {
   advance,
   coreMode,
   freeMessage,
+  type AgentCount,
   parkedLine,
   problemOf,
   startProgress,
@@ -111,7 +112,7 @@ export function ConfirmFree({
   onCancel,
 }: {
   target: Exclude<Target, "code">;
-  agents: number;
+  agents: number | "unseen";
   minutes: number;
   onConfirm: () => void;
   onCancel: () => void;
@@ -165,7 +166,7 @@ export function ModeControls({
   onCancelRun,
 }: {
   view: ModeView;
-  agents: number | null;
+  agents: AgentCount;
   prominent: boolean;
   progress: Progress | null;
   running: boolean;
@@ -206,8 +207,8 @@ export function ModeControls({
             className={prominent ? "capsule primary big" : "capsule small"}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            disabled={agents === null}
-            title={agents === null ? countingAgents : undefined}
+            disabled={agents === "counting"}
+            title={agents === "counting" ? countingAgents : undefined}
             onClick={onMenu}
           >
             {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
@@ -226,7 +227,7 @@ export function ModeControls({
         </div>
       )}
       {mode.problem ? <p className="problem">{mode.problem}</p> : null}
-      {asking && agents !== null ? (
+      {asking && agents !== "counting" ? (
         <ConfirmFree
           target={asking}
           agents={agents}
@@ -244,7 +245,7 @@ export function ModeButtons({
   prominent,
   source = coreMode,
 }: {
-  agents: number | null;
+  agents: AgentCount;
   prominent: boolean;
   source?: ModeSource;
 }) {
