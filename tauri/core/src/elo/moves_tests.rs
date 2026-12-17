@@ -528,7 +528,7 @@ async fn bringing_three_asks_one_card_each_and_a_refusal_stops_the_rest() {
 }
 
 #[tokio::test]
-async fn a_mac_refusing_one_session_does_not_stop_the_others() {
+async fn a_mac_refusing_one_session_stops_the_ones_still_to_come() {
     let mut mac = FakeMac::serving(&["crossing.toWindows"]);
     mac.answer = Err(EloError::Refused(Failure {
         code: "not_allowed".to_owned(),
@@ -536,11 +536,53 @@ async fn a_mac_refusing_one_session_does_not_stop_the_others() {
     }));
     let approver = ScriptedApprover::new([signed(), signed(), signed()]);
     let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
-    assert_eq!(outcomes.len(), 3);
-    assert!(
-        outcomes
-            .iter()
-            .all(|outcome| matches!(outcome, MoveOutcome::Failed(_)))
+    assert_eq!(
+        outcomes,
+        [MoveOutcome::Failed(
+            "O @b1 trabalha numa pasta que nunca sai daqui.".to_owned()
+        )]
+    );
+    assert_eq!(approver.titles(), ["Trazer @b1 pra cá (1 de 3)"]);
+}
+
+#[tokio::test]
+async fn a_hello_that_fails_or_is_busy_never_opens_the_next_card() {
+    for answer in [
+        ApprovalAnswer::Failed("O Windows Hello não abriu.".to_owned()),
+        ApprovalAnswer::Failed(crate::elo::BUSY.to_owned()),
+    ] {
+        let mac = FakeMac::serving(&["crossing.toWindows"]);
+        let approver = ScriptedApprover::new([answer, signed(), signed()]);
+        let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+        assert_eq!(outcomes.len(), 1);
+        assert!(matches!(outcomes[0], MoveOutcome::Failed(_)));
+        assert_eq!(approver.titles(), ["Trazer @b1 pra cá (1 de 3)"]);
+        assert_eq!(mac.sent(), ["elo.challenge crossing.toWindows"]);
+    }
+}
+
+#[tokio::test]
+async fn a_link_that_drops_in_the_middle_stops_the_batch() {
+    let mut mac = FakeMac::serving(&["crossing.toWindows"]);
+    mac.answer = Err(EloError::Closed);
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes, [MoveOutcome::Failed(LINK_DOWN.to_owned())]);
+}
+
+#[tokio::test]
+async fn three_signed_cards_bring_all_three() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes, vec![MoveOutcome::Done("{}".to_owned()); 3]);
+    assert_eq!(
+        approver.titles(),
+        [
+            "Trazer @b1 pra cá (1 de 3)",
+            "Trazer @b2 pra cá (2 de 3)",
+            "Trazer @rev pra cá (3 de 3)"
+        ]
     );
 }
 
