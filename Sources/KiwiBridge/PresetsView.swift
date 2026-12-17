@@ -156,6 +156,18 @@ struct PresetsView: View {
                     }
                 }
             }
+            row("Pelo Windows", "elo com o Windows") {
+                HStack(alignment: .top, spacing: 12) {
+                    Toggle(EloSessionTexts.presetSwitch, isOn: $editor.draft.openFromOutside)
+                        .toggleStyle(.switch).labelsHidden()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(EloSessionTexts.presetSwitch).bold()
+                        Text(editor.draft.openFromOutside ? EloSessionTexts.presetOn : EloSessionTexts.presetOff)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             row("Instruções extras", "o que ele ouve ao nascer") {
                 TextEditor(text: $editor.draft.extraInstructions)
                     .font(.body)
@@ -331,6 +343,11 @@ struct PresetCard: View {
                 if edited {
                     Circle().fill(.orange).frame(width: 7, height: 7).accessibilityLabel("não salvo")
                 }
+                if preset.openFromOutside {
+                    Image(systemName: "pc").font(.caption).foregroundStyle(.secondary)
+                        .help(EloSessionTexts.presetSwitch)
+                        .accessibilityLabel(EloSessionTexts.presetSwitch)
+                }
                 if preset.skipPermissions {
                     Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.orange)
                         .help("Age sem pedir confirmação")
@@ -356,6 +373,7 @@ extension PresetCard {
             "esforço \(preset.effort.label)", WindowSlider.text(preset.contextWindow),
         ]
         if preset.skipPermissions { parts.append("age sem pedir confirmação") }
+        if preset.openFromOutside { parts.append(EloSessionTexts.presetSwitch.lowercased()) }
         if edited { parts.append("não salvo") }
         return parts.joined(separator: ", ")
     }

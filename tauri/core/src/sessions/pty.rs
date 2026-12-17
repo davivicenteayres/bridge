@@ -269,6 +269,7 @@ mod tests {
         std::fs::remove_file(&marker).ok();
         let timing = Timing {
             settle: Duration::from_millis(600),
+            move_tries: if mode == "stuck" { 3 } else { 20 },
             ..Timing::default()
         };
         let mut terminal = PtyTerminal::open(&fake_prompt(mode, yes, &marker)).unwrap();
@@ -292,6 +293,17 @@ mod tests {
         run(
             PersonStep::TrustFolder,
             "once",
+            "Yes, I trust this folder",
+            (Outcome::Accepted, true),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn in_a_real_terminal_a_slow_prompt_never_gets_a_second_arrow_before_the_first_lands() {
+        run(
+            PersonStep::TrustFolder,
+            "lag",
             "Yes, I trust this folder",
             (Outcome::Accepted, true),
         )

@@ -10,6 +10,7 @@ extension EloOut {
     struct Challenge: Encodable {
         var nonce: String
         var summary: [String]
+        var signed: [String]
     }
 }
 
@@ -19,6 +20,7 @@ extension EloConversation {
     func checked(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
         switch command {
         case .macPark, .macResume, .crossingToWindows, .crossingToMac: await movesCheck(command).map { Elo.Checked(summary: $0) }
+        case .sessionStart, .sessionStop: await sessionsCheck(command)
         default: .failure(.notServed)
         }
     }
@@ -35,7 +37,7 @@ extension EloConversation {
         case .success(let checked):
             guard let body = EloApproval.body(asked, checked: checked) else { return EloOut.failure(id, .badArgs) }
             let nonce = nonces.issue(for: body, at: now())
-            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary))
+            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text)))
         }
     }
 
