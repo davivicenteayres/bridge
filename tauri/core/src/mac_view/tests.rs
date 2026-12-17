@@ -18,11 +18,11 @@ use crate::stamp::Stamp;
 const STATUS: &str = r#"{"availableBytes":8589934592,"bridge":"0.1.0","externalDisplay":false,"lidOpen":true,"memoryTotalBytes":17179869184,"memoryUsedBytes":8589934592,"onPower":true}"#;
 
 const SESSIONS: &str = r#"{"sessions":[
-{"folder":"/Users/dev/code/side-project","kind":"background","name":"side-project-b1","session":"aa11bb22-0000-4000-8000-00000000b001","shortID":"aa11bb22","startedAt":"2026-12-17T10:00:00Z","state":"working"},
-{"folder":"/Users/dev/code/side-project","kind":"background","name":"side-project-b2","session":"cc33dd44-0000-4000-8000-00000000b002","shortID":"cc33dd44","startedAt":"2026-12-17T11:00:00Z","state":"waiting"},
-{"folder":"/Users/dev/code/web-server","kind":"background","name":"web-server-rev","session":"ee55ff66-0000-4000-8000-00000000b003","shortID":"ee55ff66","startedAt":"2026-12-17T09:00:00Z","state":"asleep"},
-{"folder":"/Users/dev/code/web-server","kind":"terminal","name":"web-server-exp","session":"0b1c2d3e-0000-4000-8000-00000000e004","startedAt":"2026-12-17T12:00:00Z","state":"waiting"},
-{"folder":"/Users/dev","kind":"other","session":"99999999-0000-4000-8000-000000000009","startedAt":"2026-12-17T08:00:00Z","state":"working"}
+{"folder":"side-project","kind":"background","name":"side-project-b1","session":"aa11bb22-0000-4000-8000-00000000b001","shortID":"aa11bb22","startedAt":"2026-12-17T10:00:00Z","state":"working"},
+{"folder":"side-project","kind":"background","name":"side-project-b2","session":"cc33dd44-0000-4000-8000-00000000b002","shortID":"cc33dd44","startedAt":"2026-12-17T11:00:00Z","state":"waiting"},
+{"folder":"web-server","kind":"background","name":"web-server-rev","session":"ee55ff66-0000-4000-8000-00000000b003","shortID":"ee55ff66","startedAt":"2026-12-17T09:00:00Z","state":"asleep"},
+{"folder":"web-server","kind":"terminal","name":"web-server-exp","session":"0b1c2d3e-0000-4000-8000-00000000e004","startedAt":"2026-12-17T12:00:00Z","state":"waiting"},
+{"folder":"dev","kind":"other","session":"99999999-0000-4000-8000-000000000009","startedAt":"2026-12-17T08:00:00Z","state":"working"}
 ]}"#;
 
 const SEATS: &str = r#"{"channels":true,"seats":[
@@ -272,6 +272,14 @@ fn result<T: DeserializeOwned>(line: &str) -> T {
     serde_json::from_str::<Answer<T>>(line)
         .expect("a response line from the Swift")
         .result
+}
+
+#[test]
+fn the_swift_mac_sends_folder_names_and_never_a_path_of_the_mac() {
+    let written = include_str!("swift-reads.jsonl");
+    assert!(written.contains(r#""folder":"side-project""#));
+    assert!(!written.contains("/Users"), "{written}");
+    assert!(!written.contains(r#""folder":"/"#), "{written}");
 }
 
 #[tokio::test]

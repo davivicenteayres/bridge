@@ -1,53 +1,6 @@
 import BridgeCore
 import Foundation
 
-enum AgentCrossing: Equatable {
-    case waiting
-    case crossing(String)
-    case returning
-    case arrived
-    case returned(String)
-    case stayed
-}
-
-struct CrossingRun {
-    enum Direction { case toMac, toWindows }
-
-    let direction: Direction
-    let agents: [PonteAgent]
-    var states: [String: AgentCrossing]
-    var cancelling = false
-    var freedWindows = false
-    var finished = false
-    var undoProblems: [String] = []
-
-    init(agents: [PonteAgent], direction: Direction = .toMac) {
-        self.direction = direction
-        self.agents = agents
-        states = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, AgentCrossing.waiting) })
-    }
-
-    var isRunning: Bool { !finished }
-    var destination: String { direction == .toMac ? "Mac" : "Windows" }
-    var origin: String { direction == .toMac ? "Windows" : "Mac" }
-    var arrived: [PonteAgent] { agents.filter { states[$0.id] == .arrived } }
-    var traveller: PonteAgent? {
-        agents.first {
-            switch states[$0.id] {
-            case .crossing, .returning: true
-            default: false
-            }
-        }
-    }
-
-    var failure: (agent: PonteAgent, why: String)? {
-        for agent in agents {
-            if case .returned(let why) = states[agent.id] { return (agent, why) }
-        }
-        return nil
-    }
-}
-
 extension AppModel {
     var windowsCrossable: [Agent] {
         (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
