@@ -114,6 +114,7 @@ A base que vai rodar no Windows e no Mac ainda só abre uma janela. O que já va
 - **A tela só fala com o próprio app.** A regra de conteúdo (CSP) do `tauri.conf.json` só deixa carregar o que veio dentro do app e só deixa a tela chamar o núcleo dele. Nenhuma página de fora, nenhum script de fora.
 - **Nenhuma permissão de plugin.** O `capabilities/default.json` não dá à janela acesso a arquivo, a shell, a rede nem a nada do sistema. A tela só chama os comandos que o `main.rs` registra, e cada um deles é código nosso, revisado.
 - **Nenhuma porta aberta e nenhuma credencial**, como na Bridge do Mac (§1 e §2).
+- **O histórico do modo jogo (T3796)** fica no mesmo `KiwiBridge/game-history.json` da Bridge em SwiftUI, com os nomes das sessões e as pastas dos projetos. Como lá, o arquivo é `600` e a pasta, quando a Bridge cria, `700` (no Windows vale a permissão da pasta do usuário). A Tauri guarda os campos que não conhece e grava num temporário antes de trocar o arquivo.
 - **O que a tela recebe do núcleo é conferido** antes de virar tipo, e o que o núcleo recebe de fora segue a §5.
 - **Processos sem janela e com tempo limite.** O `ProcessRunner` não abre console no Windows e mata o processo que passa do tempo.
 
