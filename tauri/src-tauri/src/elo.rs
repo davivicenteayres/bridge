@@ -94,10 +94,7 @@ mod pipe {
 
     pub async fn serve(link: &EloLink) {
         match create_owner_only_pipe(ELO_PIPE) {
-            Ok(server) => {
-                let stopped = link.run(Server(server), env!("CARGO_PKG_VERSION")).await;
-                eprintln!("o pipe do elo parou: {stopped}");
-            }
+            Ok(server) => link.run(Server(server), env!("CARGO_PKG_VERSION")).await,
             Err(PipeError::Taken) => eprintln!("outro programa já tem o pipe do elo"),
             Err(error) => eprintln!("o pipe do elo não abriu: {error:?}"),
         }

@@ -15,26 +15,38 @@ const MAC_HELLO: &str =
     r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.2.0","actions":["mac.status"]}"#;
 
 struct FakePipe {
-    relays: mpsc::Receiver<DuplexStream>,
+    relays: mpsc::Receiver<Option<DuplexStream>>,
     now: Option<DuplexStream>,
     released: Arc<AtomicUsize>,
+    refusals: Arc<AtomicUsize>,
 }
 
 impl Pipe for FakePipe {
     async fn wait(&mut self) -> std::io::Result<()> {
         match self.relays.recv().await {
-            Some(relay) => {
+            Some(Some(relay)) => {
                 self.now = Some(relay);
                 Ok(())
             }
-            None => Err(std::io::ErrorKind::BrokenPipe.into()),
+            Some(None) => Err(std::io::ErrorKind::BrokenPipe.into()),
+            None => std::future::pending().await,
         }
     }
 
     fn release(&mut self) -> std::io::Result<()> {
         self.now = None;
         self.released.fetch_add(1, Ordering::SeqCst);
-        Ok(())
+        let refusing = self
+            .refusals
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        if refusing {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -100,18 +112,21 @@ impl Relay {
 
 struct World {
     link: Arc<EloLink>,
-    relays: mpsc::Sender<DuplexStream>,
+    relays: mpsc::Sender<Option<DuplexStream>>,
     released: Arc<AtomicUsize>,
+    refusals: Arc<AtomicUsize>,
 }
 
 fn world() -> World {
     let (relays, waiting) = mpsc::channel(1);
     let released = Arc::new(AtomicUsize::new(0));
+    let refusals = Arc::new(AtomicUsize::new(0));
     let link = Arc::new(EloLink::default());
     let pipe = FakePipe {
         relays: waiting,
         now: None,
         released: Arc::clone(&released),
+        refusals: Arc::clone(&refusals),
     };
     let running = Arc::clone(&link);
     tokio::spawn(async move { running.run(pipe, "0.1.0").await });
@@ -119,13 +134,14 @@ fn world() -> World {
         link,
         relays,
         released,
+        refusals,
     }
 }
 
 impl World {
     async fn relay(&self) -> Relay {
         let (windows, mac) = duplex(64 * 1024);
-        self.relays.send(windows).await.unwrap();
+        self.relays.send(Some(windows)).await.unwrap();
         let (reader, writer) = tokio::io::split(mac);
         Relay {
             lines: BufReader::new(reader),
@@ -145,7 +161,7 @@ impl World {
     }
 
     async fn released(&self, times: usize) {
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(Duration::from_secs(120), async {
             while self.released.load(Ordering::SeqCst) < times {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
@@ -232,4 +248,87 @@ fn the_screen_gets_the_three_states_by_name() {
     ]
     .map(|state| serde_json::to_string(&state).unwrap());
     assert_eq!(names, [r#""nao-ligado""#, r#""procurando""#, r#""ligado""#]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_wait_frees_the_pipe_and_tries_again_slower_each_time() {
+    let world = world();
+    let started = tokio::time::Instant::now();
+    let mut gaps = Vec::new();
+    for round in 1..=7 {
+        let before = tokio::time::Instant::now();
+        world.relays.send(None).await.unwrap();
+        world.released(round).await;
+        gaps.push(before.elapsed().as_secs());
+    }
+    assert_eq!(gaps, [0, 1, 2, 4, 8, 16, 30]);
+    assert_eq!(world.link.state(), EloLinkState::NaoLigado);
+    assert_eq!(
+        world.link.last_end(),
+        Some(EloError::Io(std::io::ErrorKind::BrokenPipe))
+    );
+    assert!(started.elapsed() < Duration::from_secs(62));
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_failed_wait_the_next_relay_still_gets_in_and_the_wait_starts_short_again() {
+    let world = world();
+    world.relays.send(None).await.unwrap();
+    world.released(1).await;
+    let mut mac = world.relay().await;
+    mac.say(MAC_HELLO).await;
+    mac.hear().await;
+    world.becomes(EloLinkState::Ligado).await;
+    drop(mac);
+    world.released(2).await;
+    let before = tokio::time::Instant::now();
+    world.relays.send(None).await.unwrap();
+    world.released(3).await;
+    assert_eq!(before.elapsed().as_secs(), 0);
+    world.relays.send(None).await.unwrap();
+    world.released(4).await;
+    assert_eq!(before.elapsed().as_secs(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_that_fails_neither_stops_the_link_nor_lets_it_hammer_the_pipe() {
+    let world = world();
+    world.refusals.store(2, Ordering::SeqCst);
+    world.relays.send(None).await.unwrap();
+    world.released(1).await;
+    let mut mac = world.relay().await;
+    mac.say(MAC_HELLO).await;
+    mac.hear().await;
+    world.becomes(EloLinkState::Ligado).await;
+    let before = tokio::time::Instant::now();
+    drop(mac);
+    world.released(2).await;
+    world.becomes(EloLinkState::NaoLigado).await;
+    assert_eq!(
+        world.link.last_end(),
+        Some(EloError::Io(std::io::ErrorKind::PermissionDenied))
+    );
+    let mut next = world.relay().await;
+    next.say(MAC_HELLO).await;
+    next.hear().await;
+    world.becomes(EloLinkState::Ligado).await;
+    assert_eq!(before.elapsed().as_secs(), 1);
+}
+
+#[tokio::test]
+async fn when_the_mac_leaves_the_state_is_off_as_soon_as_the_client_is_gone() {
+    let world = world();
+    let mut mac = world.relay().await;
+    mac.say(MAC_HELLO).await;
+    mac.hear().await;
+    world.becomes(EloLinkState::Ligado).await;
+    let mut watching = world.link.watch();
+    watching.mark_unchanged();
+    drop(mac);
+    tokio::time::timeout(Duration::from_secs(5), watching.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(*watching.borrow(), EloLinkState::NaoLigado);
+    assert!(world.link.client().is_none());
 }
