@@ -166,6 +166,7 @@ jobs:
       - name: build the app
         run: bun run tauri build --bundles ${{ matrix.bundle }}
       - name: leave a print from an old build, for the smoke to clear
+        if: runner.os == 'Windows'
         working-directory: .
         run: mkdir -p tauri/target/smoke && echo old > tauri/target/smoke/bridge-old-build.png
       - name: open the app on Windows, read the window and close it
