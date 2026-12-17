@@ -32,8 +32,9 @@ pub use command::{Command, Join, NoArgs, Pair, Request, Session, Start, sha256_h
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use moves::{
-    APPROVE_WITHIN, LINK_DOWN, MacMove, MacMover, MoveOutcome, MoverFuture, NONCE_LIFE,
-    NOT_SIGNABLE, run_move, run_move_within,
+    APPROVE_WITHIN, Asked, DemoMover, LINK_DOWN, MOVING, MacMove, MacMover, MoveGate, MoveKind,
+    MoveOutcome, MoveResult, MoveStep, MoveTurn, MoverFuture, NONCE_LIFE, NOT_SIGNABLE, numbered,
+    run_move, run_move_within, run_moves,
 };
 pub use pair::pair_code;
 pub use pairing::{DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register};
