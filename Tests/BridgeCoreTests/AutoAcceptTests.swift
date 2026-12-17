@@ -27,11 +27,11 @@ private func sessions(_ device: SessionDevice, trusting: Bool, runner: CallRunne
 }
 
 private func isAccept(_ call: CallRunner.Call) -> Bool {
-    call.executable == AutoAccept.shellPath && call.arguments.count > 5 && call.arguments[2] == AutoAccept.script
+    call.executable == AutoAccept.shellPath && call.arguments.count > 6 && call.arguments[2] == AutoAccept.script
 }
 
 private func isTrust(_ call: CallRunner.Call) -> Bool {
-    isAccept(call) && call.arguments[5] == "Yes, I trust"
+    isAccept(call) && call.arguments[6] == "Yes, I trust"
 }
 
 private func steps(_ runner: CallRunner) -> [String] {
@@ -72,11 +72,12 @@ private let fakePrompt = #"""
       row yes 2 $yes
     }
     draw
+    [[ $mode == lag ]] && /bin/sleep 2.5
     while true; do
       key=''
       read -r -k 1 -t 0.1 key
       now=$EPOCHREALTIME
-      if (( !open && !bounced )) && [[ $mode == once && $sel == yes ]] && (( now - moved > 0.3 )); then
+      if (( !open && !bounced )) && [[ ($mode == once || $mode == lag) && $sel == yes ]] && (( now - moved > 0.3 )); then
         bounced=1
         sel=no
         draw
@@ -108,7 +109,8 @@ private let fakePrompt = #"""
     """#
 
 private func runScript(
-    for step: SessionLaunch.PersonStep = .trustFolder, prompt mode: String, saying yes: String = "Yes, I trust this folder"
+    for step: SessionLaunch.PersonStep = .trustFolder, prompt mode: String, saying yes: String = "Yes, I trust this folder",
+    moveWaits: String = AutoAccept.moveWaits
 ) async throws -> (outcome: AutoAccept.Outcome, marked: Bool) {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kb-accept-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -118,7 +120,8 @@ private func runScript(
     try Data(fakePrompt.utf8).write(to: prompt)
     let result = await ProcessRunner().run(
         AutoAccept.shellPath,
-        AutoAccept.arguments(for: step, settle: "0.6", command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes]),
+        AutoAccept.arguments(
+            for: step, settle: "0.6", moveWaits: moveWaits, command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes]),
         timeout: .seconds(60))
     return (AutoAccept.outcome(result), FileManager.default.fileExists(atPath: marker.path))
 }
@@ -159,7 +162,7 @@ private func runScript(
         #expect(calls[1].stdin == nil)
         #expect(
             calls[1].arguments == [
-                "-f", "-c", AutoAccept.script, "kb-accept", "1.5", "Yes, I trust", "/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-accept",
+                "-f", "-c", AutoAccept.script, "kb-accept", "1.5", "20", "Yes, I trust", "/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-accept",
                 "/Users/dev/code/side-project", "/Users/dev/.local/bin/claude", "--settings", #"{"disableAllHooks":true}"#,
             ])
         #expect(!calls[1].arguments.contains { $0.contains("convite") })
@@ -243,9 +246,9 @@ private func runScript(
         let calls = runner.recorded
         #expect(steps(runner) == ["/usr/bin/ssh", "trust", "/usr/bin/ssh"])
         #expect(
-            Array(calls[1].arguments.dropFirst(6).prefix(7)) == ["/usr/bin/ssh", "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
-        #expect(calls[1].arguments.count == 14)
-        #expect(calls[1].arguments[13].hasPrefix("powershell -NoProfile -EncodedCommand "))
+            Array(calls[1].arguments.dropFirst(7).prefix(7)) == ["/usr/bin/ssh", "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
+        #expect(calls[1].arguments.count == 15)
+        #expect(calls[1].arguments[14].hasPrefix("powershell -NoProfile -EncodedCommand "))
         let remote = try script(in: calls[1])
         #expect(remote.contains(#"Set-Location -LiteralPath 'C:\Users\dev\code\it''s ’’ours’’'"#))
         #expect(remote.contains("$ErrorActionPreference = 'Stop'"))
@@ -289,7 +292,7 @@ private func runScript(
         #expect(started.shortID == "7c5dcf5d")
         #expect(steps(runner) == ["/bin/zsh", "bypass", "/bin/zsh", "trust", "/bin/zsh"])
         let bypass = runner.recorded[1].arguments
-        #expect(bypass[5] == "Yes, I accept")
+        #expect(bypass[6] == "Yes, I accept")
         #expect(
             Array(bypass.suffix(4)) == ["/Users/dev/.local/bin/claude", "--dangerously-skip-permissions", "--settings", #"{"disableAllHooks":true}"#])
         #expect(!bypass.contains { $0.contains("convite") })
@@ -329,8 +332,26 @@ private func runScript(
         #expect(ran.marked)
     }
 
+    @Test func aSlowPromptNeverGetsASecondArrowBeforeTheFirstLands() async throws {
+        let ran = try await runScript(prompt: "lag")
+
+        #expect(ran.outcome == .accepted)
+        #expect(ran.marked)
+    }
+
+    @Test func aCountThatIsNotANumberStopsTheScriptBeforeAnythingRuns() async throws {
+        let proof = FileManager.default.temporaryDirectory.appending(path: "kb-accept-proof-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: proof) }
+
+        let ran = try await runScript(prompt: "once", moveWaits: "x[$(/usr/bin/touch \(proof.path))]")
+
+        #expect(ran.outcome == .failed(2))
+        #expect(!ran.marked)
+        #expect(!FileManager.default.fileExists(atPath: proof.path))
+    }
+
     @Test func aPromptWhereTheMarkNeverMovesIsGivenUpWithoutConfirmingAnything() async throws {
-        let ran = try await runScript(prompt: "stuck")
+        let ran = try await runScript(prompt: "stuck", moveWaits: "3")
 
         #expect(ran.outcome == .notAccepted)
         #expect(!ran.marked)

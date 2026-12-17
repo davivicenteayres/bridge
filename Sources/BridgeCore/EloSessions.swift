@@ -10,7 +10,7 @@ public enum EloSessionTexts {
 public protocol EloSessions: Sendable {
     func presets() async -> [Preset]
     func check(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure>
-    func run(_ command: Elo.Command) async -> Result<EloOut.SessionDone, Elo.Failure>
+    func run(_ command: Elo.Command, approved: Elo.Checked) async -> Result<EloOut.SessionDone, Elo.Failure>
 }
 
 extension EloOut {
@@ -101,6 +101,15 @@ public enum EloSessionRules {
         Elo.Failure(.notAllowed, "Já existe uma sessão rodando com o nome \(name) no Mac.")
     }
 
+    public static let chosenName = "mac.name"
+
+    public static func approvedStart(_ start: Elo.Start, approved: Elo.Checked) -> Elo.Start {
+        guard start.name == nil, let chosen = approved.signed.first(where: { $0.name == chosenName }) else { return start }
+        var named = start
+        named.name = chosen.value
+        return named
+    }
+
     public static func joinLine(_ join: Elo.Join) -> String {
         "kiwi join \(join.code) --nick \(join.nick) --invite \(join.invite)"
     }
@@ -150,7 +159,7 @@ public enum EloSessionRules {
             "Canal: \(shown(channel.title)), como @\(start.join.nick)",
         ]
         let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, invite: joinLine(start.join))
-        let chosen = start.name == nil ? [Elo.Line("mac.name", name)] : []
+        let chosen = start.name == nil ? [Elo.Line(chosenName, name)] : []
         return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen)))
     }
 
@@ -230,12 +239,12 @@ public struct LiveEloSessions: EloSessions {
         }
     }
 
-    public func run(_ command: Elo.Command) async -> Result<EloOut.SessionDone, Elo.Failure> {
+    public func run(_ command: Elo.Command, approved: Elo.Checked) async -> Result<EloOut.SessionDone, Elo.Failure> {
         let facts = await facts()
         switch command {
         case .sessionStart(let start):
             let planned: EloSessionRules.Planned
-            switch EloSessionRules.start(start, facts: facts) {
+            switch EloSessionRules.start(EloSessionRules.approvedStart(start, approved: approved), facts: facts) {
             case .failure(let failure): return .failure(failure)
             case .success(let value): planned = value
             }

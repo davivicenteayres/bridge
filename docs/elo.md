@@ -102,7 +102,7 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 - O preset ganha `openFromOutside`, que nasce **desmarcado** em todo preset, inclusive nos 6 de fábrica, e num `presets.json` antigo sem o campo. A aba Presets mostra o interruptor "Pode abrir pelo Windows". Sem nenhum marcado, `session.start` sempre volta `not_allowed`.
 - `folder` tem que ser uma das **Pastas dos projetos** dos Ajustes do Mac (a mesma lista da travessia). Pasta fora dela: `not_allowed`.
-- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). Sem `name`, o Mac escolhe como a folha do app (atalho do preset + pasta), mostra no `summary` e põe no texto assinado como `mac.name` (§5), e a sessão abre com esse nome.
+- `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). Sem `name`, o Mac escolhe como a folha do app (atalho do preset + pasta), mostra no `summary` e põe no texto assinado como `mac.name` (§5), e a sessão abre com esse nome: o portão passa ao `run` o que aprovou, e o `run` não escolhe outro. Se uma sessão tomou o nome depois do portão, a resposta é `not_allowed` ("Já existe uma sessão rodando com o nome…"), e nada abre.
 - **O convite não é texto livre** (#3132, #3136). Pelo elo, o primeiro prompt de uma sessão é sempre um `kiwi join`, que o Mac monta. O Windows manda só as partes, em `join`: `{"code","nick","invite"}`.
   - `code`: o código do canal (o que o `kiwi join` recebe), com a forma de token da Bridge (`CrossingAgent.isToken`: letras, números, `_`, `-`, até 200, sem começar com `-`), e **de um canal que o `kiwi` do Mac já conhece**, conferido pelo código → sala que a Bridge já lê (#3139, #3160). Senão um agente do Windows poria uma sessão do Mac num canal que ele mesmo criou e daria as instruções lá.
   - `nick`: letras minúsculas, números e `-`, até 32.
@@ -180,7 +180,11 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 - §6: o `elo-keys.json` (`600`).
 - §8: os limites do §7 deste arquivo.
 
-## 9. Onde está no código (lado do Mac)
+## 9. Onde está no código
+
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+
+**Lado do Mac:**
 
 - `BridgeCore/EloProtocol.swift` (T2975): as mensagens que chegam, os limites e a conferência estrita dos `args` de cada ação (campo a mais ou a menos é `bad_args`), inclusive os de dentro do `elo.challenge` e o `approval`.
 - `BridgeCore/EloHandler.swift` (T2975): o que o Mac responde. `EloConversation` faz a apresentação, conta as linhas ruins seguidas e atende a lista; `EloOut` são as formas das respostas, sem token, link nem pasta de assento. Atende as leituras (`mac.status`, `mac.sessions`, `mac.seats`, `mac.history`) e, com cada área ligada, as ações dela; só põe no `hello` o que atende. Uma ação sem área volta `unknown_action` ("ainda não atende").
@@ -198,4 +202,4 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 - `BridgeCore/EloApproval.swift` (T3191): o texto assinado (`EloApproval.body`/`text`, args em ordem dos bytes do nome, `join.invite.sha256`, as linhas do Mac depois), o `nonce` (32 bytes em base64url) e os `nonce` abertos (`EloNonces`: 8 por conexão, 2 min, presos ao texto, gastos na primeira tentativa, certa ou errada). `Elo.Checked` é o que a área devolve: o `summary` e as linhas extras do texto.
 - `BridgeCore/EloKeys.swift` (T3191): o `elo-keys.json` (`EloKeyStore`, `600`; só chave pública) e a conferência RSA (`EloRSA`: só SPKI de RSA de 2048 a 4096 bits, sem byte a mais).
 - `BridgeCore/EloPairing.swift` e `EloConversation+Pairing.swift` (T3331): o `elo.pair`. A conta do código (`EloPairCode`), o cartão aberto (`EloPairings`: um por vez, dois juntos fecham os dois, 5 min, `accept` grava a chave, `decline` e `expire` fecham) e a resposta com o `pairNonce`. No app, `AppModel+Pairing.swift` pede o Touch ID e `EloPairSheet.swift` é o cartão; os Ajustes listam e tiram as chaves.
-- `BridgeCore/EloConversation+Approval.swift` (T3191): o portão. `checked(_:)` pergunta à área de cada ação (uma linha por área); `challenge` devolve o `nonce` e o `summary`; `refusal` roda antes do `switch` de toda ação que muda algo e só deixa passar com `approval`, área concordando de novo, `nonce` certo e assinatura certa.
+- `BridgeCore/EloConversation+Approval.swift` (T3191): o portão. `checked(_:)` pergunta à área de cada ação (uma linha por área); `challenge` devolve o `nonce` e o `summary`; `approval` roda antes do `switch` de toda ação que muda algo e devolve o `Checked` aprovado, que a área recebe no `run` (o `refusal` é ele, só com a falha) e só deixa passar com `approval`, área concordando de novo, `nonce` certo e assinatura certa.
