@@ -3,9 +3,13 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
 $shots = Join-Path $root "tauri\target\smoke"
+$sha = if ($env:SMOKE_SHA) { $env:SMOKE_SHA } else { (& git -C $root rev-parse HEAD) }
+if ($sha -cnotmatch '^[0-9a-f]{7,40}$') { throw "SMOKE_SHA devia ser um sha do git, e é '$sha'." }
+$sha = $sha.Substring(0, 7)
 if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
 }
+if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 
@@ -42,7 +46,7 @@ try {
     Start-Sleep -Milliseconds 500
     $texts = Read-Window $app.MainWindowHandle
   }
-  Save-Screen (Join-Path $shots "bridge-windows.png")
+  Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | ')" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
@@ -60,7 +64,7 @@ if ($Demo) {
     try {
       Start-Sleep -Seconds 6
       if ($tab.HasExited) { throw "na demonstração, o app fechou sozinho na aba '$section' (saída $($tab.ExitCode))." }
-      Save-Screen (Join-Path $shots "bridge-windows-$section.png")
+      Save-Screen (Join-Path $shots "bridge-windows-$section-$sha.png")
     }
     finally {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
