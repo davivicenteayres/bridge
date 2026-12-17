@@ -79,9 +79,9 @@ impl MacMove {
             Self::Stop { .. } => format!("Parar {who} no Mac"),
             Self::Park => "Desligar tudo no Mac".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
-            Self::Start(_) => match name {
-                Some(preset) => format!("Abrir uma sessão {preset} no Mac"),
-                None => "Abrir uma sessão no Mac".to_owned(),
+            Self::Start(start) => match name {
+                Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
+                None => format!("Abrir uma sessão em {} no Mac", start.project),
             },
         }
     }

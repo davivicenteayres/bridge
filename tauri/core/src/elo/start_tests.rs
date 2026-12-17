@@ -59,7 +59,7 @@ fn an_offered_preset_and_project_become_the_start_with_the_pasted_join() {
     assert_eq!(start.join.nick, "b1");
     assert_eq!(
         planned.kind.what(Some(&planned.preset_name)),
-        "Abrir uma sessão Builder no Mac"
+        "Abrir uma sessão Builder em work/side-project no Mac"
     );
     assert!(planned.kind.offered(&["session.start".to_owned()]));
     assert!(!planned.kind.offered(&["session.stop".to_owned()]));
@@ -167,4 +167,17 @@ fn the_outcome_becomes_the_sheet_answer() {
         assert!(!answer.opened);
         assert_eq!(answer.note, words);
     }
+}
+
+#[test]
+fn a_debug_print_of_the_start_never_shows_the_invite() {
+    let planned = plan_start(&view(), &asked()).expect("the start is planned");
+    let printed = format!("{:?}", planned.kind);
+    assert!(!printed.contains("eyJyb29tIjoieCJ9"));
+    assert!(printed.contains("‹16 caracteres›"));
+    assert!(printed.contains("kc-abc-def"));
+    assert_eq!(
+        planned.kind.what(None),
+        "Abrir uma sessão em work/side-project no Mac"
+    );
 }
