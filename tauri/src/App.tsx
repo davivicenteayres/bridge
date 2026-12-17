@@ -81,7 +81,7 @@ export function Shell({
       </div>
       {covered ? (
         <div className="over">
-          <div className="over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
+          <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
             {over}
           </div>
         </div>
