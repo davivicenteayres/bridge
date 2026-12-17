@@ -508,6 +508,13 @@ mod tests {
         assert!(windows.background[0].opens_terminal);
         assert!(!windows.in_terminal[0].opens_terminal);
         assert!(!on(Computer::Mac).background[0].opens_terminal);
+        let asleep = view(&SessionList {
+            computer: Computer::Windows,
+            sessions: vec![session(Kind::Background, Some(State::Working), None)],
+            problem: None,
+        });
+        assert_eq!(asleep.background[0].shown, Shown::Asleep);
+        assert!(asleep.background[0].opens_terminal);
         let mut odd = session(Kind::Background, Some(State::Working), Some(1));
         odd.short_id = Some("not-hex!".to_owned());
         let odd = view(&SessionList {
