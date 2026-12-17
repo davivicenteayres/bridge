@@ -111,10 +111,11 @@ pub fn demo_game_mode(
 }
 
 struct DemoSession {
-    short_id: &'static str,
-    session_id: &'static str,
-    name: &'static str,
+    short_id: String,
+    session_id: String,
+    name: String,
     project: &'static str,
+    folder: Option<String>,
     background: bool,
     pid: Option<i64>,
     state: &'static str,
@@ -125,7 +126,11 @@ struct DemoSession {
 
 impl DemoSession {
     fn entry(&self, home: &str, separator: char) -> String {
-        let cwd = format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
+        let cwd = self
+            .folder
+            .clone()
+            .unwrap_or_else(|| format!("{home}{separator}code{separator}{}", self.project))
+            .replace('\\', "\\\\");
         let pid = self
             .pid
             .map(|pid| format!(r#""pid":{pid},"#))
@@ -263,10 +268,11 @@ impl DemoRunner {
             computer,
             sessions: Mutex::new(vec![
                 DemoSession {
-                    short_id: "aa11bb22",
-                    session_id: "aa11bb22-0000-4000-8000-00000000b001",
-                    name: "side-project-b1",
+                    short_id: "aa11bb22".to_owned(),
+                    session_id: "aa11bb22-0000-4000-8000-00000000b001".to_owned(),
+                    name: "side-project-b1".to_owned(),
                     project: "side-project",
+                    folder: None,
                     background: true,
                     pid: Some(4101),
                     state: "working",
@@ -275,10 +281,11 @@ impl DemoRunner {
                     listed: true,
                 },
                 DemoSession {
-                    short_id: "cc33dd44",
-                    session_id: "cc33dd44-0000-4000-8000-00000000b002",
-                    name: "side-project-b2",
+                    short_id: "cc33dd44".to_owned(),
+                    session_id: "cc33dd44-0000-4000-8000-00000000b002".to_owned(),
+                    name: "side-project-b2".to_owned(),
                     project: "side-project",
+                    folder: None,
                     background: true,
                     pid: Some(4102),
                     state: "blocked",
@@ -287,10 +294,11 @@ impl DemoRunner {
                     listed: true,
                 },
                 DemoSession {
-                    short_id: "ee55ff66",
-                    session_id: "ee55ff66-0000-4000-8000-00000000b003",
-                    name: "web-server-rev",
+                    short_id: "ee55ff66".to_owned(),
+                    session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
+                    name: "web-server-rev".to_owned(),
                     project: "web-server",
+                    folder: None,
                     background: true,
                     pid: None,
                     state: "done",
@@ -299,10 +307,11 @@ impl DemoRunner {
                     listed: true,
                 },
                 DemoSession {
-                    short_id: "",
-                    session_id: "0b1c2d3e-0000-4000-8000-00000000e004",
-                    name: "web-server-exp",
+                    short_id: String::new(),
+                    session_id: "0b1c2d3e-0000-4000-8000-00000000e004".to_owned(),
+                    name: "web-server-exp".to_owned(),
                     project: "web-server",
+                    folder: None,
                     background: false,
                     pid: Some(4104),
                     state: "done",
@@ -368,6 +377,25 @@ impl DemoRunner {
                     session.listed = false;
                 }
                 CommandResult::success("")
+            }
+            (DEMO_CLAUDE, ["--bg", "--name", name, ..]) => {
+                let number = sessions.len() + 1;
+                let short_id = format!("dd{number:06}");
+                let pid = 4200 + i64::try_from(number).unwrap_or_default();
+                sessions.push(DemoSession {
+                    session_id: format!("{short_id}-0000-4000-8000-{number:012}"),
+                    short_id: short_id.clone(),
+                    name: (*name).to_owned(),
+                    project: "",
+                    folder: request.folder.clone(),
+                    background: true,
+                    pid: Some(pid),
+                    state: "working",
+                    started_at: 1_797_270_000_000,
+                    seat: None,
+                    listed: true,
+                });
+                CommandResult::success(format!("backgrounded · {short_id} · {name}\n"))
             }
             (DEMO_CLAUDE, ["--resume", session_id, ..]) => {
                 match sessions
@@ -523,7 +551,7 @@ mod tests {
     use crate::agents::{Shown, view};
     use crate::game_mode::ModeTarget;
     use crate::session_end::{self, EndState, Kiwi};
-    use crate::sessions::{SessionResume, Sessions};
+    use crate::sessions::{SessionResume, SessionStart, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
         let runner = demo_runner(computer);
@@ -639,6 +667,41 @@ mod tests {
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_session_opened_in_the_demo_shows_up_in_the_list_in_its_folder() {
+        let (sessions, _) = demo(Computer::Windows);
+        let folder = "C:\\Users\\dev\\code\\work\\web-server";
+        let started = sessions
+            .start(&SessionStart {
+                name: "b-web-server".to_owned(),
+                folder: folder.to_owned(),
+                prompt: "kiwi join abc".to_owned(),
+                options: vec!["--model".to_owned(), "claude-opus-5-5".to_owned()],
+            })
+            .await
+            .unwrap();
+        assert_eq!(started.name.as_deref(), Some("b-web-server"));
+        let listed = sessions.list().await;
+        let opened = listed
+            .sessions
+            .iter()
+            .find(|session| session.name.as_deref() == Some("b-web-server"))
+            .unwrap();
+        assert_eq!(opened.cwd, folder);
+        assert!(opened.is_alive());
+        assert_eq!(opened.short_id.as_deref(), Some(started.short_id.as_str()));
+        let again = sessions
+            .start(&SessionStart {
+                name: "b-web-server-2".to_owned(),
+                folder: folder.to_owned(),
+                prompt: "kiwi join abc".to_owned(),
+                options: Vec::new(),
+            })
+            .await
+            .unwrap();
+        assert_ne!(again.short_id, started.short_id);
     }
 
     #[tokio::test]

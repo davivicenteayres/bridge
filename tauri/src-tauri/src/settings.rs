@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use bridge_core::sessions::PersonStep;
 use bridge_core::{Settings, SettingsStore};
 use tauri::State;
 
@@ -24,6 +26,13 @@ impl SettingsFile {
 
     fn store(&self) -> MutexGuard<'_, SettingsStore> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn accepted_steps(&self) -> HashSet<PersonStep> {
+        self.store()
+            .load()
+            .map(|settings| settings.accepted_steps())
+            .unwrap_or_default()
     }
 }
 
