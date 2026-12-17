@@ -11,8 +11,12 @@ struct Usage {
 struct Weight {
     let processes: Int
     let megabytes: Double
+    let peakMegabytes: Double
     let cpuPercent: Double
+    let drawsPage: Bool
 }
+
+let pageDrawer = "com.apple.WebKit.WebContent"
 
 enum WeighError: Error, CustomStringConvertible {
     case usage
@@ -72,6 +76,14 @@ func tree(of root: pid_t, responsible: ResponsibleFor) -> Set<pid_t> {
     return family
 }
 
+func executableName(of pid: pid_t) -> String? {
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    let length = proc_pidpath(pid, &path, UInt32(path.count))
+    guard length > 0 else { return nil }
+    let bytes = path.prefix(Int(length)).map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self).split(separator: "/").last.map(String.init)
+}
+
 func usage(of pid: pid_t, ticks: mach_timebase_info_data_t) -> Usage? {
     var info = rusage_info_v4()
     let read = withUnsafeMutablePointer(to: &info) { pointer in
@@ -101,11 +113,13 @@ func weigh(_ root: pid_t, seconds: Int) throws -> Weight {
     var footprints: [UInt64] = []
     var cpuAtEnd: [pid_t: UInt64] = [:]
     var largest = 0
+    var drawsPage = false
     for _ in 0..<seconds {
         Thread.sleep(forTimeInterval: 1)
         guard kill(root, 0) == 0 else { throw WeighError.gone(root) }
         let family = tree(of: root, responsible: responsible)
         largest = max(largest, family.count)
+        drawsPage = drawsPage || family.contains { executableName(of: $0) == pageDrawer }
         var total: UInt64 = 0
         for pid in family {
             guard let now = usage(of: pid, ticks: ticks) else { continue }
@@ -122,7 +136,9 @@ func weigh(_ root: pid_t, seconds: Int) throws -> Weight {
     return Weight(
         processes: largest,
         megabytes: average / 1_048_576,
-        cpuPercent: Double(spent) / wall * 100
+        peakMegabytes: Double(footprints.max() ?? 0) / 1_048_576,
+        cpuPercent: Double(spent) / wall * 100,
+        drawsPage: drawsPage
     )
 }
 
@@ -135,7 +151,10 @@ else {
 }
 do {
     let weight = try weigh(root, seconds: seconds)
-    print(String(format: "%.1f %.2f %d", weight.megabytes, weight.cpuPercent, weight.processes))
+    print(
+        String(
+            format: "%.1f %.2f %d %.1f %d", weight.megabytes, weight.cpuPercent, weight.processes,
+            weight.peakMegabytes, weight.drawsPage ? 1 : 0))
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8))
     exit(1)

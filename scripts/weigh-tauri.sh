@@ -18,11 +18,15 @@ swiftc -O scripts/weigh-process.swift -o "$work/weigh"
 
 over=0
 judge() {
-  local label=$1 numbers=$2 mb cpu processes
-  read -r mb cpu processes <<<"$numbers"
-  echo "$label: ${mb} MB e ${cpu}% de CPU de média em ${seconds} s, somando ${processes} processos (teto: ${max_mb} MB e ${max_cpu}%)."
+  local label=$1 numbers=$2 needs_page=${3:-} mb cpu processes peak draws
+  read -r mb cpu processes peak draws <<<"$numbers"
+  echo "$label: ${mb} MB (pico ${peak} MB) e ${cpu}% de CPU de média em ${seconds} s, somando ${processes} processos (teto: ${max_mb} MB e ${max_cpu}%)."
   if awk -v mb="$mb" -v cpu="$cpu" -v max_mb="$max_mb" -v max_cpu="$max_cpu" 'BEGIN { exit !(mb > max_mb || cpu > max_cpu) }'; then
     echo "  passou do teto." >&2
+    over=1
+  fi
+  if [ -n "$needs_page" ] && [ "$draws" != 1 ]; then
+    echo "  a medida não achou o com.apple.WebKit.WebContent, o processo que desenha a página: a soma não vale." >&2
     over=1
   fi
 }
@@ -58,11 +62,7 @@ for sessions in 0 5; do
     exit 1
   fi
   numbers=$("$work/weigh" "$pid" "$seconds")
-  judge "demonstração com $sessions sessões" "$numbers"
-  if [ "$(cut -d' ' -f3 <<<"$numbers")" -lt 2 ]; then
-    echo "  a medida achou só o processo do app, sem os do WebKit: a soma não vale." >&2
-    over=1
-  fi
+  judge "demonstração com $sessions sessões" "$numbers" needs-page
   kill "$pid"
   for ((i = 0; i < 50; i++)); do
     kill -0 "$pid" 2>/dev/null || break
