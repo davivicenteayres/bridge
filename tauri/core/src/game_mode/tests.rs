@@ -1,0 +1,656 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use super::{
+    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, SeatKeeper, StepState,
+};
+use crate::claude::ClaudeHost;
+use crate::command::CommandResult;
+use crate::computer::Computer;
+use crate::fake::{Call, FakeRunner};
+use crate::history::{HistoryStore, ReturnState};
+use crate::parked::{ParkedSessions, ParkedStore};
+use crate::sessions::Sessions;
+
+const CLAUDE: &str = r"C:\bin\claude.exe";
+const KIWI: &str = r"C:\Users\dev\.kiwi\bin\kiwi.exe";
+const TOKEN: &str = "kst_abcdefghij0123456789";
+const BUILDER: &str = "4c86d518-b982-4015-a022-6f47f914e501";
+const REVIEWER: &str = "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b";
+
+#[derive(Clone)]
+struct Live {
+    session_id: &'static str,
+    short_id: &'static str,
+    name: &'static str,
+    cwd: &'static str,
+    alive: bool,
+    busy_lists: usize,
+}
+
+#[derive(Default)]
+struct World {
+    sessions: Vec<Live>,
+    seats: Vec<(&'static str, &'static str, &'static str)>,
+    hold_fails: bool,
+    resume_fails: Vec<&'static str>,
+    cancel_on_hold: Option<Arc<AtomicBool>>,
+}
+
+impl World {
+    fn builder_working() -> Live {
+        Live {
+            session_id: BUILDER,
+            short_id: "4c86d518",
+            name: "side-project-b1",
+            cwd: r"C:\Users\dev\code\side-project",
+            alive: true,
+            busy_lists: 0,
+        }
+    }
+
+    fn reviewer_asleep() -> Live {
+        Live {
+            session_id: REVIEWER,
+            short_id: "9e0f1a2b",
+            name: "web-server-rev",
+            cwd: r"C:\Users\dev\code\work\web-server",
+            alive: false,
+            busy_lists: 0,
+        }
+    }
+
+    fn list(&mut self) -> CommandResult {
+        let entries: Vec<String> = self
+            .sessions
+            .iter_mut()
+            .map(|live| {
+                let busy = live.busy_lists > 0;
+                live.busy_lists = live.busy_lists.saturating_sub(1);
+                let cwd = live.cwd.replace('\\', "\\\\");
+                if live.alive {
+                    format!(
+                        r#"{{"pid":4100,"id":"{}","cwd":"{cwd}","kind":"background","startedAt":1797261269617,"sessionId":"{}","name":"{}","status":"{}","state":"working"}}"#,
+                        live.short_id,
+                        live.session_id,
+                        live.name,
+                        if busy { "busy" } else { "idle" }
+                    )
+                } else {
+                    format!(
+                        r#"{{"id":"{}","cwd":"{cwd}","kind":"background","startedAt":1797261269617,"sessionId":"{}","name":"{}","state":"done"}}"#,
+                        live.short_id, live.session_id, live.name
+                    )
+                }
+            })
+            .collect();
+        CommandResult::success(format!("[{}]", entries.join(",")))
+    }
+
+    fn claude(&mut self, arguments: &[String]) -> CommandResult {
+        let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        match words.as_slice() {
+            ["agents", "--json", "--all"] => self.list(),
+            ["stop", short] => {
+                for live in &mut self.sessions {
+                    if live.short_id == *short {
+                        live.alive = false;
+                    }
+                }
+                CommandResult::success("stopped\n")
+            }
+            ["daemon", "stop", "--any"] => CommandResult::success(""),
+            ["--resume", id, "--bg", ..] => {
+                if self.resume_fails.contains(id) {
+                    return CommandResult::failure(1, "não deu");
+                }
+                let Some(live) = self.sessions.iter_mut().find(|l| l.session_id == *id) else {
+                    return CommandResult::failure(1, "sessão desconhecida");
+                };
+                live.alive = true;
+                CommandResult::success(format!(
+                    "backgrounded · {} · {}\n",
+                    live.short_id, live.name
+                ))
+            }
+            _ => CommandResult::failure(1, format!("claude {}", words.join(" "))),
+        }
+    }
+
+    fn kiwi(&mut self, arguments: &[String]) -> CommandResult {
+        let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        match words.as_slice() {
+            ["seat", "list", "--all", "--json"] => {
+                let seats: Vec<String> = self
+                    .seats
+                    .iter()
+                    .map(|(channel, handle, session)| {
+                        format!(
+                            r#"{{"channel":"{channel}","handle":"{handle}","session":"{session}","running":true}}"#
+                        )
+                    })
+                    .collect();
+                CommandResult::success(format!(r#"{{"version":1,"seats":[{}]}}"#, seats.join(",")))
+            }
+            ["-c", _, "--as", _, "seat", "hold"] => {
+                if let Some(cancel) = &self.cancel_on_hold {
+                    cancel.store(true, Ordering::SeqCst);
+                }
+                if self.hold_fails {
+                    CommandResult::failure(3, "assento ocupado")
+                } else {
+                    CommandResult::success(format!("assento segurado\n{TOKEN}\n"))
+                }
+            }
+            [
+                "-c",
+                _,
+                "--as",
+                _,
+                "seat",
+                "bind",
+                "--harness",
+                "claude",
+                "--session",
+                _,
+            ] => CommandResult::success("ok\n"),
+            _ => CommandResult::failure(1, format!("kiwi {}", words.join(" "))),
+        }
+    }
+}
+
+static FOLDERS: AtomicU64 = AtomicU64::new(0);
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        let count = FOLDERS.fetch_add(1, Ordering::Relaxed);
+        Self(std::env::temp_dir().join(format!(
+            "kiwibridge-game-mode-{}-{count}",
+            std::process::id()
+        )))
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.0) {
+            // Some tests never write anything, so the folder may not exist.
+            drop(error);
+        }
+    }
+}
+
+struct Setup {
+    mode: GameMode,
+    runner: Arc<FakeRunner>,
+    world: Arc<Mutex<World>>,
+    store: ParkedStore,
+    history: HistoryStore,
+    _folder: Folder,
+}
+
+fn build(world: World, kiwi: bool) -> Setup {
+    let world = Arc::new(Mutex::new(world));
+    let answering = world.clone();
+    let runner = Arc::new(FakeRunner::new(move |call: &Call| {
+        let mut world = answering.lock().unwrap_or_else(PoisonError::into_inner);
+        if call.executable == CLAUDE {
+            world.claude(&call.arguments)
+        } else if call.executable == KIWI {
+            world.kiwi(&call.arguments)
+        } else {
+            CommandResult::failure(1, "programa desconhecido")
+        }
+    }));
+    let host =
+        ClaudeHost::new(Computer::Windows, Some(CLAUDE.to_owned())).with_folder_check(|_| true);
+    let sessions = Sessions::new(host, runner.clone());
+    let seats = SeatKeeper::new(runner.clone(), kiwi.then(|| KIWI.to_owned()));
+    let folder = Folder::new();
+    let store = ParkedStore::windows_in(&folder.0);
+    let history = HistoryStore::in_data_dir(&folder.0);
+    let mode = GameMode::new(
+        sessions,
+        seats,
+        store.clone(),
+        Some(HistoryStore::in_data_dir(&folder.0)),
+    )
+    .with_timing(ModeTiming {
+        turn_wait: Duration::from_millis(200),
+        poll_every: Duration::from_millis(5),
+    });
+    Setup {
+        mode,
+        runner,
+        world,
+        store,
+        history,
+        _folder: folder,
+    }
+}
+
+fn two_sessions_one_seated() -> World {
+    World {
+        sessions: vec![World::builder_working(), World::reviewer_asleep()],
+        seats: vec![("home", "wren", BUILDER)],
+        ..World::default()
+    }
+}
+
+async fn run(setup: &Setup, target: ModeTarget) -> (bool, Vec<ModeEvent>) {
+    run_with(setup, target, &AtomicBool::new(false)).await
+}
+
+async fn run_with(
+    setup: &Setup,
+    target: ModeTarget,
+    cancel: &AtomicBool,
+) -> (bool, Vec<ModeEvent>) {
+    let events = Mutex::new(Vec::new());
+    let ok = setup
+        .mode
+        .switch(target, cancel, &|event| {
+            events
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(event);
+        })
+        .await;
+    (
+        ok,
+        events.into_inner().unwrap_or_else(PoisonError::into_inner),
+    )
+}
+
+fn finished(events: &[ModeEvent]) -> String {
+    events
+        .iter()
+        .find_map(|event| match event {
+            ModeEvent::Finished { message, .. } => Some(message.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+fn last_state(events: &[ModeEvent], step: ModeStep) -> Option<StepState> {
+    events.iter().rev().find_map(|event| match event {
+        ModeEvent::Step(s, state) if *s == step => Some(state.clone()),
+        _ => None,
+    })
+}
+
+fn words(calls: &[Call], executable: &str) -> Vec<String> {
+    calls
+        .iter()
+        .filter(|call| call.executable == executable)
+        .map(|call| call.arguments.join(" "))
+        .collect()
+}
+
+const GAME: ModeTarget = ModeTarget::Game { now: false };
+
+#[tokio::test]
+async fn freeing_parks_every_open_session_holds_the_seat_and_stops_what_runs() {
+    let setup = build(two_sessions_one_seated(), true);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok, "{events:?}");
+    assert_eq!(
+        finished(&events),
+        "O Windows está livre · 2 sessões guardadas"
+    );
+    assert_eq!(events.first(), Some(&ModeEvent::Plan(ModeStep::plan(GAME))));
+
+    let parked = setup
+        .store
+        .load()
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| ParkedSessions::new(crate::Stamp::from_unix(0), Vec::new()));
+    let ids: Vec<&str> = parked
+        .sessions
+        .iter()
+        .map(|s| s.session_id.as_str())
+        .collect();
+    assert_eq!(ids, [BUILDER, REVIEWER]);
+    let seat = parked.sessions[0]
+        .seat
+        .clone()
+        .unwrap_or_else(|| crate::ParkedSeat::new("", ""));
+    assert_eq!(
+        (
+            seat.channel.as_str(),
+            seat.handle.as_str(),
+            seat.token.as_deref()
+        ),
+        ("home", "wren", Some(TOKEN))
+    );
+    assert_eq!(parked.sessions[1].seat, None);
+
+    let calls = setup.runner.calls();
+    let claude = words(&calls, CLAUDE);
+    assert!(claude.contains(&"stop 4c86d518".to_owned()), "{claude:?}");
+    assert!(!claude.contains(&"stop 9e0f1a2b".to_owned()), "{claude:?}");
+    assert_eq!(claude.last().map(String::as_str), Some("daemon stop --any"));
+    let hold = calls.iter().position(|c| {
+        c.arguments
+            .ends_with(&["seat".to_owned(), "hold".to_owned()])
+    });
+    let stop = calls
+        .iter()
+        .position(|c| c.arguments.first().map(String::as_str) == Some("stop"));
+    assert!(
+        hold < stop,
+        "o assento é segurado antes de parar: {calls:?}"
+    );
+    let hold_call = &calls[hold.unwrap_or_default()];
+    assert_eq!(
+        hold_call.folder.as_deref(),
+        Some(r"C:\Users\dev\code\side-project")
+    );
+
+    let history = setup.history.load();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].agents.len(), 2);
+    assert!(
+        history[0]
+            .agents
+            .iter()
+            .all(|a| a.state == ReturnState::Pending)
+    );
+}
+
+#[tokio::test]
+async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_the_journal() {
+    let setup = build(two_sessions_one_seated(), true);
+    assert!(run(&setup, GAME).await.0);
+    let parked_at = setup.store.load().ok().flatten().map(|p| p.parked_at);
+    let before = setup.runner.calls().len();
+
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok, "{events:?}");
+    assert_eq!(
+        finished(&events),
+        "O Windows voltou ao trabalho: 2 sessões retomadas"
+    );
+    assert!(!setup.store.exists());
+
+    let calls: Vec<Call> = setup.runner.calls().into_iter().skip(before).collect();
+    let resumed: Vec<&Call> = calls
+        .iter()
+        .filter(|c| c.arguments.first().map(String::as_str) == Some("--resume"))
+        .collect();
+    assert_eq!(resumed.len(), 2);
+    assert_eq!(resumed[0].arguments[1], BUILDER);
+    assert_eq!(
+        resumed[0].folder.as_deref(),
+        Some(r"C:\Users\dev\code\side-project")
+    );
+    assert!(resumed[0].arguments.last().is_some_and(|m| {
+        m.starts_with("O Windows voltou do modo jogo. O seu assento no canal volta")
+    }));
+    assert!(
+        resumed[1]
+            .arguments
+            .last()
+            .is_some_and(|m| m.ends_with("confira se ficou algo pela metade."))
+    );
+
+    let bind: Vec<&Call> = calls
+        .iter()
+        .filter(|c| c.arguments.contains(&"bind".to_owned()))
+        .collect();
+    assert_eq!(bind.len(), 1);
+    assert_eq!(
+        bind[0].env,
+        [("KIWI_SEAT_TOKEN".to_owned(), TOKEN.to_owned())]
+    );
+    assert!(!bind[0].arguments.iter().any(|a| a.contains(TOKEN)));
+    assert_eq!(bind[0].arguments.last().map(String::as_str), Some(BUILDER));
+    let resumed_at = calls
+        .iter()
+        .position(|c| c.arguments.first().map(String::as_str) == Some("--resume"));
+    let bound_at = calls
+        .iter()
+        .position(|c| c.arguments.contains(&"bind".to_owned()));
+    assert!(
+        resumed_at < bound_at,
+        "o assento volta depois da sessão: {calls:?}"
+    );
+
+    let history = setup.history.load();
+    assert_eq!(Some(history[0].started_at), parked_at);
+    assert!(history[0].ended_at.is_some());
+    assert!(
+        history[0]
+            .agents
+            .iter()
+            .all(|a| a.state == ReturnState::Returned)
+    );
+}
+
+#[tokio::test]
+async fn a_journal_written_by_the_mac_bridge_is_resumed_here()
+-> Result<(), Box<dyn std::error::Error>> {
+    let setup = build(two_sessions_one_seated(), true);
+    setup
+        .world
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .sessions[0]
+        .alive = false;
+    let swift = format!(
+        r#"{{
+  "parkedAt" : "2026-12-16T13:04:05Z",
+  "sessions" : [
+    {{
+      "cwd" : "C:\\Users\\dev\\code\\side-project",
+      "name" : "side-project-b1",
+      "seat" : {{
+        "channel" : "home",
+        "handle" : "wren",
+        "token" : "{TOKEN}"
+      }},
+      "sessionID" : "{BUILDER}",
+      "shortID" : "4c86d518"
+    }}
+  ],
+  "version" : 1
+}}"#
+    );
+    let parent = setup.store.path().parent().ok_or("sem pasta")?;
+    fs::create_dir_all(parent)?;
+    fs::write(setup.store.path(), swift)?;
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok, "{events:?}");
+    assert!(!setup.store.exists());
+    let calls = setup.runner.calls();
+    assert!(calls.iter().any(
+        |c| c.arguments.first().map(String::as_str) == Some("--resume")
+            && c.arguments[1] == BUILDER
+    ));
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.arguments.contains(&"bind".to_owned())
+                && c.env == [("KIWI_SEAT_TOKEN".to_owned(), TOKEN.to_owned())])
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_busy_session_is_waited_for_and_now_does_not_wait() {
+    let mut world = two_sessions_one_seated();
+    world.sessions[0].busy_lists = 3;
+    let setup = build(world, true);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok);
+    assert_eq!(
+        last_state(&events, ModeStep::WaitTurns),
+        Some(StepState::Done(None))
+    );
+    assert!(events.iter().any(|e| e
+        == &ModeEvent::Output(
+            ModeStep::WaitTurns,
+            "ainda trabalhando: side-project-b1".to_owned()
+        )));
+
+    let mut world = two_sessions_one_seated();
+    world.sessions[0].busy_lists = 1000;
+    let setup = build(world, true);
+    let (ok, events) = run(&setup, ModeTarget::Game { now: false }).await;
+    assert!(ok);
+    assert!(
+        matches!(last_state(&events, ModeStep::WaitTurns), Some(StepState::Warning(w)) if w.starts_with("1 ainda trabalhando depois de ") && w.ends_with(": parando assim mesmo"))
+    );
+
+    let mut world = two_sessions_one_seated();
+    world.sessions[0].busy_lists = 1000;
+    let setup = build(world, true);
+    let (ok, events) = run(&setup, ModeTarget::Game { now: true }).await;
+    assert!(ok);
+    assert_eq!(
+        last_state(&events, ModeStep::WaitTurns),
+        Some(StepState::Skipped(
+            "Desligando agora, sem esperar".to_owned()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn without_kiwi_or_with_a_refused_seat_the_sessions_still_park_and_it_says_so() {
+    let setup = build(two_sessions_one_seated(), false);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok);
+    assert_eq!(
+        last_state(&events, ModeStep::HoldSeats),
+        Some(StepState::Skipped(NO_KIWI.to_owned()))
+    );
+
+    let mut world = two_sessions_one_seated();
+    world.hold_fails = true;
+    let setup = build(world, true);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok);
+    assert!(
+        matches!(last_state(&events, ModeStep::HoldSeats), Some(StepState::Warning(w)) if w.starts_with("@wren: Segurar o assento de @wren saiu com erro 3: assento ocupado"))
+    );
+    let parked = setup
+        .store
+        .load()
+        .ok()
+        .flatten()
+        .map(|p| p.sessions)
+        .unwrap_or_default();
+    assert_eq!(parked.len(), 2);
+    assert!(parked.iter().all(|s| s.seat.is_none()));
+}
+
+#[tokio::test]
+async fn cancelling_after_the_seat_is_held_gives_it_back_and_stops_nothing() {
+    let mut world = two_sessions_one_seated();
+    let cancel = Arc::new(AtomicBool::new(false));
+    world.cancel_on_hold = Some(cancel.clone());
+    let setup = build(world, true);
+    let (ok, events) = run_with(&setup, GAME, &cancel).await;
+    assert!(!ok);
+    assert_eq!(finished(&events), "Cancelado: nenhuma sessão foi parada");
+    assert!(events.contains(&ModeEvent::Output(
+        ModeStep::HoldSeats,
+        "devolvido: @wren".to_owned()
+    )));
+    assert!(!setup.store.exists());
+    let claude = words(&setup.runner.calls(), CLAUDE);
+    assert!(
+        !claude
+            .iter()
+            .any(|w| w.starts_with("stop") || w.starts_with("daemon")),
+        "{claude:?}"
+    );
+    assert!(
+        setup
+            .runner
+            .calls()
+            .iter()
+            .any(|c| c.arguments.contains(&"bind".to_owned()))
+    );
+}
+
+#[tokio::test]
+async fn a_session_that_does_not_come_back_stays_in_the_journal() {
+    let mut world = two_sessions_one_seated();
+    world.resume_fails = vec![REVIEWER];
+    let setup = build(world, true);
+    assert!(run(&setup, GAME).await.0);
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(!ok);
+    assert_eq!(
+        finished(&events),
+        "1 sessão não voltou; fica guardada pra tentar de novo"
+    );
+    let left: Vec<String> = setup
+        .store
+        .load()
+        .ok()
+        .flatten()
+        .map(|p| p.sessions.into_iter().map(|s| s.session_id).collect())
+        .unwrap_or_default();
+    assert_eq!(left, [REVIEWER]);
+    assert!(
+        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w.starts_with("web-server-rev: "))
+    );
+}
+
+#[tokio::test]
+async fn a_broken_journal_resumes_nothing_and_is_kept() -> Result<(), Box<dyn std::error::Error>> {
+    let setup = build(two_sessions_one_seated(), true);
+    let parent = setup.store.path().parent().ok_or("sem pasta")?;
+    fs::create_dir_all(parent)?;
+    fs::write(setup.store.path(), "{")?;
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(!ok);
+    assert!(finished(&events).starts_with("Não consegui ler o diário do modo jogo"));
+    assert_eq!(fs::read_to_string(setup.store.path())?, "{");
+    assert!(setup.runner.calls().is_empty());
+    let (ok, _) = run(&setup, GAME).await;
+    assert!(!ok);
+    assert_eq!(fs::read_to_string(setup.store.path())?, "{");
+    assert!(
+        !words(&setup.runner.calls(), CLAUDE)
+            .iter()
+            .any(|w| w.starts_with("stop"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_nothing_parked_coming_back_only_closes_the_history() {
+    let setup = build(two_sessions_one_seated(), true);
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok);
+    assert_eq!(finished(&events), "O Windows voltou ao trabalho");
+    assert_eq!(
+        last_state(&events, ModeStep::ResumeSessions),
+        Some(StepState::Skipped("Nada guardado do modo jogo".to_owned()))
+    );
+    assert!(setup.runner.calls().is_empty());
+}
+
+#[tokio::test]
+async fn freeing_twice_keeps_the_first_park_and_adds_nothing_twice() {
+    let setup = build(two_sessions_one_seated(), true);
+    assert!(run(&setup, GAME).await.0);
+    let first = setup.store.load().ok().flatten();
+    let (ok, _) = run(&setup, GAME).await;
+    assert!(ok);
+    let second = setup.store.load().ok().flatten();
+    assert_eq!(
+        first.as_ref().map(|p| p.parked_at),
+        second.as_ref().map(|p| p.parked_at)
+    );
+    assert_eq!(second.map(|p| p.sessions.len()), Some(2));
+}

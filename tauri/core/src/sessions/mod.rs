@@ -1,5 +1,5 @@
 mod accept;
-mod checks;
+pub(crate) mod checks;
 mod launch;
 mod pty;
 #[cfg(test)]

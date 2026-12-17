@@ -4,6 +4,7 @@ mod command;
 mod computer;
 pub mod elo;
 mod fake;
+mod game_mode;
 mod history;
 mod parked;
 mod roles;
@@ -17,6 +18,10 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use game_mode::{
+    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING,
+    SEAT_TOKEN_VARIABLE, SeatKeeper, StepState, is_token,
+};
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
     HistoryStore, ParkedEntry, ReturnState,

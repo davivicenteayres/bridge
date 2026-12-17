@@ -50,6 +50,7 @@ pub struct CommandRequest {
     pub arguments: Vec<String>,
     pub stdin: Option<Vec<u8>>,
     pub folder: Option<String>,
+    pub env: Vec<(String, String)>,
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
 }
@@ -65,6 +66,7 @@ impl CommandRequest {
             arguments: arguments.into_iter().map(Into::into).collect(),
             stdin: None,
             folder: None,
+            env: Vec::new(),
             timeout,
             on_line: None,
         }
@@ -73,6 +75,12 @@ impl CommandRequest {
     #[must_use]
     pub fn in_folder(mut self, folder: impl Into<String>) -> Self {
         self.folder = Some(folder.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_env(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.env.push((name.into(), value.into()));
         self
     }
 
@@ -119,6 +127,7 @@ async fn run_process(request: CommandRequest) -> CommandResult {
     if let Some(folder) = &request.folder {
         command.current_dir(folder);
     }
+    command.envs(request.env.iter().map(|(name, value)| (name, value)));
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
@@ -266,6 +275,20 @@ mod tests {
         assert!(result.succeeded(), "{result:?}");
         assert_eq!(result.stdout.trim_end(), "ponte");
         assert_eq!(result.stderr, "");
+    }
+
+    #[tokio::test]
+    async fn a_variable_reaches_the_program_without_going_on_its_command_line() {
+        let script = if cfg!(windows) {
+            "echo %KIWI_SEAT_TOKEN%"
+        } else {
+            "echo $KIWI_SEAT_TOKEN"
+        };
+        let request = shell(script).with_env("KIWI_SEAT_TOKEN", "kst_segredo");
+        assert!(!request.arguments.iter().any(|a| a.contains("kst_segredo")));
+        let result = ProcessRunner.run(request).await;
+        assert!(result.succeeded(), "{result:?}");
+        assert_eq!(result.stdout.trim_end(), "kst_segredo");
     }
 
     #[tokio::test]
