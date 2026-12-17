@@ -16,7 +16,7 @@ import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { RequestsTab } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
-function Content({ tab, here }: { tab: TabId; here: Here }) {
+function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
@@ -29,7 +29,7 @@ function Content({ tab, here }: { tab: TabId; here: Here }) {
     case "history":
       return <HistoryTab demo={demo} />;
     case "settings":
-      return <SettingsTab here={here} />;
+      return <SettingsTab here={here} link={link} />;
   }
 }
 
@@ -73,7 +73,7 @@ export function Shell({
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: demo.requests.length }} />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} />
+          <Content tab={tab} here={here} link={link} />
         </main>
         <Footer here={here} link={link} demo channels />
       </div>

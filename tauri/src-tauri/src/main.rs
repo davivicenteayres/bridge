@@ -83,6 +83,8 @@ fn main() -> ExitCode {
             settings::read_settings,
             settings::set_accepts_warnings,
             elo::elo_state,
+            elo::elo_key_state,
+            elo::elo_register,
         ])
         .run(tauri::generate_context!());
     match ran {
