@@ -4,6 +4,7 @@ mod command;
 mod computer;
 mod fake;
 mod history;
+mod parked;
 mod roles;
 mod seats;
 pub mod sessions;
@@ -18,6 +19,9 @@ pub use fake::{Call, FakeRunner};
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
     HistoryStore, ParkedEntry, ReturnState,
+};
+pub use parked::{
+    PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };
 pub use roles::AgentRole;
 pub use seats::{

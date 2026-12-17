@@ -33,7 +33,7 @@ impl Drop for Token {
     }
 }
 
-struct Local(*mut c_void);
+pub(crate) struct Local(pub(crate) *mut c_void);
 
 impl Drop for Local {
     fn drop(&mut self) {
@@ -46,7 +46,7 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
-fn read_wide(text: *const u16) -> String {
+pub(crate) fn read_wide(text: *const u16) -> String {
     let mut units = Vec::new();
     let mut at = text;
     loop {
@@ -118,7 +118,7 @@ pub fn current_user_sid() -> io::Result<String> {
     }
 }
 
-fn descriptor(sddl: &str) -> io::Result<Local> {
+pub(crate) fn descriptor(sddl: &str) -> io::Result<Local> {
     let text = wide(sddl);
     let mut descriptor: *mut c_void = null_mut();
     // SAFETY: `text` ends with a zero and lives through the call, and `descriptor` is a valid place for the result.
