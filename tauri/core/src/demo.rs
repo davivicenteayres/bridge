@@ -24,6 +24,7 @@ pub const DEMO_KIWI: &str = "kiwi";
 const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
+pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -36,6 +37,14 @@ pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_ASK_FLAG)
+}
+
+pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let arguments: Vec<S> = arguments.into_iter().collect();
+    wants_demo(arguments.iter().map(AsRef::as_ref))
+        && arguments
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_START_FLAG)
 }
 
 pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -615,6 +624,9 @@ mod tests {
         assert!(!wants_demo_ask(["bridge", "--demo"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
+        assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
+        assert!(!wants_demo_start(["bridge", "--demo-start"]));
+        assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import {
   moodOf,
@@ -460,6 +461,21 @@ export function LiveAgentsTab({ here }: { here: Here }) {
   const mac = useMacView();
   const moves = useMacMoves(mac?.link ?? null);
   const start = useMacStart();
+  const opensSheet = start.open;
+  useEffect(() => {
+    let current = true;
+    invoke("demo_start").then(
+      (wanted) => {
+        if (current && wanted === true) opensSheet();
+      },
+      () => {
+        // Sem o comando (fora do app), a folha só abre pelo botão.
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [opensSheet]);
   return (
     <AgentsTab
       mac={mac}

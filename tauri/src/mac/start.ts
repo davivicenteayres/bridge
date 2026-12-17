@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { MacView } from "./macView.ts";
 
 export type StartForm = {
@@ -87,11 +87,13 @@ function isAnswer(value: unknown): value is StartAnswer {
 export const coreStart: StartSource = {
   start: async (form) => {
     const answer: unknown = await invoke("mac_start", {
-      preset: form.preset,
-      project: form.project,
-      name: form.name.trim() === "" ? null : form.name.trim(),
-      nick: form.nick.trim() === "" ? null : form.nick.trim(),
-      pasted: form.invite,
+      asked: {
+        preset: form.preset,
+        project: form.project,
+        name: form.name.trim() === "" ? null : form.name.trim(),
+        nick: form.nick.trim() === "" ? null : form.nick.trim(),
+        pasted: form.invite,
+      },
     });
     if (!isAnswer(answer)) throw new Error(startTexts.failed);
     return answer;
@@ -129,15 +131,16 @@ export function useMacStart(source: StartSource = coreStart): MacStarting {
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const open = useCallback(() => {
+    setProblem(null);
+    setSheet(true);
+  }, []);
   return {
     sheet,
     opening,
     problem,
     note,
-    open: () => {
-      setProblem(null);
-      setSheet(true);
-    },
+    open,
     close: () => {
       if (!opening) setSheet(false);
     },

@@ -19,6 +19,9 @@ mod pair;
 mod pairing;
 #[cfg(test)]
 mod pairing_tests;
+mod start;
+#[cfg(test)]
+mod start_tests;
 #[cfg(test)]
 mod tests;
 
@@ -42,3 +45,4 @@ pub use moves::{
 };
 pub use pair::pair_code;
 pub use pairing::{DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register};
+pub use start::{StartAnswer, StartAsked, answer_of, plan_start};
