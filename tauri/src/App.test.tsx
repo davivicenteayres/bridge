@@ -96,6 +96,7 @@ test("a card over everything covers any tab and takes the screen away from the t
   expect(page).toContain('aria-modal="true"');
   expect(page).toContain("Aprovar com o Windows Hello?");
   expect(page).toMatch(/<div class="frame" inert="">/);
+  expect(page).toMatch(/<div class="glass over-card" role="dialog"/);
   const plain = renderToStaticMarkup(<Shell here={windows} />);
   expect(plain).not.toContain('role="dialog"');
   expect(plain).not.toContain("inert");
