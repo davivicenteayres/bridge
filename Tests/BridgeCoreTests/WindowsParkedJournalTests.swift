@@ -94,10 +94,29 @@ func journal(_ windows: JournalWindows, legacy: ParkedSessionsStore? = nil) -> W
         #expect(windows.ops == ["exists"])
     }
 
-    @Test func aMoveThatFailsNeverTakesTheOnlyCopyWithIt() {
-        let keepsTheOnlyCopy = "if ((Test-Path -LiteralPath $t) -and (Test-Path -LiteralPath $p)) { Remove-Item -LiteralPath $t -Force }"
-        #expect(WindowsParkedJournal.script.contains(keepsTheOnlyCopy))
+    @Test func aMoveThatFailsNeverTakesTheOnlyCopyWithIt() throws {
+        let script = WindowsParkedJournal.script
+        let keepsOnlyAWholeCopy =
+            "if ((Test-Path -LiteralPath $t) -and (-not $written -or (Test-Path -LiteralPath $p))) { Remove-Item -LiteralPath $t -Force }"
+        #expect(script.contains(keepsOnlyAWholeCopy))
+        let closed = try #require(script.range(of: "finally { $f.Close() }\n      $written = $true\n"))
+        let moved = try #require(script.range(of: "Move-Item -LiteralPath $t -Destination $p -Force"))
+        #expect(closed.upperBound < moved.lowerBound)
         #expect(!WindowsParkedJournal.script.contains("if (Test-Path -LiteralPath $t) { Remove-Item"))
+    }
+
+    @Test func aJournalLeftUnderItsTemporaryNameComesBackBeforeAnyAnswer() throws {
+        let script = WindowsParkedJournal.script
+        #expect(script.contains("if (Test-Path -LiteralPath $p -PathType Leaf) { return }"))
+        #expect(script.contains("$all = @(Leftovers | Sort-Object LastWriteTimeUtc -Descending)"))
+        #expect(script.contains("Move-Item -LiteralPath $all[0].FullName -Destination $p\n  $all | Select-Object -Skip 1 | Remove-Item -Force"))
+        #expect(script.contains("Where-Object { $_.Name -cmatch '^\\.windows-parked\\.json\\.[0-9a-f]{32}$' }"))
+        #expect(script.contains("[Guid]::NewGuid().ToString('N')"))
+        let exists = try #require(script.range(of: "'exists' {\n    Recover\n"))
+        let read = try #require(script.range(of: "'read' {\n    Recover\n"))
+        #expect(exists.lowerBound < read.lowerBound)
+        #expect(script.contains("Leftovers | Remove-Item -Force"))
+        #expect(script.contains("if ((Test-Path -LiteralPath $p) -or (Leftovers)) { exit 7 }"))
     }
 
     @Test func aSilentWindowsIsNeitherFreeNorParked() async throws {

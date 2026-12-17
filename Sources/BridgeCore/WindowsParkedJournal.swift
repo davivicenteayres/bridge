@@ -124,11 +124,24 @@ public struct WindowsParkedJournal: ParkedJournal {
         if (-not $env:APPDATA) { [Console]::Error.WriteLine('sem APPDATA'); exit 3 }
         $dir = Join-Path $env:APPDATA 'KiwiBridge\\game-mode'
         $p = Join-Path $dir 'windows-parked.json'
+        function Leftovers {
+          Get-ChildItem -LiteralPath $dir -Force -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -cmatch '^\\.windows-parked\\.json\\.[0-9a-f]{32}$' }
+        }
+        function Recover {
+          if (Test-Path -LiteralPath $p -PathType Leaf) { return }
+          $all = @(Leftovers | Sort-Object LastWriteTimeUtc -Descending)
+          if ($all.Count -eq 0) { return }
+          Move-Item -LiteralPath $all[0].FullName -Destination $p
+          $all | Select-Object -Skip 1 | Remove-Item -Force
+        }
         switch ($job.op) {
           'exists' {
+            Recover
             if (Test-Path -LiteralPath $p -PathType Leaf) { 'state=file' } else { 'state=none' }
           }
           'read' {
+            Recover
             if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { 'state=none'; exit 0 }
             'state=file'
             'body=' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($p))
@@ -142,19 +155,22 @@ public struct WindowsParkedJournal: ParkedJournal {
             $sec.SetAccessRuleProtection($true, $false)
             $sec.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'Allow')))
             $t = Join-Path $dir ('.windows-parked.json.' + [Guid]::NewGuid().ToString('N'))
+            $written = $false
             try {
               $f = New-Object IO.FileStream($t, [IO.FileMode]::CreateNew, [Security.AccessControl.FileSystemRights]::FullControl, [IO.FileShare]::None, 4096, [IO.FileOptions]::None, $sec)
               try { $f.Write($bytes, 0, $bytes.Length) } finally { $f.Close() }
+              $written = $true
               Move-Item -LiteralPath $t -Destination $p -Force
             } catch {
-              if ((Test-Path -LiteralPath $t) -and (Test-Path -LiteralPath $p)) { Remove-Item -LiteralPath $t -Force }
+              if ((Test-Path -LiteralPath $t) -and (-not $written -or (Test-Path -LiteralPath $p))) { Remove-Item -LiteralPath $t -Force }
               throw
             }
             'sha=' + (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
           }
           'clear' {
             if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
-            if (Test-Path -LiteralPath $p) { exit 7 }
+            Leftovers | Remove-Item -Force
+            if ((Test-Path -LiteralPath $p) -or (Leftovers)) { exit 7 }
           }
           default { [Console]::Error.WriteLine('pedido desconhecido'); exit 2 }
         }
