@@ -2,13 +2,17 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 version=0.22.3
-case "$(uname -s)" in
-  MINGW* | MSYS*)
+case "$(uname -s)-$(uname -m)" in
+  MINGW*-x86_64 | MSYS*-x86_64)
     triple=x86_64-pc-windows-msvc
     sha256=244ce1116e926a0c16dec32fffcaac92f6580c14768c8609c3be6861291d724c
     ;;
+  Linux-x86_64)
+    triple=x86_64-unknown-linux-musl
+    sha256=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    ;;
   *)
-    echo "ci-cargo-deny: só sei baixar o cargo-deny $version pro runner do Windows; aqui é $(uname -s)." >&2
+    echo "ci-cargo-deny: só sei baixar o cargo-deny $version pros runners do Windows e do Linux (x86_64); aqui é $(uname -s) $(uname -m)." >&2
     exit 1
     ;;
 esac
