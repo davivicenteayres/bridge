@@ -156,10 +156,25 @@ struct EloSessionsTests {
     }
 
     @Test func theClaudeCodeWarningsBecomeNeedsPerson() {
-        #expect(EloSessionRules.failure(SessionError.failed("Workspace not trusted")) == EloSessionRules.needsPerson)
-        #expect(EloSessionRules.failure(SessionError.failed("bypassPermissions disclaimer not accepted")) == EloSessionRules.needsPerson)
-        #expect(EloSessionRules.failure(SessionError.claudeMissing).code == .failed)
+        #expect(EloSessionRules.failure(SessionError.failed("Workspace not trusted"), project: "x") == EloSessionRules.needsPerson)
+        #expect(
+            EloSessionRules.failure(SessionError.failed("bypassPermissions disclaimer not accepted"), project: "x") == EloSessionRules.needsPerson)
+        #expect(EloSessionRules.failure(SessionError.claudeMissing, project: "x").code == .failed)
         #expect(EloSessionRules.failure(SessionLaunch.Refusal.nameTaken("x")).code == .notAllowed)
+    }
+
+    @Test func aSessionThatDoesNotOpenNeverSendsAMacPathBack() {
+        let path = "/Users/dev/code/side-project"
+        let gone = EloSessionRules.failure(SessionError.folderMissing(path), project: "work/side-project")
+        #expect(gone == Elo.Failure(.failed, "A pasta do projeto work/side-project não existe no Mac."))
+        for error in [
+            SessionError.failed("Error: ENOENT \(path)/.claude/settings.json"), .invalid("A pasta \(path) não serve."),
+            .timedOut("Abrir \(path)"), .stillRunning(path), .notFound(path), .unreachable,
+        ] {
+            let failure = EloSessionRules.failure(error, project: "work/side-project")
+            #expect(failure == EloSessionRules.notOpened)
+            #expect(!failure.message.contains("/Users"))
+        }
     }
 
     @Test func theMacKnowsAChannelOnlyByACodeInItsKiwiConfig() {

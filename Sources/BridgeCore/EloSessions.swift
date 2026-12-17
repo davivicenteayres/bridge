@@ -175,9 +175,19 @@ public enum EloSessionRules {
         }
     }
 
-    public static func failure(_ error: SessionError) -> Elo.Failure {
+    static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu a sessão no Mac.")
+
+    static func folderGone(_ project: String) -> Elo.Failure {
+        Elo.Failure(.failed, "A pasta do projeto \(shown(project)) não existe no Mac.")
+    }
+
+    public static func failure(_ error: SessionError, project: String) -> Elo.Failure {
         guard SessionLaunch.personStep(for: error) == nil else { return needsPerson }
-        return Elo.Failure(.failed, SessionLaunch.explain(error, on: .mac))
+        switch error {
+        case .folderMissing: return folderGone(project)
+        case .claudeMissing: return Elo.Failure(.failed, SessionLaunch.explain(error, on: .mac))
+        case .invalid, .unreachable, .stillRunning, .notFound, .timedOut, .failed: return notOpened
+        }
     }
 }
 
@@ -248,7 +258,7 @@ public struct LiveEloSessions: EloSessions {
             }
             switch await background().start(request) {
             case .success(let started): return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: started.note))
-            case .failure(let error): return .failure(EloSessionRules.failure(error))
+            case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
             }
         case .sessionStop(let id):
             let session: BackgroundSession
