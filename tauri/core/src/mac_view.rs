@@ -288,7 +288,10 @@ fn line(session: &MacSession) -> AgentLine {
         can_resume: false,
         end_action: None,
         attach_command: None,
+        opens_terminal: false,
         parked: None,
+        role: None,
+        seat: None,
     }
 }
 
@@ -328,7 +331,12 @@ fn is_on_the_ponte(session: &MacSession) -> bool {
         && matches!(session.state.as_str(), "working" | "waiting" | "needsYou")
 }
 
-fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<String>) -> MacView {
+fn view_of(
+    reading: &MacReading,
+    link: Link,
+    seen: Option<String>,
+    problem: Option<String>,
+) -> MacView {
     let mut sessions: Vec<&MacSession> = reading
         .sessions
         .sessions
@@ -347,7 +355,7 @@ fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<Strin
         .collect();
     MacView {
         link,
-        seen: Some(seen),
+        seen,
         problem: problem.or_else(|| reading.sessions.problem.clone()),
         status: Some(reading.status.clone()),
         background,
@@ -524,8 +532,9 @@ impl MacWatch {
             Some(age) if watched.problem.is_none() && age <= MAC_FRESH_FOR => Link::Live,
             _ => Link::Stale,
         };
-        let seconds = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
-        view_of(reading, link, ago(seconds), problem)
+        let seen = (link == Link::Stale)
+            .then(|| ago(age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX))));
+        view_of(reading, link, seen, problem)
     }
 }
 

@@ -1,6 +1,14 @@
 import Foundation
 
 public enum Elo {
+    public static func folderName(_ path: String) -> String {
+        path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+    }
+
+    public static let sessionsUnread = "Não consegui ler as sessões do Mac."
+    public static let historyUnread = "Não consegui ler parte do histórico do Mac."
+    public static let warningsOnMac = "Ficaram avisos no Mac: abra a Ponte lá."
+
     public static let version = 1
     public static let maxLineBytes = 64 * 1024
     public static let maxBadLines = 3

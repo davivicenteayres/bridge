@@ -27,6 +27,7 @@ const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " 
 const nothing: AgentActions = {
   resume: () => {},
   copy: () => {},
+  terminal: () => {},
   end: () => {},
   confirm: () => {},
   cancel: () => {},
@@ -49,7 +50,10 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    opensTerminal: false,
     parked: null,
+    role: null,
+    seat: null,
     ...over,
   };
 }
