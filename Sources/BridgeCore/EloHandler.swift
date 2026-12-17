@@ -43,7 +43,7 @@ public enum EloOut {
             self.session = session.sessionID
             shortID = session.shortID
             name = session.name
-            folder = session.cwd
+            folder = Elo.folderName(session.cwd)
             kind =
                 switch session.kind {
                 case .background: "background"
@@ -261,7 +261,7 @@ public actor EloConversation {
             return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host()))
         case .macSessions:
             let list = await mac.sessions()
-            return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem))
+            return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem.map { _ in Elo.sessionsUnread }))
         case .macSeats:
             let seats = await mac.seats()
             return EloOut.ok(id, EloOut.Seats(channels: seats != nil, seats: (seats?.seats ?? []).map(EloOut.Seat.init)))
@@ -269,7 +269,8 @@ public actor EloConversation {
             return EloOut.ok(id, EloOut.Nothing())
         case .macHistory:
             let history = await mac.history()
-            return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))
+            return EloOut.ok(
+                id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems.isEmpty ? [] : [Elo.historyUnread]))
         case .macSettings:
             return EloOut.ok(id, EloOut.Settings(await mac.settings()))
         case .macPresets, .sessionStart, .sessionStop:

@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod autostart;
 mod claude;
 mod command;
 mod computer;
@@ -8,6 +9,7 @@ mod fake;
 mod game_mode;
 mod history;
 mod history_screen;
+pub mod instance;
 pub mod log;
 pub mod mac_view;
 mod parked;

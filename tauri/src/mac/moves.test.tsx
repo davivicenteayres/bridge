@@ -52,6 +52,8 @@ function line(over: Partial<AgentLine>): AgentLine {
     attachCommand: null,
     opensTerminal: false,
     parked: null,
+    role: null,
+    seat: null,
     ...over,
   };
 }
