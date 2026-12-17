@@ -1,14 +1,16 @@
 use std::collections::VecDeque;
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use tokio::sync::Semaphore;
 
 use super::{
-    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacPreset, MacPresets, MacProblem,
-    MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch,
-    Moment, Mood, ProjectFolder, ago, read_over_elo,
+    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacLink, MacPreset, MacPresets,
+    MacProblem, MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus,
+    MacWatch, Moment, Mood, ProjectFolder, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -388,6 +390,59 @@ fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_w
         wall: Stamp::from_unix(at(0).wall.unix() + 600),
     };
     assert!(super::due(Some(at(0)), at(0), slept));
+}
+
+struct GatedMac {
+    reads: AtomicUsize,
+    gate: Semaphore,
+}
+
+impl GatedMac {
+    fn with_passes(passes: usize) -> Arc<Self> {
+        Arc::new(Self {
+            reads: AtomicUsize::new(0),
+            gate: Semaphore::new(passes),
+        })
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl MacSource for GatedMac {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(async move {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            match self.gate.acquire().await {
+                Ok(_pass) => Ok(reading()),
+                Err(_closed) => Err(MacProblem::NotLinked),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn looking_now_reads_the_mac_again_even_with_a_fresh_reading() {
+    let mac = GatedMac::with_passes(1);
+    let link = MacLink::new(mac.clone());
+    assert_eq!(link.look_now().await.link, Link::Live);
+    assert_eq!(link.look_now().await.link, Link::Live);
+    assert_eq!(mac.reads(), 2);
+}
+
+#[tokio::test]
+async fn a_look_that_comes_while_the_mac_is_being_read_waits_for_that_reading() {
+    let mac = GatedMac::with_passes(0);
+    let link = MacLink::new(mac.clone());
+    let open = async {
+        tokio::task::yield_now().await;
+        mac.gate.add_permits(1);
+    };
+    let (first, second, ()) = tokio::join!(link.look_now(), link.look_now(), open);
+    assert_eq!(mac.reads(), 1);
+    assert_eq!(first.link, Link::Live);
+    assert_eq!(second.link, Link::Live);
 }
 
 #[tokio::test]

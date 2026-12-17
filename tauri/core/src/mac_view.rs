@@ -559,6 +559,7 @@ impl MacSource for NoElo {
 pub struct MacLink {
     watch: MacWatch,
     source: std::sync::Arc<dyn MacSource>,
+    reading: tokio::sync::Mutex<()>,
 }
 
 impl MacLink {
@@ -566,11 +567,24 @@ impl MacLink {
         Self {
             watch: MacWatch::default(),
             source,
+            reading: tokio::sync::Mutex::new(()),
         }
     }
 
     pub fn view(&self) -> MacView {
         self.watch.view(Moment::now())
+    }
+
+    pub async fn look_now(&self) -> MacView {
+        self.read_once(Moment::now()).await;
+        self.view()
+    }
+
+    async fn read_once(&self, now: Moment) {
+        match self.reading.try_lock() {
+            Ok(_turn) => self.watch.refresh(self.source.as_ref(), now).await,
+            Err(_reading) => drop(self.reading.lock().await),
+        }
     }
 
     pub async fn watch_forever(&self) {
@@ -579,7 +593,7 @@ impl MacLink {
         loop {
             let now = Moment::now();
             if due(last_read, last_tick, now) {
-                self.watch.refresh(self.source.as_ref(), now).await;
+                self.read_once(now).await;
                 last_read = Some(now);
             }
             last_tick = now;
