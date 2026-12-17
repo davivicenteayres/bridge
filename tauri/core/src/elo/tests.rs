@@ -6,7 +6,7 @@ use super::*;
 const MAC_HELLO: &str = r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.2.0","actions":["mac.status","session.stop"]}"#;
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
 
-type Client = EloClient<BufReader<ReadHalf<DuplexStream>>, WriteHalf<DuplexStream>>;
+type Link = tokio::task::JoinHandle<EloError>;
 
 struct FakeMac {
     reader: BufReader<ReadHalf<DuplexStream>>,
@@ -44,14 +44,19 @@ fn wire() -> (
     )
 }
 
-async fn connected() -> (FakeMac, Client) {
+async fn linked() -> (FakeMac, EloClient, Link) {
     let (mut mac, reader, writer) = wire();
     mac.say(MAC_HELLO).await;
-    let client = EloClient::start(reader, writer, "0.1.0").await.unwrap();
+    let (client, connection) = connect(reader, writer, "0.1.0").await.unwrap();
     assert_eq!(
         mac.hear().await,
         r#"{"elo":1,"type":"hello","side":"windows","bridge":"0.1.0"}"#
     );
+    (mac, client, tokio::spawn(connection.serve()))
+}
+
+async fn connected() -> (FakeMac, EloClient) {
+    let (mac, client, _link) = linked().await;
     (mac, client)
 }
 
@@ -74,7 +79,7 @@ async fn another_version_is_refused_before_anything_is_sent() {
     mac.say(r#"{"elo":2,"type":"hello","side":"mac","bridge":"9","actions":[]}"#)
         .await;
     assert_eq!(
-        EloClient::start(reader, writer, "0.1.0").await.err(),
+        connect(reader, writer, "0.1.0").await.err(),
         Some(EloError::OtherVersion)
     );
 }
@@ -85,7 +90,7 @@ async fn a_bye_instead_of_a_hello_says_why() {
     mac.say(r#"{"elo":1,"type":"bye","reason":"version"}"#)
         .await;
     assert_eq!(
-        EloClient::start(reader, writer, "0.1.0").await.err(),
+        connect(reader, writer, "0.1.0").await.err(),
         Some(EloError::Bye("version".to_owned()))
     );
 }
@@ -98,7 +103,7 @@ async fn a_read_goes_out_with_empty_args_and_comes_back_typed() {
         bridge: String,
         memory_total_bytes: u64,
     }
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let mac_side = async {
         assert_eq!(
             mac.hear().await,
@@ -121,7 +126,7 @@ async fn a_read_goes_out_with_empty_args_and_comes_back_typed() {
 
 #[tokio::test]
 async fn a_refusal_comes_back_with_the_code_and_the_message_for_the_screen() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let mac_side = async {
         mac.hear().await;
         mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":false,"error":{"code":"not_allowed","message":"Falta a aprovação."}}"#)
@@ -140,7 +145,7 @@ async fn a_refusal_comes_back_with_the_code_and_the_message_for_the_screen() {
 
 #[tokio::test]
 async fn the_challenge_the_hello_and_the_approved_request_line_up() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let nonce = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA";
     let mac_side = async {
         assert_eq!(
@@ -200,7 +205,7 @@ async fn the_challenge_the_hello_and_the_approved_request_line_up() {
 
 #[tokio::test]
 async fn pairing_sends_the_key_and_gives_the_code_the_mac_shows() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let spki = vec![7u8; 294];
     let pair_nonce = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
     let mac_side = async {
@@ -214,7 +219,7 @@ async fn pairing_sends_the_key_and_gives_the_code_the_mac_shows() {
 
 #[tokio::test]
 async fn text_that_is_not_ascii_goes_escaped_and_stays_the_same_json() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let start = Command::SessionStart(Start {
         preset: "builder".to_owned(),
         folder: r"C:\Users\dev\código".to_owned(),
@@ -237,7 +242,7 @@ async fn text_that_is_not_ascii_goes_escaped_and_stays_the_same_json() {
 
 #[tokio::test]
 async fn a_challenge_without_the_mac_lines_is_not_signed() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let mac_side = async {
         mac.hear().await;
         mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{"nonce":"n","summary":["Parar"]}}"#).await;
@@ -249,7 +254,7 @@ async fn a_challenge_without_the_mac_lines_is_not_signed() {
 
 #[tokio::test]
 async fn answers_to_other_ids_are_skipped_and_a_bye_ends_the_wait() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let mac_side = async {
         mac.hear().await;
         mac.say(r#"{"elo":1,"type":"event","id":"w-9","event":{"step":"outro","done":0,"of":1}}"#)
@@ -266,7 +271,7 @@ async fn answers_to_other_ids_are_skipped_and_a_bye_ends_the_wait() {
 
 #[tokio::test]
 async fn a_line_too_long_from_the_mac_ends_the_connection() {
-    let (mut mac, mut client) = connected().await;
+    let (mut mac, client) = connected().await;
     let mac_side = async {
         mac.hear().await;
         mac.say(&"x".repeat(MAX_LINE + 1)).await;
@@ -274,4 +279,155 @@ async fn a_line_too_long_from_the_mac_ends_the_connection() {
     let command = stop();
     let (answer, ()) = tokio::join!(client.ask_raw(&command, None, |_| {}), mac_side);
     assert_eq!(answer.err(), Some(EloError::TooLong));
+}
+
+#[tokio::test]
+async fn an_idle_link_notices_the_mac_going_away() {
+    let (mac, _client, link) = linked().await;
+    drop(mac);
+    assert_eq!(link.await.unwrap(), EloError::Closed);
+}
+
+#[tokio::test]
+async fn an_idle_link_ends_on_a_bye_with_the_reason() {
+    let (mut mac, _client, link) = linked().await;
+    mac.say(r#"{"elo":1,"type":"bye","reason":"settings_off"}"#)
+        .await;
+    assert_eq!(
+        link.await.unwrap(),
+        EloError::Bye("settings_off".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn after_the_link_ends_a_request_says_closed_instead_of_waiting() {
+    let (mac, client, link) = linked().await;
+    drop(mac);
+    assert_eq!(link.await.unwrap(), EloError::Closed);
+    assert_eq!(
+        client.ask_raw(&stop(), None, |_| {}).await.err(),
+        Some(EloError::Closed)
+    );
+}
+
+#[tokio::test]
+async fn two_screens_asking_at_once_go_one_after_the_other() {
+    let (mut mac, client, _link) = linked().await;
+    let other = client.clone();
+    let mac_side = async {
+        for n in 1..=2 {
+            let line = mac.hear().await;
+            assert!(line.contains(&format!(r#""id":"w-{n}""#)), "{line}");
+            mac.say(&format!(
+                r#"{{"elo":1,"type":"response","id":"w-{n}","ok":true,"result":{{"n":{n}}}}}"#
+            ))
+            .await;
+        }
+    };
+    let command = stop();
+    let (a, b, ()) = tokio::join!(
+        client.ask_raw(&command, None, |_| {}),
+        other.ask_raw(&command, None, |_| {}),
+        mac_side
+    );
+    let mut got = [a.unwrap().get().to_owned(), b.unwrap().get().to_owned()];
+    got.sort();
+    assert_eq!(got, [r#"{"n":1}"#, r#"{"n":2}"#]);
+}
+
+#[tokio::test]
+async fn a_mac_that_never_answers_times_out_and_the_link_goes_on() {
+    let (mut mac, client, _link) = linked().await;
+    let client = client.quiet_after(std::time::Duration::from_millis(50));
+    let command = stop();
+    let first = async {
+        let answer = client.ask_raw(&command, None, |_| {}).await;
+        assert_eq!(answer.err(), Some(EloError::TimedOut));
+        client.ask_raw(&command, None, |_| {}).await
+    };
+    let mac_side = async {
+        assert!(mac.hear().await.contains(r#""id":"w-1""#));
+        let second = mac.hear().await;
+        assert!(second.contains(r#""id":"w-2""#), "{second}");
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{"late":true}}"#)
+            .await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-2","ok":true,"result":{}}"#)
+            .await;
+    };
+    let (second, ()) = tokio::join!(first, mac_side);
+    assert_eq!(second.map(|r| r.get().to_owned()), Ok("{}".to_owned()));
+}
+
+#[tokio::test]
+async fn progress_from_the_mac_keeps_a_long_request_alive() {
+    let (mut mac, client, _link) = linked().await;
+    let client = client.quiet_after(std::time::Duration::from_millis(80));
+    let mac_side = async {
+        mac.hear().await;
+        for done in 1..=3 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            mac.say(&format!(r#"{{"elo":1,"type":"event","id":"w-1","event":{{"step":"movendo","done":{done},"of":3}}}}"#))
+                .await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":true,"result":{}}"#)
+            .await;
+    };
+    let mut steps = 0;
+    let command = stop();
+    let (answer, ()) = tokio::join!(client.ask_raw(&command, None, |_| steps += 1), mac_side);
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(steps, 3);
+}
+
+#[tokio::test]
+async fn a_late_answer_to_a_request_that_gave_up_never_reaches_the_next_one() {
+    let (mut mac, client, _link) = linked().await;
+    let client = client.quiet_after(std::time::Duration::from_millis(50));
+    let command = stop();
+    let windows_side = async {
+        assert_eq!(
+            client.ask_raw(&command, None, |_| {}).await.err(),
+            Some(EloError::TimedOut)
+        );
+        let mut steps = Vec::new();
+        let second = client.ask_raw(&command, None, |p| steps.push(p.step)).await;
+        (second, steps)
+    };
+    let mac_side = async {
+        mac.hear().await;
+        mac.hear().await;
+        mac.say(
+            r#"{"elo":1,"type":"event","id":"w-1","event":{"step":"atrasado","done":1,"of":1}}"#,
+        )
+        .await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-1","ok":false,"error":{"code":"x","message":"atrasado"}}"#)
+            .await;
+        mac.say(r#"{"elo":1,"type":"response","id":"w-2","ok":true,"result":{"mine":2}}"#)
+            .await;
+    };
+    let ((second, steps), ()) = tokio::join!(windows_side, mac_side);
+    assert_eq!(
+        second.map(|r| r.get().to_owned()),
+        Ok(r#"{"mine":2}"#.to_owned())
+    );
+    assert!(steps.is_empty());
+}
+
+#[tokio::test]
+async fn an_answer_without_an_id_ends_the_link_because_the_mac_did_not_understand() {
+    let (mut mac, client, link) = linked().await;
+    let mac_side = async {
+        mac.hear().await;
+        mac.say(r#"{"elo":1,"type":"response","id":null,"ok":false,"error":{"code":"bad_message","message":"Linha que o Mac não entendeu."}}"#)
+            .await;
+    };
+    let command = stop();
+    let (answer, ()) = tokio::join!(client.ask_raw(&command, None, |_| {}), mac_side);
+    let refused = EloError::Refused(Failure {
+        code: "bad_message".to_owned(),
+        message: "Linha que o Mac não entendeu.".to_owned(),
+    });
+    assert_eq!(answer.err(), Some(refused.clone()));
+    assert_eq!(link.await.unwrap(), refused);
 }
