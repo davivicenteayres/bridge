@@ -9,8 +9,8 @@ use crate::computer::Computer;
 use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
 use crate::history::HistoryStore;
 use crate::mac_view::{
-    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
-    MacStatus, ProjectFolder,
+    MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings,
+    MacSource, MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -233,6 +233,26 @@ impl DemoMac {
                     },
                 ],
             }),
+            presets: Some(vec![
+                MacPreset {
+                    id: "builder".to_owned(),
+                    name: "Builder".to_owned(),
+                    shortcut: "b".to_owned(),
+                    model: "claude-opus-5-5".to_owned(),
+                    effort: "high".to_owned(),
+                    channels_role: Some("builder".to_owned()),
+                    open_from_outside: true,
+                },
+                MacPreset {
+                    id: "plan".to_owned(),
+                    name: "Planner".to_owned(),
+                    shortcut: "p".to_owned(),
+                    model: "claude-opus-5-5".to_owned(),
+                    effort: "high".to_owned(),
+                    channels_role: None,
+                    open_from_outside: false,
+                },
+            ]),
         }
     }
 }
