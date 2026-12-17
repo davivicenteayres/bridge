@@ -1,0 +1,199 @@
+use super::command::Command;
+
+pub const HEADER: &str = "kiwibridge-elo-action-v1";
+
+const FORMAT: &[(u32, u32)] = &[
+    (0x00AD, 0x00AD),
+    (0x0600, 0x0605),
+    (0x061C, 0x061C),
+    (0x06DD, 0x06DD),
+    (0x070F, 0x070F),
+    (0x0890, 0x0891),
+    (0x08E2, 0x08E2),
+    (0x180E, 0x180E),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x2064),
+    (0x2066, 0x206F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF9, 0xFFFB),
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0001, 0xE0001),
+    (0xE0020, 0xE007F),
+];
+
+fn is_format(c: char) -> bool {
+    let code = u32::from(c);
+    FORMAT
+        .iter()
+        .any(|(low, high)| (*low..=*high).contains(&code))
+}
+
+fn is_clean(text: &str) -> bool {
+    !text.chars().any(|c| c.is_control() || is_format(c))
+}
+
+pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Option<String> {
+    let mut text = format!("{HEADER}\naction:{}\n", command.action());
+    for (name, value) in command.signed_args() {
+        if !is_clean(&name) || !is_clean(&value) {
+            return None;
+        }
+        text.push_str(&format!("{name}:{value}\n"));
+    }
+    for line in mac_lines {
+        if !is_clean(line) || !line.contains(':') {
+            return None;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    if !is_clean(nonce) {
+        return None;
+    }
+    text.push_str(&format!("nonce:{nonce}\n"));
+    Some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::command::{Join, NoArgs, Request, Session, Start};
+    use super::*;
+
+    const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
+    const NONCE: &str = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA";
+
+    fn stop() -> Command {
+        Command::SessionStop(Session {
+            session: SESSION.to_owned(),
+        })
+    }
+
+    #[test]
+    fn a_stop_is_the_action_the_session_and_the_nonce() {
+        assert_eq!(
+            signed_text(&stop(), &[], NONCE).unwrap(),
+            format!(
+                "kiwibridge-elo-action-v1\naction:session.stop\nsession:{SESSION}\nnonce:{NONCE}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn park_and_resume_have_no_arg_lines() {
+        assert_eq!(
+            signed_text(&Command::MacPark(NoArgs {}), &[], NONCE).unwrap(),
+            format!("kiwibridge-elo-action-v1\naction:mac.park\nnonce:{NONCE}\n")
+        );
+        assert_eq!(
+            signed_text(&Command::MacResume(NoArgs {}), &[], NONCE).unwrap(),
+            format!("kiwibridge-elo-action-v1\naction:mac.resume\nnonce:{NONCE}\n")
+        );
+    }
+
+    #[test]
+    fn a_start_sorts_its_args_by_the_bytes_of_the_name_and_signs_only_the_hash_of_the_invite() {
+        let mut start = Start {
+            preset: "builder".to_owned(),
+            folder: "/Users/dev/code/side-project".to_owned(),
+            name: Some("b1-side-project".to_owned()),
+            join: Join {
+                code: "kc-abc-def".to_owned(),
+                nick: "b1".to_owned(),
+                invite: "eyJyb29tIjoieCJ9".to_owned(),
+            },
+        };
+        let text = signed_text(&Command::SessionStart(start.clone()), &[], NONCE).unwrap();
+        assert_eq!(
+            text,
+            format!(
+                "kiwibridge-elo-action-v1\naction:session.start\nfolder:/Users/dev/code/side-project\njoin.code:kc-abc-def\njoin.invite.sha256:{}\njoin.nick:b1\nname:b1-side-project\npreset:builder\nnonce:{NONCE}\n",
+                sha256_hex_of("eyJyb29tIjoieCJ9")
+            )
+        );
+        assert!(!text.contains("eyJyb29tIjoieCJ9"));
+        start.name = None;
+        assert!(
+            !signed_text(&Command::SessionStart(start), &[], NONCE)
+                .unwrap()
+                .contains("name:")
+        );
+    }
+
+    fn sha256_hex_of(text: &str) -> String {
+        super::super::command::sha256_hex(text)
+    }
+
+    #[test]
+    fn the_hash_is_sha256_in_lowercase_hex() {
+        assert_eq!(
+            sha256_hex_of("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn a_build_adds_the_mac_lines_after_the_args_as_they_came() {
+        let commit = "a".repeat(40);
+        let lines = vec![
+            "repo:dev/side-project".to_owned(),
+            format!("commit:{commit}"),
+            "command:swift-test".to_owned(),
+        ];
+        assert_eq!(
+            signed_text(
+                &Command::BuildApprove(Request {
+                    request: "req-1".to_owned()
+                }),
+                &lines,
+                NONCE
+            )
+            .unwrap(),
+            format!(
+                "kiwibridge-elo-action-v1\naction:build.approve\nrequest:req-1\nrepo:dev/side-project\ncommit:{commit}\ncommand:swift-test\nnonce:{NONCE}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_line_break_or_other_control_makes_no_text() {
+        assert!(signed_text(&stop(), &["commit:a\nb".to_owned()], NONCE).is_none());
+        assert!(signed_text(&stop(), &["commit:a\u{0}b".to_owned()], NONCE).is_none());
+        assert!(signed_text(&stop(), &["no-colon".to_owned()], NONCE).is_none());
+        assert!(
+            signed_text(
+                &Command::SessionStop(Session {
+                    session: "a\nb".to_owned()
+                }),
+                &[],
+                NONCE
+            )
+            .is_none()
+        );
+        assert!(signed_text(&stop(), &[], "a\nnonce:b").is_none());
+    }
+
+    #[test]
+    fn format_characters_are_refused_like_the_mac_does() {
+        for hidden in [
+            '\u{00AD}',
+            '\u{200B}',
+            '\u{202E}',
+            '\u{2066}',
+            '\u{FEFF}',
+            '\u{E0041}',
+        ] {
+            let line = format!("repo:dev/side{hidden}project");
+            assert!(
+                signed_text(&stop(), &[line], NONCE).is_none(),
+                "{:X}",
+                u32::from(hidden)
+            );
+        }
+        assert!(signed_text(&stop(), &["repo:dev/side-project-ção".to_owned()], NONCE).is_some());
+    }
+}

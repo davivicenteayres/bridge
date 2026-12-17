@@ -1,0 +1,146 @@
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NoArgs {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Join {
+    pub code: String,
+    pub nick: String,
+    pub invite: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Start {
+    pub preset: String,
+    pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub join: Join,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Session {
+    pub session: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Request {
+    pub request: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Pair {
+    pub key: String,
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "action", content = "args")]
+pub enum Command {
+    #[serde(rename = "mac.status")]
+    MacStatus(NoArgs),
+    #[serde(rename = "mac.sessions")]
+    MacSessions(NoArgs),
+    #[serde(rename = "mac.seats")]
+    MacSeats(NoArgs),
+    #[serde(rename = "mac.presets")]
+    MacPresets(NoArgs),
+    #[serde(rename = "mac.history")]
+    MacHistory(NoArgs),
+    #[serde(rename = "elo.challenge")]
+    EloChallenge(Box<Command>),
+    #[serde(rename = "elo.pair")]
+    EloPair(Pair),
+    #[serde(rename = "session.start")]
+    SessionStart(Start),
+    #[serde(rename = "session.stop")]
+    SessionStop(Session),
+    #[serde(rename = "mac.park")]
+    MacPark(NoArgs),
+    #[serde(rename = "mac.resume")]
+    MacResume(NoArgs),
+    #[serde(rename = "crossing.toWindows")]
+    CrossingToWindows(Session),
+    #[serde(rename = "crossing.toMac")]
+    CrossingToMac(Session),
+    #[serde(rename = "build.approve")]
+    BuildApprove(Request),
+    #[serde(rename = "build.deny")]
+    BuildDeny(Request),
+}
+
+impl Command {
+    pub fn action(&self) -> &'static str {
+        match self {
+            Self::MacStatus(_) => "mac.status",
+            Self::MacSessions(_) => "mac.sessions",
+            Self::MacSeats(_) => "mac.seats",
+            Self::MacPresets(_) => "mac.presets",
+            Self::MacHistory(_) => "mac.history",
+            Self::EloChallenge(_) => "elo.challenge",
+            Self::EloPair(_) => "elo.pair",
+            Self::SessionStart(_) => "session.start",
+            Self::SessionStop(_) => "session.stop",
+            Self::MacPark(_) => "mac.park",
+            Self::MacResume(_) => "mac.resume",
+            Self::CrossingToWindows(_) => "crossing.toWindows",
+            Self::CrossingToMac(_) => "crossing.toMac",
+            Self::BuildApprove(_) => "build.approve",
+            Self::BuildDeny(_) => "build.deny",
+        }
+    }
+
+    pub fn changes_the_mac(&self) -> bool {
+        matches!(
+            self,
+            Self::SessionStart(_)
+                | Self::SessionStop(_)
+                | Self::MacPark(_)
+                | Self::MacResume(_)
+                | Self::CrossingToWindows(_)
+                | Self::CrossingToMac(_)
+                | Self::BuildApprove(_)
+                | Self::BuildDeny(_)
+        )
+    }
+
+    pub fn signed_args(&self) -> Vec<(String, String)> {
+        let mut lines = match self {
+            Self::SessionStart(start) => {
+                let mut lines = vec![
+                    ("folder".to_owned(), start.folder.clone()),
+                    ("join.code".to_owned(), start.join.code.clone()),
+                    (
+                        "join.invite.sha256".to_owned(),
+                        sha256_hex(&start.join.invite),
+                    ),
+                    ("join.nick".to_owned(), start.join.nick.clone()),
+                    ("preset".to_owned(), start.preset.clone()),
+                ];
+                if let Some(name) = &start.name {
+                    lines.push(("name".to_owned(), name.clone()));
+                }
+                lines
+            }
+            Self::SessionStop(s) | Self::CrossingToWindows(s) | Self::CrossingToMac(s) => {
+                vec![("session".to_owned(), s.session.clone())]
+            }
+            Self::BuildApprove(r) | Self::BuildDeny(r) => {
+                vec![("request".to_owned(), r.request.clone())]
+            }
+            _ => Vec::new(),
+        };
+        lines.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        lines
+    }
+}
+
+pub fn sha256_hex(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
