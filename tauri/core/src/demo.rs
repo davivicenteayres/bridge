@@ -7,9 +7,12 @@ use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
 use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
-use crate::history::HistoryStore;
+use crate::history::{
+    GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
+};
 use crate::mac_view::{
-    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSource, MacStatus,
+    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
+    MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -225,6 +228,20 @@ impl DemoMac {
                     running: true,
                 }],
             },
+            settings: Some(MacSettings {
+                live_crossing: true,
+                stay_here: Some(vec!["notas-pessoais".to_owned()]),
+                project_folders: vec![
+                    ProjectFolder {
+                        project: "side-project".to_owned(),
+                        folder: "side-project".to_owned(),
+                    },
+                    ProjectFolder {
+                        project: "work/web-server".to_owned(),
+                        folder: "web-server".to_owned(),
+                    },
+                ],
+            }),
         }
     }
 }
@@ -393,6 +410,111 @@ impl CommandRunner for DemoRunner {
     }
 }
 
+fn demo_agent(name: &str, project: &str, short: &str, state: ReturnState) -> GameModeAgent {
+    GameModeAgent {
+        agent: HistoryAgent {
+            args: String::new(),
+            block: format!("windows-bg:{short}"),
+            claude_session_id: format!("{short}-1111-4222-8333-444455556666"),
+            cwd: format!("C:\\Users\\dev\\code\\{project}"),
+            pid: 0,
+            running_seconds: None,
+            session_name: Some(name.to_owned()),
+            source: Some("claude --bg".to_owned()),
+            extra: serde_json::Map::new(),
+        },
+        state,
+        extra: serde_json::Map::new(),
+    }
+}
+
+fn demo_entry(
+    id: &str,
+    started: Stamp,
+    ended: Option<Stamp>,
+    agents: Vec<GameModeAgent>,
+) -> GameModeSession {
+    GameModeSession {
+        agents,
+        ended_at: ended,
+        ended_without_restore: false,
+        id: id.to_owned(),
+        started_at: started,
+        extra: serde_json::Map::new(),
+    }
+}
+
+pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, HistoryError> {
+    let store = HistoryStore::in_data_dir(data_dir);
+    if !store.load().is_empty() {
+        return Ok(store);
+    }
+    let at = |seconds_ago: i64| Stamp::from_unix(now.unix() - seconds_ago);
+    let hour = 3_600;
+    let day = 24 * hour;
+    let mut gave_up = demo_entry(
+        "parked-demo-3",
+        at(3 * day),
+        None,
+        vec![demo_agent(
+            "notes-b1",
+            "notes",
+            "dd44ee55",
+            ReturnState::NotSeen,
+        )],
+    );
+    gave_up.ended_without_restore = true;
+    store.save(&[
+        demo_entry(
+            "parked-demo-1",
+            at(35 * 60),
+            None,
+            vec![
+                demo_agent(
+                    "side-project-b1",
+                    "side-project",
+                    "aa11bb22",
+                    ReturnState::Pending,
+                ),
+                demo_agent(
+                    "web-server-rev",
+                    "work/web-server",
+                    "bb22cc33",
+                    ReturnState::Pending,
+                ),
+            ],
+        ),
+        demo_entry(
+            "parked-demo-2",
+            at(day + 3 * hour),
+            Some(at(day)),
+            vec![
+                demo_agent(
+                    "side-project-b1",
+                    "side-project",
+                    "aa11bb22",
+                    ReturnState::Returned,
+                ),
+                demo_agent(
+                    "web-server-rev",
+                    "work/web-server",
+                    "bb22cc33",
+                    ReturnState::Returned,
+                ),
+                demo_agent("docs-exp", "docs", "cc33dd44", ReturnState::NotSeen),
+            ],
+        ),
+        gave_up,
+        demo_entry(
+            "parked-demo-4",
+            at(5 * day),
+            Some(at(5 * day - 2 * hour)),
+            Vec::new(),
+        ),
+    ])?;
+    Ok(store)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicBool;
@@ -409,6 +531,59 @@ mod tests {
             demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
         )
+    }
+
+    #[test]
+    fn the_demo_history_has_every_kind_of_entry_and_is_written_once()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder =
+            std::env::temp_dir().join(format!("kiwibridge-demo-history-{}", std::process::id()));
+        let now = Stamp::from_unix(1_800_000_000);
+        let store = demo_history(&folder, now)?;
+        let shown = crate::read_history(&store, None, now);
+        let removed = fs_cleanup(&folder);
+
+        assert_eq!(shown.sessions.len(), 4);
+        assert!(shown.sessions.first().is_some_and(|card| card.open));
+        let states: Vec<ReturnState> = shown
+            .sessions
+            .iter()
+            .flat_map(|card| card.agents.iter().map(|line| line.state))
+            .collect();
+        for state in [
+            ReturnState::Pending,
+            ReturnState::Returned,
+            ReturnState::NotSeen,
+        ] {
+            assert!(states.contains(&state));
+        }
+        assert!(
+            shown
+                .sessions
+                .iter()
+                .any(|card| !card.open && card.ended_at.is_none())
+        );
+        assert!(shown.sessions.iter().any(|card| card.agents.is_empty()));
+        removed?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_demo_history_already_there_is_kept() -> Result<(), Box<dyn std::error::Error>> {
+        let folder = std::env::temp_dir().join(format!(
+            "kiwibridge-demo-history-kept-{}",
+            std::process::id()
+        ));
+        let first = demo_history(&folder, Stamp::from_unix(1_800_000_000))?.load();
+        let second = demo_history(&folder, Stamp::from_unix(1_900_000_000))?.load();
+        let removed = fs_cleanup(&folder);
+        assert_eq!(first, second);
+        removed?;
+        Ok(())
+    }
+
+    fn fs_cleanup(folder: &Path) -> std::io::Result<()> {
+        std::fs::remove_dir_all(folder)
     }
 
     #[test]

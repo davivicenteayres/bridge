@@ -3,9 +3,11 @@ use std::pin::Pin;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::agents::{AgentLine, Shown, folder_name};
+use crate::elo::{Command, EloClient, EloError, NoArgs};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
@@ -71,11 +73,56 @@ pub struct MacSeats {
     pub seats: Vec<MacSeat>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectFolder {
+    pub project: String,
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacSettings {
+    pub live_crossing: bool,
+    #[serde(default)]
+    pub stay_here: Option<Vec<String>>,
+    pub project_folders: Vec<ProjectFolder>,
+}
+
+impl MacSettings {
+    fn names_only(&self) -> Self {
+        Self {
+            live_crossing: self.live_crossing,
+            stay_here: self
+                .stay_here
+                .as_ref()
+                .map(|folders| folders.iter().map(|folder| name_only(folder)).collect()),
+            project_folders: self
+                .project_folders
+                .iter()
+                .map(|kept| ProjectFolder {
+                    project: kept.project.clone(),
+                    folder: name_only(&kept.folder),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn name_only(folder: &str) -> String {
+    let trimmed = folder.trim_end_matches(['/', '\\']);
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(trimmed)
+        .to_owned()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacReading {
     pub status: MacStatus,
     pub sessions: MacSessions,
     pub seats: MacSeats,
+    pub settings: Option<MacSettings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +174,7 @@ pub struct MacView {
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
+    pub settings: Option<MacSettings>,
 }
 
 impl MacView {
@@ -139,6 +187,7 @@ impl MacView {
             background: Vec::new(),
             in_terminal: Vec::new(),
             agents: Vec::new(),
+            settings: None,
         }
     }
 
@@ -218,6 +267,7 @@ fn line(session: &MacSession) -> AgentLine {
         can_resume: false,
         end_action: None,
         attach_command: None,
+        parked: None,
     }
 }
 
@@ -282,7 +332,83 @@ fn view_of(reading: &MacReading, link: Link, seen: String, problem: Option<Strin
         background,
         in_terminal,
         agents,
+        settings: reading.settings.as_ref().map(MacSettings::names_only),
     }
+}
+
+pub const SETTINGS_ACTION: &str = "mac.settings";
+
+pub trait MacAsk {
+    fn announced(&self) -> &[String];
+    fn ask<T: DeserializeOwned + Send>(
+        &self,
+        command: &Command,
+    ) -> impl Future<Output = Result<T, EloError>> + Send;
+}
+
+impl MacAsk for EloClient {
+    fn announced(&self) -> &[String] {
+        &self.mac().actions
+    }
+
+    fn ask<T: DeserializeOwned + Send>(
+        &self,
+        command: &Command,
+    ) -> impl Future<Output = Result<T, EloError>> + Send {
+        EloClient::ask(self, command)
+    }
+}
+
+fn problem_of(error: EloError) -> MacProblem {
+    match error {
+        EloError::Closed
+        | EloError::Bye(_)
+        | EloError::Io(_)
+        | EloError::TimedOut
+        | EloError::Silent => MacProblem::NotLinked,
+        EloError::Refused(failure) => MacProblem::Failed(failure.message),
+        EloError::TooLong
+        | EloError::BadLine
+        | EloError::OtherVersion
+        | EloError::BadResult
+        | EloError::NotSignable => MacProblem::Failed(
+            "O Mac respondeu num formato que esta Bridge não conhece.".to_owned(),
+        ),
+    }
+}
+
+pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
+    let status = mac
+        .ask(&Command::MacStatus(NoArgs {}))
+        .await
+        .map_err(problem_of)?;
+    let sessions = mac
+        .ask(&Command::MacSessions(NoArgs {}))
+        .await
+        .map_err(problem_of)?;
+    let seats = mac
+        .ask(&Command::MacSeats(NoArgs {}))
+        .await
+        .map_err(problem_of)?;
+    let settings = if mac
+        .announced()
+        .iter()
+        .any(|action| action == SETTINGS_ACTION)
+    {
+        Some(
+            mac.ask(&Command::MacSettings(NoArgs {}))
+                .await
+                .map_err(problem_of)?,
+        )
+    } else {
+        None
+    };
+    Ok(MacReading {
+        status,
+        sessions,
+        seats,
+        settings,
+    })
 }
 
 pub const MAC_TICK: Duration = Duration::from_secs(5);

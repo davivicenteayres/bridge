@@ -53,6 +53,12 @@ if ! grep -qxF "$wanted" <<<"$texts"; then
   log show --last 1m --style compact --predicate 'process CONTAINS "WebKit" OR process == "bridge"' 2>/dev/null | grep -iE "refused|violat|content security|crash|iosurface" | tail -20 >&2 || true
   exit 1
 fi
+left="${TMPDIR:-/tmp}"
+left="${left%/}/bridge-demo-$pid"
+if [ "${1:-}" = "--demo" ] && [ ! -d "$left" ]; then
+  echo "na demonstração, a pasta $left devia existir com o app aberto." >&2
+  exit 1
+fi
 kill "$pid"
 for ((i = 0; i < 50; i++)); do
   kill -0 "$pid" 2>/dev/null || break
@@ -63,6 +69,10 @@ if kill -0 "$pid" 2>/dev/null; then
   exit 1
 fi
 wait "$pid" 2>/dev/null || true
+if [ "${1:-}" = "--demo" ] && [ -e "$left" ]; then
+  echo "a demonstração fechou e deixou a pasta $left pra trás." >&2
+  exit 1
+fi
 echo "a Bridge em Tauri abriu, ficou de pé ${seconds} s, mostrou '$wanted' e fechou (pid $pid)."
 
 if [ "${1:-}" = "--demo" ]; then

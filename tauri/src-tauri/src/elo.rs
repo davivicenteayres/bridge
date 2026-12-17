@@ -7,7 +7,7 @@ use bridge_core::elo::{
     KeyState, MacMover, demo_ask,
 };
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 type CardChannel = Channel<Option<ApprovalCard>>;
 
@@ -73,8 +73,20 @@ pub fn elo_answer(elo: State<'_, Elo>, id: u64, yes: bool) -> bool {
 }
 
 #[tauri::command]
-pub fn elo_state(elo: State<'_, Elo>) -> EloLinkState {
-    elo.link.state()
+pub fn elo_state(elo: State<'_, Elo>, on_state: Channel<EloLinkState>) {
+    let mut watching = elo.link.watch();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let state = *watching.borrow_and_update();
+            if let Err(error) = on_state.send(state) {
+                eprintln!("o estado do elo não chegou à tela: {error}");
+                return;
+            }
+            if watching.changed().await.is_err() {
+                return;
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -143,16 +155,6 @@ pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
     if demo && demo_approval {
         show_demo_approval(elo);
     }
-    let mut watching = elo.link.watch();
-    let screen = app.clone();
-    tauri::async_runtime::spawn(async move {
-        while watching.changed().await.is_ok() {
-            let state = *watching.borrow_and_update();
-            if let Err(error) = screen.emit("elo-state", state) {
-                eprintln!("o estado do elo não chegou à tela: {error}");
-            }
-        }
-    });
     if !demo {
         open_pipe(Arc::clone(&elo.link));
     }

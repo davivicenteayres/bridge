@@ -43,6 +43,10 @@ if [ -d tauri ]; then
             report "mais de um .setup( no app: o Builder do Tauri só roda o último; junte os app.manage(...) num .setup só" <<< "$setups"
         fi
     fi
+    capabilities=tauri/src-tauri/capabilities
+    if ! grep -rqsF 'core:event' "$capabilities" && ! grep -rqsF 'core:default' "$capabilities"; then
+        report "@tauri-apps/api/event: a janela não tem a permissão core:event, então o listen é negado; mande do núcleo por um Channel" < <(screen -F -e '@tauri-apps/api/event')
+    fi
     for token in '@ts-ignore' '@ts-expect-error' '@ts-nocheck' 'oxlint-disable' 'eslint-disable'; do
         report "$token" < <(screen -F -e "$token")
     done

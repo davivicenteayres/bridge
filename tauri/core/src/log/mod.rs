@@ -1,12 +1,17 @@
 pub mod file;
+pub mod place;
+pub mod run;
 pub mod text;
 
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
-pub use file::LogFile;
+pub use file::{LogFile, Rotation};
 pub(crate) use text::is_session_id;
+
+const STUCK: &str = "O arquivo do log passou do limite e não deu pra girar: outro programa pode estar com ele aberto. A Bridge segue escrevendo nele e tenta de novo em 1 min.";
+pub use run::{AppLog, AppRun, AppRunMarker, exit_reason};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
@@ -85,21 +90,48 @@ impl BridgeLog {
         self.file.as_ref()
     }
 
+    pub fn clean(&self, text: &str) -> String {
+        text::scrub(text, &self.home).replace(['\n', '\r'], " ")
+    }
+
     pub fn write(&self, level: Level, area: Area, text: &str) {
         let Some(file) = &self.file else {
             return;
         };
         let now = SystemTime::now();
-        let clean = text::scrub(text, &self.home);
-        file.append(
-            &format!(
-                "{} {} {}: {clean}",
+        let clean = self.clean(text);
+        let line = |level: Level, area: Area, text: &str| {
+            format!(
+                "{} {} {}: {text}",
                 file::stamp(now),
                 level.name(),
                 area.name()
-            ),
-            now,
+            )
+        };
+        if file.append(&line(level, area, &clean), now) == Rotation::Failed {
+            file.append(&line(Level::Error, Area::App, STUCK), now);
+        }
+    }
+
+    pub fn release(&self) {
+        if let Some(file) = &self.file {
+            file.release();
+        }
+    }
+
+    pub fn try_write(&self, level: Level, area: Area, text: &str) -> bool {
+        let Some(file) = &self.file else {
+            return false;
+        };
+        let now = SystemTime::now();
+        let line = format!(
+            "{} {} {}: {}",
+            file::stamp(now),
+            level.name(),
+            area.name(),
+            self.clean(text)
         );
+        file.try_append(&line, now).is_some()
     }
 
     pub fn command(&self, ran: &Ran, result: &CommandResult, elapsed: Duration) {
@@ -166,6 +198,29 @@ pub fn start(log: Arc<BridgeLog>) -> bool {
     ACTIVE.set(log).is_ok()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobTrouble {
+    Create,
+    Assign(u32),
+}
+
+pub fn job_trouble(trouble: JobTrouble, error: &str) -> (Level, String) {
+    match trouble {
+        JobTrouble::Create => (
+            Level::Error,
+            format!(
+                "Não deu pra criar o Job Object dos comandos curtos: {error}. Até a Bridge reabrir, um comando que estiver rodando não morre junto se ela cair."
+            ),
+        ),
+        JobTrouble::Assign(process_id) => (
+            Level::Debug,
+            format!(
+                "Não deu pra pôr o processo {process_id} no Job Object: {error}. Ele pode já ter acabado; se não, não morre junto se a Bridge cair."
+            ),
+        ),
+    }
+}
+
 pub fn active() -> Option<Arc<BridgeLog>> {
     ACTIVE.get().cloned()
 }
@@ -207,7 +262,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use super::{Area, BridgeLog, Level, LogFile, LoggingRunner};
+    use super::{Area, BridgeLog, JobTrouble, Level, LogFile, LoggingRunner, job_trouble};
     use crate::claude::ClaudeHost;
     use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
     use crate::computer::Computer;
@@ -305,6 +360,69 @@ mod tests {
         assert_eq!(
             rest,
             "info app: abriu em ~/code com o token ‹32 caracteres›"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_turn_says_so_once_and_keeps_the_lines() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::Duration;
+
+        let folder = std::env::temp_dir().join(format!(
+            "kb-bridge-log-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let file = LogFile::new(&folder, "bridge").with_limits(60, 2, Duration::from_secs(3600));
+        let log = BridgeLog::new(Some(file), "/Users/dev");
+        log.write(Level::Info, Area::App, "primeira");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+        log.write(Level::Info, Area::App, "segunda, que já não cabe");
+        log.write(Level::Info, Area::App, "terceira");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        let text = fs::read_to_string(folder.join("bridge.log")).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        assert!(
+            lines[1].ends_with("info app: segunda, que já não cabe"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[2].contains(" error app: O arquivo do log passou do limite"),
+            "{lines:?}"
+        );
+        assert!(lines[3].ends_with("info app: terceira"), "{lines:?}");
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_job_that_cannot_be_made_is_an_error_and_a_process_that_does_not_enter_is_a_note() {
+        let (level, line) = job_trouble(JobTrouble::Create, "Acesso negado. (os error 5)");
+        assert_eq!(level, Level::Error);
+        assert!(
+            line.starts_with("Não deu pra criar o Job Object dos comandos curtos: Acesso negado."),
+            "{line}"
+        );
+        let (level, line) = job_trouble(JobTrouble::Assign(4242), "Acesso negado. (os error 5)");
+        assert_eq!(level, Level::Debug);
+        assert!(line.contains("o processo 4242 no Job Object"), "{line}");
+        assert!(line.contains("Ele pode já ter acabado"), "{line}");
+    }
+
+    #[test]
+    fn a_text_with_line_breaks_stays_on_one_line_so_nobody_forges_a_line() {
+        let written = Written::new("/Users/dev");
+        written.log.write(
+            Level::Error,
+            Area::App,
+            "pânico em src/main.rs:10:\nquebrou\r\n2026-12-17T00:00:00.000Z info app: linha falsa",
+        );
+        let lines = written.lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].starts_with("error app: pânico em src/main.rs:10: quebrou"),
+            "{lines:?}"
         );
     }
 

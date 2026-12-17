@@ -49,6 +49,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    parked: null,
     ...over,
   };
 }
@@ -63,6 +64,7 @@ function view(over: Partial<MacView> = {}): MacView {
     seen: "agora",
     problem: null,
     status: null,
+    settings: null,
     background: [line({})],
     inTerminal: [
       line({

@@ -345,11 +345,13 @@ async fn a_mac_refusal_comes_back_in_the_mac_words() {
         run(&mac, &approver).await,
         MoveOutcome::Failed("A Ponte ao vivo está desligada no Mac.".to_owned())
     );
-    mac.answer = Err(EloError::Closed);
-    assert_eq!(
-        run(&mac, &approver).await,
-        MoveOutcome::Failed(LINK_DOWN.to_owned())
-    );
+    for down in [EloError::Closed, EloError::Silent] {
+        mac.answer = Err(down);
+        assert_eq!(
+            run(&mac, &approver).await,
+            MoveOutcome::Failed(LINK_DOWN.to_owned())
+        );
+    }
 }
 
 #[tokio::test]

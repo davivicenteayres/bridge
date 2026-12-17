@@ -214,4 +214,40 @@ struct ForbiddenCheckTests {
             folders: Self.appFolders)
         #expect(result.status == 0, "\(result.output)")
     }
+
+    static let screenFolders = tauriFolders + ["tauri/src/elo", "tauri/src-tauri/capabilities"]
+    static let listening = "import { listen } from \"@tauri-apps/api/event\";\nexport const a = listen;\n"
+    static func capabilities(_ permissions: String) -> String {
+        "{\n  \"identifier\": \"default\",\n  \"windows\": [\"main\"],\n  \"permissions\": [\(permissions)]\n}\n"
+    }
+
+    @Test func theScreenCannotListenToEventsTheWindowIsNotAllowedToHear() async throws {
+        let result = try await run(
+            [
+                "tauri/src/elo/link.ts": Self.listening,
+                "tauri/src-tauri/capabilities/default.json": Self.capabilities(""),
+            ], folders: Self.screenFolders)
+        #expect(result.status == 1)
+        #expect(result.output.contains("tauri/src/elo/link.ts:1: @tauri-apps/api/event"), "\(result.output)")
+        #expect(result.output.contains("Channel"), "\(result.output)")
+    }
+
+    @Test(arguments: ["\"core:event:default\"", "\"core:default\""])
+    func withTheEventPermissionTheScreenMayListen(_ permission: String) async throws {
+        let result = try await run(
+            [
+                "tauri/src/elo/link.ts": Self.listening,
+                "tauri/src-tauri/capabilities/default.json": Self.capabilities(permission),
+            ], folders: Self.screenFolders)
+        #expect(result.status == 0, "\(result.output)")
+    }
+
+    @Test func aChannelFromTheCoreIsFine() async throws {
+        let result = try await run(
+            [
+                "tauri/src/elo/link.ts": "import { Channel, invoke } from \"@tauri-apps/api/core\";\nexport const a = [Channel, invoke];\n",
+                "tauri/src-tauri/capabilities/default.json": Self.capabilities(""),
+            ], folders: Self.screenFolders)
+        #expect(result.status == 0, "\(result.output)")
+    }
 }
