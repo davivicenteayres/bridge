@@ -1,6 +1,7 @@
 mod accept;
 mod checks;
 mod launch;
+mod pty;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +23,7 @@ pub use launch::{
     NewSession, PersonStep, Refusal, explain, home_folder_text, is_home_folder, live_names,
     needs_bypass_accept, needs_trust, person_step, request, suggest_name,
 };
+pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
