@@ -535,6 +535,7 @@ async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_wai
             waits: "Espera mais 1 min".to_owned(),
         }]
     );
+    assert_eq!(lines[0].title(), "web-server: test em 3f2a9c1e0b");
     let late = Stamp::parse("2026-12-11T14:41:30Z").expect("a stamp");
     let last = super::view_of(&read, Link::Live, "agora".to_owned(), None, late);
     assert_eq!(

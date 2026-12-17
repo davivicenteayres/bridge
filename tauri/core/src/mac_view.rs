@@ -148,6 +148,12 @@ pub struct BuildLine {
     pub waits: String,
 }
 
+impl BuildLine {
+    pub fn title(&self) -> String {
+        format!("{}: {} em {}", self.repo, self.command, self.commit)
+    }
+}
+
 fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
     let left = build.until.unix() - now.unix();
     (left > 0).then(|| BuildLine {

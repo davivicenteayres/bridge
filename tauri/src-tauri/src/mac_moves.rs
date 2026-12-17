@@ -4,7 +4,7 @@ use bridge_core::elo::{
     Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, Progress,
     run_moves,
 };
-use bridge_core::mac_view::MacLink;
+use bridge_core::mac_view::{BuildLine, MacLink};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -59,7 +59,7 @@ pub async fn mac_move(
                 .iter()
                 .flatten()
                 .find(|build| build.request == *request)
-                .map(|build| build.repo.clone()),
+                .map(BuildLine::title),
         };
         asked.push(Asked { kind: one, name });
     }
