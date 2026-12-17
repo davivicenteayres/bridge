@@ -3,6 +3,7 @@ import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
+import { documentPage, lookWhileShown, type Page } from "../shell/looking.ts";
 import type { Agent } from "../shell/places.ts";
 
 export const notLinked =
@@ -201,7 +202,11 @@ export const coreMac: MacSource = () => invoke("mac_view");
 
 const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
-export function useMacView(source: MacSource = coreMac, every = 5_000): MacView | null {
+export function useMacView(
+  source: MacSource = coreMac,
+  every = 5_000,
+  page: Page = documentPage,
+): MacView | null {
   const [view, setView] = useState<MacView | null>(null);
   useEffect(() => {
     let alive = true;
@@ -217,13 +222,11 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
         },
       );
     };
-    const first = window.setTimeout(look, 0);
-    const timer = window.setInterval(look, every);
+    const stop = lookWhileShown(look, page, every);
     return () => {
       alive = false;
-      window.clearTimeout(first);
-      window.clearInterval(timer);
+      stop();
     };
-  }, [source, every]);
+  }, [source, every, page]);
   return view;
 }
