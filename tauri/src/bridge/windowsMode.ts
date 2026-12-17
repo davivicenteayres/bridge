@@ -1,6 +1,11 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type WindowsMode = { free: boolean; parked: number; problem: string | null };
+export type WindowsMode = {
+  free: boolean;
+  parked: number;
+  problem: string | null;
+  turnWaitMinutes: number;
+};
 
 export const stepValues = [
   "listSessions",
@@ -38,8 +43,6 @@ export type ModeEvent =
 
 export type Target = "free" | "freeNow" | "code";
 
-export const turnWaitMinutes = 3;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -52,19 +55,16 @@ function isStepIs(value: unknown): value is StepIs {
   return typeof value === "string" && (stateValues as readonly string[]).includes(value);
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
 export function parseMode(value: unknown): WindowsMode | null {
   if (!isRecord(value)) return null;
-  const { free, parked, problem } = value;
-  if (
-    typeof free !== "boolean" ||
-    typeof parked !== "number" ||
-    !Number.isInteger(parked) ||
-    parked < 0
-  ) {
-    return null;
-  }
+  const { free, parked, problem, turnWaitMinutes } = value;
+  if (typeof free !== "boolean" || !isCount(parked) || !isCount(turnWaitMinutes)) return null;
   if (problem !== null && typeof problem !== "string") return null;
-  return { free, parked, problem };
+  return { free, parked, problem, turnWaitMinutes };
 }
 
 export function parseEvent(value: unknown): ModeEvent | null {
@@ -137,12 +137,16 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
-export function freeMessage(target: Exclude<Target, "code">, agents: number): string {
+export function freeMessage(
+  target: Exclude<Target, "code">,
+  agents: number,
+  minutes: number,
+): string {
   if (agents === 0) return "Nenhum agente está rodando lá. A memória do Windows fica livre.";
   const parked = plural(agents, "agente fica estacionado", "agentes ficam estacionados");
   return target === "freeNow"
     ? `${parked} agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.`
-    : `${parked}: eles esperam terminar o que estão fazendo (até ${turnWaitMinutes} min) e retomam quando o Windows voltar ao trabalho.`;
+    : `${parked}: eles esperam terminar o que estão fazendo (até ${minutes} min) e retomam quando o Windows voltar ao trabalho.`;
 }
 
 export function parkedLine(mode: WindowsMode): string {

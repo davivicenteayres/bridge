@@ -18,6 +18,40 @@ export type ModeView =
   | { state: "known"; mode: WindowsMode }
   | { state: "unreadable"; problem: string };
 
+export type FreeTarget = Exclude<Target, "code">;
+
+export type Ui = { menuOpen: boolean; asking: FreeTarget | null };
+
+export type Action =
+  | { kind: "menu" }
+  | { kind: "choose"; target: FreeTarget }
+  | { kind: "dismiss" }
+  | { kind: "confirm" }
+  | { kind: "wake" };
+
+export const closedUi: Ui = { menuOpen: false, asking: null };
+
+export function decide(ui: Ui, action: Action): { ui: Ui; run: Target | null } {
+  switch (action.kind) {
+    case "menu":
+      return { ui: { ...ui, menuOpen: !ui.menuOpen }, run: null };
+    case "choose":
+      return { ui: { menuOpen: false, asking: action.target }, run: null };
+    case "dismiss":
+      return { ui: closedUi, run: null };
+    case "confirm":
+      return { ui: closedUi, run: ui.asking };
+    case "wake":
+      return { ui: closedUi, run: "code" };
+  }
+}
+
+export function act(ui: Ui, action: Action, start: (target: Target) => void): Ui {
+  const { ui: next, run } = decide(ui, action);
+  if (run) start(run);
+  return next;
+}
+
 export const freeChoices = [
   { target: "free", label: "Estacionar quem está lá e liberar" },
   { target: "freeNow", label: "Liberar agora, parando no meio" },
@@ -71,11 +105,13 @@ export function ProgressList({ progress }: { progress: Progress }) {
 export function ConfirmFree({
   target,
   agents,
+  minutes,
   onConfirm,
   onCancel,
 }: {
   target: Exclude<Target, "code">;
   agents: number;
+  minutes: number;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -96,7 +132,7 @@ export function ConfirmFree({
       }}
     >
       <h2>Liberar o Windows?</h2>
-      <p className="secondary">{freeMessage(target, agents)}</p>
+      <p className="secondary">{freeMessage(target, agents, minutes)}</p>
       <div className="buttons">
         <button type="button" className="capsule" autoFocus onClick={onCancel}>
           Cancelar
@@ -185,7 +221,13 @@ export function ModeControls({
       )}
       {mode.problem ? <p className="problem">{mode.problem}</p> : null}
       {asking ? (
-        <ConfirmFree target={asking} agents={agents} onConfirm={onConfirm} onCancel={onCancelAsk} />
+        <ConfirmFree
+          target={asking}
+          agents={agents}
+          minutes={mode.turnWaitMinutes}
+          onConfirm={onConfirm}
+          onCancel={onCancelAsk}
+        />
       ) : null}
     </div>
   );
@@ -203,8 +245,7 @@ export function ModeButtons({
   const [view, setView] = useState<ModeView>({ state: "reading" });
   const [progress, setProgress] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
-  const [asking, setAsking] = useState<Exclude<Target, "code"> | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [ui, setUi] = useState<Ui>(closedUi);
 
   const reread = useCallback(
     (current: { alive: boolean } = { alive: true }) => {
@@ -229,8 +270,6 @@ export function ModeButtons({
   }, [reread]);
 
   function run(target: Target) {
-    setAsking(null);
-    setMenuOpen(false);
     setRunning(true);
     setProgress(startProgress);
     source
@@ -247,6 +286,8 @@ export function ModeButtons({
       });
   }
 
+  const dispatch = (action: Action) => setUi(act(ui, action, run));
+
   return (
     <ModeControls
       view={view}
@@ -254,13 +295,13 @@ export function ModeButtons({
       prominent={prominent}
       progress={progress}
       running={running}
-      asking={asking}
-      menuOpen={menuOpen}
-      onMenu={() => setMenuOpen(!menuOpen)}
-      onAsk={(target) => setAsking(target)}
-      onConfirm={() => asking && run(asking)}
-      onCancelAsk={() => setAsking(null)}
-      onWake={() => run("code")}
+      asking={ui.asking}
+      menuOpen={ui.menuOpen}
+      onMenu={() => dispatch({ kind: "menu" })}
+      onAsk={(target) => dispatch({ kind: "choose", target })}
+      onConfirm={() => dispatch({ kind: "confirm" })}
+      onCancelAsk={() => dispatch({ kind: "dismiss" })}
+      onWake={() => dispatch({ kind: "wake" })}
       onCancelRun={() => {
         source.cancel().catch(() => false);
       }}

@@ -10,19 +10,24 @@ import {
 } from "./windowsMode.ts";
 
 test("the state of the Windows is checked before it becomes a type", () => {
-  expect(parseMode({ free: true, parked: 2, problem: null })).toEqual({
+  expect(parseMode({ free: true, parked: 2, problem: null, turnWaitMinutes: 3 })).toEqual({
     free: true,
     parked: 2,
     problem: null,
+    turnWaitMinutes: 3,
   });
-  expect(parseMode({ free: false, parked: 0, problem: "Não consegui ler o diário" })).toEqual({
+  expect(
+    parseMode({ free: false, parked: 0, problem: "Não consegui ler o diário", turnWaitMinutes: 3 }),
+  ).toEqual({
     free: false,
     parked: 0,
     problem: "Não consegui ler o diário",
+    turnWaitMinutes: 3,
   });
   expect(parseMode({ free: "sim", parked: 0, problem: null })).toBeNull();
   expect(parseMode({ free: true, parked: -1, problem: null })).toBeNull();
   expect(parseMode({ free: true, parked: 1.5, problem: null })).toBeNull();
+  expect(parseMode({ free: true, parked: 2, problem: null })).toBeNull();
   expect(parseMode(null)).toBeNull();
 });
 
@@ -76,18 +81,24 @@ test("the progress follows the plan, step by step, and ends with the message", (
   });
 });
 
+test("the wait promised in the confirmation is the one the core sends", () => {
+  expect(freeMessage("free", 2, 5)).toContain("(até 5 min)");
+});
+
 test("the confirmation says the same as the Mac Bridge", () => {
-  expect(freeMessage("free", 0)).toBe(
+  expect(freeMessage("free", 0, 3)).toBe(
     "Nenhum agente está rodando lá. A memória do Windows fica livre.",
   );
-  expect(freeMessage("free", 1)).toBe(
+  expect(freeMessage("free", 1, 3)).toBe(
     "1 agente fica estacionado: eles esperam terminar o que estão fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho.",
   );
-  expect(freeMessage("freeNow", 3)).toBe(
+  expect(freeMessage("freeNow", 3, 3)).toBe(
     "3 agentes ficam estacionados agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.",
   );
-  expect(parkedLine({ free: true, parked: 2, problem: null })).toBe(
+  expect(parkedLine({ free: true, parked: 2, problem: null, turnWaitMinutes: 3 })).toBe(
     "O Windows está livre · 2 sessões guardadas.",
   );
-  expect(parkedLine({ free: true, parked: 0, problem: null })).toBe("O Windows está livre.");
+  expect(parkedLine({ free: true, parked: 0, problem: null, turnWaitMinutes: 3 })).toBe(
+    "O Windows está livre.",
+  );
 });
