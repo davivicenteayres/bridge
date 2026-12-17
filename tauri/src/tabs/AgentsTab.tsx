@@ -19,6 +19,8 @@ import { StatusPills } from "../mac/StatusPills.tsx";
 import { seenLine, statusWords, useMacView, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { moveTexts, noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import { StartSheet } from "../mac/StartSheet.tsx";
+import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
@@ -291,10 +293,12 @@ export function AwayCard({
   computer,
   mac,
   moves = noMoves,
+  start = null,
 }: {
   computer: Computer;
   mac: MacView | null;
   moves?: Moves;
+  start?: MacStarting | null;
 }) {
   const name = computerName(computer);
   const sessions = mac ? mac.background.length + mac.inTerminal.length : 0;
@@ -319,6 +323,16 @@ export function AwayCard({
           <span className="secondary"> · {kindOf(computer)}</span>
         </div>
         <StatusPills words={words} />
+        {start && canStart(mac) ? (
+          <button
+            type="button"
+            className="capsule add"
+            disabled={moves.running || start.opening}
+            onClick={start.open}
+          >
+            {startTexts.button}
+          </button>
+        ) : null}
         {moves.can(whole) ? (
           <button
             type="button"
@@ -331,6 +345,11 @@ export function AwayCard({
         ) : null}
       </div>
       <MoveNoteLine moves={moves} />
+      {start?.note ? (
+        <p className="done-line small" role="status">
+          {start.note}
+        </p>
+      ) : null}
       {!mac || mac.link === "notLinked" ? (
         <p className="secondary empty">
           {seen ?? `As sessões do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
@@ -381,6 +400,7 @@ export function AgentsTab({
   actions,
   mac = null,
   moves = noMoves,
+  start = null,
 }: {
   here: Here;
   agents: AgentsState;
@@ -391,6 +411,7 @@ export function AgentsTab({
   actions: AgentActions;
   mac?: MacView | null;
   moves?: Moves;
+  start?: MacStarting | null;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
@@ -417,8 +438,17 @@ export function AgentsTab({
             computer={other(computer)}
             mac={computer === "windows" ? mac : null}
             moves={computer === "windows" ? moves : noMoves}
+            start={computer === "windows" ? start : null}
           />
         </>
+      ) : null}
+      {computer === "windows" && start?.sheet && mac && canStart(mac) ? (
+        <StartSheet
+          mac={mac}
+          state={{ opening: start.opening, problem: start.problem }}
+          onOpen={start.send}
+          onCancel={start.close}
+        />
       ) : null}
       {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
     </Page>
@@ -429,10 +459,12 @@ export function LiveAgentsTab({ here }: { here: Here }) {
   const { agents, busy, notes, asking, notice, actions } = useAgents();
   const mac = useMacView();
   const moves = useMacMoves(mac?.link ?? null);
+  const start = useMacStart();
   return (
     <AgentsTab
       mac={mac}
       moves={moves}
+      start={start}
       here={here}
       agents={agents}
       busy={busy}

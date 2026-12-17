@@ -337,6 +337,10 @@ small {
   margin-left: auto;
 }
 
+.add ~ .head-move {
+  margin-left: 0;
+}
+
 .computer-head .pill.here + .add {
   margin-left: auto;
 }

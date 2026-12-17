@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useState } from "react";
 import type { MacView } from "./macView.ts";
 
 export type StartForm = {
@@ -26,6 +28,7 @@ export const startTexts = {
   badName:
     "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.",
   badNick: "O apelido usa só letras minúsculas, números e hífen, até 32.",
+  failed: "A Bridge não conseguiu pedir a sessão ao Mac.",
 };
 
 export function canStart(mac: MacView | null): boolean {
@@ -65,4 +68,89 @@ export function offered(mac: MacView, form: StartForm): boolean {
     mac.starts.some((preset) => preset.id === form.preset) &&
     (mac.settings?.projectFolders ?? []).some((kept) => kept.project === form.project)
   );
+}
+
+export type StartAnswer = { opened: boolean; note: string };
+
+export type StartSource = { start: (form: StartForm) => Promise<StartAnswer> };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isAnswer(value: unknown): value is StartAnswer {
+  return (
+    isRecord(value) && typeof value["opened"] === "boolean" && typeof value["note"] === "string"
+  );
+}
+
+export const coreStart: StartSource = {
+  start: async (form) => {
+    const answer: unknown = await invoke("mac_start", {
+      preset: form.preset,
+      project: form.project,
+      name: form.name.trim() === "" ? null : form.name.trim(),
+      nick: form.nick.trim() === "" ? null : form.nick.trim(),
+      pasted: form.invite,
+    });
+    if (!isAnswer(answer)) throw new Error(startTexts.failed);
+    return answer;
+  },
+};
+
+export type StartOutcome = { sheet: boolean; problem: string | null; note: string | null };
+
+export async function startOutcome(form: StartForm, source: StartSource): Promise<StartOutcome> {
+  const problem = formProblem(form);
+  if (problem !== null) return { sheet: true, problem, note: null };
+  try {
+    const answer = await source.start(form);
+    return answer.opened
+      ? { sheet: false, problem: null, note: answer.note }
+      : { sheet: true, problem: answer.note, note: null };
+  } catch (error: unknown) {
+    const why = error instanceof Error && error.message ? error.message : startTexts.failed;
+    return { sheet: true, problem: why, note: null };
+  }
+}
+
+export type MacStarting = {
+  sheet: boolean;
+  opening: boolean;
+  problem: string | null;
+  note: string | null;
+  open: () => void;
+  close: () => void;
+  send: (form: StartForm) => void;
+};
+
+export function useMacStart(source: StartSource = coreStart): MacStarting {
+  const [sheet, setSheet] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  return {
+    sheet,
+    opening,
+    problem,
+    note,
+    open: () => {
+      setProblem(null);
+      setSheet(true);
+    },
+    close: () => {
+      if (!opening) setSheet(false);
+    },
+    send: (form) => {
+      if (opening) return;
+      setOpening(true);
+      setProblem(null);
+      void startOutcome(form, source).then((outcome) => {
+        setOpening(false);
+        setSheet(outcome.sheet);
+        setProblem(outcome.problem);
+        if (outcome.note !== null) setNote(outcome.note);
+      });
+    },
+  };
 }

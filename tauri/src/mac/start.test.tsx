@@ -2,7 +2,18 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { unlinked, type MacView } from "./macView.ts";
 import { StartCard, type StartState } from "./StartSheet.tsx";
-import { canStart, firstForm, formProblem, offered, startTexts, type StartForm } from "./start.ts";
+import { AwayCard } from "../tabs/AgentsTab.tsx";
+import {
+  canStart,
+  firstForm,
+  formProblem,
+  offered,
+  startOutcome,
+  startTexts,
+  type MacStarting,
+  type StartForm,
+  type StartSource,
+} from "./start.ts";
 
 const builder = { id: "builder", name: "Builder", shortcut: "b", channelsRole: "builder" };
 
@@ -106,4 +117,89 @@ test("only a preset and a project the Mac offered can be sent", () => {
   expect(offered(live, filled)).toBe(true);
   expect(offered(live, { ...filled, preset: "lead" })).toBe(false);
   expect(offered(live, { ...filled, project: "/Users/dev/code/x" })).toBe(false);
+});
+
+const starting = (over: Partial<MacStarting> = {}): MacStarting => ({
+  sheet: false,
+  opening: false,
+  problem: null,
+  note: null,
+  open: () => {},
+  close: () => {},
+  send: () => {},
+  ...over,
+});
+
+test("the Mac card has ＋ Sessão only when the Mac can open one", () => {
+  const button = /<button[^>]*class="capsule add"[^>]*>＋ Sessão<\/button>/;
+  expect(renderToStaticMarkup(<AwayCard computer="mac" mac={live} start={starting()} />)).toMatch(
+    button,
+  );
+  expect(renderToStaticMarkup(<AwayCard computer="mac" mac={live} />)).not.toMatch(button);
+  expect(
+    renderToStaticMarkup(
+      <AwayCard computer="mac" mac={{ ...live, starts: [] }} start={starting()} />,
+    ),
+  ).not.toMatch(button);
+  expect(
+    renderToStaticMarkup(
+      <AwayCard computer="mac" mac={{ ...live, link: "stale" }} start={starting()} />,
+    ),
+  ).not.toMatch(button);
+  expect(
+    renderToStaticMarkup(
+      <AwayCard computer="mac" mac={live} start={starting({ opening: true })} />,
+    ),
+  ).toMatch(/<button[^>]*disabled=""[^>]*>＋ Sessão<\/button>/);
+});
+
+test("after it opens, the card says so in the Mac's words", () => {
+  const html = renderToStaticMarkup(
+    <AwayCard computer="mac" mac={live} start={starting({ note: "A sessão abriu." })} />,
+  );
+  expect(html).toContain('<p class="done-line small" role="status">A sessão abriu.</p>');
+});
+
+const answering = (answer: Awaited<ReturnType<StartSource["start"]>>): StartSource => ({
+  start: () => Promise.resolve(answer),
+});
+
+test("opening closes the sheet; a refusal or a failure keeps it open with the reason", async () => {
+  expect(await startOutcome(filled, answering({ opened: true, note: "A sessão abriu." }))).toEqual({
+    sheet: false,
+    problem: null,
+    note: "A sessão abriu.",
+  });
+  expect(
+    await startOutcome(filled, answering({ opened: false, note: "Recusado no Mac." })),
+  ).toEqual({ sheet: true, problem: "Recusado no Mac.", note: null });
+  const failing: StartSource = { start: () => Promise.reject(new Error("O elo caiu.")) };
+  expect(await startOutcome(filled, failing)).toEqual({
+    sheet: true,
+    problem: "O elo caiu.",
+    note: null,
+  });
+  const silent: StartSource = { start: () => Promise.reject(new Error("")) };
+  expect((await startOutcome(filled, silent)).problem).toBe(startTexts.failed);
+});
+
+test("a form with a problem never reaches the Mac", async () => {
+  let asked = 0;
+  const counting: StartSource = {
+    start: () => {
+      asked += 1;
+      return Promise.resolve({ opened: true, note: "" });
+    },
+  };
+  expect(await startOutcome({ ...filled, invite: " " }, counting)).toEqual({
+    sheet: true,
+    problem: startTexts.noInvite,
+    note: null,
+  });
+  expect(await startOutcome({ ...filled, name: "-rf" }, counting)).toEqual({
+    sheet: true,
+    problem: startTexts.badName,
+    note: null,
+  });
+  expect(asked).toBe(0);
 });
