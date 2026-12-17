@@ -99,7 +99,28 @@ fn a_console_window_belongs_to_its_shell_or_its_conhost_and_comes_back_from_the_
 -> io::Result<()> {
     let shell = console_with_a_child()?;
     let shell_id = shell.0.id();
-    let window = waiting_for(|| console_window_of(shell_id))?;
+    let window = waiting_for(|| console_window_of(shell_id)).map_err(|_| {
+        let listed = processes().unwrap_or_default();
+        let near: Vec<&DesktopProcess> = listed
+            .iter()
+            .filter(|process| {
+                process.id == shell_id
+                    || process.parent == shell_id
+                    || process.name.eq_ignore_ascii_case("conhost.exe")
+            })
+            .collect();
+        let ids: Vec<u32> = near.iter().map(|process| process.id).collect();
+        let windows: Vec<DesktopWindow> = top_windows()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|window| {
+                ids.contains(&window.process_id) || window.class == "ConsoleWindowClass"
+            })
+            .collect();
+        io::Error::other(format!(
+            "a janela do cmd {shell_id} não apareceu; processos: {near:?}; janelas: {windows:?}"
+        ))
+    })?;
     let handle = window.handle as windows_sys::Win32::Foundation::HWND;
     // SAFETY: `handle` names the cmd's live console window; SW_MINIMIZE only sends it to the taskbar.
     unsafe { ShowWindow(handle, SW_MINIMIZE) };
