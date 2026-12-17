@@ -282,6 +282,7 @@ small {
 .capsule.primary:disabled {
   background: var(--glass);
   color: var(--secondary);
+  opacity: 1;
 }
 
 .capsule.danger {
