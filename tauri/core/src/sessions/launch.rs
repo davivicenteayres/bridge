@@ -1,5 +1,10 @@
-use super::{Kind, Session, SessionError, SessionList, SessionStart};
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+
+use super::{Kind, Session, SessionError, SessionList, SessionStart, Sessions, checks};
 use crate::computer::Computer;
+use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSession {
@@ -38,7 +43,8 @@ impl std::fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PersonStep {
     TrustFolder,
     AcceptBypass,
@@ -119,6 +125,42 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     })
 }
 
+pub fn options(preset: &Preset, mcp_config: Option<&str>) -> Vec<String> {
+    match mcp_config {
+        Some(path) => preset.claude_args(path, &[]),
+        None if preset.tools == PresetTools::Lean => preset
+            .claude_args(MCP_CONFIG_PATH, &[])
+            .into_iter()
+            .filter(|word| word != "--mcp-config" && word != MCP_CONFIG_PATH)
+            .collect(),
+        None => preset.claude_args(MCP_CONFIG_PATH, &[]),
+    }
+}
+
+const POWERSHELL_SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'];
+
+pub fn powershell_command(step: PersonStep, folder: &str) -> Option<String> {
+    let folder = folder.trim_matches([' ', '\t']);
+    if checks::folder_problem(Computer::Windows, folder).is_some() {
+        return None;
+    }
+    let mut quoted = String::from("'");
+    for character in folder.chars() {
+        quoted.push(character);
+        if POWERSHELL_SINGLE_QUOTES.contains(&character) {
+            quoted.push(character);
+        }
+    }
+    quoted.push('\'');
+    let claude: Vec<&str> = std::iter::once("claude")
+        .chain(step.claude_arguments().iter().copied())
+        .collect();
+    Some(format!(
+        "Set-Location -LiteralPath {quoted}; {}",
+        claude.join(" ")
+    ))
+}
+
 pub fn person_step(error: &SessionError) -> Option<PersonStep> {
     if needs_bypass_accept(error) {
         return Some(PersonStep::AcceptBypass);
@@ -155,5 +197,93 @@ pub fn explain(error: &SessionError, computer: Computer) -> String {
         home_folder_text(computer)
     } else {
         error.to_string()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenRequest {
+    pub preset_id: String,
+    pub folder: String,
+    pub name: String,
+    pub invite: String,
+    pub accepting: Vec<PersonStep>,
+}
+
+pub struct OpenAsk<'a> {
+    pub preset: &'a Preset,
+    pub mcp_config: Option<&'a str>,
+    pub folder: &'a str,
+    pub name: &'a str,
+    pub invite: &'a str,
+    pub accepts: HashSet<PersonStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum OpenOutcome {
+    Started {
+        name: String,
+    },
+    NeedsPerson {
+        step: PersonStep,
+        tried: bool,
+        command: Option<String>,
+    },
+    Refused {
+        why: String,
+    },
+}
+
+pub async fn suggested_name(sessions: &Sessions, shortcut: &str, folder: &str) -> String {
+    let listed = sessions.list().await;
+    suggest_name(
+        shortcut,
+        folder.trim_matches([' ', '\t']),
+        &live_names(&listed.sessions),
+    )
+}
+
+pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
+    let listed = sessions.list().await;
+    let folder = ask.folder.trim_matches([' ', '\t']);
+    let typed = ask.name.trim_matches([' ', '\t']);
+    let name = if typed.is_empty() {
+        suggest_name(&ask.preset.shortcut, folder, &live_names(&listed.sessions))
+    } else {
+        typed.to_owned()
+    };
+    let new = NewSession {
+        folder: folder.to_owned(),
+        name,
+        invite: ask.invite.to_owned(),
+        options: options(ask.preset, ask.mcp_config),
+    };
+    let start = match request(&new, &listed) {
+        Ok(start) => start,
+        Err(refusal) => {
+            return OpenOutcome::Refused {
+                why: refusal.to_string(),
+            };
+        }
+    };
+    let computer = sessions.computer();
+    let tried = ask.accepts.clone();
+    match sessions.accepting(ask.accepts).start(&start).await {
+        Ok(started) => OpenOutcome::Started {
+            name: started.name.unwrap_or(started.short_id),
+        },
+        Err(error) => match person_step(&error) {
+            Some(step) => OpenOutcome::NeedsPerson {
+                step,
+                tried: tried.contains(&step),
+                command: (computer == Computer::Windows)
+                    .then(|| powershell_command(step, &start.folder))
+                    .flatten(),
+            },
+            None => OpenOutcome::Refused {
+                why: explain(&error, computer),
+            },
+        },
     }
 }

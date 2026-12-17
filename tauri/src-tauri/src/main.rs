@@ -185,6 +185,8 @@ fn main() -> ExitCode {
             start_section,
             agents::list_agents,
             agents::resume_agent,
+            agents::open_session,
+            agents::new_session_name,
             game_mode::windows_mode,
             mac_view::mac_view,
             game_mode::switch_windows_mode,
