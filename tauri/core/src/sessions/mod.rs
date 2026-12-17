@@ -508,6 +508,11 @@ impl Sessions {
                     Lifetime::WithBridge => request.dying_with_the_bridge(),
                     Lifetime::OnItsOwn => request,
                 };
+                let request = if arguments.first() == Some(&"agents") {
+                    request.as_routine()
+                } else {
+                    request
+                };
                 self.runner.run(request).await
             }
             Err(refused) => refused,
