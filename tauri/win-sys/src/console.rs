@@ -40,21 +40,14 @@ pub fn console_window_of(process_id: u32) -> io::Result<Option<isize>> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     let kept = StandardHandles::keep();
-    // SAFETY: GetConsoleWindow takes no arguments.
-    let before = unsafe { GetConsoleWindow() };
     // SAFETY: FreeConsole takes no arguments; leaving our own console, if any, lets AttachConsole join the other one.
-    let freed = unsafe { FreeConsole() };
-    let free_error = io::Error::last_os_error();
-    // SAFETY: GetConsoleWindow takes no arguments.
-    let after = unsafe { GetConsoleWindow() };
+    unsafe { FreeConsole() };
     // SAFETY: AttachConsole takes a process id by value and fails cleanly if the process is gone, has no console or is out of reach.
     let attached = unsafe { AttachConsole(process_id) };
     if attached == 0 {
         let error = io::Error::last_os_error();
         kept.restore();
-        return Err(io::Error::other(format!(
-            "DIAG attach={error:?} before={before:?} freed={freed} free_error={free_error:?} after={after:?}"
-        )));
+        return Err(error);
     }
     // SAFETY: GetConsoleWindow takes no arguments and returns the window of the console this process just attached to, or null.
     let console = unsafe { GetConsoleWindow() };

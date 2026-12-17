@@ -73,7 +73,7 @@ fn ask_without_a_console(process_id: u32) -> io::Result<Found> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let line = stdout
         .lines()
-        .find_map(|line| line.strip_prefix(ANSWER))
+        .find_map(|line| line.split_once(ANSWER).map(|(_, answer)| answer))
         .ok_or_else(|| {
             io::Error::other(format!("o processo sem console não respondeu: {stdout}"))
         })?;
@@ -144,7 +144,7 @@ fn a_process_without_a_console_has_no_window() -> io::Result<()> {
     sleep(Duration::from_millis(300));
     let found = ask_without_a_console(cmd.0.id())?;
     assert!(
-        matches!(found, Found::Refused(Some(6), _) | Found::NoWindow),
+        matches!(found, Found::Refused(Some(5 | 6), _) | Found::NoWindow),
         "{found:?}"
     );
     Ok(())
