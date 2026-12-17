@@ -10,16 +10,18 @@ export const linkTexts = {
   off: "O Mac não está ligado ao Windows",
   greeting: "Falando com o Mac…",
   looking: "Procurando o outro computador…",
+  macAlone: "Esta Bridge ainda não fala com o Windows",
 } as const;
 
 export function parseLinkState(value: unknown): EloLinkState | null {
   return value === "ligado" || value === "nao-ligado" || value === "procurando" ? value : null;
 }
 
-export function footerLine(here: Here, link: EloLinkState | null): string {
+export function footerLine(here: Here, link: EloLinkState | null, demo: boolean): string {
   if (here.state !== "known") return linkTexts.looking;
   const there = computerName(other(here.computer));
-  if (here.computer === "mac") return `${there} · conectado · visto agora`;
+  if (here.computer === "mac")
+    return demo ? `${there} · conectado · visto agora` : linkTexts.macAlone;
   switch (link) {
     case "ligado":
       return `${there} · conectado`;

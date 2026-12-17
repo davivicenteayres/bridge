@@ -63,7 +63,13 @@ test("the footer says it's a demonstration only in the demo, and Channels only w
   const notYet = renderToStaticMarkup(<Shell here={windows} link="ligado" />);
   expect(notYet).not.toContain("Demonstração");
   expect(notYet).not.toContain("Channels conectado");
-  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
+  const macReal = renderToStaticMarkup(<Shell here={mac} />);
+  expect(macReal).toContain("Esta Bridge ainda não fala com o Windows");
+  expect(macReal).not.toContain("conectado");
+  const macDemo = renderToStaticMarkup(
+    <Shell here={mac} status={{ demo: true, channels: false }} />,
+  );
+  expect(macDemo).toContain("Windows · conectado · visto agora");
 });
 
 test("Pedidos counts the demo request only in the demo; outside it nothing waits yet", () => {

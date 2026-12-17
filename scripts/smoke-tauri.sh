@@ -201,7 +201,12 @@ if [ "${1:-}" = "--demo" ]; then
     echo "$real" >&2
     exit 1
   fi
+  if ! grep -qF "fala com o Windows" <<<"$real" || grep -qiE "^Windows.*conectado" <<<"$real"; then
+    echo "fora da demonstração, o rodapé do Mac devia dizer 'Esta Bridge ainda não fala com o Windows', nunca 'Windows · conectado'. O texto lido ($shots/bridge-macos-real-$sha.png):" >&2
+    echo "$real" >&2
+    exit 1
+  fi
   kill "$pid"
   wait "$pid" 2>/dev/null || true
-  echo "fora da demonstração, o rodapé não diz 'Demonstração'."
+  echo "fora da demonstração, o rodapé não diz 'Demonstração' nem 'Windows · conectado'."
 fi

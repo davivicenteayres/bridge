@@ -17,15 +17,15 @@ test("only the three states the core sends are read", () => {
 });
 
 test("on Windows the footer says whether the Mac is connected, never more than it knows", () => {
-  expect(footerLine(windows, "ligado")).toBe("Mac · conectado");
-  expect(footerLine(windows, "procurando")).toBe(linkTexts.greeting);
-  expect(footerLine(windows, "nao-ligado")).toBe("O Mac não está ligado ao Windows");
-  expect(footerLine(windows, null)).toBe("O Mac não está ligado ao Windows");
+  expect(footerLine(windows, "ligado", false)).toBe("Mac · conectado");
+  expect(footerLine(windows, "procurando", false)).toBe(linkTexts.greeting);
+  expect(footerLine(windows, "nao-ligado", false)).toBe("O Mac não está ligado ao Windows");
+  expect(footerLine(windows, null, false)).toBe("O Mac não está ligado ao Windows");
 });
 
 test("between the Mac leaving and the next relay the footer says it is off", () => {
   const states = ["ligado", "nao-ligado", "procurando", "ligado"] as const;
-  expect(states.map((state) => footerLine(windows, state))).toEqual([
+  expect(states.map((state) => footerLine(windows, state, false))).toEqual([
     "Mac · conectado",
     linkTexts.off,
     linkTexts.greeting,
@@ -33,9 +33,22 @@ test("between the Mac leaving and the next relay the footer says it is off", () 
   ]);
 });
 
-test("the Mac footer and an unknown computer stay as they were", () => {
-  expect(footerLine(mac, null)).toBe("Windows · conectado · visto agora");
-  expect(footerLine({ state: "asking" }, "ligado")).toBe(linkTexts.looking);
+test("outside the demo the Mac footer never claims a Windows it cannot see", () => {
+  for (const link of ["ligado", "nao-ligado", "procurando", null] as const) {
+    expect(footerLine(mac, link, false)).toBe("Esta Bridge ainda não fala com o Windows");
+    expect(footerLine(mac, link, false)).not.toContain("conectado");
+  }
+});
+
+test("the demo Mac footer and an unknown computer stay as they were", () => {
+  expect(footerLine(mac, null, true)).toBe("Windows · conectado · visto agora");
+  expect(footerLine({ state: "asking" }, "ligado", false)).toBe(linkTexts.looking);
+  expect(footerLine({ state: "asking" }, "ligado", true)).toBe(linkTexts.looking);
+});
+
+test("on Windows the demo flag changes nothing: the link state decides", () => {
+  expect(footerLine(windows, "ligado", true)).toBe("Mac · conectado");
+  expect(footerLine(windows, "nao-ligado", true)).toBe(linkTexts.off);
 });
 
 test("the shell shows the link state in its footer", () => {

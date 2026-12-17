@@ -15,7 +15,7 @@ export function Footer({
   return (
     <footer className="footer">
       {demo ? <span className="pill orange">Demonstração</span> : null}
-      <span className="secondary">{footerLine(here, link)}</span>
+      <span className="secondary">{footerLine(here, link, demo)}</span>
       {channels ? <span className="pill channels">● Channels conectado</span> : null}
     </footer>
   );
