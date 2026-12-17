@@ -22,7 +22,15 @@ final class AppEloMoves: EloMoveTarget {
             }
             return .success(EloMoveSubject(name: record.agent.handle, project: record.agent.project, macFolder: record.agent.macFolder))
         case .toMac:
-            return await crossingAgent(move).map { EloMoveSubject(name: $0.handle, project: $0.project, macFolder: $0.macFolder) }
+            switch await crossingAgent(move) {
+            case .found(let agent): return .success(EloMoveSubject(name: agent.handle, project: agent.project, macFolder: agent.macFolder))
+            case .gone: return .failure(EloMoves.notHere(move))
+            case .refused(let windowsAgent, let reason):
+                let shown = show(windowsAgent, .toMac, on: model)
+                mark(shown, .returned(reason), on: model)
+                finish(shown, on: model)
+                return .failure(EloMoves.crossingRefused)
+            }
         case .park, .resume:
             return .failure(EloMoves.notHere(move))
         }
@@ -45,12 +53,38 @@ final class AppEloMoves: EloMoveTarget {
         }
     }
 
-    private func crossingAgent(_ move: EloMove) async -> Result<CrossingAgent, Elo.Failure> {
+    private enum Found {
+        case found(CrossingAgent)
+        case gone
+        case refused(Agent, String)
+    }
+
+    private func crossingAgent(_ move: EloMove) async -> Found {
         guard let model, case .toMac(let session) = move,
             let agent = model.windowsCrossable.first(where: { $0.claudeSessionID == session })
-        else { return .failure(EloMoves.notHere(move)) }
-        return await model.windowsSeatsRead.resolve(agent, with: model.service.resolveCrossing)
-            .mapError { Elo.Failure(.notAllowed, $0.reason) }
+        else { return .gone }
+        switch await model.windowsSeatsRead.resolve(agent, with: model.service.resolveCrossing) {
+        case .success(let found): return .found(found)
+        case .failure(let refusal): return .refused(agent, refusal.reason)
+        }
+    }
+
+    private func show(_ agent: Agent?, _ direction: CrossingRun.Direction, on model: AppModel) -> String? {
+        guard let agent, model.crossing?.isRunning != true else { return nil }
+        let shown = PonteAgent(agent: agent, seat: model.seat(of: agent, on: direction == .toMac ? .windows : .mac))
+        model.crossing = CrossingRun(agents: [shown], direction: direction)
+        return shown.id
+    }
+
+    private func mark(_ shown: String?, _ state: AgentCrossing, problems: [String] = [], on model: AppModel) {
+        guard let shown else { return }
+        model.crossing?.states[shown] = state
+        model.crossing?.undoProblems += problems
+    }
+
+    private func finish(_ shown: String?, on model: AppModel) {
+        guard shown != nil else { return }
+        model.crossing?.finished = true
     }
 
     private func park(_ model: AppModel, _ progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
@@ -71,19 +105,36 @@ final class AppEloMoves: EloMoveTarget {
         _ move: EloMove, _ model: AppModel, _ progress: @escaping @Sendable (EloProgress) -> Void
     ) async -> Result<EloMoved, Elo.Failure> {
         let agent: CrossingAgent
+        let shown: String?
         switch await crossingAgent(move) {
-        case .success(let found): agent = found
-        case .failure(let failure): return .failure(failure)
+        case .found(let found):
+            agent = found
+            shown = show(model.windowsCrossable.first { $0.claudeSessionID == found.sessionID }, .toMac, on: model)
+        case .gone: return .failure(EloMoves.notHere(move))
+        case .refused(let windowsAgent, let reason):
+            let refused = show(windowsAgent, .toMac, on: model)
+            mark(refused, .returned(reason), on: model)
+            finish(refused, on: model)
+            return .failure(EloMoves.crossingRefused)
         }
+        defer { finish(shown, on: model) }
         let total = CrossingStep.allCases.count
         var done = 0
         for await event in model.service.cross(agent).events {
             switch event {
-            case .step(let step): progress(EloProgress(step: step.title, done: done, of: total))
+            case .step(let step):
+                progress(EloProgress(step: step.title, done: done, of: total))
+                mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
-            case .undoing(let step): progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
-            case .arrived(let record): return .success(EloMoved(done: [agent.handle], problems: record.warnings))
-            case .returned(let error, let problems): return .failure(Elo.Failure(.failed, Self.sentence(error, problems)))
+            case .undoing(let step):
+                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                mark(shown, .returning, on: model)
+            case .arrived(let record):
+                mark(shown, .arrived, problems: record.warnings, on: model)
+                return .success(.crossed(agent.handle, warnings: record.warnings))
+            case .returned(let error, let problems):
+                mark(shown, .returned(error.description), problems: problems, on: model)
+                return .failure(EloMoves.crossingStopped(error))
             }
         }
         return .failure(Elo.Failure(.failed, "A travessia parou sem dizer como terminou."))
@@ -92,21 +143,27 @@ final class AppEloMoves: EloMoveTarget {
     private func toWindows(
         _ session: String, _ model: AppModel, _ progress: @escaping @Sendable (EloProgress) -> Void
     ) async -> Result<EloMoved, Elo.Failure> {
+        let shown = show(model.migrated.first { $0.record.agent.sessionID == session }?.agent, .toWindows, on: model)
+        defer { finish(shown, on: model) }
         let total = ReturnStep.allCases.count
         var done = 0
         for await event in model.service.sendBack(session).events {
             switch event {
-            case .step(let step): progress(EloProgress(step: step.title, done: done, of: total))
+            case .step(let step):
+                progress(EloProgress(step: step.title, done: done, of: total))
+                mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
-            case .undoing(let step): progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
-            case .back(let record, let warnings): return .success(EloMoved(done: [record.agent.handle], problems: warnings))
-            case .stayed(let error, let problems): return .failure(Elo.Failure(.failed, Self.sentence(error, problems)))
+            case .undoing(let step):
+                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                mark(shown, .returning, on: model)
+            case .back(let record, let warnings):
+                mark(shown, .arrived, problems: warnings, on: model)
+                return .success(.crossed(record.agent.handle, warnings: warnings))
+            case .stayed(let error, let problems):
+                mark(shown, .returned(error.description), problems: problems, on: model)
+                return .failure(EloMoves.crossingStopped(error))
             }
         }
         return .failure(Elo.Failure(.failed, "A volta parou sem dizer como terminou."))
-    }
-
-    private static func sentence(_ error: CrossingError, _ problems: [String]) -> String {
-        problems.isEmpty ? error.description : "\(error.description) O desfazer deixou: \(problems.joined(separator: "; "))"
     }
 }

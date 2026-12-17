@@ -642,12 +642,15 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
    [ -e "$K" ] && echo "já existe: para" || { mkdir -p "$(dirname "$K")" && echo '{}' > "$K"; }
    ```
    🔑 **"Mandar pro Mac" o `b1`** na Bridge do Windows. A travessia recusa antes de segurar o
-   assento, com "O Mac já tem uma chave de b1 nesse canal: um agente com esse nome já mora aqui.". O
+   assento. O Windows diz só "O Mac não deixou essa travessia. Ficaram avisos no Mac: abra a Ponte
+   lá." (sem nenhum caminho do Mac, T5289), e a **Ponte do Mac** mostra a travessia com "O Mac já tem
+   uma chave de b1 nesse canal: um agente com esse nome já mora aqui." até alguém fechar. O
    `b1` continua rodando no Windows (pid no `claude agents` de lá), e o assento dele não muda no
    `kiwi seat list`. Desfazer: `rm "$K"`.
 2. **O contrário:** com o `b1` no Mac (depois de uma travessia normal) e a mesma chave de mentira em
-   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa com
-   "O Windows já tem a chave do b1: nunca duas cópias." Desfazer apagando o arquivo.
+   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa. A
+   Ponte do Mac mostra "O Windows já tem a chave do b1: nunca duas cópias.", e o Windows recebe só a
+   frase fixa. Desfazer apagando o arquivo.
 3. **Uma sessão com o mesmo nome no destino:** com uma sessão de teste `b1` já aberta no Mac, numa
    outra pasta (`claude --bg --name b1 --model haiku` em `/private/tmp/kb-w-9`), mandar o `b1` do
    Windows pro Mac. **Anotar** o que a Bridge faz: o `claude agents` do Mac nunca pode ficar com duas

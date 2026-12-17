@@ -144,6 +144,7 @@ final class FakeMoveTarget: EloMoveTarget {
         _ = list.add("/Users/dev/code/side-project")
         let out = try await send(try await talk(target, stayHere: list), "crossing.toWindows", Self.toMac)
         #expect(out.count == 1 && out[0].contains(#""code":"not_allowed""#))
+        #expect(out[0].contains("nunca sai daqui") && !out[0].contains("/Users/"), "\(out)")
         #expect(target.runs.isEmpty)
     }
 
@@ -195,7 +196,7 @@ final class FakeMoveTarget: EloMoveTarget {
         ]
         let moved = EloMoved.resumed(parked, failures: ["5af853de-38d0-483b-94c0-0f58eb87dc79": "a sessão não voltou", "": "o diário não salvou"])
         #expect(moved.done == ["b2"])
-        #expect(moved.problems == ["b1: a sessão não voltou", "o diário não salvou"])
+        #expect(moved.problems == ["b1 não voltou.", "Não consegui religar tudo no Mac."])
     }
 
     @Test func whileTheEloMovesTheScreenStartsNothing() {

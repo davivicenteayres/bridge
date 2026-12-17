@@ -70,12 +70,14 @@ Todo objeto tem `"elo": 1` e um `type`.
 
 Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo, no `SECURITY.md` e na versão do `hello`.
 
+**Nenhum caminho do Mac sai pelo elo, em ação nenhuma (T5289).** As leituras mandam só o nome da pasta (`mac.sessions`, `mac.history`), e os `summary`, as `note`, os `problems` e os erros são frases fixas da Bridge do Mac. O que vem do `claude`, do `git`, do `ssh` ou do macOS, que costuma trazer caminho, fica no Mac. Numa travessia pedida pelo Windows, a Ponte do Mac mostra os avisos e as falhas inteiros, como numa travessia feita lá, até a pessoa fechar, e o Windows recebe "Ficaram avisos no Mac: abra a Ponte lá.". O `EloPrivacyTests` passa um caminho por cada fonte e confere a resposta.
+
 **Leituras** (livres):
 
 | Ação | `args` | O que devolve |
 |---|---|---|
 | `mac.status` | `{}` | O que a Ponte mostra do Mac: tomada, tampa, monitor, memória, versão da Bridge. |
-| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, pasta, estado, desde quando. |
+| `mac.sessions` | `{}` | As sessões do Mac (segundo plano e terminal): id, nome, o nome da pasta (nunca o caminho), estado, desde quando. |
 | `mac.seats` | `{}` | Quem é cada agente no Channels: canal, @nome, tarefa, estado. **Nunca token nem chave.** |
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
