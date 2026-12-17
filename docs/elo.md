@@ -184,7 +184,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 
 ## 9. Onde está no código
 
-**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). No app (T4471), o `EloLink` usa o mesmo pipe pra sempre (`connect`, elo, `disconnect`, de novo) e o rodapé mostra o estado: `nao-ligado` ("O Mac não está ligado ao Windows") enquanto o pipe espera o relé, inclusive entre o Mac sair e o próximo relé, `procurando` durante a apresentação e `ligado` depois dela. Se o `connect` ou o `disconnect` do pipe dá erro (por exemplo `ERROR_NO_DATA`, um relé que abriu e fechou antes do `connect`), o elo não para: solta o pipe e tenta de novo depois de 1 s, 2 s, 4 s… até 30 s, e volta a 1 s depois de um elo que ligou. No `--demo` o pipe nunca abre. O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
 
 **Lado do Mac:**
 
