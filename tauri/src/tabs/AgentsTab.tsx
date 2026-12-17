@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
   moodOf,
   sessionsLine,
@@ -17,7 +18,7 @@ import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
-import { seenLine, statusWords, useMacView, type MacView } from "../mac/macView.ts";
+import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { moveTexts, noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
@@ -466,7 +467,7 @@ export function LiveAgentsTab({ here }: { here: Here }) {
     },
     [announce, computer],
   );
-  const mac = useMacView();
+  const mac = useSharedMacView();
   const moves = useMacMoves(mac?.link ?? null);
   return (
     <AgentsTab
