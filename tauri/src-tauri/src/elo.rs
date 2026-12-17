@@ -127,10 +127,9 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     let screen = Arc::clone(&elo.screen);
     let mut changes = approvals.changes();
     let window = app.clone();
-    let demo = elo.demo;
     tauri::async_runtime::spawn(async move {
         while changes.changed().await {
-            if approvals.card().is_some() && !demo {
+            if approvals.card().is_some() {
                 to_front(&window);
             }
             send_card(&approvals, &screen);
