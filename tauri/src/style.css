@@ -838,8 +838,17 @@ small {
 
 .session-line {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.session-info {
+  display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .session-name {
@@ -871,7 +880,13 @@ small {
 .session-buttons {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
+}
+
+.session-buttons .capsule {
+  white-space: nowrap;
 }
 
 .session-notice {

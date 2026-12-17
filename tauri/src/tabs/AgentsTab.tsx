@@ -57,32 +57,34 @@ function Row({
   return (
     <li className="session-row">
       <div className="session-line">
-        <Character role={line.role} mood={lineMood(line)} />
-        <b className="session-name" title={seatTitle(line)}>
-          {line.label}
-        </b>
-        {line.seat ? <span className="secondary session-handle">@{line.seat.handle}</span> : null}
-        <span className="mono secondary session-folder" title={line.folder}>
-          {line.folderName}
-        </span>
-        {line.seat ? (
-          <span
-            className={line.seat.task ? "session-task" : "session-task secondary"}
-            title={line.seat.task ? `${line.seat.task.id} · ${line.seat.task.title}` : undefined}
-          >
-            {taskWords(line.seat)}
+        <div className="session-info">
+          <Character role={line.role} mood={lineMood(line)} />
+          <b className="session-name" title={seatTitle(line)}>
+            {line.label}
+          </b>
+          {line.seat ? <span className="secondary session-handle">@{line.seat.handle}</span> : null}
+          <span className="mono secondary session-folder" title={line.folder}>
+            {line.folderName}
           </span>
-        ) : null}
-        {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
-        {line.parked ? (
-          <span className="pill gray">estacionado</span>
-        ) : line.seat?.needsPerson ? (
-          <span className="pill orange" title={line.seat.waiting ?? undefined}>
-            precisa de você
-          </span>
-        ) : (
-          <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
-        )}
+          {line.seat ? (
+            <span
+              className={line.seat.task ? "session-task" : "session-task secondary"}
+              title={line.seat.task ? `${line.seat.task.id} · ${line.seat.task.title}` : undefined}
+            >
+              {taskWords(line.seat)}
+            </span>
+          ) : null}
+          {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
+          {line.parked ? (
+            <span className="pill gray">estacionado</span>
+          ) : line.seat?.needsPerson ? (
+            <span className="pill orange" title={line.seat.waiting ?? undefined}>
+              precisa de você
+            </span>
+          ) : (
+            <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+          )}
+        </div>
         <div className="session-buttons">
           {extra ? (
             <button

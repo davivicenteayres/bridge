@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState, Asking } from "../agents.ts";
 import type { Here } from "../here.ts";
@@ -286,4 +287,35 @@ test("a session that opens in the terminal has the button beside the copy", () =
   expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
   expect(page.match(/>Abrir no terminal</g)?.length).toBe(1);
   expect(page.match(/>Copiar comando</g)?.length).toBe(2);
+});
+
+function rule(css: string, selector: string): string {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start < 0) throw new Error(`no rule for ${selector}`);
+  return css.slice(start, css.indexOf("}", start));
+}
+
+test("a full row keeps its name and buttons whole: the buttons drop below the name together", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([line({ opensTerminal: true, canResume: true })])}
+    />,
+  );
+  const row = /<div class="session-line">(.*?)<\/li>/.exec(page)?.[1] ?? "";
+  const info = row.indexOf('<div class="session-info">');
+  const name = row.indexOf('class="session-name"');
+  const buttons = row.indexOf('<div class="session-buttons">');
+  expect(info).toBeGreaterThanOrEqual(0);
+  expect(name).toBeGreaterThan(info);
+  expect(buttons).toBeGreaterThan(name);
+  expect(row.slice(info, buttons)).not.toContain("<button");
+  expect(row.slice(buttons).match(/<button/g)?.length).toBe(4);
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(rule(css, ".session-line")).toContain("flex-wrap: wrap");
+  expect(rule(css, ".session-info")).toContain("flex: 1 1 auto");
+  expect(rule(css, ".session-info")).toContain("min-width: 0");
+  expect(rule(css, ".session-buttons")).toContain("margin-left: auto");
+  expect(rule(css, ".session-buttons .capsule")).toContain("white-space: nowrap");
 });
