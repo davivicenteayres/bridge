@@ -161,7 +161,7 @@ impl World {
     }
 
     async fn released(&self, times: usize) {
-        tokio::time::timeout(Duration::from_secs(120), async {
+        tokio::time::timeout(Duration::from_secs(600), async {
             while self.released.load(Ordering::SeqCst) < times {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
@@ -331,4 +331,112 @@ async fn when_the_mac_leaves_the_state_is_off_as_soon_as_the_client_is_gone() {
         .unwrap();
     assert_eq!(*watching.borrow(), EloLinkState::NaoLigado);
     assert!(world.link.client().is_none());
+}
+
+const PINGING_HELLO: &str =
+    r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.3.0","actions":["mac.status","elo.ping"]}"#;
+
+#[derive(serde::Deserialize)]
+struct Asked {
+    id: String,
+    action: String,
+}
+
+fn asked(line: &str) -> Asked {
+    serde_json::from_str(line).unwrap()
+}
+
+async fn linked_with(world: &World, hello: &str) -> Relay {
+    let mut mac = world.relay().await;
+    mac.say(hello).await;
+    mac.hear().await;
+    world.becomes(EloLinkState::Ligado).await;
+    mac
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mac_that_stops_answering_the_ping_is_dropped_within_150_s() {
+    let world = world();
+    let mut mac = linked_with(&world, PINGING_HELLO).await;
+    let started = tokio::time::Instant::now();
+    let ping = asked(&mac.hear().await);
+    assert_eq!(ping.action, "elo.ping");
+    assert_eq!(started.elapsed(), PING_EVERY);
+    world.released(1).await;
+    let dropped = started.elapsed();
+    assert!(dropped >= PING_EVERY + QUIET && dropped < Duration::from_secs(151));
+    assert_eq!(world.link.state(), EloLinkState::NaoLigado);
+    assert_eq!(world.link.last_end(), Some(EloError::Silent));
+    assert!(world.link.client().is_none());
+    drop(mac);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mac_that_answers_keeps_the_link_and_hears_one_ping_every_30_s() {
+    let world = world();
+    let mut mac = linked_with(&world, PINGING_HELLO).await;
+    let started = tokio::time::Instant::now();
+    for round in 1..=20u32 {
+        let ping = asked(&mac.hear().await);
+        assert_eq!(ping.action, "elo.ping");
+        assert_eq!(started.elapsed(), PING_EVERY * round);
+        mac.say(&format!(
+            r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{}}}}"#,
+            ping.id
+        ))
+        .await;
+    }
+    assert_eq!(world.link.state(), EloLinkState::Ligado);
+    assert_eq!(world.released.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_ping_goes_out_while_a_request_waits() {
+    let world = world();
+    let mut mac = linked_with(&world, PINGING_HELLO).await;
+    let client = world.link.client().unwrap();
+    let asking = tokio::spawn(async move {
+        client
+            .ask_raw(&Command::MacStatus(NoArgs {}), None, |_| {})
+            .await
+            .map(|raw| raw.get().to_owned())
+    });
+    let request = asked(&mac.hear().await);
+    assert_eq!(request.action, "mac.status");
+    let started = tokio::time::Instant::now();
+    for _ in 0..3 {
+        assert!(
+            tokio::time::timeout(PING_EVERY, mac.hear()).await.is_err(),
+            "a line went out while the request waited"
+        );
+        mac.say(&format!(
+            r#"{{"elo":1,"type":"event","id":"{}","event":{{"step":"lendo","done":0,"of":0}}}}"#,
+            request.id
+        ))
+        .await;
+    }
+    mac.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{"up":1}}}}"#,
+        request.id
+    ))
+    .await;
+    assert_eq!(asking.await.unwrap(), Ok(r#"{"up":1}"#.to_owned()));
+    let answered = tokio::time::Instant::now();
+    assert_eq!(answered - started, PING_EVERY * 3);
+    let ping = asked(&mac.hear().await);
+    assert_eq!(ping.action, "elo.ping");
+    assert_eq!(answered.elapsed(), PING_EVERY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mac_without_the_ping_is_never_pinged_and_stays_linked() {
+    let world = world();
+    let mut mac = linked_with(&world, MAC_HELLO).await;
+    assert!(
+        tokio::time::timeout(Duration::from_secs(600), mac.hear())
+            .await
+            .is_err()
+    );
+    assert_eq!(world.link.state(), EloLinkState::Ligado);
+    assert_eq!(world.released.load(Ordering::SeqCst), 0);
 }
