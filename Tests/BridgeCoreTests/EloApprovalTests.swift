@@ -31,20 +31,32 @@ import Testing
         #expect(Self.text(.macResume) == "kiwibridge-elo-action-v1\naction:mac.resume\nnonce:\(Self.nonce)\n")
     }
 
+    static let sharedStart = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "tauri/core/src/elo/signed-start.txt")
+
+    @Test func aStartSignsTheSameTextAsTheWindowsFromTheSharedVector() throws {
+        let join = Elo.Join(code: "kc-abc-def", nick: "b1", invite: "eyJyb29tIjoieCJ9")
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", join: join)
+        let shared = try String(contentsOf: Self.sharedStart, encoding: .utf8)
+        #expect(Self.text(.sessionStart(start)) == shared)
+        #expect(!shared.contains("/Users"))
+    }
+
     @Test func aStartSortsItsArgsByTheBytesOfTheNameAndSignsOnlyTheHashOfTheInvite() {
         let join = Elo.Join(code: "kc-abc-def", nick: "b1", invite: "eyJyb29tIjoieCJ9")
-        let start = Elo.Start(preset: "builder", folder: "/Users/dev/code/side-project", name: "b1-side-project", join: join)
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", join: join)
         #expect(
             Self.text(.sessionStart(start))
                 == """
                 kiwibridge-elo-action-v1
                 action:session.start
-                folder:/Users/dev/code/side-project
                 join.code:kc-abc-def
                 join.invite.sha256:\(EloApproval.sha256Hex("eyJyb29tIjoieCJ9"))
                 join.nick:b1
                 name:b1-side-project
                 preset:builder
+                project:work/side-project
                 nonce:\(Self.nonce)
 
                 """)

@@ -25,7 +25,7 @@ pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
     }
 }
 
-fn show(app: &AppHandle) {
+pub fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let page: &Webview = window.as_ref();
         page.show().ok();

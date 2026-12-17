@@ -75,13 +75,51 @@ if ($Demo) {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
     }
   }
+  $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($card.HasExited) { throw "na demonstração, o app fechou sozinho com o cartão de aprovação (saída $($card.ExitCode))." }
+    $approve = "Aprovar com o Windows Hello"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $approve; $i++) {
+      $card.Refresh()
+      $said = Read-Window $card.MainWindowHandle
+      if ($said -notcontains $approve) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-approval-$sha.png")
+    if ($said -notcontains $approve -or $said -notcontains "Desligar tudo no Mac") {
+      throw "com --demo-approval, a janela devia mostrar o cartão 'Desligar tudo no Mac' com '$approve'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
+  }
+  $first = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-ask", "--section", "agents" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($first.HasExited) { throw "na demonstração, o app fechou sozinho com a pergunta da primeira abertura (saída $($first.ExitCode))." }
+    $question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $question; $i++) {
+      $first.Refresh()
+      $said = Read-Window $first.MainWindowHandle
+      if ($said -notcontains $question) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-ask-$sha.png")
+    if ($said -notcontains $question) {
+      throw "com --demo-ask, a janela devia mostrar a pergunta '$question'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
+  }
   $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração e do cartão de aprovação e da pergunta da primeira abertura em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Tray) {

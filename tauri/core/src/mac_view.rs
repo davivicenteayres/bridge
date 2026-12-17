@@ -156,6 +156,7 @@ pub enum Mood {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacAgent {
+    pub session: Option<String>,
     pub name: String,
     pub role: Option<AgentRole>,
     pub project: String,
@@ -188,6 +189,20 @@ impl MacView {
             agents: Vec::new(),
             settings: None,
         }
+    }
+
+    pub fn name_of(&self, session: &str) -> Option<String> {
+        self.agents
+            .iter()
+            .find(|agent| agent.session.as_deref() == Some(session))
+            .map(|agent| agent.name.clone())
+            .or_else(|| {
+                self.background
+                    .iter()
+                    .chain(&self.in_terminal)
+                    .find(|line| line.session_id.as_deref() == Some(session))
+                    .map(|line| line.label.clone())
+            })
     }
 }
 
@@ -276,6 +291,7 @@ fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
         Mood::Resting
     };
     MacAgent {
+        session: session.session.clone(),
         name,
         role,
         project: folder_name(&session.folder),
