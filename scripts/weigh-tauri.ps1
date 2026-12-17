@@ -3,6 +3,8 @@ param(
   [int]$Settle = 15,
   [double]$MaxMB = 150,
   [double]$MaxCpu = 1,
+  [ValidateScript({ $_ -gt 0 -and $_ % 2 -eq 1 })]
+  [int]$Samples = 3,
   [int]$Running = 0
 )
 $ErrorActionPreference = "Stop"
@@ -74,20 +76,50 @@ function Measure-Tree([int]$Top) {
   }
 }
 
+function Measure-Once([int]$Top) {
+  if (-not $env:WEIGH_PROCESS) { return Measure-Tree $Top }
+  $words = "$(& $env:WEIGH_PROCESS $Top $Seconds)".Trim() -split '\s+'
+  return [pscustomobject]@{
+    MB        = [double]::Parse($words[0], $invariant)
+    Cpu       = [double]::Parse($words[1], $invariant)
+    Processes = [int]$words[2]
+    PeakMB    = [double]::Parse($words[3], $invariant)
+    DrawsPage = $words[4] -eq "1"
+  }
+}
+
 $over = $false
-function Test-Weight([string]$Label, $Weight) {
-  $mb = $Weight.MB.ToString("0.0", $invariant)
-  $cpu = $Weight.Cpu.ToString("0.00", $invariant)
-  $peak = $Weight.PeakMB.ToString("0.0", $invariant)
-  Write-Output "${Label}: $mb MB (pico $peak MB) e $cpu% de CPU de média em $Seconds s, somando $($Weight.Processes) processos (teto: $MaxMB MB e $MaxCpu%)."
-  if ($Weight.MB -gt $MaxMB -or $Weight.Cpu -gt $MaxCpu) {
+function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage) {
+  $weights = [System.Collections.Generic.List[object]]::new()
+  for ($n = 1; $n -le $Samples; $n++) {
+    $weight = Measure-Once $Top
+    $weights.Add($weight)
+    $mb = $weight.MB.ToString("0.0", $invariant)
+    $cpu = $weight.Cpu.ToString("0.00", $invariant)
+    $peak = $weight.PeakMB.ToString("0.0", $invariant)
+    Write-Output "$Label, medida $n de ${Samples}: $mb MB (pico $peak MB) e $cpu% de CPU de média em $Seconds s, somando $($weight.Processes) processos."
+    if ($NeedsPage -and -not $weight.DrawsPage) {
+      Write-Output "  a medida $n não achou o msedgewebview2.exe com --type=renderer, o processo que desenha a página: a soma não vale."
+      $script:over = $true
+    }
+  }
+  $middle = [int][Math]::Floor($Samples / 2)
+  $middleMB = @($weights | ForEach-Object { $_.MB } | Sort-Object)[$middle]
+  $middleCpu = @($weights | ForEach-Object { $_.Cpu } | Sort-Object)[$middle]
+  $largestPeak = ($weights | Measure-Object -Property PeakMB -Maximum).Maximum
+  $processes = ($weights | Measure-Object -Property Processes -Maximum).Maximum
+  $mb = $middleMB.ToString("0.0", $invariant)
+  $cpu = $middleCpu.ToString("0.00", $invariant)
+  $peak = $largestPeak.ToString("0.0", $invariant)
+  Write-Output "${Label}: pico de $peak MB, o maior das $Samples medidas, e $cpu% de CPU de média em $Seconds s, a mediana delas ($mb MB de média), somando $processes processos (teto: $MaxMB MB no pico e $MaxCpu% de CPU)."
+  if ($largestPeak -gt $MaxMB -or $middleCpu -gt $MaxCpu) {
     Write-Output "  passou do teto."
     $script:over = $true
   }
 }
 
 if ($Running -ne 0) {
-  Test-Weight "a Bridge (pid $Running)" (Measure-Tree $Running)
+  Test-Weight "a Bridge (pid $Running)" $Running $false
   if ($over) { exit 1 }
   exit 0
 }
@@ -100,12 +132,7 @@ foreach ($sessions in 0, 5) {
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    $weight = Measure-Tree $app.Id
-    Test-Weight "demonstração com $sessions sessões" $weight
-    if (-not $weight.DrawsPage) {
-      Write-Output "  a medida não achou o msedgewebview2.exe com --type=renderer, o processo que desenha a página: a soma não vale."
-      $over = $true
-    }
+    Test-Weight "demonstração com $sessions sessões" $app.Id $true
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
