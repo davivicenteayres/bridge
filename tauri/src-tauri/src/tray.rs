@@ -69,14 +69,22 @@ pub fn start(app: &AppHandle, demo: bool) {
             }
         };
     app.manage(Tray(AtomicBool::new(has_tray)));
-    if has_tray && starts_in_the_tray(std::env::args()) {
-        log::write(
-            Level::Info,
-            Area::App,
-            "Abriu com o Windows, sem janela: a Bridge está na bandeja.",
-        );
-    } else {
-        show(app);
+    if has_tray
+        && starts_in_the_tray(std::env::args())
+        && let Some(window) = app.get_webview_window(WINDOW)
+    {
+        let hidden = window.hide();
+        let (level, line) = match hidden {
+            Ok(()) => (
+                Level::Info,
+                "Abriu com o Windows, sem janela: a Bridge está na bandeja.".to_owned(),
+            ),
+            Err(error) => (
+                Level::Error,
+                format!("Abriu com o Windows, mas não deu pra esconder a janela: {error}"),
+            ),
+        };
+        log::write(level, Area::App, &line);
     }
 }
 

@@ -1,4 +1,4 @@
-param([int]$Seconds = 10, [switch]$Demo)
+param([int]$Seconds = 10, [switch]$Demo, [switch]$Tray)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
@@ -74,3 +74,33 @@ if ($Demo) {
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Write-Output "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
 }
+
+if ($Tray) {
+  $open = Start-Process -FilePath $exe -PassThru
+  try {
+    Start-Sleep -Seconds 8
+    if ($open.HasExited) { throw "a Bridge de verdade fechou sozinha (saída $($open.ExitCode))." }
+    $open.Refresh()
+    if ($open.MainWindowTitle -ne "Bridge") { throw "a Bridge de verdade devia abrir com a janela 'Bridge' e mostra '$($open.MainWindowTitle)'." }
+    if (-not $open.CloseMainWindow()) { throw "a Bridge de verdade não recebeu o pedido de fechar a janela." }
+    Start-Sleep -Seconds 3
+    $open.Refresh()
+    if ($open.HasExited) { throw "fechar a janela fechou a Bridge (saída $($open.ExitCode)); ela devia seguir na bandeja." }
+    if ($open.MainWindowHandle -ne [IntPtr]::Zero) { throw "fechar a janela devia esconder a janela, e ela segue à vista ('$($open.MainWindowTitle)')." }
+  }
+  finally {
+    if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
+  }
+  $hidden = Start-Process -FilePath $exe -ArgumentList "--na-bandeja" -PassThru
+  try {
+    Start-Sleep -Seconds 8
+    if ($hidden.HasExited) { throw "aberta com --na-bandeja, a Bridge fechou sozinha (saída $($hidden.ExitCode))." }
+    $hidden.Refresh()
+    if ($hidden.MainWindowHandle -ne [IntPtr]::Zero) { throw "aberta com --na-bandeja, a Bridge devia começar sem janela, e mostra '$($hidden.MainWindowTitle)'." }
+  }
+  finally {
+    if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
+  }
+  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, e com --na-bandeja ela começa sem janela."
+}
+

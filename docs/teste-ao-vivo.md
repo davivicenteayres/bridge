@@ -472,7 +472,7 @@ O que procurar:
 
 # A bandeja e o "Abrir com o Windows" (T4764)
 
-Nada disto foi rodado num Windows de verdade: o CI compila e testa os pedidos com um registro falso.
+Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`); o ícone, o menu e o registro de verdade ficam pra este teste.
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.`
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`

@@ -171,7 +171,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
-        run: ./scripts/smoke-tauri.ps1 10 -Demo
+        run: ./scripts/smoke-tauri.ps1 10 -Demo -Tray
       - name: open the app on macOS, read the window and close it
         if: runner.os == 'macOS'
         working-directory: .

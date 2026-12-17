@@ -13,7 +13,6 @@
       {
         "label": "main",
         "title": "Bridge",
-        "visible": false,
         "width": 1120,
         "height": 760,
         "minWidth": 900,
