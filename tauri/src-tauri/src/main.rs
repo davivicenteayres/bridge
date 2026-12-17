@@ -5,6 +5,7 @@ mod elo;
 mod game_mode;
 mod history;
 mod log_place;
+mod mac_moves;
 mod mac_view;
 mod presets;
 mod settings;
@@ -108,6 +109,7 @@ fn main() -> ExitCode {
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
+    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
@@ -121,14 +123,14 @@ fn main() -> ExitCode {
     let elo = if demo {
         elo::Elo::demo()
     } else {
-        elo::Elo::default()
+        elo::Elo::real()
     };
     let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
-            elo::start(&link, demo);
+            elo::start(app.handle(), &link, demo, demo_approval);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -170,6 +172,7 @@ fn main() -> ExitCode {
         .manage(agents)
         .manage(place)
         .manage(elo)
+        .manage(mac_moves::Moves::default())
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
@@ -197,6 +200,10 @@ fn main() -> ExitCode {
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,
+            elo::elo_approvals,
+            elo::elo_answer,
+            mac_moves::mac_moves_offered,
+            mac_moves::mac_move,
         ])
         .build(tauri::generate_context!());
     let app = match built {

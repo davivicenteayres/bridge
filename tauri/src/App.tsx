@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
+import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
+import { useApproval } from "./elo/approval.ts";
 import type { Demo } from "./shell/places.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
@@ -94,7 +96,7 @@ export function Shell({
       </div>
       {covered ? (
         <div className="over">
-          <div className="over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
+          <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
             {over}
           </div>
         </div>
@@ -109,6 +111,7 @@ export function App() {
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
   const status = useShellStatus();
+  const approval = useApproval();
 
   useEffect(() => {
     let current = true;
@@ -159,7 +162,9 @@ export function App() {
   }, []);
 
   const over =
-    ask.state === "asking" ? (
+    approval !== null ? (
+      <LiveApprovalCard key={approval.id} card={approval} />
+    ) : ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
   return <Shell key={start} here={here} link={link} status={status} start={start} over={over} />;
