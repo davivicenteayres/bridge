@@ -2,6 +2,7 @@
 
 mod agents;
 mod presets;
+mod settings;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -93,6 +94,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let demo = bridge_core::demo::wants_demo(std::env::args());
+    let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
@@ -110,6 +112,11 @@ fn main() -> ExitCode {
             } else {
                 app.path().data_dir()?
             };
+            app.manage(if demo {
+                settings::SettingsFile::for_demo(data.clone(), demo_ask)
+            } else {
+                settings::SettingsFile::at(data.clone())
+            });
             app.manage(presets::Presets::at(data));
             Ok(())
         })
@@ -128,6 +135,8 @@ fn main() -> ExitCode {
             presets::duplicate_preset,
             presets::reset_preset,
             presets::delete_preset,
+            settings::read_settings,
+            settings::set_accepts_warnings,
         ])
         .build(tauri::generate_context!());
     let app = match built {
