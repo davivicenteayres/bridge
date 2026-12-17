@@ -248,7 +248,13 @@ public actor EloConversation {
 
     private func answer(_ request: Elo.Request, emit: (@Sendable (String) -> Void)?) async -> String {
         let id = request.id
-        if request.command.action.changesTheMac, let refusal = await refusal(request) { return EloOut.failure(id, refusal) }
+        var approved: Elo.Checked?
+        if request.command.action.changesTheMac {
+            switch await approval(request) {
+            case .failure(let refusal): return EloOut.failure(id, refusal)
+            case .success(let checked): approved = checked
+            }
+        }
         switch request.command {
         case .macStatus:
             return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host()))
@@ -262,7 +268,7 @@ public actor EloConversation {
             let history = await mac.history()
             return EloOut.ok(id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems))
         case .macPresets, .sessionStart, .sessionStop:
-            return await sessionsAnswer(request)
+            return await sessionsAnswer(request, approved: approved)
         case .eloChallenge(let asked):
             return await challenge(id, asked)
         case .macPark, .macResume, .crossingToWindows, .crossingToMac:
