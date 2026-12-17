@@ -107,4 +107,52 @@ struct ForbiddenCheckTests {
         #expect(!result.output.contains("d.ts"))
         #expect(result.output.contains("10 uso(s)"))
     }
+
+    static let winSysFolders = tauriFolders + ["tauri/win-sys/src"]
+    static let winSysLints = [
+        #"undocumented_unsafe_blocks = "deny""#, #"multiple_unsafe_ops_per_block = "deny""#, #"unsafe_op_in_unsafe_fn = "deny""#,
+    ]
+    static let unsafeBlock = "fn a() {\n    // SAFETY: x\n    un" + "safe { b() };\n}\n"
+
+    static func winSysManifest(_ lints: [String], workspace: Bool = false) -> String {
+        "[package]\nname = \"bridge-win-sys\"\n\n[lints\(workspace ? "" : ".clippy")]\n" + (workspace ? "workspace = true\n" : "")
+            + lints.joined(separator: "\n") + "\n"
+    }
+
+    @Test func onlyWinSysMayUseUnsafe() async throws {
+        let allowed = try await run(
+            ["tauri/win-sys/src/x.rs": Self.unsafeBlock, "tauri/win-sys/Cargo.toml": Self.winSysManifest(Self.winSysLints)],
+            folders: Self.winSysFolders)
+        #expect(allowed.status == 0, "\(allowed.output)")
+        let refused = try await run(
+            [
+                "tauri/win-sys/src/x.rs": Self.unsafeBlock, "tauri/win-sys/Cargo.toml": Self.winSysManifest(Self.winSysLints),
+                "tauri/core/src/x.rs": Self.unsafeBlock,
+            ], folders: Self.winSysFolders)
+        #expect(refused.status == 1)
+        #expect(refused.output.contains("tauri/core/src/x.rs:3: un" + "safe"))
+        #expect(!refused.output.contains("win-sys/src/x.rs"))
+        #expect(refused.output.contains("1 uso(s)"))
+    }
+
+    @Test(arguments: winSysLints)
+    func winSysWithoutOneOfItsLintsIsRefused(_ missing: String) async throws {
+        let result = try await run(
+            [
+                "tauri/win-sys/src/x.rs": Self.unsafeBlock,
+                "tauri/win-sys/Cargo.toml": Self.winSysManifest(Self.winSysLints.filter { $0 != missing }),
+            ], folders: Self.winSysFolders)
+        #expect(result.status == 1)
+        #expect(result.output.contains("perdeu o lint \(missing)"), "\(result.output)")
+    }
+
+    @Test func winSysTakingTheWorkspaceLintsIsRefused() async throws {
+        let result = try await run(
+            [
+                "tauri/win-sys/src/x.rs": Self.unsafeBlock,
+                "tauri/win-sys/Cargo.toml": Self.winSysManifest(Self.winSysLints, workspace: true),
+            ], folders: Self.winSysFolders)
+        #expect(result.status == 1)
+        #expect(result.output.contains("herda os lints do workspace"), "\(result.output)")
+    }
 }
