@@ -1,4 +1,7 @@
 mod approval;
+mod approvals;
+#[cfg(test)]
+mod approvals_tests;
 mod approver;
 mod client;
 mod command;
@@ -17,6 +20,7 @@ mod pairing_tests;
 mod tests;
 
 pub use approval::{HEADER, signed_text};
+pub use approvals::{ApprovalCard, ApprovalChanges, Approvals, BUSY, EXPIRED, Signer};
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{
     Approval, Challenge, EloClient, EloConnection, EloError, Failure, MacHello, PING_EVERY,
