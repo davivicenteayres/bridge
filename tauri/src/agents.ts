@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
-import type { Mood } from "./characters/characters.ts";
+import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
 
 export const shownValues = [
@@ -28,6 +28,16 @@ export type AgentLine = {
   endAction: string | null;
   attachCommand: string | null;
   parked: string | null;
+  role: Role | null;
+  seat: SeatLine | null;
+};
+
+export type SeatLine = {
+  handle: string;
+  channel: string;
+  task: { id: string; title: string } | null;
+  needsPerson: boolean;
+  waiting: string | null;
 };
 
 export type AgentsView = {
@@ -59,6 +69,39 @@ function parseShown(value: unknown): Shown | null {
   return shownValues.find((shown) => shown === value) ?? null;
 }
 
+function parseRole(value: unknown): Role | null | undefined {
+  if (value === null || value === undefined) return null;
+  return roles.find((role) => role === value) ?? undefined;
+}
+
+function parseTask(value: unknown): SeatLine["task"] | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const id = text(value["id"]);
+  const title = text(value["title"]);
+  return id === null || title === null ? undefined : { id, title };
+}
+
+export function parseSeat(value: unknown): SeatLine | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const handle = text(value["handle"]);
+  const channel = text(value["channel"]);
+  const task = parseTask(value["task"]);
+  const waiting = optionalText(value["waiting"]);
+  const { needsPerson } = value;
+  if (
+    handle === null ||
+    channel === null ||
+    task === undefined ||
+    waiting === undefined ||
+    typeof needsPerson !== "boolean"
+  ) {
+    return undefined;
+  }
+  return { handle, channel, task, needsPerson, waiting };
+}
+
 export function parseLine(value: unknown): AgentLine | null {
   if (!isRecord(value)) return null;
   const id = text(value["id"]);
@@ -71,6 +114,8 @@ export function parseLine(value: unknown): AgentLine | null {
   const endAction = optionalText(value["endAction"]);
   const parked = optionalText(value["parked"]);
   const shown = parseShown(value["shown"]);
+  const role = parseRole(value["role"]);
+  const seat = parseSeat(value["seat"]);
   const { inTerminal, canResume } = value;
   if (
     id === null ||
@@ -82,6 +127,8 @@ export function parseLine(value: unknown): AgentLine | null {
     attachCommand === undefined ||
     endAction === undefined ||
     parked === undefined ||
+    role === undefined ||
+    seat === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
     typeof canResume !== "boolean"
@@ -101,6 +148,8 @@ export function parseLine(value: unknown): AgentLine | null {
     endAction,
     attachCommand,
     parked,
+    role,
+    seat,
   };
 }
 
@@ -142,6 +191,18 @@ export function parseNote(value: unknown): Note | null {
   const { problem } = value;
   if (said === null || typeof problem !== "boolean") return null;
   return { text: said, problem };
+}
+
+export function lineMood(line: AgentLine): Mood {
+  return line.seat?.needsPerson ? "needsYou" : moodOf(line.shown);
+}
+
+export function seatTitle(line: AgentLine): string | undefined {
+  return line.seat ? `@${line.seat.handle} no canal ${line.seat.channel}` : undefined;
+}
+
+export function taskWords(seat: SeatLine): string {
+  return seat.task ? seat.task.title : "sem tarefa";
 }
 
 export function moodOf(shown: Shown): Mood {

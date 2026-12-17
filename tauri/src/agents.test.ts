@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  lineMood,
   moodOf,
   parseAgents,
   parseConfirmation,
@@ -7,6 +8,7 @@ import {
   sessionsLine,
   shownValues,
   shownWords,
+  taskWords,
   type AgentsView,
 } from "./agents.ts";
 
@@ -23,6 +25,8 @@ const line = {
   endAction: "Parar",
   attachCommand: "claude attach 4c86d518",
   parked: null,
+  role: null,
+  seat: null,
 };
 
 test("the answer from the core is checked before it becomes a type", () => {
@@ -106,4 +110,58 @@ test("the confirmation and the note of a stop are checked too", () => {
   });
   expect(parseNote({ text: "x", problem: "no" })).toBeNull();
   expect(parseNote("x")).toBeNull();
+});
+
+const seat = {
+  handle: "wren",
+  channel: "side-project",
+  task: { id: "T7", title: "Lista de sessões" },
+  needsPerson: false,
+  waiting: null,
+};
+
+test("the channels seat of a line is read whole, or the line is refused", () => {
+  const view = parseAgents({
+    computer: "windows",
+    background: [{ ...line, role: "builder", seat }],
+    inTerminal: [{ ...line, role: null, seat: null }],
+    problem: null,
+  });
+  expect(view?.background[0]?.role).toBe("builder");
+  expect(view?.background[0]?.seat).toEqual(seat);
+  expect(view?.inTerminal[0]?.seat).toBeNull();
+  expect(
+    parseAgents({
+      computer: "windows",
+      background: [{ ...line, role: undefined, seat: undefined }],
+      inTerminal: [],
+      problem: null,
+    })?.background[0]?.seat,
+  ).toBeNull();
+  for (const wrong of [
+    { role: "boss" },
+    { seat: "wren" },
+    { seat: { ...seat, handle: 3 } },
+    { seat: { ...seat, needsPerson: "yes" } },
+    { seat: { ...seat, task: { id: "T7" } } },
+    { seat: { ...seat, waiting: 31 } },
+  ]) {
+    expect(
+      parseAgents({
+        computer: "windows",
+        background: [{ ...line, ...wrong }],
+        inTerminal: [],
+        problem: null,
+      }),
+    ).toBeNull();
+  }
+});
+
+test("a seat waiting for the person turns the character to needs-you, and no task says so", () => {
+  const working = { ...line, shown: "working" as const, role: null, seat };
+  expect(lineMood(working)).toBe("working");
+  expect(lineMood({ ...working, seat: { ...seat, needsPerson: true } })).toBe("needsYou");
+  expect(lineMood({ ...working, seat: null })).toBe("working");
+  expect(taskWords(seat)).toBe("Lista de sessões");
+  expect(taskWords({ ...seat, task: null })).toBe("sem tarefa");
 });

@@ -66,7 +66,7 @@ pub async fn list_agents(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
 ) -> Result<AgentsView, String> {
-    let mut view = agents::view(&agents.sessions.list().await);
+    let mut view = agents::listed(&agents.sessions, &agents.kiwi).await;
     agents::mark_parked(&mut view, &game.parked());
     Ok(view)
 }
