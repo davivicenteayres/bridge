@@ -146,6 +146,8 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
    - Depois dos args entram as linhas do `signed` do challenge, cada uma como veio, na ordem em que veio. O Mac monta as dele com a mesma função do texto (`Elo.Line.text`), então as duas pontas não divergem. Num build, são `repo:`, `commit:` (40 hex) e `command:`. Num `session.start` sem `name`, é `mac.name:` com o nome que o Mac escolheu e mostrou no `summary`: se esse nome mudar entre o challenge e o pedido (outra sessão o tomou), o texto não bate e o pedido volta `not_allowed`.
 3. Manda o pedido com `"approval":{"key","nonce","signature"}` (`signature` em base64 padrão). O Mac remonta o texto **com os `args` do pedido conferidos e os dados dele**, nunca com um texto do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e só então roda.
 
+**No Windows (T4863), quem pede a digital é o cartão, não o Mac.** O cartão tem como título a ação nas palavras do Windows, montada por quem pediu (`what`, por exemplo "Trazer @b1 pra cá"); o `summary` do Mac vem embaixo, só como detalhe. O texto assinado é sempre o do passo 2, montado no Windows: o `summary` nunca entra nele, então um Mac que mente no `summary` não faz a pessoa assinar outra coisa. O Windows dá 110 s pra aprovar (o `nonce` vale 120 s): passou disso, ele larga o pedido de aprovação, o cartão fecha, e nada é mandado. Uma recusa também não manda nada.
+
 O `elo.challenge` é livre, então o Mac guarda **no máximo 8 `nonce` abertos** por conexão (o mais velho sai quando chega o 9º) e apaga todos quando a conexão cai.
 
 Assinatura errada, `nonce` vencido, já usado ou de outra ação ou outros `args`, chave não registrada, ou pedido que muda algo sem `approval`: `not_allowed`, e nada roda.
@@ -184,7 +186,7 @@ Cada ação que muda algo entra no histórico do Mac com "pelo Windows".
 
 ## 9. Onde está no código
 
-**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
+**Lado do Windows** (Bridge em Tauri): `tauri/core/src/elo/` (T3492), o cliente do protocolo, o texto assinado e o código do registro. O `moves.rs` (T4863) é o executor das cinco ações que mudam o Mac pelo Windows (`MacMove`), e o `approver.rs` é a fronteira com o cartão do Windows Hello (`Approver`). Ele monta o texto com as linhas do `signed` do `elo.challenge` copiadas como vieram, antes do `nonce:`, e manda cada linha em ASCII. Ele lê o pipe o tempo todo, mesmo sem pedido aberto, então um elo parado percebe na hora que o relé caiu ou que o Mac mandou `bye`, e a tela deixa de dizer que está ligado (T4309). O pipe com o DACL e o Windows Hello ficam no `tauri/win-sys`.
 
 **Lado do Mac:**
 
