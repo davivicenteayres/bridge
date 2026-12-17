@@ -1,6 +1,9 @@
 mod approval;
 mod client;
 mod command;
+mod invite;
+#[cfg(test)]
+mod invite_tests;
 mod lines;
 mod link;
 #[cfg(test)]
@@ -18,6 +21,7 @@ pub use client::{
     Progress, QUIET, VERSION, connect, text_to_sign,
 };
 pub use command::{Command, Join, NoArgs, Pair, Request, Session, Start, sha256_hex};
+pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use pair::pair_code;
