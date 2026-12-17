@@ -2,10 +2,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bridge_core::demo;
 use bridge_core::sessions::Sessions;
 use bridge_core::{
-    ClaudeHost, Computer, GameMode, HistoryStore, ModeEvent, ModeTarget, ParkedStore,
-    ProcessRunner, SeatKeeper, WindowsMode, find_kiwi,
+    ClaudeHost, CommandRunner, Computer, GameMode, HistoryStore, ModeEvent, ModeTarget,
+    ParkedStore, ProcessRunner, SeatKeeper, WindowsMode, find_kiwi,
 };
 use tauri::State;
 use tauri::ipc::Channel;
@@ -20,13 +21,21 @@ impl WindowsGameMode {
         let runner = Arc::new(ProcessRunner);
         let sessions = Sessions::new(ClaudeHost::detect(), runner.clone());
         let seats = SeatKeeper::new(runner, find_kiwi(Computer::Windows));
+        Self::with(GameMode::new(
+            sessions,
+            seats,
+            ParkedStore::windows_in(data_dir),
+            Some(HistoryStore::in_data_dir(data_dir)),
+        ))
+    }
+
+    pub fn demo(runner: Arc<dyn CommandRunner>, data_dir: &Path) -> Self {
+        Self::with(demo::demo_game_mode(Computer::current(), runner, data_dir))
+    }
+
+    const fn with(mode: GameMode) -> Self {
         Self {
-            mode: GameMode::new(
-                sessions,
-                seats,
-                ParkedStore::windows_in(data_dir),
-                Some(HistoryStore::in_data_dir(data_dir)),
-            ),
+            mode,
             running: Mutex::new(None),
         }
     }

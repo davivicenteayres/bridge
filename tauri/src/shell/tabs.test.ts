@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { nextTab, tabForKeys } from "./tabs.ts";
+import { nextTab, parseTab, tabForKeys } from "./tabs.ts";
 
 const keys = (
   key: string,
@@ -27,4 +27,10 @@ test("the arrows walk the tabs and wrap around", () => {
   expect(nextTab("agents", 1)).toBe("bridge");
   expect(nextTab("agents", -1)).toBe("settings");
   expect(nextTab("settings", 1)).toBe("agents");
+});
+
+test("a start tab from outside is only one of the six", () => {
+  expect(parseTab("presets")).toBe("presets");
+  expect(parseTab("history")).toBe("history");
+  for (const wrong of [null, "", "Presets", "nope", 3]) expect(parseTab(wrong)).toBeNull();
 });

@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AgentActions, AgentLine, AgentsState } from "../agents.ts";
+import type { AgentActions, AgentLine, AgentsState, Asking } from "../agents.ts";
 import type { Here } from "../here.ts";
-import { AgentsTab } from "./AgentsTab.tsx";
+import { AgentsTab, EndCard } from "./AgentsTab.tsx";
 
 const windows: Here = { state: "known", computer: "windows" };
-const nothing: AgentActions = { resume: () => {}, copy: () => {} };
+const nothing: AgentActions = {
+  resume: () => {},
+  copy: () => {},
+  end: () => {},
+  confirm: () => {},
+  cancel: () => {},
+};
 
 function line(over: Partial<AgentLine>): AgentLine {
   return {
@@ -18,6 +24,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     shown: "working",
     inTerminal: false,
     canResume: false,
+    endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
     ...over,
   };
@@ -35,7 +42,7 @@ function render(agents: AgentsState): string {
   );
 }
 
-test("the sessions of this computer show with their state and buttons, without Parar for now", () => {
+test("the sessions of this computer show with their state and buttons", () => {
   const page = renderToStaticMarkup(
     <AgentsTab
       here={windows}
@@ -48,10 +55,11 @@ test("the sessions of this computer show with their state and buttons, without P
             label: "web-server-rev",
             shown: "asleep",
             canResume: true,
+            endAction: "Tirar da lista",
             attachCommand: null,
           }),
         ],
-        [line({ id: "a-3", label: "exp", inTerminal: true, attachCommand: null })],
+        [line({ id: "a-3", label: "exp", inTerminal: true, endAction: null, attachCommand: null })],
       )}
     />,
   );
@@ -62,7 +70,8 @@ test("the sessions of this computer show with their state and buttons, without P
   expect(text).toContain("trabalhando");
   expect(text).toContain("dormindo");
   expect(text).toContain("no terminal");
-  expect(page).not.toContain(">Parar<");
+  expect(page.match(/>Parar</g)?.length).toBe(1);
+  expect(page.match(/>Tirar da lista</g)?.length).toBe(1);
   expect(page.match(/>Retomar</g)?.length).toBe(1);
   expect(page).toContain(
     'aria-label="Copiar o comando que abre a sessão side-project-b1 no Windows"',
@@ -83,6 +92,7 @@ test("a button for a session being changed waits, and a note says how it went", 
     />,
   );
   expect(page).toMatch(/<button type="button" class="capsule" disabled="">Retomar<\/button>/);
+  expect(page).toMatch(/<button type="button" class="capsule" disabled="">Parar<\/button>/);
   expect(page).toContain('<p class="session-note problem">Não achei a sessão a-1.</p>');
 });
 
@@ -113,4 +123,59 @@ test("the other computer waits for the link, without made-up sessions", () => {
     "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
   );
   expect(text).not.toContain("exp");
+});
+
+const asking: Asking = {
+  line: line({}),
+  confirmation: {
+    title: "Parar a sessão side-project-b1?",
+    action: "Parar",
+    message:
+      "A sessão para no Windows e sai da lista. O assento de @b1 no canal side-project fica livre.",
+  },
+};
+
+test("the confirmation says what happens to the seat and offers Cancelar first", () => {
+  const card = renderToStaticMarkup(<EndCard asking={asking} actions={nothing} />);
+  expect(plain(card)).toContain("Parar a sessão side-project-b1?");
+  expect(plain(card)).toContain("O assento de @b1 no canal side-project fica livre.");
+  expect(card.indexOf(">Cancelar<")).toBeLessThan(card.indexOf(">Parar<"));
+  expect(card).toContain('<button type="button" class="capsule danger">Parar</button>');
+});
+
+test("the confirmation is a modal dialog only while it asks", () => {
+  const open = renderToStaticMarkup(
+    <AgentsTab here={windows} actions={nothing} agents={seen([line({})])} asking={asking} />,
+  );
+  expect(open).toContain('<dialog class="ask-dialog">');
+  const closed = renderToStaticMarkup(
+    <AgentsTab here={windows} actions={nothing} agents={seen([line({})])} />,
+  );
+  expect(closed).not.toContain("<dialog");
+});
+
+test("how a stop went stays on the card after the line leaves the list", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([])}
+      notice={{
+        text: "A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.",
+        problem: false,
+      }}
+    />,
+  );
+  expect(page).toContain(
+    '<p class="session-notice" role="status">A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.</p>',
+  );
+  const stuck = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([])}
+      notice={{ text: "O assento de @b1 ficou segurado, sem sessão.", problem: true }}
+    />,
+  );
+  expect(stuck).toContain('class="session-notice problem"');
 });

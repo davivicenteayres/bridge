@@ -25,6 +25,7 @@ export type AgentLine = {
   shown: Shown;
   inTerminal: boolean;
   canResume: boolean;
+  endAction: string | null;
   attachCommand: string | null;
 };
 
@@ -66,6 +67,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const shortId = optionalText(value["shortId"]);
   const sessionId = optionalText(value["sessionId"]);
   const attachCommand = optionalText(value["attachCommand"]);
+  const endAction = optionalText(value["endAction"]);
   const shown = parseShown(value["shown"]);
   const { inTerminal, canResume } = value;
   if (
@@ -76,6 +78,7 @@ export function parseLine(value: unknown): AgentLine | null {
     shortId === undefined ||
     sessionId === undefined ||
     attachCommand === undefined ||
+    endAction === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
     typeof canResume !== "boolean"
@@ -92,6 +95,7 @@ export function parseLine(value: unknown): AgentLine | null {
     shown,
     inTerminal,
     canResume,
+    endAction,
     attachCommand,
   };
 }
@@ -111,6 +115,29 @@ export function parseAgents(value: unknown): AgentsView | null {
   if (computer === null || background === null || inTerminal === null || problem === undefined)
     return null;
   return { computer, background, inTerminal, problem };
+}
+
+export type Confirmation = { title: string; action: string; message: string };
+
+export type Note = { text: string; problem: boolean };
+
+export type Asking = { line: AgentLine; confirmation: Confirmation };
+
+export function parseConfirmation(value: unknown): Confirmation | null {
+  if (!isRecord(value)) return null;
+  const title = text(value["title"]);
+  const action = text(value["action"]);
+  const message = text(value["message"]);
+  if (title === null || action === null || message === null) return null;
+  return { title, action, message };
+}
+
+export function parseNote(value: unknown): Note | null {
+  if (!isRecord(value)) return null;
+  const said = text(value["text"]);
+  const { problem } = value;
+  if (said === null || typeof problem !== "boolean") return null;
+  return { text: said, problem };
 }
 
 export function moodOf(shown: Shown): Mood {
@@ -184,28 +211,33 @@ function why(error: unknown): string {
 export type AgentActions = {
   resume: (line: AgentLine) => void;
   copy: (line: AgentLine) => void;
+  end: (line: AgentLine) => void;
+  confirm: () => void;
+  cancel: () => void;
 };
 
-export type LineNotes = Record<string, { text: string; problem: boolean } | undefined>;
+export type LineNotes = Record<string, Note | undefined>;
+
+const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
 export function useAgents(every = 10_000): {
   agents: AgentsState;
   busy: ReadonlySet<string>;
   notes: LineNotes;
+  asking: Asking | null;
+  notice: Note | null;
   actions: AgentActions;
 } {
   const [agents, setAgents] = useState<AgentsState>({ state: "looking" });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [notes, setNotes] = useState<LineNotes>({});
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [notice, setNotice] = useState<Note | null>(null);
 
   const look = useCallback(async () => {
     try {
       const view = parseAgents(await invoke("list_agents"));
-      setAgents(
-        view
-          ? { state: "seen", view }
-          : { state: "failed", why: "O núcleo respondeu num formato que a tela não conhece." },
-      );
+      setAgents(view ? { state: "seen", view } : { state: "failed", why: unknownAnswer });
     } catch (error) {
       setAgents({ state: "failed", why: why(error) });
     }
@@ -221,11 +253,11 @@ export function useAgents(every = 10_000): {
   }, [look, every]);
 
   const act = useCallback(
-    async (line: AgentLine, run: () => Promise<unknown>, done: string) => {
+    async (line: AgentLine, run: () => Promise<Note>) => {
       setBusy((now) => new Set(now).add(line.id));
       try {
-        await run();
-        setNotes((now) => ({ ...now, [line.id]: { text: done, problem: false } }));
+        const note = await run();
+        setNotes((now) => ({ ...now, [line.id]: note }));
       } catch (error) {
         setNotes((now) => ({ ...now, [line.id]: { text: why(error), problem: true } }));
       } finally {
@@ -243,8 +275,55 @@ export function useAgents(every = 10_000): {
   const actions: AgentActions = {
     resume: (line) => {
       if (line.sessionId)
-        void act(line, () => invoke("resume_agent", { sessionId: line.sessionId }), "Retomada.");
+        void act(line, async () => {
+          await invoke("resume_agent", { sessionId: line.sessionId });
+          return { text: "Retomada.", problem: false };
+        });
     },
+    end: (line) => {
+      const shortId = line.shortId;
+      if (!shortId || !line.endAction) return;
+      setBusy((now) => new Set(now).add(line.id));
+      invoke("end_confirmation", { shortId })
+        .then(
+          (answer) => {
+            const confirmation = parseConfirmation(answer);
+            if (confirmation) setAsking({ line, confirmation });
+            else setNotes((now) => ({ ...now, [line.id]: { text: unknownAnswer, problem: true } }));
+          },
+          (error: unknown) =>
+            setNotes((now) => ({ ...now, [line.id]: { text: why(error), problem: true } })),
+        )
+        .finally(() =>
+          setBusy((now) => {
+            const next = new Set(now);
+            next.delete(line.id);
+            return next;
+          }),
+        );
+    },
+    confirm: () => {
+      const line = asking?.line;
+      setAsking(null);
+      if (!line?.shortId) return;
+      const shortId = line.shortId;
+      setNotice(null);
+      setBusy((now) => new Set(now).add(line.id));
+      invoke("end_agent", { shortId })
+        .then(
+          (answer) => setNotice(parseNote(answer) ?? { text: unknownAnswer, problem: true }),
+          (error: unknown) => setNotice({ text: why(error), problem: true }),
+        )
+        .finally(() => {
+          setBusy((now) => {
+            const next = new Set(now);
+            next.delete(line.id);
+            return next;
+          });
+          void look();
+        });
+    },
+    cancel: () => setAsking(null),
     copy: (line) => {
       const command = line.attachCommand;
       if (!command) return;
@@ -263,5 +342,5 @@ export function useAgents(every = 10_000): {
     },
   };
 
-  return { agents, busy, notes, actions };
+  return { agents, busy, notes, asking, notice, actions };
 }

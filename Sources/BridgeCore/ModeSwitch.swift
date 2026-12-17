@@ -83,11 +83,11 @@ struct ModeRun: Sendable {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
         guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar o modo jogo") }
         let loaded: ParkedSessions?
-        do { loaded = try store.load() } catch { return fail(.resumeSessions, error.description) }
+        do { loaded = try await store.load() } catch { return fail(.resumeSessions, error.description) }
         guard let parked = loaded, !parked.sessions.isEmpty else {
             emit(.step(.resumeSessions, .skipped("Nada guardado do modo jogo")))
             emit(.step(.releaseSeats, .skipped("Nada guardado do modo jogo")))
-            do { try store.clear() } catch { return fail(.releaseSeats, error.description) }
+            do { try await store.clear() } catch { return fail(.releaseSeats, error.description) }
             recordHistory { try $0.closeOpen(at: Date()) }
             return (true, "O Windows voltou ao trabalho")
         }
@@ -103,7 +103,7 @@ struct ModeRun: Sendable {
             }
             let label = Self.label(session)
             let message = session.resumeMessage(after: Self.resumeOpening)
-            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message)) {
+            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message, name: session.resumableName)) {
             case .success(let started):
                 emit(.output(.resumeSessions, "retomada: \(label)" + (started.note.map { " (\($0))" } ?? "")))
                 back.append(session)
@@ -132,7 +132,7 @@ struct ModeRun: Sendable {
         recordHistory { try $0.recordReturn(parkedAt: parked.parkedAt, back: Set(back.map(\.sessionID)), everyoneBack: left.isEmpty) }
         let remaining = left + stillHeld
         do {
-            if remaining.isEmpty { try store.clear() } else { try store.save(ParkedSessions(parkedAt: parked.parkedAt, sessions: remaining)) }
+            if remaining.isEmpty { try await store.clear() } else { try await store.save(ParkedSessions(parkedAt: parked.parkedAt, sessions: remaining)) }
         } catch {
             return (false, error.description)
         }
@@ -153,13 +153,13 @@ struct ModeRun: Sendable {
         emit(.step(.listSessions, .done("\(alive.count) rodando, \(open.count - alive.count) dormindo")))
 
         let earlier: ParkedSessions?
-        do { earlier = try store.load() } catch { return fail(.listSessions, error.description) }
+        do { earlier = try await store.load() } catch { return fail(.listSessions, error.description) }
         var parked = earlier ?? ParkedSessions(sessions: [])
         for session in open {
             guard let sessionID = session.sessionID, !parked.sessions.contains(where: { $0.sessionID == sessionID }) else { continue }
             parked.sessions.append(ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
         }
-        do { try store.save(parked) } catch { return fail(.listSessions, error.description) }
+        do { try await store.save(parked) } catch { return fail(.listSessions, error.description) }
 
         await waitTurns(of: alive, now: now)
         if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
@@ -219,7 +219,7 @@ struct ModeRun: Sendable {
         }
     }
 
-    func holdSeats(of open: [BackgroundSession], in start: ParkedSessions, store: ParkedSessionsStore) async -> ParkedSessions {
+    func holdSeats(of open: [BackgroundSession], in start: ParkedSessions, store: any ParkedJournal) async -> ParkedSessions {
         var parked = start
         guard !open.isEmpty else {
             emit(.step(.holdSeats, .skipped("Nenhuma sessão aberta")))
@@ -248,7 +248,7 @@ struct ModeRun: Sendable {
             case .success(let token):
                 parkedSeat.token = token
                 parked.sessions[index].seat = parkedSeat
-                do { try store.save(parked) } catch { problems.append(error.description) }
+                do { try await store.save(parked) } catch { problems.append(error.description) }
                 held += 1
             case .failure(let error):
                 problems.append("@\(seat.handle): \(error)")
@@ -275,7 +275,7 @@ struct ModeRun: Sendable {
         return (failed, problems)
     }
 
-    func undoPark(_ parked: ParkedSessions, earlier: ParkedSessions?, store: ParkedSessionsStore) async -> (Bool, String) {
+    func undoPark(_ parked: ParkedSessions, earlier: ParkedSessions?, store: any ParkedJournal) async -> (Bool, String) {
         let keep = Set((earlier?.sessions ?? []).map(\.sessionID))
         let heldNow = parked.sessions.filter { !keep.contains($0.sessionID) && $0.seat?.token != nil }
         let (failed, problems) = await releaseSeats(of: heldNow)
@@ -285,9 +285,9 @@ struct ModeRun: Sendable {
         let restored = (earlier?.sessions ?? []) + failed
         do {
             if restored.isEmpty && earlier == nil {
-                try store.clear()
+                try await store.clear()
             } else {
-                try store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
+                try await store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
             }
         } catch {
             return (false, "Cancelado, mas não regravei o diário do modo jogo: \(error)")

@@ -274,6 +274,11 @@ small {
   font-size: 15px;
 }
 
+.capsule.danger {
+  background: var(--red);
+  color: light-dark(#fff, #1a0505);
+}
+
 .capsule:disabled {
   cursor: default;
   opacity: 0.55;
@@ -343,7 +348,6 @@ small {
   display: inline-grid;
   place-items: center;
   flex: none;
-  padding: 11%;
   border-radius: 25%;
   background: color-mix(in srgb, var(--role) 12%, transparent);
 }
@@ -575,6 +579,38 @@ small {
   left: 19px;
 }
 
+.switch:disabled {
+  opacity: 0.5;
+}
+
+.link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: LinkText;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.more {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.first-question {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+}
+
+.first-question h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .presets {
   display: grid;
   grid-template-columns: minmax(220px, 280px) 1fr;
@@ -801,6 +837,14 @@ small {
   gap: 6px;
 }
 
+.session-notice {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  line-height: 1.4;
+}
+
 .session-note {
   margin: 4px 0 0 40px;
   font-size: 11.5px;
@@ -808,6 +852,40 @@ small {
 
 .computer.away {
   opacity: 0.8;
+}
+
+.ask-dialog {
+  width: min(520px, calc(100% - 64px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+
+.ask-dialog::backdrop {
+  background: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
+  backdrop-filter: blur(6px);
+}
+
+.ask {
+  padding: 20px 22px;
+}
+
+.ask-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.ask-message {
+  margin: 0 0 16px;
+  line-height: 1.45;
+}
+
+.ask-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .mode-buttons {
@@ -853,11 +931,6 @@ small {
   font-size: 12px;
 }
 
-.capsule.danger {
-  background: var(--red);
-  color: #fff;
-}
-
 .mode-progress {
   width: 100%;
 }
@@ -873,30 +946,4 @@ small {
 
 .done-line {
   color: var(--green);
-}
-
-dialog.ask {
-  width: min(440px, 90vw);
-  padding: 20px;
-  border: 0;
-  border-radius: 18px;
-  background: Canvas;
-  color: CanvasText;
-  box-shadow: 0 12px 40px var(--glass-shadow);
-}
-
-dialog.ask::backdrop {
-  background: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
-  backdrop-filter: blur(6px);
-}
-
-dialog.ask h2 {
-  margin-bottom: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-dialog.ask .buttons {
-  margin-top: 16px;
-  justify-content: flex-end;
 }

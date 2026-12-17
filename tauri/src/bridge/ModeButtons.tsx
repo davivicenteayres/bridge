@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Glass } from "../shell/Glass.tsx";
 import {
   advance,
   coreMode,
@@ -124,23 +125,24 @@ export function ConfirmFree({
   return (
     <dialog
       ref={dialog}
-      className="ask"
-      aria-label="Liberar o Windows?"
+      className="ask-dialog"
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
       }}
     >
-      <h2>Liberar o Windows?</h2>
-      <p className="secondary">{freeMessage(target, agents, minutes)}</p>
-      <div className="buttons">
-        <button type="button" className="capsule" autoFocus onClick={onCancel}>
-          Cancelar
-        </button>
-        <button type="button" className="capsule danger" onClick={onConfirm}>
-          {target === "freeNow" ? "Liberar agora" : "Liberar o Windows"}
-        </button>
-      </div>
+      <Glass className="ask" tint="red" label="Liberar o Windows?">
+        <h2 className="ask-title">Liberar o Windows?</h2>
+        <p className="ask-message">{freeMessage(target, agents, minutes)}</p>
+        <div className="ask-buttons">
+          <button type="button" className="capsule" autoFocus onClick={onCancel}>
+            Cancelar
+          </button>
+          <button type="button" className="capsule danger" onClick={onConfirm}>
+            {target === "freeNow" ? "Liberar agora" : "Liberar o Windows"}
+          </button>
+        </div>
+      </Glass>
     </dialog>
   );
 }

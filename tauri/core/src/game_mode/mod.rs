@@ -4,17 +4,17 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::command::{CommandRequest, CommandResult, CommandRunner};
+use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
 use crate::history::HistoryStore;
 use crate::parked::{ParkedSeat, ParkedSession, ParkedSessions, ParkedStore};
 use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS};
+use crate::session_end::SEAT_TOKEN;
 use crate::sessions::checks::{first_line, folder_problem, is_valid_session_id, is_valid_short_id};
 use crate::sessions::{Kind, Session, SessionError, SessionResume, Sessions, State, Status};
 use crate::stamp::Stamp;
 
 pub const RESUME_OPENING: &str = "O Windows voltou do modo jogo.";
 pub const NO_KIWI: &str = "Sem kiwi no Windows: nada acorda as sessões paradas.";
-pub const SEAT_TOKEN_VARIABLE: &str = "KIWI_SEAT_TOKEN";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModeTarget {
@@ -229,7 +229,7 @@ impl SeatKeeper {
         ];
         let request = CommandRequest::new(kiwi, arguments, self.timeout)
             .in_folder(folder)
-            .with_env(SEAT_TOKEN_VARIABLE, token);
+            .with_env(SEAT_TOKEN, Secret::new(token));
         let result = self.runner.run(request).await;
         let what = format!("Devolver o assento de @{}", seat.handle);
         Self::failure(&what, &result).map_or(Ok(()), Err)

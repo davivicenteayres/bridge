@@ -1,0 +1,32 @@
+name: advisories
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/advisories.yml
+      - scripts/ci-cargo-deny.sh
+      - scripts/fixtures/deny-forbidden-license/**
+      - tauri/deny.toml
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    name: tauri / advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        working-directory: tauri
+        run: |
+          rustup toolchain install
+          cargo --version
+      - name: known advisories and licenses of every crate
+        run: scripts/ci-cargo-deny.sh
