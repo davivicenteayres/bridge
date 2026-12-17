@@ -76,3 +76,4 @@ if ($failed -gt 0) {
   exit 1
 }
 Write-Output "test-weigh: a pesagem usa a mediana de 3 medidas; uma alta solta não derruba e duas derrubam."
+exit 0
