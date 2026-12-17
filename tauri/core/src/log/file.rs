@@ -1,7 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::computer::Computer;
@@ -99,8 +99,27 @@ impl LogFile {
 
     pub fn append(&self, line: &str, now: SystemTime) -> Rotation {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        self.append_to(&mut state, line, now)
+    }
+
+    pub fn try_append(&self, line: &str, now: SystemTime) -> Option<Rotation> {
+        let mut state = match self.state.try_lock() {
+            Ok(state) => state,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        Some(self.append_to(&mut state, line, now))
+    }
+
+    #[cfg(test)]
+    pub(super) fn while_held<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _held = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        work()
+    }
+
+    fn append_to(&self, state: &mut State, line: &str, now: SystemTime) -> Rotation {
         if state.file.is_none() {
-            self.open(&mut state, now);
+            self.open(state, now);
         }
         let length = line.len() as u64 + 1;
         let too_old = state
@@ -121,7 +140,7 @@ impl LogFile {
                 state.retry = now.checked_add(RETRY);
                 rotation = Rotation::Failed;
             }
-            self.open(&mut state, now);
+            self.open(state, now);
         }
         let Some(file) = state.file.as_mut() else {
             return rotation;
@@ -465,6 +484,18 @@ mod tests {
             .open(file.path())
             .unwrap();
         a_blocked_turn_loses_nothing(&folder, &file, start, || drop(held));
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_line_that_cannot_wait_is_dropped_while_the_file_is_busy_instead_of_hanging() {
+        let folder = folder();
+        let file = LogFile::new(&folder, "bridge");
+        let now = SystemTime::now();
+        file.append("antes", now);
+        assert_eq!(file.while_held(|| file.try_append("no meio", now)), None);
+        assert_eq!(file.try_append("depois", now), Some(Rotation::NotDue));
+        assert_eq!(read(file.path()), "antes\ndepois\n");
         fs::remove_dir_all(folder).ok();
     }
 

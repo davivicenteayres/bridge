@@ -112,6 +112,21 @@ impl BridgeLog {
         }
     }
 
+    pub fn try_write(&self, level: Level, area: Area, text: &str) -> bool {
+        let Some(file) = &self.file else {
+            return false;
+        };
+        let now = SystemTime::now();
+        let line = format!(
+            "{} {} {}: {}",
+            file::stamp(now),
+            level.name(),
+            area.name(),
+            self.clean(text)
+        );
+        file.try_append(&line, now).is_some()
+    }
+
     pub fn command(&self, ran: &Ran, result: &CommandResult, elapsed: Duration) {
         let area = ran
             .hint

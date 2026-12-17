@@ -135,7 +135,7 @@ impl AppLog {
     pub fn panicked(&self, what: &str) {
         let what = self.log.clean(what);
         self.log
-            .write(Level::Error, Area::App, &format!("Pânico: {what}"));
+            .try_write(Level::Error, Area::App, &format!("Pânico: {what}"));
         if let Some(marker) = &self.marker {
             marker.closing(&format!("pânico: {what}"));
         }
@@ -379,6 +379,31 @@ mod tests {
         assert_eq!(lines[1], "error app: Pânico: uma tarefa quebrou");
         assert_eq!(lines[2], "info app: Fechando: sair.");
         assert!(!AppRunMarker::new(&folder).path().exists());
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn a_panic_while_the_log_file_is_busy_does_not_hang_and_still_leaves_its_record() {
+        let folder = folder();
+        let app = AppLog::open(
+            Some(LogFile::new(&folder, "bridge")),
+            "/Users/dev",
+            100,
+            "Bridge",
+            UNIX_EPOCH,
+        );
+        let log = app.log();
+        let Some(file) = log.file() else {
+            return;
+        };
+        file.while_held(|| app.panicked("quebrou no meio de uma linha"));
+        assert_eq!(lines(&folder), ["info app: Bridge abriu (pid 100)."]);
+        assert_eq!(
+            AppRunMarker::new(&folder)
+                .read()
+                .and_then(|run| run.closed_by),
+            Some("pânico: quebrou no meio de uma linha".to_owned())
+        );
         fs::remove_dir_all(folder).ok();
     }
 

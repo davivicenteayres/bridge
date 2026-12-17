@@ -32,7 +32,7 @@ pub fn open_request(
     computer: Computer,
     file: &LogFile,
     system_root: Option<&str>,
-) -> CommandRequest {
+) -> Result<CommandRequest, String> {
     let folder = file.folder().to_string_lossy().into_owned();
     let request = match computer {
         Computer::Mac => {
@@ -49,11 +49,20 @@ pub fn open_request(
                 .map(|root| root.trim_end_matches('\\'))
                 .filter(|root| !root.is_empty())
                 .unwrap_or(r"C:\Windows");
-            CommandRequest::new(format!(r"{root}\explorer.exe"), [folder], OPEN_TIMEOUT)
+            if folder.contains('"') {
+                return Err("A pasta do log tem aspas no caminho: não dá pra abrir.".to_owned());
+            }
+            let folder = match folder.trim_end_matches('\\') {
+                trimmed if trimmed.ends_with(':') => folder.as_str(),
+                trimmed => trimmed,
+            };
+            let nothing: [&str; 0] = [];
+            CommandRequest::new(format!(r"{root}\explorer.exe"), nothing, OPEN_TIMEOUT)
+                .with_raw_argument(format!("\"{folder}\""))
                 .expecting([1])
         }
     };
-    request.in_area(Area::App)
+    Ok(request.in_area(Area::App))
 }
 
 pub fn open_outcome(computer: Computer, result: &CommandResult) -> Result<(), String> {
@@ -124,35 +133,60 @@ mod tests {
     fn on_the_mac_the_file_is_shown_in_the_finder_and_the_folder_when_there_is_no_file_yet() {
         let folder = std::env::temp_dir().join(format!("kb-place-{}", std::process::id()));
         let file = LogFile::new(&folder, "bridge-tauri");
-        let empty = open_request(Computer::Mac, &file, None);
+        let empty = open_request(Computer::Mac, &file, None).unwrap();
         assert_eq!(empty.executable, "/usr/bin/open");
         assert_eq!(empty.arguments, [folder.to_string_lossy()]);
         file.append("uma linha", SystemTime::now());
-        let written = open_request(Computer::Mac, &file, None);
+        let written = open_request(Computer::Mac, &file, None).unwrap();
         assert_eq!(
             written.arguments,
             ["-R".into(), file.path().to_string_lossy()]
         );
         assert_eq!(written.log.area, Some(Area::App));
+        assert_eq!(written.raw_argument, None);
         fs::remove_dir_all(folder).ok();
     }
 
     #[test]
     fn on_windows_the_folder_opens_in_the_explorer_of_the_system_folder() {
         let file = LogFile::new(r"C:\Users\dev\AppData\Local\Bridge\Logs", "bridge");
-        let request = open_request(Computer::Windows, &file, Some(r"D:\Windows\"));
+        let request = open_request(Computer::Windows, &file, Some(r"D:\Windows\")).unwrap();
         assert_eq!(request.executable, r"D:\Windows\explorer.exe");
+        assert!(request.arguments.is_empty());
         assert_eq!(
-            request.arguments,
-            [r"C:\Users\dev\AppData\Local\Bridge\Logs"]
+            request.raw_argument.as_deref(),
+            Some(r#""C:\Users\dev\AppData\Local\Bridge\Logs""#)
         );
         assert_eq!(request.log.expected, [1]);
         for missing in [None, Some("")] {
             assert_eq!(
-                open_request(Computer::Windows, &file, missing).executable,
+                open_request(Computer::Windows, &file, missing)
+                    .unwrap()
+                    .executable,
                 r"C:\Windows\explorer.exe"
             );
         }
+    }
+
+    #[test]
+    fn a_comma_or_a_space_in_the_folder_goes_inside_quotes_so_the_explorer_reads_one_folder() {
+        let raw = |folder: &str| {
+            open_request(Computer::Windows, &LogFile::new(folder, "bridge"), None)
+                .map(|request| request.raw_argument.unwrap_or_default())
+        };
+        assert_eq!(
+            raw(r"C:\Users\Dev, Test\AppData\Local\Bridge\Logs"),
+            Ok(r#""C:\Users\Dev, Test\AppData\Local\Bridge\Logs""#.to_owned())
+        );
+        assert_eq!(
+            raw(r"C:\Users\dev\Logs\"),
+            Ok(r#""C:\Users\dev\Logs""#.to_owned())
+        );
+        assert_eq!(raw(r"D:\"), Ok(r#""D:\""#.to_owned()));
+        assert_eq!(
+            raw(r#"C:\Users\dev" /select,C:\Windows"#),
+            Err("A pasta do log tem aspas no caminho: não dá pra abrir.".to_owned())
+        );
     }
 
     #[test]

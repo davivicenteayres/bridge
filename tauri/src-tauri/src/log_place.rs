@@ -46,8 +46,7 @@ pub async fn open_log(place: State<'_, LogPlace>) -> Result<(), String> {
         .map_err(|error| format!("Não deu pra criar a pasta do log: {error}"))?;
     let computer = Computer::current();
     let root = std::env::var("SystemRoot").ok();
-    let result = runner
-        .run(open_request(computer, file, root.as_deref()))
-        .await;
+    let request = open_request(computer, file, root.as_deref())?;
+    let result = runner.run(request).await;
     open_outcome(computer, &result)
 }
