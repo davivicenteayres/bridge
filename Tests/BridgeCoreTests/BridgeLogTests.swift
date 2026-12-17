@@ -94,7 +94,8 @@ private func contents(_ folder: URL) -> String {
         #expect(rows.count >= 19)
         for row in rows {
             try #require(row.count == 3)
-            #expect(LogText.scrub(String(row[1]), home: String(row[0])) == String(row[2]), "home \(row[0])")
+            let got = LogText.scrub(String(row[1]), home: String(row[0]))
+            #expect(got == String(row[2]), "home \(row[0]), entra \(row[1]), saiu \(got)")
         }
     }
 

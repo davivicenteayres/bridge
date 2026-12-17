@@ -124,7 +124,13 @@ public enum LogText {
             "%USERPROFILE%"
         }
         out = out.replacing(
-            #/(^|[^A-Za-z0-9_.\-\\/]|/mnt/[A-Za-z])((?:\\\\|\\/|/|\\)(?i:users|home)(?:\\\\|\\/|/|\\))[^/\\":*?<>|\r\n\t]*[^/\\":*?<>|\r\n\t ]/#
+            #/((?:^|[^A-Za-z0-9_.\-\\/])(?:\\/|/)(?:(?:mnt|cygdrive)(?:\\/|/))?[A-Za-z])((?:\\/|/)(?i:users)(?:\\\\|\\/|/|\\))[^/\\":*?<>|\r\n\t]*[^/\\":*?<>|\r\n\t ]/#
+        ) { "\($0.output.1)\($0.output.2)‹pessoa›" }
+        out = out.replacing(
+            #/((?:^|[^A-Za-z0-9_.\-\\/])/*)((?:\\/|/)(?:(?i:users)(?:\\\\|\\/|/|\\)(?!(?i:shared)(?:[/\\"':*?<>|\s]|$))|(?i:home)(?:\\\\|\\/|/|\\)))[^/\\":*?<>|'\s]+/#
+        ) { "\($0.output.1)\($0.output.2)‹pessoa›" }
+        out = out.replacing(
+            #/(^|[^A-Za-z0-9_.\-\\/])((?:\\\\|\\)(?i:users|home)(?:\\\\|\\/|/|\\))[^/\\":*?<>|\r\n\t]*[^/\\":*?<>|\r\n\t ]/#
         ) { "\($0.output.1)\($0.output.2)‹pessoa›" }
         out = out.replacing(/[A-Za-z0-9_\-+\/=.]{20,}/) { match in
             let text = String(match.output)
