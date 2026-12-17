@@ -20,9 +20,19 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub accepts_warnings: Option<bool>,
+    #[serde(
+        rename = "abreComWindows",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub opens_with_windows: Option<bool>,
 }
 
 impl Settings {
+    pub fn opens_with_the_system(&self) -> bool {
+        self.opens_with_windows == Some(true)
+    }
+
     pub fn accepts_alone(&self) -> bool {
         self.accepts_warnings == Some(true)
     }
@@ -88,6 +98,13 @@ impl SettingsStore {
     pub fn set_accepts_warnings(&self, on: bool) -> Result<Settings, SettingsError> {
         let mut settings = self.load()?;
         settings.accepts_warnings = Some(on);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
+    pub fn set_opens_with_windows(&self, on: bool) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.opens_with_windows = Some(on);
         self.write(&settings)?;
         Ok(settings)
     }
@@ -201,6 +218,23 @@ mod tests {
             Err(SettingsError::Unreadable(_))
         ));
         assert_eq!(fs::read_to_string(store.path())?, "{not json");
+        Ok(())
+    }
+
+    #[test]
+    fn opening_with_windows_starts_off_and_is_kept_beside_the_other_answer()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = Folder::new("abre");
+        let store = folder.store();
+        assert_eq!(store.load()?.opens_with_windows, None);
+        assert!(!store.load()?.opens_with_the_system());
+        store.set_accepts_warnings(true)?;
+        let on = store.set_opens_with_windows(true)?;
+        assert!(on.opens_with_the_system());
+        assert_eq!(on.accepts_warnings, Some(true));
+        let text = fs::read_to_string(store.path())?;
+        assert!(text.contains("\"abreComWindows\": true"), "{text}");
+        assert!(!store.set_opens_with_windows(false)?.opens_with_the_system());
         Ok(())
     }
 

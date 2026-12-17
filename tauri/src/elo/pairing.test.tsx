@@ -159,7 +159,7 @@ test("a Windows without Hello or a key that can't be read has no button", () => 
 test("the card sits in the Mac connection group on Windows, and never on the Mac", () => {
   const view = {
     state: "read",
-    saved: { acceptsWarnings: true },
+    saved: { acceptsWarnings: true, opensWithWindows: null },
     saving: false,
     problem: null,
   } as const;
@@ -172,6 +172,7 @@ test("the card sits in the Mac connection group on Windows, and never on the Mac
       view={view}
       log={{ state: "none" }}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
       pair={card}
     />,
@@ -184,6 +185,7 @@ test("the card sits in the Mac connection group on Windows, and never on the Mac
       view={view}
       log={{ state: "none" }}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
     />,
   );

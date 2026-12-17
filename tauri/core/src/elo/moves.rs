@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Session};
+use super::command::{Command, NoArgs, Session, Start};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
 pub const APPROVE_WITHIN: Duration = Duration::from_secs(110);
@@ -20,6 +20,7 @@ pub enum MacMove {
     Stop { session: String },
     Park,
     Resume,
+    Start(Start),
 }
 
 impl MacMove {
@@ -33,6 +34,7 @@ impl MacMove {
             Self::Stop { session: id } => Command::SessionStop(session(id)),
             Self::Park => Command::MacPark(NoArgs {}),
             Self::Resume => Command::MacResume(NoArgs {}),
+            Self::Start(start) => Command::SessionStart(start.clone()),
         }
     }
 
@@ -77,6 +79,10 @@ impl MacMove {
             Self::Stop { .. } => format!("Parar {who} no Mac"),
             Self::Park => "Desligar tudo no Mac".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
+            Self::Start(start) => match name {
+                Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
+                None => format!("Abrir uma sessão em {} no Mac", start.project),
+            },
         }
     }
 }
@@ -125,6 +131,8 @@ impl MacMover for DemoMover {
             "session.stop",
             "mac.park",
             "mac.resume",
+            "mac.presets",
+            "session.start",
         ]
         .map(str::to_owned)
         .to_vec()
@@ -136,6 +144,7 @@ impl MacMover for DemoMover {
             Command::CrossingToMac(_) => "A sessão sai do Windows e abre no Mac.",
             Command::SessionStop(_) => "A sessão para no Mac.",
             Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
+            Command::SessionStart(_) => "Uma sessão nova abre em segundo plano no Mac.",
             _ => "As sessões guardadas voltam a rodar no Mac.",
         };
         Box::pin(std::future::ready(Ok(Challenge {

@@ -469,7 +469,7 @@ depois; os outros rodam.
 | Passo | Precisa |
 |---|---|
 | W1 | O instalador NSIS como artefato do CI, com o `sha256` (T5145) |
-| W2 | O "＋ Sessão" da Bridge do Windows ligado (T5151; hoje desligado no `main`) |
+| W2 | O "＋ Sessão" da Bridge do Windows (T5151 e T5188) e o "Abrir no terminal" (T5457) |
 | W3 | A bandeja e o "Abrir com o Windows" (#105, T4764) |
 | W4 | O log ligado no app (#91, T4418) |
 | W5 | O rodapé do elo por `Channel` (#113, T5042) e os cartões do Mac (#99, T4590) |
@@ -490,7 +490,7 @@ depois; os outros rodam.
 | 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. O "Desligar tudo" para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
 | 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
 | 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
-| 🔑 W10: os passos 1 e 2 do T1 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
+| 🔑 W10.1 e W10.2 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
 
 ## W1. Instalação
 
@@ -532,9 +532,20 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    nome `kb-w2b`. Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
    mostra o botão pra aceitar, e o dono decide. A sessão aparece na lista e no `claude agents`, com
    pid.
-5. **Limpar:** "Parar" nas duas, conferir que somem do `claude agents`, e apagar a pasta, a conversa
-   de cada uma em `%USERPROFILE%\.claude\projects\` (na pasta com `kb-w-2` no nome) e os
-   `%USERPROFILE%\.claude\jobs\<id>`.
+5. **Abrir no terminal (T5457):** "Abrir no terminal" na linha da `kb-w2`. O terminal padrão do
+   Windows abre com o `claude attach` dela, mostrando a conversa, e a linha diz "Abri a sessão kb-w2
+   no terminal do Windows." Fechar o terminal não para a sessão: ela continua no `claude agents`.
+6. **Abrir no terminal uma sessão dormindo:** fechar o processo da `kb-w2` sem parar a sessão, com o
+   pid dela no `claude agents --json --all`:
+   ```sh
+   ssh windows 'Stop-Process -Id <pid>'
+   ```
+   A linha da `kb-w2` vira "dormindo", com "Retomar" e, como no Mac, "Abrir no terminal". O botão
+   abre o terminal padrão com o `claude attach` dela; anotar o que ele mostra (a conversa, ou o
+   recado do `claude`).
+7. **Limpar:** "Parar" ou "Tirar da lista" nas duas, conferir que somem do `claude agents`, e apagar
+   a pasta, a conversa de cada uma em `%USERPROFILE%\.claude\projects\` (na pasta com `kb-w-2` no
+   nome) e os `%USERPROFILE%\.claude\jobs\<id>`.
 → caixa **"Bridge no Windows abre, lista as sessões `--bg` de lá e abre uma nova, sem o Mac"**.
 
 ## W3. Bandeja e "Abrir com o Windows"
@@ -642,24 +653,45 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
    [ -e "$K" ] && echo "já existe: para" || { mkdir -p "$(dirname "$K")" && echo '{}' > "$K"; }
    ```
    🔑 **"Mandar pro Mac" o `b1`** na Bridge do Windows. A travessia recusa antes de segurar o
-   assento, com "O Mac já tem uma chave de b1 nesse canal: um agente com esse nome já mora aqui.". O
+   assento. O Windows diz só "O Mac não deixou essa travessia. Ficaram avisos no Mac: abra a Ponte
+   lá." (sem nenhum caminho do Mac, T5289), e a **Ponte do Mac** mostra a travessia com "O Mac já tem
+   uma chave de b1 nesse canal: um agente com esse nome já mora aqui." até alguém fechar. O
    `b1` continua rodando no Windows (pid no `claude agents` de lá), e o assento dele não muda no
    `kiwi seat list`. Desfazer: `rm "$K"`.
 2. **O contrário:** com o `b1` no Mac (depois de uma travessia normal) e a mesma chave de mentira em
-   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa com
-   "O Windows já tem a chave do b1: nunca duas cópias." Desfazer apagando o arquivo.
+   `%USERPROFILE%\.kiwi\identities\<id do kb-teste>\b1.json` no Windows, "Trazer pra cá" recusa. A
+   Ponte do Mac mostra "O Windows já tem a chave do b1: nunca duas cópias.", e o Windows recebe só a
+   frase fixa. Desfazer apagando o arquivo.
 3. **Uma sessão com o mesmo nome no destino:** com uma sessão de teste `b1` já aberta no Mac, numa
    outra pasta (`claude --bg --name b1 --model haiku` em `/private/tmp/kb-w-9`), mandar o `b1` do
    Windows pro Mac. **Anotar** o que a Bridge faz: o `claude agents` do Mac nunca pode ficar com duas
    sessões que o canal confunda (o mesmo `@b1` em dois pids). Se ficar, para e abre tarefa.
-4. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
+4. **Dois agentes em seguida, pedidos pelo Windows:** com a chave de mentira do passo 1 e um `b2` de
+   teste que atravessa normal, mandar os dois pro Mac de uma vez na Bridge do Windows ("1 de 2", "2 de
+   2"). A Ponte do Mac fica com **um cartão com as duas linhas**: a recusa do `b1`, com a frase da
+   chave, e o `b2` chegado, com os avisos dele. Nada some quando o segundo começa; o cartão só sai
+   quando alguém fecha. O Windows recebe só as frases fixas.
+5. **Limpar:** as chaves de mentira, a sessão da `kb-w-9`, a pasta e a conversa dela. A travessia
    normal do `b1` volta a passar.
 → parte da caixa **"As mesmas funções…"** (a travessia nos dois sentidos).
 
 ## W10. Memória e CPU
 
-O passo **T1 (#104, T4725)**: a Bridge instalada, parada e com 5 sessões, com o
-`scripts\weigh-tauri.ps1 -Running <pid>`. **Teto:** até 150 MB e 1% de CPU de média nas duas medidas.
+O CI já pesa a demonstração nos dois sistemas (`scripts/weigh-tauri.ps1` e `scripts/weigh-tauri.sh`,
+no `tauri / windows` e no `tauri / macos-smoke`, #104, T4725). Aqui o peso é o da Bridge instalada, com
+sessões de verdade.
+
+1. 🔑 **Parada:** a Bridge instalada aberta na aba Agentes, sem sessão de teste. No PowerShell, com o
+   `scripts\weigh-tauri.ps1` deste repo:
+   ```powershell
+   .\scripts\weigh-tauri.ps1 -Running (Get-Process bridge | Sort-Object StartTime | Select-Object -First 1).Id
+   ```
+   Ele soma o `bridge.exe` e os processos do WebView2 que nascem dele por 60 s, três vezes seguidas,
+   imprime a média e o pico de cada vez, e sai com erro se a mediana da CPU ou o maior pico de
+   memória passar do teto.
+2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
+   **Teto:** até 150 MB de pico e 1% de CPU de média (a mediana das três medidas), nas duas pesagens.
+3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
 
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma
@@ -704,3 +736,23 @@ O que procurar:
 3. **Seguir o arquivo com o `Get-Content -Wait` enquanto ele gira.** Quem segura o arquivo aberto pode impedir o giro no Windows. O esperado: a linha `O arquivo do log passou do limite e não deu pra girar…` aparece no máximo uma vez por minuto, nenhuma linha se perde, os `bridge.1.log` a `bridge.3.log` continuam lá, e o giro acontece depois que o `Get-Content` fecha.
 4. **O botão "Abrir o log" no Windows.** Tem que abrir a pasta `%LOCALAPPDATA%\Bridge\Logs` no Explorador. A pasta vai entre aspas na linha de comando, pra uma vírgula ou um espaço no nome do usuário não abrir outra pasta; isso só foi conferido pela linha de comando num teste do CI, nunca com o Explorador abrindo de verdade.
 5. No Mac, sair com ⌘Q e pelo botão de fechar a janela: os dois têm que deixar `Fechando` e `Fechou.`.
+
+# A bandeja e o "Abrir com o Windows" (T4764)
+
+Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde, que abrir de novo traz a mesma janela sem subir outra Bridge e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`); um teste grava o valor numa chave descartável do registro do runner e confere as aspas. O ícone, o menu e a chave `Run` de verdade ficam pra este teste.
+
+1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
+2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
+3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac". Conferir o valor, sem admin:
+
+```sh
+ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge'
+```
+
+   O dado tem que ser o caminho do `bridge.exe` instalado, entre aspas, com `--na-bandeja`.
+4. **Reiniciar o Windows.** Depois de entrar na conta, a Bridge tem que estar na bandeja, sem janela, e o Mac tem que achar o elo sozinho. O log diz `Abriu com o Windows, sem janela: a Bridge está na bandeja.`
+5. **Desligar o interruptor.** O `reg query` acima tem que responder que não achou o valor.
+6. **O instalador.** Instalar pelo `.exe` do CI não pode pedir admin (instalação por usuário).
+7. **Abrir de novo com a Bridge na bandeja.** Fechar a janela e abrir a Bridge pelo menu Iniciar: a mesma janela volta, pra frente das outras, e o Gerenciador de Tarefas mostra um `bridge.exe` só. O log ganha `Abriram a Bridge de novo: a janela desta voltou.` e **não** ganha outra linha de `abriu (pid N)`. O ícone da bandeja continua um só.
+8. **Um pedido do Windows Hello com a Bridge na bandeja.** Com dois agentes no Mac, clicar em "Trazer 2 pra cá" na Ponte, aprovar o primeiro cartão e fechar a janela na hora. O cartão do segundo agente tem que trazer a janela de volta sozinho, com o cartão do Windows Hello na tela, e o log ganha `A página voltou: a janela está à vista.`
+

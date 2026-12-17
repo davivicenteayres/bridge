@@ -4,11 +4,17 @@ import { hereComputer, type Here } from "../here.ts";
 import { seenLine, type MacSettings, type MacView } from "../mac/macView.ts";
 import { other } from "../shell/places.ts";
 
-export type Saved = { acceptsWarnings: boolean | null };
+export type Saved = { acceptsWarnings: boolean | null; opensWithWindows: boolean | null };
 
 export type SettingsView =
   | { state: "reading" }
-  | { state: "read"; saved: Saved; saving: boolean; problem: string | null }
+  | {
+      state: "read";
+      saved: Saved;
+      saving: boolean;
+      problem: string | null;
+      failed?: "accepts" | "opens";
+    }
   | { state: "unreadable"; problem: string };
 
 export type LogView =
@@ -22,6 +28,7 @@ export type Row = {
   on?: boolean;
   enabled?: boolean;
   more?: boolean;
+  toggles?: "accepts" | "opens";
   mono?: boolean;
   action?: { label: string; enabled: boolean };
 };
@@ -50,6 +57,10 @@ export const texts = {
     "O Mac não conseguiu ler essa lista. Enquanto isso, nenhum agente muda de computador.",
   noProjectFolders: "Nenhum projeto com pasta escolhida no Mac.",
   macOpens: "Quem abre a conexão é o Mac: o elo liga nos Ajustes da Bridge de lá.",
+  opensWithWindows:
+    "A Bridge abre sozinha quando você entra no Windows e fica na bandeja, sem janela. É ela que o Mac procura pra ligar o elo.",
+  opensOff:
+    "Desligado, o Mac perde o elo quando o Windows reinicia, até você abrir a Bridge. Vale ligar.",
   terminal:
     "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
   log: "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
@@ -66,6 +77,7 @@ export const texts = {
 } as const;
 
 export const acceptName = "Aceitar sozinha os avisos do Claude Code";
+export const opensName = "Abrir com o Windows";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -73,14 +85,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseSaved(value: unknown): Saved | null {
   if (!isRecord(value)) return null;
+  const opens = value["abreComWindows"] ?? null;
+  if (opens !== null && typeof opens !== "boolean") return null;
   const accepts = value["aceitaAvisos"] ?? null;
   if (accepts !== null && typeof accepts !== "boolean") return null;
-  return { acceptsWarnings: accepts };
+  return { acceptsWarnings: accepts, opensWithWindows: opens };
 }
 
 export type SettingsSource = {
   read: () => Promise<Saved>;
   setAcceptsWarnings: (on: boolean) => Promise<Saved>;
+  setOpensWithWindows: (on: boolean) => Promise<Saved>;
   logFolder: () => Promise<string | null>;
   openLog: () => Promise<void>;
 };
@@ -116,6 +131,7 @@ async function saidOr<T>(answer: Promise<T>): Promise<T> {
 export const coreSettings: SettingsSource = {
   read: () => checked(invoke("read_settings")),
   setAcceptsWarnings: (on) => checked(invoke("set_accepts_warnings", { on })),
+  setOpensWithWindows: (on) => checked(invoke("set_opens_with_windows", { on })),
   logFolder: async () => {
     const folder: unknown = await saidOr(invoke("log_folder"));
     return typeof folder === "string" && folder !== "" ? folder : null;
@@ -144,7 +160,7 @@ function sessionsRow(view: SettingsView): Row {
     case "read": {
       const says: string[] = [texts.sessions];
       if (view.saved.acceptsWarnings === null) says.push(texts.notAnswered);
-      if (view.problem) says.push(view.problem);
+      if (view.problem && view.failed !== "opens") says.push(view.problem);
       return {
         name: acceptName,
         says,
@@ -154,6 +170,17 @@ function sessionsRow(view: SettingsView): Row {
       };
     }
   }
+}
+
+function opensRow(view: SettingsView): Row {
+  if (view.state !== "read") {
+    return { name: opensName, says: [texts.opensWithWindows], on: false, enabled: false };
+  }
+  const on = view.saved.opensWithWindows === true;
+  const says: string[] = [texts.opensWithWindows];
+  if (!on) says.push(texts.opensOff);
+  if (view.problem && view.failed === "opens") says.push(view.problem);
+  return { name: opensName, says, on, enabled: !view.saving, toggles: "opens" };
 }
 
 function logRow(log: LogView): Row {
@@ -246,7 +273,7 @@ export function settingsGroups(
       id: "connection",
       title: `Conexão com o ${there}`,
       says: there === "Mac" ? texts.macOpens : texts.onMac,
-      rows: [],
+      rows: there === "Mac" ? [opensRow(view)] : [],
     },
     { id: "terminal", title: "No terminal", says: texts.terminal, rows: [] },
     { id: "log", title: "Log", says: texts.log, rows: [logRow(log)] },

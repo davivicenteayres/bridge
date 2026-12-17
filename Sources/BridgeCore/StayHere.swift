@@ -32,6 +32,12 @@ public struct StayHereList: Sendable, Equatable, Codable {
             + "nem os arquivos nem a conversa dele vão pro \(destination). Ele fica neste Mac."
     }
 
+    public func eloRefusal(handle: String, macFolder: String) -> String? {
+        guard covering(macPath: macFolder) != nil else { return nil }
+        return "O \(handle) trabalha numa pasta marcada como \"nunca sai daqui\" no Mac: "
+            + "nem os arquivos nem a conversa dele vão pro Windows."
+    }
+
     @discardableResult
     public mutating func add(_ path: String, at date: Date = Date()) -> Bool {
         let clean = Self.standardized(path)
