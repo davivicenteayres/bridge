@@ -20,6 +20,7 @@ struct FakeKeys {
     deleted: AtomicUsize,
     refuse: Option<&'static str>,
     refuse_delete: Option<&'static str>,
+    unreadable: bool,
 }
 
 impl HelloKeys for FakeKeys {
@@ -30,6 +31,9 @@ impl HelloKeys for FakeKeys {
     }
 
     fn public_key(&self) -> Option<Vec<u8>> {
+        if self.unreadable {
+            return None;
+        }
         self.key.lock().unwrap().clone()
     }
 
@@ -255,7 +259,7 @@ async fn removing_the_key_deletes_it_from_the_hello_and_says_there_is_none() {
 }
 
 #[tokio::test]
-async fn removing_when_there_is_no_key_touches_nothing() {
+async fn removing_with_no_key_still_asks_the_hello_which_has_nothing_to_delete() {
     let without = keys(None);
     assert_eq!(
         remove_key(&without).await,
@@ -264,7 +268,19 @@ async fn removing_when_there_is_no_key_touches_nothing() {
             has_key: false
         })
     );
-    assert_eq!(without.deleted.load(Ordering::SeqCst), 0);
+    assert_eq!(without.deleted.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_read_is_still_deleted_never_taken_for_gone() {
+    let hidden = Arc::new(FakeKeys {
+        key: Mutex::new(Some(vec![7; 8])),
+        unreadable: true,
+        ..FakeKeys::default()
+    });
+    assert!(remove_key(&hidden).await.is_ok());
+    assert_eq!(hidden.deleted.load(Ordering::SeqCst), 1);
+    assert_eq!(*hidden.key.lock().unwrap(), None);
 }
 
 #[tokio::test]

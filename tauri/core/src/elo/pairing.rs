@@ -92,9 +92,6 @@ pub async fn key_state<K: HelloKeys>(keys: &Arc<K>) -> KeyState {
 pub async fn remove_key<K: HelloKeys>(keys: &Arc<K>) -> Result<KeyState, PairProblem> {
     let removing = Arc::clone(keys);
     blocking(move || {
-        if removing.public_key().is_none() {
-            return Ok(());
-        }
         removing
             .delete_key()
             .map_err(|why| PairProblem::Hello(why.to_string()))
