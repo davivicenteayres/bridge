@@ -8,8 +8,12 @@ use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner
 use crate::computer::Computer;
 use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
 use crate::history::HistoryStore;
+use crate::mac_view::{
+    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSource, MacStatus,
+};
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
+use crate::stamp::Stamp;
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -146,6 +150,81 @@ impl DemoSession {
             r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true}}"#,
             self.project, self.session_id
         ))
+    }
+}
+
+pub struct DemoMac;
+
+impl DemoMac {
+    pub fn reading() -> MacReading {
+        let session = |id: &str,
+                       short: Option<&str>,
+                       name: &str,
+                       project: &str,
+                       kind: &str,
+                       state: &str,
+                       started: i64| MacSession {
+            session: Some(id.to_owned()),
+            short_id: short.map(str::to_owned),
+            name: Some(name.to_owned()),
+            folder: format!("/Users/dev/code/{project}"),
+            kind: kind.to_owned(),
+            state: state.to_owned(),
+            started_at: Stamp::from_unix(started),
+        };
+        MacReading {
+            status: MacStatus {
+                bridge: "0.1.0".to_owned(),
+                on_power: Some(true),
+                lid_open: Some(true),
+                external_display: Some(false),
+                memory_used_bytes: 9_663_676_416,
+                memory_total_bytes: 17_179_869_184,
+                available_bytes: 7_516_192_768,
+            },
+            sessions: MacSessions {
+                sessions: vec![
+                    session(
+                        "5e6f7a8b-0000-4000-8000-00000000a001",
+                        Some("5e6f7a8b"),
+                        "web-server-exp",
+                        "web-server",
+                        "background",
+                        "waiting",
+                        1_797_260_000,
+                    ),
+                    session(
+                        "9c8d7e6f-0000-4000-8000-00000000a002",
+                        None,
+                        "notas",
+                        "side-project",
+                        "terminal",
+                        "working",
+                        1_797_250_000,
+                    ),
+                ],
+                problem: None,
+            },
+            seats: MacSeats {
+                channels: true,
+                seats: vec![MacSeat {
+                    channel: "web-server".to_owned(),
+                    handle: "exp".to_owned(),
+                    role: Some("explorer".to_owned()),
+                    state: Some("waiting".to_owned()),
+                    task: None,
+                    needs_person: false,
+                    session: Some("5e6f7a8b-0000-4000-8000-00000000a001".to_owned()),
+                    running: true,
+                }],
+            },
+        }
+    }
+}
+
+impl MacSource for DemoMac {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(std::future::ready(Ok(Self::reading())))
     }
 }
 
@@ -545,5 +624,24 @@ mod tests {
         );
         std::fs::remove_dir_all(&folder)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_demo_mac_shows_the_explorer_that_the_mac_card_always_showed() {
+        let watch = crate::mac_view::MacWatch::default();
+        let now = crate::mac_view::Moment::now();
+        watch.refresh(&DemoMac, now).await;
+        let view = watch.view(now);
+        assert_eq!(view.link, crate::mac_view::Link::Live);
+        assert_eq!(view.background.len(), 1);
+        assert_eq!(view.in_terminal.len(), 1);
+        let names: Vec<&str> = view
+            .agents
+            .iter()
+            .map(|agent| agent.name.as_str())
+            .collect();
+        assert_eq!(names, ["@exp"]);
+        assert_eq!(view.agents[0].role, Some(crate::roles::AgentRole::Explorer));
+        assert_eq!(view.agents[0].mood, crate::mac_view::Mood::Resting);
     }
 }
