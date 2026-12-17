@@ -105,7 +105,7 @@ mod tests {
         fs::write(&file, "{}").unwrap();
         restrict_file_to_owner(&file).unwrap();
         let shown = shown_sid(&current_user_sid().unwrap());
-        assert_eq!(dacl_of(&file), format!("D:P(A;;FA;;;{shown})"));
+        assert_eq!(dacl_of(&file), format!("D:PAI(A;;FA;;;{shown})"));
         assert_eq!(fs::read_to_string(&file).unwrap(), "{}");
         fs::remove_dir_all(&folder).unwrap();
     }
