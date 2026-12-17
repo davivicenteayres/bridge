@@ -1,13 +1,13 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::{
-    LINK_LOST, Link, MacAgent, MacFuture, MacProblem, MacReading, MacSeat, MacSeats, MacSessions,
-    MacSource, MacStatus, MacWatch, Mood, ago,
+    LINK_LOST, Link, MAC_TICK, MacAgent, MacFuture, MacProblem, MacReading, MacSeat, MacSeats,
+    MacSessions, MacSource, MacStatus, MacWatch, Moment, Mood, ago,
 };
 use crate::agents::Shown;
 use crate::roles::AgentRole;
@@ -56,14 +56,17 @@ impl MacSource for QueuedMac {
     }
 }
 
-fn clock() -> impl Fn(u64) -> Instant {
-    let start = Instant::now();
-    move |seconds| start + Duration::from_secs(seconds)
+fn clock() -> impl Fn(u64) -> Moment {
+    let start = Moment::now();
+    move |seconds| Moment {
+        steady: start.steady + Duration::from_secs(seconds),
+        wall: Stamp::from_unix(start.wall.unix() + i64::try_from(seconds).unwrap_or(i64::MAX)),
+    }
 }
 
 async fn watching(
     answers: impl IntoIterator<Item = Result<MacReading, MacProblem>>,
-) -> (MacWatch, impl Fn(u64) -> Instant) {
+) -> (MacWatch, impl Fn(u64) -> Moment) {
     let watch = MacWatch::default();
     let at = clock();
     watch.refresh(&QueuedMac::new(answers), at(0)).await;
@@ -96,7 +99,7 @@ fn what_the_mac_writes_is_read_field_by_field() {
 
 #[test]
 fn before_any_reading_the_mac_card_says_the_bridges_are_not_linked() {
-    let view = MacWatch::default().view(Instant::now());
+    let view = MacWatch::default().view(Moment::now());
     assert_eq!(view.link, Link::NotLinked);
     assert_eq!(view.seen, None);
     assert_eq!(view.status, None);
@@ -303,4 +306,55 @@ fn a_seat_that_comes_with_a_token_or_a_link_keeps_neither() {
     assert!(!kept.contains("kst_"), "{kept}");
     assert!(!kept.contains("kiwi://"), "{kept}");
     assert_eq!(seat.handle, "b1");
+}
+
+#[tokio::test]
+async fn after_the_computer_sleeps_an_old_reading_is_not_live_even_if_the_steady_clock_stood_still()
+{
+    let (watch, at) = watching([Ok(reading())]).await;
+    let read_at = at(0);
+    let woke = Moment {
+        steady: read_at.steady + Duration::from_secs(2),
+        wall: Stamp::from_unix(read_at.wall.unix() + 120),
+    };
+    let view = watch.view(woke);
+    assert_eq!(view.link, Link::Stale);
+    assert_eq!(view.seen.as_deref(), Some("há 2 min"));
+}
+
+#[tokio::test]
+async fn a_wall_clock_that_goes_back_counts_for_nothing_and_the_steady_one_decides() {
+    let (watch, at) = watching([Ok(reading())]).await;
+    let read_at = at(0);
+    let set_back = Moment {
+        steady: read_at.steady + Duration::from_secs(10),
+        wall: Stamp::from_unix(read_at.wall.unix() - 3600),
+    };
+    let view = watch.view(set_back);
+    assert_eq!(view.link, Link::Live);
+    assert_eq!(view.seen.as_deref(), Some("há 10 s"));
+}
+
+#[test]
+fn a_tick_that_took_much_longer_than_it_should_means_the_computer_woke_up() {
+    let before = Stamp::from_unix(1_797_508_800);
+    let after = |seconds: i64| Stamp::from_unix(before.unix() + seconds);
+    assert!(!super::woke(before, after(5), MAC_TICK));
+    assert!(!super::woke(before, after(35), MAC_TICK));
+    assert!(super::woke(before, after(36), MAC_TICK));
+    assert!(super::woke(before, after(3600), MAC_TICK));
+    assert!(!super::woke(before, after(-3600), MAC_TICK));
+}
+
+#[test]
+fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_wakes() {
+    let at = clock();
+    assert!(super::due(None, at(0), at(0)));
+    assert!(!super::due(Some(at(0)), at(5), at(10)));
+    assert!(super::due(Some(at(0)), at(10), at(15)));
+    let slept = Moment {
+        steady: at(0).steady + Duration::from_secs(5),
+        wall: Stamp::from_unix(at(0).wall.unix() + 600),
+    };
+    assert!(super::due(Some(at(0)), at(0), slept));
 }
