@@ -15,7 +15,7 @@ let package = Package(
         .executable(name: "kb-run-build", targets: ["kb-run-build"]),
     ],
     dependencies: [
-        .package(path: "prototypes/kiwibridge-gate"),
+        .package(path: "prototypes/kiwibridge-gate")
     ],
     targets: [
         .target(name: "BridgeCore"),
@@ -23,17 +23,22 @@ let package = Package(
         .executableTarget(name: "kb-mode", dependencies: ["BridgeCore"]),
         .executableTarget(name: "kb-agents", dependencies: ["BridgeCore"]),
         .executableTarget(name: "KiwiBridge", dependencies: ["BridgeCore", "BuildGate", "BuildGateCore"]),
-        .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore"]),
+        .executableTarget(name: "kb-signal-probe", dependencies: ["BridgeCore"], path: "Tests/SignalProbe"),
+        .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore", "kb-signal-probe"]),
 
         .target(name: "BuildGateCore"),
-        .target(name: "BuildGate", dependencies: [
-            "BridgeCore", "BuildGateCore",
-            .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
-        ]),
+        .target(
+            name: "BuildGate",
+            dependencies: [
+                "BridgeCore", "BuildGateCore",
+                .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
+            ]),
         .executableTarget(name: "kb-run-build", dependencies: ["BuildGateCore"]),
         .executableTarget(name: "kb-gate", dependencies: ["BuildGate", "BuildGateCore"]),
-        .testTarget(name: "BuildGateTests", dependencies: [
-            "BridgeCore", "BuildGate", "BuildGateCore", .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
-        ]),
+        .testTarget(
+            name: "BuildGateTests",
+            dependencies: [
+                "BridgeCore", "BuildGate", "BuildGateCore", .product(name: "KiwiBridgeGate", package: "kiwibridge-gate"),
+            ]),
     ]
 )
