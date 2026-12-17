@@ -2,6 +2,8 @@ mod claude;
 mod command;
 mod computer;
 mod fake;
+mod roles;
+mod seats;
 pub mod sessions;
 
 pub use claude::ClaudeHost;
@@ -10,3 +12,8 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
+pub use roles::AgentRole;
+pub use seats::{
+    ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
+    SeatState, SeatTask, kiwi_candidates, read_seats,
+};
