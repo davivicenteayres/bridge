@@ -32,6 +32,8 @@ export type MacSettings = {
   projectFolders: ProjectFolder[];
 };
 
+export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
+
 export type MacView = {
   link: Link;
   seen: string | null;
@@ -41,6 +43,7 @@ export type MacView = {
   inTerminal: AgentLine[];
   agents: MacAgent[];
   settings: MacSettings | null;
+  starts: MacStart[];
 };
 
 export const unlinked: MacView = {
@@ -52,6 +55,7 @@ export const unlinked: MacView = {
   inTerminal: [],
   agents: [],
   settings: null,
+  starts: [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -130,6 +134,16 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
   return { liveCrossing, stayHere, projectFolders };
 }
 
+function parseStart(value: unknown): MacStart | null {
+  if (!isRecord(value)) return null;
+  const { id, name, shortcut } = value;
+  const channelsRole = optionalText(value["channelsRole"]);
+  if (typeof id !== "string" || typeof name !== "string" || typeof shortcut !== "string")
+    return null;
+  if (channelsRole === undefined) return null;
+  return { id, name, shortcut, channelsRole };
+}
+
 function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
   const parsed = value.map(parse);
@@ -146,11 +160,13 @@ export function parseMacView(value: unknown): MacView | null {
   const inTerminal = all(value["inTerminal"], parseLine);
   const agents = all(value["agents"], parseAgent);
   const settings = parseSettings(value["settings"]);
+  const starts = all(value["starts"], parseStart);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  return { link, seen, problem, status, background, inTerminal, agents, settings };
+  if (starts === null) return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings, starts };
 }
 
 export function statusWords(status: MacStatus | null): string[] {

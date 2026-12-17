@@ -11,8 +11,8 @@ use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
-    MacStatus, ProjectFolder,
+    MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings,
+    MacSource, MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -24,6 +24,7 @@ pub const DEMO_KIWI: &str = "kiwi";
 const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
+pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -36,6 +37,14 @@ pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_ASK_FLAG)
+}
+
+pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let arguments: Vec<S> = arguments.into_iter().collect();
+    wants_demo(arguments.iter().map(AsRef::as_ref))
+        && arguments
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_START_FLAG)
 }
 
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
@@ -293,6 +302,26 @@ impl DemoMac {
                     },
                 ],
             }),
+            presets: Some(vec![
+                MacPreset {
+                    id: "builder".to_owned(),
+                    name: "Builder".to_owned(),
+                    shortcut: "b".to_owned(),
+                    model: "claude-opus-5-5".to_owned(),
+                    effort: "high".to_owned(),
+                    channels_role: Some("builder".to_owned()),
+                    open_from_outside: true,
+                },
+                MacPreset {
+                    id: "plan".to_owned(),
+                    name: "Planner".to_owned(),
+                    shortcut: "p".to_owned(),
+                    model: "claude-opus-5-5".to_owned(),
+                    effort: "high".to_owned(),
+                    channels_role: None,
+                    open_from_outside: false,
+                },
+            ]),
         }
     }
 }
@@ -701,6 +730,9 @@ mod tests {
         assert!(!wants_demo_sheet(["bridge", "--demo"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
+        assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
+        assert!(!wants_demo_start(["bridge", "--demo-start"]));
+        assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
     }
 
     #[test]
