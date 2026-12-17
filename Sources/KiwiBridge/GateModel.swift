@@ -138,6 +138,7 @@ final class GateModel {
             continuation.yield(.problem($0))
         }
         state = .listening(config.channels.map(\.alias))
+        builds?.serve(true)
         watcherTask = Task.detached { await watcher.run() }
         consumerTask = Task { [weak self] in
             for await item in stream {
@@ -147,6 +148,7 @@ final class GateModel {
     }
 
     func stop() {
+        builds?.serve(false)
         retryTask?.cancel()
         retryTask = nil
         watcherTask?.cancel()

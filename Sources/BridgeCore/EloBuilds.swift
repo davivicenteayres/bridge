@@ -36,8 +36,13 @@ public final class BuildApprovals: Sendable {
     }
 
     private let state = Mutex<[String: Waiting]>([:])
+    private let open = Mutex(false)
 
     public init() {}
+
+    public var serving: Bool { open.withLock { $0 } }
+
+    public func serve(_ on: Bool) { open.withLock { $0 = on } }
 
     public var pending: [PendingBuild] {
         state.withLock { $0.values.filter { $0.early == nil }.map(\.build).sorted { $0.until < $1.until } }

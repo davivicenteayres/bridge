@@ -63,7 +63,10 @@ import Testing
     let key: TestHelloKey
     let builds = BuildApprovals()
 
-    init() throws { key = try TestHelloKey() }
+    init() throws {
+        key = try TestHelloKey()
+        builds.serve(true)
+    }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -102,9 +105,12 @@ import Testing
         return try #require(await talk.receive(request).lines.first)
     }
 
-    @Test func theHelloListsTheBuildsOnlyWhenTheGateIsInTheApp() async {
+    @Test func theHelloListsTheBuildsOnlyWhenTheGateIsOn() async {
         let with = EloConversation(mac: FakeEloMac(), builds: builds).opening()
         #expect(with.contains(#""build.pending","build.approve","build.deny""#), "\(with)")
+        builds.serve(false)
+        let off = EloConversation(mac: FakeEloMac(), builds: builds).opening()
+        #expect(!off.contains("build."), "\(off)")
         let without = EloConversation(mac: FakeEloMac()).opening()
         #expect(!without.contains("build."), "\(without)")
     }

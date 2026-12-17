@@ -220,7 +220,7 @@ public actor EloConversation {
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
                 actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
-                    + (builds == nil ? [] : Self.buildsServed) + (pairings == nil ? [] : [.eloPair])))
+                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
