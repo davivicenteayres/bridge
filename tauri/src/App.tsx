@@ -26,7 +26,7 @@ function Content({ tab, here }: { tab: TabId; here: Here }) {
     case "requests":
       return <RequestsTab demo={demo} />;
     case "history":
-      return <HistoryTab demo={demo} />;
+      return <HistoryTab />;
     case "settings":
       return <SettingsTab here={here} />;
   }
