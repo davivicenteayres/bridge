@@ -4,6 +4,7 @@ import type { EloLinkState } from "./link.ts";
 export type KeyView =
   | { state: "reading" }
   | { state: "read"; supported: boolean; hasKey: boolean }
+  | { state: "failedRead"; problem: string }
   | { state: "unreadable" };
 
 export type PairView =
@@ -22,6 +23,7 @@ export type PairAction =
   | "confirm"
   | "remove"
   | "confirmRemove"
+  | "retry"
   | "cancel"
   | "done";
 
@@ -70,6 +72,9 @@ export const pairTexts = {
   removed:
     "A chave saiu deste Windows. No Mac ela ainda aparece em Elo com o Windows, nos Ajustes da Bridge: tire lá também.",
   removeFailed: "A chave não saiu do Windows Hello.",
+  failedRead:
+    "A chave pode existir, então a Bridge só oferece registrar depois de conseguir ler. Se o Windows Hello estiver bloqueado, desbloqueie com o PIN nos Ajustes do Windows.",
+  retry: "Tentar de novo",
 } as const;
 
 export function formatCode(code: string): string {
@@ -82,7 +87,10 @@ export function parseKeyState(value: unknown): KeyView {
   }
   const supported: unknown = Reflect.get(value, "supported");
   const hasKey: unknown = Reflect.get(value, "hasKey");
+  const problem: unknown = Reflect.get(value, "problem");
   if (typeof supported !== "boolean" || typeof hasKey !== "boolean") return { state: "unreadable" };
+  if (typeof problem === "string" && problem !== "") return { state: "failedRead", problem };
+  if (problem !== null && problem !== undefined) return { state: "unreadable" };
   return { state: "read", supported, hasKey };
 }
 
@@ -109,6 +117,10 @@ export const corePairing: PairSource = {
   },
   removeKey: async () => parseKeyState(await invoke("elo_remove_key")),
 };
+
+export function readProblem(reason: string): string {
+  return `Não deu pra ler a chave do Windows Hello: ${reason}.`;
+}
 
 export function removeProblemOf(error: unknown): string {
   return typeof error === "string" && error !== "" ? error : pairTexts.removeFailed;
@@ -149,6 +161,14 @@ export function pairCard(link: EloLinkState | null, key: KeyView, view: PairView
     return { says: [pairTexts.reading], problem: null, code: null, buttons: [] };
   if (key.state === "unreadable") {
     return { says: [], problem: pairTexts.unreadable, code: null, buttons: [] };
+  }
+  if (key.state === "failedRead") {
+    return {
+      says: [pairTexts.failedRead],
+      problem: readProblem(key.problem),
+      code: null,
+      buttons: [{ label: pairTexts.retry, action: "retry", primary: true, enabled: true }],
+    };
   }
   if (!key.supported) return { says: [pairTexts.noHello], problem: null, code: null, buttons: [] };
   const linked = link === "ligado";
