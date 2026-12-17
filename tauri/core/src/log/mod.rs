@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 pub use file::LogFile;
-pub use run::{AppRun, AppRunMarker};
+pub use run::{AppLog, AppRun, AppRunMarker};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
@@ -91,7 +91,7 @@ impl BridgeLog {
             return;
         };
         let now = SystemTime::now();
-        let clean = text::scrub(text, &self.home);
+        let clean = text::scrub(text, &self.home).replace(['\n', '\r'], " ");
         file.append(
             &format!(
                 "{} {} {}: {clean}",
@@ -306,6 +306,22 @@ mod tests {
         assert_eq!(
             rest,
             "info app: abriu em ~/code com o token ‹32 caracteres›"
+        );
+    }
+
+    #[test]
+    fn a_text_with_line_breaks_stays_on_one_line_so_nobody_forges_a_line() {
+        let written = Written::new("/Users/dev");
+        written.log.write(
+            Level::Error,
+            Area::App,
+            "pânico em src/main.rs:10:\nquebrou\r\n2026-12-17T00:00:00.000Z info app: linha falsa",
+        );
+        let lines = written.lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].starts_with("error app: pânico em src/main.rs:10: quebrou"),
+            "{lines:?}"
         );
     }
 

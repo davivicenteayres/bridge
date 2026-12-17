@@ -1,10 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::file::stamp;
+use super::file::{LogFile, stamp};
+use super::{Area, BridgeLog, Level};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +33,10 @@ impl AppRunMarker {
     }
 
     pub fn opened(&self, pid: u32, now: SystemTime) -> Option<String> {
+        self.opened_after(pid, now).as_ref().map(previous_line)
+    }
+
+    pub fn opened_after(&self, pid: u32, now: SystemTime) -> Option<AppRun> {
         let previous = self.read();
         let since_epoch = now.duration_since(UNIX_EPOCH).unwrap_or_default();
         self.write(&AppRun {
@@ -38,7 +44,7 @@ impl AppRunMarker {
             started_at_ms: u64::try_from(since_epoch.as_millis()).unwrap_or(u64::MAX),
             closed_by: None,
         });
-        previous.as_ref().map(previous_line)
+        previous
     }
 
     pub fn closing(&self, reason: &str) {
@@ -70,6 +76,65 @@ impl AppRunMarker {
     }
 }
 
+pub struct AppLog {
+    log: Arc<BridgeLog>,
+    marker: Option<AppRunMarker>,
+    closing: Mutex<bool>,
+}
+
+impl AppLog {
+    pub fn open(file: Option<LogFile>, home: &str, pid: u32, what: &str, now: SystemTime) -> Self {
+        let marker = file.as_ref().map(|file| AppRunMarker::new(file.folder()));
+        let log = Arc::new(BridgeLog::new(file, home));
+        if let Some(previous) = marker
+            .as_ref()
+            .and_then(|marker| marker.opened_after(pid, now))
+        {
+            let level = if previous.closed_by.is_some() {
+                Level::Info
+            } else {
+                Level::Error
+            };
+            log.write(level, Area::App, &previous_line(&previous));
+        }
+        log.write(
+            Level::Info,
+            Area::App,
+            &format!("{what} abriu (pid {pid})."),
+        );
+        Self {
+            log,
+            marker,
+            closing: Mutex::new(false),
+        }
+    }
+
+    pub fn log(&self) -> Arc<BridgeLog> {
+        Arc::clone(&self.log)
+    }
+
+    pub fn closing(&self, reason: &str, level: Level) -> bool {
+        let mut closing = self.closing.lock().unwrap_or_else(PoisonError::into_inner);
+        if *closing {
+            return false;
+        }
+        *closing = true;
+        self.log
+            .write(level, Area::App, &format!("Fechando: {reason}."));
+        if let Some(marker) = &self.marker {
+            marker.closing(reason);
+        }
+        true
+    }
+
+    pub fn closed(&self) {
+        self.log.write(Level::Info, Area::App, "Fechou.");
+        if let Some(marker) = &self.marker {
+            marker.closed();
+        }
+    }
+}
+
 pub fn previous_line(run: &AppRun) -> String {
     let since = stamp(UNIX_EPOCH + std::time::Duration::from_millis(run.started_at_ms));
     let pid = run.pid;
@@ -88,7 +153,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::AppRunMarker;
+    use super::{AppLog, AppRunMarker};
+    use crate::log::{Level, LogFile};
 
     static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -173,5 +239,89 @@ mod tests {
         lost.closed();
         assert_eq!(lost.read(), None);
         fs::remove_file(blocker).ok();
+    }
+
+    fn lines(folder: &std::path::Path) -> Vec<String> {
+        fs::read_to_string(folder.join("bridge.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                line.split_once(' ')
+                    .map_or(line, |(_, rest)| rest)
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_opening_and_a_closing_are_written_and_the_first_reason_to_close_wins() {
+        let folder = folder();
+        let app = AppLog::open(
+            Some(LogFile::new(&folder, "bridge")),
+            "/Users/dev",
+            100,
+            "Bridge 0.1.0 no Mac",
+            UNIX_EPOCH,
+        );
+        assert!(app.closing("sinal SIGTERM", Level::Info));
+        assert!(!app.closing("sair", Level::Info));
+        app.closed();
+        assert_eq!(
+            lines(&folder),
+            [
+                "info app: Bridge 0.1.0 no Mac abriu (pid 100).",
+                "info app: Fechando: sinal SIGTERM.",
+                "info app: Fechou.",
+            ]
+        );
+        assert!(!AppRunMarker::new(&folder).path().exists());
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn the_next_opening_writes_how_the_previous_one_ended() {
+        let folder = folder();
+        let open = |pid: u32| {
+            AppLog::open(
+                Some(LogFile::new(&folder, "bridge")),
+                "/Users/dev",
+                pid,
+                "Bridge",
+                UNIX_EPOCH,
+            )
+        };
+        drop(open(100));
+        let second = open(200);
+        second.closing("pânico: quebrou em src/main.rs:10", Level::Error);
+        drop(second);
+        drop(open(300));
+        let lines = lines(&folder);
+        assert_eq!(lines.len(), 6, "{lines:?}");
+        assert!(
+            lines[1].starts_with("error app: A abertura anterior (pid 100, "),
+            "{lines:?}"
+        );
+        assert!(lines[1].contains("não fechou direito"), "{lines:?}");
+        assert_eq!(
+            lines[3],
+            "error app: Fechando: pânico: quebrou em src/main.rs:10."
+        );
+        assert!(
+            lines[4].starts_with("info app: A abertura anterior (pid 200, "),
+            "{lines:?}"
+        );
+        assert!(
+            lines[4].ends_with("foi fechada por pânico: quebrou em src/main.rs:10."),
+            "{lines:?}"
+        );
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn without_a_file_the_app_log_still_opens_and_closes() {
+        let app = AppLog::open(None, "/Users/dev", 100, "Bridge", UNIX_EPOCH);
+        assert!(app.log().file().is_none());
+        assert!(app.closing("sair", Level::Info));
+        app.closed();
     }
 }
