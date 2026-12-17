@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PresetModel {
@@ -99,6 +99,10 @@ impl PresetTools {
     ];
 }
 
+fn null_is_false<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(false))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
@@ -111,7 +115,7 @@ pub struct Preset {
     pub id: String,
     pub model: PresetModel,
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_is_false")]
     pub open_from_outside: bool,
     pub program: String,
     pub shortcut: String,
@@ -687,6 +691,24 @@ mod tests {
         assert!(docs.open_from_outside);
         assert!(!temp.store.duplicate("docs").unwrap().open_from_outside);
         assert!(Preset::built_ins().iter().all(|p| !p.open_from_outside));
+    }
+
+    #[test]
+    fn the_windows_choice_missing_or_null_is_off_like_in_swift() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let file = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"old","model":"claude-opus-5-5","name":"Antigo","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"},{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"null","model":"claude-opus-5-5","name":"Nulo","openFromOutside":null,"program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}"#;
+        fs::write(temp.store.path(), file).unwrap();
+        let all = temp.store.load().unwrap();
+        assert_eq!(all.len(), 8);
+        assert_eq!(
+            (all[6].id.as_str(), all[6].open_from_outside),
+            ("old", false)
+        );
+        assert_eq!(
+            (all[7].id.as_str(), all[7].open_from_outside),
+            ("null", false)
+        );
     }
 
     #[test]
