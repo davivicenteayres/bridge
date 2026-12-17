@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bridge_core::Computer;
-use bridge_core::autostart::{CloseAction, on_window_close, page_line, starts_in_the_tray};
+use bridge_core::autostart::{
+    CloseAction, on_window_close, page_line, starts_in_the_tray, wants_tray,
+};
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level};
 use tauri::menu::{Menu, MenuItem};
@@ -88,7 +90,11 @@ fn install(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn start(app: &AppHandle, demo: bool) {
-    let wanted = Computer::current() == Computer::Windows && !demo;
+    let wanted = wants_tray(
+        Computer::current(),
+        demo,
+        starts_in_the_tray(std::env::args()),
+    );
     let has_tray = wanted
         && match install(app) {
             Ok(()) => true,

@@ -31,6 +31,10 @@ pub enum CloseAction {
     Quit,
 }
 
+pub const fn wants_tray(computer: Computer, demo: bool, starts_in_the_tray: bool) -> bool {
+    matches!(computer, Computer::Windows) && (!demo || starts_in_the_tray)
+}
+
 pub const fn on_window_close(computer: Computer, has_tray: bool) -> CloseAction {
     match (computer, has_tray) {
         (Computer::Windows, true) => CloseAction::Hide,
@@ -348,6 +352,26 @@ mod tests {
             "--demo",
             "--na-bandeja-x"
         ]));
+    }
+
+    #[test]
+    fn the_tray_is_for_the_real_windows_bridge_and_for_a_demonstration_asked_to_start_in_it() {
+        assert!(wants_tray(Computer::Windows, false, false));
+        assert!(wants_tray(Computer::Windows, false, true));
+        assert!(!wants_tray(Computer::Windows, true, false));
+        assert!(wants_tray(Computer::Windows, true, true));
+        assert!(!wants_tray(Computer::Mac, false, false));
+        assert!(!wants_tray(Computer::Mac, false, true));
+        assert!(!wants_tray(Computer::Mac, true, true));
+    }
+
+    #[tokio::test]
+    async fn a_demonstration_with_a_tray_still_writes_nothing_to_the_registry() {
+        let autostart = Autostart::for_demo(Computer::Windows);
+        assert!(wants_tray(Computer::Windows, true, true));
+        assert_eq!(autostart.set(true).await, Ok(()));
+        assert_eq!(autostart.set(false).await, Ok(()));
+        assert!(autostart.runner.is_none());
     }
 
     #[test]

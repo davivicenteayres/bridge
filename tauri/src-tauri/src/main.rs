@@ -140,6 +140,7 @@ fn main() -> ExitCode {
         .setup(move |app| {
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
+            tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
@@ -178,7 +179,6 @@ fn main() -> ExitCode {
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
-            tray::start(app.handle(), demo);
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })

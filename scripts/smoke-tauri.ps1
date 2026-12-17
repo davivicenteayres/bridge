@@ -125,13 +125,13 @@ if ($Demo) {
 if ($Tray) {
   Add-Type -Namespace Smoke -Name Win32 -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);'
   $log = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
-  function Count-Log([string]$needle) {
-    if (-not (Test-Path -LiteralPath $log)) { return 0 }
-    return @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_.Contains($needle) }).Count
+  function Count-Log([string]$needle, [string]$file = $log) {
+    if (-not (Test-Path -LiteralPath $file)) { return 0 }
+    return @(Get-Content -LiteralPath $file -Encoding UTF8 | Where-Object { $_.Contains($needle) }).Count
   }
-  function Wait-Log([string]$needle, [int]$before, [string]$what) {
-    for ($i = 0; $i -lt 20 -and (Count-Log $needle) -le $before; $i++) { Start-Sleep -Milliseconds 500 }
-    if ((Count-Log $needle) -le $before) { throw "$what O log ($log) não ganhou a linha com '$needle'." }
+  function Wait-Log([string]$needle, [int]$before, [string]$what, [string]$file = $log) {
+    for ($i = 0; $i -lt 40 -and (Count-Log $needle $file) -le $before; $i++) { Start-Sleep -Milliseconds 500 }
+    if ((Count-Log $needle $file) -le $before) { throw "$what O log ($file) não ganhou a linha com '$needle'." }
   }
   $stopped = Count-Log "parou: a janela"
   $back = Count-Log "voltou: a janela"
@@ -181,6 +181,32 @@ if ($Tray) {
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
   }
-  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, e com --na-bandeja ela começa sem janela e parada."
+  $asked = Start-Process -FilePath $exe -ArgumentList "--demo", "--na-bandeja", "--demo-approval" -PassThru
+  $askedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($asked.Id)"
+  $askedLog = Join-Path $askedFolder "Logs\bridge.log"
+  try {
+    Wait-Log "parou: a janela" 0 "aberta na bandeja, a demonstração devia começar com a página parada." $askedLog
+    if ($asked.HasExited) { throw "a demonstração aberta na bandeja fechou sozinha (saída $($asked.ExitCode))." }
+    $approve = "Aprovar com o Windows Hello"
+    $said = @()
+    for ($i = 0; $i -lt 60 -and $said -notcontains $approve; $i++) {
+      Start-Sleep -Milliseconds 500
+      $asked.Refresh()
+      if ($asked.MainWindowTitle -eq "Bridge") { $said = Read-Window $asked.MainWindowHandle }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-tray-approval-$sha.png")
+    if ($asked.MainWindowTitle -ne "Bridge") { throw "com um pedido do Windows Hello e a Bridge na bandeja, a janela devia vir à vista, e não veio." }
+    if (-not [Smoke.Win32]::IsWindowVisible($asked.MainWindowHandle)) { throw "com um pedido do Windows Hello e a Bridge na bandeja, a janela devia estar à vista." }
+    if ($said -notcontains $approve -or $said -notcontains "Desligar tudo no Mac") {
+      throw "com a Bridge na bandeja, o pedido devia trazer a janela com o cartão 'Desligar tudo no Mac' e '$approve'. O que ela diz: $($said -join ' | ')"
+    }
+    Wait-Log "voltou: a janela" 0 "com o cartão na tela, a página devia saber que voltou." $askedLog
+  }
+  finally {
+    if (-not $asked.HasExited) { & taskkill /PID $asked.Id /T /F | Out-Null }
+    $asked.WaitForExit(10000) | Out-Null
+    if (Test-Path -LiteralPath $askedFolder) { Remove-Item -LiteralPath $askedFolder -Recurse -Force -ErrorAction SilentlyContinue }
+  }
+  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, com --na-bandeja ela começa sem janela e parada, e um pedido do Windows Hello traz a janela da bandeja com o cartão."
 }
 
