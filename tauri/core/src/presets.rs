@@ -1,0 +1,802 @@
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PresetModel {
+    #[serde(rename = "claude-opus-5-5")]
+    Opus,
+    #[serde(rename = "claude-sonnet-5-5")]
+    Sonnet,
+    #[serde(rename = "claude-haiku-5-5")]
+    Haiku,
+    #[serde(rename = "claude-fable-5-2")]
+    Fable,
+}
+
+impl PresetModel {
+    pub const ALL: [Self; 4] = [Self::Opus, Self::Sonnet, Self::Haiku, Self::Fable];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Opus => "claude-opus-5-5",
+            Self::Sonnet => "claude-sonnet-5-5",
+            Self::Haiku => "claude-haiku-5-5",
+            Self::Fable => "claude-fable-5-2",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Opus => "Opus 5.5",
+            Self::Sonnet => "Sonnet 5.5",
+            Self::Haiku => "Haiku 5.5",
+            Self::Fable => "Fable 5.2",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PresetEffort {
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl PresetEffort {
+    pub const ALL: [Self; 5] = [Self::Low, Self::Medium, Self::High, Self::Xhigh, Self::Max];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Low => "baixo",
+            Self::Medium => "médio",
+            Self::High => "alto",
+            Self::Xhigh => "extra alto",
+            Self::Max => "máximo",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PresetTools {
+    Lean,
+    Full,
+}
+
+impl PresetTools {
+    pub const LEAN_LIST: [&'static str; 12] = [
+        "Bash",
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "ToolSearch",
+        "WebFetch",
+        "WebSearch",
+        "Monitor",
+        "NotebookEdit",
+        "TaskStop",
+    ];
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preset {
+    pub id: String,
+    pub name: String,
+    pub shortcut: String,
+    pub program: String,
+    pub model: PresetModel,
+    pub effort: PresetEffort,
+    pub context_window: u32,
+    pub tools: PresetTools,
+    pub extra_instructions: String,
+    pub skip_permissions: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels_role: Option<String>,
+    pub built_in: bool,
+}
+
+pub const MCP_CONFIG_PATH: &str = "$HOME/.claude/ccd-mcp.json";
+pub const WINDOW_MIN: u32 = 50_000;
+pub const WINDOW_MAX: u32 = 1_000_000;
+
+impl Preset {
+    fn built_in(
+        id: &str,
+        name: &str,
+        shortcut: &str,
+        model: PresetModel,
+        effort: PresetEffort,
+        context_window: u32,
+        role: &str,
+    ) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            shortcut: shortcut.to_owned(),
+            program: "claude".to_owned(),
+            model,
+            effort,
+            context_window,
+            tools: PresetTools::Lean,
+            extra_instructions: String::new(),
+            skip_permissions: true,
+            channels_role: Some(role.to_owned()),
+            built_in: true,
+        }
+    }
+
+    pub fn built_ins() -> Vec<Self> {
+        use PresetEffort::{High, Medium};
+        use PresetModel::{Fable, Opus};
+        vec![
+            Self::built_in("lead", "Lead", "lead", Opus, High, 600_000, "lead"),
+            Self::built_in("builder", "Builder", "b", Opus, High, 400_000, "builder"),
+            Self::built_in(
+                "reviewer", "Reviewer", "rev", Opus, High, 600_000, "reviewer",
+            ),
+            Self::built_in("bug", "Bug hunter", "h", Opus, High, 600_000, "bug-hunter"),
+            Self::built_in(
+                "explorer", "Explorer", "exp", Fable, High, 600_000, "explorer",
+            ),
+            Self::built_in(
+                "releaser", "Releaser", "rel", Opus, Medium, 300_000, "releaser",
+            ),
+        ]
+    }
+
+    pub fn blank(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            shortcut: String::new(),
+            program: "claude".to_owned(),
+            model: PresetModel::Opus,
+            effort: PresetEffort::Medium,
+            context_window: 200_000,
+            tools: PresetTools::Lean,
+            extra_instructions: String::new(),
+            skip_permissions: false,
+            channels_role: None,
+            built_in: false,
+        }
+    }
+
+    pub fn problem(&self) -> Option<&'static str> {
+        if self.name.trim().is_empty() {
+            return Some("O preset precisa de um nome.");
+        }
+        if !self.shortcut.is_empty() && !is_valid_shortcut(&self.shortcut) {
+            return Some(
+                "O atalho só pode ter letras minúsculas e hífen, sem número no fim (o número é da aba: b1, b2).",
+            );
+        }
+        if self.program != "claude" {
+            return Some("Por enquanto o único programa é o claude.");
+        }
+        if !(WINDOW_MIN..=WINDOW_MAX).contains(&self.context_window) {
+            return Some("A janela vai de 50k a 1M tokens.");
+        }
+        None
+    }
+
+    pub fn claude_args(&self, mcp_config: &str, extra: &[String]) -> Vec<String> {
+        let mut args = Vec::new();
+        if self.tools == PresetTools::Lean {
+            args.extend([
+                "--tools".to_owned(),
+                PresetTools::LEAN_LIST.join(","),
+                "--mcp-config".to_owned(),
+                mcp_config.to_owned(),
+                "--strict-mcp-config".to_owned(),
+            ]);
+        }
+        args.extend(["--settings".to_owned(), self.settings_json()]);
+        if self.skip_permissions {
+            args.push("--dangerously-skip-permissions".to_owned());
+        }
+        args.extend([
+            "--model".to_owned(),
+            self.model.id().to_owned(),
+            "--effort".to_owned(),
+            self.effort.id().to_owned(),
+        ]);
+        let instructions = self.extra_instructions.trim();
+        if !instructions.is_empty() {
+            args.extend(["--append-system-prompt".to_owned(), instructions.to_owned()]);
+        }
+        args.extend(extra.iter().cloned());
+        args
+    }
+
+    pub fn settings_json(&self) -> String {
+        let window = self.context_window;
+        let model = self.model.id();
+        format!(
+            "{{\"autoCompactWindow\":{window},\"modelSettings\":{{\"{model}\":{{\"autoCompactWindow\":{window}}}}}}}"
+        )
+    }
+}
+
+pub fn is_valid_shortcut(shortcut: &str) -> bool {
+    let mut chars = shortcut.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    first.is_ascii_lowercase()
+        && !shortcut.ends_with('-')
+        && shortcut.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StoreError {
+    Invalid(String),
+    DuplicateShortcut(String),
+    NotFound(String),
+    BuiltInCannotBeDeleted(String),
+    Unreadable(String),
+    Unwritable(String),
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(why) => write!(f, "{why}"),
+            Self::DuplicateShortcut(s) => write!(f, "O atalho \"{s}\" já é de outro preset."),
+            Self::NotFound(id) => write!(f, "Não achei o preset {id}."),
+            Self::BuiltInCannotBeDeleted(name) => write!(
+                f,
+                "O {name} vem do ccd e não pode ser apagado; dá pra voltar aos valores dele."
+            ),
+            Self::Unreadable(why) => write!(f, "Não consegui ler os presets: {why}"),
+            Self::Unwritable(why) => write!(f, "Não consegui gravar os presets: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+#[derive(Serialize, Deserialize)]
+struct PresetFile {
+    version: u32,
+    presets: Vec<Preset>,
+}
+
+pub struct PresetStore {
+    path: PathBuf,
+}
+
+impl PresetStore {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn load(&self) -> Result<Vec<Preset>, StoreError> {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Preset::built_ins()),
+            Err(error) => return Err(StoreError::Unreadable(error.to_string())),
+        };
+        let saved = serde_json::from_str::<PresetFile>(&text)
+            .map_err(|error| StoreError::Unreadable(error.to_string()))?
+            .presets;
+        let built_ins = Preset::built_ins();
+        let mut all: Vec<Preset> = built_ins
+            .iter()
+            .map(|original| {
+                saved.iter().find(|p| p.id == original.id).map_or_else(
+                    || original.clone(),
+                    |p| Preset {
+                        built_in: true,
+                        ..p.clone()
+                    },
+                )
+            })
+            .collect();
+        all.extend(
+            saved
+                .into_iter()
+                .filter(|p| !built_ins.iter().any(|b| b.id == p.id))
+                .map(|p| Preset {
+                    built_in: false,
+                    ..p
+                }),
+        );
+        Ok(all)
+    }
+
+    pub fn save(&self, preset: &Preset) -> Result<Vec<Preset>, StoreError> {
+        if let Some(problem) = preset.problem() {
+            return Err(StoreError::Invalid(problem.to_owned()));
+        }
+        let mut all = self.load()?;
+        if !preset.shortcut.is_empty()
+            && all
+                .iter()
+                .any(|p| p.id != preset.id && p.shortcut == preset.shortcut)
+        {
+            return Err(StoreError::DuplicateShortcut(preset.shortcut.clone()));
+        }
+        if let Some(slot) = all.iter_mut().find(|p| p.id == preset.id) {
+            *slot = Preset {
+                built_in: slot.built_in,
+                ..preset.clone()
+            };
+        } else {
+            all.push(Preset {
+                built_in: false,
+                ..preset.clone()
+            });
+        }
+        self.write(&all)?;
+        Ok(all)
+    }
+
+    pub fn create(&self, name: &str) -> Result<Preset, StoreError> {
+        let preset = Preset::blank(new_id(), unique_name(name, &self.load()?));
+        self.save(&preset)?;
+        Ok(preset)
+    }
+
+    pub fn duplicate(&self, id: &str) -> Result<Preset, StoreError> {
+        let all = self.load()?;
+        let original = all
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
+        let copy = Preset {
+            id: new_id(),
+            name: unique_name(&format!("{} (cópia)", original.name), &all),
+            shortcut: String::new(),
+            skip_permissions: false,
+            built_in: false,
+            ..original.clone()
+        };
+        self.save(&copy)?;
+        Ok(copy)
+    }
+
+    pub fn reset(&self, id: &str) -> Result<Vec<Preset>, StoreError> {
+        let original = Preset::built_ins()
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
+        self.save(&original)
+    }
+
+    pub fn delete(&self, id: &str) -> Result<Vec<Preset>, StoreError> {
+        let mut all = self.load()?;
+        let index = all
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
+        if all[index].built_in {
+            return Err(StoreError::BuiltInCannotBeDeleted(all[index].name.clone()));
+        }
+        all.remove(index);
+        self.write(&all)?;
+        Ok(all)
+    }
+
+    fn write(&self, presets: &[Preset]) -> Result<(), StoreError> {
+        let unwritable = |error: io::Error| StoreError::Unwritable(error.to_string());
+        if let Some(folder) = self.path.parent() {
+            fs::create_dir_all(folder).map_err(unwritable)?;
+        }
+        let file = PresetFile {
+            version: 1,
+            presets: presets.to_vec(),
+        };
+        let text = serde_json::to_string_pretty(&file)
+            .map_err(|error| StoreError::Unwritable(error.to_string()))?;
+        let mut temporary = self.path.clone().into_os_string();
+        temporary.push(".tmp");
+        fs::write(&temporary, text).map_err(unwritable)?;
+        fs::rename(&temporary, &self.path).map_err(unwritable)
+    }
+}
+
+pub fn unique_name(name: &str, all: &[Preset]) -> String {
+    if !all.iter().any(|p| p.name == name) {
+        return name.to_owned();
+    }
+    let mut n = 2;
+    while all.iter().any(|p| p.name == format!("{name} {n}")) {
+        n += 1;
+    }
+    format!("{name} {n}")
+}
+
+fn new_id() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("preset-{nanos:x}-{n:x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ccd_args(window: u32, model: &str, effort: &str) -> Vec<String> {
+        [
+            "--tools",
+            "Bash,Read,Edit,Write,Grep,Glob,ToolSearch,WebFetch,WebSearch,Monitor,NotebookEdit,TaskStop",
+            "--mcp-config",
+            "MCP",
+            "--strict-mcp-config",
+            "--settings",
+            &format!(
+                "{{\"autoCompactWindow\":{window},\"modelSettings\":{{\"{model}\":{{\"autoCompactWindow\":{window}}}}}}}"
+            ),
+            "--dangerously-skip-permissions",
+            "--model",
+            model,
+            "--effort",
+            effort,
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
+    fn built_in(id: &str) -> Preset {
+        Preset::built_ins()
+            .into_iter()
+            .find(|p| p.id == id)
+            .unwrap()
+    }
+
+    struct TempStore {
+        folder: PathBuf,
+        store: PresetStore,
+    }
+
+    impl TempStore {
+        fn new() -> Self {
+            let folder = std::env::temp_dir().join(format!("bridge-presets-{}", new_id()));
+            let store = PresetStore::new(folder.join("presets.json"));
+            Self { folder, store }
+        }
+    }
+
+    impl Drop for TempStore {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    #[test]
+    fn six_built_ins_in_ccd_order() {
+        let all = Preset::built_ins();
+        let names: Vec<&str> = all.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Lead",
+                "Builder",
+                "Reviewer",
+                "Bug hunter",
+                "Explorer",
+                "Releaser"
+            ]
+        );
+        assert!(all.iter().all(|p| p.built_in
+            && p.skip_permissions
+            && p.tools == PresetTools::Lean
+            && p.problem().is_none()));
+        let mut shortcuts: Vec<&str> = all.iter().map(|p| p.shortcut.as_str()).collect();
+        shortcuts.sort_unstable();
+        shortcuts.dedup();
+        assert_eq!(shortcuts.len(), 6);
+    }
+
+    #[test]
+    fn same_arguments_as_ccd_and_the_swift_bridge() {
+        let expected = [
+            ("lead", ccd_args(600_000, "claude-opus-5-5", "high")),
+            ("builder", ccd_args(400_000, "claude-opus-5-5", "high")),
+            ("reviewer", ccd_args(600_000, "claude-opus-5-5", "high")),
+            ("bug", ccd_args(600_000, "claude-opus-5-5", "high")),
+            ("explorer", ccd_args(600_000, "claude-fable-5-2", "high")),
+            ("releaser", ccd_args(300_000, "claude-opus-5-5", "medium")),
+        ];
+        for (id, args) in expected {
+            assert_eq!(built_in(id).claude_args("MCP", &[]), args, "{id}");
+        }
+    }
+
+    #[test]
+    fn extra_goes_last() {
+        let extra = ["--resume".to_owned(), "abc".to_owned()];
+        let args = built_in("builder").claude_args("MCP", &extra);
+        assert_eq!(args[args.len() - 2..], extra);
+    }
+
+    #[test]
+    fn asking_preset_has_no_skip_flag() {
+        let preset = Preset {
+            skip_permissions: false,
+            ..built_in("builder")
+        };
+        assert!(
+            !preset
+                .claude_args(MCP_CONFIG_PATH, &[])
+                .contains(&"--dangerously-skip-permissions".to_owned())
+        );
+    }
+
+    #[test]
+    fn full_has_no_tool_list_nor_mcp() {
+        let preset = Preset {
+            tools: PresetTools::Full,
+            ..built_in("reviewer")
+        };
+        let args = preset.claude_args(MCP_CONFIG_PATH, &[]);
+        for flag in ["--tools", "--mcp-config", "--strict-mcp-config"] {
+            assert!(!args.contains(&flag.to_owned()), "{flag}");
+        }
+        assert!(args.contains(&"--settings".to_owned()));
+    }
+
+    #[test]
+    fn extra_instructions_append_to_the_system_prompt() {
+        let mut preset = Preset::blank("x", "X");
+        preset.extra_instructions = "  Responda em português.\n".to_owned();
+        let args = preset.claude_args(MCP_CONFIG_PATH, &[]);
+        assert_eq!(
+            args[args.len() - 2..],
+            ["--append-system-prompt", "Responda em português."]
+        );
+        preset.extra_instructions = " \n".to_owned();
+        assert!(
+            !preset
+                .claude_args(MCP_CONFIG_PATH, &[])
+                .contains(&"--append-system-prompt".to_owned())
+        );
+    }
+
+    #[test]
+    fn blank_asks_before_acting() {
+        let preset = Preset::blank("x", "Novo preset");
+        assert!(!preset.skip_permissions && !preset.built_in);
+        assert_eq!(preset.model, PresetModel::Opus);
+        assert_eq!(preset.effort, PresetEffort::Medium);
+        assert_eq!(preset.context_window, 200_000);
+        assert_eq!(preset.tools, PresetTools::Lean);
+        assert_eq!(preset.problem(), None);
+    }
+
+    #[test]
+    fn shortcuts() {
+        for good in ["b", "rev", "bug-hunter", "lead"] {
+            assert!(is_valid_shortcut(good), "{good}");
+        }
+        for bad in ["", "B", "b1", "1b", "-b", "b-", "ré", "b c", "b/x"] {
+            assert!(!is_valid_shortcut(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn problems() {
+        let blank = || Preset::blank("x", "X");
+        let cases = [
+            Preset {
+                name: "  ".to_owned(),
+                ..blank()
+            },
+            Preset {
+                context_window: 10_000,
+                ..blank()
+            },
+            Preset {
+                program: "codex".to_owned(),
+                ..blank()
+            },
+            Preset {
+                shortcut: "b2".to_owned(),
+                ..blank()
+            },
+        ];
+        for preset in cases {
+            assert!(preset.problem().is_some(), "{preset:?}");
+        }
+    }
+
+    #[test]
+    fn reads_the_file_the_swift_bridge_writes() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let swift = r#"{"presets":[{"builtIn":true,"channelsRole":"lead","contextWindow":500000,"effort":"xhigh","extraInstructions":"","id":"lead","model":"claude-sonnet-5-5","name":"Lead","program":"claude","shortcut":"lead","skipPermissions":true,"tools":"lean"},{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"Seja breve.","id":"6F1C2E3A-0000-4000-8000-000000000001","model":"claude-haiku-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"full"}],"version":1}"#;
+        fs::write(temp.store.path(), swift).unwrap();
+        let all = temp.store.load().unwrap();
+        assert_eq!(all.len(), 7);
+        assert_eq!(all[0].model, PresetModel::Sonnet);
+        assert_eq!(all[0].effort, PresetEffort::Xhigh);
+        assert_eq!(all[0].context_window, 500_000);
+        let docs = &all[6];
+        assert_eq!(docs.shortcut, "doc");
+        assert_eq!(docs.tools, PresetTools::Full);
+        assert_eq!(docs.channels_role, None);
+        assert_eq!(docs.extra_instructions, "Seja breve.");
+    }
+
+    #[test]
+    fn writes_the_keys_the_swift_bridge_reads() {
+        let temp = TempStore::new();
+        temp.store.create("Docs").unwrap();
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        for key in [
+            "\"version\": 1",
+            "\"builtIn\"",
+            "\"contextWindow\"",
+            "\"extraInstructions\"",
+            "\"skipPermissions\"",
+            "\"channelsRole\": \"lead\"",
+            "\"model\": \"claude-opus-5-5\"",
+            "\"tools\": \"lean\"",
+        ] {
+            assert!(text.contains(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn without_a_file_the_six_from_ccd() {
+        assert_eq!(TempStore::new().store.load().unwrap(), Preset::built_ins());
+    }
+
+    #[test]
+    fn editing_a_built_in_keeps_it_built_in_and_in_place() {
+        let temp = TempStore::new();
+        let edited = Preset {
+            effort: PresetEffort::Xhigh,
+            built_in: false,
+            ..built_in("builder")
+        };
+        temp.store.save(&edited).unwrap();
+        let all = temp.store.load().unwrap();
+        let ids: Vec<String> = all.iter().map(|p| p.id.clone()).collect();
+        let original: Vec<String> = Preset::built_ins().into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, original);
+        assert_eq!(all[1].effort, PresetEffort::Xhigh);
+        assert!(all[1].built_in);
+    }
+
+    #[test]
+    fn create_starts_without_skip_permissions() {
+        let temp = TempStore::new();
+        let a = temp.store.create("Novo preset").unwrap();
+        let b = temp.store.create("Novo preset").unwrap();
+        assert!(!a.skip_permissions && !a.built_in);
+        assert_eq!(a.name, "Novo preset");
+        assert_eq!(b.name, "Novo preset 2");
+        assert_ne!(a.id, b.id);
+        let all = temp.store.load().unwrap();
+        assert_eq!(all[6].id, a.id);
+        assert_eq!(all[7].id, b.id);
+    }
+
+    #[test]
+    fn a_duplicate_never_inherits_skip_permissions() {
+        let temp = TempStore::new();
+        let copy = temp.store.duplicate("lead").unwrap();
+        assert_eq!(copy.name, "Lead (cópia)");
+        assert_eq!(copy.shortcut, "");
+        assert!(!copy.skip_permissions && !copy.built_in);
+        assert_eq!(copy.model, PresetModel::Opus);
+        assert_eq!(copy.context_window, 600_000);
+        assert_eq!(copy.channels_role.as_deref(), Some("lead"));
+        assert_eq!(temp.store.duplicate("lead").unwrap().name, "Lead (cópia) 2");
+    }
+
+    #[test]
+    fn shortcuts_are_unique() {
+        let temp = TempStore::new();
+        let mut preset = temp.store.create("Novo preset").unwrap();
+        preset.shortcut = "b".to_owned();
+        assert_eq!(
+            temp.store.save(&preset),
+            Err(StoreError::DuplicateShortcut("b".to_owned()))
+        );
+        preset.shortcut = "doc".to_owned();
+        temp.store.save(&preset).unwrap();
+        assert_eq!(temp.store.load().unwrap()[6].shortcut, "doc");
+    }
+
+    #[test]
+    fn an_invalid_preset_is_not_saved() {
+        let temp = TempStore::new();
+        let preset = Preset::blank("x", "");
+        assert!(matches!(
+            temp.store.save(&preset),
+            Err(StoreError::Invalid(_))
+        ));
+        assert!(!temp.store.path().exists());
+    }
+
+    #[test]
+    fn built_ins_cannot_be_deleted_but_reset() {
+        let temp = TempStore::new();
+        assert_eq!(
+            temp.store.delete("lead"),
+            Err(StoreError::BuiltInCannotBeDeleted("Lead".to_owned()))
+        );
+        let edited = Preset {
+            model: PresetModel::Sonnet,
+            ..built_in("lead")
+        };
+        temp.store.save(&edited).unwrap();
+        temp.store.reset("lead").unwrap();
+        assert_eq!(temp.store.load().unwrap(), Preset::built_ins());
+    }
+
+    #[test]
+    fn delete_a_created_one() {
+        let temp = TempStore::new();
+        let preset = temp.store.create("Novo preset").unwrap();
+        temp.store.delete(&preset.id).unwrap();
+        assert_eq!(temp.store.load().unwrap(), Preset::built_ins());
+        assert_eq!(
+            temp.store.delete(&preset.id),
+            Err(StoreError::NotFound(preset.id.clone()))
+        );
+    }
+
+    #[test]
+    fn missing_built_ins_come_back_and_a_fake_built_in_is_not() {
+        let temp = TempStore::new();
+        let custom = Preset {
+            built_in: true,
+            ..Preset::blank("x", "Meu")
+        };
+        let file = PresetFile {
+            version: 1,
+            presets: vec![built_in("lead"), custom],
+        };
+        fs::create_dir_all(&temp.folder).unwrap();
+        fs::write(temp.store.path(), serde_json::to_string(&file).unwrap()).unwrap();
+        let all = temp.store.load().unwrap();
+        let ids: Vec<&str> = all.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "lead", "builder", "reviewer", "bug", "explorer", "releaser", "x"
+            ]
+        );
+        assert!(!all[6].built_in);
+    }
+
+    #[test]
+    fn a_broken_file_says_so() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        fs::write(temp.store.path(), "not json").unwrap();
+        assert!(matches!(temp.store.load(), Err(StoreError::Unreadable(_))));
+    }
+}
