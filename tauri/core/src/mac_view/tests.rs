@@ -355,6 +355,13 @@ async fn a_wall_clock_that_goes_back_counts_for_nothing_and_the_steady_one_decid
     let view = watch.view(set_back);
     assert_eq!(view.link, Link::Live);
     assert_eq!(view.seen, None);
+    let old_and_set_back = Moment {
+        steady: read_at.steady + Duration::from_secs(50),
+        wall: Stamp::from_unix(read_at.wall.unix() - 3600),
+    };
+    let old = watch.view(old_and_set_back);
+    assert_eq!(old.link, Link::Stale);
+    assert_eq!(old.seen.as_deref(), Some("há 50 s"));
 }
 
 #[test]
