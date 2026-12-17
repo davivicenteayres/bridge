@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
@@ -15,6 +16,7 @@ export type MacStatus = {
 };
 
 export type MacAgent = {
+  session: string | null;
   name: string;
   role: Role | null;
   project: string;
@@ -91,12 +93,14 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
 function parseAgent(value: unknown): MacAgent | null {
   if (!isRecord(value)) return null;
   const { name, project } = value;
+  const session = optionalText(value["session"]);
   const role = parseRole(value["role"]);
   const task = optionalText(value["task"]);
   const mood = parseMood(value["mood"]);
   if (typeof name !== "string" || typeof project !== "string") return null;
-  if (role === undefined || task === undefined || mood === null) return null;
-  return { name, role, project, task, mood };
+  if (session === undefined || role === undefined || task === undefined || mood === null)
+    return null;
+  return { session, name, role, project, task, mood };
 }
 
 function texts(value: unknown): string[] | null {
@@ -165,7 +169,8 @@ export function seenLine(view: MacView): string | null {
 }
 
 export function placeAgents(view: MacView): Agent[] {
-  return view.agents.map(({ name, role, project, task, mood }) => ({
+  return view.agents.map(({ session, name, role, project, task, mood }) => ({
+    session,
     name,
     role,
     project,
@@ -184,13 +189,15 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
   const [view, setView] = useState<MacView | null>(null);
   useEffect(() => {
     let alive = true;
+    const changed = changeWatcher();
     const look = () => {
       source().then(
         (answer) => {
-          if (alive) setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
+          if (alive && changed(answerKey(answer)))
+            setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
         },
         () => {
-          if (alive) setView(unlinked);
+          if (alive && changed(failedKey)) setView(unlinked);
         },
       );
     };

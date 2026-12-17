@@ -36,11 +36,11 @@ public enum EloApproval {
         case .sessionStart(let start):
             lines =
                 [
-                    Elo.Line("folder", start.folder),
                     Elo.Line("join.code", start.join.code),
                     Elo.Line("join.invite.sha256", sha256Hex(start.join.invite)),
                     Elo.Line("join.nick", start.join.nick),
                     Elo.Line("preset", start.preset),
+                    Elo.Line("project", start.project),
                 ] + (start.name.map { [Elo.Line("name", $0)] } ?? [])
         case .sessionStop(let session), .crossingToWindows(let session), .crossingToMac(let session):
             lines = [Elo.Line("session", session)]

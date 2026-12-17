@@ -89,6 +89,75 @@ if [ "${1:-}" = "--demo" ]; then
     kill "$pid"
     wait "$pid" 2>/dev/null || true
   done
+  "$bin" --demo --section agents --demo-new-session >"$log" 2>&1 &
+  pid=$!
+  sheet="$shots/bridge-macos-new-session-$sha.png"
+  title="Nova sessão no Mac"
+  texts=""
+  for ((i = 0; i < 6; i++)); do
+    sleep 3
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "com --demo-new-session, o app fechou sozinho. O que ele escreveu:" >&2
+      cat "$log" >&2
+      exit 1
+    fi
+    screencapture -x "$sheet" 2>/dev/null || true
+    texts=$(swift scripts/read-image-text.swift "$sheet" 2>&1 || true)
+    if grep -qxF "$title" <<<"$texts"; then break; fi
+  done
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
+  if ! grep -qxF "$title" <<<"$texts"; then
+    echo "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O texto lido ($sheet):" >&2
+    echo "$texts" >&2
+    exit 1
+  fi
+  "$bin" --demo --demo-approval --section bridge >"$log" 2>&1 &
+  pid=$!
+  sleep 6
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "na demonstração, o app fechou sozinho com o cartão de aprovação. O que ele escreveu:" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  said=""
+  for ((i = 0; i < 6; i++)); do
+    screencapture -x "$shots/bridge-macos-approval-$sha.png" 2>/dev/null || true
+    said=$(swift scripts/read-image-text.swift "$shots/bridge-macos-approval-$sha.png" 2>&1 || true)
+    if grep -qF "Aprovar com o Windows Hello" <<<"$said"; then break; fi
+    sleep 3
+  done
+  if ! grep -qF "Aprovar com o Windows Hello" <<<"$said"; then
+    echo "com --demo-approval, a tela devia mostrar o cartão com 'Aprovar com o Windows Hello'. O texto lido do print:" >&2
+    echo "$said" >&2
+    kill "$pid"
+    exit 1
+  fi
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
+  "$bin" --demo --demo-ask --section agents >"$log" 2>&1 &
+  pid=$!
+  sleep 6
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "na demonstração, o app fechou sozinho com a pergunta da primeira abertura. O que ele escreveu:" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+  said=""
+  for ((i = 0; i < 6; i++)); do
+    screencapture -x "$shots/bridge-macos-ask-$sha.png" 2>/dev/null || true
+    said=$(swift scripts/read-image-text.swift "$shots/bridge-macos-ask-$sha.png" 2>&1 || true)
+    if grep -qF "aceitar sozinha" <<<"$said"; then break; fi
+    sleep 3
+  done
+  if ! grep -qF "aceitar sozinha" <<<"$said"; then
+    echo "com --demo-ask, a tela devia mostrar a pergunta da primeira abertura. O texto lido do print:" >&2
+    echo "$said" >&2
+    kill "$pid"
+    exit 1
+  fi
+  kill "$pid"
+  wait "$pid" 2>/dev/null || true
   code=0
   "$bin" --demo --section ponte >"$log" 2>&1 || code=$?
   if [ "$code" = 0 ] || ! grep -q "As abas são: agents, bridge" "$log"; then
@@ -96,5 +165,5 @@ if [ "${1:-}" = "--demo" ]; then
     cat "$log" >&2
     exit 1
   fi
-  echo "tirei um print de cada aba da demonstração em $shots, e um --section desconhecido sai com erro."
+  echo "tirei um print de cada aba da demonstração, da folha Nova sessão e do cartão de aprovação em $shots, e um --section desconhecido sai com erro."
 fi

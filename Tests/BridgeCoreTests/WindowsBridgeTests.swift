@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -140,11 +141,11 @@ func journaled(parked: Bool) throws -> BridgeConfig {
     }
 
     @Test func killsAfterTimeout() async {
-        let clock = ContinuousClock()
-        let start = clock.now
-        let r = await ProcessRunner().run("/bin/sleep", ["10"], timeout: .milliseconds(300))
+        let (r, took) = await WallClock.time {
+            await ProcessRunner().run("/bin/sleep", [WallClock.longerThanSlowRunner], timeout: .milliseconds(300))
+        }
         #expect(r.timedOut)
-        #expect(clock.now - start < .seconds(8))
+        #expect(took < WallClock.slowRunner)
     }
 
     @Test func aChildHoldingTheOutputIsntATimeout() async {
@@ -154,14 +155,16 @@ func journaled(parked: Bool) throws -> BridgeConfig {
     }
 
     @Test func cancellingKillsTheProcess() async {
-        let clock = ContinuousClock()
-        let start = clock.now
-        let task = Task { await ProcessRunner().run("/bin/sleep", ["10"], timeout: .seconds(30)) }
-        try? await Task.sleep(for: .milliseconds(200))
-        task.cancel()
-        let r = await task.value
+        let (r, took) = await WallClock.time {
+            let task = Task {
+                await ProcessRunner().run("/bin/sleep", [WallClock.longerThanSlowRunner], timeout: .seconds(900))
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+            task.cancel()
+            return await task.value
+        }
         #expect(!r.succeeded)
-        #expect(clock.now - start < .seconds(8))
+        #expect(took < WallClock.slowRunner)
     }
 
     @Test func missingProgram() async {

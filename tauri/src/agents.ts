@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { answerKey, changeWatcher, failedKey } from "./changes.ts";
 import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
 
@@ -292,6 +293,7 @@ export function useAgents(every = 10_000): {
   asking: Asking | null;
   notice: Note | null;
   actions: AgentActions;
+  announce: (note: Note) => void;
 } {
   const [agents, setAgents] = useState<AgentsState>({ state: "looking" });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -299,12 +301,18 @@ export function useAgents(every = 10_000): {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [notice, setNotice] = useState<Note | null>(null);
 
+  const changed = useRef(changeWatcher());
+
   const look = useCallback(async () => {
     try {
-      const view = parseAgents(await invoke("list_agents"));
+      const answer: unknown = await invoke("list_agents");
+      if (!changed.current(answerKey(answer))) return;
+      const view = parseAgents(answer);
       setAgents(view ? { state: "seen", view } : { state: "failed", why: unknownAnswer });
     } catch (error) {
-      setAgents({ state: "failed", why: why(error) });
+      const failed = why(error);
+      if (!changed.current(`${failedKey}:${failed}`)) return;
+      setAgents({ state: "failed", why: failed });
     }
   }, []);
 
@@ -407,5 +415,13 @@ export function useAgents(every = 10_000): {
     },
   };
 
-  return { agents, busy, notes, asking, notice, actions };
+  const announce = useCallback(
+    (note: Note) => {
+      setNotice(note);
+      void look();
+    },
+    [look],
+  );
+
+  return { agents, busy, notes, asking, notice, actions, announce };
 }

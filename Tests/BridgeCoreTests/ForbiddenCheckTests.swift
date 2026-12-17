@@ -48,6 +48,21 @@ struct ForbiddenCheckTests {
         #expect(result.output.contains("1 uso(s)"))
     }
 
+    @Test func clocksInTestsGoThroughWallClock() async throws {
+        let clock = "let clock = Continuous" + "Clock()\n"
+        let result = try await run(
+            [
+                "Sources/X/a.swift": clock,
+                "Tests/TestSupport/WallClock.swift": clock,
+                "Tests/Y/b.swift": "let x = 1\n" + clock,
+            ], folders: ["Sources/X", "Tests/Y", "Tests/TestSupport"])
+        #expect(result.status == 1)
+        #expect(result.output.contains("b.swift:2: relógio no teste"))
+        #expect(!result.output.contains("a.swift"))
+        #expect(!result.output.contains("WallClock.swift"))
+        #expect(result.output.contains("1 uso(s)"))
+    }
+
     @Test func refusesWithoutTheFolders() async throws {
         let result = try await run([:], folders: ["Sources/X"])
         #expect(result.status == 2)

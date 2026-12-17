@@ -1,17 +1,13 @@
 import type { ReactNode } from "react";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { ModeButtons } from "../bridge/ModeButtons.tsx";
 import { Character } from "../characters/Character.tsx";
 import { computerName } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
-import {
-  notLinked,
-  placeAgents,
-  seenLine,
-  statusWords,
-  useMacView,
-  type MacView,
-} from "../mac/macView.ts";
+import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
+import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import {
@@ -91,11 +87,13 @@ export function BridgeTab({
   here,
   demo,
   mac = null,
+  moves = noMoves,
   modeButtons,
 }: {
   here: Here;
   demo: Demo;
   mac?: MacView | null;
+  moves?: Moves;
   modeButtons?: (agents: number, prominent: boolean) => ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
@@ -105,7 +103,13 @@ export function BridgeTab({
   const therePlace = fromMac?.place ?? demo.places.find((place) => place.computer === there);
   const coming = therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
-  const button = bringButton(coming.length);
+  const button = bringButton(coming);
+  const sessions = coming.flatMap((agent) => (agent.session ? [agent.session] : []));
+  const canBring =
+    fromMac !== null &&
+    sessions.length === coming.length &&
+    moves.can("toWindows") &&
+    !moves.running;
   const windowsButtons = (agents: number) =>
     (modeButtons ?? ((count, prominent) => <ModeButtons agents={count} prominent={prominent} />))(
       agents,
@@ -126,12 +130,18 @@ export function BridgeTab({
         ) : null}
         <div className="crossing">
           {button ? (
-            <button type="button" className="capsule primary big" disabled>
+            <button
+              type="button"
+              className="capsule primary big"
+              disabled={!canBring}
+              onClick={() => moves.run("toWindows", sessions)}
+            >
               {button}
             </button>
           ) : (
             <p className="secondary">Nenhum agente pra trazer.</p>
           )}
+          <MoveNoteLine moves={moves} />
           {staying.map((agent) => (
             <p key={agent.name} className="secondary small">
               {stayLine(agent, there)}
@@ -147,6 +157,7 @@ export function BridgeTab({
 }
 
 export function LiveBridgeTab({ here, demo }: { here: Here; demo: Demo }) {
-  const mac = useMacView();
-  return <BridgeTab here={here} demo={demo} mac={mac} />;
+  const mac = useSharedMacView();
+  const moves = useMacMoves(mac?.link ?? null);
+  return <BridgeTab here={here} demo={demo} mac={mac} moves={moves} />;
 }

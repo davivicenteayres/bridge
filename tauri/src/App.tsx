@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MacViewProvider } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
+import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
+import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { tellCore, watchVisibility } from "./shell/visibility.ts";
 import { Tabs } from "./shell/Tabs.tsx";
 import { invoke } from "@tauri-apps/api/core";
 import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
@@ -79,7 +83,7 @@ export function Shell({
       </div>
       {covered ? (
         <div className="over">
-          <div className="over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
+          <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
             {over}
           </div>
         </div>
@@ -93,6 +97,9 @@ export function App() {
   const [start, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
+  const approval = useApproval();
+
+  useEffect(() => watchVisibility(document, tellCore), []);
 
   useEffect(() => {
     let current = true;
@@ -143,8 +150,14 @@ export function App() {
   }, []);
 
   const over =
-    ask.state === "asking" ? (
+    approval !== null ? (
+      <LiveApprovalCard key={approval.id} card={approval} />
+    ) : ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
-  return <Shell key={start} here={here} link={link} start={start} over={over} />;
+  return (
+    <MacViewProvider>
+      <Shell key={start} here={here} link={link} start={start} over={over} />
+    </MacViewProvider>
+  );
 }
