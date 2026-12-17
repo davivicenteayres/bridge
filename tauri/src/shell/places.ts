@@ -21,7 +21,6 @@ export type Request = { who: string; what: string };
 export type Demo = {
   places: Place[];
   requests: Request[];
-  history: { what: string; when: string; tint?: "green" | "red" }[];
   presets: { role: Role | null; name: string; model: string; noConfirm: boolean }[];
 };
 

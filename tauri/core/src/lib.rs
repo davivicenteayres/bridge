@@ -8,6 +8,7 @@ pub mod elo;
 mod fake;
 mod game_mode;
 mod history;
+mod history_screen;
 pub mod instance;
 pub mod log;
 pub mod mac_view;
@@ -35,6 +36,7 @@ pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
     HistoryStore, ParkedEntry, ReturnState,
 };
+pub use history_screen::{HistoryCard, HistoryLine, HistoryScreen, read_history};
 pub use parked::{
     PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };

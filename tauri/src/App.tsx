@@ -27,7 +27,7 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
     case "requests":
       return <RequestsTab demo={demo} />;
     case "history":
-      return <HistoryTab demo={demo} />;
+      return <HistoryTab here={here} />;
     case "settings":
       return <SettingsTab here={here} link={link} />;
   }

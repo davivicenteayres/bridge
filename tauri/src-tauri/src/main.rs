@@ -3,6 +3,7 @@
 mod agents;
 mod elo;
 mod game_mode;
+mod history;
 mod log_place;
 mod mac_view;
 mod presets;
@@ -153,6 +154,17 @@ fn main() -> ExitCode {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
+            app.manage(if demo {
+                match bridge_core::demo::demo_history(&data, bridge_core::Stamp::now()) {
+                    Ok(store) => history::History::demo(store),
+                    Err(error) => {
+                        eprintln!("a demonstração ficou sem histórico: {error}");
+                        history::History::demo(bridge_core::HistoryStore::in_data_dir(&data))
+                    }
+                }
+            } else {
+                history::History::at(&data, Computer::current())
+            });
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(demo);
             let watching = mac.clone();
@@ -181,6 +193,7 @@ fn main() -> ExitCode {
             mac_view::mac_view,
             game_mode::switch_windows_mode,
             game_mode::cancel_windows_mode,
+            history::game_history,
             agents::end_confirmation,
             agents::end_agent,
             presets::preset_choices,
