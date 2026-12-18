@@ -24,6 +24,7 @@ struct FakeDesktop {
     refused: bool,
     seen: Mutex<Vec<isize>>,
     asked: Mutex<usize>,
+    titles: Vec<(isize, &'static str)>,
 }
 
 impl Desktop for FakeDesktop {
@@ -53,9 +54,21 @@ impl Desktop for FakeDesktop {
             .push(window);
         Ok(!self.refused)
     }
+
+    fn title(&self, window: isize) -> Option<String> {
+        self.titles
+            .iter()
+            .find(|(handle, _)| *handle == window)
+            .map(|(_, title)| (*title).to_owned())
+    }
 }
 
 impl FakeDesktop {
+    fn titled(mut self, handle: isize, title: &'static str) -> Self {
+        self.titles.push((handle, title));
+        self
+    }
+
     fn seen(&self) -> Vec<isize> {
         self.seen
             .lock()
@@ -394,4 +407,38 @@ fn only_a_live_session_open_in_a_terminal_on_windows_goes_to_its_terminal() {
     let mut odd = open;
     odd.session_id = Some("not-a-session".to_owned());
     assert!(!goes_to_terminal(&odd, Computer::Windows));
+}
+
+#[test]
+fn a_terminal_window_is_found_by_its_exact_title_and_only_from_windows_terminal() {
+    let desktop = windows_terminal()
+        .showing(
+            OTHER_TERMINAL_WINDOW,
+            TERMINAL,
+            "CASCADIA_HOSTING_WINDOW_CLASS",
+        )
+        .titled(TERMINAL_WINDOW, "pwsh")
+        .titled(OTHER_TERMINAL_WINDOW, "Bridge 4c86d518");
+    assert_eq!(
+        terminal_titled(&desktop, "Bridge 4c86d518"),
+        Some(OTHER_TERMINAL_WINDOW)
+    );
+    assert_eq!(terminal_titled(&desktop, "Bridge 4c86d51"), None);
+    assert_eq!(terminal_titled(&desktop, "bridge 4c86d518"), None);
+
+    let impostor = FakeDesktop::default()
+        .with(EXPLORER, 900, "explorer.exe", 10)
+        .with(BRIDGE, EXPLORER, "notepad.exe", 15)
+        .showing(TERMINAL_WINDOW, BRIDGE, "CASCADIA_HOSTING_WINDOW_CLASS")
+        .showing(CONSOLE, TERMINAL, "ConsoleWindowClass")
+        .titled(TERMINAL_WINDOW, "Bridge 4c86d518")
+        .titled(CONSOLE, "Bridge 4c86d518");
+    assert_eq!(terminal_titled(&impostor, "Bridge 4c86d518"), None);
+
+    let broken = FakeDesktop {
+        broken: true,
+        ..windows_terminal().titled(TERMINAL_WINDOW, "Bridge 4c86d518")
+    };
+    assert_eq!(terminal_titled(&broken, "Bridge 4c86d518"), None);
+    assert_eq!(NoDesktop.title(TERMINAL_WINDOW), None);
 }

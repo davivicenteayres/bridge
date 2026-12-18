@@ -15,6 +15,7 @@ mod sddl;
 #[cfg(windows)]
 pub use desktop::{
     DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
+    window_title,
 };
 #[cfg(windows)]
 pub use file::restrict_file_to_owner;

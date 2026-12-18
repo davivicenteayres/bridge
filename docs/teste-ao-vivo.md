@@ -543,7 +543,11 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    pid.
 5. **Abrir no terminal (T5457):** "Abrir no terminal" na linha da `kb-w2`. O terminal padrão do
    Windows abre com o `claude attach` dela, mostrando a conversa, e a linha diz "Abri a sessão kb-w2
-   no terminal do Windows." Fechar o terminal não para a sessão: ela continua no `claude agents`.
+   no terminal do Windows." Com o Windows Terminal instalado (T6372), é uma **janela nova** do
+   Terminal com o título "Bridge <id curto>", que o `claude` não troca. Minimizar essa janela e
+   clicar de novo em "Abrir no terminal": a mesma janela volta pra frente, a linha diz "Trouxe o
+   terminal de kb-w2", e **não** abre um segundo `attach` (o Gerenciador de Tarefas mostra um
+   `claude.exe attach` só). Fechar o terminal não para a sessão: ela continua no `claude agents`.
 6. **Abrir no terminal uma sessão dormindo:** fechar o processo da `kb-w2` sem parar a sessão, com o
    pid dela no `claude agents --json --all`:
    ```sh

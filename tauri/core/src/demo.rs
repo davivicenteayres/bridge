@@ -753,6 +753,10 @@ impl Desktop for DemoDesktop {
     fn bring(&self, _window: isize) -> Result<bool, String> {
         Ok(true)
     }
+
+    fn title(&self, _window: isize) -> Option<String> {
+        None
+    }
 }
 
 #[cfg(test)]

@@ -6,7 +6,9 @@ use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use bridge_win_sys::{DesktopProcess, bring_to_front, process_started, processes, top_windows};
+use bridge_win_sys::{
+    DesktopProcess, bring_to_front, process_started, processes, top_windows, window_title,
+};
 
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
@@ -95,4 +97,16 @@ fn a_window_that_is_not_there_is_not_found() {
         bring_to_front(0).map_err(|error| error.kind()),
         Err(io::ErrorKind::NotFound)
     );
+    assert_eq!(window_title(0), None);
+}
+
+#[test]
+fn some_top_window_has_a_title() -> io::Result<()> {
+    let windows = top_windows()?;
+    assert!(
+        windows
+            .iter()
+            .any(|window| window_title(window.handle).is_some_and(|title| !title.is_empty()))
+    );
+    Ok(())
 }
