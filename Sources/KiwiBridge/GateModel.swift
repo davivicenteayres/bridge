@@ -32,7 +32,7 @@ final class GateModel {
         didSet {
             guard enabled != oldValue else { return }
             if isDemo {
-                state = enabled ? .listening(["kiwinotes", "kiwi-channels"]) : .off
+                state = enabled ? .listening(DemoGate.serving) : .off
                 return
             }
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
@@ -55,7 +55,7 @@ final class GateModel {
         if demo {
             store = nil
             activity = DemoGate.history()
-            state = .listening(["kiwinotes", "kiwi-channels"])
+            state = .listening(DemoGate.serving)
             enabled = true
         } else {
             let store = GateActivityStore()
@@ -221,89 +221,80 @@ final class GateModel {
 }
 
 enum DemoGate {
-    static let sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+    static let requests = DemoService.story.requests
+
+    static var serving: [String] { requests?.serving ?? [] }
+
+    static func request(_ told: DemoStory.Build) -> BuildRequest {
+        BuildRequest(repo: told.repo, commit: told.commit, command: told.command, task: told.task, branch: told.branch)
+    }
+
+    static func checked(_ told: DemoStory.Build) -> GateEvent {
+        .checked(
+            channel: told.repo, seq: told.seq, commit: .init(sha: told.commit, subject: told.subject ?? "", author: told.from, date: ""),
+            argv: told.argv ?? [told.command])
+    }
+
+    static var playing: Bool {
+        CommandLine.arguments.contains("--demo-request") || CommandLine.arguments.contains("--demo-hold")
+    }
 
     static func history() -> GateActivity {
         let now = Date()
         var activity = GateActivity()
         func at(_ minutesAgo: Double) -> Date { now.addingTimeInterval(-minutesAgo * 60) }
-
-        let fix = BuildRequest(repo: "kiwi-channels", commit: "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432", command: "test", task: "T88", branch: "t88-wake")
-        activity.apply(.received(channel: "kiwi-channels", seq: 1201, from: "b1", request: fix), at: at(300))
-        activity.apply(.refused(channel: "kiwi-channels", seq: 1201, why: "gameMode"), at: at(300))
-
-        let lint = BuildRequest(repo: "kiwinotes", commit: "0badc0ffee0badc0ffee0badc0ffee0badc0ffee", command: "lint", task: "T120")
-        activity.apply(.received(channel: "kiwinotes", seq: 845, from: "rev", request: lint), at: at(130))
-        activity.apply(
-            .checked(
-                channel: "kiwinotes", seq: 845, commit: .init(sha: lint.commit, subject: "Lint: regras novas do SwiftLint", author: "rev", date: ""),
-                argv: ["swiftlint", "--strict"]), at: at(130))
-        activity.apply(.started(channel: "kiwinotes", seq: 845), at: at(129))
-        activity.apply(
-            .finished(
-                channel: "kiwinotes", seq: 845,
-                outcome: BuildOutcome(
-                    exitCode: 2, duration: .seconds(34),
-                    log: """
-                        Linting Swift files in current working directory
-                        Linting 'NoteEditor.swift' (41/58)
-                        Sources/Notes/NoteEditor.swift:212:1: error: Line Length Violation: Line should be 160 characters or less (line_length)
-                        Sources/Notes/Sync.swift:88:9: error: Force Unwrapping Violation (force_unwrapping)
-                        Done linting! Found 2 violations, 2 serious in 58 files.
-                        """)), at: at(128))
-
-        let test = BuildRequest(repo: "kiwinotes", commit: "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f80", command: "test", task: "T118", branch: "t118-export")
-        activity.apply(.received(channel: "kiwinotes", seq: 861, from: "b2", request: test), at: at(26))
-        activity.apply(
-            .checked(
-                channel: "kiwinotes", seq: 861, commit: .init(sha: test.commit, subject: "Exportar notas em Markdown", author: "b2", date: ""),
-                argv: ["swift", "test"]), at: at(26))
-        activity.apply(.started(channel: "kiwinotes", seq: 861), at: at(25))
-        activity.apply(
-            .finished(
-                channel: "kiwinotes", seq: 861,
-                outcome: BuildOutcome(
-                    exitCode: 0, duration: .seconds(75),
-                    log: """
-                        Building for debugging...
-                        [312/312] Linking KiwiNotesPackageTests
-                        Build complete! (58.20s)
-                        ✔ Suite ExportTests passed after 0.214 seconds.
-                        ✔ Test run with 143 tests in 21 suites passed after 3.901 seconds.
-                        """)), at: at(24))
+        for told in (requests?.done ?? []).reversed() {
+            let when = told.minutesAgo ?? 0
+            activity.apply(.received(channel: told.repo, seq: told.seq, from: told.from, request: request(told)), at: at(when))
+            if let why = told.refused {
+                activity.apply(.refused(channel: told.repo, seq: told.seq, why: why), at: at(when))
+                continue
+            }
+            activity.apply(checked(told), at: at(when))
+            activity.apply(.started(channel: told.repo, seq: told.seq), at: at(when - 1))
+            activity.apply(
+                .finished(
+                    channel: told.repo, seq: told.seq,
+                    outcome: BuildOutcome(
+                        exitCode: told.exitCode ?? 0, duration: .seconds(told.seconds ?? 0), log: (told.log ?? []).joined(separator: "\n"))),
+                at: at(when - 2))
+        }
+        if let pending = requests?.pending, !playing {
+            activity.apply(.received(channel: pending.repo, seq: pending.seq, from: pending.from, request: request(pending)), at: at(1))
+            activity.apply(checked(pending), at: at(1))
+            activity.apply(.waitingForFinger(channel: pending.repo, seq: pending.seq, reason: ""), at: at(1))
+        }
         return activity
     }
 
     static let liveLines = [
-        "Cloning into '/var/kiwibuild/work/kiwinotes'...",
-        "HEAD is now at a1b2c3d4e5 Ditado: pausa automática",
+        "Cloning into '/var/kiwibuild/work/web-server'...",
+        "HEAD is now at 3f2a9c1e0b Busca: ignora acentos",
         "Building for debugging...",
-        "[1/298] Compiling KiwiNotesCore Note.swift",
-        "[96/298] Compiling KiwiNotesCore Sync.swift",
-        "[201/298] Compiling Dictation DictationEngine.swift",
-        "[298/298] Linking KiwiNotesPackageTests",
+        "[1/298] Compiling ServerCore Route.swift",
+        "[96/298] Compiling ServerCore Cache.swift",
+        "[201/298] Compiling Search SearchIndex.swift",
+        "[298/298] Linking WebServerPackageTests",
         "Build complete! (41.07s)",
         "◇ Test run started.",
-        "✔ Suite DictationTests passed after 0.512 seconds.",
-        "✔ Suite SyncTests passed after 1.204 seconds.",
+        "✔ Suite SearchTests passed after 0.512 seconds.",
+        "✔ Suite CacheTests passed after 1.204 seconds.",
         "✔ Test run with 151 tests in 22 suites passed after 4.118 seconds.",
     ]
 
     @MainActor static func play(into gate: GateModel) {
         let args = CommandLine.arguments
-        guard args.contains("--demo-request") || args.contains("--demo-hold") else { return }
+        guard playing, let pending = requests?.pending else { return }
         let hold: String? = args.firstIndex(of: "--demo-hold").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
-        let request = BuildRequest(repo: "kiwinotes", commit: sha, command: "test", task: "T123", branch: "t123-dictation")
-        let channel = "kiwinotes", seq = 902
+        let request = request(pending)
+        let channel = pending.repo, seq = pending.seq
         func send(_ e: GateEvent) { gate.handle(.event(e)) }
 
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.2))
             send(.received(channel: channel, seq: seq, from: "b1", request: request))
             try? await Task.sleep(for: .seconds(1.4))
-            send(
-                .checked(
-                    channel: channel, seq: seq, commit: .init(sha: sha, subject: "Ditado: pausa automática", author: "b1", date: ""), argv: ["swift", "test"]))
+            send(checked(pending))
             send(.waitingForFinger(channel: channel, seq: seq, reason: ""))
             if hold == "finger" { return }
             try? await Task.sleep(for: .seconds(3.5))

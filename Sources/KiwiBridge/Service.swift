@@ -241,26 +241,7 @@ final class DemoService: BridgeService {
     func leanToolsFile() -> String? { nil }
 
     func history() async -> GameHistory {
-        let now = Date()
-        func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
-        func gm(_ agent: Agent, _ state: ReturnState) -> GameModeAgent {
-            var a = agent
-            a.runningSeconds = nil
-            return GameModeAgent(agent: a, state: state)
-        }
-        let agents = Self.sampleAgents
-        let on = await state.working
-        var sessions = [
-            GameModeSession(
-                id: "3", startedAt: ago(21.5), endedAt: ago(14),
-                agents: agents.enumerated().map { gm($1, $0 == agents.count - 1 ? .notSeen : .returned) }),
-            GameModeSession(id: "2", startedAt: ago(46), endedAt: ago(40), agents: agents.prefix(2).map { gm($0, .returned) }),
-            GameModeSession(id: "1", startedAt: ago(70), endedAt: ago(69), agents: []),
-        ]
-        if !on {
-            sessions.insert(GameModeSession(id: "4", startedAt: ago(0.01), endedAt: nil, agents: agents.map { gm($0, .pending) }), at: 0)
-        }
-        return GameHistory(sessions: sessions)
+        GameHistory(sessions: Self.story.freeings(now: Date()))
     }
 
     static let story = DemoStory.load(Bundle.main.url(forResource: DemoStory.fileName, withExtension: "json"))
