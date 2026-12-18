@@ -23,8 +23,6 @@ export type GlassSource = {
 };
 
 export const glassTexts = {
-  title: "Janela",
-  says: "O fundo da janela da Bridge. Com o Mica ou o Acrylic, a cor da área de trabalho passa por trás dos cartões, como nas janelas do próprio Windows.",
   name: "Vidro da janela",
   reading: "Lendo o vidro da janela…",
   nextOpening: "Vale quando a Bridge abrir de novo.",
