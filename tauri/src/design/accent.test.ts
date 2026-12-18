@@ -55,7 +55,23 @@ test("the chosen and the on controls take the accent, and the green stays for st
   expect(rule('.segmented button[aria-pressed="true"]')).toContain("background: var(--accent);");
   expect(rule('.segmented button[aria-pressed="true"]')).toContain("color: var(--on-accent);");
   expect(rule('.switch[aria-checked="true"]')).toContain("background: var(--accent);");
-  expect(rule('.preset-field input[type="range"]')).toContain("accent-color: var(--accent);");
+  expect(rule('.window-slider input[type="range"]')).toContain("accent-color: var(--accent);");
   expect(style).not.toContain("AccentColor");
   expect(rule(".dot.green")).toContain("var(--green)");
+});
+
+test("the switch has the Mac's size and a white thumb that shows on the dark off track", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const start = style.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return style.slice(start, style.indexOf("}", start));
+  };
+  expect(rule(".switch")).toContain("width: 52px;");
+  expect(rule(".switch")).not.toContain("var(--fill)");
+  expect(rule(".switch::after")).toContain("width: 30px;");
+  expect(rule(".switch::after")).toContain("background: var(--switch-thumb);");
+  const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  expect(tokens).toContain("--switch-thumb: #fff;");
+  expect(rule('.switch[aria-checked="true"]::after')).not.toContain("background");
 });

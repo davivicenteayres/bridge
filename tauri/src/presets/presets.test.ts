@@ -12,6 +12,8 @@ import {
   shortcutHint,
   summaryOf,
   windowStep,
+  toolChips,
+  windowMarks,
   windowText,
 } from "./presets.ts";
 import { choices, preset } from "./fixtures.ts";
@@ -100,4 +102,27 @@ test("the window slider snaps to 50 mil inside 200 mil and 1 milhão", () => {
   expect(windowStep(50_000)).toBe(200_000);
   expect(windowStep(424_000)).toBe(400_000);
   expect(windowStep(5_000_000_000)).toBe(1_000_000);
+});
+
+test("the chips follow the Mac: the lean list with context7, and what stays out", () => {
+  expect(toolChips("lean", ["Bash", "Read"])).toEqual([
+    { text: "Bash", on: true },
+    { text: "Read", on: true },
+    { text: "context7", on: true },
+    { text: "Skills", on: false },
+    { text: "Artifacts", on: false },
+    { text: "outros MCPs", on: false },
+  ]);
+  expect(toolChips("full", ["Bash"]).map((chip) => chip.text)).toEqual([
+    "todas as ferramentas",
+    "Skills",
+    "todos os MCPs",
+  ]);
+  expect(windowMarks.map(windowText)).toEqual([
+    "200 mil",
+    "400 mil",
+    "600 mil",
+    "800 mil",
+    "1 milhão",
+  ]);
 });

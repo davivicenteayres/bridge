@@ -178,6 +178,20 @@ export function windowText(tokens: number): string {
 
 export const windowSlider = { min: 200_000, max: 1_000_000, step: 50_000 } as const;
 
+export const windowMarks: readonly number[] = [200_000, 400_000, 600_000, 800_000, 1_000_000];
+
+export type ToolChip = { text: string; on: boolean };
+
+export function toolChips(tools: Tools, leanTools: readonly string[]): ToolChip[] {
+  if (tools === "full") {
+    return ["todas as ferramentas", "Skills", "todos os MCPs"].map((text) => ({ text, on: true }));
+  }
+  return [
+    ...[...leanTools, "context7"].map((text) => ({ text, on: true })),
+    ...["Skills", "Artifacts", "outros MCPs"].map((text) => ({ text, on: false })),
+  ];
+}
+
 export function windowStep(value: number): number {
   const stepped = Math.round(value / windowSlider.step) * windowSlider.step;
   return Math.min(Math.max(stepped, windowSlider.min), windowSlider.max);

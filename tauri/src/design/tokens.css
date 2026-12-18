@@ -36,6 +36,8 @@
     var(--windows-accent-on-dark, #60cdff)
   );
   --on-accent: light-dark(#fff, #000);
+  --switch-thumb: #fff;
+  --switch-thumb-shadow: rgb(0 0 0 / 0.25);
   --green: light-dark(#1f8f3a, #30d158);
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
