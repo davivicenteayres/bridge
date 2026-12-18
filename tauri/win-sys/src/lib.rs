@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod accent;
+#[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
 mod file;
@@ -14,6 +16,8 @@ mod pipe;
 mod registry;
 mod sddl;
 
+#[cfg(windows)]
+pub use accent::{AccentRead, accent_tones};
 #[cfg(windows)]
 pub use desktop::{
     DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
