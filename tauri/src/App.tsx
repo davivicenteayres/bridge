@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
@@ -21,7 +22,17 @@ import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { LiveRequestsTab, waitingBuilds } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
-function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
+function Content({
+  tab,
+  here,
+  link,
+  marked,
+}: {
+  tab: TabId;
+  here: Here;
+  link: EloLinkState | null;
+  marked: string | null;
+}) {
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
@@ -30,7 +41,7 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
-      return <LiveRequestsTab />;
+      return <LiveRequestsTab marked={marked} />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
@@ -44,14 +55,21 @@ export function Shell({
   status = unknownStatus,
   start = firstTab,
   over,
+  focus = null,
 }: {
   here: Here;
   link?: EloLinkState | null;
   status?: ShellStatus;
   start?: TabId;
   over?: ReactNode | undefined;
+  focus?: BuildFocus | null;
 }) {
-  const [tab, setTab] = useState<TabId>(start);
+  const [tab, setTab] = useState<TabId>(focus ? "requests" : start);
+  const [followed, setFollowed] = useState(focus?.at ?? 0);
+  if (focus && focus.at !== followed) {
+    setFollowed(focus.at);
+    setTab("requests");
+  }
   const mac = hereComputer(here) === "mac";
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
@@ -81,7 +99,7 @@ export function Shell({
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} link={link} />
+          <Content tab={tab} here={here} link={link} marked={focus?.request ?? null} />
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
@@ -103,6 +121,7 @@ export function App() {
   const link = useLink();
   const status = useShellStatus();
   const approval = useApproval();
+  const focus = useBuildFocus();
 
   useEffect(() => watchVisibility(document, tellCore), []);
 
@@ -162,7 +181,15 @@ export function App() {
     ) : undefined;
   return (
     <MacViewProvider>
-      <Shell key={start} here={here} link={link} status={status} start={start} over={over} />
+      <Shell
+        key={start}
+        here={here}
+        link={link}
+        status={status}
+        start={start}
+        over={over}
+        focus={focus}
+      />
     </MacViewProvider>
   );
 }

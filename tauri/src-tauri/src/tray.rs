@@ -21,9 +21,12 @@ pub struct Tray(AtomicBool);
 pub struct PageHidden(AtomicBool);
 
 #[tauri::command]
-pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
+pub fn page_visibility(app: AppHandle, seen: State<'_, PageHidden>, hidden: bool) {
     if seen.0.swap(hidden, Ordering::Relaxed) != hidden {
         log::write(Level::Info, Area::App, page_line(hidden));
+    }
+    if !hidden {
+        crate::build_alert::page_seen(&app);
     }
 }
 
@@ -139,6 +142,7 @@ pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
             "Abriram a Bridge de novo: a janela desta voltou.",
         );
         show(&first);
+        crate::build_alert::after_second_opening(&first);
     });
     if let Some(why) = trouble {
         log::write(Level::Error, Area::App, &why);

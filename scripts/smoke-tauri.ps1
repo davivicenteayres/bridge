@@ -233,13 +233,32 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $alerted = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-build-alert", "--section", "agents" -PassThru
+  try {
+    Start-Sleep -Seconds 6
+    if ($alerted.HasExited) { Stop-Exited $alerted "com --demo-build-alert, o app fechou sozinho" }
+    $mark = "Veio do aviso"
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $mark; $i++) {
+      $alerted.Refresh()
+      $said = Read-Window $alerted.MainWindowHandle
+      if ($said -notcontains $mark) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-build-alert-$sha.png")
+    if ($said -notcontains $mark -or $said -notcontains "Pedidos") {
+      throw "com --demo-build-alert, o clique no aviso devia abrir a aba Pedidos com o cartão marcado '$mark'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $alerted.HasExited) { & taskkill /PID $alerted.Id /T /F | Out-Null }
+  }
   $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {
