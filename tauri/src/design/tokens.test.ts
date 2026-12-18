@@ -100,6 +100,8 @@ test("the cards are the Mac's: almost opaque, white in light and almost black in
   expect(token("--glass")).toBe("light-dark(rgb(255 255 255 / 0.97), rgb(18 16 20 / 0.86))");
   expect(token("--card-border")).toBe("light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.4))");
   expect(rule(".glass")).toContain("border: 1px solid var(--card-border);");
+  expect(rule(".glass .capsule:not(.primary, .danger)")).toContain("0 0 0 1px var(--card-border)");
+  expect(style).not.toContain(".computer.away {");
 });
 
 test("rows inside a card are split by the Mac's thin divider, never by the fill", () => {
