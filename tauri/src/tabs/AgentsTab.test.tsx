@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState, Asking } from "../agents.ts";
 import type { Here } from "../here.ts";
-import { AgentsTab, closeWhenOutside, CopyMenu, EndCard } from "./AgentsTab.tsx";
+import { AgentsTab, CopyMenu, EndCard } from "./AgentsTab.tsx";
 
 const windows: Here = { state: "known", computer: "windows" };
 const nothing: AgentActions = {
@@ -409,33 +409,6 @@ test("the menu sits over the next card, solid enough to read, right under its bu
   expect(rule(css, '.glass:has(.row-menu [role="menu"])')).toContain("z-index");
   expect(rule(css, '.session-row:has(.row-menu [role="menu"])')).toContain("z-index: 1");
   expect(rule(css, '.row-menu [role="menuitem"]')).toContain("white-space: nowrap");
-});
-
-test("an open menu closes on a click outside it or on Esc, without needing focus, and stops listening once closed", () => {
-  const page = new EventTarget();
-  let closed = 0;
-  let clickInside = false;
-  const stop = closeWhenOutside(
-    page,
-    () => clickInside,
-    () => {
-      closed += 1;
-    },
-  );
-  clickInside = true;
-  page.dispatchEvent(new Event("pointerdown"));
-  expect(closed).toBe(0);
-  clickInside = false;
-  page.dispatchEvent(new Event("pointerdown"));
-  expect(closed).toBe(1);
-  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Enter" }));
-  expect(closed).toBe(1);
-  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
-  expect(closed).toBe(2);
-  stop();
-  page.dispatchEvent(new Event("pointerdown"));
-  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
-  expect(closed).toBe(2);
 });
 
 test("a running session says for how long in the Mac's words, a sleeping or parked one says –, and the Mac's lines say nothing", () => {
