@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsTab } from "../tabs/SettingsTab.tsx";
 import { GlassRow, GlassRowView } from "./GlassRow.tsx";
@@ -106,4 +107,13 @@ test("the page marks the root only when the window has an effect", () => {
   expect(root.dataset["glass"]).toBe("mica");
   markRoot(root, "nenhum");
   expect(root.dataset["glass"]).toBeUndefined();
+});
+
+test("in a settings row the three choices stay side by side, on the right", () => {
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const start = css.indexOf(".rows li > .segmented {");
+  expect(start).toBeGreaterThan(css.indexOf(".rows li > div {"));
+  const rule = css.slice(start, css.indexOf("}", start));
+  expect(rule).toContain("display: inline-flex");
+  expect(rule).toContain("margin-left: auto");
 });
