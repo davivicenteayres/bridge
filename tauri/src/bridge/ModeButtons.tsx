@@ -91,6 +91,11 @@ export function ProgressList({ progress }: { progress: Progress }) {
                   {text}
                 </small>
               ))}
+              {line.waiting ? (
+                <small className="secondary mono" role="status">
+                  {line.waiting}
+                </small>
+              ) : null}
             </div>
           </li>
         ))}
@@ -292,6 +297,20 @@ export function ModeButtons({
         reread();
       });
   }
+
+  const freeing = useRef(false);
+  useEffect(() => {
+    if (freeing.current || !source.startsFreeing) return;
+    freeing.current = true;
+    source.startsFreeing().then(
+      (wanted) => {
+        if (wanted) run("free");
+      },
+      () => {
+        // Sem o comando (fora do app), o Liberar só começa pelo botão.
+      },
+    );
+  });
 
   const dispatch = (action: Action) => setUi(act(ui, action, run));
 

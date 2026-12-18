@@ -38,6 +38,11 @@ fn start_section() -> Option<String> {
 }
 
 #[tauri::command]
+fn demo_free() -> bool {
+    bridge_core::demo::wants_demo_free(std::env::args())
+}
+
+#[tauri::command]
 fn start_sheet() -> bool {
     bridge_core::demo::wants_demo_sheet(std::env::args())
 }
@@ -171,7 +176,11 @@ fn main() -> ExitCode {
             });
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
-                Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
+                Some(runner) => game_mode::WindowsGameMode::demo(
+                    runner.clone(),
+                    &data,
+                    bridge_core::demo::wants_demo_free(std::env::args()),
+                ),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
             app.manage(if demo {
@@ -209,6 +218,7 @@ fn main() -> ExitCode {
             start_section,
             demo_start,
             start_sheet,
+            demo_free,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,

@@ -133,6 +133,21 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
+pub const DEMO_FREE_FLAG: &str = "--demo-free";
+
+pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
+    turn_wait: Duration::from_secs(60),
+    poll_every: Duration::from_secs(1),
+};
+
+pub fn wants_demo_free<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_FREE_FLAG)
+}
+
 pub fn demo_runner(computer: Computer, count: usize) -> Arc<dyn CommandRunner> {
     Arc::new(DemoRunner::with_sessions(computer, count))
 }
@@ -731,6 +746,9 @@ mod tests {
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
         assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
+        assert!(wants_demo_free(["bridge", "--demo", "--demo-free"]));
+        assert!(!wants_demo_free(["bridge", "--demo-free"]));
+        assert!(!wants_demo_free(["bridge", "--demo"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
     }
