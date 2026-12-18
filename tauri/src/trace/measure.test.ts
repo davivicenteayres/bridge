@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { IDLE_SECONDS, buildReport, droppedFrames, frameGaps } from "./measure.ts";
+import { IDLE_SECONDS, buildReport, clickToFrame, droppedFrames, frameGaps } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
   const gaps = frameGaps([0, 16, 33, 80, 96]);
@@ -22,4 +22,17 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     idleAnimationFrames: 0,
     idleAnimations: 0,
   });
+});
+
+test("click to frame counts the first frame that shows the change, timed after its paint", () => {
+  const checks = [
+    { shown: false, at: 116 },
+    { shown: false, at: 133 },
+    { shown: true, at: 150 },
+    { shown: true, at: 166 },
+  ];
+  expect(clickToFrame(checks, 100)).toBe(50);
+  expect(clickToFrame(checks.slice(0, 2), 100)).toBeNull();
+  expect(clickToFrame([], 100)).toBeNull();
+  expect(clickToFrame([{ shown: true, at: 99.6 }], 100)).toBe(0);
 });

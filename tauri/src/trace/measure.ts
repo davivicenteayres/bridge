@@ -14,8 +14,18 @@ export type TraceReport = {
 
 type Step = { step: string; target: () => HTMLElement | null; done: () => boolean };
 
+export type FrameCheck = { shown: boolean; at: number };
+
+export type TraceStop = { at: "ready" } | { at: "step"; index: number } | { at: "report" };
+
 export const FRAME_GAP_MS = 25;
 export const IDLE_SECONDS = 5;
+export const STEP_SECONDS = 5;
+
+export function clickToFrame(checks: FrameCheck[], clicked: number): number | null {
+  const first = checks.find((each) => each.shown);
+  return first === undefined ? null : Math.max(0, Math.round(first.at - clicked));
+}
 
 export function droppedFrames(gaps: number[], over = FRAME_GAP_MS): number {
   return gaps.filter((gap) => gap > over).length;
@@ -83,17 +93,38 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function nextFrame(): Promise<number> {
-  return new Promise((resolve) => requestAnimationFrame(resolve));
+function frameCheck(shown: () => boolean): Promise<FrameCheck> {
+  return new Promise((resolve) =>
+    requestAnimationFrame(() => {
+      const inFrame = shown();
+      setTimeout(() => resolve({ shown: inFrame, at: performance.now() }), 0);
+    }),
+  );
 }
 
-async function waitFor(done: () => boolean, what: string, seconds: number): Promise<void> {
+async function untilShown(shown: () => boolean, clicked: number): Promise<number | null> {
+  const checks: FrameCheck[] = [];
+  while (performance.now() - clicked < STEP_SECONDS * 1000) {
+    const check = await frameCheck(shown);
+    checks.push(check);
+    if (check.shown) break;
+  }
+  return clickToFrame(checks, clicked);
+}
+
+async function waitFor(done: () => boolean, seconds: number): Promise<boolean> {
   const deadline = performance.now() + seconds * 1000;
   while (performance.now() < deadline) {
-    if (done()) return;
+    if (done()) return true;
     await sleep(50);
   }
-  throw new Error(`${what}: a tela não chegou lá em ${seconds} s.`);
+  return false;
+}
+
+class StepFailed extends Error {
+  constructor(readonly stop: TraceStop) {
+    super(stop.at);
+  }
 }
 
 async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
@@ -106,15 +137,14 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
   requestAnimationFrame(loop);
   const steps: StepTime[] = [];
   try {
-    for (const each of ROUTE) {
+    for (const [index, each] of ROUTE.entries()) {
       const target = each.target();
-      if (!target) throw new Error(`${each.step}: não achei o botão na tela.`);
+      if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
       target.click();
-      await nextFrame();
-      const painted = await nextFrame();
-      await waitFor(each.done, each.step, 5);
-      steps.push({ step: each.step, ms: Math.max(0, Math.round(painted - clicked)) });
+      const ms = await untilShown(each.done, clicked);
+      if (ms === null) throw new StepFailed({ at: "step", index });
+      steps.push({ step: each.step, ms });
       await sleep(300);
     }
   } finally {
@@ -170,10 +200,13 @@ export async function traceIfAsked(): Promise<void> {
   });
   watcher.observe({ type: "longtask" });
   try {
-    await waitFor(ready, "a demonstração na aba Agentes, com sessões", 30);
+    if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
     const { steps, stamps } = await route();
     const still = await idle();
     await invoke("trace_report", { report: buildReport(steps, stamps, longTasks, still) });
+  } catch (error) {
+    const stop: TraceStop = error instanceof StepFailed ? error.stop : { at: "report" };
+    await invoke("trace_failed", { stop }).catch(() => false);
   } finally {
     watcher.disconnect();
   }

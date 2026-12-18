@@ -22,7 +22,11 @@ try {
   for ($i = 0; $i -lt $WaitSeconds * 2 -and -not $found; $i++) {
     Start-Sleep -Milliseconds 500
     if ($app.HasExited) { throw "a demonstração fechou sozinha durante o trace (saída $($app.ExitCode)). O fim do log:`n$(Get-Tail)" }
-    $found = (Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -SimpleMatch "Fluidez: " -Quiet)
+    if (Test-Path -LiteralPath $log) {
+      $stopped = Select-String -LiteralPath $log -SimpleMatch "Fluidez parou: " | Select-Object -Last 1
+      if ($stopped) { throw "o trace de fluidez não terminou. $($stopped.Line)`nO fim do log:`n$(Get-Tail)" }
+      $found = Select-String -LiteralPath $log -SimpleMatch "Fluidez: " -Quiet
+    }
   }
   if (-not $found) { throw "em $WaitSeconds s a página não escreveu a linha 'Fluidez:' no log. O fim dele:`n$(Get-Tail)" }
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")

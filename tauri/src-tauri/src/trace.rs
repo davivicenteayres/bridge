@@ -1,5 +1,5 @@
 use bridge_core::log::{self, Area, Level};
-use bridge_core::trace::{TraceReport, report_line, wants_demo_trace};
+use bridge_core::trace::{TraceReport, TraceStop, report_line, stopped_line, wants_demo_trace};
 use tauri::State;
 
 pub struct TraceMode(bool);
@@ -22,5 +22,15 @@ pub fn trace_report(mode: State<'_, TraceMode>, report: TraceReport) -> Result<(
     }
     let line = report_line(&report)?;
     log::write(Level::Info, Area::App, &line);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn trace_failed(mode: State<'_, TraceMode>, stop: TraceStop) -> Result<(), String> {
+    if !mode.0 {
+        return Err("o trace só roda na demonstração aberta com --demo-trace.".to_owned());
+    }
+    let line = stopped_line(stop)?;
+    log::write(Level::Error, Area::App, &line);
     Ok(())
 }

@@ -265,6 +265,7 @@ fn main() -> ExitCode {
             this_computer,
             trace::trace_wanted,
             trace::trace_report,
+            trace::trace_failed,
             start_section,
             demo_start,
             start_sheet,

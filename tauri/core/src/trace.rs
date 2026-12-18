@@ -4,6 +4,7 @@ use crate::demo::wants_demo;
 
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
+pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
 pub const ROUTE: [&str; 6] = [
     "aba Ponte",
     "aba Agentes",
@@ -40,6 +41,33 @@ pub struct TraceReport {
     pub idle_seconds: u32,
     pub idle_animation_frames: u32,
     pub idle_animations: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "at", rename_all = "camelCase", deny_unknown_fields)]
+pub enum TraceStop {
+    Ready,
+    Step { index: usize },
+    Report,
+}
+
+pub fn stopped_line(stop: TraceStop) -> Result<String, String> {
+    let why = match stop {
+        TraceStop::Ready => {
+            "a demonstração não chegou à aba Agentes com sessões em 30 s.".to_owned()
+        }
+        TraceStop::Step { index } => match ROUTE.get(index) {
+            Some(step) => format!(
+                "o roteiro parou em \"{step}\": o botão não estava na tela ou a mudança não veio em 5 s."
+            ),
+            None => return Err("o trace parou num passo que o roteiro não tem.".to_owned()),
+        },
+        TraceStop::Report => {
+            "o relatório não chegou ao log (o núcleo recusou ou a página falhou ao montar)."
+                .to_owned()
+        }
+    };
+    Ok(format!("{TRACE_STOPPED_PREFIX}{why}"))
 }
 
 pub fn report_line(report: &TraceReport) -> Result<String, String> {
@@ -120,6 +148,22 @@ mod tests {
         let mut many = report();
         many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
         assert!(report_line(&many).is_err());
+    }
+
+    #[test]
+    fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":2}"#)
+            .map_err(|error| error.to_string())?;
+        assert_eq!(
+            stopped_line(stop)?,
+            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela ou a mudança não veio em 5 s."
+        );
+        assert!(stopped_line(TraceStop::Ready)?.starts_with(TRACE_STOPPED_PREFIX));
+        assert!(stopped_line(TraceStop::Report)?.starts_with(TRACE_STOPPED_PREFIX));
+        assert!(stopped_line(TraceStop::Step { index: ROUTE.len() }).is_err());
+        assert!(serde_json::from_str::<TraceStop>(r#"{"at":"step","index":1,"why":"x"}"#).is_err());
+        assert!(serde_json::from_str::<TraceStop>(r#"{"at":"C:\Users"}"#).is_err());
+        Ok(())
     }
 
     #[test]
