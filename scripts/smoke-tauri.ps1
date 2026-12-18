@@ -13,9 +13,11 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+$settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
 
 function Save-Screen([string]$path, $box = $null) {
+  Start-Sleep -Milliseconds $settleMs
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   if ($null -ne $box) { $bounds = New-Object System.Drawing.Rectangle ([int]$box.X), ([int]$box.Y), ([int]$box.Width), ([int]$box.Height) }
   $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
