@@ -120,7 +120,9 @@ export function summary(report: Report): string[] {
   ];
 }
 
-export function judge(report: Report, limits: Limits = LIMITS): string[] {
+export type Motion = "required" | "noted";
+
+export function judge(report: Report, limits: Limits = LIMITS, motion: Motion = "noted"): string[] {
   const problems: string[] = [];
   if (report.steps.length === 0 || report.frames === 0)
     problems.push("o roteiro não trouxe nenhum passo ou nenhum quadro.");
@@ -144,9 +146,9 @@ export function judge(report: Report, limits: Limits = LIMITS): string[] {
     problems.push(
       `parada, a página pediu ${report.idleAnimationFrames} requestAnimationFrame, o teto é ${limits.idleAnimationFrames}.`,
     );
-  if (report.reducedMotion)
+  if (report.reducedMotion && motion === "required")
     problems.push(
-      "o sistema pediu menos movimento, então o trace não mediu as animações: ligue as animações do Windows (trace-tauri.ps1 -TurnOnMotion).",
+      "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
     );
   if (report.idleAnimations > limits.idleAnimations)
     problems.push(

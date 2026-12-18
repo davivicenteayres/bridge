@@ -10,6 +10,9 @@ if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 $motionWas = $null
+if ($TurnOnMotion -and $env:GITHUB_ACTIONS -ne "true") {
+  throw "o -TurnOnMotion muda as animações do Windows e só roda no CI (GITHUB_ACTIONS). Rode sem ele: com menos movimento, o trace só anota."
+}
 if ($TurnOnMotion) {
   Add-Type -Namespace Trace -Name Motion -MemberDefinition @'
 [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
@@ -50,7 +53,9 @@ try {
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")
   Push-Location (Join-Path $root "tauri")
   try {
-    & bun trace/judge.ts (Join-Path $out "bridge.log") (Join-Path $out "numeros.json")
+    $judgeArgs = @((Join-Path $out "bridge.log"), (Join-Path $out "numeros.json"))
+    if ($TurnOnMotion) { $judgeArgs += "--needs-motion" }
+    & bun trace/judge.ts @judgeArgs
     $code = $LASTEXITCODE
   } finally {
     Pop-Location

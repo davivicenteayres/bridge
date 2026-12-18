@@ -40,22 +40,26 @@ test("a report with a missing, negative or fractional number is not read", () =>
 test("within the limits passes, and each number over says which and by how much", () => {
   expect(judge(good)).toEqual([]);
   expect(
-    judge({
-      ...good,
-      steps: [{ step: "aba Ponte", ms: 200, settledMs: 640 }],
-      longTasks: [60, 70],
-      droppedFrames: 17,
-      idleAnimationFrames: 3,
-      idleAnimations: 1,
-      reducedMotion: true,
-    }),
+    judge(
+      {
+        ...good,
+        steps: [{ step: "aba Ponte", ms: 200, settledMs: 640 }],
+        longTasks: [60, 70],
+        droppedFrames: 17,
+        idleAnimationFrames: 3,
+        idleAnimations: 1,
+        reducedMotion: true,
+      },
+      LIMITS,
+      "required",
+    ),
   ).toEqual([
     "aba Ponte levou 200 ms do clique ao quadro, o teto é 50 ms.",
     "aba Ponte levou 640 ms do clique ao fim da animação, o teto é 500 ms.",
     "2 tarefas acima de 50 ms, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
-    "o sistema pediu menos movimento, então o trace não mediu as animações: ligue as animações do Windows (trace-tauri.ps1 -TurnOnMotion).",
+    "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
 });
@@ -79,4 +83,11 @@ test("the summary says each number in words", () => {
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: o sistema não pediu menos movimento.",
   ]);
+});
+
+test("less motion fails only where the trace turned the animations on; elsewhere it is only noted", () => {
+  const still = { ...good, reducedMotion: true };
+  expect(judge(still)).toEqual([]);
+  expect(judge(still, LIMITS, "required")).toHaveLength(1);
+  expect(summary(still)).toContain("o sistema pediu menos movimento: nenhuma animação rodou.");
 });
