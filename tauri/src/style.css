@@ -920,6 +920,55 @@ small {
   white-space: nowrap;
 }
 
+.row-menu {
+  position: relative;
+}
+
+.row-menu [role="menu"] {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  min-width: max-content;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  background: light-dark(rgb(250 250 252), rgb(38 38 44));
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 10px 30px var(--glass-shadow);
+}
+
+.row-menu [role="menuitem"] {
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.row-menu [role="menuitem"]:hover,
+.row-menu [role="menuitem"]:focus-visible {
+  background: var(--fill);
+}
+
+.glass:has(.row-menu [role="menu"]) {
+  position: relative;
+  z-index: 2;
+}
+
+.session-row:has(.row-menu [role="menu"]) {
+  position: relative;
+  z-index: 1;
+}
+
 .session-notice {
   margin: 10px 0 0;
   padding: 8px 12px;

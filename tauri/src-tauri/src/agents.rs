@@ -10,6 +10,7 @@ use bridge_core::sessions::{
     Sessions, Woken,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
+use bridge_core::terminal_window::{self, Desktop, WindowAsk};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -22,7 +23,18 @@ pub struct Agents {
     kiwi: Kiwi,
     demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
+    desktop: Arc<dyn Desktop>,
     mcp_config: Option<String>,
+}
+
+#[cfg(windows)]
+fn system_desktop() -> Arc<dyn Desktop> {
+    Arc::new(terminal_window::SystemDesktop)
+}
+
+#[cfg(not(windows))]
+fn system_desktop() -> Arc<dyn Desktop> {
+    Arc::new(terminal_window::NoDesktop)
 }
 
 fn mcp_config_in(home: Option<&str>) -> Option<String> {
@@ -46,6 +58,7 @@ impl Agents {
             kiwi,
             demo: false,
             launcher: Arc::new(NewConsole),
+            desktop: system_desktop(),
             mcp_config,
         }
     }
@@ -58,6 +71,7 @@ impl Agents {
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
             demo: true,
             launcher: Arc::new(NoTerminal),
+            desktop: Arc::new(demo::DemoDesktop),
             mcp_config: None,
         }
     }
@@ -129,6 +143,22 @@ pub async fn open_in_terminal(
             short_id: &short_id,
         },
         agents.launcher.as_ref(),
+    )
+}
+
+#[tauri::command]
+pub async fn go_to_terminal(
+    agents: State<'_, Agents>,
+    session_id: String,
+) -> Result<String, String> {
+    let list = agents.sessions.list().await;
+    terminal_window::go_to_terminal(
+        &WindowAsk {
+            computer: agents.sessions.computer(),
+            list: &list,
+            session_id: &session_id,
+        },
+        agents.desktop.as_ref(),
     )
 }
 

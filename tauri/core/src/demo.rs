@@ -17,6 +17,7 @@ use crate::mac_view::{
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
 use crate::stamp::Stamp;
+use crate::terminal_window::{Desktop, Process, TopWindow};
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -47,6 +48,16 @@ pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
             .any(|argument| argument.as_ref() == DEMO_START_FLAG)
 }
 
+pub const DEMO_TRAY_ASK_FLAG: &str = "--demo-tray-ask";
+
+pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_TRAY_ASK_FLAG)
+}
+
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
 
 pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -55,6 +66,16 @@ pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
         && words
             .iter()
             .any(|argument| argument.as_ref() == DEMO_SHEET_FLAG)
+}
+
+pub const DEMO_MENU_FLAG: &str = "--demo-menu";
+
+pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_MENU_FLAG)
 }
 
 pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -695,6 +716,45 @@ pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, History
     Ok(store)
 }
 
+const DEMO_SHELL: u32 = 1001;
+const DEMO_CONSOLE: isize = 1;
+
+pub struct DemoDesktop;
+
+impl Desktop for DemoDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        let shell = Process {
+            id: DEMO_SHELL,
+            parent: 1000,
+            name: "cmd.exe".to_owned(),
+        };
+        let sessions = (4100..4300).map(|id| Process {
+            id,
+            parent: DEMO_SHELL,
+            name: "claude.exe".to_owned(),
+        });
+        Ok(std::iter::once(shell).chain(sessions).collect())
+    }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        Ok(vec![TopWindow {
+            handle: DEMO_CONSOLE,
+            process_id: DEMO_SHELL,
+            class: "ConsoleWindowClass".to_owned(),
+            visible: true,
+            owner: 0,
+        }])
+    }
+
+    fn started(&self, process_id: u32) -> Option<u64> {
+        Some(u64::from(process_id))
+    }
+
+    fn bring(&self, _window: isize) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicBool;
@@ -782,11 +842,27 @@ mod tests {
         ]));
         assert!(!wants_demo_sheet(["bridge", "--demo-new-session"]));
         assert!(!wants_demo_sheet(["bridge", "--demo"]));
+        assert!(wants_demo_menu([
+            "bridge",
+            "--demo",
+            "--section",
+            "agents",
+            "--demo-menu"
+        ]));
+        assert!(!wants_demo_menu(["bridge", "--demo-menu"]));
+        assert!(!wants_demo_menu(["bridge", "--demo", "--demo-new-session"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
         assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
+        assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask([
+            "bridge",
+            "--demo",
+            "--demo-approval"
+        ]));
     }
 
     #[test]
@@ -1046,6 +1122,28 @@ mod tests {
             shown.background[0].folder,
             "C:\\Users\\dev\\code\\side-project"
         );
+    }
+
+    #[tokio::test]
+    async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT);
+        let sessions = demo_sessions(Computer::Windows, runner);
+        let list = sessions.list().await;
+        let shown = view(&list);
+        for open in &shown.in_terminal {
+            assert!(open.goes_to_terminal);
+            let session_id = open.session_id.clone().unwrap_or_default();
+            let ask = crate::terminal_window::WindowAsk {
+                computer: Computer::Windows,
+                list: &list,
+                session_id: &session_id,
+            };
+            assert_eq!(
+                crate::terminal_window::go_to_terminal(&ask, &DemoDesktop),
+                Ok(format!("Trouxe o terminal de {}.", open.label))
+            );
+        }
+        assert!(!shown.in_terminal.is_empty());
     }
 
     #[tokio::test]
