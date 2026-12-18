@@ -1,4 +1,4 @@
-param([int]$Seconds = 10, [int]$LoadSeconds = 30, [switch]$Demo, [switch]$Tray)
+param([int]$Seconds = 10, [int]$LoadSeconds = 50, [switch]$Demo, [switch]$Tray)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"

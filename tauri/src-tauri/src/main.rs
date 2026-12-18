@@ -288,7 +288,7 @@ fn main() -> ExitCode {
         .on_page_load(|webview, payload| {
             let finished = matches!(payload.event(), PageLoadEvent::Finished);
             if !finished && let Some(started) = webview.try_state::<window::PageStarted>() {
-                started.heard();
+                started.heard(webview.app_handle(), payload.url().as_str());
             }
             bridge_core::log::write(
                 Level::Info,
