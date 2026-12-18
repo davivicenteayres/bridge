@@ -710,6 +710,7 @@ impl MacSource for NoElo {
 pub struct MacLink {
     watch: MacWatch,
     source: std::sync::Arc<dyn MacSource>,
+    reading: tokio::sync::Mutex<()>,
     alerts: BuildAlerts,
 }
 
@@ -718,6 +719,7 @@ impl MacLink {
         Self {
             watch: MacWatch::default(),
             source,
+            reading: tokio::sync::Mutex::new(()),
             alerts: BuildAlerts::default(),
         }
     }
@@ -726,9 +728,21 @@ impl MacLink {
         self.watch.view(Moment::now())
     }
 
+    pub async fn look_now(&self) -> MacView {
+        self.refresh_once(Moment::now()).await;
+        self.view()
+    }
+
     pub async fn read_once(&self, now: Moment) -> Vec<BuildAlert> {
-        self.watch.refresh(self.source.as_ref(), now).await;
+        self.refresh_once(now).await;
         self.alerts.fresh(&self.watch.waiting_builds(), now.wall)
+    }
+
+    async fn refresh_once(&self, now: Moment) {
+        match self.reading.try_lock() {
+            Ok(_turn) => self.watch.refresh(self.source.as_ref(), now).await,
+            Err(_reading) => drop(self.reading.lock().await),
+        }
     }
 
     pub fn clicked(&self, id: i32) -> Option<String> {

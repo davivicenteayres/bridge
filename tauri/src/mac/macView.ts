@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
 import { documentPage, lookWhileShown, type Page } from "../shell/looking.ts";
+import { useRefresh } from "../shell/refresh.ts";
 import type { Agent } from "../shell/places.ts";
 
 export const notLinked =
@@ -264,19 +265,23 @@ export type MacSource = () => Promise<unknown>;
 
 export const coreMac: MacSource = () => invoke("mac_view");
 
+export const coreMacNow: MacSource = () => invoke("look_at_mac");
+
 const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
 export function useMacView(
   source: MacSource = coreMac,
   every = 5_000,
   page: Page = documentPage,
+  now: MacSource = coreMacNow,
 ): MacView | null {
   const [view, setView] = useState<MacView | null>(null);
+  const refresh = useRefresh();
   useEffect(() => {
     let alive = true;
     const changed = changeWatcher();
-    const look = () => {
-      source().then(
+    const look = (from: MacSource) =>
+      from().then(
         (answer) => {
           if (alive && changed(answerKey(answer)))
             setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
@@ -285,12 +290,13 @@ export function useMacView(
           if (alive && changed(failedKey)) setView(unlinked);
         },
       );
-    };
-    const stop = lookWhileShown(look, page, every);
+    const stop = lookWhileShown(() => void look(source), page, every);
+    const leave = refresh.join(() => look(now));
     return () => {
       alive = false;
       stop();
+      leave();
     };
-  }, [source, every, page]);
+  }, [source, every, page, now, refresh]);
   return view;
 }

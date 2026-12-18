@@ -363,6 +363,37 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $looked = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    Start-Sleep -Seconds 6
+    if ($looked.HasExited) { Stop-Exited $looked "na demonstração, o app fechou sozinho antes do Atualizar" }
+    $looked.Refresh()
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($looked.MainWindowHandle)
+    $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), "Atualizar"
+    $button = $null
+    for ($i = 0; $i -lt 20 -and $null -eq $button; $i++) {
+      $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+      if ($null -eq $button) { Start-Sleep -Milliseconds 500 }
+    }
+    if ($null -eq $button) { throw "a janela não tem o botão 'Atualizar'. O que ela diz: $((Read-Window $looked.MainWindowHandle) -join ' | ')" }
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $back = $false
+    for ($i = 0; $i -lt 20 -and -not $back; $i++) {
+      Start-Sleep -Milliseconds 250
+      $back = $button.Current.IsEnabled
+    }
+    $said = Read-Window $looked.MainWindowHandle
+    Save-Screen (Join-Path $shots "bridge-windows-refresh-$sha.png")
+    if (-not $back) { throw "depois do clique, o 'Atualizar' devia voltar a ficar ligado em 5 s." }
+    $macSession = "web-server-exp"
+    $unlinked = "As sess$([char]0xF5)es do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
+    if ($said -notcontains $session -or $said -notcontains $macSession -or $said -contains $unlinked) {
+      throw "depois do Atualizar, a aba Agentes devia seguir com '$session' no Windows e '$macSession' no Mac. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $looked.HasExited) { & taskkill /PID $looked.Id /T /F | Out-Null }
+  }
   $alerted = Open-Bridge @("--demo", "--demo-build-alert", "--section", "agents")
   try {
     Start-Sleep -Seconds 6
@@ -412,7 +443,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {

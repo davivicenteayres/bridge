@@ -1,9 +1,11 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use tokio::sync::Semaphore;
 
 use super::{
     BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
@@ -426,6 +428,59 @@ fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_w
     assert!(super::due(Some(at(0)), at(0), slept));
 }
 
+struct GatedMac {
+    reads: AtomicUsize,
+    gate: Semaphore,
+}
+
+impl GatedMac {
+    fn with_passes(passes: usize) -> Arc<Self> {
+        Arc::new(Self {
+            reads: AtomicUsize::new(0),
+            gate: Semaphore::new(passes),
+        })
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl MacSource for GatedMac {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(async move {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            match self.gate.acquire().await {
+                Ok(_pass) => Ok(reading()),
+                Err(_closed) => Err(MacProblem::NotLinked),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn looking_now_reads_the_mac_again_even_with_a_fresh_reading() {
+    let mac = GatedMac::with_passes(1);
+    let link = MacLink::new(mac.clone());
+    assert_eq!(link.look_now().await.link, Link::Live);
+    assert_eq!(link.look_now().await.link, Link::Live);
+    assert_eq!(mac.reads(), 2);
+}
+
+#[tokio::test]
+async fn a_look_that_comes_while_the_mac_is_being_read_waits_for_that_reading() {
+    let mac = GatedMac::with_passes(0);
+    let link = MacLink::new(mac.clone());
+    let open = async {
+        tokio::task::yield_now().await;
+        mac.gate.add_permits(1);
+    };
+    let (first, second, ()) = tokio::join!(link.look_now(), link.look_now(), open);
+    assert_eq!(mac.reads(), 1);
+    assert_eq!(first.link, Link::Live);
+    assert_eq!(second.link, Link::Live);
+}
+
 #[tokio::test]
 async fn the_card_title_names_the_agent_by_its_seat_or_by_its_line() {
     let (watch, at) = watching([Ok(reading())]).await;
@@ -784,4 +839,21 @@ async fn a_mac_without_builds_never_alerts() {
     let link = MacLink::new(Arc::new(QueuedMac::new([Ok(reading())])));
     assert!(link.read_once(clock()(0)).await.is_empty());
     assert_eq!(link.unseen_build(), None);
+}
+
+#[tokio::test]
+async fn a_request_first_seen_by_looking_now_is_still_alerted_by_the_next_reading() {
+    let builds = vec![waiting_build("req-1", 120)];
+    let link = MacLink::new(Arc::new(QueuedMac::new([
+        Ok(with_builds(builds.clone())),
+        Ok(with_builds(builds)),
+    ])));
+    assert!(link.look_now().await.builds.is_some());
+    let alerted: Vec<String> = link
+        .read_once(clock()(15))
+        .await
+        .into_iter()
+        .map(|alert| alert.request)
+        .collect();
+    assert_eq!(alerted, ["req-1"]);
 }
