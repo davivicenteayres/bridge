@@ -39,6 +39,8 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
   $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+  (New-Object -ComObject Shell.Application).MinimizeAll()
+  Start-Sleep -Milliseconds 700
   $state = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
   if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
     $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
@@ -54,6 +56,39 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   }
   $cursor = [System.Windows.Forms.Cursor]::Position
   if ($box.Contains($cursor.X, $cursor.Y)) { throw "$what, o ponteiro devia ficar fora da janela ($box), e está em $cursor." }
+  $window.SetFocus()
+  Start-Sleep -Milliseconds 500
+  $top = Get-TopWindow ([System.Windows.Automation.AutomationElement]::FocusedElement)
+  if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
+    throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
+  }
+  $others = @(Get-OtherWindows $process.Id)
+  if ($others.Count -gt 0) { throw "$what, só a Bridge e a barra de tarefas deviam estar à vista, e também estão: $($others -join '; ')." }
+}
+
+function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+  $top = $element
+  while ($null -ne $top) {
+    $parent = $walker.GetParent($top)
+    if ($null -eq $parent -or [System.Windows.Automation.Automation]::Compare($parent, $root)) { return $top }
+    $top = $parent
+  }
+  return $null
+}
+
+function Get-OtherWindows([int]$keep) {
+  $skip = @("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW")
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+  foreach ($other in $windows) {
+    $about = $other.Current
+    if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $about.BoundingRectangle.IsEmpty) { continue }
+    $pattern = $null
+    if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
+    "'$($about.Name)' ($($about.ClassName), pid $($about.ProcessId))"
+  }
 }
 
 function Read-Window([IntPtr]$handle) {
