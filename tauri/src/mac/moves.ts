@@ -86,7 +86,7 @@ export function parkMessage(
   }
   const until = waitSeconds === null ? "um tempo" : `até ${waitWords(waitSeconds)}`;
   parts.push(
-    `Quem está no meio de um turno tem ${until} pra terminar; quem não terminar fica ligado. Com "agora", todas param na hora.`,
+    `Quem está no meio de um turno tem ${until} pra terminar; quem não terminar fica ligado. Com "agora", todos param na hora.`,
   );
   return parts.join(" ");
 }

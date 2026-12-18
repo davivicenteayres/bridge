@@ -289,7 +289,7 @@ test("the choice says what stops and what stays, and both kinds ask the Mac for 
   );
   expect(parkMessage(1, 3, 180)).toContain("As 3 abertas num terminal ficam ligadas.");
   expect(parkMessage(1, 0, 180)).not.toContain("terminal");
-  expect(parkMessage(1, 0, 180)).toContain('Com "agora", todas param na hora.');
+  expect(parkMessage(1, 0, 180)).toContain('Com "agora", todos param na hora.');
   expect(actionOf.parkNow).toBe("mac.park");
 });
 
