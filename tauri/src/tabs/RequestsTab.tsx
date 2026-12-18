@@ -1,4 +1,5 @@
-import { useMacView, type BuildLine, type MacView } from "../mac/macView.ts";
+import type { BuildLine, MacView } from "../mac/macView.ts";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -9,7 +10,8 @@ export const requestTexts = {
   noneDetail:
     "Quando um agente pedir um build ao Mac, o pedido aparece aqui enquanto o Touch ID espera.",
   notLinked: "Os pedidos de build do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
-  notServed: "Esta Bridge do Mac não deixa aprovar builds pelo Windows. Atualize a Bridge do Mac.",
+  notServed:
+    "A Bridge do Mac não está atendendo pedidos de build. Ligue “Atender pedidos” na aba Pedidos do Mac, ou atualize a Bridge do Mac.",
   approve: "Aprovar",
   deny: "Negar",
   alsoMac: "O Touch ID do Mac também pode responder: vale o primeiro.",
@@ -89,8 +91,12 @@ export function RequestsTab({ mac, moves = noMoves }: { mac: MacView | null; mov
   );
 }
 
+export function waitingBuilds(mac: MacView | null): number {
+  return mac?.builds?.length ?? 0;
+}
+
 export function LiveRequestsTab() {
-  const mac = useMacView();
+  const mac = useSharedMacView();
   const moves = useMacMoves(mac?.link ?? null);
   return <RequestsTab mac={mac} moves={moves} />;
 }

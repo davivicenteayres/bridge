@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { canMove, noMoves, type MoveKind, type Moves } from "../mac/moves.ts";
 import { parseMacView, unlinked, type BuildLine, type MacView } from "../mac/macView.ts";
-import { RequestsTab, requestTexts } from "./RequestsTab.tsx";
+import { RequestsTab, requestTexts, waitingBuilds } from "./RequestsTab.tsx";
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -95,6 +95,7 @@ test("only whole builds from the core are read", () => {
     inTerminal: [],
     agents: [],
     settings: null,
+    starts: [],
   };
   expect(parseMacView({ ...core, builds: [build] })?.builds).toEqual([build]);
   expect(
@@ -104,4 +105,18 @@ test("only whole builds from the core are read", () => {
   expect(parseMacView(core)?.builds).toBeNull();
   expect(parseMacView({ ...core, builds: [{ ...build, repo: 3 }] })).toBeNull();
   expect(parseMacView({ ...core, builds: "x" })).toBeNull();
+});
+
+test("the tab counts only the builds the Mac says are waiting", () => {
+  expect(waitingBuilds(null)).toBe(0);
+  expect(waitingBuilds(unlinked)).toBe(0);
+  expect(waitingBuilds(view(null))).toBe(0);
+  expect(waitingBuilds(view([]))).toBe(0);
+  expect(waitingBuilds(view([build, { ...build, request: "req-2" }]))).toBe(2);
+});
+
+test("a Mac that does not serve builds is told apart from an old one in one sentence", () => {
+  const said = say(view(null));
+  expect(said).toContain("Atender pedidos");
+  expect(said).toContain("atualize a Bridge do Mac");
 });

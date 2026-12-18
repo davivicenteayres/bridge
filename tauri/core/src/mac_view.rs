@@ -11,6 +11,10 @@ use crate::elo::{Command, EloClient, EloError, NoArgs};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
+mod over_elo;
+
+pub use over_elo::{CurrentMac, OverElo, mac_source};
+
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
 pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
@@ -108,6 +112,24 @@ impl MacSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacPreset {
+    pub id: String,
+    pub name: String,
+    pub shortcut: String,
+    pub model: String,
+    pub effort: String,
+    #[serde(default)]
+    pub channels_role: Option<String>,
+    pub open_from_outside: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacPresets {
+    pub presets: Vec<MacPreset>,
+}
+
 fn name_only(folder: &str) -> String {
     let trimmed = folder.trim_end_matches(['/', '\\']);
     trimmed
@@ -179,6 +201,7 @@ pub struct MacReading {
     pub seats: MacSeats,
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<MacBuild>>,
+    pub presets: Option<Vec<MacPreset>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,6 +255,7 @@ pub struct MacView {
     pub agents: Vec<MacAgent>,
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<BuildLine>>,
+    pub starts: Vec<MacPreset>,
 }
 
 impl MacView {
@@ -246,6 +270,7 @@ impl MacView {
             agents: Vec::new(),
             settings: None,
             builds: None,
+            starts: Vec::new(),
         }
     }
 
@@ -334,7 +359,11 @@ fn line(session: &MacSession) -> AgentLine {
         can_resume: false,
         end_action: None,
         attach_command: None,
+        opens_terminal: false,
         parked: None,
+        running_since_ms: None,
+        role: None,
+        seat: None,
     }
 }
 
@@ -377,7 +406,7 @@ fn is_on_the_ponte(session: &MacSession) -> bool {
 fn view_of(
     reading: &MacReading,
     link: Link,
-    seen: String,
+    seen: Option<String>,
     problem: Option<String>,
     now: Stamp,
 ) -> MacView {
@@ -399,7 +428,7 @@ fn view_of(
         .collect();
     MacView {
         link,
-        seen: Some(seen),
+        seen,
         problem: problem.or_else(|| reading.sessions.problem.clone()),
         status: Some(reading.status.clone()),
         background,
@@ -412,12 +441,21 @@ fn view_of(
                 .filter_map(|build| build_line(build, now))
                 .collect()
         }),
+        starts: reading
+            .presets
+            .iter()
+            .flatten()
+            .filter(|preset| preset.open_from_outside)
+            .cloned()
+            .collect(),
     }
 }
 
 pub const SETTINGS_ACTION: &str = "mac.settings";
 pub const BUILDS_ACTION: &str = "build.pending";
 pub const BUILD_GONE: &str = "Esse pedido já não espera.";
+pub const PRESETS_ACTION: &str = "mac.presets";
+pub const START_ACTION: &str = "session.start";
 
 pub trait MacAsk {
     fn announced(&self) -> &[String];
@@ -493,12 +531,25 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
     } else {
         None
     };
+    let starts = [PRESETS_ACTION, START_ACTION]
+        .iter()
+        .all(|wanted| mac.announced().iter().any(|action| action == wanted));
+    let presets = if starts {
+        let read: MacPresets = mac
+            .ask(&Command::MacPresets(NoArgs {}))
+            .await
+            .map_err(problem_of)?;
+        Some(read.presets)
+    } else {
+        None
+    };
     Ok(MacReading {
         status,
         sessions,
         seats,
         settings,
         builds,
+        presets,
     })
 }
 
@@ -572,8 +623,9 @@ impl MacWatch {
             Some(age) if watched.problem.is_none() && age <= MAC_FRESH_FOR => Link::Live,
             _ => Link::Stale,
         };
-        let seconds = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
-        view_of(reading, link, ago(seconds), problem, now.wall)
+        let seen = (link == Link::Stale)
+            .then(|| ago(age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX))));
+        view_of(reading, link, seen, problem, now.wall)
     }
 }
 

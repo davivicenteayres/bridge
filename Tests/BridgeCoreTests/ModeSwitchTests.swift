@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -68,13 +69,13 @@ func finalStates(_ events: [ModeEvent]) -> [ModeStep: StepState] {
         let sim = WindowsSim(sessions: [.alive("aa11bb22", "side-project-b1", busy: true)])
         let store = try tempParkedStore()
         let b = sim.bridge(store: store) { $0.turnWaitTimeout = .seconds(300) }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let task = Task { await collect(b.switchMode(to: .code)) }
-        try? await Task.sleep(for: .milliseconds(300))
-        task.cancel()
-        _ = await task.value
-        #expect(clock.now - start < .seconds(60))
+        let (_, took) = await WallClock.time {
+            let task = Task { await collect(b.switchMode(to: .code)) }
+            try? await Task.sleep(for: .milliseconds(300))
+            task.cancel()
+            return await task.value
+        }
+        #expect(took < WallClock.slowRunner)
         #expect(!sim.log.contains { $0.hasPrefix("claude stop") })
     }
 }

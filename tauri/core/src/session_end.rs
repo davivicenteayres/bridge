@@ -7,12 +7,13 @@ use serde::Serialize;
 use crate::agents::{is_attach_id, label};
 use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
 use crate::computer::Computer;
-use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS, kiwi_candidates};
+use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS, kiwi_candidates, read_seats};
 use crate::sessions::checks;
 use crate::sessions::{Kind, Session, SessionError, SessionList, Sessions};
 
 pub const SEAT_TOKEN: &str = "KIWI_SEAT_TOKEN";
 const KIWI_TIMEOUT: Duration = Duration::from_secs(30);
+const SEAT_LIST_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndState {
@@ -75,6 +76,15 @@ impl Kiwi {
         Self::new(path, runner)
     }
 
+    pub async fn listed_seats(&self) -> Option<ChannelSeats> {
+        read_seats(
+            self.runner.as_ref(),
+            self.path.as_deref(),
+            SEAT_LIST_TIMEOUT,
+        )
+        .await
+    }
+
     async fn run(
         &self,
         path: &str,
@@ -90,6 +100,12 @@ impl Kiwi {
             request = request.with_env(SEAT_TOKEN, token.clone());
         }
         self.runner.run(request).await
+    }
+
+    pub async fn answers(&self) -> bool {
+        crate::seats::read_seats(self.runner.as_ref(), self.path.as_deref(), self.timeout)
+            .await
+            .is_some()
     }
 
     async fn seats(&self) -> Result<Option<ChannelSeats>, SessionError> {

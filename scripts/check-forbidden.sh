@@ -19,6 +19,7 @@ report "try!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])try!' Sourc
 report "as!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])as!' Sources Tests | cut -d: -f1,2)
 report "Any" < <(grep -rnw --include='*.swift' -e 'Any' Sources Tests | cut -d: -f1,2)
 report "waitUntilExit no teste (use TestProcess.run)" < <(grep -rnF --include='*.swift' -e 'waitUntilExit' Tests | grep -v '/TestProcess\.swift:' | cut -d: -f1,2)
+report "relógio no teste (meça com WallClock.time e compare com WallClock.slowRunner)" < <(grep -rnF --include='*.swift' -e 'ContinuousClock' Tests | grep -v '^Tests/TestSupport/' | cut -d: -f1,2)
 where="Sources e Tests"
 if [ -d tauri ]; then
     where="Sources, Tests e tauri"
@@ -42,6 +43,7 @@ if [ -d tauri ]; then
         if [ "$(grep -c . <<< "$setups")" -gt 1 ]; then
             report "mais de um .setup( no app: o Builder do Tauri só roda o último; junte os app.manage(...) num .setup só" <<< "$setups"
         fi
+        report "NoElo no app: fora do --demo o Mac é lido pelo elo (mac_view::mac_source), nunca pelo NoElo" < <(grep -rnw --include='*.rs' -e 'NoElo' "$app" | cut -d: -f1,2)
     fi
     capabilities=tauri/src-tauri/capabilities
     if ! grep -rqsF 'core:event' "$capabilities" && ! grep -rqsF 'core:default' "$capabilities"; then

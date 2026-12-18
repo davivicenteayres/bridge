@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
@@ -41,6 +42,7 @@ export type BuildLine = {
   task: string | null;
   waits: string;
 };
+export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
 
 export type MacView = {
   link: Link;
@@ -52,6 +54,7 @@ export type MacView = {
   agents: MacAgent[];
   settings: MacSettings | null;
   builds: BuildLine[] | null;
+  starts: MacStart[];
 };
 
 export const unlinked: MacView = {
@@ -64,6 +67,7 @@ export const unlinked: MacView = {
   agents: [],
   settings: null,
   builds: null,
+  starts: [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -165,6 +169,16 @@ function parseBuilds(value: unknown): BuildLine[] | null | undefined {
   return all(value, parseBuild) ?? undefined;
 }
 
+function parseStart(value: unknown): MacStart | null {
+  if (!isRecord(value)) return null;
+  const { id, name, shortcut } = value;
+  const channelsRole = optionalText(value["channelsRole"]);
+  if (typeof id !== "string" || typeof name !== "string" || typeof shortcut !== "string")
+    return null;
+  if (channelsRole === undefined) return null;
+  return { id, name, shortcut, channelsRole };
+}
+
 function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
   const parsed = value.map(parse);
@@ -182,12 +196,13 @@ export function parseMacView(value: unknown): MacView | null {
   const agents = all(value["agents"], parseAgent);
   const settings = parseSettings(value["settings"]);
   const builds = parseBuilds(value["builds"]);
+  const starts = all(value["starts"], parseStart);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (builds === undefined) return null;
-  return { link, seen, problem, status, background, inTerminal, agents, settings, builds };
+  if (builds === undefined || starts === null) return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings, builds, starts };
 }
 
 export function statusWords(status: MacStatus | null): string[] {
@@ -226,13 +241,15 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
   const [view, setView] = useState<MacView | null>(null);
   useEffect(() => {
     let alive = true;
+    const changed = changeWatcher();
     const look = () => {
       source().then(
         (answer) => {
-          if (alive) setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
+          if (alive && changed(answerKey(answer)))
+            setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
         },
         () => {
-          if (alive) setView(unlinked);
+          if (alive && changed(failedKey)) setView(unlinked);
         },
       );
     };

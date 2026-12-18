@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Request, Session};
+use super::command::{Command, NoArgs, Request, Session, Start};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
 pub const APPROVE_WITHIN: Duration = Duration::from_secs(110);
@@ -22,6 +22,7 @@ pub enum MacMove {
     Resume,
     Approve { request: String },
     Deny { request: String },
+    Start(Start),
 }
 
 impl MacMove {
@@ -41,6 +42,7 @@ impl MacMove {
             Self::Deny { request } => Command::BuildDeny(Request {
                 request: request.clone(),
             }),
+            Self::Start(start) => Command::SessionStart(start.clone()),
         }
     }
 
@@ -99,6 +101,10 @@ impl MacMove {
             Self::Resume => "Religar o Mac".to_owned(),
             Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
             Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
+            Self::Start(start) => match name {
+                Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
+                None => format!("Abrir uma sessão em {} no Mac", start.project),
+            },
         }
     }
 }
@@ -150,6 +156,8 @@ impl MacMover for DemoMover {
             "build.pending",
             "build.approve",
             "build.deny",
+            "mac.presets",
+            "session.start",
         ]
         .map(str::to_owned)
         .to_vec()
@@ -163,6 +171,7 @@ impl MacMover for DemoMover {
             Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
             Command::BuildApprove(_) => "O Mac roda o build, e o resultado sai no canal.",
             Command::BuildDeny(_) => "O Mac não roda o build, e o canal fica sabendo.",
+            Command::SessionStart(_) => "Uma sessão nova abre em segundo plano no Mac.",
             _ => "As sessões guardadas voltam a rodar no Mac.",
         };
         Box::pin(std::future::ready(Ok(Challenge {
