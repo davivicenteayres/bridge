@@ -98,6 +98,7 @@ test("only whole builds from the core are read", () => {
     background: [],
     inTerminal: [],
     agents: [],
+    card: [],
     settings: null,
     starts: [],
     stuck: [],

@@ -9,11 +9,19 @@ export type PonteState = {
   bringing: number | null;
   coming: number;
   here: number;
+  there: number;
 };
 
 export const quickLine = "Leva menos de 1 minuto. Ninguém perde o que estava fazendo.";
 
-export function ponteHeading({ mac, free, bringing, coming, here }: PonteState): PonteHeading {
+export function ponteHeading({
+  mac,
+  free,
+  bringing,
+  coming,
+  here,
+  there,
+}: PonteState): PonteHeading {
   if (bringing !== null) {
     return {
       title: `Trazendo ${agentCount(bringing)} pro Windows…`,
@@ -48,6 +56,12 @@ export function ponteHeading({ mac, free, bringing, coming, here }: PonteState):
     return {
       title: "Seus agentes estão aqui, no Windows",
       line: "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+    };
+  }
+  if (there > 0) {
+    return {
+      title: "Seus agentes estão no Mac",
+      line: "Nenhum deles pode vir agora: estão num terminal ou parados.",
     };
   }
   return {

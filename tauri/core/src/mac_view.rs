@@ -335,6 +335,16 @@ pub struct MacAgent {
     pub mood: Mood,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacCardAgent {
+    #[serde(flatten)]
+    pub agent: MacAgent,
+    pub under: String,
+    pub in_terminal: bool,
+    pub comes: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacView {
@@ -346,6 +356,7 @@ pub struct MacView {
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
+    pub card: Vec<MacCardAgent>,
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
@@ -363,6 +374,7 @@ impl MacView {
             background: Vec::new(),
             in_terminal: Vec::new(),
             agents: Vec::new(),
+            card: Vec::new(),
             settings: None,
             builds: None,
             starts: Vec::new(),
@@ -465,12 +477,16 @@ fn line(session: &MacSession) -> AgentLine {
     }
 }
 
-fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
-    let seat = session.session.as_deref().and_then(|id| {
+fn seat_of<'a>(session: &MacSession, seats: &'a [MacSeat]) -> Option<&'a MacSeat> {
+    session.session.as_deref().and_then(|id| {
         seats
             .iter()
             .find(|seat| seat.session.as_deref() == Some(id))
-    });
+    })
+}
+
+fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
+    let seat = seat_of(session, seats);
     let name = seat.map_or_else(|| label(session), |seat| format!("@{}", seat.handle));
     let role = seat
         .and_then(|seat| seat.role.as_deref())
@@ -493,6 +509,31 @@ fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
             .and_then(|seat| seat.task.as_ref())
             .map(|task| task.title.clone()),
         mood,
+    }
+}
+
+fn card_agent(session: &MacSession, seats: &[MacSeat]) -> MacCardAgent {
+    let agent = agent(session, seats);
+    let under = seat_of(session, seats)
+        .and_then(|seat| {
+            let state = seat.state.as_deref()?;
+            Some(seat.task.as_ref().map_or_else(
+                || {
+                    if state == "idle" {
+                        "descansando".to_owned()
+                    } else {
+                        "sem tarefa".to_owned()
+                    }
+                },
+                |task| task.title.clone(),
+            ))
+        })
+        .unwrap_or_else(|| agent.project.clone());
+    MacCardAgent {
+        under,
+        in_terminal: session.kind == "terminal",
+        comes: is_on_the_ponte(session),
+        agent,
     }
 }
 
@@ -525,6 +566,14 @@ fn view_of(
         .filter(|session| is_on_the_ponte(session))
         .map(|session| agent(session, &reading.seats.seats))
         .collect();
+    let (terminal, away): (Vec<&MacSession>, Vec<&MacSession>) = sessions
+        .iter()
+        .partition(|session| session.kind == "terminal");
+    let card = away
+        .into_iter()
+        .chain(terminal)
+        .map(|session| card_agent(session, &reading.seats.seats))
+        .collect();
     MacView {
         link,
         seen,
@@ -534,6 +583,7 @@ fn view_of(
         background,
         in_terminal,
         agents,
+        card,
         settings: reading.settings.as_ref().map(MacSettings::names_only),
         builds: reading.builds.as_ref().map(|builds| {
             builds

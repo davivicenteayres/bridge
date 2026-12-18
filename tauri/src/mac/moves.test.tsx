@@ -7,7 +7,7 @@ import type { Here } from "../here.ts";
 import { AgentsTab, AwayCard, ParkCard } from "../tabs/AgentsTab.tsx";
 import type { ModeView, WindowsModeControl } from "../bridge/ModeButtons.tsx";
 import { BridgeTab } from "../tabs/BridgeTab.tsx";
-import type { MacAgent, MacView } from "./macView.ts";
+import type { MacAgent, MacCardAgent, MacView } from "./macView.ts";
 import { MoveNoteLine } from "./MoveNoteLine.tsx";
 import {
   actionOf,
@@ -72,8 +72,12 @@ function agent(name: string, session: string | null): MacAgent {
   return { session, name, role: "builder", project: "side-project", task: null, mood: "working" };
 }
 
+function onCard(shown: MacAgent): MacCardAgent {
+  return { ...shown, under: shown.task ?? "sem tarefa", inTerminal: false, comes: true };
+}
+
 function view(over: Partial<MacView> = {}): MacView {
-  return {
+  const shown: MacView = {
     link: "live",
     seen: "agora",
     problem: null,
@@ -96,8 +100,10 @@ function view(over: Partial<MacView> = {}): MacView {
       agent("@b1", "aa11bb22-0000-4000-8000-00000000b001"),
       agent("@b2", "cc33dd44-0000-4000-8000-00000000b002"),
     ],
+    card: [],
     ...over,
   };
+  return { ...shown, card: over.card ?? shown.agents.map(onCard) };
 }
 
 function bringButton(html: string): string {
@@ -352,9 +358,24 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
 
 test("the Mac header's button sits on the right, like ＋ Sessão on the Windows", () => {
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
-  expect(html).toMatch(/<button[^>]*class="capsule small head-move"[^>]*>Desligar tudo<\/button>/);
+  expect(html).toMatch(
+    /<button[^>]*class="capsule small head-move danger"[^>]*>Desligar tudo<\/button>/,
+  );
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.head-move \{\s*margin-left: auto;/);
+  const empty = view({ background: [], inTerminal: [], agents: [] });
+  expect(renderToStaticMarkup(<AwayCard computer="mac" mac={empty} moves={moves()} />)).toMatch(
+    /<button[^>]*class="capsule small head-move"[^>]*>Religar o Mac<\/button>/,
+  );
+});
+
+test("a red button is a full red capsule with its own text color, never red on red", () => {
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const rules = css.split("\n.capsule.danger {");
+  expect(rules.length).toBe(2);
+  const body = rules[1]?.slice(0, rules[1].indexOf("}")) ?? "";
+  expect(body).toContain("background: var(--red)");
+  expect(body).toContain("color: var(--on-red)");
 });
 
 test("turning the Mac off asks first, like the Mac: wait for a safe point or stop now", () => {

@@ -48,6 +48,7 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
     background: [],
     inTerminal: [],
     agents: [],
+    card: [],
     starts: [],
     stuck: [],
   };
