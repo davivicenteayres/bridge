@@ -1340,7 +1340,7 @@ small {
 }
 
 .card.request-build > * {
-  animation: card-in var(--smooth-hero) var(--smooth);
+  animation: card-in var(--smooth-state) var(--smooth);
 }
 
 @keyframes card-in {
