@@ -44,7 +44,7 @@ Test-Story "o fim do log são as 25 últimas linhas da abertura" $tail @("linha 
 Remove-Item -LiteralPath $folder -Recurse -Force
 
 $frame = [System.Windows.Rect]::new(100, 100, 900, 700)
-function Test-Seen([bool]$want, [string]$what, [bool]$offscreen, [System.Windows.Rect]$box) {
+function Test-Seen([bool]$want, [string]$what, $offscreen, $box) {
   $got = Test-OnScreen $offscreen $box $frame
   if ($got -ne $want) {
     Write-Output "  - à vista devia dar '$want' e deu '$got': $what"
@@ -58,6 +58,8 @@ Test-Seen $false "cortado embaixo, como a confirmação presa no cartão" $false
 Test-Seen $false "fora à direita" $false ([System.Windows.Rect]::new(980, 300, 120, 32))
 Test-Seen $false "sem tamanho" $false ([System.Windows.Rect]::new(400, 300, 0, 0))
 Test-Seen $false "sem retângulo" $false ([System.Windows.Rect]::Empty)
+Test-Seen $false "a UIA não respondeu se está fora da tela (elemento que sumiu no meio da leitura)" $null ([System.Windows.Rect]::new(400, 300, 120, 32))
+Test-Seen $false "a UIA não deu o retângulo" $false $null
 
 if ($failed -gt 0) {
   Write-Output "test-page-wait: $failed caso(s) errado(s)."

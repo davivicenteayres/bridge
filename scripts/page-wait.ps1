@@ -26,7 +26,8 @@ function Get-PageStory([datetime]$since, [string]$file) {
   return "$kick. O fim do bridge.log desta abertura ($file):`n$($tail -join "`n")"
 }
 
-function Test-OnScreen([bool]$offscreen, [System.Windows.Rect]$box, [System.Windows.Rect]$frame) {
+function Test-OnScreen($offscreen, $box, $frame) {
+  if ($offscreen -isnot [bool] -or $box -isnot [System.Windows.Rect] -or $frame -isnot [System.Windows.Rect]) { return $false }
   if ($offscreen -or $box.IsEmpty -or $frame.IsEmpty -or $box.Width -le 0 -or $box.Height -le 0) { return $false }
   return $box.Left -ge $frame.Left - 1 -and $box.Top -ge $frame.Top - 1 -and $box.Right -le $frame.Right + 1 -and $box.Bottom -le $frame.Bottom + 1
 }
