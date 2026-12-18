@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
+import { tellFont } from "./design/font.ts";
 import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
 import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
@@ -122,6 +123,8 @@ export function App() {
   useTrayAsks(asks);
 
   useEffect(() => watchVisibility(document, tellCore), []);
+
+  useEffect(() => tellFont(document), []);
 
   useEffect(() => {
     let current = true;

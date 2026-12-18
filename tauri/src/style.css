@@ -195,6 +195,10 @@ small {
   background: color-mix(in srgb, var(--orange) var(--glass-tint-request), var(--glass));
 }
 
+.glass.tint-orange.ask {
+  background: color-mix(in srgb, var(--orange) var(--glass-tint-ask), var(--glass));
+}
+
 .glass.tint-red {
   background: color-mix(in srgb, var(--red) var(--glass-tint-danger), var(--glass));
 }

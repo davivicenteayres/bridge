@@ -77,3 +77,9 @@ test("the glass tints carry the Mac's opacity", () => {
   expect(token("--glass-tint-request")).toBe("10%");
   expect(token("--glass-tint-success")).toBe("12%");
 });
+
+test("the orange question keeps its own tint, apart from the build request's", () => {
+  expect(token("--glass-tint-ask")).toBe("12%");
+  expect(rule(".glass.tint-orange.ask")).toContain("var(--glass-tint-ask)");
+  expect(rule(".glass.tint-orange")).toContain("var(--glass-tint-request)");
+});
