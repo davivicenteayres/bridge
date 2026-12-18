@@ -29,13 +29,9 @@ function Save-Screen([string]$path, $box = $null) {
 }
 
 function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
-  $handle = [IntPtr]::Zero
-  for ($i = 0; $i -lt 20 -and $handle -eq [IntPtr]::Zero; $i++) {
-    $process.Refresh()
-    $handle = $process.MainWindowHandle
-    if ($handle -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
-  }
-  if ($handle -eq [IntPtr]::Zero) { throw "$what, a janela não apareceu pra ser posta dentro da tela antes do print." }
+  $process.Refresh()
+  $handle = $process.MainWindowHandle
+  if ($handle -eq [IntPtr]::Zero) { throw "$what, a página já tinha aparecido, mas o processo não deu a janela pra ser posta dentro da tela antes do print." }
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   $margin = 16
   $width = [math]::Min(1120, $area.Width - 2 * $margin)
@@ -50,11 +46,6 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   while (-not $window.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state) -and $tries -lt 20) {
     $tries++
     Start-Sleep -Milliseconds 250
-    $process.Refresh()
-    if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
-      $handle = $process.MainWindowHandle
-      $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
-    }
   }
   if ($null -eq $state) {
     $about = $window.Current
