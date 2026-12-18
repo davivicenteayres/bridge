@@ -256,6 +256,26 @@ impl<R: CommandRunner> CommandRunner for LoggingRunner<R> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageFont {
+    Variable,
+    Classic,
+    System,
+}
+
+pub const fn page_font_line(font: PageFont) -> &'static str {
+    match font {
+        PageFont::Variable => "A página usa a fonte Segoe UI Variable Text.",
+        PageFont::Classic => {
+            "A página usa a Segoe UI antiga: a Segoe UI Variable não está neste Windows."
+        }
+        PageFont::System => {
+            "A página usa a fonte do sistema: nem a Segoe UI Variable nem a Segoe UI estão aqui."
+        }
+    }
+}
+
 pub fn page_load_line(finished: bool, address: &str) -> String {
     if finished {
         format!("A página carregou ({address}).")
@@ -353,6 +373,32 @@ mod tests {
         ] {
             assert!(!all.contains(secret), "{secret} chegou ao log:\n{all}");
         }
+    }
+
+    #[test]
+    fn the_font_line_says_which_font_the_page_ended_up_with() {
+        assert_eq!(
+            super::page_font_line(super::PageFont::Variable),
+            "A página usa a fonte Segoe UI Variable Text."
+        );
+        assert!(super::page_font_line(super::PageFont::Classic).contains("Segoe UI antiga"));
+        assert!(super::page_font_line(super::PageFont::System).contains("fonte do sistema"));
+    }
+
+    #[test]
+    fn the_page_can_only_say_one_of_the_three_fonts() {
+        let said: Vec<super::PageFont> =
+            serde_json::from_str(r#"["variable", "classic", "system"]"#).unwrap();
+        assert_eq!(
+            said,
+            [
+                super::PageFont::Variable,
+                super::PageFont::Classic,
+                super::PageFont::System
+            ]
+        );
+        assert!(serde_json::from_str::<super::PageFont>(r#""Arial""#).is_err());
+        assert!(serde_json::from_str::<super::PageFont>(r#""rm -rf /""#).is_err());
     }
 
     #[test]

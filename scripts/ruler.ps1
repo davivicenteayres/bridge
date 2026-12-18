@@ -5,10 +5,10 @@ function Read-Ruler([string]$Path) {
   $ruler = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
   if ("$($ruler.sha)" -notmatch '^[0-9a-f]{40}$') { throw "a régua ($Path) precisa do sha completo do main medido, e diz '$($ruler.sha)'." }
   if ($null -eq $ruler.fator -or [double]$ruler.fator -le 1) { throw "a régua ($Path) precisa de um fator acima de 1, e diz '$($ruler.fator)'." }
-  foreach ($sessions in "0", "5") {
-    $weight = $ruler.pesagem.PSObject.Properties[$sessions]
+  foreach ($key in "0", "5", "bandeja") {
+    $weight = $ruler.pesagem.PSObject.Properties[$key]
     if ($null -eq $weight -or $null -eq $weight.Value.picoMB -or [double]$weight.Value.picoMB -le 0) {
-      throw "a régua ($Path) precisa do pico de memória da demonstração com $sessions sessões (pesagem.`"$sessions`".picoMB)."
+      throw "a régua ($Path) precisa do pico de memória da demonstração '$key' (pesagem.`"$key`".picoMB)."
     }
   }
   if ($null -eq $ruler.tamanho) { throw "a régua ($Path) precisa do tamanho (instaladorBytes e pastaInstaladaBytes)." }

@@ -154,18 +154,20 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB
   }
 }
 
-function Get-MemoryCap([string]$Sessions) {
+function Get-MemoryCap([string]$Key, [double]$Current) {
   $rule = Read-Ruler $Ruler
-  $base = [double]$rule.pesagem.PSObject.Properties[$Sessions].Value.picoMB
-  return Get-RulerCap $base ([double]$rule.fator) $MaxMB
+  $weight = $rule.pesagem.PSObject.Properties[$Key]
+  if ($null -eq $weight) { throw "a régua ($Ruler) não tem a pesagem '$Key'." }
+  return Get-RulerCap ([double]$weight.Value.picoMB) ([double]$rule.fator) $Current
 }
 
 if ($Running -ne 0) {
   if ($Tray) {
-    Test-Weight "a Bridge (pid $Running) na bandeja" $Running $false $TrayMaxMB $TrayMaxCpu $TrayWarmup
+    $capMB = if ($RulerKey) { Get-MemoryCap $RulerKey $TrayMaxMB } else { $TrayMaxMB }
+    Test-Weight "a Bridge (pid $Running) na bandeja" $Running $false $capMB $TrayMaxCpu $TrayWarmup
   }
   else {
-    $capMB = if ($RulerKey) { Get-MemoryCap $RulerKey } else { $MaxMB }
+    $capMB = if ($RulerKey) { Get-MemoryCap $RulerKey $MaxMB } else { $MaxMB }
     Test-Weight "a Bridge (pid $Running)" $Running $false $capMB $MaxCpu
   }
   if ($over) { exit 1 }
@@ -176,15 +178,16 @@ if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
 }
 $rule = Read-Ruler $Ruler
-$cap0 = Format-Number (Get-MemoryCap "0")
-$cap5 = Format-Number (Get-MemoryCap "5")
-Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 sessões, $cap5 MB com 5). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
+$cap0 = Format-Number (Get-MemoryCap "0" $MaxMB)
+$cap5 = Format-Number (Get-MemoryCap "5" $MaxMB)
+$capTray = Format-Number (Get-MemoryCap "bandeja" $TrayMaxMB)
+Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 sessões, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
 foreach ($sessions in 0, 5) {
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions -PassThru
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    Test-Weight "demonstração com $sessions sessões" $app.Id $true (Get-MemoryCap "$sessions") $MaxCpu
+    Test-Weight "demonstração com $sessions sessões" $app.Id $true (Get-MemoryCap "$sessions" $MaxMB) $MaxCpu
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
@@ -205,7 +208,7 @@ try {
   if ($tucked.HasExited) { throw "a demonstração na bandeja fechou sozinha (saída $($tucked.ExitCode))." }
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a demonstração devia ficar sem janela, e a janela 'Bridge' está à vista." }
-  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true $TrayMaxMB $TrayMaxCpu $TrayWarmup
+  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true (Get-MemoryCap "bandeja" $TrayMaxMB) $TrayMaxCpu $TrayWarmup
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "a janela da demonstração saiu da bandeja durante a medida: a medida da bandeja não vale." }
 }
