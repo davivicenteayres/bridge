@@ -24,6 +24,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
       frames: 0,
       animations: 0,
     },
+    false,
   );
   expect(report).toEqual({
     steps: [{ step: "aba Ponte", ms: 24, settledMs: 300 }],
@@ -33,6 +34,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     idleSeconds: IDLE_SECONDS,
     idleAnimationFrames: 0,
     idleAnimations: 0,
+    reducedMotion: false,
   });
 });
 

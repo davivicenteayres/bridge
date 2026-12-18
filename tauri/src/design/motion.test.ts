@@ -9,6 +9,10 @@ const style = readFileSync(new URL("../style.css", import.meta.url), "utf8").rep
   "\r\n",
   "\n",
 );
+const ci = readFileSync(
+  new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  "utf8",
+).replaceAll("\r\n", "\n");
 const smoke = readFileSync(
   new URL("../../../scripts/smoke-tauri.ps1", import.meta.url),
   "utf8",
@@ -95,4 +99,8 @@ test("the smoke waits out the longest motion before each print, so the pairs com
   expect(smoke).toContain(
     "function Save-Screen([string]$path) {\n  Start-Sleep -Milliseconds $settleMs",
   );
+});
+
+test("CI traces with the Windows animations on, since the runner ships with them off", () => {
+  expect(ci).toContain("run: ./scripts/trace-tauri.ps1 -TurnOnMotion\n");
 });

@@ -8,6 +8,7 @@ export type Report = {
   idleSeconds: number;
   idleAnimationFrames: number;
   idleAnimations: number;
+  reducedMotion: boolean;
 };
 
 export type Limits = {
@@ -50,8 +51,9 @@ function step(value: unknown): StepTime | null {
 
 export function parseReport(value: unknown): Report | null {
   if (!isRecord(value)) return null;
-  const { steps, longTasks } = value;
-  if (!Array.isArray(steps) || !Array.isArray(longTasks)) return null;
+  const { steps, longTasks, reducedMotion } = value;
+  if (!Array.isArray(steps) || !Array.isArray(longTasks) || typeof reducedMotion !== "boolean")
+    return null;
   const read = steps.map(step);
   const long = longTasks.map(count);
   const numbers = [
@@ -84,6 +86,7 @@ export function parseReport(value: unknown): Report | null {
     idleSeconds,
     idleAnimationFrames,
     idleAnimations,
+    reducedMotion,
   };
 }
 
@@ -111,6 +114,9 @@ export function summary(report: Report): string[] {
     `do clique ao fim da animação: ${report.steps.map((each) => `${each.step} ${each.settledMs} ms`).join(" · ")}.`,
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
     `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
+    report.reducedMotion
+      ? "o sistema pediu menos movimento: nenhuma animação rodou."
+      : "as animações rodaram: o sistema não pediu menos movimento.",
   ];
 }
 
@@ -137,6 +143,10 @@ export function judge(report: Report, limits: Limits = LIMITS): string[] {
   if (report.idleAnimationFrames > limits.idleAnimationFrames)
     problems.push(
       `parada, a página pediu ${report.idleAnimationFrames} requestAnimationFrame, o teto é ${limits.idleAnimationFrames}.`,
+    );
+  if (report.reducedMotion)
+    problems.push(
+      "o sistema pediu menos movimento, então o trace não mediu as animações: ligue as animações do Windows (trace-tauri.ps1 -TurnOnMotion).",
     );
   if (report.idleAnimations > limits.idleAnimations)
     problems.push(

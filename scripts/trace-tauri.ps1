@@ -1,4 +1,4 @@
-param([int]$WaitSeconds = 120)
+param([int]$WaitSeconds = 120, [switch]$TurnOnMotion)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
@@ -8,6 +8,24 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+$motionWas = $null
+if ($TurnOnMotion) {
+  Add-Type -Namespace Trace -Name Motion -MemberDefinition @'
+[DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+public static extern bool Read(uint action, uint param, ref int value, uint flags);
+[DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+public static extern bool Write(uint action, uint param, IntPtr value, uint flags);
+'@
+  $was = 0
+  if (-not [Trace.Motion]::Read(0x1042, 0, [ref]$was, 0)) { throw "não consegui ler se as animações do Windows estão ligadas." }
+  $motionWas = $was
+  if (-not [Trace.Motion]::Write(0x1043, 0, [IntPtr]1, 3)) { throw "não consegui ligar as animações do Windows pro trace." }
+  $now = 0
+  [void][Trace.Motion]::Read(0x1042, 0, [ref]$now, 0)
+  if ($now -eq 0) { throw "pedi pra ligar as animações do Windows e elas continuam desligadas." }
+  Write-Output "as animações do Windows estavam $(if ($was -ne 0) { 'ligadas' } else { 'desligadas' }); ficam ligadas durante o trace."
+}
 
 $app = Start-Process -FilePath $exe -ArgumentList @("--demo", "--demo-trace") -PassThru
 $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
@@ -43,5 +61,8 @@ try {
   if (-not $app.HasExited) {
     & taskkill /PID $app.Id /T /F | Out-Null
     if (-not $app.WaitForExit(10000)) { throw "a demonstração $($app.Id) não fechou depois do taskkill." }
+  }
+  if ($null -ne $motionWas -and $motionWas -eq 0) {
+    [void][Trace.Motion]::Write(0x1043, 0, [IntPtr]0, 3)
   }
 }

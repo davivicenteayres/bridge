@@ -10,6 +10,7 @@ export type TraceReport = {
   idleSeconds: number;
   idleAnimationFrames: number;
   idleAnimations: number;
+  reducedMotion: boolean;
 };
 
 type Step = { step: string; target: () => HTMLElement | null; done: () => boolean };
@@ -198,6 +199,7 @@ export function buildReport(
   stamps: number[],
   longTasks: number[],
   still: { frames: number; animations: number },
+  reducedMotion: boolean,
 ): TraceReport {
   return {
     steps,
@@ -207,6 +209,7 @@ export function buildReport(
     idleSeconds: IDLE_SECONDS,
     idleAnimationFrames: still.frames,
     idleAnimations: still.animations,
+    reducedMotion,
   };
 }
 
@@ -222,7 +225,10 @@ export async function traceIfAsked(): Promise<void> {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
     const { steps, stamps } = await route();
     const still = await idle();
-    await invoke("trace_report", { report: buildReport(steps, stamps, longTasks, still) });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await invoke("trace_report", {
+      report: buildReport(steps, stamps, longTasks, still, reduced),
+    });
   } catch (error) {
     const stop: TraceStop = error instanceof StepFailed ? error.stop : { at: "report" };
     await invoke("trace_failed", { stop }).catch(() => false);

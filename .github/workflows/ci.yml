@@ -233,7 +233,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
-        run: ./scripts/trace-tauri.ps1
+        run: ./scripts/trace-tauri.ps1 -TurnOnMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:

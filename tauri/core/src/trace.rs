@@ -42,6 +42,7 @@ pub struct TraceReport {
     pub idle_seconds: u32,
     pub idle_animation_frames: u32,
     pub idle_animations: u32,
+    pub reduced_motion: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -119,6 +120,7 @@ mod tests {
             idle_seconds: 5,
             idle_animation_frames: 0,
             idle_animations: 0,
+            reduced_motion: false,
         }
     }
 
@@ -136,6 +138,7 @@ mod tests {
         assert!(line.contains(r#""longTasks":[70]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
         assert!(line.contains(r#""settledMs":310"#));
+        assert!(line.contains(r#""reducedMotion":false"#));
         assert!(!line.contains('\n'));
         Ok(())
     }
@@ -180,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_field_the_core_does_not_know_is_refused() {
-        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"path":"x"}"#;
+        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"path":"x"}"#;
         assert!(serde_json::from_str::<TraceReport>(extra).is_err());
     }
 }

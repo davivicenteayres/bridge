@@ -12,6 +12,7 @@ const good: Report = {
   idleSeconds: 5,
   idleAnimationFrames: 0,
   idleAnimations: 0,
+  reducedMotion: false,
 };
 
 test("the report comes from the last Fluidez line of the log", () => {
@@ -27,6 +28,7 @@ test("the report comes from the last Fluidez line of the log", () => {
 
 test("a report with a missing, negative or fractional number is not read", () => {
   expect(parseReport({ ...good, frames: undefined })).toBeNull();
+  expect(parseReport({ ...good, reducedMotion: "não" })).toBeNull();
   expect(parseReport({ ...good, droppedFrames: -1 })).toBeNull();
   expect(parseReport({ ...good, steps: [{ step: "x", ms: 1.5, settledMs: 1.5 }] })).toBeNull();
   expect(parseReport({ ...good, steps: [{ step: "x", ms: 40 }] })).toBeNull();
@@ -45,6 +47,7 @@ test("within the limits passes, and each number over says which and by how much"
       droppedFrames: 17,
       idleAnimationFrames: 3,
       idleAnimations: 1,
+      reducedMotion: true,
     }),
   ).toEqual([
     "aba Ponte levou 200 ms do clique ao quadro, o teto é 50 ms.",
@@ -52,6 +55,7 @@ test("within the limits passes, and each number over says which and by how much"
     "2 tarefas acima de 50 ms, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
+    "o sistema pediu menos movimento, então o trace não mediu as animações: ligue as animações do Windows (trace-tauri.ps1 -TurnOnMotion).",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
 });
@@ -73,5 +77,6 @@ test("the summary says each number in words", () => {
     "do clique ao fim da animação: aba Ponte 300 ms · Cancelar 300 ms.",
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
+    "as animações rodaram: o sistema não pediu menos movimento.",
   ]);
 });
