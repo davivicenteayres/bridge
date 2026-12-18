@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test";
 import {
+  lineMood,
+  lookKey,
   moodOf,
   parseAgents,
   parseConfirmation,
+  parseLine,
   parseNote,
+  runningFor,
+  runningWords,
   sessionsLine,
   shownValues,
   shownWords,
+  taskWords,
   type AgentsView,
 } from "./agents.ts";
 
@@ -22,7 +28,11 @@ const line = {
   canResume: false,
   endAction: "Parar",
   attachCommand: "claude attach 4c86d518",
+  opensTerminal: false,
   parked: null,
+  role: null,
+  runningSinceMs: null,
+  seat: null,
 };
 
 test("the answer from the core is checked before it becomes a type", () => {
@@ -106,4 +116,133 @@ test("the confirmation and the note of a stop are checked too", () => {
   });
   expect(parseNote({ text: "x", problem: "no" })).toBeNull();
   expect(parseNote("x")).toBeNull();
+});
+
+const seat = {
+  handle: "wren",
+  channel: "side-project",
+  task: { id: "T7", title: "Lista de sessões" },
+  needsPerson: false,
+  waiting: null,
+};
+
+test("the channels seat of a line is read whole, or the line is refused", () => {
+  const view = parseAgents({
+    computer: "windows",
+    background: [{ ...line, role: "builder", seat }],
+    inTerminal: [{ ...line, role: null, seat: null }],
+    problem: null,
+  });
+  expect(view?.background[0]?.role).toBe("builder");
+  expect(view?.background[0]?.seat).toEqual(seat);
+  expect(view?.inTerminal[0]?.seat).toBeNull();
+  expect(
+    parseAgents({
+      computer: "windows",
+      background: [{ ...line, role: undefined, seat: undefined }],
+      inTerminal: [],
+      problem: null,
+    })?.background[0]?.seat,
+  ).toBeNull();
+  for (const wrong of [
+    { role: "boss" },
+    { seat: "wren" },
+    { seat: { ...seat, handle: 3 } },
+    { seat: { ...seat, needsPerson: "yes" } },
+    { seat: { ...seat, task: { id: "T7" } } },
+    { seat: { ...seat, waiting: 31 } },
+  ]) {
+    expect(
+      parseAgents({
+        computer: "windows",
+        background: [{ ...line, ...wrong }],
+        inTerminal: [],
+        problem: null,
+      }),
+    ).toBeNull();
+  }
+});
+
+test("a seat waiting for the person turns the character to needs-you, and no task says so", () => {
+  const working = { ...line, shown: "working" as const, role: null, seat };
+  expect(lineMood(working)).toBe("working");
+  expect(lineMood({ ...working, seat: { ...seat, needsPerson: true } })).toBe("needsYou");
+  expect(lineMood({ ...working, seat: null })).toBe("working");
+  expect(taskWords(seat)).toBe("Lista de sessões");
+  expect(taskWords({ ...seat, task: null })).toBe("sem tarefa");
+});
+
+test("a line says whether it opens in the terminal, or it is refused", () => {
+  const view = parseAgents({
+    computer: "windows",
+    background: [{ ...line, opensTerminal: true }],
+    inTerminal: [],
+    problem: null,
+  });
+  expect(view?.background[0]?.opensTerminal).toBe(true);
+  for (const wrong of [{ opensTerminal: "yes" }, { opensTerminal: undefined }]) {
+    expect(
+      parseAgents({
+        computer: "windows",
+        background: [{ ...line, ...wrong }],
+        inTerminal: [],
+        problem: null,
+      }),
+    ).toBeNull();
+  }
+});
+
+test("how long a session has run reads like the Mac's Format.running", () => {
+  const cases: [number, string][] = [
+    [0, "agora"],
+    [59, "agora"],
+    [60, "1 min"],
+    [3599, "59 min"],
+    [3600, "1 h"],
+    [3600 + 60, "1 h 1 min"],
+    [86_399, "23 h 59 min"],
+    [86_400, "1 d 0 h"],
+    [3 * 86_400 + 5 * 3600 + 59, "3 d 5 h"],
+    [-30, "agora"],
+  ];
+  for (const [seconds, words] of cases) expect(runningWords(seconds)).toBe(words);
+});
+
+test("the start of a running session is checked before it becomes a number", () => {
+  const base = {
+    id: "a-1",
+    label: "side-project-b1",
+    folder: "/home/dev/side-project",
+    folderName: "side-project",
+    shortId: null,
+    sessionId: null,
+    shown: "working",
+    inTerminal: false,
+    canResume: false,
+    endAction: null,
+    attachCommand: null,
+    opensTerminal: false,
+    parked: null,
+    role: null,
+    seat: null,
+  };
+  expect(parseLine({ ...base, runningSinceMs: 1_797_268_338_669 })?.runningSinceMs).toBe(
+    1_797_268_338_669,
+  );
+  expect(parseLine({ ...base, runningSinceMs: null })?.runningSinceMs).toBeNull();
+  expect(parseLine(base)?.runningSinceMs).toBeNull();
+  for (const bad of ["1797268338669", -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(parseLine({ ...base, runningSinceMs: bad })).toBeNull();
+  }
+  const started = parseLine({ ...base, runningSinceMs: 1_000_000 });
+  expect(started === null ? null : runningFor(started, 1_000_000 + 90_000)).toBe("1 min");
+  expect(runningFor({ ...base, shown: "asleep", runningSinceMs: null }, 5)).toBe("–");
+});
+
+test("an idle list redraws at most once a minute, so the running time moves without a redraw on every look", () => {
+  const answer = { computer: "windows", background: [], inTerminal: [], problem: null };
+  const minute = 1_797_268_320_000;
+  expect(lookKey(answer, minute)).toBe(lookKey(answer, minute + 59_999));
+  expect(lookKey(answer, minute + 60_000)).not.toBe(lookKey(answer, minute));
+  expect(lookKey({ ...answer, problem: "x" }, minute)).not.toBe(lookKey(answer, minute));
 });

@@ -20,8 +20,9 @@ use crate::computer::Computer;
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
 pub use launch::{
-    NewSession, PersonStep, Refusal, explain, home_folder_text, is_home_folder, live_names,
-    needs_bypass_accept, needs_trust, person_step, request, suggest_name,
+    NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
+    is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
+    powershell_command, request, suggest_name, suggested_name,
 };
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
 
@@ -249,8 +250,19 @@ impl Sessions {
         self
     }
 
+    #[must_use]
+    pub fn accepting(&self, steps: HashSet<PersonStep>) -> Self {
+        let mut sessions = self.clone();
+        sessions.config.accepts = steps;
+        sessions
+    }
+
     pub const fn computer(&self) -> Computer {
         self.host.computer
+    }
+
+    pub fn claude_program(&self) -> Option<&str> {
+        self.host.claude.as_deref()
     }
 
     pub async fn list(&self) -> SessionList {
