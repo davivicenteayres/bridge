@@ -357,9 +357,10 @@ if ($Demo) {
         $look = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-glass", $glass)
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-          $name = if ($section -eq "settings") { "Vidro da janela" } else { "Voc$([char]0xEA) est$([char]0xE1) no Windows." }
+          $names = if ($section -eq "settings") { @("Neste Windows", "Abrir com o Windows", "Vidro da janela") } else { @("Voc$([char]0xEA) est$([char]0xE1) no Windows.") }
+          $name = $names -join "', '"
           $texts = @()
-          for ($i = 0; $i -lt 30 -and $texts -notcontains $name; $i++) {
+          for ($i = 0; $i -lt 30 -and @($names | Where-Object { $texts -notcontains $_ }).Count -gt 0; $i++) {
             Start-Sleep -Milliseconds 500
             if ($look.HasExited) { Stop-Exited $look "com --demo-glass $glass, o app fechou sozinho na aba '$section' ($theme)" }
             $look.Refresh()
@@ -371,7 +372,11 @@ if ($Demo) {
           Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png") $box
           $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
           Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
-          if ($texts -notcontains $name) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
+          if (@($names | Where-Object { $texts -notcontains $_ }).Count -gt 0) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
+          if ($section -eq "settings") {
+            $order = @($texts | Where-Object { $names -contains $_ -or $_ -eq "Conex$([char]0xE3)o com o Mac" } | Select-Object -Unique)
+            if (($order -join ' | ') -ne (($names + "Conex$([char]0xE3)o com o Mac") -join ' | ')) { throw "com --demo-glass $glass, o 'Abrir com o Windows' e o 'Vidro da janela' deviam estar no cart$([char]0xE3)o 'Neste Windows', antes da 'Conex$([char]0xE3)o com o Mac'. A ordem na tela: $($order -join ' | ')" }
+          }
         }
         finally {
           if (-not $look.HasExited) { & taskkill /PID $look.Id /T /F | Out-Null }
