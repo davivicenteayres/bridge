@@ -17,13 +17,11 @@ $free.Start()
 $port = $free.LocalEndpoint.Port
 $free.Stop()
 
-$stderr = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-trace-stderr-$PID.txt"
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
-try {
-  $app = Start-Process -FilePath $exe -ArgumentList @("--demo") -PassThru -RedirectStandardError $stderr
-} finally {
-  Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-}
+$start = [System.Diagnostics.ProcessStartInfo]::new($exe)
+$start.ArgumentList.Add("--demo")
+$start.UseShellExecute = $false
+$start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=$port"
+$app = [System.Diagnostics.Process]::Start($start)
 
 function Get-PortWords {
   $browsers = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
@@ -33,7 +31,7 @@ function Get-PortWords {
     $asked = if ($browser.CommandLine -match '--remote-debugging-port=(\d+)') { "pediu a porta $($Matches[1])" } else { "sem --remote-debugging-port" }
     $listening = @(Get-NetTCPConnection -State Listen -OwningProcess $browser.ProcessId -ErrorAction SilentlyContinue |
         ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" })
-    $lines += "pid $($browser.ProcessId): $asked; escuta em: $(if ($listening.Count -gt 0) { $listening -join ', ' } else { 'nada' })."
+    $lines += "pid $($browser.ProcessId): $asked; escuta em: $(if ($listening.Count -gt 0) { $listening -join ', ' } else { 'nada' }). Linha de comando: $($browser.CommandLine.Substring(0, [Math]::Min(400, $browser.CommandLine.Length)))"
   }
   $active = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter "DevToolsActivePort" -Recurse -ErrorAction SilentlyContinue |
       Where-Object { $_.FullName -like "*bridge-demo-$($app.Id)*" })
@@ -54,10 +52,7 @@ try {
   if ($outside.Count -gt 0) {
     throw "a porta de depuração $port escutava fora do próprio computador: $($outside.LocalAddress -join ', ')."
   }
-  if ($app.HasExited) {
-    $said = if (Test-Path -LiteralPath $stderr) { (Get-Content -LiteralPath $stderr -Encoding UTF8 -Tail 40) -join "`n" } else { "" }
-    throw "a Bridge fechou sozinha durante o trace (saída $($app.ExitCode)).`n$said"
-  }
+  if ($app.HasExited) { throw "a Bridge fechou sozinha durante o trace (saída $($app.ExitCode))." }
   if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge (saída $code): o motivo está nas linhas acima.`n$(Get-PortWords)" }
   Write-Output "o trace de fluidez passou, com a porta de depuração só em 127.0.0.1 e só nesta Bridge da demonstração. Os traces e o numeros.json estão em $out."
 } finally {
