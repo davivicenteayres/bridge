@@ -52,7 +52,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv; do
@@ -75,6 +75,7 @@ grep -qE 'xcode-27|macos-latest|bundle: app' <<<"$tauri_job" && broken "a Bridge
 grep -qE '^  tauri-macos' "$yml" && broken "não há job de Tauri no macOS (#6614)"
 grep -q 'smoke-tauri.ps1' <<<"$tauri_job" || broken "o smoke do Windows continua no tauri / windows"
 grep -q 'weigh-tauri.ps1' <<<"$tauri_job" || broken "a pesagem do Windows fica no tauri / windows"
+grep -q 'trace-tauri.ps1' <<<"$tauri_job" || broken "o trace de fluidez do Windows fica no tauri / windows"
 [ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri]" ] || broken "o ci-ok espera só changes, static, unit, app e tauri: $ci_ok_needs"
 
 pack() {
