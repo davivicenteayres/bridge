@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::command::Start;
 use super::invite::join_from_pasted;
-use super::moves::{MacMove, MoveOutcome};
+use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
 use crate::mac_view::MacView;
 
 pub const NOT_OFFERED: &str = "O Mac não oferece esse preset ou esse projeto pra abrir de fora.";
@@ -112,5 +112,6 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
         MoveOutcome::Refused => StartAnswer::problem(REFUSED),
         MoveOutcome::Expired => StartAnswer::problem(EXPIRED),
         MoveOutcome::Failed(why) => StartAnswer::problem(why),
+        MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(UNKNOWN_ANSWER),
     }
 }
