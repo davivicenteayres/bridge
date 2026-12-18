@@ -142,7 +142,7 @@ public struct EloMoves: Sendable {
         } catch {
             return Elo.Failure(.notAllowed, "Não consegui ler a lista \"nunca sai daqui\": ninguém muda de computador até ela voltar.")
         }
-        guard let folder = subject.macFolder, let why = list.refusal(handle: subject.name, macFolder: folder) else { return nil }
+        guard let folder = subject.macFolder, let why = list.eloRefusal(handle: subject.name, macFolder: folder) else { return nil }
         return Elo.Failure(.notAllowed, why)
     }
 
@@ -161,9 +161,9 @@ extension EloMoved {
         var moved = EloMoved()
         for session in parked {
             let name = session.name ?? session.shortID ?? session.sessionID
-            if let why = failures[session.sessionID] { moved.problems.append("\(name): \(why)") } else { moved.done.append(name) }
+            if failures[session.sessionID] != nil { moved.problems.append("\(name) não voltou.") } else { moved.done.append(name) }
         }
-        if let why = failures[""] { moved.problems.append(why) }
+        if failures[""] != nil { moved.problems.append("Não consegui religar tudo no Mac.") }
         return moved
     }
 }
@@ -274,7 +274,7 @@ public struct EloParkProgress: Sendable {
             let name = Self.name(agent)
             switch outcome {
             case .parked: moved.done.append(name)
-            case .leftRunning(let why): moved.problems.append("\(name): \(why)")
+            case .leftRunning: moved.problems.append("\(name) continua rodando no Mac.")
             }
             return progress("\(name) parou")
         }
@@ -282,5 +282,24 @@ public struct EloParkProgress: Sendable {
 
     private func progress(_ step: String?) -> EloProgress? {
         step.map { EloProgress(step: $0, done: done, of: of) }
+    }
+}
+
+extension EloMoved {
+    public static func crossed(_ handle: String, warnings: [String]) -> EloMoved {
+        EloMoved(done: [handle], problems: warnings.isEmpty ? [] : [Elo.warningsOnMac])
+    }
+}
+
+extension EloMoves {
+    public static let crossingRefused = Elo.Failure(.notAllowed, "O Mac não deixou essa travessia. \(Elo.warningsOnMac)")
+
+    public static func crossingStopped(_ error: CrossingError) -> Elo.Failure {
+        switch error {
+        case .refused: crossingRefused
+        case .failed(let step, _): Elo.Failure(.failed, "\(step.title): não deu certo no Mac. \(Elo.warningsOnMac)")
+        case .failedBack(let step, _): Elo.Failure(.failed, "\(step.title): não deu certo no Mac. \(Elo.warningsOnMac)")
+        case .cancelled: Elo.Failure(.failed, "A travessia foi cancelada.")
+        }
     }
 }

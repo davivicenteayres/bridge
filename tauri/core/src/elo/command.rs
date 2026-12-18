@@ -4,11 +4,24 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoArgs {}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct Join {
     pub code: String,
     pub nick: String,
     pub invite: String,
+}
+
+impl std::fmt::Debug for Join {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Join")
+            .field("code", &self.code)
+            .field("nick", &self.nick)
+            .field(
+                "invite",
+                &format_args!("‹{} caracteres›", self.invite.chars().count()),
+            )
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,6 +71,8 @@ pub enum Command {
     MacHistory(NoArgs),
     #[serde(rename = "mac.settings")]
     MacSettings(NoArgs),
+    #[serde(rename = "build.pending")]
+    BuildPending(NoArgs),
     #[serde(rename = "elo.challenge")]
     EloChallenge(Box<Command>),
     #[serde(rename = "elo.ping")]
@@ -91,6 +106,7 @@ impl Command {
             Self::MacPresets(_) => "mac.presets",
             Self::MacHistory(_) => "mac.history",
             Self::MacSettings(_) => "mac.settings",
+            Self::BuildPending(_) => "build.pending",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPing(_) => "elo.ping",
             Self::EloPair(_) => "elo.pair",

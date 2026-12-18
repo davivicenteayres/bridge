@@ -9,14 +9,17 @@ mod mac_moves;
 mod mac_view;
 mod presets;
 mod settings;
+mod tray;
 
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
-use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
+use bridge_core::instance::Opening;
+use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
+use tauri::webview::PageLoadEvent;
 
 #[tauri::command]
 fn this_computer() -> Computer {
@@ -24,10 +27,20 @@ fn this_computer() -> Computer {
 }
 
 #[tauri::command]
+fn demo_start() -> bool {
+    bridge_core::demo::wants_demo_start(std::env::args())
+}
+
+#[tauri::command]
 fn start_section() -> Option<String> {
     bridge_core::demo::section_of(std::env::args())
         .ok()
         .flatten()
+}
+
+#[tauri::command]
+fn start_sheet() -> bool {
+    bridge_core::demo::wants_demo_sheet(std::env::args())
 }
 
 fn home() -> Option<String> {
@@ -107,13 +120,28 @@ fn main() -> ExitCode {
         eprintln!("{why}");
         return ExitCode::FAILURE;
     }
+    let demo_count = match bridge_core::demo::demo_session_count(std::env::args()) {
+        Ok(count) => count,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let alone = match bridge_core::instance::open(demo, std::env::args()) {
+        Opening::First(alone) => alone,
+        Opening::Second(None) => return ExitCode::SUCCESS,
+        Opening::Second(Some(why)) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
-    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current()));
+    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::logging_to(log.log()),
@@ -130,6 +158,7 @@ fn main() -> ExitCode {
         .setup(move |app| {
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
+            tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
@@ -141,6 +170,7 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             });
+            app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
@@ -157,7 +187,7 @@ fn main() -> ExitCode {
                 history::History::at(&data, Computer::current())
             });
             app.manage(presets::Presets::at(data));
-            let mac = mac_view::link(demo);
+            let mac = mac_view::link(demo, link.link());
             let watching = mac.clone();
             tauri::async_runtime::spawn(async move { watching.watch_forever().await });
             app.manage(mac);
@@ -167,8 +197,18 @@ fn main() -> ExitCode {
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
+            tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
+        .on_page_load(|_, payload| {
+            let finished = matches!(payload.event(), PageLoadEvent::Finished);
+            bridge_core::log::write(
+                Level::Info,
+                Area::App,
+                &page_load_line(finished, payload.url().as_str()),
+            );
+        })
+        .on_window_event(tray::on_window_event)
         .manage(agents)
         .manage(place)
         .manage(elo)
@@ -176,8 +216,14 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             this_computer,
             start_section,
+            demo_start,
+            start_sheet,
             agents::list_agents,
+            agents::shell_status,
+            agents::open_in_terminal,
             agents::resume_agent,
+            agents::open_session,
+            agents::new_session_name,
             game_mode::windows_mode,
             mac_view::mac_view,
             game_mode::switch_windows_mode,
@@ -194,15 +240,19 @@ fn main() -> ExitCode {
             presets::delete_preset,
             settings::read_settings,
             settings::set_accepts_warnings,
+            settings::set_opens_with_windows,
+            tray::page_visibility,
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,
+            elo::elo_remove_key,
             elo::elo_approvals,
             elo::elo_answer,
             mac_moves::mac_moves_offered,
             mac_moves::mac_move,
+            mac_moves::mac_start,
         ])
         .build(tauri::generate_context!());
     let app = match built {

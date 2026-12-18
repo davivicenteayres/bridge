@@ -30,6 +30,7 @@ const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " 
 const nothing: AgentActions = {
   resume: () => {},
   copy: () => {},
+  terminal: () => {},
   end: () => {},
   confirm: () => {},
   cancel: () => {},
@@ -52,7 +53,11 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    opensTerminal: false,
     parked: null,
+    role: null,
+    runningSinceMs: null,
+    seat: null,
     ...over,
   };
 }
@@ -68,6 +73,8 @@ function view(over: Partial<MacView> = {}): MacView {
     problem: null,
     status: null,
     settings: null,
+    builds: null,
+    starts: [],
     background: [line({})],
     inTerminal: [
       line({
@@ -226,6 +233,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const html = renderToStaticMarkup(
     <AgentsTab here={windows} actions={nothing} agents={agents} mac={view()} moves={moves()} />,
@@ -292,4 +300,10 @@ test("the minutes of the wait come from the Mac, and an older Mac gets no number
   expect(parkMessage(1, 0, 45)).toContain("tem até 45 s pra terminar");
   expect(parkMessage(1, 0, null)).toContain("tem um tempo pra terminar");
   expect(waitWords(120)).toBe("2 min");
+});
+
+test("the Mac's sessions seen from the Windows carry no running time", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
+  expect(html).toContain("session-row");
+  expect(html).not.toContain("session-running");
 });

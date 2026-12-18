@@ -41,6 +41,7 @@ const fromCore = {
       canResume: false,
       endAction: null,
       attachCommand: null,
+      opensTerminal: false,
     },
   ],
   inTerminal: [
@@ -56,6 +57,7 @@ const fromCore = {
       canResume: false,
       endAction: null,
       attachCommand: null,
+      opensTerminal: false,
     },
   ],
   agents: [
@@ -68,6 +70,7 @@ const fromCore = {
       mood: "resting",
     },
   ],
+  starts: [],
 };
 
 function live(): MacView {
@@ -86,6 +89,16 @@ const stale = (): MacView => ({
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("the presets the Mac opens from outside are read, and a wrong one is refused", () => {
+  const builder = { id: "builder", name: "Builder", shortcut: "b", channelsRole: "builder" };
+  expect(parseMacView({ ...fromCore, starts: [builder] })?.starts).toEqual([builder]);
+  expect(
+    parseMacView({ ...fromCore, starts: [{ ...builder, channelsRole: null }] })?.starts,
+  ).toEqual([{ ...builder, channelsRole: null }]);
+  expect(parseMacView({ ...fromCore, starts: [{ ...builder, id: 7 }] })).toBeNull();
+  expect(parseMacView({ ...fromCore, starts: null })).toBeNull();
+});
 
 test("the Mac view from the core is read, and anything else is refused", () => {
   const view = live();
@@ -217,6 +230,7 @@ test("even if the core sends actions, the Mac card in Agentes has no button", ()
       canResume: true,
       endAction: "Parar",
       attachCommand: "claude attach 5e6f7a8b",
+      opensTerminal: true,
     })),
   };
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={withActions} />);

@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Park, Session};
+use super::command::{Command, NoArgs, Park, Request, Session, Start};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
 pub const APPROVE_WITHIN: Duration = Duration::from_secs(110);
@@ -21,6 +21,9 @@ pub enum MacMove {
     Park,
     ParkNow,
     Resume,
+    Approve { request: String },
+    Deny { request: String },
+    Start(Start),
 }
 
 impl MacMove {
@@ -35,6 +38,13 @@ impl MacMove {
             Self::Park => Command::MacPark(Park { now: None }),
             Self::ParkNow => Command::MacPark(Park { now: Some(true) }),
             Self::Resume => Command::MacResume(NoArgs {}),
+            Self::Approve { request } => Command::BuildApprove(Request {
+                request: request.clone(),
+            }),
+            Self::Deny { request } => Command::BuildDeny(Request {
+                request: request.clone(),
+            }),
+            Self::Start(start) => Command::SessionStart(start.clone()),
         }
     }
 
@@ -53,6 +63,15 @@ pub enum MoveKind {
     Park,
     ParkNow,
     Resume,
+    ApproveBuild,
+    DenyBuild,
+}
+
+pub fn is_request_id(text: &str) -> bool {
+    (1..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 impl MacMove {
@@ -62,6 +81,7 @@ impl MacMove {
                 .filter(|id| crate::log::is_session_id(id))
                 .map(str::to_owned)
         };
+        let request = || session.filter(|id| is_request_id(id)).map(str::to_owned);
         let alone = session.is_none();
         match kind {
             MoveKind::ToWindows => id().map(|session| Self::ToWindows { session }),
@@ -70,6 +90,8 @@ impl MacMove {
             MoveKind::Park => alone.then_some(Self::Park),
             MoveKind::ParkNow => alone.then_some(Self::ParkNow),
             MoveKind::Resume => alone.then_some(Self::Resume),
+            MoveKind::ApproveBuild => request().map(|request| Self::Approve { request }),
+            MoveKind::DenyBuild => request().map(|request| Self::Deny { request }),
         }
     }
 
@@ -82,6 +104,12 @@ impl MacMove {
             Self::Park => "Desligar tudo no Mac".to_owned(),
             Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
+            Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
+            Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
+            Self::Start(start) => match name {
+                Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
+                None => format!("Abrir uma sessão em {} no Mac", start.project),
+            },
         }
     }
 }
@@ -130,6 +158,11 @@ impl MacMover for DemoMover {
             "session.stop",
             "mac.park",
             "mac.resume",
+            "build.pending",
+            "build.approve",
+            "build.deny",
+            "mac.presets",
+            "session.start",
         ]
         .map(str::to_owned)
         .to_vec()
@@ -144,6 +177,9 @@ impl MacMover for DemoMover {
                 "As sessões do Mac param já, sem esperar um ponto seguro, e ficam guardadas pra religar."
             }
             Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
+            Command::BuildApprove(_) => "O Mac roda o build, e o resultado sai no canal.",
+            Command::BuildDeny(_) => "O Mac não roda o build, e o canal fica sabendo.",
+            Command::SessionStart(_) => "Uma sessão nova abre em segundo plano no Mac.",
             _ => "As sessões guardadas voltam a rodar no Mac.",
         };
         Box::pin(std::future::ready(Ok(Challenge {

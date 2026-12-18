@@ -9,7 +9,7 @@ const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
 const read: SettingsView = {
   state: "read",
-  saved: { acceptsWarnings: true },
+  saved: { acceptsWarnings: true, opensWithWindows: null },
   saving: false,
   problem: null,
 };
@@ -46,6 +46,7 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
     background: [],
     inTerminal: [],
     agents: [],
+    starts: [],
   };
   expect(parseMacView({ ...core, settings })?.settings).toEqual(settings);
   expect(parseMacView({ ...core, settings: { ...settings, stayHere: null } })?.settings).toEqual({
@@ -92,11 +93,12 @@ test("the Mac values never come with a switch", () => {
       view={read}
       log={{ state: "none" }}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
       mac={live}
     />,
   );
-  expect(html.match(/role="switch"/g)?.length).toBe(1);
+  expect(html.match(/role="switch"/g)?.length).toBe(2);
   expect(plain(html)).toContain("Ponte ao vivo");
   expect(plain(html)).toContain("private-notes");
   const stayHere = html.slice(html.indexOf('aria-label="Nunca sai daqui"'));
@@ -122,6 +124,7 @@ test("an old reading is marked on each group, never shown as now", () => {
       view={read}
       log={{ state: "none" }}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
       mac={stale}
     />,

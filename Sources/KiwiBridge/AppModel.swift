@@ -58,14 +58,16 @@ final class AppModel {
     private(set) var eloState: EloLink.State = .off
     private var eloTask: Task<Void, Never>?
     let eloKeys: EloKeyStore
+    let builds: BuildApprovals?
     let pairings: EloPairings
     let pairChangesStream: AsyncStream<EloPairCard?>
     var pairCard: EloPairCard?
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool) {
+    init(demo: Bool, builds: BuildApprovals? = nil) {
         isDemo = demo
+        self.builds = builds
         service = demo ? DemoService() : WindowsBridge(config: .live())
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
@@ -92,8 +94,8 @@ final class AppModel {
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
-            conversation: { [keys = eloKeys, pairings] in
-                EloConversation(mac: mac, moves: moves, sessions: sessions, keys: keys, pairings: pairings)
+            conversation: { [keys = eloKeys, pairings, builds] in
+                EloConversation(mac: mac, moves: moves, sessions: sessions, keys: keys, pairings: pairings, builds: builds)
             },
             onState: { changed.yield($0) })
         eloTask = Task { [weak self] in

@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 @testable import BuildGateCore
 
@@ -162,22 +163,25 @@ func catalog(channel: String = "kiwinotes", commands: [String: [String]] = ["tes
     }
 
     @Test func timeoutKillsTheWholeGroup() async {
-        let clock = ContinuousClock()
-        let start = clock.now
-        let result = await spawn.run(ProcessSpec("/bin/sh", ["-c", "sleep 30 & sleep 30"], timeout: .milliseconds(500)))
+        let sleeps = "sleep \(WallClock.longerThanSlowRunner) & sleep \(WallClock.longerThanSlowRunner)"
+        let (result, took) = await WallClock.time {
+            await spawn.run(ProcessSpec("/bin/sh", ["-c", sleeps], timeout: .milliseconds(500)))
+        }
         #expect(result.timedOut)
-        #expect(clock.now - start < .seconds(10))
+        #expect(took < WallClock.slowRunner)
     }
 
     @Test func cancelKills() async {
-        let clock = ContinuousClock()
-        let start = clock.now
-        let task = Task { await spawn.run(ProcessSpec("/bin/sleep", ["30"], timeout: .seconds(60))) }
-        try? await Task.sleep(for: .milliseconds(300))
-        task.cancel()
-        let result = await task.value
+        let (result, took) = await WallClock.time {
+            let task = Task {
+                await spawn.run(ProcessSpec("/bin/sleep", [WallClock.longerThanSlowRunner], timeout: .seconds(900)))
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            task.cancel()
+            return await task.value
+        }
         #expect(result.exitCode == 128 + SIGTERM)
-        #expect(clock.now - start < .seconds(10))
+        #expect(took < WallClock.slowRunner)
     }
 
     @Test func launchError() async {
