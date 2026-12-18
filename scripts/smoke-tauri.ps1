@@ -11,7 +11,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
 
 function Save-Screen([string]$path) {
@@ -56,9 +56,15 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   }
   $cursor = [System.Windows.Forms.Cursor]::Position
   if ($box.Contains($cursor.X, $cursor.Y)) { throw "$what, o ponteiro devia ficar fora da janela ($box), e está em $cursor." }
-  $window.SetFocus()
+  [Microsoft.VisualBasic.Interaction]::AppActivate($process.Id)
   Start-Sleep -Milliseconds 500
   $top = Get-TopWindow ([System.Windows.Automation.AutomationElement]::FocusedElement)
+  if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
+    $focusable = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::IsKeyboardFocusableProperty, $true))
+    if ($null -ne $focusable) { $focusable.SetFocus() }
+    Start-Sleep -Milliseconds 500
+    $top = Get-TopWindow ([System.Windows.Automation.AutomationElement]::FocusedElement)
+  }
   if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
     throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
   }
