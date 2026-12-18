@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Modal } from "./Modal.tsx";
 
@@ -13,7 +14,7 @@ function screens(folder: string): string[] {
 }
 
 test("every confirmation and sheet opens through the Modal, which goes to the body, so no glass card can trap it", () => {
-  const source = new URL("..", import.meta.url).pathname;
+  const source = fileURLToPath(new URL("..", import.meta.url));
   const outside = screens(source).filter(
     (path) =>
       !path.endsWith(join("shell", "Modal.tsx")) && readFileSync(path, "utf8").includes("<dialog"),
