@@ -18,6 +18,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "ruler.ps1")
+. (Join-Path $PSScriptRoot "glass-line.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture
@@ -187,6 +188,7 @@ if ($Glass.Count -gt 0) {
     try {
       Start-Sleep -Seconds $Settle
       if ($app.HasExited) { throw "a demonstração com o vidro $look fechou sozinha (saída $($app.ExitCode))." }
+      Write-Output "vidro $($look): $(Assert-Glass $app $look)"
       Test-Weight "demonstração com 0 sessões e o vidro $look" $app.Id $true $capGlass $MaxCpu
     }
     finally {

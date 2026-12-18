@@ -169,6 +169,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-ruler.ps1
+      - name: a measure with a glass only counts when the window took that glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-glass-line.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests

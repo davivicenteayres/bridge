@@ -4,6 +4,7 @@ param(
   [string]$Glass = ""
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "glass-line.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
 $out = if ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
@@ -24,6 +25,7 @@ function Get-Tail {
 }
 
 try {
+  if ($Glass) { Write-Output "vidro $($Glass): $(Assert-Glass $app $Glass)" }
   $found = $false
   for ($i = 0; $i -lt $WaitSeconds * 2 -and -not $found; $i++) {
     Start-Sleep -Milliseconds 500
