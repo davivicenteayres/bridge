@@ -232,7 +232,8 @@ small {
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 10px 30px var(--glass-shadow);
-  padding: 14px 18px;
+  --card-inline: 18px;
+  padding: 14px var(--card-inline);
 }
 
 .glass.tint-orange {
@@ -929,14 +930,14 @@ small {
 }
 
 .computer .session-block {
-  margin-inline: -18px;
-  padding-inline: 18px;
+  margin-inline: calc(-1 * var(--card-inline));
+  padding-inline: var(--card-inline);
   border-top: 1px solid var(--divider);
 }
 
 .computer .session-block .session-row {
-  margin-inline: -18px;
-  padding-inline: 22px;
+  margin-inline: calc(-1 * var(--card-inline));
+  padding-inline: calc(var(--card-inline) + 4px);
 }
 
 .computer .session-row + .session-row {

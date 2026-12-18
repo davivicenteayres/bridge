@@ -109,6 +109,13 @@ test("rows inside a card are split by the Mac's thin divider, never by the fill"
   expect(style).not.toMatch(/border-top: 1px solid var\(--fill\)/);
   expect(rule(".computer .session-row + .session-row")).toContain("var(--divider)");
   expect(rule(".computer .session-block")).toContain("var(--divider)");
+  expect(rule(".glass")).toContain("padding: 14px var(--card-inline);");
+  expect(rule(".computer .session-block")).toContain(
+    "margin-inline: calc(-1 * var(--card-inline));",
+  );
+  expect(rule(".computer .session-block .session-row")).toContain(
+    "margin-inline: calc(-1 * var(--card-inline));",
+  );
   expect(rule(".rows li + li")).toContain("var(--divider)");
   expect(rule(".preset-rows li + li")).toContain("var(--divider)");
 });
