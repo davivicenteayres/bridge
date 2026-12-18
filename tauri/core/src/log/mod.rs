@@ -225,6 +225,8 @@ pub fn active() -> Option<Arc<BridgeLog>> {
     ACTIVE.get().cloned()
 }
 
+pub type Note = Arc<dyn Fn(Level, &str) + Send + Sync>;
+
 pub fn write(level: Level, area: Area, text: &str) {
     if let Some(log) = ACTIVE.get() {
         log.write(level, area, text);
