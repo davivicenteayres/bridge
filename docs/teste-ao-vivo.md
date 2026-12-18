@@ -492,6 +492,7 @@ depois; os outros rodam.
 | 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
 | 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
 | 🔑 W10.1 e W10.2 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
+| 🔑 W11 cada vidro | Fecha e abre a Bridge instalada no Windows dele e mede a CPU com ela aberta. |
 
 ## W1. Instalação
 
@@ -743,6 +744,40 @@ se confere aqui, a cada fase da "cara do Mac" (spec #2818) que entrar: a Bridge 
 ou "a fonte do sistema", a tela do Windows não está com a fonte do Mac. A prova a olho é um print
 com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os números).
 
+## W11. O vidro da janela (T7711)
+
+O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / windows`: "weigh the demo with
+each window glass" e "trace the smoothness with the Mica/Acrylic glass", com os números no log e o
+`numeros.json` de cada um no artefato `tauri-windows-trace-<sha>`), e monta o Mac ao lado de cada vidro
+(`pair-glass-<vidro>-<aba>-<tema>-<sha>.png`, no artefato `prints-pairs-<sha>`). Aqui é o Windows de
+verdade, com o papel de parede e as janelas dele por trás, e é aqui que o dono escolhe.
+
+Antes: no Windows, **Configurações › Personalização › Cores › Efeitos de transparência** ligado. Sem
+isso, o Mica e o Acrylic aparecem desligados nos Ajustes, com o motivo embaixo.
+
+Para cada vidro, nesta ordem: **Mica**, **Acrylic** e **Nenhum**:
+
+1. 🔑 **Escolher:** na Bridge instalada, Ajustes › "Janela" › "Vidro da janela", escolher o vidro. A
+   frase "Vale quando a Bridge abrir de novo." aparece. "Sair" pela bandeja e abrir a Bridge de novo.
+   No `bridge.log`, a linha `A janela foi criada N ms depois do começo do .setup (<vidro>).` diz o vidro
+   que a janela pegou; com "sem vidro" no Mica ou no Acrylic, o Windows não tem o efeito, e o passo
+   para aqui.
+2. **Olhar:** um print da aba Agentes e um dos Ajustes, com a janela no meio da tela e outra janela
+   colorida atrás, no tema claro e no escuro do Windows. O texto tem que continuar legível sobre o vidro.
+3. **Arrastar e redimensionar:** arrastar a janela pela tela por uns 10 s e redimensionar pelo canto
+   por outros 10 s. Anotar se a janela engasga, pisca ou deixa rastro. A doc do Tauri avisa que o
+   Acrylic fica lento pra arrastar e redimensionar no Windows 11 22000.
+4. 🔑 **CPU parada:** com a Bridge na aba Agentes, sem mexer, o comando do W10.1:
+   ```powershell
+   .\scripts\weigh-tauri.ps1 -Running (Get-Process bridge | Sort-Object StartTime | Select-Object -First 1).Id
+   ```
+   Anotar a mediana da CPU e o pico de memória. O Nenhum é a base: os outros dois vão até ×1,25
+   dela na memória (a régua, T7191), e a CPU parada até 0,09% (a mesma do W10).
+
+**A escolha:** uma tabela com os três vidros (o print, o arrastar e redimensionar, a CPU e a
+memória) vai pra conversa da spec, e o dono escolhe. O vidro escolhido vira o padrão de fábrica numa
+tarefa à parte; até lá, o padrão segue Nenhum. Depois, deixar nos Ajustes o vidro que o dono quiser.
+
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma
 
 | Caixa | Passo |
@@ -754,6 +789,7 @@ com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os n
 | O caminho Windows→Mac escolhido pelo dono e provado ao vivo | W5, W6 |
 | Modo jogo pelo próprio Windows: estaciona, libera e retoma | W8 |
 | Memória e CPU abaixo do teto, parado e com 5 sessões | W10 |
+| A janela do Windows tem o efeito escolhido pelo dono entre Mica, Acrylic e nenhum, comparados lado a lado e medidos | W11 |
 
 # O log da Bridge em Tauri (T4236, T4418)
 

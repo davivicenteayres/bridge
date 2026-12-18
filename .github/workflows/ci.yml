@@ -234,6 +234,21 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/trace-tauri.ps1
+      - name: weigh the demo with each window glass, one measure per glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/weigh-tauri.ps1 -Glass mica,acrylic -Samples 1
+      - name: trace the smoothness with the Mica glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -Glass mica
+      - name: trace the smoothness with the Acrylic glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -Glass acrylic
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:

@@ -11,6 +11,8 @@ param(
   [ValidateRange(0, 3)]
   [int]$TrayWarmup = 1,
   [switch]$Tray,
+  [ValidateSet("mica", "acrylic")]
+  [string[]]$Glass = @(),
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
   [string]$RulerKey = ""
 )
@@ -176,6 +178,24 @@ if ($Running -ne 0) {
 
 if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
+}
+if ($Glass.Count -gt 0) {
+  $capGlass = Get-MemoryCap "0" $MaxMB
+  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 sessões e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre."
+  foreach ($look in $Glass) {
+    $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", $look -PassThru
+    try {
+      Start-Sleep -Seconds $Settle
+      if ($app.HasExited) { throw "a demonstração com o vidro $look fechou sozinha (saída $($app.ExitCode))." }
+      Test-Weight "demonstração com 0 sessões e o vidro $look" $app.Id $true $capGlass $MaxCpu
+    }
+    finally {
+      if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+      $app.WaitForExit(10000) | Out-Null
+    }
+  }
+  if ($over) { exit 1 }
+  exit 0
 }
 $rule = Read-Ruler $Ruler
 $cap0 = Format-Number (Get-MemoryCap "0" $MaxMB)
