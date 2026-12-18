@@ -255,7 +255,7 @@ mod pipe {
 mod hello {
     use std::sync::Arc;
 
-    use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem};
+    use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem, SignFailure};
     use bridge_win_sys::HelloError;
 
     struct WindowsHello;
@@ -263,8 +263,11 @@ mod hello {
     pub struct Hello;
 
     impl bridge_core::elo::Signer for Hello {
-        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
-            bridge_win_sys::sign(text).map_err(|why| why.to_string())
+        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+            bridge_win_sys::sign(text).map_err(|why| match why {
+                HelloError::Canceled => SignFailure::Canceled,
+                other => SignFailure::Failed(other.to_string()),
+            })
         }
     }
 
@@ -306,13 +309,15 @@ mod hello {
 
 #[cfg(not(windows))]
 mod hello {
-    use bridge_core::elo::{EloClient, KeyState, PairProblem};
+    use bridge_core::elo::{EloClient, KeyState, PairProblem, SignFailure};
 
     pub struct Hello;
 
     impl bridge_core::elo::Signer for Hello {
-        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, String> {
-            Err("este computador não tem o Windows Hello".to_owned())
+        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+            Err(SignFailure::Failed(
+                "este computador não tem o Windows Hello".to_owned(),
+            ))
         }
     }
 

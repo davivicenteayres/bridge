@@ -108,6 +108,7 @@ test("Ajustes has one card per group, in order, and the connection names the oth
     "Nunca sai daqui",
     "Pastas dos projetos",
     "Conexão com o Mac",
+    "Janela",
     "No terminal",
     "Log",
   ]);

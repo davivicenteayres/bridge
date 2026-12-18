@@ -8,8 +8,8 @@ use serde::de::DeserializeOwned;
 use super::{
     BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
     MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat, MacSeats,
-    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, ProjectFolder, ago,
-    read_over_elo,
+    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, NO_ANSWER,
+    NO_ANSWER_YET, ProjectFolder, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -236,6 +236,30 @@ async fn a_mac_that_never_answered_is_not_linked_and_says_why_when_it_knows() {
         failed.view(at(0)).problem.as_deref(),
         Some("O Mac recusou a leitura.")
     );
+}
+
+#[tokio::test]
+async fn a_linked_mac_that_never_answers_says_so_instead_of_asking_to_link_the_bridges() {
+    let (quiet, at) = watching([Err(MacProblem::NoAnswer)]).await;
+    let view = quiet.view(at(0));
+    assert_eq!(view.link, Link::NotLinked);
+    assert_eq!(view.problem.as_deref(), Some(NO_ANSWER_YET));
+    assert!(!NO_ANSWER_YET.contains("quando as duas Bridges estiverem ligadas"));
+
+    let watch = MacWatch::default();
+    let at = clock();
+    let mac = QueuedMac::new([Ok(reading()), Err(MacProblem::NoAnswer)]);
+    watch.refresh(&mac, at(0)).await;
+    watch.refresh(&mac, at(15)).await;
+    let stopped = watch.view(at(16));
+    assert_eq!(stopped.link, Link::Stale);
+    assert_eq!(stopped.problem.as_deref(), Some(NO_ANSWER));
+}
+
+#[test]
+fn a_read_that_times_out_is_a_mac_that_did_not_answer_not_a_dropped_link() {
+    assert_eq!(super::problem_of(EloError::TimedOut), MacProblem::NoAnswer);
+    assert_eq!(super::problem_of(EloError::Closed), MacProblem::NotLinked);
 }
 
 #[test]

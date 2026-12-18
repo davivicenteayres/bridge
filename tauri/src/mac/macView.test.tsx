@@ -154,6 +154,8 @@ test("an old reading says how old it is and why, a live one only when it was see
   expect(seenLine(live())).toBe("visto agora");
   expect(seenLine(stale())).toBe("visto há 3 min · O elo com o Mac caiu.");
   expect(seenLine(unlinked)).toBe(notLinked);
+  const quiet = "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+  expect(seenLine({ ...unlinked, problem: quiet })).toBe(quiet);
   expect(seenLine({ ...unlinked, problem: "O Mac recusou a leitura." })).toBe(
     "O Mac recusou a leitura.",
   );

@@ -83,3 +83,15 @@ test("the orange question keeps its own tint, apart from the build request's", (
   expect(rule(".glass.tint-orange.ask")).toContain("var(--glass-tint-ask)");
   expect(rule(".glass.tint-orange")).toContain("var(--glass-tint-request)");
 });
+
+test("with the window glass on, the page lets the material through and never blurs on top of it", () => {
+  const start = tokens.indexOf("\n:root[data-glass] {");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const glass = tokens.slice(start, tokens.indexOf("}", start));
+  expect(glass).toContain("--backdrop-base: transparent;");
+  expect(glass).toContain("--glass-blur: none;");
+  expect(token("--backdrop-base")).toBe("Canvas");
+  expect(rule("body")).toContain("var(--backdrop-base)");
+  expect(rule(".glass")).toContain("backdrop-filter: var(--glass-blur)");
+  expect(rule(".tabs")).toContain("backdrop-filter: var(--glass-blur)");
+});

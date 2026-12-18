@@ -2,12 +2,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::demo::DemoMac;
 use crate::elo::{EloClient, EloLink};
-use crate::log::{self, Area, Level};
+use crate::log::{self, Area, Level, Note};
 
 use super::read_trail::{NO_ELO, ReadTrail, level_of, why_missed};
 use super::{MacAsk, MacFuture, MacProblem, MacSource, problem_of, read_traced};
-
-pub type Note = Arc<dyn Fn(Level, &str) + Send + Sync>;
 
 pub trait CurrentMac: Send + Sync {
     type Mac: MacAsk + Send + Sync;
@@ -249,7 +247,7 @@ mod tests {
         assert_eq!(taken(&notes), []);
 
         link.fails("mac.sessions", EloError::TimedOut);
-        assert_eq!(source.read().await, Err(MacProblem::NotLinked));
+        assert_eq!(source.read().await, Err(MacProblem::NoAnswer));
         assert_eq!(
             taken(&notes),
             [(
