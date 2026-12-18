@@ -131,7 +131,7 @@ final class DemoService: BridgeService {
                     if step == .resumeSessions {
                         for a in Self.sampleAgents {
                             try? await Task.sleep(for: .milliseconds(400))
-                            continuation.yield(.output(step, "retomada: \(a.project)-\(a.sessionName ?? a.args)"))
+                            continuation.yield(.output(step, "retomada: \(a.sessionName ?? a.name)"))
                         }
                     }
                     try? await Task.sleep(for: .milliseconds(700))
@@ -243,77 +243,35 @@ final class DemoService: BridgeService {
     func history() async -> GameHistory {
         let now = Date()
         func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
-        func gm(_ i: Int, _ state: ReturnState) -> GameModeAgent {
-            var a = Self.sampleAgents[i]
+        func gm(_ agent: Agent, _ state: ReturnState) -> GameModeAgent {
+            var a = agent
             a.runningSeconds = nil
             return GameModeAgent(agent: a, state: state)
         }
+        let agents = Self.sampleAgents
         let on = await state.working
         var sessions = [
-            GameModeSession(id: "3", startedAt: ago(21.5), endedAt: ago(14), agents: [gm(0, .returned), gm(1, .returned), gm(2, .returned), gm(3, .notSeen)]),
-            GameModeSession(id: "2", startedAt: ago(46), endedAt: ago(40), agents: [gm(0, .returned), gm(1, .returned)]),
+            GameModeSession(
+                id: "3", startedAt: ago(21.5), endedAt: ago(14),
+                agents: agents.enumerated().map { gm($1, $0 == agents.count - 1 ? .notSeen : .returned) }),
+            GameModeSession(id: "2", startedAt: ago(46), endedAt: ago(40), agents: agents.prefix(2).map { gm($0, .returned) }),
             GameModeSession(id: "1", startedAt: ago(70), endedAt: ago(69), agents: []),
         ]
         if !on {
-            sessions.insert(GameModeSession(id: "4", startedAt: ago(0.01), endedAt: nil, agents: (0..<4).map { gm($0, .pending) }), at: 0)
+            sessions.insert(GameModeSession(id: "4", startedAt: ago(0.01), endedAt: nil, agents: agents.map { gm($0, .pending) }), at: 0)
         }
         return GameHistory(sessions: sessions)
     }
 
-    static let sampleAgents: [Agent] = [
-        Agent(
-            pid: 2101, block: "block:a1", claudeSessionID: "7f3c…b1", cwd: "/home/dev/code/kiwinotes", args: "b1",
-            source: "startup", runningSeconds: 42 * 60, sessionName: "b1"),
-        Agent(
-            pid: 2188, block: "block:a2", claudeSessionID: "91aa…rv", cwd: "/home/dev/code/kiwinotes", args: "rev",
-            source: "resume", runningSeconds: 18 * 60, sessionName: "rev"),
-        Agent(
-            pid: 2290, block: "block:a3", claudeSessionID: "c02e…b1", cwd: "/home/dev/code/kiwi-channels", args: "b1",
-            source: "startup", runningSeconds: 65 * 60, sessionName: "b1"),
-        Agent(
-            pid: 2302, block: "block:a4", claudeSessionID: "5d17…ex", cwd: "/home/dev/code/kiwi-channels", args: "exp",
-            source: "startup", runningSeconds: 61 * 60, sessionName: "exp"),
-    ]
+    static let story = DemoStory.load(Bundle.main.url(forResource: DemoStory.fileName, withExtension: "json"))
+
+    static let sampleAgents: [Agent] = story.agents(on: .windows, now: Date())
 }
 
 extension DemoService {
-    static let sampleSeats: [ChannelSeat] = [
-        ChannelSeat(
-            channel: "kiwinotes", handle: "wren", folder: "/home/dev/code/kiwinotes", pid: 2101, role: "builder",
-            state: .working, task: .init(id: "T12", title: "Busca nas notas"),
-            link: "kiwi://open/0a1b2c3d4e5f60718293a4b5c6d7e8f9?task=T12"),
-        ChannelSeat(
-            channel: "kiwinotes", handle: "owl", folder: "/home/dev/code/kiwinotes", pid: 2188, role: "reviewer",
-            state: .working, task: .init(id: "T14", title: "Revisão do PR #88")),
-        ChannelSeat(
-            channel: "kiwi-channels", handle: "finch", folder: "/home/dev/code/kiwi-channels", pid: 2290, role: "builder",
-            state: .waiting, task: .init(id: "T31", title: "Exportar em PDF"),
-            gate: .init(kind: "decision", ask: 57, by: "owner", text: "a decision from owner (#57)"),
-            link: "kiwi://open/9f8e7d6c5b4a39281706f5e4d3c2b1a0?ask=57"),
-        ChannelSeat(
-            channel: "kiwi-channels", handle: "heron", folder: "/home/dev/code/kiwi-channels", pid: 2302, role: "explorer",
-            state: .idle),
-    ]
+    static let sampleSeats: [ChannelSeat] = story.seats(on: .windows)
 
-    static let sampleMacSessions: [BackgroundSession] = [
-        macSample("1d0e5a80", "lead-kiwibridge", pid: 801, state: .blocked, status: .waiting, minutes: 192),
-        macSample("6b2f9c41", "rel-kiwibridge", pid: 815, state: .done, status: .idle, minutes: 47),
-        macSample("72264f7c", "rev-kiwibridge", pid: nil, state: .done, status: nil, minutes: 180),
-        BackgroundSession(
-            shortID: "9a3e7b12", sessionID: "9a3e7b12-0000-4000-8000-000000000000", name: "b1-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
-            kind: .interactive, state: .working, pid: 822, status: .busy, startedAt: Date(timeIntervalSinceNow: -95 * 60)),
-        BackgroundSession(
-            shortID: "3c5d8e21", sessionID: "3c5d8e21-0000-4000-8000-000000000000", name: "exp-kiwibridge", cwd: "/Users/dev/code/kiwibridge",
-            kind: .interactive, state: .done, pid: 836, status: .idle, startedAt: Date(timeIntervalSinceNow: -40 * 60)),
-    ]
-
-    static func macSample(
-        _ id: String, _ name: String, pid: Int?, state: BackgroundSession.State, status: BackgroundSession.Status?, minutes: Double
-    ) -> BackgroundSession {
-        BackgroundSession(
-            shortID: id, sessionID: "\(id)-0000-4000-8000-000000000000", name: name, cwd: "/Users/dev/code/kiwibridge",
-            kind: .background, state: state, pid: pid, status: status, startedAt: Date(timeIntervalSinceNow: -minutes * 60))
-    }
+    static let sampleMacSessions: [BackgroundSession] = story.sessions(on: .mac, now: Date())
 
     static func macSession(_ agent: Agent) -> BackgroundSession {
         BackgroundSession(
@@ -321,34 +279,9 @@ extension DemoService {
             cwd: agent.cwd, kind: .background, state: .working, pid: agent.pid, status: .busy, startedAt: Date())
     }
 
-    static let sampleWindowsSessions: [BackgroundSession] = [
-        windowsSample("4c86d518", "b1-kiwinotes", "kiwinotes", pid: 2101, state: .working, status: .busy, minutes: 48),
-        windowsSample("8d1e0a27", "rev-kiwinotes", "kiwinotes", pid: 2188, state: .working, status: .busy, minutes: 35),
-        windowsSample("e2674301", "b2-kiwi-channels", "kiwi-channels", pid: 2290, state: .blocked, status: .waiting, minutes: 22),
-        windowsSample("b7f3c912", "exp-kiwi-channels", "kiwi-channels", pid: 2302, state: .done, status: .idle, minutes: 9),
-    ]
+    static let sampleWindowsSessions: [BackgroundSession] = story.sessions(on: .windows, now: Date())
 
-    static func windowsSample(
-        _ id: String, _ name: String, _ project: String, pid: Int, state: BackgroundSession.State, status: BackgroundSession.Status,
-        minutes: Double
-    ) -> BackgroundSession {
-        BackgroundSession(
-            shortID: id, sessionID: "\(id)-0000-4000-8000-000000000000", name: name, cwd: #"C:\Users\dev\code\"# + project,
-            kind: .background, state: state, pid: pid, status: status, startedAt: Date(timeIntervalSinceNow: -minutes * 60))
-    }
-
-    static let sampleMacSeats: [ChannelSeat] = [
-        ChannelSeat(
-            channel: "kiwibridge", handle: "robin", folder: "/Users/dev/code/kiwibridge", pid: 801, role: "lead",
-            state: .waiting, task: .init(id: "T40", title: "Ponte: travessia"),
-            gate: .init(kind: "check", text: "a run, step gate ci (2m left)")),
-        ChannelSeat(
-            channel: "kiwibridge", handle: "swift", folder: "/Users/dev/code/kiwibridge", pid: 815, role: "releaser",
-            state: .idle),
-        ChannelSeat(
-            channel: "kiwibridge", handle: "otter", folder: "/Users/dev/code/kiwibridge", pid: 822, role: "builder",
-            state: .working, task: .init(id: "T41", title: "Agentes: sessões do Mac")),
-    ]
+    static let sampleMacSeats: [ChannelSeat] = story.seats(on: .mac)
 }
 
 actor DemoState {

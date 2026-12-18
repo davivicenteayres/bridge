@@ -12,7 +12,7 @@ cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
 xcrun actool Resources/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --app-icon AppIcon \
   --output-partial-info-plist build/actool-partial.plist >/dev/null
-cp Resources/menubar.png Resources/menubar@2x.png "$APP/Contents/Resources/"
+cp Resources/menubar.png Resources/menubar@2x.png Resources/demo-story.json "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
