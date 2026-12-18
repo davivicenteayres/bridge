@@ -25,6 +25,9 @@ pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
     "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
 pub const LINK_LOST: &str = "O elo com o Mac caiu.";
+pub const NO_ANSWER_YET: &str =
+    "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+pub const NO_ANSWER: &str = "O Mac está ligado, mas não respondeu.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -214,6 +217,7 @@ pub struct MacReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MacProblem {
     NotLinked,
+    NoAnswer,
     Failed(String),
 }
 
@@ -492,9 +496,9 @@ fn problem_of(error: EloError) -> MacProblem {
         EloError::Closed
         | EloError::Bye(_)
         | EloError::Io(_)
-        | EloError::TimedOut
         | EloError::Silent
         | EloError::Replaced => MacProblem::NotLinked,
+        EloError::TimedOut => MacProblem::NoAnswer,
         EloError::Refused(failure) => MacProblem::Failed(failure.message),
         EloError::TooLong
         | EloError::BadLine
@@ -634,11 +638,13 @@ impl MacWatch {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
             MacProblem::NotLinked => LINK_LOST.to_owned(),
+            MacProblem::NoAnswer => NO_ANSWER.to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
         let Some((reading, read_at)) = &watched.last else {
             return MacView::not_linked(match &watched.problem {
                 Some(MacProblem::Failed(why)) => Some(why.clone()),
+                Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
                 Some(MacProblem::NotLinked) | None => None,
             });
         };
