@@ -5,6 +5,7 @@ import type { AgentActions, AgentLine, AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { AgentsTab, AwayCard, ParkCard } from "../tabs/AgentsTab.tsx";
+import type { ModeView, WindowsModeControl } from "../bridge/ModeButtons.tsx";
 import { BridgeTab } from "../tabs/BridgeTab.tsx";
 import type { MacAgent, MacView } from "./macView.ts";
 import { MoveNoteLine } from "./MoveNoteLine.tsx";
@@ -76,6 +77,7 @@ function view(over: Partial<MacView> = {}): MacView {
     link: "live",
     seen: "agora",
     problem: null,
+    noAnswer: false,
     status: null,
     settings: null,
     builds: null,
@@ -210,6 +212,71 @@ test("on the Windows, Trazer N pra cá works once the Mac offers the crossing", 
       ),
     ).toContain("disabled");
   }
+});
+
+const marked = (agents: unknown, prominent: boolean) => (
+  <i data-mode-buttons={`${String(agents)}-${String(prominent)}`} />
+);
+
+const ignore = () => {};
+
+function modeControl(mode: ModeView): WindowsModeControl {
+  return {
+    view: mode,
+    progress: null,
+    running: false,
+    asking: null,
+    menuOpen: false,
+    onMenu: ignore,
+    onCloseMenu: ignore,
+    onAsk: ignore,
+    onConfirm: ignore,
+    onCancelAsk: ignore,
+    onWake: ignore,
+    onCancelRun: ignore,
+  };
+}
+
+test("the Ponte's middle column has the bring button, the quick line and the freeing, as the Mac's", () => {
+  const html = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} mac={view()} moves={moves()} modeButtons={marked} />,
+  );
+  const column = html.slice(html.indexOf('<div class="crossing">'));
+  const windowsCard = html.slice(
+    html.indexOf('aria-label="Windows"'),
+    html.indexOf('<div class="crossing">'),
+  );
+  expect(column).toContain("Trazer 2 pra cá");
+  expect(plain(column)).toContain("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.");
+  expect(column).toContain('data-mode-buttons="counting-false"');
+  expect(windowsCard).not.toContain("data-mode-buttons");
+  expect(plain(html)).toContain("Seus agentes estão no Mac");
+  expect(plain(html)).not.toContain("Traga os agentes do Mac pra cá");
+});
+
+test("while the agents come over, the title says how many and the quick line steps aside", () => {
+  const step = { agent: 1, agents: 2, step: "conferindo", done: 1, of: 3 };
+  const text = plain(
+    renderToStaticMarkup(
+      <BridgeTab here={windows} demo={demo} mac={view()} moves={moves({ running: true, step })} />,
+    ),
+  );
+  expect(text).toContain("Trazendo 2 agentes pro Windows…");
+  expect(text).toContain("1 de 2 · conferindo");
+  expect(text).not.toContain("Leva menos de 1 minuto");
+});
+
+test("a free Windows says so in the title, whatever the Mac has", () => {
+  const free = modeControl({
+    state: "known",
+    mode: { free: true, parked: 2, problem: null, turnWaitMinutes: 10 },
+  });
+  const text = plain(
+    renderToStaticMarkup(
+      <BridgeTab here={windows} demo={demo} mac={view()} moves={moves()} mode={free} />,
+    ),
+  );
+  expect(text).toContain("O Windows está livre");
 });
 
 test("an agent with no session id keeps the bring button off: nothing goes half-asked", () => {

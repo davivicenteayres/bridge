@@ -62,6 +62,7 @@ export type MacView = {
   link: Link;
   seen: string | null;
   problem: string | null;
+  noAnswer: boolean;
   status: MacStatus | null;
   background: AgentLine[];
   inTerminal: AgentLine[];
@@ -76,6 +77,7 @@ export const unlinked: MacView = {
   link: "notLinked",
   seen: null,
   problem: null,
+  noAnswer: false,
   status: null,
   background: [],
   inTerminal: [],
@@ -239,6 +241,7 @@ export function parseMacView(value: unknown): MacView | null {
   const link = parseLink(value["link"]);
   const seen = optionalText(value["seen"]);
   const problem = optionalText(value["problem"]);
+  const noAnswer = value["noAnswer"];
   const status = parseStatus(value["status"]);
   const background = all(value["background"], parseLine);
   const inTerminal = all(value["inTerminal"], parseLine);
@@ -252,10 +255,12 @@ export function parseMacView(value: unknown): MacView | null {
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
   if (builds === undefined || starts === null || stuck === null) return null;
+  if (typeof noAnswer !== "boolean") return null;
   return {
     link,
     seen,
     problem,
+    noAnswer,
     status,
     background,
     inTerminal,

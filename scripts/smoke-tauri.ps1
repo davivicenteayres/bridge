@@ -336,10 +336,12 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
-        $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "na demonstração, na aba '$section' ($theme)"
+        $title = "Seus agentes est$([char]0xE3)o no Mac"
+        $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "bridge" -or $seen -contains $title) } "na demonstração, na aba '$section' ($theme)"
         $box = if ($page.Ready) { Set-ShotFrame $tab "na aba '$section' ($theme)" } else { $null }
         Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png") $box
-        if (-not $page.Ready) { Fail-Page $page "na demonstração, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+        if ($page.Texts -notcontains "Agentes" -or $page.Texts -notcontains "Ajustes") { Fail-Page $page "na demonstração, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+        if (-not $page.Ready) { Fail-Page $page "na demonstração, a Ponte ($theme) devia ter o título '$title', que diz onde estão os agentes. O que ela diz: $($page.Texts -join ' | ')" }
       }
       finally {
         if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }

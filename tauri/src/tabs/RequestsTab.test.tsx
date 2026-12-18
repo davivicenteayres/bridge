@@ -93,6 +93,7 @@ test("only whole builds from the core are read", () => {
     link: "live",
     seen: "agora",
     problem: null,
+    noAnswer: false,
     status: null,
     background: [],
     inTerminal: [],

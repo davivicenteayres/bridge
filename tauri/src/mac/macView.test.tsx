@@ -18,6 +18,7 @@ const fromCore = {
   link: "live",
   seen: "agora",
   problem: null,
+  noAnswer: false,
   status: {
     bridge: "0.1.0",
     onPower: true,
@@ -117,6 +118,11 @@ test("the Mac view from the core is read, and anything else is refused", () => {
     },
   ]);
   expect(parseMacView({ ...fromCore, link: "maybe" })).toBeNull();
+  expect(view.noAnswer).toBe(false);
+  expect(parseMacView({ ...fromCore, noAnswer: true })?.noAnswer).toBe(true);
+  expect(parseMacView({ ...fromCore, noAnswer: "yes" })).toBeNull();
+  const { noAnswer: _dropped, ...withoutNoAnswer } = fromCore;
+  expect(parseMacView(withoutNoAnswer)).toBeNull();
   expect(
     parseMacView({ ...fromCore, agents: [{ ...fromCore.agents[0], mood: "happy" }] }),
   ).toBeNull();
@@ -201,7 +207,8 @@ test("with no link, the Ponte's Mac card is empty and says why", () => {
   const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={unlinked} />));
   expect(text).toContain(notLinked);
   expect(text).not.toContain("@exp");
-  expect(text).toContain("Nenhum agente pra trazer.");
+  expect(text).toContain("O Mac não responde");
+  expect(text).not.toContain("Trazer");
 });
 
 test("on the Mac, the Ponte never uses the Mac view for the other card", () => {
@@ -228,6 +235,14 @@ test("the Ponte's Mac header keeps the name and count whole, and the pills drop 
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(rule(css, ".computer-title")).toContain("white-space: nowrap");
   expect(rule(css, ".computer-head")).toContain("flex-wrap: wrap");
+});
+
+test("the Ponte has two tall cards of the same size and a middle column as wide as the Mac's", () => {
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(rule(css, ".stage")).toContain("grid-template-columns: 1fr 250px 1fr");
+  expect(rule(css, ".place")).toContain("min-height: 312px");
+  expect(rule(css, ".crossing")).toContain("justify-content: flex-start");
+  expect(rule(css, ".capsule.small.free-menu")).toContain("background: var(--fill)");
 });
 
 test("even if the core sends actions, the Mac card in Agentes has no button", () => {

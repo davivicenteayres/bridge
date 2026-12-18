@@ -501,13 +501,13 @@ small {
 
 .stage {
   display: grid;
-  grid-template-columns: 1fr 220px 1fr;
+  grid-template-columns: 1fr 250px 1fr;
   gap: 16px;
   align-items: stretch;
 }
 
 .place {
-  min-height: 260px;
+  min-height: 312px;
   display: flex;
   flex-direction: column;
   border-radius: var(--corner-computer);
@@ -545,8 +545,9 @@ small {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-top: 54px;
   text-align: center;
 }
 
@@ -1201,6 +1202,36 @@ small {
 .capsule.small {
   height: 26px;
   font-size: var(--text-callout);
+}
+
+.free-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.capsule.small.free-menu {
+  padding: 0 10px;
+  background: var(--fill);
+  box-shadow: none;
+}
+
+.free-menu .button-icon {
+  width: 16px;
+  height: 11px;
+  flex: none;
+  fill: currentColor;
+}
+
+.free-menu .menu-arrow {
+  width: 9px;
+  height: 6px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mode-progress {
