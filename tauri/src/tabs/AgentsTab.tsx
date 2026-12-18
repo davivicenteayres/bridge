@@ -230,6 +230,17 @@ function Row({
               Abrir no terminal
             </button>
           ) : null}
+          {line.goesToTerminal ? (
+            <button
+              type="button"
+              className="capsule"
+              disabled={busy}
+              aria-label={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
+              onClick={() => actions.goToTerminal(line)}
+            >
+              Ir pro terminal
+            </button>
+          ) : null}
           {copies ? (
             <CopyMenu
               line={line}
@@ -499,6 +510,7 @@ const readOnly: AgentActions = {
   resume: nothing,
   copy: nothing,
   terminal: nothing,
+  goToTerminal: nothing,
   end: nothing,
   confirm: nothing,
   cancel: nothing,
@@ -514,6 +526,7 @@ export function seeOnly(lines: AgentLine[]): AgentLine[] {
     attachCommand: null,
     resumeCommand: null,
     opensTerminal: false,
+    goesToTerminal: false,
   }));
 }
 

@@ -363,6 +363,7 @@ fn line(session: &MacSession) -> AgentLine {
         attach_command: None,
         resume_command: None,
         opens_terminal: false,
+        goes_to_terminal: false,
         parked: None,
         running_since_ms: None,
         role: None,

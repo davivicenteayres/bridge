@@ -22,6 +22,7 @@ pub mod sessions;
 mod settings;
 mod stamp;
 pub mod terminal;
+pub mod terminal_window;
 pub mod tray_menu;
 pub mod window;
 

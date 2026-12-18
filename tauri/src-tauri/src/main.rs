@@ -248,6 +248,7 @@ fn main() -> ExitCode {
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,
+            agents::go_to_terminal,
             agents::resume_agent,
             agents::open_session,
             agents::new_session_name,
