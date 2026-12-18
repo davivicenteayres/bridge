@@ -11,6 +11,7 @@ import { MoveNoteLine } from "./MoveNoteLine.tsx";
 import {
   actionOf,
   canMove,
+  moveTexts,
   noMoves,
   noteOf,
   parkMessage,
@@ -20,6 +21,7 @@ import {
   resultNote,
   stepLine,
   type MoveKind,
+  type MoveResult,
   type Moves,
 } from "./moves.ts";
 
@@ -151,6 +153,33 @@ test("the result says what changed, and a refusal in a batch says how many came"
     problem: true,
   });
   expect(resultNote("park", 1, [{ outcome: "done" }]).text).toBe("O Mac desligou tudo.");
+});
+
+test("in a batch with one Hello, the ones not tried stay on the Mac and are never a failure", () => {
+  const answer: MoveResult[] = [
+    { outcome: "done" },
+    { outcome: "failed", why: "b2 não abriu no Windows." },
+    { outcome: "notTried" },
+    { outcome: "notTried" },
+  ];
+  const results = parseResults(answer);
+  expect(results).toEqual(answer);
+  expect(resultNote("toWindows", 4, results ?? [])).toEqual({
+    text: "1 de 4 vieram pra cá. b2 não abriu no Windows. 2 não foram tentados e continuam no Mac.",
+    problem: true,
+  });
+  expect(
+    resultNote("toWindows", 2, [{ outcome: "failed", why: "caiu" }, { outcome: "notTried" }]).text,
+  ).toBe("0 de 2 vieram pra cá. caiu 1 não foi tentado e continua no Mac.");
+});
+
+test("a batch answer this Bridge cannot read never says how many came", () => {
+  const results = parseResults([{ outcome: "unread" }]);
+  expect(results).toEqual([{ outcome: "unread" }]);
+  const note = resultNote("toWindows", 3, results ?? []);
+  expect(note).toEqual({ text: moveTexts.unread, problem: true });
+  expect(note.text).toContain("não deu pra saber quem veio");
+  expect(note.text).not.toContain("de 3 vieram");
 });
 
 test("while it runs, the step says which agent of how many", () => {

@@ -202,7 +202,9 @@ async fn the_challenge_the_hello_and_the_approved_request_line_up() {
             [Progress {
                 step: "parando".to_owned(),
                 done: 1,
-                of: 2
+                of: 2,
+                agent: None,
+                agents: None,
             }]
         );
     };

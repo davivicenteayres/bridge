@@ -45,6 +45,11 @@ pub struct Session {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sessions {
+    pub sessions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Request {
     pub request: String,
 }
@@ -91,6 +96,8 @@ pub enum Command {
     CrossingToWindows(Session),
     #[serde(rename = "crossing.toMac")]
     CrossingToMac(Session),
+    #[serde(rename = "crossing.toWindowsBatch")]
+    CrossingToWindowsBatch(Sessions),
     #[serde(rename = "build.approve")]
     BuildApprove(Request),
     #[serde(rename = "build.deny")]
@@ -116,6 +123,7 @@ impl Command {
             Self::MacResume(_) => "mac.resume",
             Self::CrossingToWindows(_) => "crossing.toWindows",
             Self::CrossingToMac(_) => "crossing.toMac",
+            Self::CrossingToWindowsBatch(_) => "crossing.toWindowsBatch",
             Self::BuildApprove(_) => "build.approve",
             Self::BuildDeny(_) => "build.deny",
         }
@@ -130,6 +138,7 @@ impl Command {
                 | Self::MacResume(_)
                 | Self::CrossingToWindows(_)
                 | Self::CrossingToMac(_)
+                | Self::CrossingToWindowsBatch(_)
                 | Self::BuildApprove(_)
                 | Self::BuildDeny(_)
         )
@@ -160,6 +169,9 @@ impl Command {
                 vec![("request".to_owned(), r.request.clone())]
             }
             Self::MacPark(Park { now: Some(now) }) => vec![("now".to_owned(), now.to_string())],
+            Self::CrossingToWindowsBatch(s) => {
+                vec![("sessions".to_owned(), s.sessions.join(","))]
+            }
             _ => Vec::new(),
         };
         lines.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
