@@ -189,7 +189,7 @@ mod pipe {
     use std::task::{Context, Poll};
 
     use bridge_core::elo::{EloLink, Pipe};
-    use bridge_win_sys::{ELO_PIPE, PipeError, create_owner_only_pipe};
+    use bridge_win_sys::{ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe};
     use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
     use tokio::net::windows::named_pipe::NamedPipeServer;
 
@@ -234,10 +234,17 @@ mod pipe {
     }
 
     pub async fn serve(link: &EloLink) {
-        match create_owner_only_pipe(ELO_PIPE) {
-            Ok(server) => link.run(Server(server), env!("CARGO_PKG_VERSION")).await,
-            Err(PipeError::Taken) => eprintln!("outro programa já tem o pipe do elo"),
-            Err(error) => eprintln!("o pipe do elo não abriu: {error:?}"),
+        let first = match create_owner_only_pipe(ELO_PIPE) {
+            Ok(server) => server,
+            Err(PipeError::Taken) => return eprintln!("outro programa já tem o pipe do elo"),
+            Err(error) => return eprintln!("o pipe do elo não abriu: {error:?}"),
+        };
+        match add_owner_only_instance(ELO_PIPE) {
+            Ok(second) => {
+                link.run(Server(first), Server(second), env!("CARGO_PKG_VERSION"))
+                    .await;
+            }
+            Err(error) => eprintln!("a segunda instância do pipe do elo não abriu: {error:?}"),
         }
     }
 }

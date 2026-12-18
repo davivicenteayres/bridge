@@ -315,6 +315,29 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $freeing = Open-Bridge @("--demo", "--demo-free", "--section", "bridge")
+  try {
+    Start-Sleep -Seconds 6
+    if ($freeing.HasExited) { Stop-Exited $freeing "na demonstração, o app fechou sozinho liberando o Windows" }
+    $waits = @()
+    for ($i = 0; $i -lt 30 -and $waits.Count -eq 0; $i++) {
+      $freeing.Refresh()
+      $said = Read-Window $freeing.MainWindowHandle
+      $waits = @($said | Where-Object { $_ -like "ainda trabalhando:*" })
+      if ($waits.Count -eq 0) { Start-Sleep -Milliseconds 500 }
+    }
+    Start-Sleep -Seconds 4
+    $freeing.Refresh()
+    $said = Read-Window $freeing.MainWindowHandle
+    $waits = @($said | Where-Object { $_ -like "ainda trabalhando:*" })
+    Save-Screen (Join-Path $shots "bridge-windows-free-wait-$sha.png")
+    if ($waits.Count -ne 1 -or $waits[0] -notlike "*esperando há*") {
+      throw "com --demo-free, a espera do Liberar devia ser uma linha só, com 'esperando há'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $freeing.HasExited) { & taskkill /PID $freeing.Id /T /F | Out-Null }
+  }
   $wrong = Open-Bridge @("--demo", "--section", "ponte")
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
@@ -322,7 +345,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac e da espera do Liberar em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {
