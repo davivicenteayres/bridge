@@ -81,6 +81,7 @@ test("the confirmation names each side, warns about the Hello and has Cancelar i
   );
   expect(html).toContain('<button type="button" class="capsule" autofocus="">Cancelar</button>');
   expect(plain(html)).toContain("Desligar agora, sem esperar");
+  expect(html.match(/<p class="ask-message">/g)?.length).toBe(6);
 });
 
 test("the answer from the core is read and anything else is refused", () => {

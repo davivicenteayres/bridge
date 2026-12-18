@@ -43,7 +43,13 @@ export function ConfirmDayEnd({
     >
       <Glass className="ask" tint="red" label={title}>
         <h2 className="ask-title">{title}</h2>
-        <p className="ask-message">{confirmMessage(facts)}</p>
+        {confirmMessage(facts)
+          .split("\n\n")
+          .map((part) => (
+            <p key={part} className="ask-message">
+              {part}
+            </p>
+          ))}
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onCancel}>
             Cancelar
