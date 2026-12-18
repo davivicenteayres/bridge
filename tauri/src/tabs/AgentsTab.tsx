@@ -41,6 +41,7 @@ import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/star
 import { IconButton, type ActionName } from "../shell/ActionIcon.tsx";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
+import { Modal } from "../shell/Modal.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
@@ -451,23 +452,10 @@ export function EndCard({ asking, actions }: { asking: Asking; actions: AgentAct
 }
 
 function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const open = dialog.current;
-    if (open && !open.open) open.showModal();
-    return () => open?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        actions.cancel();
-      }}
-    >
+    <Modal onCancel={() => actions.cancel()}>
       <EndCard asking={asking} actions={actions} />
-    </dialog>
+    </Modal>
   );
 }
 
@@ -509,24 +497,11 @@ function ParkDialog(props: {
   onPick: (kind: MoveKind) => void;
   onCancel: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const open = dialog.current;
-    if (open && !open.open) open.showModal();
-    return () => open?.close();
-  }, []);
   const { onCancel } = props;
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
+    <Modal onCancel={() => onCancel()}>
       <ParkCard {...props} />
-    </dialog>
+    </Modal>
   );
 }
 
