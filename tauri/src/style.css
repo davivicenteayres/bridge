@@ -138,7 +138,7 @@ small {
 }
 
 .refresh:focus-visible {
-  outline: 2px solid AccentColor;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -185,7 +185,7 @@ small {
 }
 
 .tab:focus-visible {
-  outline: 2px solid AccentColor;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -249,12 +249,18 @@ small {
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
+  gap: 5px;
+  padding: 3px 9px;
   border-radius: var(--corner-capsule);
   font-size: var(--text-caption);
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
+}
+
+.state-icon {
+  width: 11px;
+  height: 11px;
+  flex: none;
 }
 
 .pill.green,
@@ -685,11 +691,12 @@ small {
 }
 
 .switch[aria-checked="true"] {
-  background: var(--green);
+  background: var(--accent);
 }
 
 .switch[aria-checked="true"]::after {
   left: 19px;
+  background: var(--on-accent);
 }
 
 .switch:disabled {
@@ -839,6 +846,17 @@ small {
   background: color-mix(in srgb, Canvas 35%, transparent);
 }
 
+.preset-field input:not([type]):focus-visible,
+.preset-field select:focus-visible,
+.preset-field textarea:focus-visible,
+.start-field input:focus-visible,
+.start-field select:focus-visible,
+.start-field textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
 .preset-field .shortcut {
   width: 80px;
 }
@@ -851,7 +869,7 @@ small {
 
 .preset-field input[type="range"] {
   width: 260px;
-  accent-color: var(--green);
+  accent-color: var(--accent);
 }
 
 .segmented {
@@ -869,7 +887,8 @@ small {
 }
 
 .segmented button[aria-pressed="true"] {
-  background: Canvas;
+  background: var(--accent);
+  color: var(--on-accent);
   box-shadow: 0 1px 2px var(--glass-shadow);
   font-weight: 600;
 }
@@ -1321,9 +1340,14 @@ small {
 }
 
 .history-mark {
+  display: inline-flex;
+  justify-content: center;
   width: 18px;
-  text-align: center;
-  font-weight: 700;
+}
+
+.history-mark .state-icon {
+  width: 15px;
+  height: 15px;
 }
 
 .history-card .green {

@@ -434,7 +434,22 @@ fn label(session: &MacSession) -> String {
         .unwrap_or_else(|| "sessão".to_owned())
 }
 
-fn line(session: &MacSession) -> AgentLine {
+fn seat_of<'a>(session: &MacSession, seats: &'a [MacSeat]) -> Option<&'a MacSeat> {
+    session.session.as_deref().and_then(|id| {
+        seats
+            .iter()
+            .find(|seat| seat.session.as_deref() == Some(id))
+    })
+}
+
+fn mac_role(session: &MacSession, seat: Option<&MacSeat>) -> Option<AgentRole> {
+    seat.and_then(|seat| seat.role.as_deref())
+        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
+        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
+        .or_else(|| session.name.as_deref().and_then(AgentRole::from_word))
+}
+
+fn line(session: &MacSession, seats: &[MacSeat]) -> AgentLine {
     let label = label(session);
     let id = session
         .session
@@ -458,23 +473,15 @@ fn line(session: &MacSession) -> AgentLine {
         goes_to_terminal: false,
         parked: None,
         running_since_ms: None,
-        role: None,
+        role: mac_role(session, seat_of(session, seats)),
         seat: None,
     }
 }
 
 fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
-    let seat = session.session.as_deref().and_then(|id| {
-        seats
-            .iter()
-            .find(|seat| seat.session.as_deref() == Some(id))
-    });
+    let seat = seat_of(session, seats);
     let name = seat.map_or_else(|| label(session), |seat| format!("@{}", seat.handle));
-    let role = seat
-        .and_then(|seat| seat.role.as_deref())
-        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
-        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
-        .or_else(|| session.name.as_deref().and_then(AgentRole::from_word));
+    let role = mac_role(session, seat);
     let mood = if seat.is_some_and(|seat| seat.needs_person) || session.state == "needsYou" {
         Mood::NeedsYou
     } else if session.state == "working" {
@@ -516,7 +523,7 @@ fn view_of(
     sessions.sort_by_key(|session| std::cmp::Reverse(session.started_at));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .iter()
-        .map(|session| line(session))
+        .map(|session| line(session, &reading.seats.seats))
         .partition(|line| line.in_terminal);
     let agents = sessions
         .iter()
