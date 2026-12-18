@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod build_alert;
 mod elo;
 mod game_mode;
 mod history;
@@ -141,6 +142,7 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let demo_build_alert = bridge_core::demo::wants_demo_build_alert(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
@@ -167,6 +169,7 @@ fn main() -> ExitCode {
     };
     let link = elo.clone();
     let built = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             if let Err(why) = window::open_main(app, demo) {
                 in_setup.closing(&why, Level::Error);
@@ -220,14 +223,22 @@ fn main() -> ExitCode {
             });
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(demo, link.link());
-            let watching = mac.clone();
-            tauri::async_runtime::spawn(async move { watching.watch_forever().await });
-            app.manage(mac);
+            app.manage(Arc::clone(&mac));
+            build_alert::start(app.handle(), &mac, demo, demo_build_alert);
             if demo
                 && let Some(window) = app.get_webview_window("main")
                 && let Err(why) = window.set_focus()
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
+            }
+            if let Some(theme) = bridge_core::demo::demo_theme(std::env::args())
+                && let Some(window) = app.get_webview_window("main")
+                && let Err(why) = window.set_theme(Some(match theme {
+                    bridge_core::demo::DemoTheme::Light => tauri::Theme::Light,
+                    bridge_core::demo::DemoTheme::Dark => tauri::Theme::Dark,
+                }))
+            {
+                eprintln!("a demonstração não trocou o tema da janela: {why}");
             }
             if demo_tray_ask {
                 tray::ask_from_tray(app.handle());
@@ -294,6 +305,7 @@ fn main() -> ExitCode {
             mac_moves::mac_moves_offered,
             mac_moves::mac_move,
             mac_moves::mac_start,
+            build_alert::watch_build_focus,
         ])
         .build(tauri::generate_context!());
     let app = match built {

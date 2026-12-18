@@ -644,6 +644,12 @@ Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/k
    "Aprovado: o build roda no Mac, e o resultado sai no canal.". De novo com **"Negar"**: o Hello
    também abre, o canal recebe "Negado pelo Windows. Nada foi rodado.". De novo respondendo no Touch
    ID do Mac: o pedido some da aba do Windows em até 5 s.
+   **O aviso (T6625):** com a Bridge do Windows **na bandeja, sem janela**, o `b3` pede outro build.
+   Em até 10 s aparece o aviso do Windows "Um pedido de build espera você", com o nome do repo;
+   clicar nele **enquanto está na tela** traz a janela na aba Pedidos com o cartão marcado "Veio do
+   aviso". De novo, deixando o aviso ir pra **Central de Notificações** e clicando lá: a Bridge abre
+   de novo (a segunda volta pra primeira) e cai na aba Pedidos com o cartão marcado. Um pedido que
+   continua esperando não avisa de novo. No log: "Aviso do pedido de build … na tela.".
 6. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
    `jobs/<id>` nos dois.
 → caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows, controlando os dois
