@@ -130,12 +130,12 @@ struct ThemeSwatch: View {
             }
         } else {
             ZStack(alignment: .bottomLeading) {
+                Color(white: side == .dark ? 0.12 : 0.97)
                 LinearGradient(
                     colors: [.blue.opacity(0.3), .purple.opacity(0.3), .pink.opacity(0.25)], startPoint: .topLeading,
                     endPoint: .bottomTrailing)
-                RoundedRectangle(cornerRadius: 5).fill(.background.opacity(0.7)).padding(6).padding(.trailing, 24)
+                RoundedRectangle(cornerRadius: 5).fill(Color(white: side == .dark ? 0.2 : 1).opacity(0.7)).padding(6).padding(.trailing, 24)
             }
-            .environment(\.colorScheme, side == .dark ? .dark : .light)
         }
     }
 }
