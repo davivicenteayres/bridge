@@ -30,6 +30,7 @@ pub struct StepTime {
     pub step: String,
     pub ms: u32,
     pub settled_ms: u32,
+    pub dropped_frames: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +84,7 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     let numbers = report
         .steps
         .iter()
-        .flat_map(|step| [step.ms, step.settled_ms])
+        .flat_map(|step| [step.ms, step.settled_ms, step.dropped_frames])
         .chain(report.long_tasks.iter().copied())
         .chain([
             report.frames,
@@ -112,6 +113,7 @@ mod tests {
                     step: (*step).to_owned(),
                     ms: 24,
                     settled_ms: 310,
+                    dropped_frames: 2,
                 })
                 .collect(),
             long_tasks: vec![70],
@@ -137,7 +139,7 @@ mod tests {
         assert!(line.starts_with(TRACE_PREFIX));
         assert!(line.contains(r#""longTasks":[70]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
-        assert!(line.contains(r#""settledMs":310"#));
+        assert!(line.contains(r#""settledMs":310,"droppedFrames":2"#));
         assert!(line.contains(r#""reducedMotion":false"#));
         assert!(!line.contains('\n'));
         Ok(())
@@ -160,6 +162,9 @@ mod tests {
         let mut slow = report();
         slow.steps[1].settled_ms = MAX_MS + 1;
         assert!(report_line(&slow).is_err());
+        let mut janky = report();
+        janky.steps[2].dropped_frames = MAX_MS + 1;
+        assert!(report_line(&janky).is_err());
         let mut many = report();
         many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
         assert!(report_line(&many).is_err());

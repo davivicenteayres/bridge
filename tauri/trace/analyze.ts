@@ -1,4 +1,4 @@
-export type StepTime = { step: string; ms: number; settledMs: number };
+export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
 
 export type Report = {
   steps: StepTime[];
@@ -43,9 +43,14 @@ function step(value: unknown): StepTime | null {
   if (!isRecord(value)) return null;
   const ms = count(value["ms"]);
   const settledMs = count(value["settledMs"]);
+  const droppedFrames = count(value["droppedFrames"]);
   const name = value["step"];
-  return typeof name === "string" && ms !== null && settledMs !== null && settledMs >= ms
-    ? { step: name, ms, settledMs }
+  return typeof name === "string" &&
+    ms !== null &&
+    settledMs !== null &&
+    droppedFrames !== null &&
+    settledMs >= ms
+    ? { step: name, ms, settledMs, droppedFrames }
     : null;
 }
 
@@ -112,6 +117,7 @@ export function summary(report: Report): string[] {
   return [
     `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms`).join(" · ")}.`,
     `do clique ao fim da animação: ${report.steps.map((each) => `${each.step} ${each.settledMs} ms`).join(" · ")}.`,
+    `quadros perdidos em cada passo, até o fim da animação: ${report.steps.map((each) => `${each.step} ${each.droppedFrames}`).join(" · ")}.`,
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
     `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
     report.reducedMotion

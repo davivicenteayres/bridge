@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type StepTime = { step: string; ms: number; settledMs: number };
+export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
 
 export type TraceReport = {
   steps: StepTime[];
@@ -34,6 +34,10 @@ export function droppedFrames(gaps: number[], over = FRAME_GAP_MS): number {
 
 export function frameGaps(stamps: number[]): number[] {
   return stamps.slice(1).map((stamp, index) => stamp - (stamps[index] ?? stamp));
+}
+
+export function droppedBetween(stamps: number[], from: number, to: number): number {
+  return droppedFrames(frameGaps(stamps.filter((stamp) => stamp >= from && stamp <= to)));
 }
 
 function usable(each: Element): each is HTMLElement {
@@ -164,7 +168,8 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
       if (ms === null) throw new StepFailed({ at: "step", index });
       const settledMs = await untilSettled(clicked);
       if (settledMs === null) throw new StepFailed({ at: "step", index });
-      steps.push({ step: each.step, ms, settledMs });
+      const dropped = droppedBetween(stamps, clicked, clicked + settledMs);
+      steps.push({ step: each.step, ms, settledMs, droppedFrames: dropped });
       await sleep(300);
     }
   } finally {
