@@ -691,7 +691,10 @@ sessões de verdade.
    memória passar do teto.
 2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
    **Teto:** até 150 MB de pico e 1% de CPU de média (a mediana das três medidas), nas duas pesagens.
-3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
+3. 🔑 **Na bandeja (T6590):** com as 5 sessões, fechar a janela da Bridge (ela vai pra bandeja), esperar
+   15 s e repetir o comando com `-Tray`. Ele pesa contra o teto da bandeja (`-TrayMaxMB`, `-TrayMaxCpu`):
+   as olhadas da tela param com a janela escondida (T5664), então a CPU fica abaixo da pesagem à vista.
+4. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
 
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma

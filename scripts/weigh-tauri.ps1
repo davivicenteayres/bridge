@@ -5,7 +5,10 @@ param(
   [double]$MaxCpu = 1,
   [ValidateScript({ $_ -gt 0 -and $_ % 2 -eq 1 })]
   [int]$Samples = 3,
-  [int]$Running = 0
+  [int]$Running = 0,
+  [double]$TrayMaxMB = 150,
+  [double]$TrayMaxCpu = 1,
+  [switch]$Tray
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -89,7 +92,7 @@ function Measure-Once([int]$Top) {
 }
 
 $over = $false
-function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage) {
+function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB, [double]$CapCpu) {
   $weights = [System.Collections.Generic.List[object]]::new()
   for ($n = 1; $n -le $Samples; $n++) {
     $weight = Measure-Once $Top
@@ -111,15 +114,20 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage) {
   $mb = $middleMB.ToString("0.0", $invariant)
   $cpu = $middleCpu.ToString("0.00", $invariant)
   $peak = $largestPeak.ToString("0.0", $invariant)
-  Write-Output "${Label}: pico de $peak MB, o maior das $Samples medidas, e $cpu% de CPU de média em $Seconds s, a mediana delas ($mb MB de média), somando $processes processos (teto: $MaxMB MB no pico e $MaxCpu% de CPU)."
-  if ($largestPeak -gt $MaxMB -or $middleCpu -gt $MaxCpu) {
+  Write-Output "${Label}: pico de $peak MB, o maior das $Samples medidas, e $cpu% de CPU de média em $Seconds s, a mediana delas ($mb MB de média), somando $processes processos (teto: $CapMB MB no pico e $CapCpu% de CPU)."
+  if ($largestPeak -gt $CapMB -or $middleCpu -gt $CapCpu) {
     Write-Output "  passou do teto."
     $script:over = $true
   }
 }
 
 if ($Running -ne 0) {
-  Test-Weight "a Bridge (pid $Running)" $Running $false
+  if ($Tray) {
+    Test-Weight "a Bridge (pid $Running) na bandeja" $Running $false $TrayMaxMB $TrayMaxCpu
+  }
+  else {
+    Test-Weight "a Bridge (pid $Running)" $Running $false $MaxMB $MaxCpu
+  }
   if ($over) { exit 1 }
   exit 0
 }
@@ -132,10 +140,33 @@ foreach ($sessions in 0, 5) {
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    Test-Weight "demonstração com $sessions sessões" $app.Id $true
+    Test-Weight "demonstração com $sessions sessões" $app.Id $true $MaxMB $MaxCpu
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
   }
+}
+$tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja" -PassThru
+$tuckedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($tucked.Id)"
+$tuckedLog = Join-Path $tuckedFolder "Logs\bridge.log"
+try {
+  for ($i = 0; $i -lt 40 -and -not ((Test-Path -LiteralPath $tuckedLog) -and (Select-String -LiteralPath $tuckedLog -SimpleMatch "parou: a janela" -Quiet)); $i++) {
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not ((Test-Path -LiteralPath $tuckedLog) -and (Select-String -LiteralPath $tuckedLog -SimpleMatch "parou: a janela" -Quiet))) {
+    throw "aberta na bandeja, a demonstração devia começar com a página parada, e o log ($tuckedLog) não ganhou a linha com 'parou: a janela'."
+  }
+  Start-Sleep -Seconds $Settle
+  if ($tucked.HasExited) { throw "a demonstração na bandeja fechou sozinha (saída $($tucked.ExitCode))." }
+  $tucked.Refresh()
+  if ($tucked.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a demonstração devia ficar sem janela, e a janela 'Bridge' está à vista." }
+  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true $TrayMaxMB $TrayMaxCpu
+  $tucked.Refresh()
+  if ($tucked.MainWindowTitle -eq "Bridge") { throw "a janela da demonstração saiu da bandeja durante a medida: a medida da bandeja não vale." }
+}
+finally {
+  if (-not $tucked.HasExited) { & taskkill /PID $tucked.Id /T /F | Out-Null }
+  $tucked.WaitForExit(10000) | Out-Null
+  if (Test-Path -LiteralPath $tuckedFolder) { Remove-Item -LiteralPath $tuckedFolder -Recurse -Force -ErrorAction SilentlyContinue }
 }
 if ($over) { exit 1 }

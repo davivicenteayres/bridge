@@ -13,13 +13,13 @@ Set-Content -LiteralPath $count -Value $n
 $failed = 0
 $script:output = ""
 
-function Test-Weigh([string]$Want, [string]$What, [string[]]$Weights) {
+function Test-Weigh([string]$Want, [string]$What, [string[]]$Weights, [hashtable]$More = @{}) {
   Set-Content -LiteralPath (Join-Path $work "weights") -Value $Weights
   Set-Content -LiteralPath (Join-Path $work "count") -Value 0
   $env:FAKE_DIR = $work
   $env:WEIGH_PROCESS = $fake
   $global:LASTEXITCODE = 0
-  $script:output = (& $weigh -Running $PID -Seconds 1 *>&1 | Out-String)
+  $script:output = (& $weigh -Running $PID -Seconds 1 @More *>&1 | Out-String)
   $got = if ($LASTEXITCODE -eq 0) { "passa" } else { "falha" }
   if ($got -ne $Want) {
     Write-Output "  - a pesagem devia dar '$Want' e deu '$got': $What"
@@ -53,6 +53,12 @@ try {
   Test-Weigh "passa" "a memória que cai entre as medidas não esconde o pico, e o pico abaixo do teto passa" @("140.0 0.40 7 149.0 1", "90.0 0.40 7 100.0 1", "50.0 0.40 7 60.0 1")
   Test-Shows "o pico vale, e não a mediana da média" "pico de 149.0 MB, o maior das 3 medidas, e 0.40% de CPU de média em 1 s, a mediana delas (90.0 MB de média)"
 
+  $low = @("70.0 0.30 7 71.0 1", "70.0 0.35 7 71.0 1", "70.0 0.40 7 71.0 1")
+  Test-Weigh "falha" "na bandeja vale o teto da bandeja" $low @{ Tray = $true; TrayMaxCpu = 0.2 }
+  Test-Shows "a medida da bandeja diz que é da bandeja e o teto dela" "na bandeja: pico de 71.0 MB, o maior das 3 medidas, e 0.35% de CPU de média em 1 s, a mediana delas (70.0 MB de média), somando 7 processos (teto: 150 MB no pico e 0.2% de CPU)"
+  Test-Weigh "passa" "o teto da bandeja não vale com a janela à vista" $low @{ TrayMaxCpu = 0.2 }
+  Test-Weigh "falha" "o pico de memória também tem teto na bandeja" $low @{ Tray = $true; TrayMaxMB = 60 }
+
   $refused = $false
   try {
     & $weigh -Running $PID -Seconds 1 -Samples 2 *> $null
@@ -76,5 +82,5 @@ if ($failed -gt 0) {
   Write-Output "test-weigh: $failed caso(s) da pesagem não se comportam como o docs/codigo.md diz."
   exit 1
 }
-Write-Output "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam) e a memória pelo pico."
+Write-Output "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam), a memória pelo pico, e na bandeja vale o teto dela."
 exit 0
