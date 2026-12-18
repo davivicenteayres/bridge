@@ -12,6 +12,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+$env:RUST_BACKTRACE = "1"
 
 function Save-Screen([string]$path) {
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -96,11 +97,60 @@ function Get-ExitWords([int]$code) {
   return "$code, $hex"
 }
 
-function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
-  throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-RunLog $process)"
+$stderrOf = @{}
+
+function Open-Bridge([string[]]$arguments = @()) {
+  $file = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-stderr-$PID-$($stderrOf.Count).txt"
+  $process = if ($arguments.Count -gt 0) {
+    Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -RedirectStandardError $file
+  } else {
+    Start-Process -FilePath $exe -PassThru -RedirectStandardError $file
+  }
+  $stderrOf[$process.Id] = $file
+  return $process
 }
 
-$app = if ($Demo) { Start-Process -FilePath $exe -ArgumentList "--demo" -PassThru } else { Start-Process -FilePath $exe -PassThru }
+function Get-Stderr([System.Diagnostics.Process]$process) {
+  $file = $stderrOf[$process.Id]
+  if (-not $file -or -not (Test-Path -LiteralPath $file)) { return "sem stderr guardado." }
+  $said = @(Get-Content -LiteralPath $file -Encoding UTF8 -Tail 60)
+  if ($said.Count -eq 0) { return "o stderr ficou vazio." }
+  return "o stderr (RUST_BACKTRACE=1):`n$($said -join "`n")"
+}
+
+function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
+  throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
+}
+
+function Get-WebViewCount {
+  return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
+}
+
+function Test-ReopenAfterKill([string[]]$arguments, [string]$label, [double[]]$waits, [int]$times) {
+  $seen = @()
+  $rounds = @(for ($t = 0; $t -lt $times; $t++) { $waits })
+  $rounds += 6
+  for ($round = 0; $round -lt $rounds.Count; $round++) {
+    $leftover = Get-WebViewCount
+    $seen += $leftover
+    $wait = $rounds[$round]
+    $open = Open-Bridge $arguments
+    try {
+      $deadline = (Get-Date).AddSeconds($wait)
+      while ((Get-Date) -lt $deadline -and -not $open.HasExited) { Start-Sleep -Milliseconds 100 }
+      if ($open.HasExited) {
+        Stop-Exited $open "aberta logo depois de um taskkill /F ($label, vez $($round + 1) de $($rounds.Count), morta $wait s depois de abrir, com $leftover processo(s) do WebView2 ainda de pé), a Bridge fechou sozinha"
+      }
+    }
+    finally {
+      if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
+      if (-not $open.WaitForExit(10000)) { throw "a Bridge (pid $($open.Id)) não fechou em 10 s depois do taskkill /F." }
+    }
+  }
+  Write-Output "aberta $($rounds.Count) vezes logo depois de um taskkill /F ($label, morta $($waits -join '/') s depois de abrir), a Bridge não caiu. Processos do WebView2 de pé a cada abertura: $($seen -join ' ')."
+}
+
+$app = if ($Demo) { Open-Bridge @("--demo") } else { Open-Bridge }
 try {
   for ($i = 1; $i -le $Seconds; $i++) {
     Start-Sleep -Seconds 1
@@ -150,7 +200,7 @@ finally {
 
 if ($Demo) {
   foreach ($section in @("bridge", "presets", "requests", "history", "settings")) {
-    $tab = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", $section -PassThru
+    $tab = Open-Bridge @("--demo", "--section", $section)
     try {
       Start-Sleep -Seconds 6
       if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section'" }
@@ -160,7 +210,7 @@ if ($Demo) {
       if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
     }
   }
-  $sheet = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "agents", "--demo-new-session" -PassThru
+  $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
     $title = "Nova sess$([char]0xE3)o no Windows"
     $texts = @()
@@ -176,7 +226,7 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
-  $card = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-approval", "--section", "bridge" -PassThru
+  $card = Open-Bridge @("--demo", "--demo-approval", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
     if ($card.HasExited) { Stop-Exited $card "na demonstração, o app fechou sozinho com o cartão de aprovação" }
@@ -195,7 +245,7 @@ if ($Demo) {
   finally {
     if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
   }
-  $first = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-ask", "--section", "agents" -PassThru
+  $first = Open-Bridge @("--demo", "--demo-ask", "--section", "agents")
   try {
     Start-Sleep -Seconds 6
     if ($first.HasExited) { Stop-Exited $first "na demonstração, o app fechou sozinho com a pergunta da primeira abertura" }
@@ -214,7 +264,7 @@ if ($Demo) {
   finally {
     if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
   }
-  $sheet = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-start", "--section", "agents" -PassThru
+  $sheet = Open-Bridge @("--demo", "--demo-start", "--section", "agents")
   try {
     Start-Sleep -Seconds 6
     if ($sheet.HasExited) { Stop-Exited $sheet "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac" }
@@ -233,12 +283,13 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
-  $wrong = Start-Process -FilePath $exe -ArgumentList "--demo", "--section", "ponte" -PassThru
+  $wrong = Open-Bridge @("--demo", "--section", "ponte")
   if (-not $wrong.WaitForExit(15000)) {
     & taskkill /PID $wrong.Id /T /F | Out-Null
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
+  Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
   Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
 }
 
@@ -249,7 +300,7 @@ if ($Demo) {
     New-Item -ItemType Directory -Force -Path (Split-Path $settings -Parent) | Out-Null
     Set-Content -LiteralPath $settings -Value '{"aceitaAvisos":false}' -Encoding utf8NoBOM
   }
-  $real = Start-Process -FilePath $exe -PassThru
+  $real = Open-Bridge
   try {
     Start-Sleep -Seconds $Seconds
     if ($real.HasExited) { Stop-Exited $real "fora da demonstração, o app fechou sozinho" }
@@ -283,7 +334,7 @@ if ($Tray) {
   }
   $stopped = Count-Log "parou: a janela"
   $back = Count-Log "voltou: a janela"
-  $open = Start-Process -FilePath $exe -PassThru
+  $open = Open-Bridge
   try {
     Start-Sleep -Seconds 8
     if ($open.HasExited) { Stop-Exited $open "a Bridge de verdade fechou sozinha" }
@@ -298,7 +349,7 @@ if ($Tray) {
     if ([Smoke.Win32]::IsWindowVisible($window)) { throw "fechar a janela devia esconder a janela, e ela segue à vista." }
     if ($open.MainWindowTitle -eq "Bridge") { throw "fechar a janela devia esconder a janela, e ainda há uma janela 'Bridge' à vista." }
     Wait-Log "parou: a janela" $stopped "com a janela na bandeja, a página devia saber que está escondida e parar."
-    $again = Start-Process -FilePath $exe -PassThru
+    $again = Open-Bridge
     try {
       if (-not $again.WaitForExit(15000)) { throw "aberta de novo com a Bridge na bandeja, a segunda (pid $($again.Id)) devia sair logo e segue de pé." }
       if ($again.ExitCode -ne 0) { Stop-Exited $again "aberta de novo com a Bridge na bandeja, a segunda devia sair com 0" }
@@ -318,7 +369,7 @@ if ($Tray) {
     if (-not $open.WaitForExit(10000)) { throw "a Bridge de verdade (pid $($open.Id)) não fechou em 10 s." }
   }
   $stopped = Count-Log "parou: a janela"
-  $hidden = Start-Process -FilePath $exe -ArgumentList "--na-bandeja" -PassThru
+  $hidden = Open-Bridge @("--na-bandeja")
   try {
     Start-Sleep -Seconds 8
     if ($hidden.HasExited) { Stop-Exited $hidden "aberta com --na-bandeja, a Bridge fechou sozinha" }
@@ -329,7 +380,8 @@ if ($Tray) {
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
   }
-  $asked = Start-Process -FilePath $exe -ArgumentList "--demo", "--na-bandeja", "--demo-approval" -PassThru
+  Test-ReopenAfterKill @() "real" @(0, 0.5, 2) 2
+  $asked = Open-Bridge @("--demo", "--na-bandeja", "--demo-approval")
   $askedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($asked.Id)"
   $askedLog = Join-Path $askedFolder "Logs\bridge.log"
   try {
