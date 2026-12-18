@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type StepTime = { step: string; ms: number };
+export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
 
 export type TraceReport = {
   steps: StepTime[];
@@ -10,7 +10,15 @@ export type TraceReport = {
   idleSeconds: number;
   idleAnimationFrames: number;
   idleAnimations: number;
+  reducedMotion: boolean;
+  windowGlass: WindowGlass;
 };
+
+export type WindowGlass = "mica" | "acrylic" | "nenhum";
+
+export function windowGlassOf(marked: string | undefined): WindowGlass {
+  return marked === "mica" || marked === "acrylic" ? marked : "nenhum";
+}
 
 type Step = { step: string; target: () => HTMLElement | null; done: () => boolean };
 
@@ -35,21 +43,33 @@ export function frameGaps(stamps: number[]): number[] {
   return stamps.slice(1).map((stamp, index) => stamp - (stamps[index] ?? stamp));
 }
 
+export function droppedBetween(stamps: number[], from: number, to: number): number {
+  return droppedFrames(frameGaps(stamps.filter((stamp) => stamp >= from && stamp <= to)));
+}
+
 function usable(each: Element): each is HTMLElement {
   return each instanceof HTMLElement && !(each instanceof HTMLButtonElement && each.disabled);
 }
 
+type Nameable = { textContent: string | null; getAttribute: (name: string) => string | null };
+
+export function named(each: Nameable, names: string[]): boolean {
+  const text = (each.textContent ?? "").trim();
+  const label = each.getAttribute("aria-label") ?? "";
+  return names.some((name) => text === name || label.startsWith(`${name} `));
+}
+
 function byText(scope: ParentNode | null, selector: string, texts: string[]): HTMLElement | null {
   const found = [...(scope?.querySelectorAll(selector) ?? [])].find(
-    (each) => texts.includes(each.textContent.trim()) && usable(each),
+    (each) => named(each, texts) && usable(each),
   );
   return found instanceof HTMLElement ? found : null;
 }
 
 const openDialog = () => document.querySelector("dialog[open]");
 
-function tab(title: string): Step {
-  const target = () => byText(document, "[role=tab]", [title]);
+function tab(id: string, title: string): Step {
+  const target = () => document.querySelector<HTMLElement>(`[role=tab][data-tab="${id}"]`);
   return {
     step: `aba ${title}`,
     target,
@@ -58,8 +78,9 @@ function tab(title: string): Step {
 }
 
 const ROUTE: Step[] = [
-  tab("Ponte"),
-  tab("Agentes"),
+  tab("bridge", "Ponte"),
+  tab("requests", "Pedidos"),
+  tab("agents", "Agentes"),
   {
     step: "abrir a folha Nova sessão",
     target: () => document.querySelector<HTMLElement>("button.capsule.add:not(:disabled)"),
@@ -112,6 +133,20 @@ async function untilShown(shown: () => boolean, clicked: number): Promise<number
   return clickToFrame(checks, clicked);
 }
 
+export function settled(animations: { playState: string }[]): boolean {
+  return animations.every((each) => each.playState !== "running");
+}
+
+async function untilSettled(clicked: number): Promise<number | null> {
+  const checks: FrameCheck[] = [];
+  while (performance.now() - clicked < STEP_SECONDS * 1000) {
+    const check = await frameCheck(() => settled(document.getAnimations()));
+    checks.push(check);
+    if (check.shown) break;
+  }
+  return clickToFrame(checks, clicked);
+}
+
 async function waitFor(done: () => boolean, seconds: number): Promise<boolean> {
   const deadline = performance.now() + seconds * 1000;
   while (performance.now() < deadline) {
@@ -144,7 +179,10 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
       target.click();
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
-      steps.push({ step: each.step, ms });
+      const settledMs = await untilSettled(clicked);
+      if (settledMs === null) throw new StepFailed({ at: "step", index });
+      const dropped = droppedBetween(stamps, clicked, clicked + settledMs);
+      steps.push({ step: each.step, ms, settledMs, droppedFrames: dropped });
       await sleep(300);
     }
   } finally {
@@ -179,6 +217,8 @@ export function buildReport(
   stamps: number[],
   longTasks: number[],
   still: { frames: number; animations: number },
+  reducedMotion: boolean,
+  windowGlass: WindowGlass,
 ): TraceReport {
   return {
     steps,
@@ -188,6 +228,8 @@ export function buildReport(
     idleSeconds: IDLE_SECONDS,
     idleAnimationFrames: still.frames,
     idleAnimations: still.animations,
+    reducedMotion,
+    windowGlass,
   };
 }
 
@@ -203,7 +245,17 @@ export async function traceIfAsked(): Promise<void> {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
     const { steps, stamps } = await route();
     const still = await idle();
-    await invoke("trace_report", { report: buildReport(steps, stamps, longTasks, still) });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await invoke("trace_report", {
+      report: buildReport(
+        steps,
+        stamps,
+        longTasks,
+        still,
+        reduced,
+        windowGlassOf(document.documentElement.dataset["glass"]),
+      ),
+    });
   } catch (error) {
     const stop: TraceStop = error instanceof StepFailed ? error.stop : { at: "report" };
     await invoke("trace_failed", { stop }).catch(() => false);

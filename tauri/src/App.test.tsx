@@ -20,10 +20,16 @@ test("the app opens in Agentes, with the six tabs in order", () => {
   expect(page).toContain("<h1>Agentes</h1>");
 });
 
-test("the line under Agentes says where the person is, alone, as the smoke tests read it", () => {
-  expect(renderToStaticMarkup(<Shell here={windows} />)).toContain("<p>Você está no Windows.</p>");
-  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("<p>Você está no Mac.</p>");
-  expect(renderToStaticMarkup(<Shell here={{ state: "asking" }} />)).not.toContain("Você está");
+test("the pin says which computer the person is on by its name, as the smoke tests read it", () => {
+  expect(renderToStaticMarkup(<Shell here={windows} />)).toContain(
+    'aria-label="Windows: você está aqui"',
+  );
+  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain('aria-label="Mac: você está aqui"');
+  expect(renderToStaticMarkup(<Shell here={windows} />)).not.toContain("Mac: você está aqui");
+  expect(renderToStaticMarkup(<Shell here={{ state: "asking" }} />)).not.toContain(
+    "você está aqui",
+  );
+  expect(renderToStaticMarkup(<Shell here={windows} />)).not.toContain("Você está no");
 });
 
 test("a computer the screen can't tell is said in plain words", () => {

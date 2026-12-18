@@ -7,7 +7,8 @@ import {
   runningFor,
   runningHint,
   seatTitle,
-  sessionsLine,
+  agentsLine,
+  sessionCount,
   shownTint,
   shownWords,
   taskWords,
@@ -21,10 +22,11 @@ import {
   type Note,
 } from "../agents.ts";
 import { Character } from "../characters/Character.tsx";
+import { roleTitle } from "../characters/characters.ts";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
-import { StatusPills } from "../mac/StatusPills.tsx";
-import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
+import { NeedsYouIcon, ShownIcon, TerminalIcon } from "../shell/StateIcon.tsx";
+import { seenLine, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import {
   moveTexts,
@@ -36,7 +38,10 @@ import {
 } from "../mac/moves.ts";
 import { StartSheet } from "../mac/StartSheet.tsx";
 import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
+import { IconButton, type ActionName } from "../shell/ActionIcon.tsx";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
+import { HereBadge } from "../shell/HereBadge.tsx";
+import { Modal } from "../shell/Modal.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
@@ -47,7 +52,35 @@ function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
 }
 
-export type Extra = { label: string; aria: string; disabled: boolean; onClick: () => void };
+function countLines(
+  computer: Computer | null,
+  agents: AgentsState,
+  mac: MacView | null,
+): { text: string }[] {
+  if (computer === null) return [];
+  if (agents.state === "looking") return [{ text: "Procurando os agentes…" }];
+  if (agents.state === "failed" || agents.view.problem) return [];
+  const here = { name: computerName(computer), agents: agents.view.background.length };
+  const away =
+    computer === "windows" && mac && mac.link !== "notLinked"
+      ? { name: computerName("mac"), agents: mac.background.length }
+      : null;
+  return [{ text: agentsLine(here, away) }];
+}
+
+function hereCount(agents: AgentsState): string | null {
+  if (agents.state === "looking") return "procurando…";
+  if (agents.state === "failed" || agents.view.problem) return null;
+  return sessionCount(agents.view.background.length, agents.view.inTerminal.length);
+}
+
+export type Extra = {
+  label: string;
+  icon: ActionName;
+  aria: string;
+  disabled: boolean;
+  onClick: () => void;
+};
 
 type ExtraFor = (line: AgentLine) => Extra | null;
 
@@ -142,14 +175,13 @@ function Row({
       <div className="session-line">
         <div className="session-info">
           <Character role={line.role} mood={lineMood(line)} />
-          <b className="session-name" title={seatTitle(line)}>
+          <b className="session-name" title={nameTitle(line)}>
             {line.label}
           </b>
-          {line.seat ? <span className="secondary session-handle">@{line.seat.handle}</span> : null}
+          <span className="secondary session-role">{line.role ? roleTitle(line.role) : "–"}</span>
           <span className="mono secondary session-folder" title={line.folder}>
             {line.folderName}
           </span>
-          {now === null ? null : <Running line={line} now={now} />}
           {line.seat ? (
             <span
               className={line.seat.task ? "session-task" : "session-task secondary"}
@@ -157,71 +189,77 @@ function Row({
             >
               {taskWords(line.seat)}
             </span>
-          ) : null}
-          {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
-          {line.parked ? (
-            <span className="pill gray">estacionado</span>
-          ) : line.seat?.needsPerson ? (
-            <span className="pill orange" title={line.seat.waiting ?? undefined}>
-              precisa de você
-            </span>
           ) : (
-            <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+            <span className="session-task" />
           )}
+          <span className="session-pills">
+            {line.inTerminal ? (
+              <span className="pill gray">
+                <TerminalIcon />
+                no terminal
+              </span>
+            ) : null}
+            {line.parked ? (
+              <span className="pill gray">estacionado</span>
+            ) : line.seat?.needsPerson ? (
+              <span className="pill orange" title={line.seat.waiting ?? undefined}>
+                <NeedsYouIcon />
+                precisa de você
+              </span>
+            ) : (
+              <span className={`pill ${shownTint(line.shown)}`}>
+                <ShownIcon shown={line.shown} />
+                {shownWords(line.shown)}
+              </span>
+            )}
+          </span>
+          {now === null || line.seat ? <span /> : <Running line={line} now={now} />}
         </div>
         <div className="session-buttons">
           {extra ? (
-            <button
-              type="button"
-              className="capsule"
-              aria-label={extra.aria}
+            <IconButton
+              icon={extra.icon}
+              name={extra.label}
+              aria={extra.aria}
               disabled={busy || extra.disabled}
               onClick={extra.onClick}
-            >
-              {extra.label}
-            </button>
+            />
           ) : null}
           {line.canResume ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon="resume"
+              name="Retomar"
+              aria={`Retomar a sessão ${line.label}`}
               disabled={busy}
               onClick={() => actions.resume(line)}
-            >
-              Retomar
-            </button>
+            />
           ) : null}
           {line.endAction ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon={line.endAction === "Parar" ? "stop" : "remove"}
+              name={line.endAction}
+              aria={`${line.endAction} a sessão ${line.label}`}
               disabled={busy}
               onClick={() => actions.end(line)}
-            >
-              {line.endAction}
-            </button>
+            />
           ) : null}
           {line.opensTerminal ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon="terminal"
+              name="Abrir no terminal"
+              aria={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
               disabled={busy}
-              aria-label={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
               onClick={() => actions.terminal(line)}
-            >
-              Abrir no terminal
-            </button>
+            />
           ) : null}
           {line.goesToTerminal ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon="terminal"
+              name="Ir pro terminal"
+              aria={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
               disabled={busy}
-              aria-label={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
               onClick={() => actions.goToTerminal(line)}
-            >
-              Ir pro terminal
-            </button>
+            />
           ) : null}
           {copies ? (
             <CopyMenu
@@ -243,6 +281,11 @@ function Row({
       ) : null}
     </li>
   );
+}
+
+function nameTitle(line: AgentLine): string {
+  const seat = seatTitle(line);
+  return seat ? `${line.label} · ${seat}` : line.label;
 }
 
 function Running({ line, now }: { line: AgentLine; now: number }) {
@@ -325,20 +368,22 @@ function HereCard({
     line.sessionId && moves.can("toMac")
       ? {
           label: moveTexts.send,
+          icon: "toMac",
           aria: `Mandar a sessão ${line.label} pro Mac`,
           disabled: moves.running,
           onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
         }
       : null;
+  const count = hereCount(agents);
   return (
     <Glass className="computer" label={computerName(computer)}>
       <div className="computer-head">
         <ComputerIcon kind={kindOf(computer)} />
-        <div>
+        <div className="computer-title">
           <b className="computer-name">{computerName(computer)}</b>
-          <span className="secondary"> · {kindOf(computer)}</span>
+          {count ? <span className="secondary"> · {count}</span> : null}
         </div>
-        <span className="pill here">você está aqui</span>
+        <HereBadge computer={computer} />
         <button
           type="button"
           className="capsule add"
@@ -407,23 +452,10 @@ export function EndCard({ asking, actions }: { asking: Asking; actions: AgentAct
 }
 
 function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const open = dialog.current;
-    if (open && !open.open) open.showModal();
-    return () => open?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        actions.cancel();
-      }}
-    >
+    <Modal onCancel={() => actions.cancel()}>
       <EndCard asking={asking} actions={actions} />
-    </dialog>
+    </Modal>
   );
 }
 
@@ -465,24 +497,11 @@ function ParkDialog(props: {
   onPick: (kind: MoveKind) => void;
   onCancel: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const open = dialog.current;
-    if (open && !open.open) open.showModal();
-    return () => open?.close();
-  }, []);
   const { onCancel } = props;
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
+    <Modal onCancel={() => onCancel()}>
       <ParkCard {...props} />
-    </dialog>
+    </Modal>
   );
 }
 
@@ -531,22 +550,25 @@ export function AwayCard({
     line.sessionId && moves.can("stop")
       ? {
           label: moveTexts.stop,
+          icon: "stop",
           aria: `Parar a sessão ${line.label} no ${name}`,
           disabled: moves.running,
           onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),
         }
       : null;
-  const words = mac ? statusWords(mac.status) : [];
   const seen = mac ? seenLine(mac) : null;
+  const count =
+    mac === null || mac.link === "notLinked"
+      ? null
+      : sessionCount(mac.background.length, mac.inTerminal.length);
   return (
     <Glass className="computer away" label={name}>
       <div className="computer-head">
         <ComputerIcon kind={kindOf(computer)} />
         <div className="computer-title">
           <b className="computer-name">{name}</b>
-          <span className="secondary"> · {kindOf(computer)}</span>
+          {count ? <span className="secondary"> · {count}</span> : null}
         </div>
-        <StatusPills words={words} />
         {start && canStart(mac) ? (
           <button
             type="button"
@@ -664,12 +686,7 @@ export function AgentsTab({
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
-  const lines = [
-    ...(where ? [where] : []),
-    ...(agents.state === "seen" && !agents.view.problem
-      ? [{ text: sessionsLine(agents.view) }]
-      : []),
-  ];
+  const lines = where?.problem ? [where] : countLines(computer, agents, mac);
   return (
     <Page title="Agentes" lines={lines}>
       {computer ? (

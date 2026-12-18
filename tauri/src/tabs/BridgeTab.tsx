@@ -27,6 +27,7 @@ import {
 } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { HereBadge } from "../shell/HereBadge.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { ponteHeading, quickLine } from "./ponteHeading.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
@@ -69,7 +70,7 @@ function PlaceCard({
             {[placeCount(place.agents), note?.memory].filter(Boolean).join(" · ")}
           </span>
         </div>
-        {here ? <span className="pill here">você está aqui</span> : null}
+        {here ? <HereBadge computer={place.computer} /> : null}
         <StatusPills words={note?.words ?? []} />
       </div>
       {note?.line ? (

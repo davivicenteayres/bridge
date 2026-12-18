@@ -377,3 +377,13 @@ test("closing the menu leaves an open confirmation alone", () => {
   const asking = { menuOpen: false, asking: "free" as const };
   expect(decide(asking, { kind: "closeMenu" })).toEqual({ ui: asking, run: null });
 });
+
+test("choosing in the Liberar menu closes the menu before asking, because the confirmation opens in a portal in the body and a menu left open would close on the first click inside it", () => {
+  const open = decide(closedUi, { kind: "open" }).ui;
+  expect(open.menuOpen).toBe(true);
+  for (const target of ["free", "freeNow"] as const) {
+    const asked = decide(open, { kind: "choose", target });
+    expect(asked.ui).toEqual({ menuOpen: false, asking: target });
+    expect(asked.run).toBeNull();
+  }
+});
