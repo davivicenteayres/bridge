@@ -10,6 +10,7 @@ mod mac_moves;
 mod mac_view;
 mod presets;
 mod settings;
+mod trace;
 mod tray;
 mod window;
 
@@ -259,8 +260,13 @@ fn main() -> ExitCode {
         .manage(place)
         .manage(elo)
         .manage(mac_moves::Moves::default())
+        .manage(log_place::FontSaid::default())
+        .manage(trace::TraceMode::from_args())
         .invoke_handler(tauri::generate_handler![
             this_computer,
+            trace::trace_wanted,
+            trace::trace_report,
+            trace::trace_failed,
             start_section,
             demo_start,
             start_sheet,
@@ -293,6 +299,7 @@ fn main() -> ExitCode {
             tray::page_visibility,
             tray::tray_asks,
             log_place::log_folder,
+            log_place::page_font,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,

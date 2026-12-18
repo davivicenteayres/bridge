@@ -402,7 +402,9 @@ test("the menu sits over the next card, solid enough to read, right under its bu
   const menu = rule(css, '.row-menu [role="menu"]');
   expect(menu).toContain("position: absolute");
   expect(menu).toContain("right: 0");
-  expect(menu).toContain("background: light-dark(rgb(250 250 252), rgb(38 38 44))");
+  expect(menu).toContain("background: var(--menu-surface)");
+  const tokens = readFileSync(new URL("../design/tokens.css", import.meta.url), "utf8");
+  expect(tokens).toContain("--menu-surface: light-dark(rgb(250 250 252), rgb(38 38 44));");
   expect(menu).not.toContain("color-mix");
   expect(menu).not.toContain("var(--glass)");
   expect(menu).not.toContain("backdrop-filter");
