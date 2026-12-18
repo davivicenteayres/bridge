@@ -1,9 +1,18 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
-const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-const smoke = readFileSync(new URL("../../../scripts/smoke-tauri.ps1", import.meta.url), "utf8");
+const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8").replaceAll(
+  "\r\n",
+  "\n",
+);
+const style = readFileSync(new URL("../style.css", import.meta.url), "utf8").replaceAll(
+  "\r\n",
+  "\n",
+);
+const smoke = readFileSync(
+  new URL("../../../scripts/smoke-tauri.ps1", import.meta.url),
+  "utf8",
+).replaceAll("\r\n", "\n");
 
 function curve(): number[] {
   const match = tokens.match(/--smooth:\s*linear\(([^)]*)\)/);
