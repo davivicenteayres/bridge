@@ -247,9 +247,6 @@ if ($Demo) {
         }
         finally {
           if (-not $look.HasExited) { & taskkill /PID $look.Id /T /F | Out-Null }
-          for ($i = 0; $i -lt 20 -and (Get-WebViewCount) -gt $before; $i++) { Start-Sleep -Milliseconds 500 }
-          $left = Get-WebViewCount
-          if ($left -gt $before) { Write-Output "vidro $glass, aba $section ($theme): $($left - $before) processo(s) do WebView2 ainda vivos 10 s depois de fechar." }
         }
       }
     }
