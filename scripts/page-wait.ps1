@@ -20,8 +20,9 @@ function Get-LinesSince([string]$file, [datetime]$since) {
 function Get-PageStory([datetime]$since, [string]$file) {
   $lines = @(Get-LinesSince $file $since)
   if ($lines.Count -eq 0) { return "o bridge.log desta abertura ($file) não tem nenhuma linha: nem a subida do app chegou ao log." }
-  $kicked = @($lines | Where-Object { $_.Contains("a janela pediu o endere") }).Count -gt 0
-  $kick = if ($kicked) { "a Bridge pediu o endereço do app de novo (a página não tinha começado em 10 s)" } else { "a Bridge não pediu o endereço do app de novo" }
+  $asks = @($lines | Where-Object { $_.Contains("a janela pediu o endere") }).Count
+  $gaveUp = @($lines | Where-Object { $_.Contains("carregar nem depois de") }).Count -gt 0
+  $kick = if ($gaveUp) { "o vigia desistiu depois de $asks pedido(s) do endereço do app: a página do app não começou a carregar, e a janela devia dizer que a Bridge não abriu a tela" } elseif ($asks -gt 0) { "a Bridge pediu o endereço do app de novo ($asks vez(es); a página não tinha começado em 10 s)" } else { "a Bridge não pediu o endereço do app de novo" }
   $tail = @($lines | Select-Object -Last 25)
   return "$kick. O fim do bridge.log desta abertura ($file):`n$($tail -join "`n")"
 }

@@ -133,8 +133,9 @@ fi
 
 waits() {
   local want=$1 what=$2 smoke=$3 wait=${4:-scripts/page-wait.ps1}
+  local params=${5:-scripts/smoke-tauri.ps1} watch=${6:-tauri/core/src/window.rs}
   local got=passa
-  scripts/check-page-waits.sh "$smoke" "$wait" >/dev/null 2>&1 || got=falha
+  scripts/check-page-waits.sh "$smoke" "$wait" "$params" "$watch" >/dev/null 2>&1 || got=falha
   if [ "$got" != "$want" ]; then
     echo "  - check-page-waits devia dar '$want' e deu '$got': $what"
     failed=$((failed + 1))
@@ -151,7 +152,16 @@ printf '%s\n' 'foreach ($x in @(1)) {' '  for ($i = 0; $i -lt 10; $i++) {' '    
 printf '%s\n' 'function Wait-Page($app) {' '  while ($true) {' '    if ($clock.Elapsed.TotalSeconds -ge 30) { break }' '  }' '}' >"$box/waits/bare-wait.ps1"
 printf '%s\n' 'function Wait-Page($app) {' '  for ($i = 0; $i -lt 60; $i++) { }' '  if ($clock.Elapsed.TotalSeconds -ge $LoadSeconds) { }' '}' >"$box/waits/counted-wait.ps1"
 printf '%s\n' 'function Open-Page($app) {' '}' >"$box/waits/no-wait.ps1"
+printf '%s\n' 'param([int]$Seconds = 10, [int]$LoadSeconds = 30)' >"$box/waits/short-load.ps1"
+printf '%s\n' 'param([int]$Seconds = 10, [int]$LoadSeconds = 50)' >"$box/waits/load-50.ps1"
+printf '%s\n' 'param([int]$Seconds = 10)' >"$box/waits/no-load.ps1"
+printf '%s\n' 'pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);' 'pub const PAGE_START_ASKS: u32 = 3;' >"$box/waits/watch.rs"
+printf '%s\n' 'pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);' 'pub const PAGE_START_ASKS: u32 = 4;' >"$box/waits/watch-more.rs"
 waits passa "o smoke de verdade" scripts/smoke-tauri.ps1
+waits passa "a espera de 50 s cobre 3 pedidos de 10 s e a carga" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/load-50.ps1" "$box/waits/watch.rs"
+waits falha "a espera de 30 s desiste antes do vigia" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/short-load.ps1" "$box/waits/watch.rs"
+waits falha "o vigia ganhou um pedido e a espera não cresceu" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/load-50.ps1" "$box/waits/watch-more.rs"
+waits falha "o smoke sem o \$LoadSeconds" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/no-load.ps1" "$box/waits/watch.rs"
 waits passa "a espera pelo Wait-Page e um laço que espera o clique" "$box/waits/good.ps1"
 waits falha "um laço que lê a janela com número solto" "$box/waits/for.ps1"
 waits falha "um laço de uma linha que lê a janela" "$box/waits/one-line.ps1"
