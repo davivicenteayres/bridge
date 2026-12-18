@@ -238,6 +238,10 @@ small {
   background: color-mix(in srgb, var(--orange) var(--glass-tint-request), var(--glass));
 }
 
+.glass.tint-pink {
+  background: color-mix(in srgb, var(--pink) var(--glass-tint-request), var(--glass));
+}
+
 .glass.tint-orange.ask {
   background: color-mix(in srgb, var(--orange) var(--glass-tint-ask), var(--glass));
 }
@@ -560,7 +564,64 @@ small {
 }
 
 .request-build {
-  gap: 10px;
+  align-self: center;
+  align-items: center;
+  width: 100%;
+  max-width: 680px;
+  gap: 16px;
+  padding: 24px;
+  border-radius: var(--corner-hero);
+  text-align: center;
+}
+
+.request-badge {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  margin-top: 6px;
+  border-radius: var(--corner-circle);
+  background: linear-gradient(color-mix(in srgb, var(--pink) 78%, var(--on-pink)), var(--pink));
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--pink) 22%, transparent);
+  color: var(--on-pink);
+}
+
+.request-badge svg {
+  width: 34px;
+  height: 34px;
+}
+
+.request-heading h2 {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 700;
+}
+
+.request-heading p {
+  margin: 4px 0 0;
+  font-size: var(--text-title3);
+}
+
+.request-build .request-rows {
+  align-self: stretch;
+  gap: 9px 18px;
+  padding: 18px;
+  border-radius: var(--corner-computer);
+  background: var(--inset);
+  text-align: left;
+}
+
+.request-command {
+  font-weight: 700;
+}
+
+.request-foot {
+  margin: 0;
+  font-size: var(--text-callout);
+}
+
+.request-build .buttons {
+  margin-left: 0;
 }
 
 .request-build.marked {

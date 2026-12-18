@@ -95,3 +95,13 @@ test("with the window glass on, the page lets the material through and never blu
   expect(rule(".glass")).toContain("backdrop-filter: var(--glass-blur)");
   expect(rule(".tabs")).toContain("backdrop-filter: var(--glass-blur)");
 });
+
+test("the build request is the Mac's hero card: 32 corners, the system pink at the request tint, and the inset table", () => {
+  expect(token("--corner-hero")).toBe("32px");
+  expect(token("--pink")).toBe("light-dark(#ff2d55, #ff375f)");
+  expect(token("--inset")).toBe("light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35))");
+  expect(rule(".glass.tint-pink")).toContain("var(--pink) var(--glass-tint-request)");
+  expect(rule(".request-build")).toContain("border-radius: var(--corner-hero);");
+  expect(rule(".request-build")).toContain("max-width: 680px;");
+  expect(rule(".request-build .request-rows")).toContain("background: var(--inset);");
+});
