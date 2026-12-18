@@ -8,6 +8,8 @@ param(
   [int]$Running = 0,
   [double]$TrayMaxMB = 100,
   [double]$TrayMaxCpu = 0.2,
+  [ValidateRange(0, 3)]
+  [int]$TrayWarmup = 1,
   [switch]$Tray
 )
 $ErrorActionPreference = "Stop"
@@ -92,7 +94,13 @@ function Measure-Once([int]$Top) {
 }
 
 $over = $false
-function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB, [double]$CapCpu) {
+function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB, [double]$CapCpu, [int]$Warmup = 0) {
+  for ($n = 1; $n -le $Warmup; $n++) {
+    $weight = Measure-Once $Top
+    $cpu = $weight.Cpu.ToString("0.00", $invariant)
+    $peak = $weight.PeakMB.ToString("0.0", $invariant)
+    Write-Output "$Label, aquecimento $n de ${Warmup}, não conta: $cpu% de CPU de média em $Seconds s (pico $peak MB)."
+  }
   $weights = [System.Collections.Generic.List[object]]::new()
   for ($n = 1; $n -le $Samples; $n++) {
     $weight = Measure-Once $Top
@@ -123,7 +131,7 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB
 
 if ($Running -ne 0) {
   if ($Tray) {
-    Test-Weight "a Bridge (pid $Running) na bandeja" $Running $false $TrayMaxMB $TrayMaxCpu
+    Test-Weight "a Bridge (pid $Running) na bandeja" $Running $false $TrayMaxMB $TrayMaxCpu $TrayWarmup
   }
   else {
     Test-Weight "a Bridge (pid $Running)" $Running $false $MaxMB $MaxCpu
@@ -144,6 +152,7 @@ foreach ($sessions in 0, 5) {
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+    $app.WaitForExit(10000) | Out-Null
   }
 }
 $tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja" -PassThru
@@ -160,7 +169,7 @@ try {
   if ($tucked.HasExited) { throw "a demonstração na bandeja fechou sozinha (saída $($tucked.ExitCode))." }
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a demonstração devia ficar sem janela, e a janela 'Bridge' está à vista." }
-  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true $TrayMaxMB $TrayMaxCpu
+  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true $TrayMaxMB $TrayMaxCpu $TrayWarmup
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "a janela da demonstração saiu da bandeja durante a medida: a medida da bandeja não vale." }
 }

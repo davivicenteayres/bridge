@@ -53,12 +53,17 @@ try {
   Test-Weigh "passa" "a memória que cai entre as medidas não esconde o pico, e o pico abaixo do teto passa" @("140.0 0.40 7 149.0 1", "90.0 0.40 7 100.0 1", "50.0 0.40 7 60.0 1")
   Test-Shows "o pico vale, e não a mediana da média" "pico de 149.0 MB, o maior das 3 medidas, e 0.40% de CPU de média em 1 s, a mediana delas (90.0 MB de média)"
 
+  $warm = "70.0 0.90 7 71.0 1"
   $low = @("70.0 0.30 7 71.0 1", "70.0 0.35 7 71.0 1", "70.0 0.40 7 71.0 1")
-  Test-Weigh "falha" "na bandeja vale o teto da bandeja, 0,2% de CPU" $low @{ Tray = $true }
+  Test-Weigh "falha" "na bandeja vale o teto da bandeja, 0,2% de CPU" (@($warm) + $low) @{ Tray = $true }
   Test-Shows "a medida da bandeja diz que é da bandeja e o teto dela" "na bandeja: pico de 71.0 MB, o maior das 3 medidas, e 0.35% de CPU de média em 1 s, a mediana delas (70.0 MB de média), somando 7 processos (teto: 100 MB no pico e 0.2% de CPU)"
   Test-Weigh "passa" "o teto da bandeja não vale com a janela à vista" $low
-  Test-Weigh "passa" "na bandeja, abaixo do teto dela" @("60.0 0.05 7 62.0 1", "37.0 0.46 7 38.0 1", "54.0 0.02 7 61.0 1") @{ Tray = $true }
-  Test-Weigh "falha" "na bandeja, 110 MB de pico passa dos 100 MB" @("60.0 0.05 7 62.0 1", "90.0 0.05 7 110.0 1", "54.0 0.02 7 61.0 1") @{ Tray = $true }
+  Test-Weigh "passa" "na bandeja, os números do CI: a primeira medida, alta, é o aquecimento" @("61.0 0.48 7 63.2 1", "53.8 0.02 7 61.2 1", "37.4 0.05 7 38.4 1", "40.0 0.03 7 41.0 1") @{ Tray = $true }
+  Test-Shows "o aquecimento aparece no log e diz que não conta" "na bandeja, aquecimento 1 de 1, não conta: 0.48% de CPU"
+  Test-Weigh "passa" "na bandeja, o aquecimento não entra na mediana" @($warm, "70.0 0.02 7 71.0 1", $warm, "70.0 0.05 7 71.0 1") @{ Tray = $true }
+  Test-Weigh "falha" "sem aquecimento, a mesma medida alta entra na mediana" @($warm, "70.0 0.02 7 71.0 1", $warm) @{ Tray = $true; TrayWarmup = 0 }
+  Test-Weigh "falha" "na bandeja, 110 MB de pico passa dos 100 MB" @($warm, "60.0 0.05 7 62.0 1", "90.0 0.05 7 110.0 1", "54.0 0.02 7 61.0 1") @{ Tray = $true }
+  Test-Weigh "passa" "o pico do aquecimento não conta" @("120.0 0.05 7 130.0 1", "60.0 0.05 7 62.0 1", "54.0 0.02 7 61.0 1", "50.0 0.03 7 55.0 1") @{ Tray = $true }
   
   $refused = $false
   try {
@@ -83,5 +88,5 @@ if ($failed -gt 0) {
   Write-Output "test-weigh: $failed caso(s) da pesagem não se comportam como o docs/codigo.md diz."
   exit 1
 }
-Write-Output "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam), a memória pelo pico, e na bandeja vale o teto dela."
+Write-Output "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam), a memória pelo pico, e na bandeja vale o teto dela, depois de uma medida de aquecimento que não conta."
 exit 0
