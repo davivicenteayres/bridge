@@ -43,6 +43,7 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
     link: "live",
     seen: "agora",
     problem: null,
+    noAnswer: false,
     status: null,
     background: [],
     inTerminal: [],

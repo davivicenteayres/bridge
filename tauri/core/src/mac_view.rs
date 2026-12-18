@@ -341,6 +341,7 @@ pub struct MacView {
     pub link: Link,
     pub seen: Option<String>,
     pub problem: Option<String>,
+    pub no_answer: bool,
     pub status: Option<MacStatus>,
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
@@ -357,6 +358,7 @@ impl MacView {
             link: Link::NotLinked,
             seen: None,
             problem,
+            no_answer: false,
             status: None,
             background: Vec::new(),
             in_terminal: Vec::new(),
@@ -527,6 +529,7 @@ fn view_of(
         link,
         seen,
         problem: problem.or_else(|| reading.sessions.problem.clone()),
+        no_answer: false,
         status: Some(reading.status.clone()),
         background,
         in_terminal,
@@ -739,12 +742,16 @@ impl MacWatch {
             MacProblem::NoAnswer => NO_ANSWER.to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
+        let no_answer = matches!(watched.problem, Some(MacProblem::NoAnswer));
         let Some((reading, read_at)) = &watched.last else {
-            return MacView::not_linked(match &watched.problem {
-                Some(MacProblem::Failed(why)) => Some(why.clone()),
-                Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
-                Some(MacProblem::NotLinked) | None => None,
-            });
+            return MacView {
+                no_answer,
+                ..MacView::not_linked(match &watched.problem {
+                    Some(MacProblem::Failed(why)) => Some(why.clone()),
+                    Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
+                    Some(MacProblem::NotLinked) | None => None,
+                })
+            };
         };
         let age = age(*read_at, now);
         let elapsed = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
@@ -753,7 +760,10 @@ impl MacWatch {
             _ => Link::Stale,
         };
         let seen = (link == Link::Stale).then(|| ago(elapsed));
-        view_of(reading, link, seen, problem, elapsed, now.wall)
+        MacView {
+            no_answer,
+            ..view_of(reading, link, seen, problem, elapsed, now.wall)
+        }
     }
 }
 

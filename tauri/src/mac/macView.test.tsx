@@ -18,6 +18,7 @@ const fromCore = {
   link: "live",
   seen: "agora",
   problem: null,
+  noAnswer: false,
   status: {
     bridge: "0.1.0",
     onPower: true,
@@ -117,6 +118,11 @@ test("the Mac view from the core is read, and anything else is refused", () => {
     },
   ]);
   expect(parseMacView({ ...fromCore, link: "maybe" })).toBeNull();
+  expect(view.noAnswer).toBe(false);
+  expect(parseMacView({ ...fromCore, noAnswer: true })?.noAnswer).toBe(true);
+  expect(parseMacView({ ...fromCore, noAnswer: "yes" })).toBeNull();
+  const { noAnswer: _dropped, ...withoutNoAnswer } = fromCore;
+  expect(parseMacView(withoutNoAnswer)).toBeNull();
   expect(
     parseMacView({ ...fromCore, agents: [{ ...fromCore.agents[0], mood: "happy" }] }),
   ).toBeNull();
