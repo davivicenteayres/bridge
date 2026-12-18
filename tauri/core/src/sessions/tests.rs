@@ -779,7 +779,7 @@ async fn only_a_session_that_stopped_leaves_the_list() {
     assert_eq!(
         sessions.remove("5af853de").await,
         Err(SessionError::Failed(
-            "Tirar a sessão da lista saiu com erro 1: busy".to_owned()
+            "o claude saiu com erro 1: busy".to_owned()
         ))
     );
 }

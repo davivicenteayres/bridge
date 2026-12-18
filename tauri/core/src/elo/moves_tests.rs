@@ -6,6 +6,7 @@ use serde_json::value::RawValue;
 
 use super::command::Park;
 use super::*;
+use crate::log::Level;
 
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
 
@@ -106,6 +107,7 @@ struct FakeApprover {
     answer: Option<ApprovalAnswer>,
     asked: Mutex<Vec<ApprovalAsk>>,
     dropped: Arc<AtomicBool>,
+    notes: Mutex<Vec<String>>,
 }
 
 impl FakeApprover {
@@ -122,6 +124,13 @@ impl FakeApprover {
 
     fn asked(&self) -> Vec<ApprovalAsk> {
         self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn notes(&self) -> Vec<String> {
+        self.notes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -143,6 +152,13 @@ impl Approver for FakeApprover {
                 None => std::future::pending().await,
             }
         })
+    }
+
+    fn note(&self, _level: Level, line: &str) {
+        self.notes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(line.to_owned());
     }
 }
 
@@ -463,6 +479,8 @@ impl Approver for ScriptedApprover {
             .unwrap_or(ApprovalAnswer::Refused);
         Box::pin(std::future::ready(answer))
     }
+
+    fn note(&self, _level: Level, _line: &str) {}
 }
 
 const OTHER: &str = "0f0f0f0f-1111-4222-8333-444455556666";
@@ -939,4 +957,99 @@ async fn the_demo_brings_a_batch_with_a_step_for_each_agent() {
     assert!(outcomes.iter().all(|o| matches!(o, MoveOutcome::Done(_))));
     assert_eq!(outcomes.len(), 3);
     assert_eq!(agents, vec![0, 0, 0, 1, 1, 1, 2, 2, 2]);
+}
+
+#[tokio::test]
+async fn the_log_gets_the_mac_result_in_fixed_words_after_the_signature_goes() {
+    let mut mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(signed());
+    run(&mac, &approver).await;
+    assert_eq!(
+        approver.notes(),
+        ["Resultado do Mac: crossing.toWindows, feito."]
+    );
+    assert_eq!(approver.asked()[0].agents, 1);
+    mac.answer = Err(EloError::Refused(Failure {
+        code: "not_allowed".to_owned(),
+        message: "A sessão side-project-b1 em /Users/dev não abriu.".to_owned(),
+    }));
+    let approver = FakeApprover::answering(signed());
+    run(&mac, &approver).await;
+    assert_eq!(
+        approver.notes(),
+        ["Resultado do Mac: crossing.toWindows, o Mac recusou."]
+    );
+    mac.answer = Err(EloError::Closed);
+    let approver = FakeApprover::answering(signed());
+    run(&mac, &approver).await;
+    assert_eq!(
+        approver.notes(),
+        ["Resultado do Mac: crossing.toWindows, o elo caiu."]
+    );
+}
+
+#[tokio::test]
+async fn a_refusal_or_a_failed_hello_sends_nothing_so_no_mac_result_is_logged() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    for answer in [
+        ApprovalAnswer::Refused,
+        ApprovalAnswer::Failed("O Windows Hello não abriu.".to_owned()),
+    ] {
+        let approver = FakeApprover::answering(answer);
+        run(&mac, &approver).await;
+        assert!(approver.notes().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn an_approval_that_never_comes_leaves_the_deadline_line() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::never();
+    run_move_within(
+        &mac,
+        &approver,
+        "Trazer @b1 pra cá".to_owned(),
+        &bring(),
+        Duration::from_millis(30),
+        |_| {},
+    )
+    .await;
+    assert_eq!(approver.notes(), [EXPIRED_LINE]);
+}
+
+#[test]
+fn a_batch_result_says_only_how_many_came_failed_or_were_not_tried() {
+    let sessions = vec![SESSION.to_owned(), OTHER.to_owned(), THIRD.to_owned()];
+    let command = Command::CrossingToWindowsBatch(Sessions {
+        sessions: sessions.clone(),
+    });
+    assert_eq!(agents_in(&command), 3);
+    let answer = batch_answer(&[(SESSION, "crossed"), (OTHER, "failed"), (THIRD, "notTried")]);
+    let line = result_line(&command, Ok(&answer));
+    assert_eq!(
+        line,
+        "Resultado do Mac: crossing.toWindowsBatch, 1 de 3 vieram, 1 falharam, 1 ficaram sem tentar."
+    );
+    for session in [SESSION, OTHER, THIRD] {
+        assert!(!line.contains(session));
+    }
+    assert_eq!(
+        result_line(&command, Ok("{}")),
+        "Resultado do Mac: crossing.toWindowsBatch, não deu pra ler quem veio."
+    );
+}
+
+#[test]
+fn park_resume_and_builds_carry_no_agent_count() {
+    assert_eq!(agents_in(&MacMove::Park.command()), 0);
+    assert_eq!(agents_in(&MacMove::Resume.command()), 0);
+    assert_eq!(
+        agents_in(
+            &MacMove::Stop {
+                session: SESSION.to_owned()
+            }
+            .command()
+        ),
+        1
+    );
 }

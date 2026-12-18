@@ -8,6 +8,7 @@ public protocol EloMac: Sendable {
     func seats() async -> ChannelSeats?
     func history() async -> GameHistory
     func settings() async -> MacSettings
+    func stuck() async -> [CrossingRecord]
 }
 
 public enum EloOut {
@@ -128,6 +129,26 @@ public enum EloOut {
         }
     }
 
+    public struct Stuck: Sendable, Equatable, Encodable {
+        public var agent: String
+        public var session: String
+        public var lastStep: String?
+        public var partlyUndone: Bool
+        public var seconds: Int
+
+        public init(_ record: CrossingRecord, now: Date) {
+            agent = record.agent.handle
+            session = record.agent.sessionID
+            lastStep = record.lastStepDone?.title
+            partlyUndone = record.partlyUndone
+            seconds = Swift.max(0, Int(now.timeIntervalSince(record.startedAt)))
+        }
+    }
+
+    public struct StuckCrossings: Sendable, Equatable, Encodable {
+        public var crossings: [Stuck]
+    }
+
     public struct History: Sendable, Equatable, Encodable {
         public var sessions: [GameSession]
         public var problems: [String]
@@ -190,7 +211,7 @@ public actor EloConversation {
         }
     }
 
-    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .macSettings, .eloPing]
+    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .macStuck, .macSettings, .eloPing]
 
     let mac: any EloMac
     let moves: EloMoves?
@@ -276,6 +297,9 @@ public actor EloConversation {
             let history = await mac.history()
             return EloOut.ok(
                 id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems.isEmpty ? [] : [Elo.historyUnread]))
+        case .macStuck:
+            let at = now()
+            return EloOut.ok(id, EloOut.StuckCrossings(crossings: await mac.stuck().map { EloOut.Stuck($0, now: at) }))
         case .macSettings:
             return EloOut.ok(id, EloOut.Settings(await mac.settings()))
         case .macPresets, .sessionStart, .sessionStop:

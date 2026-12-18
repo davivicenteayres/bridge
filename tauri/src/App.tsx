@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
+import { tellFont } from "./design/font.ts";
 import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
 import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
@@ -28,11 +30,13 @@ function Content({
   tab,
   here,
   link,
+  marked,
   asks,
 }: {
   tab: TabId;
   here: Here;
   link: EloLinkState | null;
+  marked: string | null;
   asks: TrayAsks;
 }) {
   switch (tab) {
@@ -43,7 +47,7 @@ function Content({
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
-      return <LiveRequestsTab />;
+      return <LiveRequestsTab marked={marked} />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
@@ -57,6 +61,7 @@ export function Shell({
   status = unknownStatus,
   start = firstTab,
   over,
+  focus = null,
   asks = noTrayAsks,
 }: {
   here: Here;
@@ -64,9 +69,15 @@ export function Shell({
   status?: ShellStatus;
   start?: TabId;
   over?: ReactNode | undefined;
+  focus?: BuildFocus | null;
   asks?: TrayAsks;
 }) {
-  const [tab, setTab] = useState<TabId>(start);
+  const [tab, setTab] = useState<TabId>(focus ? "requests" : start);
+  const [followed, setFollowed] = useState(focus?.at ?? 0);
+  if (focus && focus.at !== followed) {
+    setFollowed(focus.at);
+    setTab("requests");
+  }
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks]);
   const mac = hereComputer(here) === "mac";
@@ -99,7 +110,7 @@ export function Shell({
           <RefreshButton />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} link={link} asks={asks} />
+          <Content tab={tab} here={here} link={link} marked={focus?.request ?? null} asks={asks} />
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
@@ -122,10 +133,13 @@ export function App() {
   const status = useShellStatus();
   const approval = useApproval();
   const [refresh] = useState(refresher);
+  const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
 
   useEffect(() => watchVisibility(document, tellCore), []);
+
+  useEffect(() => tellFont(document), []);
 
   useEffect(() => {
     let current = true;
@@ -191,6 +205,7 @@ export function App() {
           status={status}
           start={start}
           over={over}
+          focus={focus}
           asks={asks}
         />
       </MacViewProvider>

@@ -647,6 +647,12 @@ Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/k
    "Aprovado: o build roda no Mac, e o resultado sai no canal.". De novo com **"Negar"**: o Hello
    também abre, o canal recebe "Negado pelo Windows. Nada foi rodado.". De novo respondendo no Touch
    ID do Mac: o pedido some da aba do Windows em até 5 s.
+   **O aviso (T6625):** com a Bridge do Windows **na bandeja, sem janela**, o `b3` pede outro build.
+   Em até 10 s aparece o aviso do Windows "Um pedido de build espera você", com o nome do repo;
+   clicar nele **enquanto está na tela** traz a janela na aba Pedidos com o cartão marcado "Veio do
+   aviso". De novo, deixando o aviso ir pra **Central de Notificações** e clicando lá: a Bridge abre
+   de novo (a segunda volta pra primeira) e cai na aba Pedidos com o cartão marcado. Um pedido que
+   continua esperando não avisa de novo. No log: "Aviso do pedido de build … na tela.".
 6. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
    `jobs/<id>` nos dois.
 → caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows, controlando os dois
@@ -724,8 +730,21 @@ sessões de verdade.
    memória passar do teto.
 2. 🔑 **Com 5 sessões:** "+ Sessão" 5 vezes, em Haiku, em pastas de teste. Repetir o comando.
    **Teto:** até 150 MB de pico e 1% de CPU de média (a mediana das três medidas), nas duas pesagens.
-3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
+3. 🔑 **Na bandeja (T6590):** com as 5 sessões, fechar a janela da Bridge (ela vai pra bandeja), esperar
+   15 s e repetir o comando com `-Tray -TrayMaxCpu 0.2`. Ele pesa contra o teto da bandeja, **100 MB de pico e 0,2% de CPU**. No CI
+   a CPU da bandeja só cai em 1%, porque lá o processo principal do WebView2 sozinho passa de 0,2%:
+   as olhadas da tela param com a janela escondida (T5664), então a CPU fica abaixo da pesagem à vista.
+4. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
+
+**A régua da CPU (T7191):** a CPU não entra na régua do CI, porque varia demais no runner. O +25% dela
+se confere aqui, a cada fase da "cara do Mac" (spec #2818) que entrar: a Bridge instalada **parada** (passo
+1) vai até **0,09%**, os 0,07% do W10 de 18/12 (#6901, `docs/regua-windows.json`, `cpuAoVivo`) ×1,25.
+
+**A fonte (T7567):** com a Bridge instalada aberta (passo 1), o `bridge.log` tem que dizer
+`A página usa a fonte Segoe UI Variable Text.`, uma vez por abertura. Se disser "a Segoe UI antiga"
+ou "a fonte do sistema", a tela do Windows não está com a fonte do Mac. A prova a olho é um print
+com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os números).
 
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma
 

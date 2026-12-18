@@ -27,12 +27,15 @@ mod tests;
 
 pub use approval::{HEADER, signed_text};
 pub use approvals::{
-    ApprovalCard, ApprovalChanges, Approvals, BUSY, DemoHello, EXPIRED, Signer, demo_ask,
+    ApprovalCard, ApprovalChanges, Approvals, BUSY, BUSY_LINE, DemoHello, EXPIRED, EXPIRED_LINE,
+    HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE, REFUSED_LINE,
+    SignFailure, Signer, asked_line, demo_ask,
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{
-    Approval, Challenge, EloClient, EloConnection, EloError, Failure, MacHello, PING_EVERY,
-    Progress, QUIET, VERSION, connect, text_to_sign,
+    Approval, Challenge, EloClient, EloConnection, EloError, Failure, HELLO_WAIT, LIFE_WAIT,
+    MacHello, PING_EVERY, Progress, QUIET, REPLACED, Replace, VERSION, connect, connect_within,
+    text_to_sign,
 };
 pub use command::{Command, Join, NoArgs, Pair, Request, Session, Sessions, Start, sha256_hex};
 pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};
@@ -40,10 +43,10 @@ pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use moves::{
-    APPROVE_WITHIN, Asked, BATCH_ACTION, DemoMover, LINK_DOWN, MAX_BATCH, MOVING, MacMove,
-    MacMover, MoveGate, MoveKind, MoveOutcome, MoveResult, MoveStep, MoveTurn, MoverFuture,
-    NONCE_LIFE, NOT_SIGNABLE, batch_outcomes, batch_title, numbered, run_move, run_move_within,
-    run_moves,
+    APPROVE_WITHIN, Asked, BATCH_ACTION, DemoMover, LATE_LINE, LINK_DOWN, MAX_BATCH, MOVING,
+    MacMove, MacMover, MoveGate, MoveKind, MoveOutcome, MoveResult, MoveStep, MoveTurn,
+    MoverFuture, NONCE_LIFE, NOT_SIGNABLE, agents_in, batch_outcomes, batch_title, numbered,
+    result_line, run_move, run_move_within, run_moves,
 };
 pub use pair::pair_code;
 pub use pairing::{

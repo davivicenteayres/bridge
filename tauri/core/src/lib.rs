@@ -7,6 +7,7 @@ pub mod demo;
 pub mod elo;
 mod fake;
 mod game_mode;
+pub mod glass;
 mod history;
 mod history_screen;
 pub mod instance;
@@ -23,6 +24,7 @@ mod settings;
 mod stamp;
 pub mod terminal;
 pub mod terminal_window;
+pub mod trace;
 pub mod tray_menu;
 pub mod window;
 

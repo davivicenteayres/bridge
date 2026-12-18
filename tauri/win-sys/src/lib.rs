@@ -10,6 +10,8 @@ mod instance;
 mod job;
 #[cfg(windows)]
 mod pipe;
+#[cfg(windows)]
+mod registry;
 mod sddl;
 
 #[cfg(windows)]
@@ -25,5 +27,10 @@ pub use instance::{BRIDGE_INSTANCE, FirstInstance, Instance, SecondInstance, cla
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]
-pub use pipe::{ELO_PIPE, PipeError, create_owner_only_pipe, current_user_sid};
+pub use pipe::{
+    ELO_INSTANCES, ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe,
+    current_user_sid,
+};
+#[cfg(windows)]
+pub use registry::{Hive, read_dword, read_text};
 pub use sddl::{is_sid, owner_only_sddl};

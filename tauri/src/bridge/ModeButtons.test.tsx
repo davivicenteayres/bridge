@@ -6,7 +6,9 @@ import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import {
   act,
+  closeFreeMenu,
   closedUi,
+  decide,
   ConfirmFree,
   ModeButtons,
   ModeControls,
@@ -55,6 +57,7 @@ function controls(
       asking={null}
       menuOpen={extra.menuOpen ?? false}
       onMenu={nothing}
+      onCloseMenu={nothing}
       onAsk={nothing}
       onConfirm={nothing}
       onCancelAsk={nothing}
@@ -323,4 +326,38 @@ test("Religar from the tray starts like the Ponte button, and an ask that no lon
   expect(trayAction(working, false, { id: 4, ask: "wake" })).toBeNull();
   expect(trayAction(working, true, { id: 5, ask: "free" })).toBeNull();
   expect(trayAction(free, true, { id: 6, ask: "wake" })).toBeNull();
+});
+
+test("the two ways close on a click outside them or on Esc, hand the focus back to the button and free nothing", () => {
+  const page = new EventTarget();
+  const said: string[] = [];
+  let clickInside = false;
+  const stop = closeFreeMenu(
+    page,
+    () => clickInside,
+    () => said.push("focus"),
+    () => said.push("close"),
+  );
+  clickInside = true;
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(said).toEqual([]);
+  clickInside = false;
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(said).toEqual(["focus", "close"]);
+  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  expect(said).toEqual(["focus", "close", "focus", "close"]);
+  stop();
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(said).toEqual(["focus", "close", "focus", "close"]);
+
+  const { source, runs } = counting();
+  const opened = act(closedUi, { kind: "open" }, (target) => void source.run(target, nothing));
+  const closed = act(opened, { kind: "closeMenu" }, (target) => void source.run(target, nothing));
+  expect(closed).toEqual(closedUi);
+  expect(runs).toEqual([]);
+});
+
+test("closing the menu leaves an open confirmation alone", () => {
+  const asking = { menuOpen: false, asking: "free" as const };
+  expect(decide(asking, { kind: "closeMenu" })).toEqual({ ui: asking, run: null });
 });

@@ -32,6 +32,14 @@ pub fn open_window<T>(
     Err(WEBVIEW_BUSY.to_owned())
 }
 
+pub fn opened_line(took: Duration, glass: Option<crate::glass::Glass>) -> String {
+    let glass = glass.map_or("sem vidro", crate::glass::Glass::label);
+    format!(
+        "A janela foi criada {} ms depois do começo do .setup ({glass}).",
+        took.as_millis()
+    )
+}
+
 pub fn retried_line(tries: u32) -> String {
     format!(
         "A pasta do WebView2 estava em uso por uma Bridge que fechou; a janela abriu na tentativa {tries}."
@@ -45,6 +53,18 @@ mod tests {
     use super::*;
 
     const BUSY: &str = "runtime error: failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x800700AA), message: \"The requested resource is in use.\" })";
+
+    #[test]
+    fn the_opened_line_says_how_long_the_setup_took_and_the_glass() {
+        assert_eq!(
+            opened_line(Duration::from_millis(1234), None),
+            "A janela foi criada 1234 ms depois do começo do .setup (sem vidro)."
+        );
+        assert_eq!(
+            opened_line(Duration::from_millis(80), Some(crate::glass::Glass::Mica)),
+            "A janela foi criada 80 ms depois do começo do .setup (Mica)."
+        );
+    }
 
     #[test]
     fn only_the_resource_in_use_error_is_busy() {

@@ -15,12 +15,18 @@ export const requestTexts = {
   approve: "Aprovar",
   deny: "Negar",
   alsoMac: "O Touch ID do Mac também pode responder: vale o primeiro.",
+  fromAlert: "Veio do aviso",
 };
 
-function BuildCard({ build, moves }: { build: BuildLine; moves: Moves }) {
+function BuildCard({ build, moves, marked }: { build: BuildLine; moves: Moves; marked: boolean }) {
   const busy = moves.running;
   return (
-    <Glass className="card request-build" tint="orange" label={`Pedido de build do @${build.from}`}>
+    <Glass
+      className={marked ? "card request-build marked" : "card request-build"}
+      tint="orange"
+      label={`Pedido de build do @${build.from}`}
+    >
+      {marked ? <p className="marked-note">{requestTexts.fromAlert}</p> : null}
       <p>
         <b>@{build.from}</b> pede pra rodar <code>{build.command}</code> no {build.repo}.
       </p>
@@ -72,19 +78,34 @@ function Empty({ text, detail }: { text: string; detail?: string }) {
   );
 }
 
-export function RequestsTab({ mac, moves = noMoves }: { mac: MacView | null; moves?: Moves }) {
+export function RequestsTab({
+  mac,
+  moves = noMoves,
+  marked = null,
+}: {
+  mac: MacView | null;
+  moves?: Moves;
+  marked?: string | null;
+}) {
   const lines = [{ text: requestTexts.lead }];
   const builds = mac?.builds;
   return (
     <Page title="Pedidos" lines={lines}>
       {mac === null || mac.link === "notLinked" ? (
-        <Empty text={requestTexts.notLinked} />
+        <Empty text={mac?.problem ?? requestTexts.notLinked} />
       ) : builds === null || builds === undefined ? (
         <Empty text={requestTexts.notServed} />
       ) : builds.length === 0 ? (
         <Empty text={requestTexts.none} detail={requestTexts.noneDetail} />
       ) : (
-        builds.map((build) => <BuildCard key={build.request} build={build} moves={moves} />)
+        builds.map((build) => (
+          <BuildCard
+            key={build.request}
+            build={build}
+            moves={moves}
+            marked={build.request === marked}
+          />
+        ))
       )}
       <MoveNoteLine moves={moves} />
     </Page>
@@ -95,8 +116,8 @@ export function waitingBuilds(mac: MacView | null): number {
   return mac?.builds?.length ?? 0;
 }
 
-export function LiveRequestsTab() {
+export function LiveRequestsTab({ marked = null }: { marked?: string | null }) {
   const mac = useSharedMacView();
   const moves = useMacMoves(mac?.link ?? null);
-  return <RequestsTab mac={mac} moves={moves} />;
+  return <RequestsTab mac={mac} moves={moves} marked={marked} />;
 }

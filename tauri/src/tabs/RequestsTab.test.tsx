@@ -74,6 +74,9 @@ test("an answer the Mac does not announce keeps its button off, and so does a ru
 test("each state of the Mac says what is going on", () => {
   expect(say(null)).toContain(requestTexts.notLinked);
   expect(say(unlinked)).toContain(requestTexts.notLinked);
+  const quiet = "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+  expect(say({ ...unlinked, problem: quiet })).toContain(quiet);
+  expect(say({ ...unlinked, problem: quiet })).not.toContain(requestTexts.notLinked);
   expect(say(view(null))).toContain(requestTexts.notServed);
   expect(say(view([]))).toContain(requestTexts.none);
   expect(say(view([]))).not.toContain("Aprovar");
@@ -119,4 +122,16 @@ test("a Mac that does not serve builds is told apart from an old one in one sent
   const said = say(view(null));
   expect(said).toContain("Atender pedidos");
   expect(said).toContain("atualize a Bridge do Mac");
+});
+
+test("the card the alert opened is marked, and only that one", () => {
+  const other: BuildLine = { ...build, request: "req-2", command: "lint" };
+  const html = renderToStaticMarkup(<RequestsTab mac={view([build, other])} marked="req-2" />);
+  const cards = html.split("<section").slice(1);
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).not.toContain("marked");
+  expect(cards[1]).toContain("request-build marked");
+  expect(plain(cards[1] ?? "")).toContain(requestTexts.fromAlert);
+  expect(plain(html).split(requestTexts.fromAlert)).toHaveLength(2);
+  expect(say(view([build]))).not.toContain(requestTexts.fromAlert);
 });

@@ -11,8 +11,13 @@ use crate::elo::{Command, EloClient, EloError, NoArgs};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
+mod build_alerts;
 mod over_elo;
+mod read_trail;
 
+pub use build_alerts::{
+    ALERT_BODY_UNNAMED, ALERT_TITLE, BuildAlert, BuildAlerts, alert_body, alert_project,
+};
 pub use over_elo::{CurrentMac, OverElo, mac_source};
 
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
@@ -20,6 +25,9 @@ pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
     "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
 pub const LINK_LOST: &str = "O elo com o Mac caiu.";
+pub const NO_ANSWER_YET: &str =
+    "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+pub const NO_ANSWER: &str = "O Mac está ligado, mas não respondeu.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,6 +217,7 @@ pub struct MacReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MacProblem {
     NotLinked,
+    NoAnswer,
     Failed(String),
 }
 
@@ -487,8 +496,9 @@ fn problem_of(error: EloError) -> MacProblem {
         EloError::Closed
         | EloError::Bye(_)
         | EloError::Io(_)
-        | EloError::TimedOut
-        | EloError::Silent => MacProblem::NotLinked,
+        | EloError::Silent
+        | EloError::Replaced => MacProblem::NotLinked,
+        EloError::TimedOut => MacProblem::NoAnswer,
         EloError::Refused(failure) => MacProblem::Failed(failure.message),
         EloError::TooLong
         | EloError::BadLine
@@ -500,37 +510,36 @@ fn problem_of(error: EloError) -> MacProblem {
     }
 }
 
-pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
-    let status = mac
-        .ask(&Command::MacStatus(NoArgs {}))
-        .await
-        .map_err(problem_of)?;
-    let sessions = mac
-        .ask(&Command::MacSessions(NoArgs {}))
-        .await
-        .map_err(problem_of)?;
-    let seats = mac
-        .ask(&Command::MacSeats(NoArgs {}))
-        .await
-        .map_err(problem_of)?;
+pub struct Missed {
+    pub action: &'static str,
+    pub error: EloError,
+}
+
+async fn asked<T: DeserializeOwned + Send>(
+    mac: &impl MacAsk,
+    command: Command,
+) -> Result<T, Missed> {
+    mac.ask(&command).await.map_err(|error| Missed {
+        action: command.action(),
+        error,
+    })
+}
+
+pub async fn read_traced(mac: &impl MacAsk) -> Result<MacReading, Missed> {
+    let status = asked(mac, Command::MacStatus(NoArgs {})).await?;
+    let sessions = asked(mac, Command::MacSessions(NoArgs {})).await?;
+    let seats = asked(mac, Command::MacSeats(NoArgs {})).await?;
     let settings = if mac
         .announced()
         .iter()
         .any(|action| action == SETTINGS_ACTION)
     {
-        Some(
-            mac.ask(&Command::MacSettings(NoArgs {}))
-                .await
-                .map_err(problem_of)?,
-        )
+        Some(asked(mac, Command::MacSettings(NoArgs {})).await?)
     } else {
         None
     };
     let builds = if mac.announced().iter().any(|action| action == BUILDS_ACTION) {
-        let pending: MacBuilds = mac
-            .ask(&Command::BuildPending(NoArgs {}))
-            .await
-            .map_err(problem_of)?;
+        let pending: MacBuilds = asked(mac, Command::BuildPending(NoArgs {})).await?;
         Some(pending.builds)
     } else {
         None
@@ -539,10 +548,7 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
         .iter()
         .all(|wanted| mac.announced().iter().any(|action| action == wanted));
     let presets = if starts {
-        let read: MacPresets = mac
-            .ask(&Command::MacPresets(NoArgs {}))
-            .await
-            .map_err(problem_of)?;
+        let read: MacPresets = asked(mac, Command::MacPresets(NoArgs {})).await?;
         Some(read.presets)
     } else {
         None
@@ -555,6 +561,12 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
         builds,
         presets,
     })
+}
+
+pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
+    read_traced(mac)
+        .await
+        .map_err(|missed| problem_of(missed.error))
 }
 
 pub const MAC_TICK: Duration = Duration::from_secs(5);
@@ -610,15 +622,29 @@ impl MacWatch {
         }
     }
 
+    pub fn waiting_builds(&self) -> Vec<MacBuild> {
+        let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
+        if watched.problem.is_some() {
+            return Vec::new();
+        }
+        watched
+            .last
+            .as_ref()
+            .and_then(|(reading, _)| reading.builds.clone())
+            .unwrap_or_default()
+    }
+
     pub fn view(&self, now: Moment) -> MacView {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
             MacProblem::NotLinked => LINK_LOST.to_owned(),
+            MacProblem::NoAnswer => NO_ANSWER.to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
         let Some((reading, read_at)) = &watched.last else {
             return MacView::not_linked(match &watched.problem {
                 Some(MacProblem::Failed(why)) => Some(why.clone()),
+                Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
                 Some(MacProblem::NotLinked) | None => None,
             });
         };
@@ -655,6 +681,7 @@ pub struct MacLink {
     watch: MacWatch,
     source: std::sync::Arc<dyn MacSource>,
     reading: tokio::sync::Mutex<()>,
+    alerts: BuildAlerts,
 }
 
 impl MacLink {
@@ -663,6 +690,7 @@ impl MacLink {
             watch: MacWatch::default(),
             source,
             reading: tokio::sync::Mutex::new(()),
+            alerts: BuildAlerts::default(),
         }
     }
 
@@ -671,24 +699,44 @@ impl MacLink {
     }
 
     pub async fn look_now(&self) -> MacView {
-        self.read_once(Moment::now()).await;
+        self.refresh_once(Moment::now()).await;
         self.view()
     }
 
-    async fn read_once(&self, now: Moment) {
+    pub async fn read_once(&self, now: Moment) -> Vec<BuildAlert> {
+        self.refresh_once(now).await;
+        self.alerts.fresh(&self.watch.waiting_builds(), now.wall)
+    }
+
+    async fn refresh_once(&self, now: Moment) {
         match self.reading.try_lock() {
             Ok(_turn) => self.watch.refresh(self.source.as_ref(), now).await,
             Err(_reading) => drop(self.reading.lock().await),
         }
     }
 
-    pub async fn watch_forever(&self) {
+    pub fn clicked(&self, id: i32) -> Option<String> {
+        self.alerts.clicked(id)
+    }
+
+    pub fn unseen_build(&self) -> Option<String> {
+        self.alerts
+            .unseen(&self.watch.waiting_builds(), Stamp::now())
+    }
+
+    pub fn builds_seen(&self) {
+        self.alerts.all_seen();
+    }
+
+    pub async fn watch_forever(&self, alert: &(dyn Fn(BuildAlert) + Send + Sync)) {
         let mut last_read = None;
         let mut last_tick = Moment::now();
         loop {
             let now = Moment::now();
             if due(last_read, last_tick, now) {
-                self.read_once(now).await;
+                for fresh in self.read_once(now).await {
+                    alert(fresh);
+                }
                 last_read = Some(now);
             }
             last_tick = now;

@@ -3,7 +3,7 @@ use std::sync::{Mutex, PoisonError};
 
 use bridge_core::Computer;
 use bridge_core::autostart::{
-    CloseAction, on_window_close, page_line, starts_in_the_tray, wants_tray,
+    CloseAction, PageReport, PageWaiter, on_window_close, page_line, starts_in_the_tray, wants_tray,
 };
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level};
@@ -24,7 +24,16 @@ const QUIT: &str = "sair";
 pub struct Tray(AtomicBool);
 
 #[derive(Default)]
-pub struct PageHidden(AtomicBool);
+pub struct PageHidden {
+    hidden: AtomicBool,
+    report: PageReport,
+}
+
+impl PageHidden {
+    pub fn waiter(&self) -> PageWaiter {
+        self.report.waiter()
+    }
+}
 
 #[derive(Default)]
 pub struct ModeItem(Mutex<Option<MenuItem<Wry>>>);
@@ -90,9 +99,13 @@ pub fn ask_from_tray(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
-    if seen.0.swap(hidden, Ordering::Relaxed) != hidden {
+pub fn page_visibility(app: AppHandle, seen: State<'_, PageHidden>, hidden: bool) {
+    if seen.hidden.swap(hidden, Ordering::Relaxed) != hidden {
         log::write(Level::Info, Area::App, page_line(hidden));
+    }
+    seen.report.heard();
+    if !hidden {
+        crate::build_alert::page_seen(&app);
     }
 }
 
@@ -225,6 +238,7 @@ pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
             "Abriram a Bridge de novo: a janela desta voltou.",
         );
         show(&first);
+        crate::build_alert::after_second_opening(&first);
     });
     if let Some(why) = trouble {
         log::write(Level::Error, Area::App, &why);

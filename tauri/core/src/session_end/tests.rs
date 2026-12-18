@@ -212,6 +212,22 @@ async fn when_the_seat_cannot_be_held_nothing_stops() {
 }
 
 #[tokio::test]
+async fn when_the_seat_cannot_be_held_a_stopped_session_says_it_stays_listed() {
+    let shared = world(false, true, &["kiwi -c side-project --as b1 seat hold"]);
+    let outcome = end_in(&shared, Some(KIWI)).await;
+    let EndState::Failed(SessionError::Failed(why)) = &outcome.state else {
+        panic!("should fail: {outcome:?}");
+    };
+    assert!(why.ends_with("A sessão continua na lista."), "{why}");
+    assert!(!why.contains("não parou"), "{why}");
+    assert!(
+        !log(&shared)
+            .iter()
+            .any(|line| line.starts_with("claude rm"))
+    );
+}
+
+#[tokio::test]
 async fn a_hold_without_a_token_also_stops_nothing() {
     let shared = world(true, true, &[]);
     let inside = Arc::clone(&shared);
@@ -299,7 +315,7 @@ async fn when_the_removal_is_refused_the_stopped_session_stays_listed_and_the_se
     let outcome = end_in(&shared, Some(KIWI)).await;
     assert_eq!(
         outcome.state,
-        EndState::StoppedButListed("Tirar a sessão da lista saiu com erro 1: não deu".to_owned())
+        EndState::StoppedButListed("o claude saiu com erro 1: não deu".to_owned())
     );
     assert_eq!(outcome.freed_seat.as_deref(), Some("b1"));
 }
@@ -443,6 +459,20 @@ fn the_notice_tells_what_happened() {
         notice(&failed, &alive, Computer::Mac),
         "Não parei a sessão side-project-b1: não deu"
     );
+}
+
+#[test]
+fn a_removal_that_fails_says_the_session_stays_listed_and_why_never_that_it_did_not_stop() {
+    let stopped = session(false, Some("0b03f76f"), Kind::Background);
+    let failed = EndOutcome::failed(SessionError::Failed(
+        "o claude saiu com erro 1: couldn't remove 0b03f76f".to_owned(),
+    ));
+    let text = notice(&failed, &stopped, Computer::Windows);
+    assert_eq!(
+        text,
+        "Não tirei a sessão side-project-b1 da lista: o claude saiu com erro 1: couldn't remove 0b03f76f"
+    );
+    assert!(!text.contains("parei"));
 }
 
 #[test]
