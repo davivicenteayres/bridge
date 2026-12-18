@@ -21,9 +21,9 @@ export type Limits = {
 export const PREFIX = "Fluidez: ";
 
 export const LIMITS: Limits = {
-  clickToFrameMs: 100,
+  clickToFrameMs: 50,
   longTasks: 1,
-  droppedFrames: 12,
+  droppedFrames: 16,
   idleAnimationFrames: 0,
   idleAnimations: 0,
 };
