@@ -2,6 +2,7 @@ import Foundation
 
 public protocol EloMac: Sendable {
     var bridgeVersion: String { get }
+    var parkWait: Duration { get }
     func host() async -> MacHostState
     func sessions() async -> BackgroundSessionList
     func seats() async -> ChannelSeats?
@@ -18,8 +19,9 @@ public enum EloOut {
         public var memoryUsedBytes: UInt64
         public var memoryTotalBytes: UInt64
         public var availableBytes: UInt64
+        public var parkWaitSeconds: Int
 
-        public init(bridge: String, host: MacHostState) {
+        public init(bridge: String, host: MacHostState, parkWait: Duration) {
             self.bridge = bridge
             onPower = host.onPower
             lidOpen = host.lidOpen
@@ -27,6 +29,7 @@ public enum EloOut {
             memoryUsedBytes = host.memory.usedBytes
             memoryTotalBytes = host.memory.totalBytes
             availableBytes = host.availableBytes
+            parkWaitSeconds = Int(parkWait.components.seconds)
         }
     }
 
@@ -260,7 +263,7 @@ public actor EloConversation {
         }
         switch request.command {
         case .macStatus:
-            return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host()))
+            return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host(), parkWait: mac.parkWait))
         case .macSessions:
             let list = await mac.sessions()
             return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem.map { _ in Elo.sessionsUnread }))

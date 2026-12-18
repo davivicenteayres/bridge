@@ -21,7 +21,7 @@ public struct MacParker: Sendable {
 
     public init(
         store: ParkedSessionsStore = ParkedSessionsStore(url: ParkedSessionsStore.macURL),
-        waitLimit: Duration = .seconds(180),
+        waitLimit: Duration = MacParker.defaultWaitLimit,
         pollEvery: Duration = .seconds(2),
         config: BackgroundSessionsConfig = BackgroundSessionsConfig(),
         runner: any CommandRunner = ProcessRunner()
@@ -30,6 +30,19 @@ public struct MacParker: Sendable {
         self.waitLimit = waitLimit
         self.pollEvery = pollEvery
         self.sessions = BackgroundSessions(device: .mac, config: config, runner: runner)
+    }
+
+    public static let defaultWaitLimit: Duration = .seconds(180)
+
+    public static func waitWords(seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds) s" }
+        let minutes = seconds / 60
+        let rest = seconds % 60
+        return rest == 0 ? "\(minutes) min" : "\(minutes) min e \(rest) s"
+    }
+
+    public static func turnNote(waitSeconds: Int) -> String {
+        "Quem está no meio de um turno tem até \(waitWords(seconds: waitSeconds)) pra terminar; quem não terminar fica ligado. Com \"agora\", todos param na hora."
     }
 
     static let resumeOpening = "O Mac voltou do \"Desligar tudo\"."

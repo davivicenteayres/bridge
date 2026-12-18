@@ -14,6 +14,7 @@ import {
   noMoves,
   noteOf,
   parkMessage,
+  waitWords,
   parseResults,
   parseStep,
   resultNote,
@@ -258,7 +259,7 @@ test("the Mac header's button sits on the right, like ＋ Sessão on the Windows
 
 test("turning the Mac off asks first, like the Mac: wait for a safe point or stop now", () => {
   const html = renderToStaticMarkup(
-    <ParkCard message={parkMessage(2, 1)} canNow onPick={() => {}} onCancel={() => {}} />,
+    <ParkCard message={parkMessage(2, 1, 180)} canNow onPick={() => {}} onCancel={() => {}} />,
   );
   const text = plain(html);
   expect(text).toContain("Desligar todos os agentes do Mac?");
@@ -269,20 +270,36 @@ test("turning the Mac off asks first, like the Mac: wait for a safe point or sto
   );
   const old = plain(
     renderToStaticMarkup(
-      <ParkCard message={parkMessage(1, 0)} canNow={false} onPick={() => {}} onCancel={() => {}} />,
+      <ParkCard
+        message={parkMessage(1, 0, 180)}
+        canNow={false}
+        onPick={() => {}}
+        onCancel={() => {}}
+      />,
     ),
   );
   expect(old).not.toContain("sem esperar");
 });
 
 test("the choice says what stops and what stays, and both kinds ask the Mac for mac.park", () => {
-  expect(parkMessage(2, 1)).toStartWith("As 2 sessões em segundo plano do Mac param");
-  expect(parkMessage(2, 1)).toContain("A aberta num terminal fica ligada.");
-  expect(parkMessage(1, 3)).toStartWith("A sessão em segundo plano do Mac para, e o assento dela");
-  expect(parkMessage(1, 3)).toContain("As 3 abertas num terminal ficam ligadas.");
-  expect(parkMessage(1, 0)).not.toContain("terminal");
-  expect(parkMessage(1, 0)).toContain('Com "agora", todas param na hora.');
+  expect(parkMessage(2, 1, 180)).toStartWith("As 2 sessões em segundo plano do Mac param");
+  expect(parkMessage(2, 1, 180)).toContain("A aberta num terminal fica ligada.");
+  expect(parkMessage(1, 3, 180)).toStartWith(
+    "A sessão em segundo plano do Mac para, e o assento dela",
+  );
+  expect(parkMessage(1, 3, 180)).toContain("As 3 abertas num terminal ficam ligadas.");
+  expect(parkMessage(1, 0, 180)).not.toContain("terminal");
+  expect(parkMessage(1, 0, 180)).toContain('Com "agora", todos param na hora.');
   expect(actionOf.parkNow).toBe("mac.park");
+});
+
+test("the minutes of the wait come from the Mac, and an older Mac gets no number", () => {
+  expect(parkMessage(1, 0, 180)).toContain("tem até 3 min pra terminar");
+  expect(parkMessage(1, 0, 300)).toContain("tem até 5 min pra terminar");
+  expect(parkMessage(1, 0, 90)).toContain("tem até 1 min e 30 s pra terminar");
+  expect(parkMessage(1, 0, 45)).toContain("tem até 45 s pra terminar");
+  expect(parkMessage(1, 0, null)).toContain("tem um tempo pra terminar");
+  expect(waitWords(120)).toBe("2 min");
 });
 
 test("the Mac's sessions seen from the Windows carry no running time", () => {

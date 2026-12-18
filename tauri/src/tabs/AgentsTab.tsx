@@ -479,7 +479,11 @@ export function AwayCard({
       </div>
       {choosing && mac ? (
         <ParkDialog
-          message={parkMessage(mac.background.length, mac.inTerminal.length)}
+          message={parkMessage(
+            mac.background.length,
+            mac.inTerminal.length,
+            mac.status?.parkWaitSeconds ?? null,
+          )}
           canNow={moves.can("parkNow")}
           onPick={(kind) => {
             setChoosing(false);

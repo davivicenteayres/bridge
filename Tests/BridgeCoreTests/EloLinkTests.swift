@@ -47,6 +47,7 @@ final class FakeEloTransport: EloTransport {
 
 struct GatedMac: EloMac {
     let bridgeVersion = "0.1.0"
+    let parkWait: Duration = .seconds(180)
     let gate: AsyncStream<Void>
 
     func host() async -> MacHostState {

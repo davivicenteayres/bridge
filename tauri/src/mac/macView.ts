@@ -13,6 +13,7 @@ export type Link = "notLinked" | "live" | "stale";
 export type MacStatus = {
   onPower: boolean | null;
   lidOpen: boolean | null;
+  parkWaitSeconds: number | null;
 };
 
 export type MacAgent = {
@@ -84,6 +85,11 @@ function optionalFlag(value: unknown): boolean | null | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
+function optionalSeconds(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
 function parseLink(value: unknown): Link | null {
   return value === "notLinked" || value === "live" || value === "stale" ? value : null;
 }
@@ -102,8 +108,11 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
   if (!isRecord(value)) return undefined;
   const onPower = optionalFlag(value["onPower"]);
   const lidOpen = optionalFlag(value["lidOpen"]);
-  if (onPower === undefined || lidOpen === undefined) return undefined;
-  return { onPower, lidOpen };
+  const parkWaitSeconds = optionalSeconds(value["parkWaitSeconds"]);
+  if (onPower === undefined || lidOpen === undefined || parkWaitSeconds === undefined) {
+    return undefined;
+  }
+  return { onPower, lidOpen, parkWaitSeconds };
 }
 
 function parseAgent(value: unknown): MacAgent | null {
