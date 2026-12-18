@@ -819,6 +819,26 @@ fn text_from_the_mac_loses_controls_and_bidi_marks_and_an_empty_one_is_nothing()
         Some("a b c d e")
     );
     assert_eq!(super::outside_line("  \u{200b}\n "), None);
+    assert_eq!(
+        super::outside_line("main\u{e0041}\u{e0042}\u{e007f}").as_deref(),
+        Some("main"),
+        "the tag characters that can smuggle hidden text are gone"
+    );
+    assert_eq!(
+        super::outside_line("a\u{1d173}b\u{890}c\u{110bd}d\u{13430}e\u{1bca0}f\u{e0001}g")
+            .as_deref(),
+        Some("a b c d e f g")
+    );
+    assert_eq!(
+        super::outside_line("x\u{e0080}y\u{50000}z\u{fffe}w").as_deref(),
+        Some("x y z w"),
+        "the empty planes and the noncharacters go too"
+    );
+    assert_eq!(
+        super::outside_line("caf\u{e9} \u{4e2d} \u{1f600} \u{e0100}").as_deref(),
+        Some("caf\u{e9} \u{4e2d} \u{1f600} \u{e0100}"),
+        "letters, emoji and the ideographic variation selectors stay"
+    );
     assert_eq!(super::outside_line(""), None);
     assert_eq!(
         super::outside_line(&"é".repeat(130)).map(|cut| cut.chars().count()),
