@@ -17,6 +17,7 @@ use crate::mac_view::{
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
 use crate::stamp::Stamp;
+use crate::terminal_window::{Desktop, Process, TopWindow};
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -47,6 +48,16 @@ pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
             .any(|argument| argument.as_ref() == DEMO_START_FLAG)
 }
 
+pub const DEMO_TRAY_ASK_FLAG: &str = "--demo-tray-ask";
+
+pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_TRAY_ASK_FLAG)
+}
+
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
 pub const DEMO_BUILD_ALERT_FLAG: &str = "--demo-build-alert";
 
@@ -64,6 +75,16 @@ pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
         && words
             .iter()
             .any(|argument| argument.as_ref() == DEMO_SHEET_FLAG)
+}
+
+pub const DEMO_MENU_FLAG: &str = "--demo-menu";
+
+pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_MENU_FLAG)
 }
 
 pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -130,17 +151,61 @@ pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
+pub fn demo_webview_dir() -> PathBuf {
+    demo_data_dir().join("WebView2")
+}
+
+pub const FORGET_TRIES: u32 = 15;
+pub const FORGET_WAIT: Duration = Duration::from_millis(200);
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        other => other,
+    forget_demo_data_with(
+        folder,
+        |path| std::fs::remove_dir_all(path),
+        std::thread::sleep,
+    )
+}
+
+pub fn forget_demo_data_with(
+    folder: &Path,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+    mut wait: impl FnMut(Duration),
+) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for tries in 1..=FORGET_TRIES {
+        match remove(folder) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                last = Err(error);
+                if tries < FORGET_TRIES {
+                    wait(FORGET_WAIT);
+                }
+            }
+        }
     }
+    last
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
     turn_wait: Duration::from_secs(4),
     poll_every: Duration::from_secs(1),
 };
+
+pub const DEMO_FREE_FLAG: &str = "--demo-free";
+
+pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
+    turn_wait: Duration::from_secs(60),
+    poll_every: Duration::from_secs(1),
+};
+
+pub fn wants_demo_free<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_FREE_FLAG)
+}
 
 pub fn demo_runner(computer: Computer, count: usize) -> Arc<dyn CommandRunner> {
     Arc::new(DemoRunner::with_sessions(computer, count))
@@ -271,6 +336,7 @@ impl DemoMac {
                 memory_used_bytes: 9_663_676_416,
                 memory_total_bytes: 17_179_869_184,
                 available_bytes: 7_516_192_768,
+                park_wait_seconds: Some(180),
             },
             sessions: MacSessions {
                 sessions: vec![
@@ -674,6 +740,45 @@ pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, History
     Ok(store)
 }
 
+const DEMO_SHELL: u32 = 1001;
+const DEMO_CONSOLE: isize = 1;
+
+pub struct DemoDesktop;
+
+impl Desktop for DemoDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        let shell = Process {
+            id: DEMO_SHELL,
+            parent: 1000,
+            name: "cmd.exe".to_owned(),
+        };
+        let sessions = (4100..4300).map(|id| Process {
+            id,
+            parent: DEMO_SHELL,
+            name: "claude.exe".to_owned(),
+        });
+        Ok(std::iter::once(shell).chain(sessions).collect())
+    }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        Ok(vec![TopWindow {
+            handle: DEMO_CONSOLE,
+            process_id: DEMO_SHELL,
+            class: "ConsoleWindowClass".to_owned(),
+            visible: true,
+            owner: 0,
+        }])
+    }
+
+    fn started(&self, process_id: u32) -> Option<u64> {
+        Some(u64::from(process_id))
+    }
+
+    fn bring(&self, _window: isize) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicBool;
@@ -761,9 +866,21 @@ mod tests {
         ]));
         assert!(!wants_demo_sheet(["bridge", "--demo-new-session"]));
         assert!(!wants_demo_sheet(["bridge", "--demo"]));
+        assert!(wants_demo_menu([
+            "bridge",
+            "--demo",
+            "--section",
+            "agents",
+            "--demo-menu"
+        ]));
+        assert!(!wants_demo_menu(["bridge", "--demo-menu"]));
+        assert!(!wants_demo_menu(["bridge", "--demo", "--demo-new-session"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
         assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
+        assert!(wants_demo_free(["bridge", "--demo", "--demo-free"]));
+        assert!(!wants_demo_free(["bridge", "--demo-free"]));
+        assert!(!wants_demo_free(["bridge", "--demo"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
         assert!(wants_demo_build_alert([
@@ -773,6 +890,13 @@ mod tests {
         ]));
         assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
         assert!(!wants_demo_build_alert(["bridge", "--demo"]));
+        assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask([
+            "bridge",
+            "--demo",
+            "--demo-approval"
+        ]));
     }
 
     #[test]
@@ -872,6 +996,60 @@ mod tests {
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
         Ok(())
+    }
+
+    #[test]
+    fn the_demo_webview_profile_lives_in_the_demo_folder() {
+        assert!(demo_webview_dir().starts_with(demo_data_dir()));
+        assert_ne!(demo_webview_dir(), demo_data_dir());
+    }
+
+    fn held(times: u32) -> impl FnMut(&Path) -> std::io::Result<()> {
+        let mut left = times;
+        move |_| {
+            if left == 0 {
+                return Ok(());
+            }
+            left = left.saturating_sub(1);
+            Err(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "o WebView2 ainda segura um arquivo",
+            ))
+        }
+    }
+
+    #[test]
+    fn a_folder_held_for_a_moment_goes_on_a_later_try() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(3), |wait| waited.push(wait));
+        assert!(forgot.is_ok());
+        assert_eq!(waited, vec![FORGET_WAIT; 3]);
+    }
+
+    #[test]
+    fn a_folder_held_for_too_long_gives_the_error_after_all_the_tries() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(u32::MAX), |wait| {
+            waited.push(wait);
+        });
+        assert_eq!(
+            forgot.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+        assert_eq!(waited.len(), 14);
+        assert_eq!(FORGET_TRIES, 15);
+    }
+
+    #[test]
+    fn a_folder_already_gone_is_fine_without_waiting() {
+        let mut waited = 0;
+        let forgot = forget_demo_data_with(
+            Path::new("demo"),
+            |_| Err(std::io::Error::from(ErrorKind::NotFound)),
+            |_| waited += 1,
+        );
+        assert!(forgot.is_ok());
+        assert_eq!(waited, 0);
     }
 
     #[tokio::test]
@@ -978,6 +1156,28 @@ mod tests {
             shown.background[0].folder,
             "C:\\Users\\dev\\code\\side-project"
         );
+    }
+
+    #[tokio::test]
+    async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT);
+        let sessions = demo_sessions(Computer::Windows, runner);
+        let list = sessions.list().await;
+        let shown = view(&list);
+        for open in &shown.in_terminal {
+            assert!(open.goes_to_terminal);
+            let session_id = open.session_id.clone().unwrap_or_default();
+            let ask = crate::terminal_window::WindowAsk {
+                computer: Computer::Windows,
+                list: &list,
+                session_id: &session_id,
+            };
+            assert_eq!(
+                crate::terminal_window::go_to_terminal(&ask, &DemoDesktop),
+                Ok(format!("Trouxe o terminal de {}.", open.label))
+            );
+        }
+        assert!(!shown.in_terminal.is_empty());
     }
 
     #[tokio::test]

@@ -50,6 +50,7 @@ if [ -d tauri ]; then
         report "@tauri-apps/api/event: a janela não tem a permissão core:event, então o listen é negado; mande do núcleo por um Channel" < <(screen -F -e '@tauri-apps/api/event')
     fi
     report "@tauri-apps/plugin-notification: o aviso de build sai só do núcleo (build_alert.rs); a página não tem a permissão nem o pacote" < <(screen -F -e '@tauri-apps/plugin-notification')
+    report "setInterval fora do lookWhileShown: uma olhada periódica tem de pausar com a janela escondida na bandeja (tauri/src/shell/looking.ts)" < <(screen -F -e 'setInterval' | grep -v -e '^tauri/src/shell/looking.ts:' -e '\.test\.tsx\?:')
     for token in '@ts-ignore' '@ts-expect-error' '@ts-nocheck' 'oxlint-disable' 'eslint-disable'; do
         report "$token" < <(screen -F -e "$token")
     done

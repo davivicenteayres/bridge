@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::value::RawValue;
 
+use super::command::Park;
 use super::*;
 
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
@@ -277,6 +278,8 @@ async fn the_mac_progress_reaches_the_screen_in_order() {
         step: step.to_owned(),
         done,
         of: 3,
+        agent: None,
+        agents: None,
     };
     mac.events = vec![
         step("esperando o turno de b1", 0),
@@ -312,6 +315,7 @@ async fn a_mac_that_does_not_serve_the_move_is_never_asked() {
     assert!(mac.sent().is_empty());
     assert!(approver.asked().is_empty());
     assert!(MacMove::Park.offered(&mac.announced()));
+    assert!(MacMove::ParkNow.offered(&mac.announced()));
     assert!(!bring().offered(&mac.announced()));
 }
 
@@ -487,6 +491,11 @@ fn what_the_screen_asks_becomes_a_move_only_with_a_session_id_where_one_belongs(
     assert_eq!(MacMove::asked(MoveKind::Stop, Some("../../etc")), None);
     assert_eq!(MacMove::asked(MoveKind::ToWindows, None), None);
     assert_eq!(MacMove::asked(MoveKind::Park, None), Some(MacMove::Park));
+    assert_eq!(
+        MacMove::asked(MoveKind::ParkNow, None),
+        Some(MacMove::ParkNow)
+    );
+    assert_eq!(MacMove::asked(MoveKind::ParkNow, Some(SESSION)), None);
     assert_eq!(MacMove::asked(MoveKind::Resume, Some(SESSION)), None);
 }
 
@@ -496,6 +505,10 @@ fn the_card_title_is_said_by_the_windows_and_numbered_in_a_batch() {
     assert_eq!(bring.what(Some("@b1")), "Trazer @b1 pra cá");
     assert_eq!(bring.what(None), "Trazer a sessão pra cá");
     assert_eq!(MacMove::Park.what(None), "Desligar tudo no Mac");
+    assert_eq!(
+        MacMove::ParkNow.what(None),
+        "Desligar tudo no Mac agora, sem esperar"
+    );
     assert_eq!(
         numbered(bring.what(Some("@b1")), 1, 3),
         "Trazer @b1 pra cá (1 de 3)"
@@ -643,6 +656,8 @@ fn the_screen_gets_each_outcome_and_step_in_its_own_words() {
             step: "mudando".to_owned(),
             done: 2,
             of: 3,
+            agent: None,
+            agents: None,
         },
     );
     assert_eq!(
@@ -659,6 +674,23 @@ fn a_batch_of_moves_can_run_on_any_thread_of_the_app() {
     let asked = three();
     let batch = run_moves(&mac, &approver, &asked, |_, _| {});
     sendable(&batch);
+}
+
+#[test]
+fn only_park_now_asks_the_mac_not_to_wait() {
+    assert_eq!(
+        MacMove::ParkNow.command(),
+        Command::MacPark(Park { now: Some(true) })
+    );
+    assert_eq!(
+        MacMove::Park.command(),
+        Command::MacPark(Park { now: None })
+    );
+    assert!(MacMove::Park.command().signed_args().is_empty());
+    assert_eq!(
+        MacMove::ParkNow.command().signed_args(),
+        vec![("now".to_owned(), "true".to_owned())]
+    );
 }
 
 #[test]
@@ -741,4 +773,170 @@ async fn a_mac_without_the_build_actions_is_never_asked() {
     let outcome = run_move(&mac, &approver, "Aprovar".to_owned(), &approve, |_| {}).await;
     assert_eq!(outcome, MoveOutcome::NotOffered);
     assert!(mac.sent().is_empty());
+}
+fn serving_the_batch() -> FakeMac {
+    FakeMac::serving(&["crossing.toWindows", BATCH_ACTION])
+}
+
+fn batch_answer(outcomes: &[(&str, &str)]) -> String {
+    let agents: Vec<String> = outcomes
+        .iter()
+        .map(|(session, outcome)| match *outcome {
+            "failed" => format!(
+                r#"{{"session":"{session}","outcome":"failed","code":"failed","message":"b2 não abriu no Windows."}}"#
+            ),
+            other => format!(r#"{{"session":"{session}","outcome":"{other}","done":[],"problems":[]}}"#),
+        })
+        .collect();
+    format!(r#"{{"agents":[{}]}}"#, agents.join(","))
+}
+
+#[tokio::test]
+async fn bringing_three_asks_one_hello_for_the_whole_list_in_order() {
+    let mut mac = serving_the_batch();
+    mac.answer = Ok(batch_answer(&[
+        (SESSION, "crossed"),
+        (OTHER, "crossed"),
+        (THIRD, "crossed"),
+    ]));
+    let approver = FakeApprover::answering(signed());
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes.len(), 3);
+    assert!(outcomes.iter().all(|o| matches!(o, MoveOutcome::Done(_))));
+    let asked = approver.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].what, "Trazer 3 agentes pra cá");
+    assert_eq!(asked[0].action, BATCH_ACTION);
+    assert!(
+        asked[0]
+            .text
+            .contains(&format!("sessions:{SESSION},{OTHER},{THIRD}\n"))
+    );
+    assert_eq!(
+        mac.sent(),
+        vec![
+            format!("elo.challenge {BATCH_ACTION}"),
+            BATCH_ACTION.to_owned()
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_batch_that_stops_keeps_the_ones_not_tried_apart_from_the_failure() {
+    let mut mac = serving_the_batch();
+    mac.answer = Ok(batch_answer(&[
+        (SESSION, "crossed"),
+        (OTHER, "failed"),
+        (THIRD, "notTried"),
+    ]));
+    let approver = FakeApprover::answering(signed());
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert!(matches!(outcomes[0], MoveOutcome::Done(_)));
+    assert_eq!(
+        outcomes[1..],
+        [
+            MoveOutcome::Failed("b2 não abriu no Windows.".to_owned()),
+            MoveOutcome::NotTried
+        ]
+    );
+    let as_json = |value: &MoveResult| serde_json::to_string(value).unwrap_or_default();
+    assert_eq!(
+        as_json(&MoveOutcome::NotTried.into()),
+        r#"{"outcome":"notTried"}"#
+    );
+    assert_eq!(
+        as_json(&MoveOutcome::Unread.into()),
+        r#"{"outcome":"unread"}"#
+    );
+}
+
+#[tokio::test]
+async fn an_answer_for_another_list_is_not_read_as_anyone_crossing() {
+    for answer in [
+        batch_answer(&[(OTHER, "crossed"), (SESSION, "crossed"), (THIRD, "crossed")]),
+        batch_answer(&[(SESSION, "crossed"), (OTHER, "crossed")]),
+        "{}".to_owned(),
+    ] {
+        let mut mac = serving_the_batch();
+        mac.answer = Ok(answer.clone());
+        let approver = FakeApprover::answering(signed());
+        let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+        assert_eq!(outcomes, vec![MoveOutcome::Unread], "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn refusing_the_one_hello_sends_nothing_for_anyone() {
+    let mac = serving_the_batch();
+    let approver = FakeApprover::answering(ApprovalAnswer::Refused);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes, vec![MoveOutcome::Refused]);
+    assert_eq!(mac.sent(), vec![format!("elo.challenge {BATCH_ACTION}")]);
+}
+
+#[tokio::test]
+async fn each_step_of_the_batch_reaches_the_screen_for_its_own_agent() {
+    let mut mac = serving_the_batch();
+    let step = |agent: u32| Progress {
+        step: "abrindo no Windows".to_owned(),
+        done: 1,
+        of: 1,
+        agent: Some(agent),
+        agents: Some(3),
+    };
+    mac.events = vec![step(1), step(3), step(9)];
+    mac.answer = Ok(batch_answer(&[
+        (SESSION, "crossed"),
+        (OTHER, "crossed"),
+        (THIRD, "crossed"),
+    ]));
+    let approver = FakeApprover::answering(signed());
+    let mut seen = Vec::new();
+    run_moves(&mac, &approver, &three(), |agent, _| seen.push(agent)).await;
+    assert_eq!(seen, vec![0, 2, 2]);
+}
+
+#[tokio::test]
+async fn a_mac_without_the_batch_keeps_one_hello_per_agent() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = ScriptedApprover::new([signed(), signed(), signed()]);
+    let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
+    assert_eq!(outcomes, vec![MoveOutcome::Done("{}".to_owned()); 3]);
+    assert_eq!(approver.titles().len(), 3);
+}
+
+#[tokio::test]
+async fn sending_agents_to_the_mac_never_uses_the_batch() {
+    let mac = serving_the_batch();
+    let approver = ScriptedApprover::new([signed()]);
+    let to_mac = [Asked {
+        kind: MacMove::ToMac {
+            session: SESSION.to_owned(),
+        },
+        name: Some("@b1".to_owned()),
+    }];
+    let mac_with_to_mac = FakeMac::serving(&["crossing.toMac", BATCH_ACTION]);
+    let outcomes = run_moves(&mac_with_to_mac, &approver, &to_mac, |_, _| {}).await;
+    assert_eq!(outcomes, vec![MoveOutcome::Done("{}".to_owned())]);
+    assert_eq!(
+        mac_with_to_mac.sent(),
+        vec![
+            "elo.challenge crossing.toMac".to_owned(),
+            "crossing.toMac".to_owned()
+        ]
+    );
+    assert!(mac.sent().is_empty());
+}
+
+#[tokio::test]
+async fn the_demo_brings_a_batch_with_a_step_for_each_agent() {
+    let approver = FakeApprover::answering(signed());
+    let mut agents = Vec::new();
+    let outcomes = run_moves(&DemoMover, &approver, &three(), |agent, _| {
+        agents.push(agent)
+    })
+    .await;
+    assert!(outcomes.iter().all(|o| matches!(o, MoveOutcome::Done(_))));
+    assert_eq!(outcomes.len(), 3);
+    assert_eq!(agents, vec![0, 0, 0, 1, 1, 1, 2, 2, 2]);
 }

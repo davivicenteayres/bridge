@@ -3,6 +3,7 @@ import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
+import { documentPage, lookWhileShown, type Page } from "../shell/looking.ts";
 import type { Agent } from "../shell/places.ts";
 
 export const notLinked =
@@ -13,6 +14,7 @@ export type Link = "notLinked" | "live" | "stale";
 export type MacStatus = {
   onPower: boolean | null;
   lidOpen: boolean | null;
+  parkWaitSeconds: number | null;
 };
 
 export type MacAgent = {
@@ -84,6 +86,11 @@ function optionalFlag(value: unknown): boolean | null | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
+function optionalSeconds(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
 function parseLink(value: unknown): Link | null {
   return value === "notLinked" || value === "live" || value === "stale" ? value : null;
 }
@@ -102,8 +109,11 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
   if (!isRecord(value)) return undefined;
   const onPower = optionalFlag(value["onPower"]);
   const lidOpen = optionalFlag(value["lidOpen"]);
-  if (onPower === undefined || lidOpen === undefined) return undefined;
-  return { onPower, lidOpen };
+  const parkWaitSeconds = optionalSeconds(value["parkWaitSeconds"]);
+  if (onPower === undefined || lidOpen === undefined || parkWaitSeconds === undefined) {
+    return undefined;
+  }
+  return { onPower, lidOpen, parkWaitSeconds };
 }
 
 function parseAgent(value: unknown): MacAgent | null {
@@ -237,7 +247,11 @@ export const coreMac: MacSource = () => invoke("mac_view");
 
 const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
-export function useMacView(source: MacSource = coreMac, every = 5_000): MacView | null {
+export function useMacView(
+  source: MacSource = coreMac,
+  every = 5_000,
+  page: Page = documentPage,
+): MacView | null {
   const [view, setView] = useState<MacView | null>(null);
   useEffect(() => {
     let alive = true;
@@ -253,13 +267,11 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
         },
       );
     };
-    const first = window.setTimeout(look, 0);
-    const timer = window.setInterval(look, every);
+    const stop = lookWhileShown(look, page, every);
     return () => {
       alive = false;
-      window.clearTimeout(first);
-      window.clearInterval(timer);
+      stop();
     };
-  }, [source, every]);
+  }, [source, every, page]);
   return view;
 }

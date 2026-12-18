@@ -31,17 +31,20 @@ pub use approvals::{
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{
-    Approval, Challenge, EloClient, EloConnection, EloError, Failure, MacHello, PING_EVERY,
-    Progress, QUIET, VERSION, connect, text_to_sign,
+    Approval, Challenge, EloClient, EloConnection, EloError, Failure, HELLO_WAIT, LIFE_WAIT,
+    MacHello, PING_EVERY, Progress, QUIET, REPLACED, Replace, VERSION, connect, connect_within,
+    text_to_sign,
 };
-pub use command::{Command, Join, NoArgs, Pair, Request, Session, Start, sha256_hex};
+pub use command::{Command, Join, NoArgs, Pair, Request, Session, Sessions, Start, sha256_hex};
 pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};
+
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use moves::{
-    APPROVE_WITHIN, Asked, DemoMover, LINK_DOWN, MOVING, MacMove, MacMover, MoveGate, MoveKind,
-    MoveOutcome, MoveResult, MoveStep, MoveTurn, MoverFuture, NONCE_LIFE, NOT_SIGNABLE, numbered,
-    run_move, run_move_within, run_moves,
+    APPROVE_WITHIN, Asked, BATCH_ACTION, DemoMover, LINK_DOWN, MAX_BATCH, MOVING, MacMove,
+    MacMover, MoveGate, MoveKind, MoveOutcome, MoveResult, MoveStep, MoveTurn, MoverFuture,
+    NONCE_LIFE, NOT_SIGNABLE, batch_outcomes, batch_title, numbered, run_move, run_move_within,
+    run_moves,
 };
 pub use pair::pair_code;
 pub use pairing::{

@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod desktop;
+#[cfg(windows)]
 mod file;
 #[cfg(windows)]
 mod hello;
@@ -11,6 +13,10 @@ mod pipe;
 mod sddl;
 
 #[cfg(windows)]
+pub use desktop::{
+    DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
+};
+#[cfg(windows)]
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]
 pub use hello::{HELLO_KEY, HelloError, create_key, delete_key, hello_supported, public_key, sign};
@@ -19,5 +25,8 @@ pub use instance::{BRIDGE_INSTANCE, FirstInstance, Instance, SecondInstance, cla
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]
-pub use pipe::{ELO_PIPE, PipeError, create_owner_only_pipe, current_user_sid};
+pub use pipe::{
+    ELO_INSTANCES, ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe,
+    current_user_sid,
+};
 pub use sddl::{is_sid, owner_only_sddl};

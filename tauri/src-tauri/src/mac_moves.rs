@@ -53,7 +53,7 @@ pub async fn mac_move(
         let name = match &one {
             MacMove::ToMac { session } => agents.label_of(session).await,
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
-            MacMove::Park | MacMove::Resume | MacMove::Start(_) => None,
+            MacMove::Park | MacMove::ParkNow | MacMove::Resume | MacMove::Start(_) => None,
             MacMove::Approve { request } | MacMove::Deny { request } => {
                 Some(view.build_title(request).map_err(str::to_owned)?)
             }

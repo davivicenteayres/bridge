@@ -34,8 +34,19 @@ pub struct Start {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Park {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Session {
     pub session: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sessions {
+    pub sessions: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -78,13 +89,15 @@ pub enum Command {
     #[serde(rename = "session.stop")]
     SessionStop(Session),
     #[serde(rename = "mac.park")]
-    MacPark(NoArgs),
+    MacPark(Park),
     #[serde(rename = "mac.resume")]
     MacResume(NoArgs),
     #[serde(rename = "crossing.toWindows")]
     CrossingToWindows(Session),
     #[serde(rename = "crossing.toMac")]
     CrossingToMac(Session),
+    #[serde(rename = "crossing.toWindowsBatch")]
+    CrossingToWindowsBatch(Sessions),
     #[serde(rename = "build.approve")]
     BuildApprove(Request),
     #[serde(rename = "build.deny")]
@@ -110,6 +123,7 @@ impl Command {
             Self::MacResume(_) => "mac.resume",
             Self::CrossingToWindows(_) => "crossing.toWindows",
             Self::CrossingToMac(_) => "crossing.toMac",
+            Self::CrossingToWindowsBatch(_) => "crossing.toWindowsBatch",
             Self::BuildApprove(_) => "build.approve",
             Self::BuildDeny(_) => "build.deny",
         }
@@ -124,6 +138,7 @@ impl Command {
                 | Self::MacResume(_)
                 | Self::CrossingToWindows(_)
                 | Self::CrossingToMac(_)
+                | Self::CrossingToWindowsBatch(_)
                 | Self::BuildApprove(_)
                 | Self::BuildDeny(_)
         )
@@ -152,6 +167,10 @@ impl Command {
             }
             Self::BuildApprove(r) | Self::BuildDeny(r) => {
                 vec![("request".to_owned(), r.request.clone())]
+            }
+            Self::MacPark(Park { now: Some(now) }) => vec![("now".to_owned(), now.to_string())],
+            Self::CrossingToWindowsBatch(s) => {
+                vec![("sessions".to_owned(), s.sessions.join(","))]
             }
             _ => Vec::new(),
         };
