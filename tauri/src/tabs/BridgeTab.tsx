@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { moodOf, useAgents, type AgentLine, type AgentsState } from "../agents.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
-import { ModeButtons } from "../bridge/ModeButtons.tsx";
+import {
+  isFree,
+  ModeButtons,
+  ModeControls,
+  useWindowsMode,
+  type WindowsModeControl,
+} from "../bridge/ModeButtons.tsx";
 import type { AgentCount } from "../bridge/windowsMode.ts";
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
@@ -14,6 +20,7 @@ import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
+import { ponteHeading, quickLine } from "./ponteHeading.ts";
 import {
   agentCount,
   bringButton,
@@ -35,12 +42,10 @@ function PlaceCard({
   place,
   here,
   note = null,
-  children,
 }: {
   place: Place;
   here: boolean;
   note?: PlaceNote | null;
-  children?: ReactNode;
 }) {
   return (
     <Glass className={here ? "place here" : "place"} label={computerName(place.computer)}>
@@ -66,7 +71,6 @@ function PlaceCard({
           </li>
         ))}
       </ul>
-      {children}
     </Glass>
   );
 }
@@ -158,6 +162,7 @@ export function BridgeTab({
   mac = null,
   moves = noMoves,
   modeButtons,
+  mode = null,
   asks = noTrayAsks,
 }: {
   here: Here;
@@ -166,6 +171,7 @@ export function BridgeTab({
   mac?: MacView | null;
   moves?: Moves;
   modeButtons?: (agents: AgentCount, prominent: boolean) => ReactNode;
+  mode?: WindowsModeControl | null;
   asks?: TrayAsks;
 }) {
   const computer = hereComputer(here) ?? "windows";
@@ -182,23 +188,30 @@ export function BridgeTab({
     comingIds.length === coming.length &&
     moves.can("toWindows") &&
     !moves.running;
-  const windowsButtons = (agents: AgentCount) =>
-    (
-      modeButtons ??
-      ((count, prominent) => <ModeButtons agents={count} prominent={prominent} asks={asks} />)
-    )(agents, button === null);
+  const windowsButtons = (agents: AgentCount) => {
+    const prominent = button === null;
+    if (modeButtons) return modeButtons(agents, prominent);
+    if (mode) return <ModeControls {...mode} agents={agents} prominent={prominent} />;
+    return <ModeButtons agents={agents} prominent={prominent} asks={asks} />;
+  };
+  const heading =
+    computer === "windows"
+      ? ponteHeading({
+          mac: fromMac === null ? null : mac,
+          free: mode !== null && isFree(mode.view),
+          bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
+          coming: coming.length,
+          here: mine.place.agents.length,
+        })
+      : {
+          title: "Ponte",
+          line: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.`,
+        };
   return (
-    <Page
-      title="Ponte"
-      lines={[
-        { text: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.` },
-      ]}
-    >
+    <Page title={heading.title} lines={[{ text: heading.line }]}>
       {computer === "windows" && mac ? <StuckCards cards={mac.stuck} /> : null}
       <div className="stage">
-        <PlaceCard place={mine.place} here note={mine.note}>
-          {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
-        </PlaceCard>
+        <PlaceCard place={mine.place} here note={mine.note} />
         <div className="crossing">
           {button ? (
             <button
@@ -209,15 +222,15 @@ export function BridgeTab({
             >
               {button}
             </button>
-          ) : (
-            <p className="secondary">Nenhum agente pra trazer.</p>
-          )}
+          ) : null}
           <MoveNoteLine moves={moves} />
+          {button && !moves.running ? <p className="secondary small">{quickLine}</p> : null}
           {staying.map((agent) => (
             <p key={agent.name} className="secondary small">
               {stayLine(agent, there)}
             </p>
           ))}
+          {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
         </div>
         {therePlace ? (
           <PlaceCard place={therePlace} here={false} note={fromMac?.note ?? null} />
@@ -239,7 +252,8 @@ export function LiveBridgeTab({
   const mac = useSharedMacView();
   const { agents } = useAgents();
   const moves = useMacMoves(mac?.link ?? null);
+  const mode = useWindowsMode(undefined, asks);
   return (
-    <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} asks={asks} />
+    <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} mode={mode} />
   );
 }

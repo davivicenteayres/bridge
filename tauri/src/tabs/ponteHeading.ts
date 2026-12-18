@@ -1,0 +1,57 @@
+import type { MacView } from "../mac/macView.ts";
+import { agentCount } from "../shell/places.ts";
+
+export type PonteHeading = { title: string; line: string };
+
+export type PonteState = {
+  mac: MacView | null;
+  free: boolean;
+  bringing: number | null;
+  coming: number;
+  here: number;
+};
+
+export const quickLine = "Leva menos de 1 minuto. Ninguém perde o que estava fazendo.";
+
+export function ponteHeading({ mac, free, bringing, coming, here }: PonteState): PonteHeading {
+  if (bringing !== null) {
+    return {
+      title: `Trazendo ${agentCount(bringing)} pro Windows…`,
+      line: "Cada um continua de onde parou assim que chega. O Mac vai ficando livre.",
+    };
+  }
+  if (free) {
+    return {
+      title: "O Windows está livre",
+      line: "Os agentes daqui estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
+    };
+  }
+  if (mac === null) {
+    return { title: "Procurando o Mac…", line: "Esperando ele responder." };
+  }
+  if (mac.noAnswer) {
+    return { title: "O Mac não respondeu", line: "A Bridge de lá pode estar desatualizada." };
+  }
+  if (mac.link !== "live") {
+    return {
+      title: "O Mac não responde",
+      line: "Os agentes de lá continuam de onde pararam quando o elo voltar.",
+    };
+  }
+  if (coming > 0) {
+    return {
+      title: "Seus agentes estão no Mac",
+      line: "Voltou pro Windows? Traga o trabalho pra cá.",
+    };
+  }
+  if (here > 0) {
+    return {
+      title: "Seus agentes estão aqui, no Windows",
+      line: "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+    };
+  }
+  return {
+    title: "Nenhum agente no Mac",
+    line: "Ligue um agente pela aba Agentes, ou libere o Windows.",
+  };
+}

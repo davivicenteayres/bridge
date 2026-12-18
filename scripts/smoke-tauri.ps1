@@ -221,6 +221,16 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
+        if ($section -eq "bridge") {
+          $title = "Seus agentes est$([char]0xE3)o no Mac"
+          $said = @()
+          for ($i = 0; $i -lt 20 -and $said -notcontains $title; $i++) {
+            $tab.Refresh()
+            $said = Read-Window $tab.MainWindowHandle
+            if ($said -notcontains $title) { Start-Sleep -Milliseconds 500 }
+          }
+          if ($said -notcontains $title) { throw "na demonstração, a Ponte ($theme) devia ter o título '$title', que diz onde estão os agentes. O que ela diz: $($said -join ' | ')" }
+        }
         Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png")
       }
       finally {
