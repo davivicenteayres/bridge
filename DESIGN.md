@@ -11,6 +11,7 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 ## 2. Estrutura
 
 - **Abas no topo**, em cápsula de vidro, sem barra lateral: `Agentes` · `Ponte` · `Presets` · `Pedidos` · `Histórico` · `Ajustes`. O app abre em `Agentes`.
+- **Aviso de pedido de build (T6625, só na Bridge do Windows):** quando chega um pedido de build do Mac, o Windows mostra um aviso do sistema, "Um pedido de build espera você", com "<projeto>: abra a Bridge pra aprovar ou negar." (sem nome de projeto que passe na conferência, "Um agente pede um build no Mac. Abra a Bridge pra aprovar ou negar."). Clicar traz a janela na aba Pedidos, e o cartão daquele pedido ganha o contorno laranja e a cápsula "Veio do aviso". Um aviso por pedido.
 - **Rodapé:** o estado da conexão com o Windows ("Windows · conectado · visto agora"), o selo "Demonstração" no `--demo` e o selo "Channels conectado" quando há Kiwi Channels. Fica direto sobre o fundo, sem faixa nem linha.
 - **Sem linha divisória** embaixo das abas nem em cima do rodapé (o dono, #2924): o fundo roxo vai inteiro até as abas, parado ou rolando. O que rola por baixo das abas e do rodapé some num esmaecido de 24 pontos (`EdgeFade`, a máscara da rolagem no `RootView`), no lugar da borda da barra da janela e do efeito de borda da rolagem, que ficam desligados.
 - **Menu da barra:** ícone em modelo (preto no transparente, `Resources/menubar.png`), com o estado e os botões "Liberar o Windows" e "Religar o Windows".

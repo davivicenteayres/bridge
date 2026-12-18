@@ -59,6 +59,15 @@ pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>
 }
 
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
+pub const DEMO_BUILD_ALERT_FLAG: &str = "--demo-build-alert";
+
+pub fn wants_demo_build_alert<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_BUILD_ALERT_FLAG)
+}
 
 pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     let words: Vec<S> = arguments.into_iter().collect();
@@ -874,6 +883,13 @@ mod tests {
         assert!(!wants_demo_free(["bridge", "--demo"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
+        assert!(wants_demo_build_alert([
+            "bridge",
+            "--demo",
+            "--demo-build-alert"
+        ]));
+        assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
+        assert!(!wants_demo_build_alert(["bridge", "--demo"]));
         assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask([

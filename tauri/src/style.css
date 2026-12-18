@@ -527,6 +527,22 @@ small {
   gap: 10px;
 }
 
+.request-build.marked {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+.marked-note {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 15%, transparent);
+}
+
 .request-rows {
   display: grid;
   grid-template-columns: max-content 1fr;
