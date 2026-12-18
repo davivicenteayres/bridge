@@ -228,6 +228,19 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/weigh-tauri.ps1
+      - name: trace the smoothness of the demo on Windows, measured by the page itself
+        id: trace
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
+        with:
+          name: tauri-${{ matrix.name }}-trace-${{ env.SMOKE_SHA }}
+          path: tauri/target/trace
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
         with:

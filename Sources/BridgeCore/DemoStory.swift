@@ -22,12 +22,56 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         public var more: Bool?
     }
 
+    public struct Return: Sendable, Equatable, Decodable {
+        public var name: String
+        public var project: String
+        public var short: String
+        public var state: ReturnState
+    }
+
+    public struct Freeing: Sendable, Equatable, Decodable {
+        public var id: String
+        public var startedMinutes: Double
+        public var endedMinutes: Double?
+        public var gaveUp: Bool?
+        public var agents: [Return]
+    }
+
+    public struct Build: Sendable, Equatable, Decodable {
+        public var request: String?
+        public var seq: Int
+        public var from: String
+        public var repo: String
+        public var command: String
+        public var task: String
+        public var commit: String
+        public var branch: String?
+        public var subject: String?
+        public var argv: [String]?
+        public var waitSeconds: Double?
+        public var minutesAgo: Double?
+        public var exitCode: Int32?
+        public var seconds: Double?
+        public var log: [String]?
+        public var refused: String?
+    }
+
+    public struct Requests: Sendable, Equatable, Decodable {
+        public var serving: [String]
+        public var pending: Build
+        public var done: [Build]
+    }
+
     public var mac: [Session]
     public var windows: [Session]
+    public var history: [Freeing]?
+    public var requests: Requests?
 
-    public init(mac: [Session] = [], windows: [Session] = []) {
+    public init(mac: [Session] = [], windows: [Session] = [], history: [Freeing]? = nil, requests: Requests? = nil) {
         self.mac = mac
         self.windows = windows
+        self.history = history
+        self.requests = requests
     }
 
     public static let fileName = "demo-story"
@@ -76,5 +120,21 @@ public struct DemoStory: Sendable, Equatable, Decodable {
 
     public func agents(on device: SessionDevice, now: Date) -> [Agent] {
         sessions(on: device, now: now).filter(\.isAlive).compactMap { Agent(session: $0, on: device) }
+    }
+
+    public func freeings(now: Date) -> [GameModeSession] {
+        (history ?? []).map { freeing in
+            GameModeSession(
+                id: freeing.id, startedAt: now.addingTimeInterval(-freeing.startedMinutes * 60),
+                endedAt: freeing.endedMinutes.map { now.addingTimeInterval(-$0 * 60) }, endedWithoutRestore: freeing.gaveUp ?? false,
+                agents: freeing.agents.map { told in
+                    GameModeAgent(
+                        agent: Agent(
+                            pid: 0, block: Agent.windowsSessionPrefix + told.short, claudeSessionID: "\(told.short)-1111-4222-8333-444455556666",
+                            cwd: Self.folder(told.project, on: .windows), args: "", source: "claude --bg", runningSeconds: nil,
+                            sessionName: told.name),
+                        state: told.state)
+                })
+        }
     }
 }

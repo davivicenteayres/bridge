@@ -49,6 +49,7 @@ if [ -d tauri ]; then
     if ! grep -rqsF 'core:event' "$capabilities" && ! grep -rqsF 'core:default' "$capabilities"; then
         report "@tauri-apps/api/event: a janela não tem a permissão core:event, então o listen é negado; mande do núcleo por um Channel" < <(screen -F -e '@tauri-apps/api/event')
     fi
+    report "porta de depuração do WebView2 no app: a Bridge nunca abre a porta, e o trace de fluidez mede de dentro da página" < <(grep -rnF --include='*.rs' --include='*.ts' --include='*.tsx' --include='*.json' --exclude-dir=target --exclude-dir=node_modules --exclude-dir=dist -e 'remote-debugging' tauri/src tauri/src-tauri tauri/core | cut -d: -f1,2)
     report "@tauri-apps/plugin-notification: o aviso de build sai só do núcleo (build_alert.rs); a página não tem a permissão nem o pacote" < <(screen -F -e '@tauri-apps/plugin-notification')
     report "setInterval fora do lookWhileShown: uma olhada periódica tem de pausar com a janela escondida na bandeja (tauri/src/shell/looking.ts)" < <(screen -F -e 'setInterval' | grep -v -e '^tauri/src/shell/looking.ts:' -e '\.test\.tsx\?:')
     report "canto, cor, tamanho de texto ou fonte solta no CSS: use um token de tauri/src/design/tokens.css" < <(grep -rnE --include='*.css' --exclude-dir=node_modules --exclude-dir=dist -e '#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(|border-radius:[[:space:]]*[0-9]|font-size:[[:space:]]*[0-9]|font-family:[[:space:]]*[^v[:space:]]' tauri/src | grep -v '^tauri/src/design/' | cut -d: -f1,2)
