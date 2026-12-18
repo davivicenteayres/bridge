@@ -441,12 +441,15 @@ if ($Demo) {
   }
   $closing = Open-Bridge @("--demo", "--section", "bridge")
   try {
-    $page = Wait-Page $closing { param($seen) $seen -contains "Desligar tudo" } "antes do Desligar tudo"
-    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
+    $page = Wait-Page $closing { param($seen) $seen -contains "Seus agentes est$([char]0xE3)o no Mac" -and $seen -contains "Desligar tudo" } "antes do Desligar tudo"
+    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o título 'Seus agentes estão no Mac' e o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
     Invoke-Named $page "Desligar tudo"
     $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "depois do Desligar tudo"
-    Save-Screen (Join-Path $shots "bridge-windows-day-end-$sha.png")
     if (-not $page.Ready) { Fail-Page $page "o 'Desligar tudo' devia abrir a confirmação 'Desligar todos os agentes?'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Seconds 2
+    $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "2 s depois do Desligar tudo"
+    Save-Screen (Join-Path $shots "bridge-windows-day-end-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "a confirmação 'Desligar todos os agentes?' sumiu 2 s depois de abrir. O que ela diz: $($page.Texts -join ' | ')" }
   }
   finally {
     if (-not $closing.HasExited) { & taskkill /PID $closing.Id /T /F | Out-Null }
