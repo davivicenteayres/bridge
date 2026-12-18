@@ -36,8 +36,8 @@ pub use command::{
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
-    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING, SeatKeeper,
-    StepState, WindowsMode, is_token,
+    DayEnd, DayEndAsk, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI,
+    RESUME_OPENING, SeatKeeper, StepState, WindowsMode, end_the_day, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,

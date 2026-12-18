@@ -15,6 +15,10 @@ use crate::sessions::{
 };
 use crate::stamp::Stamp;
 
+mod day_end;
+
+pub use day_end::{DayEnd, DayEndAsk, MacSide, end_the_day};
+
 pub const RESUME_OPENING: &str = "O Windows voltou do modo jogo.";
 pub const NO_KIWI: &str = "Sem kiwi no Windows: nada acorda as sessões paradas.";
 
