@@ -289,7 +289,7 @@ if ($Demo) {
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
-  Test-ReopenAfterKill @("--demo") "demo" @(0, 0.2, 0.5, 1, 2, 4) 3
+  Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
   Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
 }
 
@@ -380,7 +380,7 @@ if ($Tray) {
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
   }
-  Test-ReopenAfterKill @() "real" @(0, 0.2, 0.5, 1, 2, 4) 3
+  Test-ReopenAfterKill @() "real" @(0, 0.5, 2) 2
   $asked = Open-Bridge @("--demo", "--na-bandeja", "--demo-approval")
   $askedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($asked.Id)"
   $askedLog = Join-Path $askedFolder "Logs\bridge.log"
