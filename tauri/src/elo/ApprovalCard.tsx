@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { documentPage, lookWhileShown } from "../shell/looking.ts";
 import {
   approvalTexts,
   coreApprovals,
@@ -66,10 +67,7 @@ export function LiveApprovalCard({
 }) {
   const [opened] = useState(() => Date.now());
   const [now, setNow] = useState(opened);
-  useEffect(() => {
-    const ticking = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(ticking);
-  }, []);
+  useEffect(() => lookWhileShown(() => setNow(Date.now()), documentPage, 1000), []);
   const left = card.secondsLeft - Math.floor((now - opened) / 1000);
   return (
     <ApprovalCard
