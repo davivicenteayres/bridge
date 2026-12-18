@@ -521,6 +521,14 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    resposta fica em `%APPDATA%\KiwiBridge\settings.json`:
    `ssh windows 'Get-Content "$env:APPDATA\KiwiBridge\settings.json"'`.
 2. **Reabrir:** a pergunta não volta.
+   **Quanto a página leva pra carregar (T6479):** anotar o tempo entre `abriu (pid N)` e
+   `A página carregou (http://tauri.localhost/).` no log, nas duas aberturas. A do passo 1 é a
+   primeira depois do boot, se o Windows acabou de ligar; a deste passo já acha o WebView2 quente:
+   ```sh
+   ssh windows 'Select-String -Path "$env:LOCALAPPDATA\Bridge\Logs\bridge.log" -Pattern "abriu \(pid", "A p.gina" | Select-Object -Last 6 | ForEach-Object Line'
+   ```
+   No runner do CI, a página respondeu 11,2 s depois de abrir (#144), e o smoke antigo desistia em
+   ~10 s. Se no Windows de verdade a primeira abertura passar de 10 s, isso vai no T6479.
 3. **Listar sem o Mac:** com uma sessão de teste aberta antes, pelo `ssh`, num lugar à parte:
    ```sh
    ssh windows 'New-Item -ItemType Directory -Force "$env:TEMP\kb-w-2" | Out-Null; Set-Location "$env:TEMP\kb-w-2"; claude --bg --name kb-w2 --model haiku'
