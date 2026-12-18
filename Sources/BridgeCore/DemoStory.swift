@@ -56,6 +56,12 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         public var refused: String?
     }
 
+    public struct Settings: Sendable, Equatable, Decodable {
+        public var liveCrossing: Bool
+        public var stayHere: [String]
+        public var projectFolders: [String: String]
+    }
+
     public struct Requests: Sendable, Equatable, Decodable {
         public var serving: [String]
         public var pending: Build
@@ -66,12 +72,28 @@ public struct DemoStory: Sendable, Equatable, Decodable {
     public var windows: [Session]
     public var history: [Freeing]?
     public var requests: Requests?
+    public var macSettings: Settings?
 
-    public init(mac: [Session] = [], windows: [Session] = [], history: [Freeing]? = nil, requests: Requests? = nil) {
+    public init(
+        mac: [Session] = [], windows: [Session] = [], history: [Freeing]? = nil, requests: Requests? = nil, macSettings: Settings? = nil
+    ) {
         self.mac = mac
         self.windows = windows
         self.history = history
         self.requests = requests
+        self.macSettings = macSettings
+    }
+
+    public var liveCrossing: Bool { macSettings?.liveCrossing ?? false }
+
+    public func stayHere(at date: Date) -> StayHereList {
+        var list = StayHereList()
+        for name in macSettings?.stayHere ?? [] { _ = list.add(Self.folder(name, on: .mac), at: date) }
+        return list
+    }
+
+    public var projectFolders: [String: String] {
+        (macSettings?.projectFolders ?? [:]).mapValues { Self.folder($0, on: .mac) }
     }
 
     public static let fileName = "demo-story"
