@@ -87,10 +87,12 @@ struct Themed: ViewModifier {
         let palette = Palette(choice: demo ?? ThemeChoice(mode: mode, dark: dark, light: light), scheme: scheme)
         let text = demo == nil ? TextChoice(size: size, motion: motion, book: Self.sizes) : KiwiBridgeApp.demoText
         let still = text.reducesMotion(system: systemReducesMotion)
+        let scale = Self.sizes.scale(text.size)
         let themed =
             content
+            .modifier(DefaultFont(scale: scale))
             .environment(\.palette, palette)
-            .environment(\.textScale, Self.sizes.scale(text.size))
+            .environment(\.textScale, scale)
             .transaction { if still { $0.animation = nil } }
         if let tones = palette.tones {
             themed.foregroundStyle(Color(tones.ink), Color(tones.ink2), Color(tones.ink3))
@@ -163,5 +165,17 @@ struct ThemeLine: View {
 extension View {
     func themeAccent() -> some View {
         modifier(ThemeAccent())
+    }
+}
+
+struct DefaultFont: ViewModifier {
+    let scale: Double
+
+    func body(content: Content) -> some View {
+        if scale == 1 {
+            content
+        } else {
+            content.font(ScaledFont.font(.body, scale: scale))
+        }
     }
 }
