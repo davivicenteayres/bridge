@@ -14,7 +14,7 @@ use crate::history::{
 };
 use crate::mac_view::{
     MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
-    MacSettings, MacSource, MacStatus, MacTask, ProjectFolder, WindowsHello,
+    MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -29,6 +29,13 @@ const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
 pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
+pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
+
+pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_STUCK_FLAG)
+}
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
@@ -525,10 +532,22 @@ impl DemoSession {
     }
 }
 
-pub struct DemoMac;
+pub struct DemoMac {
+    pub stuck: bool,
+}
 
 impl DemoMac {
-    pub fn reading() -> MacReading {
+    pub fn stuck_crossing() -> MacStuckCrossing {
+        MacStuckCrossing {
+            agent: "b2".to_owned(),
+            session: "e2674301-0000-4000-8000-000000000000".to_owned(),
+            last_step: Some("Retomando no Mac".to_owned()),
+            partly_undone: true,
+            seconds: 600,
+        }
+    }
+
+    pub fn reading(&self) -> MacReading {
         let story = demo_story();
         let now = Stamp::now().unix();
         let sessions = story
@@ -644,6 +663,11 @@ impl DemoMac {
                     open_from_outside: false,
                 },
             ]),
+            stuck: Some(if self.stuck {
+                vec![Self::stuck_crossing()]
+            } else {
+                Vec::new()
+            }),
         }
     }
 }
@@ -652,7 +676,7 @@ pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
-        Box::pin(std::future::ready(Ok(Self::reading())))
+        Box::pin(std::future::ready(Ok(self.reading())))
     }
 }
 
@@ -1516,7 +1540,7 @@ mod tests {
     async fn the_demo_mac_shows_the_explorer_that_the_mac_card_always_showed() {
         let watch = crate::mac_view::MacWatch::default();
         let now = crate::mac_view::Moment::now();
-        watch.refresh(&DemoMac, now).await;
+        watch.refresh(&DemoMac { stuck: false }, now).await;
         let view = watch.view(now);
         assert_eq!(view.link, crate::mac_view::Link::Live);
         assert_eq!(view.background.len(), 1);

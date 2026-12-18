@@ -99,6 +99,7 @@ test("only whole builds from the core are read", () => {
     agents: [],
     settings: null,
     starts: [],
+    stuck: [],
   };
   expect(parseMacView({ ...core, builds: [build] })?.builds).toEqual([build]);
   expect(
