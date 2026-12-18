@@ -80,6 +80,7 @@ function view(over: Partial<MacView> = {}): MacView {
     settings: null,
     builds: null,
     starts: [],
+    stuck: [],
     background: [line({})],
     inTerminal: [
       line({

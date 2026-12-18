@@ -339,6 +339,7 @@ pub fn agents_in(command: &Command) -> usize {
         | Command::MacHistory(_)
         | Command::MacSettings(_)
         | Command::BuildPending(_)
+        | Command::MacStuck(_)
         | Command::EloChallenge(_)
         | Command::EloPing(_)
         | Command::EloPair(_)

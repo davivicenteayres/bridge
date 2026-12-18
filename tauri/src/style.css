@@ -549,6 +549,11 @@ small {
   gap: 8px;
 }
 
+.stuck h2 {
+  font-size: var(--text-headline);
+  font-weight: 600;
+}
+
 .request {
   flex-direction: row;
   align-items: center;
@@ -648,6 +653,12 @@ small {
 }
 
 .rows li > :last-child:not(div) {
+  margin-left: auto;
+}
+
+.rows li > .segmented {
+  display: inline-flex;
+  flex-shrink: 0;
   margin-left: auto;
 }
 

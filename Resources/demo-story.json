@@ -104,6 +104,16 @@
       "more": true
     }
   ],
+  "macSettings": {
+    "liveCrossing": true,
+    "stayHere": [
+      "notas-pessoais"
+    ],
+    "projectFolders": {
+      "side-project": "side-project",
+      "work/web-server": "web-server"
+    }
+  },
   "history": [
     {
       "id": "parked-demo-1",
