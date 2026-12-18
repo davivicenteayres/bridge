@@ -24,7 +24,10 @@ struct SettingsView: View {
                 }
             }
             SettingsCard("Ponte") {
-                SettingsToggle("Ponte ao vivo (em teste)", isOn: $liveCrossing, disabled: model.isDemo) {
+                SettingsToggle(
+                    "Ponte ao vivo (em teste)", isOn: model.isDemo ? .constant(DemoService.story.liveCrossing) : $liveCrossing,
+                    disabled: model.isDemo
+                ) {
                     Text(model.isDemo ? SettingsTexts.ponteDemo : SettingsTexts.ponte)
                 }
             }

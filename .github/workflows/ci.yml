@@ -65,6 +65,8 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
+      - name: page waits
+        run: scripts/check-page-waits.sh
       - name: privileged deps
         run: scripts/check-privileged-deps.sh
       - name: agent trailer
@@ -174,6 +176,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-glass-line.ps1
+      - name: the page wait reads only the log lines of its own opening
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-page-wait.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
@@ -238,7 +245,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
-        run: ./scripts/trace-tauri.ps1
+        run: ./scripts/trace-tauri.ps1 -TurnOnMotion
       - name: weigh the demo with each window glass, one measure per glass
         if: runner.os == 'Windows'
         shell: pwsh
@@ -248,12 +255,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
-        run: ./scripts/trace-tauri.ps1 -Glass mica
+        run: ./scripts/trace-tauri.ps1 -Glass mica -TurnOnMotion
       - name: trace the smoothness with the Acrylic glass
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
-        run: ./scripts/trace-tauri.ps1 -Glass acrylic
+        run: ./scripts/trace-tauri.ps1 -Glass acrylic -TurnOnMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:

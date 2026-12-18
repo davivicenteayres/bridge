@@ -981,3 +981,27 @@ async fn a_mac_that_does_not_announce_its_stuck_crossings_is_never_asked_and_sho
     let (watch, at) = watching([Ok(read)]).await;
     assert!(watch.view(at(1)).stuck.is_empty());
 }
+
+#[test]
+fn a_mac_session_has_the_same_role_on_the_agents_tab_as_on_the_ponte() {
+    let read = crate::demo::DemoMac { stuck: false }.reading();
+    let view = super::view_of(&read, Link::Live, None, None, 0, Stamp::now());
+    let line = view
+        .background
+        .iter()
+        .find(|line| line.label == "web-server-exp")
+        .expect("the demo Mac has the explorer in the background");
+    let agent = view
+        .agents
+        .iter()
+        .find(|agent| agent.session == line.session_id)
+        .expect("the explorer is on the Ponte");
+    assert_eq!(line.role, Some(AgentRole::Explorer));
+    assert_eq!(line.role, agent.role);
+    let notes = view
+        .in_terminal
+        .iter()
+        .find(|line| line.label == "notas")
+        .expect("the demo Mac has notas in a terminal");
+    assert_eq!(notes.role, None);
+}

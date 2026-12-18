@@ -175,7 +175,10 @@ test("the Mac card in Agentes lists the Mac sessions with no button at all", () 
   expect(text).toContain("web-server-exp");
   expect(text).toContain("notas");
   expect(text).toContain("no terminal");
-  expect(text).toContain("na tomada");
+  expect(text).toContain("Mac · 1 sessão · 1 num terminal");
+  expect(text).not.toContain("na tomada");
+  expect(text).not.toContain("tampa aberta");
+  expect(text).not.toContain("notebook");
   expect(text).toContain("visto agora");
 });
 

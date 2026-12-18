@@ -266,6 +266,9 @@ struct AgentRow: View {
             if let seat, let state = seat.state {
                 AgentStateBadge(seat: seat, state: state, running: agent.runningSeconds)
             } else {
+                if let shown = agent.shown {
+                    SessionStateBadge(shown: shown)
+                }
                 Label(Format.running(agent.runningSeconds), systemImage: "clock")
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     .help("Há quanto tempo este agente está rodando")
@@ -419,13 +422,7 @@ struct SessionRow: View {
             Text(session.folderName).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(session.cwd)
-            Label(session.shown.title, systemImage: symbol)
-                .font(.caption.bold())
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .foregroundStyle(color)
-                .background(color.opacity(0.14), in: .capsule)
-                .help(stateHelp)
+            SessionStateBadge(shown: session.shown)
             Button {
                 model.openSession(session, on: computer)
             } label: {
@@ -442,39 +439,6 @@ struct SessionRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-    }
-
-    private var symbol: String {
-        switch session.shown {
-        case .working: "play.fill"
-        case .waiting: "hourglass"
-        case .needsYou: "exclamationmark"
-        case .asleep: "moon.fill"
-        case .stopped: "stop.fill"
-        case .failed: "xmark"
-        case .unknown: "questionmark"
-        }
-    }
-
-    private var color: Color {
-        switch session.shown {
-        case .working: .green
-        case .needsYou: .orange
-        case .failed: .red
-        case .waiting, .asleep, .stopped, .unknown: .secondary
-        }
-    }
-
-    private var stateHelp: String {
-        switch session.shown {
-        case .working: "Está no meio de um turno."
-        case .waiting: "Terminou o turno e espera a próxima mensagem."
-        case .needsYou: "Parou numa pergunta ou num pedido de permissão. Abra a sessão pra responder."
-        case .asleep: "Ficou parada e o Claude Code encerrou o processo pra poupar a máquina. Ela volta de onde parou quando alguém abre ou responde."
-        case .stopped: "Foi parada. A conversa está guardada."
-        case .failed: "O processo caiu. A conversa está guardada."
-        case .unknown: "O Claude Code não disse o estado desta sessão."
-        }
     }
 
     private var openLabel: String {
@@ -535,6 +499,54 @@ struct EndSessionButton: View {
             Button("Cancelar", role: .cancel) {}
         } message: {
             Text(confirmation.message)
+        }
+    }
+}
+
+struct SessionStateBadge: View {
+    let shown: BackgroundSession.Shown
+
+    var body: some View {
+        Label(shown.title, systemImage: symbol)
+            .font(.caption.bold())
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .foregroundStyle(color)
+            .background(color.opacity(0.14), in: .capsule)
+            .fixedSize()
+            .help(stateHelp)
+    }
+
+    private var symbol: String {
+        switch shown {
+        case .working: "play.fill"
+        case .waiting: "hourglass"
+        case .needsYou: "exclamationmark"
+        case .asleep: "moon.fill"
+        case .stopped: "stop.fill"
+        case .failed: "xmark"
+        case .unknown: "questionmark"
+        }
+    }
+
+    private var color: Color {
+        switch shown {
+        case .working: .green
+        case .needsYou: .orange
+        case .failed: .red
+        case .waiting, .asleep, .stopped, .unknown: .secondary
+        }
+    }
+
+    private var stateHelp: String {
+        switch shown {
+        case .working: "Está no meio de um turno."
+        case .waiting: "Terminou o turno e espera a próxima mensagem."
+        case .needsYou: "Parou numa pergunta ou num pedido de permissão. Abra a sessão pra responder."
+        case .asleep: "Ficou parada e o Claude Code encerrou o processo pra poupar a máquina. Ela volta de onde parou quando alguém abre ou responde."
+        case .stopped: "Foi parada. A conversa está guardada."
+        case .failed: "O processo caiu. A conversa está guardada."
+        case .unknown: "O Claude Code não disse o estado desta sessão."
         }
     }
 }

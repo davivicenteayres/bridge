@@ -30,7 +30,12 @@ struct ProjectFoldersSection: View {
                 row(project)
             }
         }
-        .task { folders = store.load() }
+        .task {
+            if model.isDemo, !FileManager.default.fileExists(atPath: store.url.path) {
+                for (project, folder) in DemoService.story.projectFolders { try? store.set(project, macFolder: folder) }
+            }
+            folders = store.load()
+        }
     }
 
     @ViewBuilder private func row(_ project: String) -> some View {
