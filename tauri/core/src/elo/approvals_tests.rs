@@ -107,11 +107,38 @@ async fn a_hello_that_fails_says_why() {
     approvals.answer(card.id, true);
     assert_eq!(
         asking.await.unwrap(),
-        ApprovalAnswer::Failed(
-            "Não deu pra usar o Windows Hello: o pedido do Windows Hello foi cancelado.".to_owned()
-        )
+        ApprovalAnswer::Failed(CANCELED.to_owned())
     );
     assert_eq!(approvals.card(), None);
+}
+
+#[tokio::test]
+async fn a_hello_that_breaks_says_why_in_parentheses_and_that_nothing_changed() {
+    let approvals = Arc::new(Approvals::new(Arc::new(FakeHello {
+        refuse: Some(SignFailure::Failed("0x80090030".to_owned())),
+        ..FakeHello::default()
+    })));
+    let asking = tokio::spawn({
+        let approvals = Arc::clone(&approvals);
+        async move { approvals.approve(ask(Duration::from_secs(110))).await }
+    });
+    let card = opened(&approvals).await;
+    approvals.answer(card.id, true);
+    assert_eq!(
+        asking.await.unwrap(),
+        ApprovalAnswer::Failed(
+            "O Windows Hello não aprovou (0x80090030): nada mudou no Mac.".to_owned()
+        )
+    );
+}
+
+#[test]
+fn refusing_canceling_and_letting_it_expire_speak_the_same_way() {
+    for text in [REFUSED, CANCELED, EXPIRED, BUSY, STOPPED] {
+        assert!(text.ends_with(": nada mudou no Mac."), "{text}");
+        assert!(text.matches("Windows Hello").count() <= 1, "{text}");
+    }
+    assert!(!REFUSED.contains("Windows Hello"));
 }
 
 #[tokio::test]

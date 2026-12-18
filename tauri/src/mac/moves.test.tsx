@@ -145,7 +145,7 @@ test("the result says what changed, and a refusal in a batch says how many came"
   });
   expect(resultNote("toWindows", 1, [{ outcome: "done" }]).text).toBe("Veio pra cá.");
   expect(resultNote("toWindows", 3, [{ outcome: "done" }, { outcome: "refused" }])).toEqual({
-    text: "1 de 3 vieram pra cá. Recusado no Windows Hello: nada mudou no Mac.",
+    text: "1 de 3 vieram pra cá. Você recusou o pedido: nada mudou no Mac.",
     problem: true,
   });
   expect(resultNote("stop", 1, [{ outcome: "expired" }]).text).toBe(

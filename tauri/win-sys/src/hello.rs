@@ -26,7 +26,7 @@ impl fmt::Display for HelloError {
             Self::Unsupported => write!(f, "o Windows Hello não está configurado neste Windows"),
             Self::Exists => write!(f, "a chave da Bridge já existe no Windows Hello"),
             Self::NoKey => write!(f, "a chave da Bridge não existe no Windows Hello"),
-            Self::Canceled => write!(f, "o pedido do Windows Hello foi cancelado"),
+            Self::Canceled => write!(f, "o pedido foi cancelado"),
             Self::Locked => write!(f, "o Windows Hello está bloqueado por tentativas erradas"),
             Self::Failed(why) => write!(f, "o Windows Hello falhou: {why}"),
         }

@@ -9,8 +9,12 @@ use super::approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 use super::pairing::MAC_KEY_NAME;
 use crate::log::{self, Area, Level, Note};
 
-pub const EXPIRED: &str = "O prazo pra aprovar venceu. Peça de novo.";
-pub const BUSY: &str = "Já tem uma aprovação aberta na tela.";
+pub const NOTHING_CHANGED: &str = "nada mudou no Mac.";
+pub const EXPIRED: &str = "O pedido venceu antes da aprovação: nada mudou no Mac.";
+pub const BUSY: &str = "Já tinha outra aprovação aberta na tela: nada mudou no Mac.";
+pub const REFUSED: &str = "Você recusou o pedido: nada mudou no Mac.";
+pub const CANCELED: &str = "Você cancelou o Windows Hello: nada mudou no Mac.";
+pub const STOPPED: &str = "O Windows Hello parou no meio: nada mudou no Mac.";
 
 pub const BUSY_LINE: &str = "Aprovação pelo elo não abriu: já tinha outra na tela.";
 pub const EXPIRED_LINE: &str = "Aprovação pelo elo: o prazo venceu antes da resposta.";
@@ -34,8 +38,8 @@ pub enum SignFailure {
 impl SignFailure {
     fn words(&self) -> String {
         match self {
-            Self::Canceled => "o pedido do Windows Hello foi cancelado".to_owned(),
-            Self::Failed(why) => why.clone(),
+            Self::Canceled => CANCELED.to_owned(),
+            Self::Failed(why) => format!("O Windows Hello não aprovou ({why}): {NOTHING_CHANGED}"),
         }
     }
 }
@@ -235,14 +239,11 @@ impl Approvals {
                     SignFailure::Canceled => HELLO_CANCELED_LINE,
                     SignFailure::Failed(_) => HELLO_FAILED_LINE,
                 },
-                ApprovalAnswer::Failed(format!(
-                    "Não deu pra usar o Windows Hello: {}.",
-                    failure.words()
-                )),
+                ApprovalAnswer::Failed(failure.words()),
             ),
             Err(_) => (
                 HELLO_STOPPED_LINE,
-                ApprovalAnswer::Failed("O Windows Hello parou no meio.".to_owned()),
+                ApprovalAnswer::Failed(STOPPED.to_owned()),
             ),
         };
         (self.note)(Level::Info, line);

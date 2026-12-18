@@ -187,13 +187,13 @@ async fn a_windows_without_hello_or_a_hello_that_says_no_never_reaches_the_mac()
         Err(PairProblem::NoHello)
     );
     let canceled = Arc::new(FakeKeys {
-        refuse: Some("o pedido do Windows Hello foi cancelado"),
+        refuse: Some("o pedido foi cancelado"),
         ..FakeKeys::default()
     });
     let problem = register(Some(client), &canceled, false).await.unwrap_err();
     assert_eq!(
         problem.to_string(),
-        "Não deu pra usar o Windows Hello: o pedido do Windows Hello foi cancelado."
+        "Não deu pra usar o Windows Hello: o pedido foi cancelado."
     );
 }
 
