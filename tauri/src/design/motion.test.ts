@@ -97,7 +97,7 @@ test("the smoke waits out the longest motion before each print, so the pairs com
   expect(longest).toBeGreaterThan(0);
   expect(wait).toBeGreaterThan(longest);
   expect(smoke).toContain(
-    "function Save-Screen([string]$path) {\n  Start-Sleep -Milliseconds $settleMs",
+    "function Save-Screen([string]$path, $box = $null) {\n  Start-Sleep -Milliseconds $settleMs",
   );
 });
 
