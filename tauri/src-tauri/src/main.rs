@@ -4,6 +4,7 @@ mod agents;
 mod build_alert;
 mod elo;
 mod game_mode;
+mod glass;
 mod history;
 mod log_place;
 mod mac_moves;
@@ -171,12 +172,6 @@ fn main() -> ExitCode {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
-            if let Err(why) = window::open_main(app, demo) {
-                in_setup.closing(&why, Level::Error);
-                eprintln!("{why}");
-                app.handle().exit(1);
-                return Ok(());
-            }
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -192,14 +187,29 @@ fn main() -> ExitCode {
                 }
             };
             let log = in_setup.log();
-            close_on_signals(app.handle().clone(), in_setup);
-            tray::start(app.handle(), demo);
-            elo::start(app.handle(), &link, demo, demo_approval);
-            app.manage(if demo {
+            let settings_file = if demo {
                 settings::SettingsFile::for_demo(data.clone(), demo_ask)
             } else {
                 settings::SettingsFile::at(data.clone())
-            });
+            };
+            if let Some(glass) = bridge_core::demo::demo_glass(std::env::args())
+                && let Err(why) = settings_file.set_window_glass(glass)
+            {
+                eprintln!("a demonstração não gravou o vidro da janela: {why}");
+            }
+            let chosen = settings_file.window_glass();
+            let glass = glass::GlassNow::at_opening(Computer::current(), chosen, Arc::clone(&log));
+            if let Err(why) = window::open_main(app, demo, glass.in_use()) {
+                in_setup.closing(&why, Level::Error);
+                eprintln!("{why}");
+                app.handle().exit(1);
+                return Ok(());
+            }
+            close_on_signals(app.handle().clone(), in_setup);
+            tray::start(app.handle(), demo);
+            elo::start(app.handle(), &link, demo, demo_approval);
+            app.manage(settings_file);
+            app.manage(glass);
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(
@@ -260,6 +270,9 @@ fn main() -> ExitCode {
         .manage(elo)
         .manage(mac_moves::Moves::default())
         .invoke_handler(tauri::generate_handler![
+            glass::glass_in_use,
+            glass::glass_choices,
+            glass::choose_glass,
             this_computer,
             start_section,
             demo_start,

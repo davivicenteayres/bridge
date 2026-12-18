@@ -1271,3 +1271,24 @@ small {
 .history-card .orange {
   color: var(--orange);
 }
+
+:root[data-glass] body {
+  background:
+    radial-gradient(
+      520px circle at 100% 100%,
+      rgb(52 199 89 / calc(var(--tint) * 0.35)),
+      transparent
+    ),
+    linear-gradient(
+      to bottom right,
+      rgb(0 122 255 / calc(var(--tint) * 0.5)),
+      rgb(175 82 222 / calc(var(--tint) * 0.5)),
+      rgb(255 45 85 / calc(var(--tint) * 0.4))
+    ),
+    transparent;
+}
+
+:root[data-glass] .tabs,
+:root[data-glass] .glass {
+  backdrop-filter: none;
+}

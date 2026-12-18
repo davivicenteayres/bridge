@@ -1,0 +1,102 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SettingsTab } from "../tabs/SettingsTab.tsx";
+import { GlassCard, GlassScreen } from "./GlassCard.tsx";
+import {
+  glassLines,
+  glassTexts,
+  markRoot,
+  parseGlassView,
+  parseGlassWord,
+  type GlassState,
+  type GlassView,
+} from "./windowGlass.ts";
+
+const onTen: GlassView = {
+  choices: [
+    { glass: "mica", label: "Mica", chosen: false, whyNot: "O Mica só existe no Windows 11." },
+    { glass: "acrylic", label: "Acrylic", chosen: true, whyNot: null },
+    { glass: "nenhum", label: "Nenhum", chosen: false, whyNot: null },
+  ],
+  inUse: "nenhum",
+  nextOpening: true,
+};
+
+const read = (view: GlassView, problem: string | null = null): GlassState => ({
+  state: "read",
+  view,
+  saving: false,
+  problem,
+});
+
+test("only the three words come from the core as a glass", () => {
+  expect(parseGlassWord("mica")).toBe("mica");
+  expect(parseGlassWord("nenhum")).toBe("nenhum");
+  expect(parseGlassWord("blur")).toBeNull();
+  expect(parseGlassWord(3)).toBeNull();
+});
+
+test("the view from the core is checked before it becomes a type", () => {
+  const wire: unknown = JSON.parse(JSON.stringify(onTen));
+  expect(parseGlassView(wire)).toEqual(onTen);
+  expect(parseGlassView({ ...onTen, inUse: "blur" })).toBeNull();
+  expect(parseGlassView({ ...onTen, choices: [{ glass: "mica" }] })).toBeNull();
+  expect(parseGlassView({ ...onTen, nextOpening: "sim" })).toBeNull();
+  expect(parseGlassView(null)).toBeNull();
+});
+
+test("the lines say what the choice does, when it applies and why an option is off", () => {
+  expect(glassLines(read(onTen))).toEqual([
+    glassTexts.about.acrylic,
+    glassTexts.nextOpening,
+    "Mica: O Mica só existe no Windows 11.",
+  ]);
+  expect(glassLines(read({ ...onTen, nextOpening: false }, "Não consegui gravar"))).toEqual([
+    glassTexts.about.acrylic,
+    "Mica: O Mica só existe no Windows 11.",
+    "Não consegui gravar",
+  ]);
+  expect(glassLines({ state: "reading" })).toEqual([glassTexts.reading]);
+});
+
+test("the card shows the three, the chosen one pressed and the missing one off", () => {
+  const html = renderToStaticMarkup(<GlassScreen state={read(onTen)} onChoose={() => {}} />);
+  expect(html).toContain(glassTexts.name);
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Acrylic</);
+  expect(html).toMatch(/disabled=""[^>]*title="O Mica só existe no Windows 11."[^>]*>Mica</);
+  expect(html).toContain(glassTexts.nextOpening);
+});
+
+test("the card starts reading, before the core answers", () => {
+  const never = new Promise<never>(() => {});
+  const html = renderToStaticMarkup(
+    <GlassCard source={{ read: () => never, choose: () => never, inUse: () => never }} />,
+  );
+  expect(html).toContain(glassTexts.reading);
+});
+
+test("the glass card is only in the Windows settings", () => {
+  const never = new Promise<never>(() => {});
+  const source = {
+    read: () => never,
+    setAcceptsWarnings: () => never,
+    setOpensWithWindows: () => never,
+    logFolder: () => never,
+    openLog: () => never,
+  };
+  const glass = { read: () => never, choose: () => never, inUse: () => never };
+  const on = (computer: "windows" | "mac") =>
+    renderToStaticMarkup(
+      <SettingsTab here={{ state: "known", computer }} source={source} glass={glass} />,
+    );
+  expect(on("windows")).toContain(glassTexts.name);
+  expect(on("mac")).not.toContain(glassTexts.name);
+});
+
+test("the page marks the root only when the window has an effect", () => {
+  const root: { dataset: DOMStringMap } = { dataset: {} };
+  markRoot(root, "mica");
+  expect(root.dataset["glass"]).toBe("mica");
+  markRoot(root, "nenhum");
+  expect(root.dataset["glass"]).toBeUndefined();
+});

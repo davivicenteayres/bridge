@@ -1,7 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { coreGlass, markRoot } from "./settings/windowGlass.ts";
 import "./style.css";
+
+coreGlass.inUse().then(
+  (glass) => markRoot(document.documentElement, glass),
+  () => markRoot(document.documentElement, "nenhum"),
+);
 
 const root = document.getElementById("root");
 if (root) {

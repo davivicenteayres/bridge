@@ -120,6 +120,23 @@ pub fn choices(looks: WindowsLooks, chosen: Option<Glass>) -> Vec<GlassChoice> {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlassView {
+    pub choices: Vec<GlassChoice>,
+    pub in_use: Glass,
+    pub next_opening: bool,
+}
+
+pub fn glass_view(looks: WindowsLooks, chosen: Option<Glass>, in_use: Option<Glass>) -> GlassView {
+    let in_use = in_use.unwrap_or(Glass::Nenhum);
+    GlassView {
+        choices: choices(looks, chosen),
+        in_use,
+        next_opening: looks.effect(chosen).unwrap_or(Glass::Nenhum) != in_use,
+    }
+}
+
 fn reg_query(system_root: Option<&str>, key: &str, value: &str) -> CommandRequest {
     let root = system_root
         .map(|root| root.trim_end_matches('\\'))

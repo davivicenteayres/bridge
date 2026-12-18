@@ -212,6 +212,31 @@ if ($Demo) {
       }
     }
   }
+  $build = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion").CurrentBuildNumber
+  Write-Output "o Windows do runner tem o build $($build), e o Mica pede 22000 ou mais."
+  foreach ($glass in @("mica", "acrylic")) {
+    foreach ($theme in @("light", "dark")) {
+      foreach ($section in @("agents", "settings")) {
+        $look = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-glass", $glass)
+        try {
+          $name = "Vidro da janela"
+          $texts = @()
+          for ($i = 0; $i -lt 30 -and ($section -ne "settings" -or $texts -notcontains $name); $i++) {
+            Start-Sleep -Milliseconds 500
+            if ($look.HasExited) { Stop-Exited $look "com --demo-glass $glass, o app fechou sozinho na aba '$section' ($theme)" }
+            $look.Refresh()
+            if ($section -eq "settings" -and $look.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $look.MainWindowHandle }
+          }
+          Start-Sleep -Seconds 2
+          Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
+          if ($section -eq "settings" -and $texts -notcontains $name) { throw "com --demo-glass $glass, os Ajustes deviam mostrar '$name'. O que eles dizem: $($texts -join ' | ')" }
+        }
+        finally {
+          if (-not $look.HasExited) { & taskkill /PID $look.Id /T /F | Out-Null }
+        }
+      }
+    }
+  }
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
     $title = "Nova sess$([char]0xE3)o no Windows"

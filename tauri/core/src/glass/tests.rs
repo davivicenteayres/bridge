@@ -136,3 +136,27 @@ async fn the_looks_of_windows_come_from_two_reads() {
     );
     assert_eq!(runner.calls().len(), 2);
 }
+
+#[test]
+fn a_change_waits_for_the_next_opening() {
+    let now = glass_view(WIN11, Some(Glass::Mica), Some(Glass::Mica));
+    assert_eq!(now.in_use, Glass::Mica);
+    assert!(!now.next_opening);
+    let changed = glass_view(WIN11, Some(Glass::Acrylic), Some(Glass::Mica));
+    assert!(changed.next_opening);
+    let off = WindowsLooks {
+        build: Some(26_100),
+        transparency: Some(false),
+    };
+    assert!(!glass_view(off, Some(Glass::Mica), None).next_opening);
+    assert!(!glass_view(WIN11, None, None).next_opening);
+}
+
+#[test]
+fn the_view_goes_to_the_screen_in_camel_case() -> Result<(), serde_json::Error> {
+    let text = serde_json::to_string(&glass_view(WIN11, Some(Glass::Acrylic), None))?;
+    assert!(text.contains(r#""inUse":"nenhum""#), "{text}");
+    assert!(text.contains(r#""nextOpening":true"#), "{text}");
+    assert!(text.contains(r#""whyNot":null"#), "{text}");
+    Ok(())
+}

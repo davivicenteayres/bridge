@@ -116,6 +116,13 @@ impl SettingsStore {
         Ok(settings)
     }
 
+    pub fn set_window_glass(&self, glass: crate::glass::Glass) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.window_glass = Some(glass);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
     fn write(&self, settings: &Settings) -> Result<(), SettingsError> {
         let unwritable = |error: io::Error| SettingsError::Unwritable(error.to_string());
         if let Some(folder) = self.path.parent() {

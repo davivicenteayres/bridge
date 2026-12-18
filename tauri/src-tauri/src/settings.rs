@@ -30,6 +30,19 @@ impl SettingsFile {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn window_glass(&self) -> Option<bridge_core::glass::Glass> {
+        self.store()
+            .load()
+            .ok()
+            .and_then(|settings| settings.window_glass)
+    }
+
+    pub fn set_window_glass(&self, glass: bridge_core::glass::Glass) -> Result<Settings, String> {
+        self.store()
+            .set_window_glass(glass)
+            .map_err(|e| e.to_string())
+    }
+
     pub fn accepted_steps(&self) -> HashSet<PersonStep> {
         self.store()
             .load()
