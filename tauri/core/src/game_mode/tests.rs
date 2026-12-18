@@ -42,6 +42,7 @@ struct World {
     resume_fails: Vec<&'static str>,
     resume_dies: Vec<&'static str>,
     resume_copies: Vec<&'static str>,
+    forgotten: Vec<Live>,
     cancel_on_hold: Option<Arc<AtomicBool>>,
 }
 
@@ -118,6 +119,19 @@ impl World {
             ["--resume", id, "--bg", ..] => {
                 if self.resume_fails.contains(id) {
                     return CommandResult::failure(1, "não deu");
+                }
+                if let Some(gone) = self.forgotten.iter().find(|l| l.session_id == *id) {
+                    let copy = Live {
+                        session_id: COPY,
+                        short_id: "c9f0f45b",
+                        alive: true,
+                        ..gone.clone()
+                    };
+                    let name = copy.name;
+                    self.sessions.push(copy);
+                    return CommandResult::success(format!(
+                        "note: the flags you passed started a copy.\nbackgrounded · c9f0f45b · {name}\n"
+                    ));
                 }
                 let dies = self.resume_dies.contains(id);
                 let copies = self.resume_copies.contains(id);
@@ -679,6 +693,46 @@ async fn a_resume_that_exits_well_but_leaves_the_session_failed_does_not_count()
             .filter(|a| a.state == ReturnState::Returned)
             .count(),
         1
+    );
+}
+
+#[tokio::test]
+async fn a_copy_of_a_session_that_is_not_running_is_the_one_that_came_back() {
+    let setup = build(two_sessions_one_seated(), true);
+    assert!(run(&setup, GAME).await.0);
+    {
+        let mut world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
+        let builder = world.sessions.remove(0);
+        world.forgotten.push(builder);
+    }
+    let before = setup.runner.calls().len();
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok, "{events:?}");
+    assert!(events.iter().any(|event| matches!(event,
+        ModeEvent::Output { text, .. } if text == "retomada: side-project-b1"
+    )));
+    let calls: Vec<Call> = setup.runner.calls().into_iter().skip(before).collect();
+    assert!(!words(&calls, CLAUDE).iter().any(|w| w.starts_with("stop")));
+    let world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(
+        world
+            .sessions
+            .iter()
+            .any(|l| l.session_id == COPY && l.alive)
+    );
+    drop(world);
+    let bind: Vec<&Call> = calls
+        .iter()
+        .filter(|c| c.arguments.contains(&"bind".to_owned()))
+        .collect();
+    assert_eq!(bind.len(), 1);
+    assert_eq!(bind[0].arguments.last().map(String::as_str), Some(COPY));
+    assert!(!setup.store.exists());
+    assert!(
+        setup.history.load()[0]
+            .agents
+            .iter()
+            .all(|a| a.state == ReturnState::Returned)
     );
 }
 

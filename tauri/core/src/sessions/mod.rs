@@ -398,7 +398,7 @@ impl Sessions {
 
     pub async fn wake(&self, request: &SessionResume) -> Result<Woken, SessionError> {
         match self.resume(request).await {
-            Ok(started) if started.is_copy() => {
+            Ok(started) if started.is_copy() && self.is_running(&request.session_id).await => {
                 let problem = self.stop(&started.short_id).await.err();
                 Ok(Woken::AlreadyRunning(Some(CopyStop {
                     short_id: started.short_id,
@@ -409,6 +409,14 @@ impl Sessions {
             Err(SessionError::StillRunning(_)) => Ok(Woken::AlreadyRunning(None)),
             Err(error) => Err(error),
         }
+    }
+
+    async fn is_running(&self, session_id: &str) -> bool {
+        self.list()
+            .await
+            .sessions
+            .iter()
+            .any(|session| session.session_id.as_deref() == Some(session_id) && session.is_alive())
     }
 
     async fn came_back(

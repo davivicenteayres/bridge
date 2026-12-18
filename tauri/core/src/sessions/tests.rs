@@ -618,6 +618,29 @@ async fn waking_stops_a_copy_and_says_the_session_was_already_running() {
 }
 
 #[tokio::test]
+async fn a_copy_while_the_session_is_stopped_is_the_one_that_came_back() {
+    let (sessions, runner) = windows(resuming(&[], &[WIN_STOPPED, WIN_COPY], COPIED));
+    let mut request = resume_of(WIN_SESSION, Some("C:\\Users\\dev\\code\\side-project"));
+    request.name = Some("side-project-rev".to_owned());
+    let woken = sessions.wake(&request).await;
+    assert!(
+        matches!(
+            &woken,
+            Ok(Woken::Back(started))
+                if started.is_copy()
+                    && started.session_id.as_deref() == Some("c9f0f45b-1a2b-4c3d-8e4f-5a6b7c8d9e0f")
+        ),
+        "{woken:?}"
+    );
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|c| claude_arguments(c).first().map(String::as_str) == Some("stop"))
+    );
+}
+
+#[tokio::test]
 async fn a_session_that_shows_up_a_moment_later_still_counts() {
     let looks = AtomicUsize::new(0);
     let (sessions, _) = windows(move |call| {

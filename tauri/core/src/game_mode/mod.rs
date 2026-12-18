@@ -758,6 +758,7 @@ impl GameMode {
             state: StepState::Running,
         });
         let mut back = Vec::new();
+        let mut back_ids = Vec::new();
         let mut left = Vec::new();
         let mut problems = Vec::new();
         for session in &parked.sessions {
@@ -789,6 +790,7 @@ impl GameMode {
                         step: ModeStep::ResumeSessions,
                         text: format!("já estava rodando: {}{about}", session.label()),
                     });
+                    back_ids.push(session.session_id.clone());
                     back.push(session.clone());
                 }
                 Ok(Woken::Back(started)) => {
@@ -796,6 +798,7 @@ impl GameMode {
                         step: ModeStep::ResumeSessions,
                         text: format!("retomada: {}", session.label()),
                     });
+                    back_ids.push(session.session_id.clone());
                     let mut returned = session.clone();
                     if let Some(id) = started.session_id {
                         returned.session_id = id;
@@ -851,7 +854,6 @@ impl GameMode {
             });
         }
 
-        let back_ids: Vec<String> = back.iter().map(|s| s.session_id.clone()).collect();
         let everyone_back = left.is_empty();
         self.record(emit, |history| {
             history.record_return(parked.parked_at, &back_ids, everyone_back, Stamp::now())
