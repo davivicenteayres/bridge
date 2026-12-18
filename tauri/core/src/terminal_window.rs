@@ -13,13 +13,14 @@ const CONSOLE_CLASS: &str = "ConsoleWindowClass";
 const TERMINAL_CLASS: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
 const PSEUDO_CONSOLE_CLASS: &str = "PseudoConsoleWindow";
 const WINDOWS_TERMINAL: &str = "WindowsTerminal.exe";
+const CLAUDE: &str = "claude.exe";
 const CONSOLE_HOSTS: [&str; 2] = ["conhost.exe", "OpenConsole.exe"];
 const WALKED_THROUGH: [&str; 8] = [
     "cmd.exe",
     "powershell.exe",
     "pwsh.exe",
     "bash.exe",
-    "claude.exe",
+    CLAUDE,
     "conhost.exe",
     "OpenConsole.exe",
     WINDOWS_TERMINAL,
@@ -221,7 +222,10 @@ pub fn terminal_window_of(process_id: u32, desktop: &dyn Desktop) -> Found {
         windows: &windows,
         desktop,
     };
-    let Some(mut current) = tree.process(process_id) else {
+    let Some(mut current) = tree
+        .process(process_id)
+        .filter(|process| named(process, CLAUDE))
+    else {
         return Found::Gone;
     };
     let mut walked = Vec::new();

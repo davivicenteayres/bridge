@@ -255,6 +255,28 @@ fn a_parent_born_after_its_child_is_a_reused_id_and_the_climb_stops_there() {
 }
 
 #[test]
+fn a_session_pid_now_held_by_another_program_is_a_closed_session() {
+    let reused = FakeDesktop::default()
+        .with(EXPLORER, 900, "explorer.exe", 10)
+        .with(SHELL, EXPLORER, "cmd.exe", 20)
+        .with(CLAUDE, SHELL, "notepad.exe", 30)
+        .showing(CONSOLE, SHELL, "ConsoleWindowClass");
+    assert_eq!(terminal_window_of(CLAUDE, &reused), Found::Gone);
+    let list = list();
+    assert_eq!(
+        go_to_terminal(&ask(&list, OPEN), &reused),
+        Err(SESSION_GONE.to_owned())
+    );
+    assert!(reused.seen().is_empty());
+    let upper = FakeDesktop::default()
+        .with(EXPLORER, 900, "explorer.exe", 10)
+        .with(SHELL, EXPLORER, "cmd.exe", 20)
+        .with(CLAUDE, SHELL, "CLAUDE.EXE", 30)
+        .showing(CONSOLE, SHELL, "ConsoleWindowClass");
+    assert_eq!(terminal_window_of(CLAUDE, &upper), Found::Window(CONSOLE));
+}
+
+#[test]
 fn the_climb_ends_on_an_orphan_on_a_loop_and_after_a_few_steps() {
     let orphan = FakeDesktop::default().with(CLAUDE, 6000, "claude.exe", 30);
     assert_eq!(terminal_window_of(CLAUDE, &orphan), Found::NotFound);
