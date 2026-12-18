@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { motionIsReduced } from "../design/motion.ts";
 
 export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
 
@@ -245,7 +246,7 @@ export async function traceIfAsked(): Promise<void> {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
     const { steps, stamps } = await route();
     const still = await idle();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = motionIsReduced(document.documentElement, (query) => window.matchMedia(query));
     await invoke("trace_report", {
       report: buildReport(
         steps,

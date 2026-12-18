@@ -87,6 +87,17 @@ test("asking for reduced motion turns every transition and animation off", () =>
   expect(block).toContain("transition: none !important;");
 });
 
+test("the Motion of the Appearance set to Reduced turns them off too, the same way", () => {
+  const start = style.indexOf(':root[data-motion="reduzido"] *,');
+  expect(start).toBeGreaterThanOrEqual(0);
+  const block = style.slice(start, style.indexOf("\n}", start));
+  expect(block).toContain(':root[data-motion="reduzido"] *::before,');
+  expect(block).toContain(':root[data-motion="reduzido"] *::after,');
+  expect(block).toContain(':root[data-motion="reduzido"] ::backdrop {');
+  expect(block).toContain("animation: none !important;");
+  expect(block).toContain("transition: none !important;");
+});
+
 test("the smoke waits out the longest motion before each print, so the pairs compare still screens", () => {
   const longest = Math.max(
     ...[...tokens.matchAll(/--smooth-[a-z]+:\s*([\d.]+)s;/g)].map(
