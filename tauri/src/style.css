@@ -865,6 +865,11 @@ small {
   white-space: nowrap;
 }
 
+.session-running {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .session-folder {
   min-width: 0;
   overflow: hidden;

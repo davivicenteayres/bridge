@@ -31,13 +31,18 @@ function line(over: Partial<AgentLine>): AgentLine {
     opensTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
     ...over,
   };
 }
 
 function seen(background: AgentLine[], inTerminal: AgentLine[] = []): AgentsState {
-  return { state: "seen", view: { computer: "windows", background, inTerminal, problem: null } };
+  return {
+    state: "seen",
+    view: { computer: "windows", background, inTerminal, problem: null },
+    now: Date.UTC(2026, 11, 17, 12),
+  };
 }
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ");
@@ -131,6 +136,7 @@ test("looking, an empty list, a problem and a failure each say so", () => {
         inTerminal: [],
         problem: "Não achei o Claude Code nesse computador.",
       },
+      now: 0,
     }),
   ).toContain("Não achei o Claude Code nesse computador.");
   expect(
@@ -318,4 +324,22 @@ test("a full row keeps its name and buttons whole: the buttons drop below the na
   expect(rule(css, ".session-info")).toContain("min-width: 0");
   expect(rule(css, ".session-buttons")).toContain("margin-left: auto");
   expect(rule(css, ".session-buttons .capsule")).toContain("white-space: nowrap");
+});
+
+test("a running session says for how long in the Mac's words, a sleeping or parked one says –, and the Mac's lines say nothing", () => {
+  const since = Date.UTC(2026, 11, 17, 12) - (2 * 3600 + 5 * 60) * 1000;
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ id: "a-1", runningSinceMs: since }),
+        line({ id: "a-2", label: "side-project-b2", runningSinceMs: null, shown: "asleep" }),
+      ])}
+    />,
+  );
+  expect(plain(page)).toContain("2 h 5 min");
+  expect(page).toContain('title="Há quanto tempo este agente está rodando"');
+  expect(page.match(/session-running/g)?.length).toBe(2);
+  expect(plain(page)).toContain("side-project-b2  side-project  –");
 });
