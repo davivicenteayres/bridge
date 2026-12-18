@@ -194,6 +194,7 @@ public actor EloConversation {
     let sessions: (any EloSessions)?
     let keys: EloKeyStore
     let pairings: EloPairings?
+    let builds: BuildApprovals?
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
@@ -202,7 +203,7 @@ public actor EloConversation {
 
     public init(
         mac: any EloMac, moves: EloMoves? = nil, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
-        pairings: EloPairings? = nil,
+        pairings: EloPairings? = nil, builds: BuildApprovals? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
@@ -210,6 +211,7 @@ public actor EloConversation {
         self.sessions = sessions
         self.keys = keys
         self.pairings = pairings
+        self.builds = builds
         self.now = now
     }
 
@@ -218,7 +220,7 @@ public actor EloConversation {
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
                 actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
-                    + (pairings == nil ? [] : [.eloPair])))
+                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
@@ -281,6 +283,8 @@ public actor EloConversation {
             return await move(request, emit: emit)
         case .eloPair(let pair):
             return await paired(id, pair)
+        case .buildPending, .buildApprove, .buildDeny:
+            return buildsAnswer(id, request.command)
         default:
             return EloOut.failure(id, .notServed)
         }

@@ -32,6 +32,16 @@ export type MacSettings = {
   projectFolders: ProjectFolder[];
 };
 
+export type BuildLine = {
+  request: string;
+  repo: string;
+  commit: string;
+  command: string;
+  from: string;
+  channel: string;
+  task: string | null;
+  waits: string;
+};
 export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
 
 export type MacView = {
@@ -43,6 +53,7 @@ export type MacView = {
   inTerminal: AgentLine[];
   agents: MacAgent[];
   settings: MacSettings | null;
+  builds: BuildLine[] | null;
   starts: MacStart[];
 };
 
@@ -55,6 +66,7 @@ export const unlinked: MacView = {
   inTerminal: [],
   agents: [],
   settings: null,
+  builds: null,
   starts: [],
 };
 
@@ -134,6 +146,29 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
   return { liveCrossing, stayHere, projectFolders };
 }
 
+function parseBuild(value: unknown): BuildLine | null {
+  if (!isRecord(value)) return null;
+  const { request, repo, commit, command, from, channel, waits } = value;
+  const task = optionalText(value["task"]);
+  const words = [request, repo, commit, command, from, channel, waits];
+  if (task === undefined || !words.every((word) => typeof word === "string")) return null;
+  return {
+    request: String(request),
+    repo: String(repo),
+    commit: String(commit),
+    command: String(command),
+    from: String(from),
+    channel: String(channel),
+    task,
+    waits: String(waits),
+  };
+}
+
+function parseBuilds(value: unknown): BuildLine[] | null | undefined {
+  if (value === null || value === undefined) return null;
+  return all(value, parseBuild) ?? undefined;
+}
+
 function parseStart(value: unknown): MacStart | null {
   if (!isRecord(value)) return null;
   const { id, name, shortcut } = value;
@@ -160,13 +195,14 @@ export function parseMacView(value: unknown): MacView | null {
   const inTerminal = all(value["inTerminal"], parseLine);
   const agents = all(value["agents"], parseAgent);
   const settings = parseSettings(value["settings"]);
+  const builds = parseBuilds(value["builds"]);
   const starts = all(value["starts"], parseStart);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (starts === null) return null;
-  return { link, seen, problem, status, background, inTerminal, agents, settings, starts };
+  if (builds === undefined || starts === null) return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings, builds, starts };
 }
 
 export function statusWords(status: MacStatus | null): string[] {

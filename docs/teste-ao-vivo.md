@@ -521,6 +521,14 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    resposta fica em `%APPDATA%\KiwiBridge\settings.json`:
    `ssh windows 'Get-Content "$env:APPDATA\KiwiBridge\settings.json"'`.
 2. **Reabrir:** a pergunta não volta.
+   **Quanto a página leva pra carregar (T6479):** anotar o tempo entre `abriu (pid N)` e
+   `A página carregou (http://tauri.localhost/).` no log, nas duas aberturas. A do passo 1 é a
+   primeira depois do boot, se o Windows acabou de ligar; a deste passo já acha o WebView2 quente:
+   ```sh
+   ssh windows 'Select-String -Path "$env:LOCALAPPDATA\Bridge\Logs\bridge.log" -Pattern "abriu \(pid", "A p.gina" | Select-Object -Last 6 | ForEach-Object Line'
+   ```
+   No runner do CI, a página respondeu 11,2 s depois de abrir (#144), e o smoke antigo desistia em
+   ~10 s. Se no Windows de verdade a primeira abertura passar de 10 s, isso vai no T6479.
 3. **Listar sem o Mac:** com uma sessão de teste aberta antes, pelo `ssh`, num lugar à parte:
    ```sh
    ssh windows 'New-Item -ItemType Directory -Force "$env:TEMP\kb-w-2" | Out-Null; Set-Location "$env:TEMP\kb-w-2"; claude --bg --name kb-w2 --model haiku'
@@ -615,7 +623,15 @@ Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/k
 4. **"Desligar tudo"** no cabeçalho do cartão do Mac: aprovar. As sessões do Mac ficam estacionadas
    ("O Mac desligou tudo."). **Para os agentes deste canal também:** avisar no canal antes e só com o
    ok do dono. Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac religou.").
-5. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
+5. **Build pelo Windows (T5453, com o T5464 no Mac):** com o portão ligado no app do Mac ("Atender
+   pedidos"), o `b3` pede um build pelo canal de teste. Enquanto o Touch ID espera no Mac, a aba
+   **Pedidos** do Windows mostra o pedido (quem pediu, comando, repo, commit, "Espera mais …").
+   **"Aprovar"**, e o cartão do Windows Hello abre: aprovar. A caixa do Touch ID do Mac **fecha
+   sozinha**, o canal recebe "Aprovado pelo Windows. Rodando …" e o resultado, e a aba diz
+   "Aprovado: o build roda no Mac, e o resultado sai no canal.". De novo com **"Negar"**: o Hello
+   também abre, o canal recebe "Negado pelo Windows. Nada foi rodado.". De novo respondendo no Touch
+   ID do Mac: o pedido some da aba do Windows em até 5 s.
+6. **Limpar:** parar o `b3` (no Windows) e o `b1` (no Mac), e apagar as pastas, as conversas e os
    `jobs/<id>` nos dois.
 → caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows, controlando os dois
 computadores"**.

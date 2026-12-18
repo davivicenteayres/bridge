@@ -66,21 +66,16 @@ test("the footer says it's a demonstration only in the demo, and Channels only w
   expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
 });
 
-test("Pedidos counts the demo request only in the demo; outside it nothing waits yet", () => {
-  const demo = renderToStaticMarkup(
-    <Shell here={windows} status={{ demo: true, channels: false }} start="requests" />,
-  );
-  expect(demo).toMatch(/aria-label="Pedidos, 1"/);
-  expect(demo).toContain('<span class="count">1</span>');
-  expect(demo).toContain("pede pra rodar o build do side-project.");
-
-  const real = renderToStaticMarkup(
-    <Shell here={windows} status={{ demo: false, channels: true }} start="requests" />,
-  );
-  expect(real).not.toMatch(/aria-label="Pedidos, \d/);
-  expect(real).not.toContain('class="count"');
-  expect(real).not.toContain("side-project");
-  expect(real).toContain("Nenhum pedido agora.");
+test("Pedidos has no count and no made-up request before the Mac answers, demo or not", () => {
+  for (const demo of [true, false]) {
+    const page = renderToStaticMarkup(
+      <Shell here={windows} status={{ demo, channels: !demo }} start="requests" />,
+    );
+    expect(page).not.toMatch(/aria-label="Pedidos, \d/);
+    expect(page).not.toContain('class="count"');
+    expect(page).not.toContain("side-project");
+    expect(page).toContain("Os pedidos de build do Mac aparecem aqui");
+  }
 });
 
 test("no tab uses a machine word or calls the Windows a PC", () => {

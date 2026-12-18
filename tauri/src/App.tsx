@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MacViewProvider } from "./mac/MacViewProvider.tsx";
+import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
 import { useApproval } from "./elo/approval.ts";
-import type { Demo } from "./shell/places.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
@@ -19,20 +18,10 @@ import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
-import { RequestsTab } from "./tabs/RequestsTab.tsx";
+import { LiveRequestsTab, waitingBuilds } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
-function Content({
-  tab,
-  here,
-  link,
-  requests,
-}: {
-  tab: TabId;
-  here: Here;
-  link: EloLinkState | null;
-  requests: Demo["requests"];
-}) {
+function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
@@ -41,7 +30,7 @@ function Content({
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
-      return <RequestsTab requests={requests} />;
+      return <LiveRequestsTab />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
@@ -66,7 +55,7 @@ export function Shell({
   const mac = hereComputer(here) === "mac";
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
-  const requests = status.demo ? demo.requests : [];
+  const waiting = waitingBuilds(useSharedMacView());
 
   useEffect(() => {
     if (covered) card.current?.focus();
@@ -89,10 +78,10 @@ export function Shell({
     <div className="shell">
       <div className="frame" inert={covered}>
         <nav className="top">
-          <Tabs selected={tab} onSelect={setTab} badges={{ requests: requests.length }} />
+          <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} link={link} requests={requests} />
+          <Content tab={tab} here={here} link={link} />
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>

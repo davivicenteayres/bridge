@@ -53,6 +53,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     opensTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
     ...over,
   };
@@ -69,6 +70,7 @@ function view(over: Partial<MacView> = {}): MacView {
     problem: null,
     status: null,
     settings: null,
+    builds: null,
     starts: [],
     background: [line({})],
     inTerminal: [
@@ -228,6 +230,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const html = renderToStaticMarkup(
     <AgentsTab here={windows} actions={nothing} agents={agents} mac={view()} moves={moves()} />,
@@ -249,4 +252,10 @@ test("the Mac header's button sits on the right, like ＋ Sessão on the Windows
   expect(html).toMatch(/<button[^>]*class="capsule small head-move"[^>]*>Desligar tudo<\/button>/);
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.head-move \{\s*margin-left: auto;/);
+});
+
+test("the Mac's sessions seen from the Windows carry no running time", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
+  expect(html).toContain("session-row");
+  expect(html).not.toContain("session-running");
 });
