@@ -13,6 +13,7 @@ import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { HereBadge } from "../shell/HereBadge.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import {
   agentCount,
@@ -50,7 +51,7 @@ function PlaceCard({
           <b className="computer-name">{computerName(place.computer)}</b>
           <span className="secondary"> · {agentCount(place.agents.length)}</span>
         </div>
-        {here ? <span className="pill here">você está aqui</span> : null}
+        {here ? <HereBadge computer={place.computer} /> : null}
         <StatusPills words={note?.words ?? []} />
       </div>
       {note?.line ? (

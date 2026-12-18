@@ -39,9 +39,17 @@ function usable(each: Element): each is HTMLElement {
   return each instanceof HTMLElement && !(each instanceof HTMLButtonElement && each.disabled);
 }
 
+type Nameable = { textContent: string | null; getAttribute: (name: string) => string | null };
+
+export function named(each: Nameable, names: string[]): boolean {
+  const text = (each.textContent ?? "").trim();
+  const label = each.getAttribute("aria-label") ?? "";
+  return names.some((name) => text === name || label.startsWith(`${name} `));
+}
+
 function byText(scope: ParentNode | null, selector: string, texts: string[]): HTMLElement | null {
   const found = [...(scope?.querySelectorAll(selector) ?? [])].find(
-    (each) => texts.includes(each.textContent.trim()) && usable(each),
+    (each) => named(each, texts) && usable(each),
   );
   return found instanceof HTMLElement ? found : null;
 }
