@@ -104,8 +104,16 @@ struct ModeRun: Sendable {
             let label = Self.label(session)
             let message = session.resumeMessage(after: Self.resumeOpening)
             switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message, name: session.resumableName)) {
-            case .success(let started):
-                emit(.output(.resumeSessions, "retomada: \(label)" + (started.note.map { " (\($0))" } ?? "")))
+            case .success(let started) where started.isCopy:
+                if let error = await sessions.stop(started.shortID) {
+                    problems.append("\(label): \(started.copyNotStopped(error))")
+                    left.append(session)
+                } else {
+                    emit(.output(.resumeSessions, "já estava rodando: \(label)"))
+                    back.append(session)
+                }
+            case .success:
+                emit(.output(.resumeSessions, "retomada: \(label)"))
                 back.append(session)
             case .failure(.stillRunning):
                 emit(.output(.resumeSessions, "já estava rodando: \(label)"))

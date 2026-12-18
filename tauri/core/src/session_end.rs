@@ -325,7 +325,10 @@ pub fn notice(outcome: &EndOutcome, session: &Session, computer: Computer) -> St
         EndState::StoppedButListed(why) => {
             format!("A sessão {name} parou, mas continua na lista: {why}")
         }
-        EndState::Failed(error) => format!("Não parei a sessão {name}: {error}"),
+        EndState::Failed(error) if session.is_alive() => {
+            format!("Não parei a sessão {name}: {error}")
+        }
+        EndState::Failed(error) => format!("Não tirei a sessão {name} da lista: {error}"),
     };
     if let Some(handle) = &outcome.freed_seat {
         text.push_str(&format!(" O assento de @{handle} ficou livre."));
@@ -350,11 +353,11 @@ pub async fn end(sessions: &Sessions, kiwi: &Kiwi, session: &Session) -> EndOutc
             "Essa sessão não tem um id que a Bridge reconheça.".to_owned(),
         ));
     };
-    let held = match hold_seat(kiwi, session).await {
+    let alive = session.is_alive();
+    let held = match hold_seat(kiwi, session, alive).await {
         Ok(held) => held,
         Err(error) => return EndOutcome::failed(error),
     };
-    let alive = session.is_alive();
     if alive && let Err(error) = sessions.stop(id).await {
         give_back(kiwi, held.as_ref(), session).await;
         return EndOutcome::failed(error);
@@ -382,10 +385,19 @@ pub async fn end(sessions: &Sessions, kiwi: &Kiwi, session: &Session) -> EndOutc
     outcome
 }
 
-async fn hold_seat(kiwi: &Kiwi, session: &Session) -> Result<Option<HeldSeat>, SessionError> {
+async fn hold_seat(
+    kiwi: &Kiwi,
+    session: &Session,
+    alive: bool,
+) -> Result<Option<HeldSeat>, SessionError> {
+    let untouched = if alive {
+        "A sessão não parou"
+    } else {
+        "A sessão continua na lista"
+    };
     let seat = seat_of(kiwi, session).await.map_err(|error| {
         SessionError::Failed(format!(
-            "Não li os assentos do canal ({error}). A sessão não parou, pra o canal não acordá-la depois."
+            "Não li os assentos do canal ({error}). {untouched}, pra o canal não acordá-la depois."
         ))
     })?;
     let Some(seat) = seat else {
@@ -396,7 +408,7 @@ async fn hold_seat(kiwi: &Kiwi, session: &Session) -> Result<Option<HeldSeat>, S
         .map(Some)
         .map_err(|error| {
             SessionError::Failed(format!(
-                "Não consegui segurar o assento de @{} ({error}). A sessão não parou.",
+                "Não consegui segurar o assento de @{} ({error}). {untouched}.",
                 seat.handle
             ))
         })

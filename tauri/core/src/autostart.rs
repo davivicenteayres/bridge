@@ -5,11 +5,45 @@ use crate::command::{CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
 use crate::log::{Area, text};
 
+use tokio::sync::watch;
+
 pub const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 pub const RUN_VALUE: &str = "Bridge";
 pub const TRAY_FLAG: &str = "--na-bandeja";
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+pub const FIRST_REPORT_LIMIT: Duration = Duration::from_secs(60);
+pub const NO_REPORT_LINE: &str = "A página não disse em 60 s se a janela está à vista; o cartão da demonstração vem mesmo assim.";
+
+pub struct PageReport(watch::Sender<bool>);
+
+impl Default for PageReport {
+    fn default() -> Self {
+        Self(watch::Sender::new(false))
+    }
+}
+
+impl PageReport {
+    pub fn heard(&self) {
+        self.0.send_replace(true);
+    }
+
+    pub fn waiter(&self) -> PageWaiter {
+        PageWaiter(self.0.subscribe())
+    }
+}
+
+pub struct PageWaiter(watch::Receiver<bool>);
+
+impl PageWaiter {
+    pub async fn heard_within(mut self, limit: Duration) -> bool {
+        matches!(
+            tokio::time::timeout(limit, self.0.wait_for(|heard| *heard)).await,
+            Ok(Ok(_))
+        )
+    }
+}
 
 pub fn starts_in_the_tray<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> bool {
     arguments
@@ -175,6 +209,37 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn the_demo_card_waits_for_the_first_word_of_the_page_however_late_it_comes() {
+        let report = Arc::new(PageReport::default());
+        let waiting = tokio::spawn(report.waiter().heard_within(FIRST_REPORT_LIMIT));
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        assert!(!waiting.is_finished());
+        let started = tokio::time::Instant::now();
+        report.heard();
+        assert_eq!(waiting.await.ok(), Some(true));
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_spoke_before_the_wait_lets_the_card_through_at_once() {
+        let report = PageReport::default();
+        report.heard();
+        let started = tokio::time::Instant::now();
+        assert!(report.waiter().heard_within(FIRST_REPORT_LIMIT).await);
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_never_speaks_lets_the_card_through_at_the_limit() {
+        let report = PageReport::default();
+        let started = tokio::time::Instant::now();
+        assert!(!report.waiter().heard_within(FIRST_REPORT_LIMIT).await);
+        assert_eq!(started.elapsed(), FIRST_REPORT_LIMIT);
+        let gone = PageReport::default().waiter();
+        assert!(!gone.heard_within(FIRST_REPORT_LIMIT).await);
+    }
     use crate::fake::{Call, FakeRunner};
 
     const EXE: &str = r"C:\Users\dev\AppData\Local\Bridge\bridge.exe";

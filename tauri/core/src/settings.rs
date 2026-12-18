@@ -26,6 +26,13 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub opens_with_windows: Option<bool>,
+    #[serde(
+        rename = "vidroDaJanela",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::glass::lenient_glass"
+    )]
+    pub window_glass: Option<crate::glass::Glass>,
 }
 
 impl Settings {
@@ -109,6 +116,13 @@ impl SettingsStore {
         Ok(settings)
     }
 
+    pub fn set_window_glass(&self, glass: crate::glass::Glass) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.window_glass = Some(glass);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
     fn write(&self, settings: &Settings) -> Result<(), SettingsError> {
         let unwritable = |error: io::Error| SettingsError::Unwritable(error.to_string());
         if let Some(folder) = self.path.parent() {
@@ -153,6 +167,32 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn the_window_glass_is_kept_and_an_unknown_one_means_as_today() -> Result<(), serde_json::Error>
+    {
+        let chosen: Settings =
+            serde_json::from_str(r#"{"aceitaAvisos":true,"vidroDaJanela":"mica"}"#)?;
+        assert_eq!(chosen.window_glass, Some(crate::glass::Glass::Mica));
+        assert_eq!(
+            serde_json::to_string(&chosen)?,
+            r#"{"aceitaAvisos":true,"vidroDaJanela":"mica"}"#
+        );
+        let unknown: Settings =
+            serde_json::from_str(r#"{"aceitaAvisos":true,"vidroDaJanela":"blur"}"#)?;
+        assert_eq!(unknown.window_glass, None);
+        assert_eq!(unknown.accepts_warnings, Some(true));
+        for odd in [
+            r#"{"vidroDaJanela":null}"#,
+            r#"{"vidroDaJanela":3}"#,
+            r#"{"vidroDaJanela":{"a":1}}"#,
+        ] {
+            let odd: Settings = serde_json::from_str(odd)?;
+            assert_eq!(odd.window_glass, None);
+        }
+        assert_eq!(Settings::default().window_glass, None);
+        Ok(())
     }
 
     #[test]

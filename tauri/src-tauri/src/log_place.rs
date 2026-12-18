@@ -1,7 +1,8 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bridge_core::log::place::{open_outcome, open_request, shown_folder};
-use bridge_core::log::{BridgeLog, LoggingRunner};
+use bridge_core::log::{self, Area, BridgeLog, Level, LoggingRunner, PageFont, page_font_line};
 use bridge_core::{CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -26,6 +27,16 @@ impl LogPlace {
             )))
         };
         Self { log, shown, runner }
+    }
+}
+
+#[derive(Default)]
+pub struct FontSaid(AtomicBool);
+
+#[tauri::command]
+pub fn page_font(said: State<'_, FontSaid>, font: PageFont) {
+    if !said.0.swap(true, Ordering::Relaxed) {
+        log::write(Level::Info, Area::App, page_font_line(font));
     }
 }
 

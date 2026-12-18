@@ -4,17 +4,18 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::*;
+use crate::log::{Level, Note};
 
 #[derive(Default)]
 struct FakeHello {
     signed: Mutex<Vec<Vec<u8>>>,
-    refuse: Option<&'static str>,
+    refuse: Option<SignFailure>,
 }
 
 impl Signer for FakeHello {
-    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
-        if let Some(why) = self.refuse {
-            return Err(why.to_owned());
+    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+        if let Some(failure) = &self.refuse {
+            return Err(failure.clone());
         }
         self.signed.lock().unwrap().push(text.to_vec());
         Ok(text.iter().rev().copied().collect())
@@ -24,6 +25,7 @@ impl Signer for FakeHello {
 fn ask(within: Duration) -> ApprovalAsk {
     ApprovalAsk {
         action: "mac.park",
+        agents: 2,
         what: "Desligar tudo no Mac".to_owned(),
         summary: vec!["Isto aqui o Mac diz.".to_owned()],
         text: "kiwibridge-elo-action-v1\naction:mac.park\nnonce:abc\n".to_owned(),
@@ -94,7 +96,28 @@ async fn a_no_is_a_refusal_and_never_reaches_the_hello() {
 #[tokio::test]
 async fn a_hello_that_fails_says_why() {
     let approvals = Arc::new(Approvals::new(Arc::new(FakeHello {
-        refuse: Some("o pedido do Windows Hello foi cancelado"),
+        refuse: Some(SignFailure::Canceled),
+        ..FakeHello::default()
+    })));
+    let asking = tokio::spawn({
+        let approvals = Arc::clone(&approvals);
+        async move { approvals.approve(ask(Duration::from_secs(110))).await }
+    });
+    let card = opened(&approvals).await;
+    approvals.answer(card.id, true);
+    assert_eq!(
+        asking.await.unwrap(),
+        ApprovalAnswer::Failed(CANCELED.to_owned())
+    );
+    assert_eq!(approvals.card(), None);
+}
+
+#[tokio::test]
+async fn a_hello_that_breaks_says_what_happened_naming_the_hello_once_and_that_nothing_changed() {
+    let approvals = Arc::new(Approvals::new(Arc::new(FakeHello {
+        refuse: Some(SignFailure::Failed(
+            "está bloqueado por tentativas erradas".to_owned(),
+        )),
         ..FakeHello::default()
     })));
     let asking = tokio::spawn({
@@ -106,10 +129,28 @@ async fn a_hello_that_fails_says_why() {
     assert_eq!(
         asking.await.unwrap(),
         ApprovalAnswer::Failed(
-            "Não deu pra usar o Windows Hello: o pedido do Windows Hello foi cancelado.".to_owned()
+            "O Windows Hello está bloqueado por tentativas erradas: nada mudou no Mac.".to_owned()
         )
     );
-    assert_eq!(approvals.card(), None);
+}
+
+#[test]
+fn refusing_canceling_and_letting_it_expire_speak_the_same_way() {
+    for text in [REFUSED, CANCELED, EXPIRED, BUSY, STOPPED] {
+        assert!(text.ends_with(": nada mudou no Mac."), "{text}");
+        assert!(text.matches("Windows Hello").count() <= 1, "{text}");
+    }
+    assert!(!REFUSED.contains("Windows Hello"));
+    for what_happened in [
+        "não está configurado neste Windows",
+        "não tem a chave da Bridge",
+        "está bloqueado por tentativas erradas",
+        "falhou (o dispositivo não respondeu)",
+    ] {
+        let text = SignFailure::Failed(what_happened.to_owned()).words();
+        assert!(text.ends_with(": nada mudou no Mac."), "{text}");
+        assert_eq!(text.matches("Windows Hello").count(), 1, "{text}");
+    }
 }
 
 #[tokio::test]
@@ -175,5 +216,117 @@ fn the_screen_gets_the_card_in_camel_case() {
     assert_eq!(
         serde_json::to_string(&card).unwrap(),
         r#"{"id":3,"action":"mac.park","what":"Desligar tudo no Mac","summary":[],"secondsLeft":90,"signing":false}"#
+    );
+}
+
+type Lines = Arc<Mutex<Vec<(Level, String)>>>;
+
+fn noted(hello: FakeHello) -> (Arc<Approvals>, Lines) {
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let note: Note = Arc::new({
+        let lines = Arc::clone(&lines);
+        move |level, text: &str| lines.lock().unwrap().push((level, text.to_owned()))
+    });
+    (Arc::new(Approvals::noting(Arc::new(hello), note)), lines)
+}
+
+async fn answered(approvals: &Arc<Approvals>, yes: bool) -> ApprovalAnswer {
+    let asking = tokio::spawn({
+        let approvals = Arc::clone(approvals);
+        async move { approvals.approve(ask(Duration::from_secs(110))).await }
+    });
+    let card = opened(approvals).await;
+    approvals.answer(card.id, yes);
+    asking.await.unwrap()
+}
+
+fn texts(lines: &Mutex<Vec<(Level, String)>>) -> Vec<String> {
+    lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, text)| text.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn each_answer_leaves_the_request_and_one_line_of_what_the_hello_did() {
+    let opened_line = "Aprovação pelo elo aberta: mac.park, 2 agentes.".to_owned();
+    let cases = [
+        (FakeHello::default(), true, HELLO_SIGNED_LINE),
+        (FakeHello::default(), false, REFUSED_LINE),
+        (
+            FakeHello {
+                refuse: Some(SignFailure::Canceled),
+                ..FakeHello::default()
+            },
+            true,
+            HELLO_CANCELED_LINE,
+        ),
+        (
+            FakeHello {
+                refuse: Some(SignFailure::Failed("status 7".to_owned())),
+                ..FakeHello::default()
+            },
+            true,
+            HELLO_FAILED_LINE,
+        ),
+    ];
+    for (hello, yes, line) in cases {
+        let (approvals, lines) = noted(hello);
+        answered(&approvals, yes).await;
+        assert_eq!(texts(&lines), [opened_line.clone(), line.to_owned()]);
+    }
+}
+
+#[tokio::test]
+async fn the_log_never_carries_what_the_card_shows_or_the_text_it_signs() {
+    let (approvals, lines) = noted(FakeHello {
+        refuse: Some(SignFailure::Failed("C:\\Users\\dev\\chave".to_owned())),
+        ..FakeHello::default()
+    });
+    answered(&approvals, true).await;
+    let all = texts(&lines).join("\n");
+    for secret in [
+        "Desligar tudo",
+        "Isto aqui o Mac diz",
+        "nonce",
+        "kiwibridge-elo-action",
+        "C:\\Users",
+    ] {
+        assert!(!all.contains(secret), "{secret} entrou no log: {all}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deadline_and_a_busy_card_each_leave_their_line() {
+    let (approvals, lines) = noted(FakeHello::default());
+    let first = tokio::spawn({
+        let approvals = Arc::clone(&approvals);
+        async move { approvals.approve(ask(Duration::from_secs(110))).await }
+    });
+    opened(&approvals).await;
+    approvals.approve(ask(Duration::from_secs(110))).await;
+    first.await.unwrap();
+    assert_eq!(
+        texts(&lines),
+        [
+            "Aprovação pelo elo aberta: mac.park, 2 agentes.",
+            "Aprovação pelo elo aberta: mac.park, 2 agentes.",
+            BUSY_LINE,
+            EXPIRED_LINE,
+        ]
+    );
+}
+
+#[test]
+fn one_agent_is_singular() {
+    assert_eq!(
+        asked_line("crossing.toWindows", 1),
+        "Aprovação pelo elo aberta: crossing.toWindows, 1 agente."
+    );
+    assert_eq!(
+        asked_line("mac.resume", 0),
+        "Aprovação pelo elo aberta: mac.resume, 0 agentes."
     );
 }

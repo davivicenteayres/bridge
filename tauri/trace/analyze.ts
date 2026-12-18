@@ -1,0 +1,136 @@
+export type StepTime = { step: string; ms: number };
+
+export type Report = {
+  steps: StepTime[];
+  longTasks: number[];
+  frames: number;
+  droppedFrames: number;
+  idleSeconds: number;
+  idleAnimationFrames: number;
+  idleAnimations: number;
+};
+
+export type Limits = {
+  clickToFrameMs: number;
+  longTasks: number;
+  droppedFrames: number;
+  idleAnimationFrames: number;
+  idleAnimations: number;
+};
+
+export const PREFIX = "Fluidez: ";
+
+export const LIMITS: Limits = {
+  clickToFrameMs: 50,
+  longTasks: 1,
+  droppedFrames: 16,
+  idleAnimationFrames: 0,
+  idleAnimations: 0,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function count(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function step(value: unknown): StepTime | null {
+  if (!isRecord(value)) return null;
+  const ms = count(value["ms"]);
+  const name = value["step"];
+  return typeof name === "string" && ms !== null ? { step: name, ms } : null;
+}
+
+export function parseReport(value: unknown): Report | null {
+  if (!isRecord(value)) return null;
+  const { steps, longTasks } = value;
+  if (!Array.isArray(steps) || !Array.isArray(longTasks)) return null;
+  const read = steps.map(step);
+  const long = longTasks.map(count);
+  const numbers = [
+    "frames",
+    "droppedFrames",
+    "idleSeconds",
+    "idleAnimationFrames",
+    "idleAnimations",
+  ].map((key) => count(value[key]));
+  const [frames, droppedFrames, idleSeconds, idleAnimationFrames, idleAnimations] = numbers;
+  if (read.some((each) => each === null) || long.some((each) => each === null)) return null;
+  if (
+    frames === null ||
+    frames === undefined ||
+    droppedFrames === null ||
+    droppedFrames === undefined ||
+    idleSeconds === null ||
+    idleSeconds === undefined ||
+    idleAnimationFrames === null ||
+    idleAnimationFrames === undefined ||
+    idleAnimations === null ||
+    idleAnimations === undefined
+  )
+    return null;
+  return {
+    steps: read.filter((each) => each !== null),
+    longTasks: long.filter((each) => each !== null),
+    frames,
+    droppedFrames,
+    idleSeconds,
+    idleAnimationFrames,
+    idleAnimations,
+  };
+}
+
+export function reportFromLog(text: string): Report | null {
+  const line = text
+    .split(/\r?\n/)
+    .filter((each) => each.includes(PREFIX))
+    .at(-1);
+  if (line === undefined) return null;
+  try {
+    return parseReport(JSON.parse(line.slice(line.indexOf(PREFIX) + PREFIX.length)));
+  } catch {
+    // Uma linha que não é JSON não é um relatório: o judge diz que não achou nenhum.
+    return null;
+  }
+}
+
+export function summary(report: Report): string[] {
+  const long =
+    report.longTasks.length === 0
+      ? "nenhuma"
+      : `${report.longTasks.length} (${report.longTasks.join(", ")} ms)`;
+  return [
+    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms`).join(" · ")}.`,
+    `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
+    `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
+  ];
+}
+
+export function judge(report: Report, limits: Limits = LIMITS): string[] {
+  const problems: string[] = [];
+  if (report.steps.length === 0 || report.frames === 0)
+    problems.push("o roteiro não trouxe nenhum passo ou nenhum quadro.");
+  for (const each of report.steps) {
+    if (each.ms > limits.clickToFrameMs)
+      problems.push(
+        `${each.step} levou ${each.ms} ms do clique ao quadro, o teto é ${limits.clickToFrameMs} ms.`,
+      );
+  }
+  if (report.longTasks.length > limits.longTasks)
+    problems.push(
+      `${report.longTasks.length} tarefas acima de 50 ms, o teto é ${limits.longTasks}.`,
+    );
+  if (report.droppedFrames > limits.droppedFrames)
+    problems.push(`${report.droppedFrames} quadros perdidos, o teto é ${limits.droppedFrames}.`);
+  if (report.idleAnimationFrames > limits.idleAnimationFrames)
+    problems.push(
+      `parada, a página pediu ${report.idleAnimationFrames} requestAnimationFrame, o teto é ${limits.idleAnimationFrames}.`,
+    );
+  if (report.idleAnimations > limits.idleAnimations)
+    problems.push(
+      `parada, ${report.idleAnimations} animações seguiam rodando, o teto é ${limits.idleAnimations}.`,
+    );
+  return problems;
+}

@@ -1,0 +1,23 @@
+{
+  "sha": "3d43bd13de199847e2a80c21d09645e86d046c09",
+  "medidaEm": "2026-12-17",
+  "fator": 1.25,
+  "runs": [50211221893, 50209060941, 50206829081, 50203623945, 50203368583],
+  "pesagem": {
+    "0": { "picoMB": 82.1 },
+    "5": { "picoMB": 81.6 },
+    "bandeja": {
+      "picoMB": 66.3,
+      "medidaEm": {
+        "sha": "dd18dec6338ac31fd56d698e41cefe75dccbb4e1",
+        "runs": [50246114424, 50243108590, 50240072299, 50235950432, 50232971058]
+      }
+    }
+  },
+  "tamanho": {
+    "instaladorBytes": 1642379,
+    "pastaInstaladaBytes": 4458594,
+    "pastaInstaladaMedidaEm": { "sha": "78afe3e3dfce6a36032b74309266d2b12705ed5f", "run": 50218877162 }
+  },
+  "cpuAoVivo": { "sha": "4464d1c3a5dc79f9a5aab3d24d7b298efc0926ff", "passo": "W10", "mensagem": 6901, "paradaPorcento": 0.07 }
+}

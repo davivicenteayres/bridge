@@ -2,11 +2,13 @@ import Foundation
 
 public protocol EloMac: Sendable {
     var bridgeVersion: String { get }
+    var parkWait: Duration { get }
     func host() async -> MacHostState
     func sessions() async -> BackgroundSessionList
     func seats() async -> ChannelSeats?
     func history() async -> GameHistory
     func settings() async -> MacSettings
+    func stuck() async -> [CrossingRecord]
 }
 
 public enum EloOut {
@@ -18,8 +20,9 @@ public enum EloOut {
         public var memoryUsedBytes: UInt64
         public var memoryTotalBytes: UInt64
         public var availableBytes: UInt64
+        public var parkWaitSeconds: Int
 
-        public init(bridge: String, host: MacHostState) {
+        public init(bridge: String, host: MacHostState, parkWait: Duration) {
             self.bridge = bridge
             onPower = host.onPower
             lidOpen = host.lidOpen
@@ -27,6 +30,7 @@ public enum EloOut {
             memoryUsedBytes = host.memory.usedBytes
             memoryTotalBytes = host.memory.totalBytes
             availableBytes = host.availableBytes
+            parkWaitSeconds = Int(parkWait.components.seconds)
         }
     }
 
@@ -125,6 +129,26 @@ public enum EloOut {
         }
     }
 
+    public struct Stuck: Sendable, Equatable, Encodable {
+        public var agent: String
+        public var session: String
+        public var lastStep: String?
+        public var partlyUndone: Bool
+        public var seconds: Int
+
+        public init(_ record: CrossingRecord, now: Date) {
+            agent = record.agent.handle
+            session = record.agent.sessionID
+            lastStep = record.lastStepDone?.title
+            partlyUndone = record.partlyUndone
+            seconds = Swift.max(0, Int(now.timeIntervalSince(record.startedAt)))
+        }
+    }
+
+    public struct StuckCrossings: Sendable, Equatable, Encodable {
+        public var crossings: [Stuck]
+    }
+
     public struct History: Sendable, Equatable, Encodable {
         public var sessions: [GameSession]
         public var problems: [String]
@@ -187,13 +211,14 @@ public actor EloConversation {
         }
     }
 
-    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .macSettings, .eloPing]
+    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .macStuck, .macSettings, .eloPing]
 
     let mac: any EloMac
     let moves: EloMoves?
     let sessions: (any EloSessions)?
     let keys: EloKeyStore
     let pairings: EloPairings?
+    let builds: BuildApprovals?
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
@@ -202,7 +227,7 @@ public actor EloConversation {
 
     public init(
         mac: any EloMac, moves: EloMoves? = nil, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
-        pairings: EloPairings? = nil,
+        pairings: EloPairings? = nil, builds: BuildApprovals? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
@@ -210,6 +235,7 @@ public actor EloConversation {
         self.sessions = sessions
         self.keys = keys
         self.pairings = pairings
+        self.builds = builds
         self.now = now
     }
 
@@ -218,7 +244,7 @@ public actor EloConversation {
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
                 actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
-                    + (pairings == nil ? [] : [.eloPair])))
+                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
@@ -258,7 +284,7 @@ public actor EloConversation {
         }
         switch request.command {
         case .macStatus:
-            return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host()))
+            return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host(), parkWait: mac.parkWait))
         case .macSessions:
             let list = await mac.sessions()
             return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem.map { _ in Elo.sessionsUnread }))
@@ -271,18 +297,21 @@ public actor EloConversation {
             let history = await mac.history()
             return EloOut.ok(
                 id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems.isEmpty ? [] : [Elo.historyUnread]))
+        case .macStuck:
+            let at = now()
+            return EloOut.ok(id, EloOut.StuckCrossings(crossings: await mac.stuck().map { EloOut.Stuck($0, now: at) }))
         case .macSettings:
-            return EloOut.ok(id, EloOut.Settings(await mac.settings()))
+            return EloOut.ok(id, EloOut.Settings(await mac.settings(), windowsHello: keys.key(named: EloOut.WindowsHello.keyName)))
         case .macPresets, .sessionStart, .sessionStop:
             return await sessionsAnswer(request, approved: approved)
         case .eloChallenge(let asked):
             return await challenge(id, asked)
-        case .macPark, .macResume, .crossingToWindows, .crossingToMac:
+        case .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch:
             return await move(request, emit: emit)
         case .eloPair(let pair):
             return await paired(id, pair)
-        default:
-            return EloOut.failure(id, .notServed)
+        case .buildPending, .buildApprove, .buildDeny:
+            return buildsAnswer(id, request.command)
         }
     }
 }

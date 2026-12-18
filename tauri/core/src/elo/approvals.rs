@@ -7,18 +7,53 @@ use tokio::time::Instant;
 
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 use super::pairing::MAC_KEY_NAME;
+use crate::log::{self, Area, Level, Note};
 
-pub const EXPIRED: &str = "O prazo pra aprovar venceu. Peça de novo.";
-pub const BUSY: &str = "Já tem uma aprovação aberta na tela.";
+pub const NOTHING_CHANGED: &str = "nada mudou no Mac.";
+pub const EXPIRED: &str = "O pedido venceu antes da aprovação: nada mudou no Mac.";
+pub const BUSY: &str = "Já tinha outra aprovação aberta na tela: nada mudou no Mac.";
+pub const REFUSED: &str = "Você recusou o pedido: nada mudou no Mac.";
+pub const CANCELED: &str = "Você cancelou o Windows Hello: nada mudou no Mac.";
+pub const STOPPED: &str = "O Windows Hello parou no meio: nada mudou no Mac.";
+
+pub const BUSY_LINE: &str = "Aprovação pelo elo não abriu: já tinha outra na tela.";
+pub const EXPIRED_LINE: &str = "Aprovação pelo elo: o prazo venceu antes da resposta.";
+pub const REFUSED_LINE: &str = "Aprovação pelo elo recusada na tela.";
+pub const HELLO_SIGNED_LINE: &str = "Windows Hello: aprovado, a assinatura vai pro Mac.";
+pub const HELLO_CANCELED_LINE: &str = "Windows Hello: cancelado.";
+pub const HELLO_FAILED_LINE: &str = "Windows Hello: falhou.";
+pub const HELLO_STOPPED_LINE: &str = "Windows Hello: parou no meio.";
+
+pub fn asked_line(action: &str, agents: usize) -> String {
+    let plural = if agents == 1 { "agente" } else { "agentes" };
+    format!("Aprovação pelo elo aberta: {action}, {agents} {plural}.")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignFailure {
+    Canceled,
+    Failed(String),
+}
+
+impl SignFailure {
+    pub(super) fn words(&self) -> String {
+        match self {
+            Self::Canceled => CANCELED.to_owned(),
+            Self::Failed(what_happened) => {
+                format!("O Windows Hello {what_happened}: {NOTHING_CHANGED}")
+            }
+        }
+    }
+}
 
 pub trait Signer: Send + Sync {
-    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String>;
+    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure>;
 }
 
 pub struct DemoHello;
 
 impl Signer for DemoHello {
-    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
+    fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
         Ok(text.iter().rev().copied().collect())
     }
 }
@@ -26,6 +61,7 @@ impl Signer for DemoHello {
 pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
     ApprovalAsk {
         action: "mac.park",
+        agents: 2,
         what: "Desligar tudo no Mac".to_owned(),
         summary: vec![
             "Estaciona 2 sessões: @b1 e @rev.".to_owned(),
@@ -70,6 +106,7 @@ pub struct Approvals {
     open: watch::Sender<Option<Open>>,
     answer: Mutex<Option<(u64, oneshot::Sender<bool>)>>,
     next: AtomicU64,
+    note: Note,
 }
 
 struct CloseOnDrop<'a> {
@@ -85,11 +122,19 @@ impl Drop for CloseOnDrop<'_> {
 
 impl Approvals {
     pub fn new(signer: Arc<dyn Signer>) -> Self {
+        Self::noting(
+            signer,
+            Arc::new(|level, text| log::write(level, Area::Elo, text)),
+        )
+    }
+
+    pub fn noting(signer: Arc<dyn Signer>, note: Note) -> Self {
         Self {
             signer,
             open: watch::Sender::new(None),
             answer: Mutex::new(None),
             next: AtomicU64::new(1),
+            note,
         }
     }
 
@@ -132,6 +177,7 @@ impl Approvals {
     }
 
     async fn ask(&self, ask: ApprovalAsk) -> ApprovalAnswer {
+        (self.note)(Level::Info, &asked_line(ask.action, ask.agents));
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (said, heard) = oneshot::channel();
         let opened = self.open.send_if_modified(|open| {
@@ -149,6 +195,7 @@ impl Approvals {
             true
         });
         if !opened {
+            (self.note)(Level::Info, BUSY_LINE);
             return ApprovalAnswer::Failed(BUSY.to_owned());
         }
         *self.answer.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, said));
@@ -159,10 +206,12 @@ impl Approvals {
         let yes = tokio::select! {
             yes = heard => yes.unwrap_or(false),
             () = tokio::time::sleep_until(ask.deadline) => {
+                (self.note)(Level::Info, EXPIRED_LINE);
                 return ApprovalAnswer::Failed(EXPIRED.to_owned());
             }
         };
         if !yes {
+            (self.note)(Level::Info, REFUSED_LINE);
             return ApprovalAnswer::Refused;
         }
         self.open.send_modify(|open| {
@@ -175,24 +224,41 @@ impl Approvals {
         let signed = tokio::select! {
             signed = tokio::task::spawn_blocking(move || signer.sign(&text)) => signed,
             () = tokio::time::sleep_until(ask.deadline) => {
+                (self.note)(Level::Info, EXPIRED_LINE);
                 return ApprovalAnswer::Failed(EXPIRED.to_owned());
             }
         };
-        match signed {
-            Ok(Ok(signature)) => ApprovalAnswer::Signed {
-                key: MAC_KEY_NAME.to_owned(),
-                signature,
-            },
-            Ok(Err(why)) => {
-                ApprovalAnswer::Failed(format!("Não deu pra usar o Windows Hello: {why}."))
-            }
-            Err(_) => ApprovalAnswer::Failed("O Windows Hello parou no meio.".to_owned()),
-        }
+        let (line, answer) = match signed {
+            Ok(Ok(signature)) => (
+                HELLO_SIGNED_LINE,
+                ApprovalAnswer::Signed {
+                    key: MAC_KEY_NAME.to_owned(),
+                    signature,
+                },
+            ),
+            Ok(Err(failure)) => (
+                match failure {
+                    SignFailure::Canceled => HELLO_CANCELED_LINE,
+                    SignFailure::Failed(_) => HELLO_FAILED_LINE,
+                },
+                ApprovalAnswer::Failed(failure.words()),
+            ),
+            Err(_) => (
+                HELLO_STOPPED_LINE,
+                ApprovalAnswer::Failed(STOPPED.to_owned()),
+            ),
+        };
+        (self.note)(Level::Info, line);
+        answer
     }
 }
 
 impl Approver for Approvals {
     fn approve(&self, ask: ApprovalAsk) -> ApproverFuture<'_> {
         Box::pin(self.ask(ask))
+    }
+
+    fn note(&self, level: Level, line: &str) {
+        (self.note)(level, line);
     }
 }

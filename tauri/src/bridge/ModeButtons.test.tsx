@@ -6,11 +6,14 @@ import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import {
   act,
+  closeFreeMenu,
   closedUi,
+  decide,
   ConfirmFree,
   ModeButtons,
   ModeControls,
   countingAgents,
+  trayAction,
   type Action,
   type ModeView,
 } from "./ModeButtons.tsx";
@@ -54,6 +57,7 @@ function controls(
       asking={null}
       menuOpen={extra.menuOpen ?? false}
       onMenu={nothing}
+      onCloseMenu={nothing}
       onAsk={nothing}
       onConfirm={nothing}
       onCancelAsk={nothing}
@@ -166,9 +170,12 @@ function running(name: string): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    resumeCommand: null,
     opensTerminal: false,
+    goesToTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
   };
 }
@@ -218,6 +225,7 @@ test("the buttons sit in the Windows card only, when this Bridge is the Windows"
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const onWindows = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={three} modeButtons={marked} />,
@@ -297,4 +305,59 @@ test("Religar o Windows asks nothing, as on the Mac", () => {
   const { source, runs } = counting();
   clicks([{ kind: "wake" }], source);
   expect(runs).toEqual(["code"]);
+});
+
+test("Liberar from the tray opens the two ways of the Ponte and frees nothing by itself", () => {
+  expect(trayAction(working, false, { id: 1, ask: "free" })).toEqual({ kind: "open" });
+  const { source, runs } = counting();
+  const opened = act(closedUi, { kind: "open" }, (target) => void source.run(target, nothing));
+  expect(opened).toEqual({ menuOpen: true, asking: null });
+  expect(runs).toEqual([]);
+  expect(buttons(controls(known(working), { menuOpen: opened.menuOpen }))).toEqual([
+    "Liberar o Windows",
+    "Estacionar quem está lá e liberar",
+    "Liberar agora, parando no meio",
+  ]);
+});
+
+test("Religar from the tray starts like the Ponte button, and an ask that no longer fits does nothing", () => {
+  expect(trayAction(free, false, { id: 2, ask: "wake" })).toEqual({ kind: "wake" });
+  expect(trayAction(free, false, { id: 3, ask: "free" })).toBeNull();
+  expect(trayAction(working, false, { id: 4, ask: "wake" })).toBeNull();
+  expect(trayAction(working, true, { id: 5, ask: "free" })).toBeNull();
+  expect(trayAction(free, true, { id: 6, ask: "wake" })).toBeNull();
+});
+
+test("the two ways close on a click outside them or on Esc, hand the focus back to the button and free nothing", () => {
+  const page = new EventTarget();
+  const said: string[] = [];
+  let clickInside = false;
+  const stop = closeFreeMenu(
+    page,
+    () => clickInside,
+    () => said.push("focus"),
+    () => said.push("close"),
+  );
+  clickInside = true;
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(said).toEqual([]);
+  clickInside = false;
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(said).toEqual(["focus", "close"]);
+  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  expect(said).toEqual(["focus", "close", "focus", "close"]);
+  stop();
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(said).toEqual(["focus", "close", "focus", "close"]);
+
+  const { source, runs } = counting();
+  const opened = act(closedUi, { kind: "open" }, (target) => void source.run(target, nothing));
+  const closed = act(opened, { kind: "closeMenu" }, (target) => void source.run(target, nothing));
+  expect(closed).toEqual(closedUi);
+  expect(runs).toEqual([]);
+});
+
+test("closing the menu leaves an open confirmation alone", () => {
+  const asking = { menuOpen: false, asking: "free" as const };
+  expect(decide(asking, { kind: "closeMenu" })).toEqual({ ui: asking, run: null });
 });

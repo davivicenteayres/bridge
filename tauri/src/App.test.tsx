@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "./App.tsx";
 import type { Here } from "./here.ts";
+import { RefreshContext, refresher } from "./shell/refresh.ts";
 import { tabs } from "./shell/tabs.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
@@ -66,21 +67,16 @@ test("the footer says it's a demonstration only in the demo, and Channels only w
   expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
 });
 
-test("Pedidos counts the demo request only in the demo; outside it nothing waits yet", () => {
-  const demo = renderToStaticMarkup(
-    <Shell here={windows} status={{ demo: true, channels: false }} start="requests" />,
-  );
-  expect(demo).toMatch(/aria-label="Pedidos, 1"/);
-  expect(demo).toContain('<span class="count">1</span>');
-  expect(demo).toContain("pede pra rodar o build do side-project.");
-
-  const real = renderToStaticMarkup(
-    <Shell here={windows} status={{ demo: false, channels: true }} start="requests" />,
-  );
-  expect(real).not.toMatch(/aria-label="Pedidos, \d/);
-  expect(real).not.toContain('class="count"');
-  expect(real).not.toContain("side-project");
-  expect(real).toContain("Nenhum pedido agora.");
+test("Pedidos has no count and no made-up request before the Mac answers, demo or not", () => {
+  for (const demo of [true, false]) {
+    const page = renderToStaticMarkup(
+      <Shell here={windows} status={{ demo, channels: !demo }} start="requests" />,
+    );
+    expect(page).not.toMatch(/aria-label="Pedidos, \d/);
+    expect(page).not.toContain('class="count"');
+    expect(page).not.toContain("side-project");
+    expect(page).toContain("Os pedidos de build do Mac aparecem aqui");
+  }
 });
 
 test("no tab uses a machine word or calls the Windows a PC", () => {
@@ -113,6 +109,7 @@ test("Ajustes has one card per group, in order, and the connection names the oth
     "Nunca sai daqui",
     "Pastas dos projetos",
     "Conexão com o Mac",
+    "Janela",
     "No terminal",
     "Log",
   ]);
@@ -131,4 +128,25 @@ test("a card over everything covers any tab and takes the screen away from the t
   const plain = renderToStaticMarkup(<Shell here={windows} />);
   expect(plain).not.toContain('role="dialog"');
   expect(plain).not.toContain("inert");
+});
+
+test("Atualizar sits right of the tabs, with the hint of the Mac's button", () => {
+  const page = renderToStaticMarkup(<Shell here={windows} />);
+  expect(page).toMatch(
+    /<nav class="top"><div class="tabs".*?<\/div><button[^>]*aria-label="Atualizar"/,
+  );
+  expect(page).toContain('title="Olhar os computadores agora"');
+  expect(page).not.toMatch(/aria-label="Atualizar"[^>]*disabled/);
+});
+
+test("while the computers are being looked at, Atualizar stays off", () => {
+  const refresh = refresher();
+  refresh.join(() => new Promise(() => {}));
+  void refresh.now();
+  const page = renderToStaticMarkup(
+    <RefreshContext value={refresh}>
+      <Shell here={windows} />
+    </RefreshContext>,
+  );
+  expect(page).toMatch(/<button[^>]*aria-label="Atualizar"[^>]*disabled=""/);
 });

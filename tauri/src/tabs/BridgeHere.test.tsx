@@ -24,9 +24,12 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
+    resumeCommand: null,
     opensTerminal: false,
+    goesToTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
     ...over,
   };
@@ -36,6 +39,7 @@ function seen(background: AgentLine[], inTerminal: AgentLine[] = []): AgentsStat
   return {
     state: "seen",
     view: { computer: "windows", background, inTerminal, problem: null },
+    now: 0,
   };
 }
 
@@ -205,6 +209,7 @@ test("while the core is looking the card says so, and a failure is said as a pro
       inTerminal: [],
       problem: "Não li as sessões do terminal.",
     },
+    now: 0,
   };
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={partial} />);
   expect(card(html, "Windows")).toContain("Não li as sessões do terminal.");
@@ -220,6 +225,7 @@ test("on the Mac, the Mac card is the one that shows this computer's sessions", 
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const html = renderToStaticMarkup(<BridgeTab here={mac} demo={demo} sessions={sessions} />);
   const mine = plain(card(html, "Mac"));

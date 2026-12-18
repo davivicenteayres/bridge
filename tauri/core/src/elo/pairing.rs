@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use super::client::{EloClient, EloError};
+use super::pair::key_digest;
 
 pub const MAC_KEY_NAME: &str = "windows-hello";
 pub const DEMO_CODE: &str = "116619";
@@ -12,16 +13,30 @@ pub trait HelloKeys: Send + Sync + 'static {
     type Error: fmt::Display + Send + 'static;
 
     fn supported(&self) -> bool;
-    fn public_key(&self) -> Option<Vec<u8>>;
+    fn public_key(&self) -> Result<Option<Vec<u8>>, Self::Error>;
     fn create_key(&self) -> Result<Vec<u8>, Self::Error>;
     fn delete_key(&self) -> Result<(), Self::Error>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyState {
     pub supported: bool,
     pub has_key: bool,
+    pub sha256: Option<String>,
+    pub problem: Option<String>,
+}
+
+impl KeyState {
+    #[must_use]
+    pub const fn without_key(supported: bool) -> Self {
+        Self {
+            supported,
+            has_key: false,
+            sha256: None,
+            problem: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,15 +93,27 @@ async fn blocking<T: Send + 'static>(
 
 pub async fn key_state<K: HelloKeys>(keys: &Arc<K>) -> KeyState {
     let keys = Arc::clone(keys);
-    blocking(move || KeyState {
-        supported: keys.supported(),
-        has_key: keys.public_key().is_some(),
+    blocking(move || {
+        if !keys.supported() {
+            return KeyState::without_key(false);
+        }
+        match keys.public_key() {
+            Ok(found) => KeyState {
+                supported: true,
+                has_key: found.is_some(),
+                sha256: found.as_deref().map(key_digest),
+                problem: None,
+            },
+            Err(why) => KeyState {
+                supported: true,
+                has_key: false,
+                sha256: None,
+                problem: Some(why.to_string()),
+            },
+        }
     })
     .await
-    .unwrap_or(KeyState {
-        supported: false,
-        has_key: false,
-    })
+    .unwrap_or(KeyState::without_key(false))
 }
 
 pub async fn remove_key<K: HelloKeys>(keys: &Arc<K>) -> Result<KeyState, PairProblem> {
@@ -122,7 +149,10 @@ pub async fn register<K: HelloKeys>(
         if again {
             keys.delete_key()
                 .map_err(|why| PairProblem::Hello(why.to_string()))?;
-        } else if let Some(spki) = keys.public_key() {
+        } else if let Some(spki) = keys
+            .public_key()
+            .map_err(|why| PairProblem::Hello(why.to_string()))?
+        {
             return Ok(spki);
         }
         keys.create_key()

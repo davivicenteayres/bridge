@@ -1,7 +1,9 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
 
 use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
@@ -11,12 +13,13 @@ use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings,
-    MacSource, MacStatus, MacStuckCrossing, ProjectFolder,
+    MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
+    MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
 use crate::stamp::Stamp;
+use crate::terminal_window::{Desktop, Process, TopWindow};
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -54,7 +57,26 @@ pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
             .any(|argument| argument.as_ref() == DEMO_START_FLAG)
 }
 
+pub const DEMO_TRAY_ASK_FLAG: &str = "--demo-tray-ask";
+
+pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_TRAY_ASK_FLAG)
+}
+
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
+pub const DEMO_BUILD_ALERT_FLAG: &str = "--demo-build-alert";
+
+pub fn wants_demo_build_alert<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_BUILD_ALERT_FLAG)
+}
 
 pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     let words: Vec<S> = arguments.into_iter().collect();
@@ -62,6 +84,53 @@ pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
         && words
             .iter()
             .any(|argument| argument.as_ref() == DEMO_SHEET_FLAG)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemoTheme {
+    Light,
+    Dark,
+}
+
+pub fn demo_theme<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<DemoTheme> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    let has = |flag: &str| words.iter().any(|word| word.as_ref() == flag);
+    if has("--demo-dark") {
+        Some(DemoTheme::Dark)
+    } else if has("--demo-light") {
+        Some(DemoTheme::Light)
+    } else {
+        None
+    }
+}
+
+pub const DEMO_GLASS_FLAG: &str = "--demo-glass";
+
+pub fn demo_glass<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Option<crate::glass::Glass> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    words
+        .iter()
+        .position(|word| word.as_ref() == DEMO_GLASS_FLAG)
+        .and_then(|at| words.get(at + 1))
+        .and_then(|word| crate::glass::Glass::from_word(word.as_ref()))
+}
+
+pub const DEMO_MENU_FLAG: &str = "--demo-menu";
+
+pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_MENU_FLAG)
 }
 
 pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -128,17 +197,61 @@ pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
+pub fn demo_webview_dir() -> PathBuf {
+    demo_data_dir().join("WebView2")
+}
+
+pub const FORGET_TRIES: u32 = 15;
+pub const FORGET_WAIT: Duration = Duration::from_millis(200);
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        other => other,
+    forget_demo_data_with(
+        folder,
+        |path| std::fs::remove_dir_all(path),
+        std::thread::sleep,
+    )
+}
+
+pub fn forget_demo_data_with(
+    folder: &Path,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+    mut wait: impl FnMut(Duration),
+) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for tries in 1..=FORGET_TRIES {
+        match remove(folder) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                last = Err(error);
+                if tries < FORGET_TRIES {
+                    wait(FORGET_WAIT);
+                }
+            }
+        }
     }
+    last
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
     turn_wait: Duration::from_secs(4),
     poll_every: Duration::from_secs(1),
 };
+
+pub const DEMO_FREE_FLAG: &str = "--demo-free";
+
+pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
+    turn_wait: Duration::from_secs(60),
+    poll_every: Duration::from_secs(1),
+};
+
+pub fn wants_demo_free<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_FREE_FLAG)
+}
 
 pub fn demo_runner(computer: Computer, count: usize) -> Arc<dyn CommandRunner> {
     Arc::new(DemoRunner::with_sessions(computer, count))
@@ -163,22 +276,210 @@ pub fn demo_game_mode(
     .with_timing(DEMO_TIMING)
 }
 
+const DEMO_STORY: &str = include_str!("../../../Resources/demo-story.json");
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DemoStory {
+    pub mac: Vec<StorySession>,
+    pub windows: Vec<StorySession>,
+    #[serde(default)]
+    pub history: Vec<StoryFreeing>,
+    #[serde(default)]
+    pub requests: Option<StoryRequests>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StoryFreeing {
+    pub id: String,
+    pub started_minutes: i64,
+    #[serde(default)]
+    pub ended_minutes: Option<i64>,
+    #[serde(default)]
+    pub gave_up: bool,
+    pub agents: Vec<StoryReturn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryReturn {
+    pub name: String,
+    pub project: String,
+    pub short: String,
+    pub state: ReturnState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryRequests {
+    pub serving: Vec<String>,
+    pub pending: StoryBuild,
+    pub done: Vec<StoryBuild>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StoryBuild {
+    #[serde(default)]
+    pub request: Option<String>,
+    pub seq: u64,
+    pub from: String,
+    pub repo: String,
+    pub command: String,
+    pub task: String,
+    pub commit: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub argv: Vec<String>,
+    #[serde(default)]
+    pub wait_seconds: Option<i64>,
+    #[serde(default)]
+    pub minutes_ago: Option<i64>,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub seconds: Option<u64>,
+    #[serde(default)]
+    pub log: Vec<String>,
+    #[serde(default)]
+    pub refused: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StorySession {
+    #[serde(default)]
+    pub short: Option<String>,
+    pub session: String,
+    pub name: String,
+    pub project: String,
+    pub kind: StoryKind,
+    pub state: String,
+    #[serde(default)]
+    pub pid: Option<i64>,
+    pub minutes: u64,
+    #[serde(default)]
+    pub seat: Option<StorySeat>,
+    #[serde(default)]
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StoryKind {
+    Background,
+    Interactive,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StorySeat {
+    pub handle: String,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+    #[serde(default)]
+    pub task: Option<StoryTask>,
+    #[serde(default)]
+    pub gate: Option<StoryGate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryTask {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryGate {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<u64>,
+}
+
+pub fn demo_story() -> DemoStory {
+    serde_json::from_str(DEMO_STORY).unwrap_or_default()
+}
+
+fn shown_on_mac(session: &StorySession) -> &str {
+    let alive = session.pid.is_some();
+    match session.state.as_str() {
+        "failed" | "stopped" => session.state.as_str(),
+        "working" if alive => "working",
+        "blocked" if alive => "needsYou",
+        "done" if alive => "waiting",
+        "working" | "blocked" | "done" => "asleep",
+        _ => "unknown",
+    }
+}
+
+#[derive(Serialize)]
+struct SeatLine<'a> {
+    channel: &'a str,
+    handle: &'a str,
+    folder: String,
+    pid: i64,
+    session: &'a str,
+    running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task: Option<&'a StoryTask>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gate: Option<&'a StoryGate>,
+}
+
 struct DemoSession {
     short_id: String,
     session_id: String,
     name: String,
-    project: &'static str,
+    project: String,
     folder: Option<String>,
     background: bool,
     pid: Option<i64>,
-    state: &'static str,
-    started_at: u64,
-    seat: Option<&'static str>,
+    state: String,
+    started_ago_ms: u64,
+    seat: Option<StorySeat>,
     listed: bool,
 }
 
 impl DemoSession {
-    fn entry(&self, home: &str, separator: char) -> String {
+    fn told(session: StorySession) -> Self {
+        Self {
+            short_id: session.short.unwrap_or_default(),
+            session_id: session.session,
+            name: session.name,
+            project: session.project,
+            folder: None,
+            background: session.kind == StoryKind::Background,
+            pid: session.pid,
+            state: session.state,
+            started_ago_ms: session.minutes.saturating_mul(60_000),
+            seat: session.seat,
+            listed: true,
+        }
+    }
+}
+
+fn demo_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+impl DemoSession {
+    fn entry(&self, home: &str, separator: char, now_ms: u64) -> String {
         let cwd = self
             .folder
             .clone()
@@ -198,35 +499,36 @@ impl DemoSession {
         } else {
             String::new()
         };
-        let status = match (self.pid, self.state) {
+        let status = match (self.pid, self.state.as_str()) {
             (None, _) => String::new(),
             (Some(_), "working") => r#""status":"busy","#.to_owned(),
             (Some(_), _) => r#""status":"idle","#.to_owned(),
         };
         format!(
             r#"{{{pid}{id}"cwd":"{cwd}","kind":"{kind}","startedAt":{},"sessionId":"{}","name":"{}",{status}"state":"{}"}}"#,
-            self.started_at, self.session_id, self.name, self.state
+            now_ms.saturating_sub(self.started_ago_ms),
+            self.session_id,
+            self.name,
+            self.state
         )
     }
 
     fn seat(&self, home: &str, separator: char) -> Option<String> {
-        let handle = self.seat?;
+        let seat = self.seat.as_ref()?;
         let pid = self.pid?;
-        let folder =
-            format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
-        let doing = match handle {
-            "b1" => {
-                r#","role":"builder","state":"working","task":{"id":"T7","title":"Lista de sessões"}"#
-            }
-            "b2" => {
-                r#","role":"builder","state":"waiting","task":{"id":"T9","title":"Escolher o nome"},"gate":{"kind":"decision","ask":31}"#
-            }
-            _ => "",
-        };
-        Some(format!(
-            r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true{doing}}}"#,
-            self.project, self.session_id
-        ))
+        serde_json::to_string(&SeatLine {
+            channel: &self.project,
+            handle: &seat.handle,
+            folder: format!("{home}{separator}code{separator}{}", self.project),
+            pid,
+            session: &self.session_id,
+            running: true,
+            role: seat.role.as_deref(),
+            state: seat.state.as_deref(),
+            task: seat.task.as_ref(),
+            gate: seat.gate.as_ref(),
+        })
+        .ok()
     }
 }
 
@@ -246,21 +548,51 @@ impl DemoMac {
     }
 
     pub fn reading(&self) -> MacReading {
-        let session = |id: &str,
-                       short: Option<&str>,
-                       name: &str,
-                       project: &str,
-                       kind: &str,
-                       state: &str,
-                       started: i64| MacSession {
-            session: Some(id.to_owned()),
-            short_id: short.map(str::to_owned),
-            name: Some(name.to_owned()),
-            folder: format!("/Users/dev/code/{project}"),
-            kind: kind.to_owned(),
-            state: state.to_owned(),
-            started_at: Stamp::from_unix(started),
-        };
+        let story = demo_story();
+        let now = Stamp::now().unix();
+        let sessions = story
+            .mac
+            .iter()
+            .map(|session| MacSession {
+                session: Some(session.session.clone()),
+                short_id: session.short.clone(),
+                name: Some(session.name.clone()),
+                folder: session.project.clone(),
+                kind: match session.kind {
+                    StoryKind::Background => "background",
+                    StoryKind::Interactive => "terminal",
+                }
+                .to_owned(),
+                state: shown_on_mac(session).to_owned(),
+                started_at: Stamp::from_unix(now.saturating_sub(
+                    i64::try_from(session.minutes.saturating_mul(60)).unwrap_or(i64::MAX),
+                )),
+            })
+            .collect();
+        let seats = story
+            .mac
+            .iter()
+            .filter_map(|session| {
+                let seat = session.seat.as_ref()?;
+                Some(MacSeat {
+                    channel: session.project.clone(),
+                    handle: seat.handle.clone(),
+                    role: seat.role.clone(),
+                    state: seat.state.clone(),
+                    task: seat.task.as_ref().map(|task| MacTask {
+                        id: task.id.clone(),
+                        title: task.title.clone(),
+                    }),
+                    needs_person: seat.state.as_deref() == Some("waiting")
+                        && seat
+                            .gate
+                            .as_ref()
+                            .is_some_and(|gate| gate.kind == "decision"),
+                    session: Some(session.session.clone()),
+                    running: session.pid.is_some(),
+                })
+            })
+            .collect();
         MacReading {
             status: MacStatus {
                 bridge: "0.1.0".to_owned(),
@@ -270,42 +602,15 @@ impl DemoMac {
                 memory_used_bytes: 9_663_676_416,
                 memory_total_bytes: 17_179_869_184,
                 available_bytes: 7_516_192_768,
+                park_wait_seconds: Some(180),
             },
             sessions: MacSessions {
-                sessions: vec![
-                    session(
-                        "5e6f7a8b-0000-4000-8000-00000000a001",
-                        Some("5e6f7a8b"),
-                        "web-server-exp",
-                        "web-server",
-                        "background",
-                        "waiting",
-                        1_797_260_000,
-                    ),
-                    session(
-                        "9c8d7e6f-0000-4000-8000-00000000a002",
-                        None,
-                        "notas",
-                        "side-project",
-                        "terminal",
-                        "working",
-                        1_797_250_000,
-                    ),
-                ],
+                sessions,
                 problem: None,
             },
             seats: MacSeats {
                 channels: true,
-                seats: vec![MacSeat {
-                    channel: "web-server".to_owned(),
-                    handle: "exp".to_owned(),
-                    role: Some("explorer".to_owned()),
-                    state: Some("waiting".to_owned()),
-                    task: None,
-                    needs_person: false,
-                    session: Some("5e6f7a8b-0000-4000-8000-00000000a001".to_owned()),
-                    running: true,
-                }],
+                seats,
             },
             settings: Some(MacSettings {
                 live_crossing: true,
@@ -320,6 +625,23 @@ impl DemoMac {
                         folder: "web-server".to_owned(),
                     },
                 ],
+                windows_hello: Some(WindowsHello {
+                    registered: false,
+                    sha256: None,
+                }),
+            }),
+            builds: story.requests.map(|requests| {
+                let pending = requests.pending;
+                vec![MacBuild {
+                    request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
+                    channel: pending.repo.clone(),
+                    repo: pending.repo,
+                    commit: pending.commit,
+                    command: pending.command,
+                    from: pending.from,
+                    task: Some(pending.task),
+                    until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
+                }]
             }),
             presets: Some(vec![
                 MacPreset {
@@ -350,6 +672,8 @@ impl DemoMac {
     }
 }
 
+pub const DEMO_BUILD: &str = "demo-build-1";
+
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
         Box::pin(std::future::ready(Ok(self.reading())))
@@ -376,73 +700,11 @@ impl DemoRunner {
     }
 
     fn every_session() -> Vec<DemoSession> {
-        vec![
-            DemoSession {
-                short_id: "aa11bb22".to_owned(),
-                session_id: "aa11bb22-0000-4000-8000-00000000b001".to_owned(),
-                name: "side-project-b1".to_owned(),
-                project: "side-project",
-                folder: None,
-                background: true,
-                pid: Some(4101),
-                state: "working",
-                started_at: 1_797_268_338_669,
-                seat: Some("b1"),
-                listed: true,
-            },
-            DemoSession {
-                short_id: "cc33dd44".to_owned(),
-                session_id: "cc33dd44-0000-4000-8000-00000000b002".to_owned(),
-                name: "side-project-b2".to_owned(),
-                project: "side-project",
-                folder: None,
-                background: true,
-                pid: Some(4102),
-                state: "blocked",
-                started_at: 1_797_268_000_000,
-                seat: Some("b2"),
-                listed: true,
-            },
-            DemoSession {
-                short_id: "ee55ff66".to_owned(),
-                session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
-                name: "web-server-rev".to_owned(),
-                project: "web-server",
-                folder: None,
-                background: true,
-                pid: None,
-                state: "done",
-                started_at: 1_797_260_000_000,
-                seat: Some("rev"),
-                listed: true,
-            },
-            DemoSession {
-                short_id: "".to_owned(),
-                session_id: "0b1c2d3e-0000-4000-8000-00000000e004".to_owned(),
-                name: "web-server-exp".to_owned(),
-                project: "web-server",
-                folder: None,
-                background: false,
-                pid: Some(4104),
-                state: "done",
-                started_at: 1_797_250_000_000,
-                seat: None,
-                listed: true,
-            },
-            DemoSession {
-                short_id: "ab12cd34".to_owned(),
-                session_id: "ab12cd34-0000-4000-8000-00000000b005".to_owned(),
-                name: "docs-b3".to_owned(),
-                project: "docs",
-                folder: None,
-                background: true,
-                pid: Some(4105),
-                state: "working",
-                started_at: 1_797_240_000_000,
-                seat: Some("b3"),
-                listed: true,
-            },
-        ]
+        demo_story()
+            .windows
+            .into_iter()
+            .map(DemoSession::told)
+            .collect()
     }
 
     const fn home(&self) -> (&'static str, char) {
@@ -473,24 +735,25 @@ impl DemoRunner {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         match (program, words.as_slice()) {
             (DEMO_CLAUDE, ["agents", ..]) => {
+                let now_ms = demo_now_ms();
                 let listed: Vec<String> = sessions
                     .iter()
                     .filter(|session| session.listed)
-                    .map(|session| session.entry(home, separator))
+                    .map(|session| session.entry(home, separator, now_ms))
                     .collect();
                 CommandResult::success(format!("[{}]", listed.join(",")))
             }
             (DEMO_CLAUDE, ["stop", id]) => {
                 if let Some(session) = sessions.iter_mut().find(|session| session.short_id == *id) {
                     session.pid = None;
-                    session.state = "stopped";
+                    "stopped".clone_into(&mut session.state);
                 }
                 CommandResult::success("")
             }
             (DEMO_CLAUDE, ["daemon", "stop", "--any"]) => {
                 for session in sessions.iter_mut().filter(|session| session.background) {
                     session.pid = None;
-                    session.state = "stopped";
+                    "stopped".clone_into(&mut session.state);
                 }
                 CommandResult::success("")
             }
@@ -508,12 +771,12 @@ impl DemoRunner {
                     session_id: format!("{short_id}-0000-4000-8000-{number:012}"),
                     short_id: short_id.clone(),
                     name: (*name).to_owned(),
-                    project: "",
+                    project: String::new(),
                     folder: request.folder.clone(),
                     background: true,
                     pid: Some(pid),
-                    state: "working",
-                    started_at: 1_797_270_000_000,
+                    state: "working".to_owned(),
+                    started_ago_ms: 15 * 60_000,
                     seat: None,
                     listed: true,
                 });
@@ -526,7 +789,7 @@ impl DemoRunner {
                 {
                     Some(session) => {
                         session.pid = Some(4199);
-                        session.state = "working";
+                        "working".clone_into(&mut session.state);
                         CommandResult::success(format!(
                             "backgrounded · {} · {}\n",
                             session.short_id, session.name
@@ -599,70 +862,66 @@ pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, History
     if !store.load().is_empty() {
         return Ok(store);
     }
-    let at = |seconds_ago: i64| Stamp::from_unix(now.unix() - seconds_ago);
-    let hour = 3_600;
-    let day = 24 * hour;
-    let mut gave_up = demo_entry(
-        "parked-demo-3",
-        at(3 * day),
-        None,
-        vec![demo_agent(
-            "notes-b1",
-            "notes",
-            "dd44ee55",
-            ReturnState::NotSeen,
-        )],
-    );
-    gave_up.ended_without_restore = true;
-    store.save(&[
-        demo_entry(
-            "parked-demo-1",
-            at(35 * 60),
-            None,
-            vec![
-                demo_agent(
-                    "side-project-b1",
-                    "side-project",
-                    "aa11bb22",
-                    ReturnState::Pending,
-                ),
-                demo_agent(
-                    "web-server-rev",
-                    "work/web-server",
-                    "bb22cc33",
-                    ReturnState::Pending,
-                ),
-            ],
-        ),
-        demo_entry(
-            "parked-demo-2",
-            at(day + 3 * hour),
-            Some(at(day)),
-            vec![
-                demo_agent(
-                    "side-project-b1",
-                    "side-project",
-                    "aa11bb22",
-                    ReturnState::Returned,
-                ),
-                demo_agent(
-                    "web-server-rev",
-                    "work/web-server",
-                    "bb22cc33",
-                    ReturnState::Returned,
-                ),
-                demo_agent("docs-exp", "docs", "cc33dd44", ReturnState::NotSeen),
-            ],
-        ),
-        gave_up,
-        demo_entry(
-            "parked-demo-4",
-            at(5 * day),
-            Some(at(5 * day - 2 * hour)),
-            Vec::new(),
-        ),
-    ])?;
+    let at = |minutes_ago: i64| Stamp::from_unix(now.unix() - minutes_ago * 60);
+    let entries: Vec<GameModeSession> = demo_story()
+        .history
+        .into_iter()
+        .map(|freeing| {
+            let mut entry = demo_entry(
+                &freeing.id,
+                at(freeing.started_minutes),
+                freeing.ended_minutes.map(at),
+                freeing
+                    .agents
+                    .iter()
+                    .map(|agent| demo_agent(&agent.name, &agent.project, &agent.short, agent.state))
+                    .collect(),
+            );
+            entry.ended_without_restore = freeing.gave_up;
+            entry
+        })
+        .collect();
+    store.save(&entries)?;
     Ok(store)
+}
+
+const DEMO_SHELL: u32 = 1001;
+const DEMO_CONSOLE: isize = 1;
+
+pub struct DemoDesktop;
+
+impl Desktop for DemoDesktop {
+    fn processes(&self) -> Result<Vec<Process>, String> {
+        let shell = Process {
+            id: DEMO_SHELL,
+            parent: 1000,
+            name: "cmd.exe".to_owned(),
+        };
+        let sessions = (4100..4300).map(|id| Process {
+            id,
+            parent: DEMO_SHELL,
+            name: "claude.exe".to_owned(),
+        });
+        Ok(std::iter::once(shell).chain(sessions).collect())
+    }
+
+    fn windows(&self) -> Result<Vec<TopWindow>, String> {
+        Ok(vec![TopWindow {
+            handle: DEMO_CONSOLE,
+            process_id: DEMO_SHELL,
+            class: "ConsoleWindowClass".to_owned(),
+            visible: true,
+            owner: 0,
+        }])
+    }
+
+    fn started(&self, process_id: u32) -> Option<u64> {
+        Some(u64::from(process_id))
+    }
+
+    fn bring(&self, _window: isize) -> Result<bool, String> {
+        Ok(true)
+    }
 }
 
 #[cfg(test)]
@@ -752,11 +1011,61 @@ mod tests {
         ]));
         assert!(!wants_demo_sheet(["bridge", "--demo-new-session"]));
         assert!(!wants_demo_sheet(["bridge", "--demo"]));
+        assert!(wants_demo_menu([
+            "bridge",
+            "--demo",
+            "--section",
+            "agents",
+            "--demo-menu"
+        ]));
+        assert!(!wants_demo_menu(["bridge", "--demo-menu"]));
+        assert!(!wants_demo_menu(["bridge", "--demo", "--demo-new-session"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
         assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
+        assert!(wants_demo_free(["bridge", "--demo", "--demo-free"]));
+        assert!(!wants_demo_free(["bridge", "--demo-free"]));
+        assert!(!wants_demo_free(["bridge", "--demo"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
+        assert_eq!(
+            demo_theme(["bridge", "--demo", "--demo-dark"]),
+            Some(DemoTheme::Dark)
+        );
+        assert_eq!(
+            demo_theme(["bridge", "--demo", "--demo-light"]),
+            Some(DemoTheme::Light)
+        );
+        assert_eq!(
+            demo_theme(["bridge", "--demo-light", "--demo", "--demo-dark"]),
+            Some(DemoTheme::Dark)
+        );
+        assert_eq!(demo_theme(["bridge", "--demo"]), None);
+        assert_eq!(
+            demo_glass(["bridge", "--demo", "--demo-glass", "mica"]),
+            Some(crate::glass::Glass::Mica)
+        );
+        assert_eq!(demo_glass(["bridge", "--demo-glass", "mica"]), None);
+        assert_eq!(
+            demo_glass(["bridge", "--demo", "--demo-glass", "blur"]),
+            None
+        );
+        assert_eq!(demo_glass(["bridge", "--demo", "--demo-glass"]), None);
+        assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
+        assert!(wants_demo_build_alert([
+            "bridge",
+            "--demo",
+            "--demo-build-alert"
+        ]));
+        assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
+        assert!(!wants_demo_build_alert(["bridge", "--demo"]));
+        assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask([
+            "bridge",
+            "--demo",
+            "--demo-approval"
+        ]));
     }
 
     #[test]
@@ -803,6 +1112,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_demo_sessions_started_a_while_ago_counted_from_now() {
+        let (sessions, _) = demo(Computer::Windows);
+        let before = demo_now_ms();
+        let shown = view(&sessions.list().await);
+        let after = demo_now_ms();
+        let ago = |line: &crate::agents::AgentLine, since: u64| {
+            line.running_since_ms.map(|start| {
+                let start = start as u64;
+                (since.saturating_sub(start), start)
+            })
+        };
+        let b1 = ago(&shown.background[0], before).expect("b1 is running");
+        let b1_upper = ago(&shown.background[0], after).expect("b1 is running");
+        assert!(
+            b1.0 <= 42 * 60_000 && b1_upper.0 >= 42 * 60_000,
+            "{b1:?} {b1_upper:?}"
+        );
+        let b2 = ago(&shown.background[1], after).expect("b2 is running");
+        assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
+        assert_eq!(shown.background[2].running_since_ms, None);
+    }
+
+    #[tokio::test]
     async fn the_demo_lists_as_many_sessions_as_asked() {
         for count in 0..=DEMO_SESSIONS_MAX {
             let runner = demo_runner(Computer::Mac, count);
@@ -833,6 +1165,60 @@ mod tests {
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
         Ok(())
+    }
+
+    #[test]
+    fn the_demo_webview_profile_lives_in_the_demo_folder() {
+        assert!(demo_webview_dir().starts_with(demo_data_dir()));
+        assert_ne!(demo_webview_dir(), demo_data_dir());
+    }
+
+    fn held(times: u32) -> impl FnMut(&Path) -> std::io::Result<()> {
+        let mut left = times;
+        move |_| {
+            if left == 0 {
+                return Ok(());
+            }
+            left = left.saturating_sub(1);
+            Err(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "o WebView2 ainda segura um arquivo",
+            ))
+        }
+    }
+
+    #[test]
+    fn a_folder_held_for_a_moment_goes_on_a_later_try() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(3), |wait| waited.push(wait));
+        assert!(forgot.is_ok());
+        assert_eq!(waited, vec![FORGET_WAIT; 3]);
+    }
+
+    #[test]
+    fn a_folder_held_for_too_long_gives_the_error_after_all_the_tries() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(u32::MAX), |wait| {
+            waited.push(wait);
+        });
+        assert_eq!(
+            forgot.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+        assert_eq!(waited.len(), 14);
+        assert_eq!(FORGET_TRIES, 15);
+    }
+
+    #[test]
+    fn a_folder_already_gone_is_fine_without_waiting() {
+        let mut waited = 0;
+        let forgot = forget_demo_data_with(
+            Path::new("demo"),
+            |_| Err(std::io::Error::from(ErrorKind::NotFound)),
+            |_| waited += 1,
+        );
+        assert!(forgot.is_ok());
+        assert_eq!(waited, 0);
     }
 
     #[tokio::test]
@@ -939,6 +1325,28 @@ mod tests {
             shown.background[0].folder,
             "C:\\Users\\dev\\code\\side-project"
         );
+    }
+
+    #[tokio::test]
+    async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT);
+        let sessions = demo_sessions(Computer::Windows, runner);
+        let list = sessions.list().await;
+        let shown = view(&list);
+        for open in &shown.in_terminal {
+            assert!(open.goes_to_terminal);
+            let session_id = open.session_id.clone().unwrap_or_default();
+            let ask = crate::terminal_window::WindowAsk {
+                computer: Computer::Windows,
+                list: &list,
+                session_id: &session_id,
+            };
+            assert_eq!(
+                crate::terminal_window::go_to_terminal(&ask, &DemoDesktop),
+                Ok(format!("Trouxe o terminal de {}.", open.label))
+            );
+        }
+        assert!(!shown.in_terminal.is_empty());
     }
 
     #[tokio::test]
@@ -1079,6 +1487,52 @@ mod tests {
             Vec::<String>::new()
         );
         std::fs::remove_dir_all(&folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn the_story_file_is_the_one_both_bridges_read() -> Result<(), serde_json::Error> {
+        let story: DemoStory = serde_json::from_str(DEMO_STORY)?;
+        assert_eq!(story, demo_story());
+        let names: Vec<&str> = story
+            .windows
+            .iter()
+            .map(|session| session.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "side-project-b1",
+                "side-project-b2",
+                "web-server-rev",
+                "web-server-exp",
+                "docs-b3"
+            ]
+        );
+        let told = story.windows.iter().filter(|session| !session.more).count();
+        assert_eq!(told, DEMO_SESSIONS_DEFAULT);
+        let mac: Vec<&str> = story.mac.iter().map(shown_on_mac).collect();
+        assert_eq!(mac, ["waiting", "working"]);
+        let freeings: Vec<(&str, bool)> = story
+            .history
+            .iter()
+            .map(|freeing| (freeing.id.as_str(), freeing.gave_up))
+            .collect();
+        assert_eq!(
+            freeings,
+            [
+                ("parked-demo-1", false),
+                ("parked-demo-2", false),
+                ("parked-demo-3", true),
+                ("parked-demo-4", false)
+            ]
+        );
+        let requests = story.requests.ok_or_else(|| {
+            <serde_json::Error as serde::de::Error>::custom("a história não tem pedidos")
+        })?;
+        assert_eq!(requests.pending.repo, "web-server");
+        assert_eq!(requests.serving, ["side-project", "web-server"]);
+        assert_eq!(requests.done.len(), 3);
         Ok(())
     }
 

@@ -22,6 +22,7 @@ const live: MacView = {
   link: "live",
   seen: "agora",
   settings: {
+    windowsHello: null,
     liveCrossing: true,
     stayHere: [],
     projectFolders: [
@@ -58,7 +59,10 @@ test("the button shows only with a live link, a preset the Mac opens from outsid
   expect(canStart({ ...live, starts: [] })).toBe(false);
   expect(canStart({ ...live, settings: null })).toBe(false);
   expect(
-    canStart({ ...live, settings: { liveCrossing: true, stayHere: [], projectFolders: [] } }),
+    canStart({
+      ...live,
+      settings: { windowsHello: null, liveCrossing: true, stayHere: [], projectFolders: [] },
+    }),
   ).toBe(false);
 });
 
@@ -80,6 +84,7 @@ test("the sheet never shows a Mac path, only the project", () => {
   const withPath: MacView = {
     ...live,
     settings: {
+      windowsHello: null,
       liveCrossing: true,
       stayHere: [],
       projectFolders: [{ project: "side-project", folder: "side-project" }],

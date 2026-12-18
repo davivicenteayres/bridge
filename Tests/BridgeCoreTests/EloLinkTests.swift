@@ -47,6 +47,7 @@ final class FakeEloTransport: EloTransport {
 
 struct GatedMac: EloMac {
     let bridgeVersion = "0.1.0"
+    let parkWait: Duration = .seconds(180)
     let gate: AsyncStream<Void>
 
     func host() async -> MacHostState {
@@ -58,6 +59,7 @@ struct GatedMac: EloMac {
     func seats() async -> ChannelSeats? { nil }
     func history() async -> GameHistory { GameHistory(sessions: []) }
     func settings() async -> MacSettings { await FakeEloMac().settings() }
+    func stuck() async -> [CrossingRecord] { [] }
 }
 
 @Suite struct EloLinkTests {

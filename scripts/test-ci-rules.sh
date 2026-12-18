@@ -3,9 +3,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
 needs() {
-  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg unit "${4:-success}" '{
+  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg unit "${4:-success}" --arg prints "${5:-$3}" '{
     app: {result: "success", outputs: {}},
     changes: {result: $changes, outputs: (if $decided == "" then {} else {tauri: $decided} end)},
+    prints: {result: $prints, outputs: {}},
     static: {result: "success", outputs: {}},
     tauri: {result: $tauri, outputs: {}},
     unit: {result: $unit, outputs: {}}
@@ -33,6 +34,10 @@ ok falha "o tauri falhou num PR sem tauri" "$(needs success false failure)"
 ok falha "o test / unit falhou" "$(needs success false skipped failure)"
 ok falha "o test / unit foi pulado" "$(needs success false skipped skipped)"
 ok falha "o changes foi pulado" "$(needs skipped false skipped)"
+ok falha "os pares do Mac e do Windows falharam" "$(needs success true success success failure)"
+ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
+ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
+ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
 ok falha "falta um job" "$(needs success true success | jq 'del(.unit)')"
 ok falha "job a mais" "$(needs success true success | jq '.novo = {result: "success", outputs: {}}')"
 ok falha "lista vazia" "{}"
@@ -52,13 +57,14 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/smoke-tauri.sh scripts/smoke-tauri.ps1 scripts/read-image-text.swift \
-  scripts/weigh-tauri.sh scripts/weigh-tauri.ps1 scripts/weigh-process.swift scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
-  scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
-  Tests/shared/log-scrub.tsv; do
+  scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.swift scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
+  Tests/shared/log-scrub.tsv Resources/demo-story.json; do
   changed true "$file" "$file"$'\n'
 done
+changed false "outro recurso do app do Mac" $'Resources/menubar.png\n'
 
 yml=.github/workflows/ci.yml
 job() {
@@ -69,19 +75,21 @@ broken() {
   failed=$((failed + 1))
 }
 tauri_job=$(job tauri)
-smoke_job=$(job tauri-macos-smoke)
 ci_ok_needs=$(job ci-ok | grep -m1 'needs:')
-grep -q 'os: xcode-27' <<<"$tauri_job" || broken "o tauri / macos devia rodar no xcode-27"
-grep -q 'smoke-tauri.sh' <<<"$tauri_job" && broken "o tauri / macos não abre a janela: o smoke do Mac é o tauri / macos-smoke"
+[ "$(grep -c '          - name: ' <<<"$tauri_job")" = 1 ] || broken "a Bridge em Tauri é só do Windows (#6614): o tauri tem uma entrada só, a do Windows"
+grep -q 'os: windows-latest' <<<"$tauri_job" || broken "o tauri / windows roda no windows-latest"
+grep -qE 'xcode-27|macos-latest|bundle: app' <<<"$tauri_job" && broken "a Bridge em Tauri não é montada no macOS (#6614)"
+grep -qE '^  tauri-macos' "$yml" && broken "não há job de Tauri no macOS (#6614)"
 grep -q 'smoke-tauri.ps1' <<<"$tauri_job" || broken "o smoke do Windows continua no tauri / windows"
-grep -q 'runs-on: macos-latest' <<<"$smoke_job" || broken "o tauri / macos-smoke devia rodar no macos-latest"
-grep -q 'timeout-minutes:' <<<"$smoke_job" || broken "o tauri / macos-smoke precisa de timeout-minutes"
-grep -q 'scripts/smoke-tauri.sh' <<<"$smoke_job" || broken "o tauri / macos-smoke devia abrir a janela"
-grep -q 'tauri-macos-window-' <<<"$smoke_job" || broken "o tauri / macos-smoke devia subir o print com o sha no nome"
 grep -q 'weigh-tauri.ps1' <<<"$tauri_job" || broken "a pesagem do Windows fica no tauri / windows"
-grep -q 'weigh-tauri.sh' <<<"$tauri_job" && broken "o tauri / macos não pesa o app: no xcode-27 a janela abre em branco"
-grep -q 'scripts/weigh-tauri.sh' <<<"$smoke_job" || broken "a pesagem do Mac fica no tauri / macos-smoke"
-[ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri]" ] || broken "o ci-ok espera só changes, static, unit, app e tauri (o smoke do Mac fica de fora): $ci_ok_needs"
+grep -q 'trace-tauri.ps1' <<<"$tauri_job" || broken "o trace de fluidez do Windows fica no tauri / windows"
+grep -q 'scripts/size-tauri.ps1' <<<"$tauri_job" || broken "o tamanho do instalador e da pasta instalada passa pela régua no tauri / windows"
+grep -q 'scripts/test-ruler.ps1' <<<"$tauri_job" || broken "o teste da régua roda no tauri / windows"
+[ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri, prints]" ] || broken "o ci-ok espera só changes, static, unit, app, tauri e prints: $ci_ok_needs"
+prints_job=$(job prints)
+grep -q 'needs: \[app, tauri\]' <<<"$prints_job" || broken "o prints / pairs espera o app (os prints do Mac) e o tauri (os do Windows)"
+grep -q 'side-by-side.swift' <<<"$prints_job" || broken "o prints / pairs monta os pares com o scripts/side-by-side.swift"
+grep -q 'prints-app.sh' <<<"$(job app)" || broken "o build / app grava os prints do Mac (scripts/prints-app.sh)"
 
 pack() {
   local want=$1 what=$2
@@ -127,4 +135,4 @@ if [ "$failed" -gt 0 ]; then
   echo "test-ci-rules: $failed regra(s) do CI não se comportam como o AGENTS.md diz." >&2
   exit 1
 fi
-echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri, o smoke do Mac à parte e o pacote do instalador seguem a regra."
+echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri, a Tauri só no Windows e o pacote do instalador seguem a regra."

@@ -2,13 +2,12 @@ use serde::{Deserialize, Serialize};
 
 use super::command::Start;
 use super::invite::join_from_pasted;
-use super::moves::{MacMove, MoveOutcome};
+use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
 use crate::mac_view::MacView;
 
 pub const NOT_OFFERED: &str = "O Mac não oferece esse preset ou esse projeto pra abrir de fora.";
 pub const BAD_NAME: &str = "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.";
-pub const REFUSED: &str = "Recusado no Windows Hello: nada mudou no Mac.";
-pub const EXPIRED: &str = "O pedido venceu antes da aprovação: nada mudou no Mac.";
+pub use super::approvals::{EXPIRED, REFUSED};
 pub const NO_START: &str = "O Mac não oferece abrir sessões de fora.";
 pub const OPENED: &str = "A sessão abriu no Mac.";
 
@@ -112,5 +111,6 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
         MoveOutcome::Refused => StartAnswer::problem(REFUSED),
         MoveOutcome::Expired => StartAnswer::problem(EXPIRED),
         MoveOutcome::Failed(why) => StartAnswer::problem(why),
+        MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(UNKNOWN_ANSWER),
     }
 }

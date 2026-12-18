@@ -1,0 +1,97 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+
+const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+
+function defined(css: string): Set<string> {
+  return new Set([...css.matchAll(/(--[a-z0-9-]+):/g)].map((match) => match[1] ?? ""));
+}
+
+function rule(selector: string): string {
+  const start = style.indexOf(`\n${selector} {`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return style.slice(start, style.indexOf("}", start));
+}
+
+function token(name: string): string {
+  const match = tokens.match(new RegExp(`\\n  ${name}:\\s*([^;]+);`));
+  expect(match).not.toBeNull();
+  return (match?.[1] ?? "").replace(/\s+/g, " ").trim();
+}
+
+test("every token the screen uses exists, so a typo never falls back to nothing", () => {
+  const known = new Set([...defined(tokens), ...defined(style)]);
+  const used = [...style.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((match) => match[1] ?? "");
+  expect(used.length).toBeGreaterThan(50);
+  expect(used.filter((name) => !known.has(name))).toEqual([]);
+});
+
+test("the screen has no loose corner, color, text size or font: they live in the tokens", () => {
+  const loose = style
+    .split("\n")
+    .map((line, index) => `${index + 1}: ${line.trim()}`)
+    .filter((line) =>
+      /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(|border-radius:\s*[0-9]|font-size:\s*[0-9]|font-family:(?!\s*var\()/.test(
+        line,
+      ),
+    );
+  expect(loose).toEqual([]);
+});
+
+test("the corners are the Mac's: 20 for the big cards, 18 for computers, then 16, 14, 12 and the capsule", () => {
+  expect(token("--corner-card")).toBe("20px");
+  expect(token("--corner-computer")).toBe("18px");
+  expect(token("--corner-panel")).toBe("16px");
+  expect(token("--corner-row")).toBe("14px");
+  expect(token("--corner-item")).toBe("12px");
+  expect(token("--corner-field")).toBe("6px");
+  expect(token("--corner-capsule")).toBe("999px");
+});
+
+test("the text scale follows the Mac's styles, one Windows px per Mac point down to the callout", () => {
+  expect(token("--text-large-title")).toBe("26px");
+  expect(token("--text-title")).toBe("22px");
+  expect(token("--text-title2")).toBe("17px");
+  expect(token("--text-title3")).toBe("15px");
+  expect(token("--text-headline")).toBe("13px");
+  expect(token("--text-body")).toBe("13px");
+  expect(token("--text-callout")).toBe("12px");
+});
+
+test("the font is the Windows system one, Segoe UI Variable, with the display cut for big titles", () => {
+  expect(token("--font-text").startsWith('"Segoe UI Variable Text"')).toBe(true);
+  expect(token("--font-display").startsWith('"Segoe UI Variable Display"')).toBe(true);
+});
+
+test("the Mac's titles take the matching style", () => {
+  expect(rule(".page-head h1")).toContain("var(--text-large-title)");
+  expect(rule(".preset-head h2")).toContain("var(--text-title)");
+  expect(rule(".place .computer-name")).toContain("var(--text-title2)");
+  expect(rule(".computer-name")).toContain("var(--text-title3)");
+  expect(rule(".settings h2")).toContain("var(--text-headline)");
+  expect(rule(".tab")).toContain("var(--text-callout)");
+});
+
+test("the glass tints carry the Mac's opacity", () => {
+  expect(token("--glass-tint-request")).toBe("10%");
+  expect(token("--glass-tint-success")).toBe("12%");
+});
+
+test("the orange question keeps its own tint, apart from the build request's", () => {
+  expect(token("--glass-tint-ask")).toBe("12%");
+  expect(rule(".glass.tint-orange.ask")).toContain("var(--glass-tint-ask)");
+  expect(rule(".glass.tint-orange")).toContain("var(--glass-tint-request)");
+});
+
+test("with the window glass on, the page lets the material through and never blurs on top of it", () => {
+  const start = tokens.indexOf("\n:root[data-glass] {");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const glass = tokens.slice(start, tokens.indexOf("}", start));
+  expect(glass).toContain("--backdrop-base: transparent;");
+  expect(glass).toContain("--glass-blur: none;");
+  expect(token("--backdrop-base")).toBe("Canvas");
+  expect(rule("body")).toContain("var(--backdrop-base)");
+  expect(rule(".glass")).toContain("backdrop-filter: var(--glass-blur)");
+  expect(rule(".tabs")).toContain("backdrop-filter: var(--glass-blur)");
+});

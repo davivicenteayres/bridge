@@ -250,12 +250,12 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         #expect(windowsArgv(line) == ["x", argument, "y"])
     }
 
-    @Test func noteMeansACopy() async {
-        let copy = CommandResult(exitCode: 0, stdout: "note: session is already running; started a copy\nbackgrounded · 9e8d7c6b\n")
-        let (bg, _) = sessions(.mac) { _ in copy }
+    @Test func aNoteAloneIsNotACopy() async {
+        let noted = CommandResult(exitCode: 0, stdout: "note: something the Claude Code wanted to say\nbackgrounded · 9e8d7c6b\n")
+        let (bg, _) = sessions(.mac) { _ in noted }
         let started = await bg.start(request)
-        #expect(started == .success(StartedSession(shortID: "9e8d7c6b", note: "session is already running; started a copy")))
-        #expect((try? started.get())?.isCopy == true)
+        #expect(started == .success(StartedSession(shortID: "9e8d7c6b", note: "something the Claude Code wanted to say")))
+        #expect((try? started.get())?.isCopy == false)
     }
 
     @Test func noIdInTheOutputIsAnError() async {
@@ -375,16 +375,43 @@ extension SessionStart {
         #expect(runner.recorded.count == 1)
     }
 
-    @Test func resumesAnAsleepSessionInItsFolderWithThePreset() async throws {
+    @Test func aKnownAsleepSessionResumesInItsFolderWithNoFlagsAndKeepsItsId() async throws {
+        let woke = "note: woke session 4c86d518 with its saved options (--name, --model).\nbackgrounded · 4c86d518 · side-project-rev\n"
         let (bg, runner) = sessions(.windows) { call in
-            (try? windowsJob(call).cmdline) == "agents --json --all"
-                ? Sample.list(Sample.winAsleep) : CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518 · side-project-rev\n")
+            (try? windowsJob(call).cmdline) == "agents --json --all" ? Sample.list(Sample.winAsleep) : CommandResult(exitCode: 0, stdout: woke)
         }
-        let resumed = await bg.resume(SessionResume(sessionID: sid, message: "Volte ao trabalho.", options: ["--model", "claude-opus-5-5"]))
-        #expect(resumed == .success(StartedSession(shortID: "4c86d518", name: "side-project-rev")))
+        let request = SessionResume(sessionID: sid, message: "Volte ao trabalho.", options: ["--model", "claude-opus-5-5"], name: "side-project-rev")
+        let resumed = await bg.resume(request)
+        #expect(
+            resumed
+                == .success(
+                    StartedSession(
+                        shortID: "4c86d518", name: "side-project-rev", note: "woke session 4c86d518 with its saved options (--name, --model).",
+                        sessionID: sid)))
+        #expect((try? resumed.get())?.isCopy == false)
         let job = try windowsJob(runner.recorded[1])
         #expect(job.dir == #"C:\Users\dev\code\side-project"#)
-        #expect(windowsArgv(job.cmdline) == ["--resume", sid, "--bg", "--model", "claude-opus-5-5", "Volte ao trabalho."])
+        #expect(windowsArgv(job.cmdline) == ["--resume", sid, "--bg", "Volte ao trabalho."])
+    }
+
+    @Test func aCopyIsToldByItsIdAndBringsItsOwnFullId() async {
+        let copyEntry =
+            #"{"pid":47750,"id":"c9f0f45b","cwd":"/Users/dev/code/side-project","kind":"background","startedAt":1797552190000,"sessionId":"c9f0f45b-93e9-45c4-bfa1-8236addbc589","name":"side-project-b1","status":"idle","state":"done"}"#
+        let copied = """
+            note: session 5af853de is already running in the background, so this started a copy as c9f0f45b. `claude attach 5af853de` opens the original.
+            backgrounded · c9f0f45b
+            """
+        let (bg, runner) = sessions(.mac) { call in
+            call.arguments.contains("agents") ? Sample.list(Sample.macStopped, copyEntry) : CommandResult(exitCode: 0, stdout: copied)
+        }
+        let original = "5af853de-38d0-483b-94c0-0f58eb87dc79"
+        let resumed = await bg.resume(SessionResume(sessionID: original, message: "Volte."))
+        let started = try? resumed.get()
+        #expect(started?.isCopy == true)
+        #expect(started?.copyOf == original)
+        #expect(started?.shortID == "c9f0f45b")
+        #expect(started?.sessionID == "c9f0f45b-93e9-45c4-bfa1-8236addbc589")
+        #expect(runner.recorded.count == 3)
     }
 
     @Test func arrivingSessionUsesTheGivenFolder() async {
@@ -392,18 +419,20 @@ extension SessionStart {
             call.arguments.contains("agents") ? Sample.list() : CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518\n")
         }
         let resumed = await bg.resume(SessionResume(sessionID: sid, folder: "/Users/dev/code/side-project", message: "Chegou no Mac."))
-        #expect(resumed == .success(StartedSession(shortID: "4c86d518")))
+        #expect(resumed == .success(StartedSession(shortID: "4c86d518", sessionID: sid)))
         #expect(runner.recorded[1].arguments[4] == "/Users/dev/code/side-project")
         #expect(Array(runner.recorded[1].arguments.suffix(4)) == ["--resume", sid, "--bg", "Chegou no Mac."])
     }
 
-    @Test func resumingKeepsTheSessionName() async {
+    @Test func anUnknownSessionArrivesWithItsNameAndPreset() async {
         let (bg, runner) = sessions(.mac) { call in
             call.arguments.contains("agents") ? Sample.list() : CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518\n")
         }
-        let request = SessionResume(sessionID: sid, folder: "/Users/dev/code/side-project", message: "Chegou.", name: "side-project-b1")
-        #expect(await bg.resume(request) == .success(StartedSession(shortID: "4c86d518")))
-        #expect(Array(runner.recorded[1].arguments.suffix(6)) == ["--resume", sid, "--bg", "--name", "side-project-b1", "Chegou."])
+        let request = SessionResume(
+            sessionID: sid, folder: "/Users/dev/code/side-project", message: "Chegou.", options: ["--model", "claude-opus-5-5"], name: "side-project-b1")
+        #expect(await bg.resume(request) == .success(StartedSession(shortID: "4c86d518", sessionID: sid)))
+        #expect(
+            Array(runner.recorded[1].arguments.suffix(8)) == ["--resume", sid, "--bg", "--name", "side-project-b1", "--model", "claude-opus-5-5", "Chegou."])
 
         let before = runner.recorded.count
         var bad = request

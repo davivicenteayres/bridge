@@ -26,6 +26,7 @@ const fromCore = {
     memoryUsedBytes: 9_663_676_416,
     memoryTotalBytes: 17_179_869_184,
     availableBytes: 7_516_192_768,
+    parkWaitSeconds: 180,
   },
   background: [
     {
@@ -41,6 +42,7 @@ const fromCore = {
       endAction: null,
       attachCommand: null,
       opensTerminal: false,
+      goesToTerminal: false,
     },
   ],
   inTerminal: [
@@ -57,6 +59,7 @@ const fromCore = {
       endAction: null,
       attachCommand: null,
       opensTerminal: false,
+      goesToTerminal: false,
     },
   ],
   agents: [
@@ -102,7 +105,7 @@ test("the presets the Mac opens from outside are read, and a wrong one is refuse
 
 test("the Mac view from the core is read, and anything else is refused", () => {
   const view = live();
-  expect(view.status).toEqual({ onPower: true, lidOpen: true });
+  expect(view.status).toEqual({ onPower: true, lidOpen: true, parkWaitSeconds: 180 });
   expect(view.agents).toEqual([
     {
       session: "ee55ff66-0000-4000-8000-00000000b003",
@@ -121,14 +124,30 @@ test("the Mac view from the core is read, and anything else is refused", () => {
     parseMacView({ ...fromCore, agents: [{ ...fromCore.agents[0], role: "boss" }] }),
   ).toBeNull();
   expect(parseMacView({ ...fromCore, status: { onPower: "yes", lidOpen: true } })).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, status: { ...fromCore.status, parkWaitSeconds: "3 min" } }),
+  ).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, status: { ...fromCore.status, parkWaitSeconds: -1 } }),
+  ).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, status: { onPower: true, lidOpen: true } })?.status
+      ?.parkWaitSeconds,
+  ).toBeNull();
   expect(parseMacView({ ...fromCore, background: [{}] })).toBeNull();
   expect(parseMacView(null)).toBeNull();
 });
 
 test("the card says power and lid in words, and only what the Mac told", () => {
-  expect(statusWords({ onPower: true, lidOpen: true })).toEqual(["na tomada", "tampa aberta"]);
-  expect(statusWords({ onPower: false, lidOpen: false })).toEqual(["na bateria", "tampa fechada"]);
-  expect(statusWords({ onPower: null, lidOpen: null })).toEqual([]);
+  expect(statusWords({ onPower: true, lidOpen: true, parkWaitSeconds: 180 })).toEqual([
+    "na tomada",
+    "tampa aberta",
+  ]);
+  expect(statusWords({ onPower: false, lidOpen: false, parkWaitSeconds: 180 })).toEqual([
+    "na bateria",
+    "tampa fechada",
+  ]);
+  expect(statusWords({ onPower: null, lidOpen: null, parkWaitSeconds: null })).toEqual([]);
   expect(statusWords(null)).toEqual([]);
 });
 
@@ -136,6 +155,8 @@ test("an old reading says how old it is and why, a live one only when it was see
   expect(seenLine(live())).toBe("visto agora");
   expect(seenLine(stale())).toBe("visto há 3 min · O elo com o Mac caiu.");
   expect(seenLine(unlinked)).toBe(notLinked);
+  const quiet = "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+  expect(seenLine({ ...unlinked, problem: quiet })).toBe(quiet);
   expect(seenLine({ ...unlinked, problem: "O Mac recusou a leitura." })).toBe(
     "O Mac recusou a leitura.",
   );
@@ -214,11 +235,14 @@ test("even if the core sends actions, the Mac card in Agentes has no button", ()
       canResume: true,
       endAction: "Parar",
       attachCommand: "claude attach 5e6f7a8b",
+      resumeCommand: "claude --resume 5e6f7a8b-0000-4000-8000-00000000a001",
       opensTerminal: true,
+      goesToTerminal: false,
     })),
   };
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={withActions} />);
   expect(html).not.toContain("<button");
+  expect(html).not.toContain("row-menu");
   expect(plain(html)).toContain("web-server-exp");
 });
 

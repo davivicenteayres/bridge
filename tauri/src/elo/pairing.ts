@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { EloLinkState } from "./link.ts";
+import type { WindowsHello } from "../mac/macView.ts";
 
 export type KeyView =
   | { state: "reading" }
-  | { state: "read"; supported: boolean; hasKey: boolean }
+  | { state: "read"; supported: boolean; hasKey: boolean; sha256: string | null }
+  | { state: "failedRead"; problem: string }
   | { state: "unreadable" };
 
 export type PairView =
@@ -22,6 +24,7 @@ export type PairAction =
   | "confirm"
   | "remove"
   | "confirmRemove"
+  | "retry"
   | "cancel"
   | "done";
 
@@ -46,6 +49,8 @@ export const pairTexts = {
     "Pra este Windows pedir coisas ao Mac, a chave do Windows Hello precisa estar registrada lá. É uma vez só.",
   hasKey:
     "Este Windows já tem a chave da Bridge. Registre no Mac pra usar a mesma, ou registre de novo com uma chave nova.",
+  macHasThis: "O Mac já tem a chave deste Windows.",
+  macHasOther: "O Mac tem a chave de outro Windows.",
   noLink: "Ligue o elo nos Ajustes da Bridge do Mac pra registrar.",
   noHello:
     "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows.",
@@ -70,6 +75,9 @@ export const pairTexts = {
   removed:
     "A chave saiu deste Windows. No Mac ela ainda aparece em Elo com o Windows, nos Ajustes da Bridge: tire lá também.",
   removeFailed: "A chave não saiu do Windows Hello.",
+  failedRead:
+    "A chave pode existir, então a Bridge só oferece registrar depois de conseguir ler. Se o Windows Hello estiver bloqueado, desbloqueie com o PIN nos Ajustes do Windows. Tirar a chave funciona mesmo sem ler.",
+  retry: "Tentar de novo",
 } as const;
 
 export function formatCode(code: string): string {
@@ -82,8 +90,25 @@ export function parseKeyState(value: unknown): KeyView {
   }
   const supported: unknown = Reflect.get(value, "supported");
   const hasKey: unknown = Reflect.get(value, "hasKey");
+  const problem: unknown = Reflect.get(value, "problem");
+  const sha256: unknown = Reflect.get(value, "sha256");
   if (typeof supported !== "boolean" || typeof hasKey !== "boolean") return { state: "unreadable" };
-  return { state: "read", supported, hasKey };
+  if (typeof problem === "string" && problem !== "") return { state: "failedRead", problem };
+  if (problem !== null && problem !== undefined) return { state: "unreadable" };
+  return { state: "read", supported, hasKey, sha256: isDigest(sha256) ? sha256 : null };
+}
+
+export function isDigest(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+export type MacKey = "unknown" | "none" | "same" | "other";
+
+export function macKeyOf(key: KeyView, onMac: WindowsHello | null): MacKey {
+  if (onMac === null) return "unknown";
+  if (!onMac.registered) return "none";
+  if (key.state !== "read" || key.sha256 === null || onMac.sha256 === null) return "unknown";
+  return key.sha256 === onMac.sha256 ? "same" : "other";
 }
 
 export function parseCode(value: unknown): string | null {
@@ -110,11 +135,20 @@ export const corePairing: PairSource = {
   removeKey: async () => parseKeyState(await invoke("elo_remove_key")),
 };
 
+export function readProblem(reason: string): string {
+  return `Não deu pra ler a chave do Windows Hello: ${reason}.`;
+}
+
 export function removeProblemOf(error: unknown): string {
   return typeof error === "string" && error !== "" ? error : pairTexts.removeFailed;
 }
 
-export function pairCard(link: EloLinkState | null, key: KeyView, view: PairView): PairCardModel {
+export function pairCard(
+  link: EloLinkState | null,
+  key: KeyView,
+  view: PairView,
+  onMac: MacKey = "unknown",
+): PairCardModel {
   if (view.state === "code") {
     return {
       says: [pairTexts.compare, pairTexts.noAnswer],
@@ -150,19 +184,36 @@ export function pairCard(link: EloLinkState | null, key: KeyView, view: PairView
   if (key.state === "unreadable") {
     return { says: [], problem: pairTexts.unreadable, code: null, buttons: [] };
   }
+  if (key.state === "failedRead") {
+    const removing = view.state === "removing";
+    return {
+      says: removing ? [pairTexts.failedRead, pairTexts.removing] : [pairTexts.failedRead],
+      problem: readProblem(key.problem),
+      code: null,
+      buttons: [
+        { label: pairTexts.retry, action: "retry", primary: true, enabled: !removing },
+        { label: pairTexts.remove, action: "remove", primary: false, enabled: !removing },
+      ],
+    };
+  }
   if (!key.supported) return { says: [pairTexts.noHello], problem: null, code: null, buttons: [] };
   const linked = link === "ligado";
   const working = view.state === "working" || view.state === "removing";
   const says: string[] = [];
   if (view.state === "removed") says.push(pairTexts.removed);
-  says.push(key.hasKey ? pairTexts.hasKey : pairTexts.needed);
+  const same = key.hasKey && onMac === "same";
+  if (same) says.push(pairTexts.macHasThis);
+  else {
+    if (onMac === "other") says.push(pairTexts.macHasOther);
+    says.push(key.hasKey ? pairTexts.hasKey : pairTexts.needed);
+  }
   if (view.state === "working") says.push(pairTexts.working);
   else if (view.state === "removing") says.push(pairTexts.removing);
   else if (!linked) says.push(pairTexts.noLink);
   const enabled = linked && !working;
-  const buttons: PairButton[] = [
-    { label: pairTexts.register, action: "register", primary: true, enabled },
-  ];
+  const buttons: PairButton[] = same
+    ? []
+    : [{ label: pairTexts.register, action: "register", primary: true, enabled }];
   if (key.hasKey) {
     buttons.push({ label: pairTexts.again, action: "again", primary: false, enabled });
     buttons.push({ label: pairTexts.remove, action: "remove", primary: false, enabled: !working });

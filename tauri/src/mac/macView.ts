@@ -3,6 +3,8 @@ import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
+import { documentPage, lookWhileShown, type Page } from "../shell/looking.ts";
+import { useRefresh } from "../shell/refresh.ts";
 import type { Agent } from "../shell/places.ts";
 
 export const notLinked =
@@ -13,6 +15,7 @@ export type Link = "notLinked" | "live" | "stale";
 export type MacStatus = {
   onPower: boolean | null;
   lidOpen: boolean | null;
+  parkWaitSeconds: number | null;
 };
 
 export type MacAgent = {
@@ -26,12 +29,25 @@ export type MacAgent = {
 
 export type ProjectFolder = { project: string; folder: string };
 
+export type WindowsHello = { registered: boolean; sha256: string | null };
+
 export type MacSettings = {
   liveCrossing: boolean;
   stayHere: string[] | null;
   projectFolders: ProjectFolder[];
+  windowsHello: WindowsHello | null;
 };
 
+export type BuildLine = {
+  request: string;
+  repo: string;
+  commit: string;
+  command: string;
+  from: string;
+  channel: string;
+  task: string | null;
+  waits: string;
+};
 export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
 
 export type StuckCard = {
@@ -51,6 +67,7 @@ export type MacView = {
   inTerminal: AgentLine[];
   agents: MacAgent[];
   settings: MacSettings | null;
+  builds: BuildLine[] | null;
   starts: MacStart[];
   stuck: StuckCard[];
 };
@@ -64,6 +81,7 @@ export const unlinked: MacView = {
   inTerminal: [],
   agents: [],
   settings: null,
+  builds: null,
   starts: [],
   stuck: [],
 };
@@ -80,6 +98,11 @@ function optionalText(value: unknown): string | null | undefined {
 function optionalFlag(value: unknown): boolean | null | undefined {
   if (value === null || value === undefined) return null;
   return typeof value === "boolean" ? value : undefined;
+}
+
+function optionalSeconds(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 function parseLink(value: unknown): Link | null {
@@ -100,8 +123,11 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
   if (!isRecord(value)) return undefined;
   const onPower = optionalFlag(value["onPower"]);
   const lidOpen = optionalFlag(value["lidOpen"]);
-  if (onPower === undefined || lidOpen === undefined) return undefined;
-  return { onPower, lidOpen };
+  const parkWaitSeconds = optionalSeconds(value["parkWaitSeconds"]);
+  if (onPower === undefined || lidOpen === undefined || parkWaitSeconds === undefined) {
+    return undefined;
+  }
+  return { onPower, lidOpen, parkWaitSeconds };
 }
 
 function parseAgent(value: unknown): MacAgent | null {
@@ -133,15 +159,54 @@ function parseStayHere(value: unknown): string[] | null | undefined {
   return texts(value) ?? undefined;
 }
 
+function parseWindowsHello(value: unknown): WindowsHello | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const { registered, sha256 } = value;
+  if (typeof registered !== "boolean") return undefined;
+  if (sha256 === null || sha256 === undefined) return { registered, sha256: null };
+  if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) return undefined;
+  return { registered, sha256 };
+}
+
 function parseSettings(value: unknown): MacSettings | null | undefined {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) return undefined;
   const { liveCrossing } = value;
   const stayHere = parseStayHere(value["stayHere"]);
   const projectFolders = all(value["projectFolders"], parseFolder);
-  if (typeof liveCrossing !== "boolean" || stayHere === undefined || projectFolders === null)
+  const windowsHello = parseWindowsHello(value["windowsHello"]);
+  if (
+    typeof liveCrossing !== "boolean" ||
+    stayHere === undefined ||
+    projectFolders === null ||
+    windowsHello === undefined
+  )
     return undefined;
-  return { liveCrossing, stayHere, projectFolders };
+  return { liveCrossing, stayHere, projectFolders, windowsHello };
+}
+
+function parseBuild(value: unknown): BuildLine | null {
+  if (!isRecord(value)) return null;
+  const { request, repo, commit, command, from, channel, waits } = value;
+  const task = optionalText(value["task"]);
+  const words = [request, repo, commit, command, from, channel, waits];
+  if (task === undefined || !words.every((word) => typeof word === "string")) return null;
+  return {
+    request: String(request),
+    repo: String(repo),
+    commit: String(commit),
+    command: String(command),
+    from: String(from),
+    channel: String(channel),
+    task,
+    waits: String(waits),
+  };
+}
+
+function parseBuilds(value: unknown): BuildLine[] | null | undefined {
+  if (value === null || value === undefined) return null;
+  return all(value, parseBuild) ?? undefined;
 }
 
 function parseStart(value: unknown): MacStart | null {
@@ -179,14 +244,27 @@ export function parseMacView(value: unknown): MacView | null {
   const inTerminal = all(value["inTerminal"], parseLine);
   const agents = all(value["agents"], parseAgent);
   const settings = parseSettings(value["settings"]);
+  const builds = parseBuilds(value["builds"]);
   const starts = all(value["starts"], parseStart);
   const stuck = all(value["stuck"], parseStuck);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (starts === null || stuck === null) return null;
-  return { link, seen, problem, status, background, inTerminal, agents, settings, starts, stuck };
+  if (builds === undefined || starts === null || stuck === null) return null;
+  return {
+    link,
+    seen,
+    problem,
+    status,
+    background,
+    inTerminal,
+    agents,
+    settings,
+    builds,
+    starts,
+    stuck,
+  };
 }
 
 export function statusWords(status: MacStatus | null): string[] {
@@ -219,15 +297,23 @@ export type MacSource = () => Promise<unknown>;
 
 export const coreMac: MacSource = () => invoke("mac_view");
 
+export const coreMacNow: MacSource = () => invoke("look_at_mac");
+
 const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
-export function useMacView(source: MacSource = coreMac, every = 5_000): MacView | null {
+export function useMacView(
+  source: MacSource = coreMac,
+  every = 5_000,
+  page: Page = documentPage,
+  now: MacSource = coreMacNow,
+): MacView | null {
   const [view, setView] = useState<MacView | null>(null);
+  const refresh = useRefresh();
   useEffect(() => {
     let alive = true;
     const changed = changeWatcher();
-    const look = () => {
-      source().then(
+    const look = (from: MacSource) =>
+      from().then(
         (answer) => {
           if (alive && changed(answerKey(answer)))
             setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
@@ -236,14 +322,13 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
           if (alive && changed(failedKey)) setView(unlinked);
         },
       );
-    };
-    const first = window.setTimeout(look, 0);
-    const timer = window.setInterval(look, every);
+    const stop = lookWhileShown(() => void look(source), page, every);
+    const leave = refresh.join(() => look(now));
     return () => {
       alive = false;
-      window.clearTimeout(first);
-      window.clearInterval(timer);
+      stop();
+      leave();
     };
-  }, [source, every]);
+  }, [source, every, page, now, refresh]);
   return view;
 }
