@@ -15,6 +15,7 @@ import {
   coreCalls,
   keepPresets,
   keptPresets,
+  warmPresets,
   toolChips,
   windowMarks,
   windowText,
@@ -146,4 +147,23 @@ test("the presets seen stay kept between visits to the tab, and an equal answer 
   expect(keepPresets(calls, changed)).toBe(changed);
   expect(keptPresets(calls)).toBe(changed);
   expect(keptPresets({ ...coreCalls })).toEqual({ state: "looking" });
+});
+
+test("the presets are read once when the Bridge opens, so even the first visit to the tab starts from them", async () => {
+  let asked = 0;
+  const calls = {
+    ...coreCalls,
+    list: async () => {
+      asked += 1;
+      return [fromCore];
+    },
+    choices: async () => choices,
+  };
+  const warmed = await warmPresets(calls);
+  expect(warmed.state).toBe("seen");
+  expect(keptPresets(calls)).toBe(warmed);
+  expect(asked).toBe(1);
+  const broken = { ...calls, list: async () => Promise.reject("o núcleo recusou") };
+  expect(await warmPresets(broken)).toEqual({ state: "failed", why: "o núcleo recusou" });
+  expect(keptPresets(broken)).toEqual({ state: "looking" });
 });

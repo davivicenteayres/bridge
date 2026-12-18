@@ -259,6 +259,23 @@ export function keepPresets(calls: PresetCalls, next: PresetsState): PresetsStat
   return next;
 }
 
+export async function readPresets(calls: PresetCalls): Promise<PresetsState> {
+  try {
+    const [list, choices] = await Promise.all([calls.list(), calls.choices()]);
+    const parsedList = parsePresets(list);
+    const parsedChoices = parseChoices(choices);
+    return parsedList && parsedChoices
+      ? { state: "seen", presets: parsedList, choices: parsedChoices }
+      : { state: "failed", why: strange };
+  } catch (error) {
+    return { state: "failed", why: why(error) };
+  }
+}
+
+export async function warmPresets(calls: PresetCalls = coreCalls): Promise<PresetsState> {
+  return keepPresets(calls, await readPresets(calls));
+}
+
 export function usePresets(calls: PresetCalls = coreCalls): {
   presets: PresetsState;
   actions: PresetActions;
@@ -271,18 +288,7 @@ export function usePresets(calls: PresetCalls = coreCalls): {
   );
 
   const look = useCallback(async () => {
-    try {
-      const [list, choices] = await Promise.all([calls.list(), calls.choices()]);
-      const parsedList = parsePresets(list);
-      const parsedChoices = parseChoices(choices);
-      setPresets(
-        parsedList && parsedChoices
-          ? { state: "seen", presets: parsedList, choices: parsedChoices }
-          : { state: "failed", why: strange },
-      );
-    } catch (error) {
-      setPresets({ state: "failed", why: why(error) });
-    }
+    setPresets(await readPresets(calls));
   }, [calls, setPresets]);
 
   useEffect(() => {
