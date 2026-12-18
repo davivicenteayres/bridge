@@ -43,6 +43,7 @@ if [ -d tauri ]; then
         if [ "$(grep -c . <<< "$setups")" -gt 1 ]; then
             report "mais de um .setup( no app: o Builder do Tauri só roda o último; junte os app.manage(...) num .setup só" <<< "$setups"
         fi
+        report "NoElo no app: fora do --demo o Mac é lido pelo elo (mac_view::mac_source), nunca pelo NoElo" < <(grep -rnw --include='*.rs' -e 'NoElo' "$app" | cut -d: -f1,2)
     fi
     capabilities=tauri/src-tauri/capabilities
     if ! grep -rqsF 'core:event' "$capabilities" && ! grep -rqsF 'core:default' "$capabilities"; then

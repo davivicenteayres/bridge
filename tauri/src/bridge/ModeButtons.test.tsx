@@ -170,6 +170,7 @@ function running(name: string): AgentLine {
     opensTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
   };
 }
@@ -219,6 +220,7 @@ test("the buttons sit in the Windows card only, when this Bridge is the Windows"
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const onWindows = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={three} modeButtons={marked} />,

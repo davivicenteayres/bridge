@@ -1,7 +1,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
@@ -11,8 +11,8 @@ use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings,
-    MacSource, MacStatus, ProjectFolder,
+    MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
+    MacSettings, MacSource, MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -131,11 +131,40 @@ pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
+pub fn demo_webview_dir() -> PathBuf {
+    demo_data_dir().join("WebView2")
+}
+
+pub const FORGET_TRIES: u32 = 15;
+pub const FORGET_WAIT: Duration = Duration::from_millis(200);
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        other => other,
+    forget_demo_data_with(
+        folder,
+        |path| std::fs::remove_dir_all(path),
+        std::thread::sleep,
+    )
+}
+
+pub fn forget_demo_data_with(
+    folder: &Path,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+    mut wait: impl FnMut(Duration),
+) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for tries in 1..=FORGET_TRIES {
+        match remove(folder) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                last = Err(error);
+                if tries < FORGET_TRIES {
+                    wait(FORGET_WAIT);
+                }
+            }
+        }
     }
+    last
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
@@ -175,13 +204,21 @@ struct DemoSession {
     background: bool,
     pid: Option<i64>,
     state: &'static str,
-    started_at: u64,
+    started_ago_ms: u64,
     seat: Option<&'static str>,
     listed: bool,
 }
 
+fn demo_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 impl DemoSession {
-    fn entry(&self, home: &str, separator: char) -> String {
+    fn entry(&self, home: &str, separator: char, now_ms: u64) -> String {
         let cwd = self
             .folder
             .clone()
@@ -208,7 +245,10 @@ impl DemoSession {
         };
         format!(
             r#"{{{pid}{id}"cwd":"{cwd}","kind":"{kind}","startedAt":{},"sessionId":"{}","name":"{}",{status}"state":"{}"}}"#,
-            self.started_at, self.session_id, self.name, self.state
+            now_ms.saturating_sub(self.started_ago_ms),
+            self.session_id,
+            self.name,
+            self.state
         )
     }
 
@@ -261,6 +301,7 @@ impl DemoMac {
                 memory_used_bytes: 9_663_676_416,
                 memory_total_bytes: 17_179_869_184,
                 available_bytes: 7_516_192_768,
+                park_wait_seconds: Some(180),
             },
             sessions: MacSessions {
                 sessions: vec![
@@ -312,6 +353,16 @@ impl DemoMac {
                     },
                 ],
             }),
+            builds: Some(vec![MacBuild {
+                request: DEMO_BUILD.to_owned(),
+                repo: "web-server".to_owned(),
+                commit: "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f".to_owned(),
+                command: "test".to_owned(),
+                from: "b1".to_owned(),
+                channel: "web-server".to_owned(),
+                task: Some("T12".to_owned()),
+                until: Stamp::from_unix(Stamp::now().unix() + 100),
+            }]),
             presets: Some(vec![
                 MacPreset {
                     id: "builder".to_owned(),
@@ -335,6 +386,8 @@ impl DemoMac {
         }
     }
 }
+
+pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
@@ -372,7 +425,7 @@ impl DemoRunner {
                 background: true,
                 pid: Some(4101),
                 state: "working",
-                started_at: 1_797_268_338_669,
+                started_ago_ms: 42 * 60_000,
                 seat: Some("b1"),
                 listed: true,
             },
@@ -385,7 +438,7 @@ impl DemoRunner {
                 background: true,
                 pid: Some(4102),
                 state: "blocked",
-                started_at: 1_797_268_000_000,
+                started_ago_ms: (2 * 60 + 5) * 60_000,
                 seat: Some("b2"),
                 listed: true,
             },
@@ -398,7 +451,7 @@ impl DemoRunner {
                 background: true,
                 pid: None,
                 state: "done",
-                started_at: 1_797_260_000_000,
+                started_ago_ms: (5 * 60 + 20) * 60_000,
                 seat: Some("rev"),
                 listed: true,
             },
@@ -411,7 +464,7 @@ impl DemoRunner {
                 background: false,
                 pid: Some(4104),
                 state: "done",
-                started_at: 1_797_250_000_000,
+                started_ago_ms: 27 * 60 * 60_000,
                 seat: None,
                 listed: true,
             },
@@ -424,7 +477,7 @@ impl DemoRunner {
                 background: true,
                 pid: Some(4105),
                 state: "working",
-                started_at: 1_797_240_000_000,
+                started_ago_ms: 31 * 60 * 60_000,
                 seat: Some("b3"),
                 listed: true,
             },
@@ -459,10 +512,11 @@ impl DemoRunner {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         match (program, words.as_slice()) {
             (DEMO_CLAUDE, ["agents", ..]) => {
+                let now_ms = demo_now_ms();
                 let listed: Vec<String> = sessions
                     .iter()
                     .filter(|session| session.listed)
-                    .map(|session| session.entry(home, separator))
+                    .map(|session| session.entry(home, separator, now_ms))
                     .collect();
                 CommandResult::success(format!("[{}]", listed.join(",")))
             }
@@ -499,7 +553,7 @@ impl DemoRunner {
                     background: true,
                     pid: Some(pid),
                     state: "working",
-                    started_at: 1_797_270_000_000,
+                    started_ago_ms: 15 * 60_000,
                     seat: None,
                     listed: true,
                 });
@@ -796,6 +850,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_demo_sessions_started_a_while_ago_counted_from_now() {
+        let (sessions, _) = demo(Computer::Windows);
+        let before = demo_now_ms();
+        let shown = view(&sessions.list().await);
+        let after = demo_now_ms();
+        let ago = |line: &crate::agents::AgentLine, since: u64| {
+            line.running_since_ms.map(|start| {
+                let start = start as u64;
+                (since.saturating_sub(start), start)
+            })
+        };
+        let b1 = ago(&shown.background[0], before).expect("b1 is running");
+        let b1_upper = ago(&shown.background[0], after).expect("b1 is running");
+        assert!(
+            b1.0 <= 42 * 60_000 && b1_upper.0 >= 42 * 60_000,
+            "{b1:?} {b1_upper:?}"
+        );
+        let b2 = ago(&shown.background[1], after).expect("b2 is running");
+        assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
+        assert_eq!(shown.background[2].running_since_ms, None);
+    }
+
+    #[tokio::test]
     async fn the_demo_lists_as_many_sessions_as_asked() {
         for count in 0..=DEMO_SESSIONS_MAX {
             let runner = demo_runner(Computer::Mac, count);
@@ -826,6 +903,60 @@ mod tests {
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
         Ok(())
+    }
+
+    #[test]
+    fn the_demo_webview_profile_lives_in_the_demo_folder() {
+        assert!(demo_webview_dir().starts_with(demo_data_dir()));
+        assert_ne!(demo_webview_dir(), demo_data_dir());
+    }
+
+    fn held(times: u32) -> impl FnMut(&Path) -> std::io::Result<()> {
+        let mut left = times;
+        move |_| {
+            if left == 0 {
+                return Ok(());
+            }
+            left = left.saturating_sub(1);
+            Err(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "o WebView2 ainda segura um arquivo",
+            ))
+        }
+    }
+
+    #[test]
+    fn a_folder_held_for_a_moment_goes_on_a_later_try() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(3), |wait| waited.push(wait));
+        assert!(forgot.is_ok());
+        assert_eq!(waited, vec![FORGET_WAIT; 3]);
+    }
+
+    #[test]
+    fn a_folder_held_for_too_long_gives_the_error_after_all_the_tries() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(u32::MAX), |wait| {
+            waited.push(wait);
+        });
+        assert_eq!(
+            forgot.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+        assert_eq!(waited.len(), 14);
+        assert_eq!(FORGET_TRIES, 15);
+    }
+
+    #[test]
+    fn a_folder_already_gone_is_fine_without_waiting() {
+        let mut waited = 0;
+        let forgot = forget_demo_data_with(
+            Path::new("demo"),
+            |_| Err(std::io::Error::from(ErrorKind::NotFound)),
+            |_| waited += 1,
+        );
+        assert!(forgot.is_ok());
+        assert_eq!(waited, 0);
     }
 
     #[tokio::test]

@@ -40,6 +40,12 @@ pub fn refuse_parked(parked: &ParkedRead, session_id: Option<&str>) -> Result<()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ShellStatus {
+    pub demo: bool,
+    pub channels: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Shown {
     Working,
@@ -80,6 +86,7 @@ pub struct AgentLine {
     pub attach_command: Option<String>,
     pub opens_terminal: bool,
     pub parked: Option<String>,
+    pub running_since_ms: Option<f64>,
     pub role: Option<AgentRole>,
     pub seat: Option<SeatLine>,
 }
@@ -181,6 +188,7 @@ fn line(session: &Session, computer: Computer, seats: Option<&ChannelSeats>) -> 
         attach_command: attach_id.and_then(attach_command),
         opens_terminal: computer == Computer::Windows && attach_id.is_some(),
         parked: None,
+        running_since_ms: session.is_alive().then_some(session.started_at_ms),
         role: role_of(seat, session.name.as_deref()),
         seat: seat.map(SeatLine::of),
     }
@@ -256,6 +264,26 @@ mod tests {
             waiting_for: None,
             started_at_ms: 1.0,
         }
+    }
+
+    #[test]
+    fn a_running_session_says_since_when_and_a_stopped_one_does_not() {
+        let mut alive = session(Kind::Background, Some(State::Working), Some(10));
+        alive.started_at_ms = 1_797_268_338_669.0;
+        assert_eq!(
+            super::line(&alive, Computer::Windows, None).running_since_ms,
+            Some(1_797_268_338_669.0)
+        );
+        let asleep = session(Kind::Background, Some(State::Done), None);
+        assert_eq!(
+            super::line(&asleep, Computer::Windows, None).running_since_ms,
+            None
+        );
+        let json = serde_json::to_string(&super::line(&alive, Computer::Windows, None)).unwrap();
+        assert!(
+            json.contains(r#""runningSinceMs":1797268338669.0"#),
+            "{json}"
+        );
     }
 
     #[test]
@@ -490,6 +518,20 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn the_footer_gets_whether_it_is_the_demo_and_whether_channels_answers()
+    -> Result<(), serde_json::Error> {
+        let status = super::ShellStatus {
+            demo: false,
+            channels: true,
+        };
+        assert_eq!(
+            serde_json::to_value(status)?,
+            serde_json::json!({ "demo": false, "channels": true })
+        );
+        Ok(())
     }
 
     #[test]

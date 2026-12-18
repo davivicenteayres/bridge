@@ -11,6 +11,10 @@ use crate::elo::{Command, EloClient, EloError, NoArgs};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
+mod over_elo;
+
+pub use over_elo::{CurrentMac, OverElo, mac_source};
+
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
 pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
@@ -27,6 +31,8 @@ pub struct MacStatus {
     pub memory_used_bytes: u64,
     pub memory_total_bytes: u64,
     pub available_bytes: u64,
+    #[serde(default)]
+    pub park_wait_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -135,12 +141,68 @@ fn name_only(folder: &str) -> String {
         .to_owned()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacBuild {
+    pub request: String,
+    pub repo: String,
+    pub commit: String,
+    pub command: String,
+    pub from: String,
+    pub channel: String,
+    #[serde(default)]
+    pub task: Option<String>,
+    pub until: Stamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacBuilds {
+    pub builds: Vec<MacBuild>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildLine {
+    pub request: String,
+    pub repo: String,
+    pub commit: String,
+    pub command: String,
+    pub from: String,
+    pub channel: String,
+    pub task: Option<String>,
+    pub waits: String,
+}
+
+impl BuildLine {
+    pub fn title(&self) -> String {
+        format!("{}: {} em {}", self.repo, self.command, self.commit)
+    }
+}
+
+fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
+    let left = build.until.unix() - now.unix();
+    (left > 0).then(|| BuildLine {
+        request: build.request.clone(),
+        repo: build.repo.clone(),
+        commit: build.commit.chars().take(10).collect(),
+        command: build.command.clone(),
+        from: build.from.clone(),
+        channel: build.channel.clone(),
+        task: build.task.clone(),
+        waits: if left < 60 {
+            format!("Espera mais {left} s")
+        } else {
+            format!("Espera mais {} min", left / 60)
+        },
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacReading {
     pub status: MacStatus,
     pub sessions: MacSessions,
     pub seats: MacSeats,
     pub settings: Option<MacSettings>,
+    pub builds: Option<Vec<MacBuild>>,
     pub presets: Option<Vec<MacPreset>>,
 }
 
@@ -194,6 +256,7 @@ pub struct MacView {
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
     pub settings: Option<MacSettings>,
+    pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
 }
 
@@ -208,8 +271,18 @@ impl MacView {
             in_terminal: Vec::new(),
             agents: Vec::new(),
             settings: None,
+            builds: None,
             starts: Vec::new(),
         }
+    }
+
+    pub fn build_title(&self, request: &str) -> Result<String, &'static str> {
+        self.builds
+            .iter()
+            .flatten()
+            .find(|build| build.request == request)
+            .map(BuildLine::title)
+            .ok_or(BUILD_GONE)
     }
 
     pub fn name_of(&self, session: &str) -> Option<String> {
@@ -290,6 +363,7 @@ fn line(session: &MacSession) -> AgentLine {
         attach_command: None,
         opens_terminal: false,
         parked: None,
+        running_since_ms: None,
         role: None,
         seat: None,
     }
@@ -336,6 +410,7 @@ fn view_of(
     link: Link,
     seen: Option<String>,
     problem: Option<String>,
+    now: Stamp,
 ) -> MacView {
     let mut sessions: Vec<&MacSession> = reading
         .sessions
@@ -362,6 +437,12 @@ fn view_of(
         in_terminal,
         agents,
         settings: reading.settings.as_ref().map(MacSettings::names_only),
+        builds: reading.builds.as_ref().map(|builds| {
+            builds
+                .iter()
+                .filter_map(|build| build_line(build, now))
+                .collect()
+        }),
         starts: reading
             .presets
             .iter()
@@ -373,6 +454,8 @@ fn view_of(
 }
 
 pub const SETTINGS_ACTION: &str = "mac.settings";
+pub const BUILDS_ACTION: &str = "build.pending";
+pub const BUILD_GONE: &str = "Esse pedido já não espera.";
 pub const PRESETS_ACTION: &str = "mac.presets";
 pub const START_ACTION: &str = "session.start";
 
@@ -441,6 +524,15 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
     } else {
         None
     };
+    let builds = if mac.announced().iter().any(|action| action == BUILDS_ACTION) {
+        let pending: MacBuilds = mac
+            .ask(&Command::BuildPending(NoArgs {}))
+            .await
+            .map_err(problem_of)?;
+        Some(pending.builds)
+    } else {
+        None
+    };
     let starts = [PRESETS_ACTION, START_ACTION]
         .iter()
         .all(|wanted| mac.announced().iter().any(|action| action == wanted));
@@ -458,6 +550,7 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
         sessions,
         seats,
         settings,
+        builds,
         presets,
     })
 }
@@ -534,7 +627,7 @@ impl MacWatch {
         };
         let seen = (link == Link::Stale)
             .then(|| ago(age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX))));
-        view_of(reading, link, seen, problem)
+        view_of(reading, link, seen, problem, now.wall)
     }
 }
 
