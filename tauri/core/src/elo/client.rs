@@ -19,6 +19,12 @@ use super::pair::pair_code;
 pub const VERSION: u32 = 1;
 pub const QUIET: Duration = Duration::from_secs(120);
 pub const PING_EVERY: Duration = Duration::from_secs(30);
+pub const HELLO_WAIT: Duration = Duration::from_secs(10);
+pub const PROBE_WAIT: Duration = Duration::from_secs(5);
+pub const REPLACED: &str = "replaced";
+
+#[derive(Debug)]
+pub struct Replace(pub oneshot::Sender<bool>);
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Failure {
@@ -62,6 +68,7 @@ pub enum EloError {
     NotSignable,
     TimedOut,
     Silent,
+    Replaced,
     Io(std::io::ErrorKind),
 }
 
@@ -120,6 +127,14 @@ struct Hello<'a> {
     kind: &'static str,
     side: &'static str,
     bridge: &'a str,
+}
+
+#[derive(Serialize)]
+struct Goodbye<'a> {
+    elo: u32,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    reason: &'a str,
 }
 
 #[derive(Serialize)]
@@ -230,15 +245,35 @@ fn incoming(text: &str) -> Result<Incoming, EloError> {
 }
 
 pub async fn connect<R, W>(
-    mut reader: R,
-    mut writer: W,
+    reader: R,
+    writer: W,
     bridge: &str,
 ) -> Result<(EloClient, EloConnection<R, W>), (EloError, R, W)>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    match greet(&mut reader, &mut writer, bridge).await {
+    connect_within(reader, writer, bridge, None).await
+}
+
+pub async fn connect_within<R, W>(
+    mut reader: R,
+    mut writer: W,
+    bridge: &str,
+    wait: Option<Duration>,
+) -> Result<(EloClient, EloConnection<R, W>), (EloError, R, W)>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let greeting = greet(&mut reader, &mut writer, bridge);
+    let greeted = match wait {
+        Some(wait) => tokio::time::timeout(wait, greeting)
+            .await
+            .unwrap_or(Err(EloError::TimedOut)),
+        None => greeting.await,
+    };
+    match greeted {
         Ok(client_and_asks) => {
             let (client, asks) = client_and_asks;
             let pings = client.mac.actions.iter().any(|action| action == "elo.ping");
@@ -295,7 +330,16 @@ where
 }
 
 impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
+    pub fn into_parts(self) -> (R, W) {
+        (self.reader, self.writer)
+    }
+
     pub async fn serve(self) -> (EloError, R, W) {
+        let (_, orders) = mpsc::channel(1);
+        self.serve_replaceable(orders).await
+    }
+
+    pub async fn serve_replaceable(self, mut orders: mpsc::Receiver<Replace>) -> (EloError, R, W) {
         let Self {
             mut reader,
             mut writer,
@@ -316,6 +360,8 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
         let handling = async {
             let mut waiting: Option<Waiting> = None;
             let mut ping: Option<(String, Instant)> = None;
+            let mut probe: Option<(String, Instant, oneshot::Sender<bool>)> = None;
+            let mut ordered = true;
             let mut quiet_since = Instant::now();
             let ended = loop {
                 let alarm = match (&ping, &waiting) {
@@ -333,7 +379,9 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                                 break error.map_or(EloError::BadLine, EloError::Refused);
                             }
                             Ok(Incoming::Response { id: Some(id), ok, result, error }) => {
-                                if ping.take_if(|(asked, _)| *asked == id).is_some() {
+                                if let Some((_, _, decided)) = probe.take_if(|(asked, _, _)| *asked == id) {
+                                    let _ = decided.send(false);
+                                } else if ping.take_if(|(asked, _)| *asked == id).is_some() {
                                     quiet_since = Instant::now();
                                 } else if let Some(w) = waiting.take_if(|w| w.id == id) {
                                     quiet_since = Instant::now();
@@ -354,6 +402,40 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                             Ok(Incoming::Hello { .. }) => break EloError::BadLine,
                             Err(error) => break error,
                         }
+                    }
+                    order = orders.recv(), if ordered && probe.is_none() => {
+                        let Some(Replace(decided)) = order else {
+                            ordered = false;
+                            continue;
+                        };
+                        if waiting.is_none() {
+                            let _ = send(&mut writer, &goodbye()).await;
+                            let _ = decided.send(true);
+                            break EloError::Replaced;
+                        }
+                        let id = format!("w-{}", next.fetch_add(1, Ordering::Relaxed));
+                        let line = line_of(&Request {
+                            elo: VERSION,
+                            kind: "request",
+                            id: &id,
+                            command: &Command::MacStatus(NoArgs {}),
+                            approval: None,
+                        });
+                        if let Err(error) = match line {
+                            Ok(line) => send(&mut writer, &line).await,
+                            Err(error) => Err(error),
+                        } {
+                            let _ = decided.send(true);
+                            break error;
+                        }
+                        probe = Some((id, Instant::now() + PROBE_WAIT, decided));
+                    }
+                    () = wake(probe.as_ref().map(|(_, deadline, _)| *deadline)) => {
+                        let _ = send(&mut writer, &goodbye()).await;
+                        if let Some((_, _, decided)) = probe.take() {
+                            let _ = decided.send(true);
+                        }
+                        break EloError::Replaced;
                     }
                     () = given_up(&mut waiting) => {
                         waiting = None;
@@ -513,6 +595,15 @@ fn line_of(value: &impl Serialize) -> Result<String, EloError> {
     }
     line.push('\n');
     Ok(line)
+}
+
+fn goodbye() -> String {
+    line_of(&Goodbye {
+        elo: VERSION,
+        kind: "bye",
+        reason: REPLACED,
+    })
+    .unwrap_or_default()
 }
 
 async fn send<W: AsyncWrite + Unpin>(writer: &mut W, line: &str) -> Result<(), EloError> {

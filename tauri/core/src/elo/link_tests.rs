@@ -113,6 +113,8 @@ impl Relay {
 struct World {
     link: Arc<EloLink>,
     relays: mpsc::Sender<Option<DuplexStream>>,
+    spares: mpsc::Sender<Option<DuplexStream>>,
+    spare_released: Arc<AtomicUsize>,
     released: Arc<AtomicUsize>,
     refusals: Arc<AtomicUsize>,
 }
@@ -128,17 +130,37 @@ fn world() -> World {
         released: Arc::clone(&released),
         refusals: Arc::clone(&refusals),
     };
+    let (spares, spare_waiting) = mpsc::channel(1);
+    let spare_released = Arc::new(AtomicUsize::new(0));
+    let spare = FakePipe {
+        relays: spare_waiting,
+        now: None,
+        released: Arc::clone(&spare_released),
+        refusals: Arc::new(AtomicUsize::new(0)),
+    };
     let running = Arc::clone(&link);
-    tokio::spawn(async move { running.run(pipe, "0.1.0").await });
+    tokio::spawn(async move { running.run(pipe, spare, "0.1.0").await });
     World {
         link,
         relays,
+        spares,
+        spare_released,
         released,
         refusals,
     }
 }
 
 impl World {
+    async fn spare_relay(&self) -> Relay {
+        let (windows, mac) = duplex(64 * 1024);
+        self.spares.send(Some(windows)).await.unwrap();
+        let (reader, writer) = tokio::io::split(mac);
+        Relay {
+            lines: BufReader::new(reader),
+            writer,
+        }
+    }
+
     async fn relay(&self) -> Relay {
         let (windows, mac) = duplex(64 * 1024);
         self.relays.send(Some(windows)).await.unwrap();
@@ -439,4 +461,143 @@ async fn a_mac_without_the_ping_is_never_pinged_and_stays_linked() {
     );
     assert_eq!(world.link.state(), EloLinkState::Ligado);
     assert_eq!(world.released.load(Ordering::SeqCst), 0);
+}
+
+const NEW_HELLO: &str =
+    r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.9.0","actions":["mac.status"]}"#;
+
+fn bridge_of(world: &World) -> Option<String> {
+    world
+        .link
+        .client()
+        .map(|client| client.mac().bridge.clone())
+}
+
+async fn spare_released(world: &World, times: usize) {
+    tokio::time::timeout(Duration::from_secs(600), async {
+        while world.spare_released.load(Ordering::SeqCst) < times {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_new_relay_takes_over_after_its_hello_and_the_old_one_hears_bye_replaced() {
+    let world = world();
+    let mut old = linked_with(&world, MAC_HELLO).await;
+    let mut new = world.spare_relay().await;
+    new.say(NEW_HELLO).await;
+    assert!(new.hear().await.contains(r#""side":"windows""#));
+    let bye = old.hear().await;
+    assert!(
+        bye.contains(r#""type":"bye""#) && bye.contains(r#""reason":"replaced""#),
+        "{bye}"
+    );
+    assert_eq!(old.hear().await, "");
+    world.released(1).await;
+    world.becomes(EloLinkState::Ligado).await;
+    assert_eq!(bridge_of(&world).as_deref(), Some("0.9.0"));
+    assert_eq!(world.link.last_end(), Some(EloError::Replaced));
+
+    let client = world.link.client().unwrap();
+    let asking = tokio::spawn(async move {
+        client
+            .ask_raw(&Command::MacStatus(NoArgs {}), None, |_| {})
+            .await
+            .map(|raw| raw.get().to_owned())
+    });
+    let request = asked(&new.hear().await);
+    assert_eq!(request.action, "mac.status");
+    new.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{"up":2}}}}"#,
+        request.id
+    ))
+    .await;
+    assert_eq!(asking.await.unwrap(), Ok(r#"{"up":2}"#.to_owned()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_relay_without_a_hello_or_with_a_bad_one_never_drops_the_working_link() {
+    let world = world();
+    let mut old = linked_with(&world, MAC_HELLO).await;
+    let silent = world.spare_relay().await;
+    spare_released(&world, 1).await;
+    drop(silent);
+    let mut wrong = world.spare_relay().await;
+    wrong
+        .say(r#"{"elo":1,"type":"hello","side":"windows","bridge":"0.9.0","actions":[]}"#)
+        .await;
+    spare_released(&world, 2).await;
+    assert_eq!(world.link.state(), EloLinkState::Ligado);
+    assert_eq!(bridge_of(&world).as_deref(), Some("0.2.0"));
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), old.hear())
+            .await
+            .is_err()
+    );
+    assert_eq!(world.released.load(Ordering::SeqCst), 0);
+}
+
+async fn asking_on_the_old_link(
+    world: &World,
+    old: &mut Relay,
+) -> (tokio::task::JoinHandle<Result<String, EloError>>, Asked) {
+    let client = world.link.client().unwrap();
+    let asking = tokio::spawn(async move {
+        client
+            .ask_raw(&Command::MacStatus(NoArgs {}), None, |_| {})
+            .await
+            .map(|raw| raw.get().to_owned())
+    });
+    let request = asked(&old.hear().await);
+    (asking, request)
+}
+
+#[tokio::test(start_paused = true)]
+async fn in_the_middle_of_a_request_an_old_mac_that_answers_the_probe_keeps_the_link() {
+    let world = world();
+    let mut old = linked_with(&world, MAC_HELLO).await;
+    let (asking, request) = asking_on_the_old_link(&world, &mut old).await;
+    let mut new = world.spare_relay().await;
+    new.say(NEW_HELLO).await;
+    new.hear().await;
+    let probe = asked(&old.hear().await);
+    assert_eq!(probe.action, "mac.status");
+    assert_ne!(probe.id, request.id);
+    old.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{}}}}"#,
+        probe.id
+    ))
+    .await;
+    assert_eq!(new.hear().await, "");
+    spare_released(&world, 1).await;
+    assert_eq!(bridge_of(&world).as_deref(), Some("0.2.0"));
+    old.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{"up":1}}}}"#,
+        request.id
+    ))
+    .await;
+    assert_eq!(asking.await.unwrap(), Ok(r#"{"up":1}"#.to_owned()));
+    assert_eq!(world.link.state(), EloLinkState::Ligado);
+}
+
+#[tokio::test(start_paused = true)]
+async fn in_the_middle_of_a_request_an_old_mac_that_stays_quiet_is_replaced() {
+    let world = world();
+    let mut old = linked_with(&world, MAC_HELLO).await;
+    let (asking, _request) = asking_on_the_old_link(&world, &mut old).await;
+    let mut new = world.spare_relay().await;
+    new.say(NEW_HELLO).await;
+    new.hear().await;
+    let started = tokio::time::Instant::now();
+    let probe = asked(&old.hear().await);
+    assert_eq!(probe.action, "mac.status");
+    let bye = old.hear().await;
+    assert!(bye.contains(r#""reason":"replaced""#), "{bye}");
+    assert_eq!(started.elapsed(), PROBE_WAIT);
+    assert_eq!(asking.await.unwrap(), Err(EloError::Replaced));
+    world.becomes(EloLinkState::Ligado).await;
+    assert_eq!(bridge_of(&world).as_deref(), Some("0.9.0"));
 }

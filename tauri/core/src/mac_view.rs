@@ -488,7 +488,8 @@ fn problem_of(error: EloError) -> MacProblem {
         | EloError::Bye(_)
         | EloError::Io(_)
         | EloError::TimedOut
-        | EloError::Silent => MacProblem::NotLinked,
+        | EloError::Silent
+        | EloError::Replaced => MacProblem::NotLinked,
         EloError::Refused(failure) => MacProblem::Failed(failure.message),
         EloError::TooLong
         | EloError::BadLine
