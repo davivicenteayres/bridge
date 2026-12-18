@@ -8,6 +8,7 @@ import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
+import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
@@ -193,6 +194,7 @@ export function BridgeTab({
         { text: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.` },
       ]}
     >
+      {computer === "windows" && mac ? <StuckCards cards={mac.stuck} /> : null}
       <div className="stage">
         <PlaceCard place={mine.place} here note={mine.note}>
           {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}

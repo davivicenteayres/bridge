@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsTab } from "../tabs/SettingsTab.tsx";
-import { GlassCard, GlassScreen } from "./GlassCard.tsx";
+import { GlassRow, GlassRowView } from "./GlassRow.tsx";
 import {
   glassLines,
   glassTexts,
@@ -59,23 +60,23 @@ test("the lines say what the choice does, when it applies and why an option is o
   expect(glassLines({ state: "reading" })).toEqual([glassTexts.reading]);
 });
 
-test("the card shows the three, the chosen one pressed and the missing one off", () => {
-  const html = renderToStaticMarkup(<GlassScreen state={read(onTen)} onChoose={() => {}} />);
+test("the row shows the three, the chosen one pressed and the missing one off", () => {
+  const html = renderToStaticMarkup(<GlassRowView state={read(onTen)} onChoose={() => {}} />);
   expect(html).toContain(glassTexts.name);
   expect(html).toMatch(/aria-pressed="true"[^>]*>Acrylic</);
   expect(html).toMatch(/disabled=""[^>]*title="O Mica só existe no Windows 11."[^>]*>Mica</);
   expect(html).toContain(glassTexts.nextOpening);
 });
 
-test("the card starts reading, before the core answers", () => {
+test("the row starts reading, before the core answers", () => {
   const never = new Promise<never>(() => {});
   const html = renderToStaticMarkup(
-    <GlassCard source={{ read: () => never, choose: () => never, inUse: () => never }} />,
+    <GlassRow source={{ read: () => never, choose: () => never, inUse: () => never }} />,
   );
   expect(html).toContain(glassTexts.reading);
 });
 
-test("the glass card is only in the Windows settings", () => {
+test("the glass row is only in the Windows settings, inside the Neste Windows card", () => {
   const never = new Promise<never>(() => {});
   const source = {
     read: () => never,
@@ -89,7 +90,14 @@ test("the glass card is only in the Windows settings", () => {
     renderToStaticMarkup(
       <SettingsTab here={{ state: "known", computer }} source={source} glass={glass} />,
     );
-  expect(on("windows")).toContain(glassTexts.name);
+  const windows = on("windows");
+  const top = windows.slice(
+    windows.indexOf("<h2>Neste Windows</h2>"),
+    windows.indexOf("<h2>Sessões</h2>"),
+  );
+  expect(top).toContain(`aria-label="${glassTexts.name}"`);
+  expect(top.match(/<li>/g)?.length).toBe(2);
+  expect(windows).not.toContain("<h2>Janela</h2>");
   expect(on("mac")).not.toContain(glassTexts.name);
 });
 
@@ -99,4 +107,13 @@ test("the page marks the root only when the window has an effect", () => {
   expect(root.dataset["glass"]).toBe("mica");
   markRoot(root, "nenhum");
   expect(root.dataset["glass"]).toBeUndefined();
+});
+
+test("in a settings row the three choices stay side by side, on the right", () => {
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const start = css.indexOf(".rows li > .segmented {");
+  expect(start).toBeGreaterThan(css.indexOf(".rows li > div {"));
+  const rule = css.slice(start, css.indexOf("}", start));
+  expect(rule).toContain("display: inline-flex");
+  expect(rule).toContain("margin-left: auto");
 });

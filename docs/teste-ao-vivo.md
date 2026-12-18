@@ -605,10 +605,9 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
 ## W3. Bandeja e "Abrir com o Windows"
 
 Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"** (#105), como estão lá, com o
-dono no Windows. **Onde está o interruptor:** hoje, em Ajustes → "Conexão com o Mac" → "Abrir com o
-Windows". Em 18/12, o dono não achou de primeira, porque não espera esse ajuste ali. O T8092 leva o
-interruptor pra um cartão próprio, e quem fizer o T8092 atualiza esta linha e o passo 3 da seção
-do T4764. No passo de desligar, é o dono quem procura o interruptor: anotar se ele achou sozinho,
+dono no Windows. **Onde está o interruptor:** em Ajustes → "Neste Windows", o primeiro cartão → "Abrir
+com o Windows" (T8092). Em 18/12, quando ele ficava na "Conexão com o Mac", o dono não achou de
+primeira, porque não esperava esse ajuste ali. No passo de desligar, é o dono quem procura o interruptor: anotar se ele achou sozinho,
 porque é isso que o passo testa. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
 (reiniciar o Windows), com o elo ligado no Mac: **o elo volta sozinho**, com o rodapé do W5.1, sem
 ninguém abrir a Bridge.
@@ -651,7 +650,8 @@ do passo 1 de lá é o que fica aberto desde o começo desta parte.
    o título, "O que o Mac diz que vai acontecer:" e "Pedido pelo elo. Aprove só se foi você que
    pediu.". "Aprovar com o Windows Hello", o PIN, e a ação acontece no Mac.
 3. **Recusar:** o mesmo, com "Recusar" no cartão (e de novo cancelando o PIN do Windows Hello). A
-   linha embaixo diz "Recusado no Windows Hello: nada mudou no Mac.", e a sessão continua no `claude
+   linha embaixo diz "Você recusou o pedido: nada mudou no Mac." (com o PIN cancelado, "Você cancelou o
+   Windows Hello: nada mudou no Mac."), e a sessão continua no `claude
    agents` do Mac.
 4. **Deixar vencer com o PIN aberto** (nota do #5068): pedir a ação, clicar "Aprovar com o Windows
    Hello" e deixar a caixa do PIN aberta até o cartão vencer (o tempo dele aparece no cartão, "Vence
@@ -671,7 +671,7 @@ mostra a sessão como agente ("Nenhum agente pra trazer").
 1. **"Trazer 3 pra cá"** na Ponte do Windows. Abre **um cartão por agente, em sequência**, com
    "(1 de 3)", "(2 de 3)" e "(3 de 3)" no título. Aprovar o 1º, **recusar o 2º**, aprovar o 3º. No
    fim: `b1` e `b3` no `claude agents` do Windows, com o mesmo id, e `b2` continua no do Mac. A linha
-   de baixo diz o resultado de cada um ("Veio pra cá." e "Recusado no Windows Hello: nada mudou no
+   de baixo diz o resultado de cada um ("Veio pra cá." e "Você recusou o pedido: nada mudou no
    Mac.").
 2. **"Mandar pro Mac"** no cartão do Windows, na aba Agentes, pro `b1`. Um cartão, aprovar: o `b1`
    volta pro `claude agents` do Mac, com o mesmo id ("Foi pro Mac.").
@@ -803,7 +803,7 @@ isso, o Mica e o Acrylic aparecem desligados nos Ajustes, com o motivo embaixo.
 
 Para cada vidro, nesta ordem: **Mica**, **Acrylic** e **Nenhum**:
 
-1. 🔑 **Escolher:** na Bridge instalada, Ajustes › "Janela" › "Vidro da janela", escolher o vidro. A
+1. 🔑 **Escolher:** na Bridge instalada, Ajustes › "Neste Windows" › "Vidro da janela", escolher o vidro. A
    frase "Vale quando a Bridge abrir de novo." aparece. "Sair" pela bandeja e abrir a Bridge de novo.
    No `bridge.log`, a linha `A janela foi criada N ms depois do começo do .setup (<vidro>).` diz o vidro
    que a janela pegou; com "sem vidro" no Mica ou no Acrylic, o Windows não tem o efeito, e o passo
@@ -874,7 +874,7 @@ Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com 
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
-3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac" (até o T8092 mudar o lugar; veja o W3). Conferir o valor, sem admin:
+3. **Ligar "Abrir com o Windows"** nos Ajustes, no cartão "Neste Windows", o primeiro (T8092; antes ficava na "Conexão com o Mac"; veja o W3). Conferir o valor, sem admin:
 
 ```sh
 ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge'

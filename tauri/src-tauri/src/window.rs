@@ -1,10 +1,12 @@
 use bridge_core::Computer;
-use bridge_core::autostart::{starts_in_the_tray, wants_tray};
+use bridge_core::autostart::{PageReport, starts_in_the_tray, wants_tray};
 use bridge_core::glass::Glass;
 use bridge_core::log::{self, Area, Level};
-use bridge_core::window::{open_window, retried_line};
+use bridge_core::window::{
+    PAGE_START_LIMIT, PageStart, app_url, open_window, retried_line, start_or_kick,
+};
 use tauri::window::{Effect, EffectsBuilder};
-use tauri::{App, WebviewWindow, WebviewWindowBuilder};
+use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
 
 pub const MAIN: &str = "main";
 
@@ -57,4 +59,42 @@ const fn effect_of(glass: Glass) -> Option<Effect> {
         Glass::Acrylic => Some(Effect::Acrylic),
         Glass::Nenhum => None,
     }
+}
+
+#[derive(Default)]
+pub struct PageStarted(PageReport);
+
+impl PageStarted {
+    pub fn heard(&self) {
+        self.0.heard();
+    }
+}
+
+pub fn watch_page_start(app: &App, window: WebviewWindow) {
+    let Some(started) = app.try_state::<PageStarted>() else {
+        return;
+    };
+    let waiter = started.0.waiter();
+    let https = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|config| config.label == MAIN)
+        .is_some_and(|config| config.use_https_scheme);
+    let address = app_url(Computer::current(), https);
+    tauri::async_runtime::spawn(async move {
+        let outcome = start_or_kick(waiter, PAGE_START_LIMIT, || {
+            let url = address.parse().map_err(|error| format!("{error}"))?;
+            window.navigate(url).map_err(|error| error.to_string())
+        })
+        .await;
+        if let Some(line) = outcome.line() {
+            let level = match outcome {
+                PageStart::KickFailed(_) => Level::Error,
+                PageStart::Started | PageStart::Kicked => Level::Info,
+            };
+            log::write(level, Area::App, &line);
+        }
+    });
 }

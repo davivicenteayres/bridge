@@ -23,6 +23,7 @@ struct KiwiBridgeApp: App {
     var body: some Scene {
         Window("Bridge", id: "main") {
             RootView()
+                .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
                 .task {
@@ -54,6 +55,7 @@ struct KiwiBridgeApp: App {
 
         MenuBarExtra {
             MenuBarPanel()
+                .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
                 .task { model.startPolling() }

@@ -46,7 +46,7 @@ export const moveTexts = {
   resume: "Religar o Mac",
   failed: "A ação no Mac não andou.",
   unknown: "O núcleo respondeu num formato que a tela não conhece.",
-  refused: "Recusado no Windows Hello: nada mudou no Mac.",
+  refused: "Você recusou o pedido: nada mudou no Mac.",
   expired: "O pedido venceu antes da aprovação: nada mudou no Mac.",
   notOffered: "O Mac não oferece essa ação.",
   unread:
