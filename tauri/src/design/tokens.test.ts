@@ -50,13 +50,24 @@ test("the corners are the Mac's: 20 for the big cards, 18 for computers, then 16
 });
 
 test("the text scale follows the Mac's styles, one Windows px per Mac point down to the callout", () => {
-  expect(token("--text-large-title")).toBe("26px");
-  expect(token("--text-title")).toBe("22px");
-  expect(token("--text-title2")).toBe("17px");
-  expect(token("--text-title3")).toBe("15px");
-  expect(token("--text-headline")).toBe("13px");
-  expect(token("--text-body")).toBe("13px");
-  expect(token("--text-callout")).toBe("12px");
+  expect(token("--text-large-title")).toBe("calc(26px * var(--text-scale))");
+  expect(token("--text-title")).toBe("calc(22px * var(--text-scale))");
+  expect(token("--text-title2")).toBe("calc(17px * var(--text-scale))");
+  expect(token("--text-title3")).toBe("calc(15px * var(--text-scale))");
+  expect(token("--text-headline")).toBe("calc(13px * var(--text-scale))");
+  expect(token("--text-body")).toBe("calc(13px * var(--text-scale))");
+  expect(token("--text-callout")).toBe("calc(12px * var(--text-scale))");
+});
+
+test("every text size grows with the Text size of the Appearance, and the default scale is 1", () => {
+  expect(token("--text-scale")).toBe("1");
+  const sizes = [...tokens.matchAll(/\n  (--text-[a-z0-9-]+):\s*([^;]+);/g)].filter(
+    (match) => match[1] !== "--text-scale",
+  );
+  expect(sizes.length).toBe(10);
+  expect(
+    sizes.filter((match) => !/^calc\([0-9.]+px \* var\(--text-scale\)\)$/.test(match[2] ?? "")),
+  ).toEqual([]);
 });
 
 test("the font is the Windows system one, Segoe UI Variable, with the display cut for big titles", () => {

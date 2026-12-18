@@ -124,8 +124,8 @@ export function summary(report: Report): string[] {
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
     `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
     report.reducedMotion
-      ? "o sistema pediu menos movimento: nenhuma animação rodou."
-      : "as animações rodaram: o sistema não pediu menos movimento.",
+      ? "o sistema ou o Movimento da Bridge pediu menos movimento: nenhuma animação rodou."
+      : "as animações rodaram: nem o sistema nem o Movimento da Bridge pediram menos movimento.",
     report.windowGlass === "nenhum"
       ? "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro)."
       : `vidro da janela: ${GLASS_NAMES[report.windowGlass]}, sem o desfoque dos cartões em CSS.`,
@@ -176,7 +176,7 @@ export function judge(
     );
   if (report.reducedMotion && expected.motion === "required")
     problems.push(
-      "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+      "o sistema ou o Movimento da Bridge pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
     );
   if (expected.glass !== null && report.windowGlass !== expected.glass)
     problems.push(
