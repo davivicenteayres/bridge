@@ -1,0 +1,87 @@
+:root {
+  --font-text:
+    "Segoe UI Variable Text", "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display:
+    "Segoe UI Variable Display", "Segoe UI Variable", system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+
+  --text-large-title: 26px;
+  --text-title: 22px;
+  --text-title2: 17px;
+  --text-title3: 15px;
+  --text-headline: 13px;
+  --text-body: 13px;
+  --text-callout: 12px;
+  --text-caption: 11.5px;
+  --text-caption2: 10.5px;
+  --text-pair-code: 28px;
+
+  --corner-card: 20px;
+  --corner-computer: 18px;
+  --corner-panel: 16px;
+  --corner-row: 14px;
+  --corner-item: 12px;
+  --corner-field: 6px;
+  --corner-capsule: 999px;
+  --corner-circle: 50%;
+  --corner-character: 25%;
+  --corner-menu: 12px;
+  --corner-control: 8px;
+  --corner-segmented: 9px;
+  --corner-segment: 7px;
+
+  --green: light-dark(#1f8f3a, #30d158);
+  --orange: light-dark(#c25e00, #ff9f0a);
+  --red: light-dark(#d1342a, #ff6b6b);
+  --purple: light-dark(#af52de, #bf5af2);
+  --badge-red: light-dark(#ff3b30, #ff453a);
+  --on-badge: #fff;
+  --on-green: light-dark(#fff, #07140a);
+  --on-red: light-dark(#fff, #1a0505);
+  --channels: light-dark(#6d4fc9, #c4b5fd);
+
+  --role-lead: light-dark(#9a7400, #ffd43b);
+  --role-builder: light-dark(#c75a00, #ff9f43);
+  --role-reviewer: light-dark(#7a4fd6, #b48cff);
+  --role-bug-hunter: light-dark(#d1342a, #ff6b6b);
+  --role-explorer: light-dark(#2f6fe4, #5b9bff);
+  --role-releaser: light-dark(#0f8a78, #38d9a9);
+  --role-none: light-dark(#6b7280, #a6adbb);
+
+  --secondary: color-mix(in srgb, CanvasText 62%, transparent);
+  --tertiary: color-mix(in srgb, CanvasText 40%, transparent);
+  --fill: color-mix(in srgb, CanvasText 10%, transparent);
+  --selected-fill: color-mix(in srgb, CanvasText 12%, transparent);
+
+  --backdrop-tint: 0.3;
+  --backdrop-blue: light-dark(#007aff, #0a84ff);
+  --backdrop-purple: light-dark(#af52de, #bf5af2);
+  --backdrop-pink: light-dark(#ff2d55, #ff375f);
+  --backdrop-green: light-dark(#34c759, #30d158);
+  --scrim: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
+  --menu-surface: light-dark(rgb(250 250 252), rgb(38 38 44));
+  --edge-fade: #000;
+
+  --glass: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.07));
+  --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
+  --glass-shadow: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
+  --glass-blur: blur(24px) saturate(170%);
+  --glass-tint-success: 12%;
+  --glass-tint-request: 10%;
+  --glass-tint-danger: 12%;
+
+  --smooth: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --smooth-default: 0.5s;
+  --smooth-quick: 0.2s;
+  --smooth-switch: 0.3s;
+  --smooth-state: 0.35s;
+  --smooth-record: 0.4s;
+  --smooth-hero: 0.45s;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --backdrop-tint: 0.22;
+  }
+}
