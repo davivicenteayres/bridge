@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type StepTime = { step: string; ms: number };
+export type StepTime = { step: string; ms: number; scriptMs: number };
 
 export type SlowFrame = {
   step: string;
@@ -232,9 +232,10 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: 
       if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
       target.click();
+      const scriptMs = Math.max(0, Math.round(performance.now() - clicked));
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
-      steps.push({ step: each.step, ms });
+      steps.push({ step: each.step, ms, scriptMs });
       windows.push({ step: each.step, from: clicked, to: performance.now() });
       await sleep(300);
     }

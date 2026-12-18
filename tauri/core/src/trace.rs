@@ -32,6 +32,7 @@ pub fn wants_demo_trace<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
 pub struct StepTime {
     pub step: String,
     pub ms: u32,
+    pub script_ms: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,7 +111,7 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     let numbers = report
         .steps
         .iter()
-        .map(|step| step.ms)
+        .flat_map(|step| [step.ms, step.script_ms])
         .chain(report.long_tasks.iter().copied())
         .chain(frame_numbers)
         .chain([
@@ -139,6 +140,7 @@ mod tests {
                 .map(|step| StepTime {
                     step: (*step).to_owned(),
                     ms: 24,
+                    script_ms: 9,
                 })
                 .collect(),
             slow_frames: vec![SlowFrame {

@@ -20,12 +20,17 @@ test("the gaps between frames come from their stamps, and only a gap over 25 ms 
 });
 
 test("the report carries numbers only, rounded, with the idle count apart", () => {
-  const report = buildReport([{ step: "aba Ponte", ms: 24 }], [0, 16, 60], [51.6, 80.2], {
-    frames: 0,
-    animations: 0,
-  });
+  const report = buildReport(
+    [{ step: "aba Ponte", ms: 24, scriptMs: 8 }],
+    [0, 16, 60],
+    [51.6, 80.2],
+    {
+      frames: 0,
+      animations: 0,
+    },
+  );
   expect(report).toEqual({
-    steps: [{ step: "aba Ponte", ms: 24 }],
+    steps: [{ step: "aba Ponte", ms: 24, scriptMs: 8 }],
     slowFrames: [],
     longTasks: [52, 80],
     frames: 3,

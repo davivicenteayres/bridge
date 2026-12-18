@@ -1,4 +1,4 @@
-export type StepTime = { step: string; ms: number };
+export type StepTime = { step: string; ms: number; scriptMs: number };
 
 export type SlowFrame = {
   step: string;
@@ -49,8 +49,11 @@ function count(value: unknown): number | null {
 function step(value: unknown): StepTime | null {
   if (!isRecord(value)) return null;
   const ms = count(value["ms"]);
+  const scriptMs = count(value["scriptMs"]);
   const name = value["step"];
-  return typeof name === "string" && ms !== null ? { step: name, ms } : null;
+  return typeof name === "string" && ms !== null && scriptMs !== null
+    ? { step: name, ms, scriptMs }
+    : null;
 }
 
 function slowFrame(value: unknown): SlowFrame | null {
@@ -140,7 +143,7 @@ export function summary(report: Report): string[] {
       ? "nenhuma"
       : `${report.longTasks.length} (${report.longTasks.join(", ")} ms)`;
   return [
-    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms`).join(" · ")}.`,
+    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms (script ${each.scriptMs})`).join(" · ")}.`,
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
     `quadros acima de 50 ms: ${
       report.slowFrames.length === 0

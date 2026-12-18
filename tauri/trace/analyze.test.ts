@@ -3,8 +3,8 @@ import { LIMITS, judge, parseReport, reportFromLog, summary, type Report } from 
 
 const good: Report = {
   steps: [
-    { step: "aba Ponte", ms: 24 },
-    { step: "Cancelar", ms: 31 },
+    { step: "aba Ponte", ms: 24, scriptMs: 8 },
+    { step: "Cancelar", ms: 31, scriptMs: 10 },
   ],
   slowFrames: [],
   longTasks: [],
@@ -39,7 +39,7 @@ test("within the limits passes, and each number over says which and by how much"
   expect(
     judge({
       ...good,
-      steps: [{ step: "aba Ponte", ms: 200 }],
+      steps: [{ step: "aba Ponte", ms: 200, scriptMs: 66 }],
       longTasks: [60, 70],
       droppedFrames: 17,
       idleAnimationFrames: 3,
@@ -67,7 +67,7 @@ test("the idle Bridge has no room for a single animation frame", () => {
 
 test("the summary says each number in words", () => {
   expect(summary({ ...good, longTasks: [70] })).toEqual([
-    "do clique ao quadro: aba Ponte 24 ms · Cancelar 31 ms.",
+    "do clique ao quadro: aba Ponte 24 ms (script 8) · Cancelar 31 ms (script 10).",
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
     "quadros acima de 50 ms: nenhum.",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
@@ -92,4 +92,8 @@ test("the slow frames are read whole and said in words, split by where the time 
   );
   expect(summary(good)).toContain("quadros acima de 50 ms: nenhum.");
   expect(judge(withFrame)).toEqual([]);
+});
+
+test("a step without the script time is not a report", () => {
+  expect(parseReport({ ...good, steps: [{ step: "aba Ponte", ms: 24 }] })).toBeNull();
 });
