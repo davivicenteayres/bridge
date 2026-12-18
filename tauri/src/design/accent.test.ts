@@ -75,3 +75,9 @@ test("the switch has the Mac's size and a white thumb that shows on the dark off
   expect(tokens).toContain("--switch-thumb: #fff;");
   expect(rule('.switch[aria-checked="true"]::after')).not.toContain("background");
 });
+
+test("the preset row rules reach only the rows, not a list inside a row like the tool chips", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).not.toMatch(/\.preset-rows li\b/);
+  expect(style).toContain("\n.preset-rows > li {");
+});

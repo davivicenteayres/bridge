@@ -791,18 +791,18 @@ small {
   display: block;
 }
 
-.preset-rows li {
+.preset-rows > li {
   display: grid;
   grid-template-columns: 170px 1fr;
   gap: 16px;
   padding: 10px 0;
 }
 
-.preset-rows li + li {
+.preset-rows > li + li {
   border-top: 1px solid var(--fill);
 }
 
-.preset-rows li > div:first-child {
+.preset-rows > li > div:first-child {
   display: grid;
   align-content: start;
   gap: 2px;
@@ -1227,7 +1227,7 @@ small {
   width: min(640px, calc(100% - 64px));
 }
 
-.sheet .preset-rows li {
+.sheet .preset-rows > li {
   grid-template-columns: 130px 1fr;
   padding: 8px 0;
 }
