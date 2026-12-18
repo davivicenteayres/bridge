@@ -23,6 +23,7 @@ import {
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
+import { NeedsYouIcon, ShownIcon, TerminalIcon } from "../shell/StateIcon.tsx";
 import { StatusPills } from "../mac/StatusPills.tsx";
 import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
@@ -158,15 +159,24 @@ function Row({
               {taskWords(line.seat)}
             </span>
           ) : null}
-          {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
+          {line.inTerminal ? (
+            <span className="pill gray">
+              <TerminalIcon />
+              no terminal
+            </span>
+          ) : null}
           {line.parked ? (
             <span className="pill gray">estacionado</span>
           ) : line.seat?.needsPerson ? (
             <span className="pill orange" title={line.seat.waiting ?? undefined}>
+              <NeedsYouIcon />
               precisa de você
             </span>
           ) : (
-            <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+            <span className={`pill ${shownTint(line.shown)}`}>
+              <ShownIcon shown={line.shown} />
+              {shownWords(line.shown)}
+            </span>
           )}
         </div>
         <div className="session-buttons">
