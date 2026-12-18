@@ -47,6 +47,16 @@ pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
             .any(|argument| argument.as_ref() == DEMO_START_FLAG)
 }
 
+pub const DEMO_TRAY_ASK_FLAG: &str = "--demo-tray-ask";
+
+pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_TRAY_ASK_FLAG)
+}
+
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
 
 pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -787,6 +797,13 @@ mod tests {
         assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
+        assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
+        assert!(!wants_demo_tray_ask([
+            "bridge",
+            "--demo",
+            "--demo-approval"
+        ]));
     }
 
     #[test]

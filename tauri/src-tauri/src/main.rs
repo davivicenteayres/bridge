@@ -131,6 +131,7 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
         Opening::Second(None) => return ExitCode::SUCCESS,
@@ -191,6 +192,7 @@ fn main() -> ExitCode {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
+            tray::refresh_mode(app.handle());
             app.manage(if demo {
                 match bridge_core::demo::demo_history(&data, bridge_core::Stamp::now()) {
                     Ok(store) => history::History::demo(store),
@@ -212,6 +214,9 @@ fn main() -> ExitCode {
                 && let Err(why) = window.set_focus()
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
+            }
+            if demo_tray_ask {
+                tray::ask_from_tray(app.handle());
             }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
@@ -258,6 +263,7 @@ fn main() -> ExitCode {
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
             tray::page_visibility,
+            tray::tray_asks,
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,

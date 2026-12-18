@@ -226,6 +226,22 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
+  try {
+    $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"
+    $texts = @()
+    for ($i = 0; $i -lt 30 -and $texts -notcontains $choice; $i++) {
+      Start-Sleep -Milliseconds 500
+      if ($trayAsk.HasExited) { Stop-Exited $trayAsk "com --demo-tray-ask, o app fechou sozinho" }
+      $trayAsk.Refresh()
+      if ($trayAsk.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $trayAsk.MainWindowHandle }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-tray-ask-$sha.png")
+    if ($texts -notcontains $choice) { throw "com --demo-tray-ask, o pedido da bandeja devia abrir a Ponte com as duas escolhas ('$choice'). O que ela diz: $($texts -join ' | ')" }
+  }
+  finally {
+    if (-not $trayAsk.HasExited) { & taskkill /PID $trayAsk.Id /T /F | Out-Null }
+  }
   $card = Open-Bridge @("--demo", "--demo-approval", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
@@ -290,7 +306,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {
