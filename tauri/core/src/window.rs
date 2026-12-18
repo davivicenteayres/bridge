@@ -164,7 +164,7 @@ mod tests {
         assert!(
             outcome
                 .line()
-                .is_some_and(|line| line.contains("nem depois de 3 pedidos"))
+                .is_some_and(|line| line.contains("carregar nem depois de 3 pedidos"))
         );
     }
 
@@ -266,6 +266,11 @@ mod tests {
             assert!(kicked_line(ask).contains("a janela pediu o endereço do app de novo"));
         }
         assert!(kicked_line(2).contains("2º pedido de 3"));
+        assert!(
+            PageStart::GaveUp(PAGE_START_ASKS)
+                .line()
+                .is_some_and(|line| line.contains("carregar nem depois de"))
+        );
         assert_eq!(
             PageStart::Kicked(1).line().as_deref(),
             Some("A página do app começou a carregar depois de 1 pedido(s) do endereço.")
