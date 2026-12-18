@@ -239,7 +239,7 @@ if ($Demo) {
         try {
           $name = if ($section -eq "settings") { "Vidro da janela" } else { "Voc$([char]0xEA) est$([char]0xE1) no Windows." }
           $texts = @()
-          for ($i = 0; $i -lt 30 -and $texts -notcontains $name; $i++) {
+          for ($i = 0; $i -lt $LoadSeconds * 2 -and $texts -notcontains $name; $i++) {
             Start-Sleep -Milliseconds 500
             if ($look.HasExited) { Stop-Exited $look "com --demo-glass $glass, o app fechou sozinho na aba '$section' ($theme)" }
             $look.Refresh()
@@ -248,8 +248,11 @@ if ($Demo) {
           $read = [math]::Round($clock.Elapsed.TotalSeconds, 1)
           Start-Sleep -Seconds 2
           Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
-          $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
-          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
+          $lookLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log"
+          $loaded = Get-LoadTime $lookLog $look.Id
+          $kicked = (Test-Path -LiteralPath $lookLog) -and (Select-String -LiteralPath $lookLog -SimpleMatch "a janela pediu o endere" -Quiet)
+          $kick = if ($kicked) { " A página não tinha começado em 10 s, e a Bridge pediu o endereço do app de novo." } else { "" }
+          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir.$kick"
           if ($texts -notcontains $name) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
         }
         finally {
