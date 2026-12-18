@@ -24,6 +24,38 @@ function Save-Screen([string]$path) {
   $bitmap.Dispose()
 }
 
+function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
+  $handle = [IntPtr]::Zero
+  for ($i = 0; $i -lt 20 -and $handle -eq [IntPtr]::Zero; $i++) {
+    $process.Refresh()
+    $handle = $process.MainWindowHandle
+    if ($handle -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
+  }
+  if ($handle -eq [IntPtr]::Zero) { throw "$what, a janela não apareceu pra ser posta dentro da tela antes do print." }
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  $margin = 16
+  $width = [math]::Min(1120, $area.Width - 2 * $margin)
+  $height = [math]::Min(760, $area.Height - 2 * $margin)
+  $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
+  $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+  $state = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+  if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
+    $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+  }
+  $frame = $window.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+  $frame.Resize($width, $height)
+  $frame.Move($x, $y)
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ($area.Right - 2), ($area.Top + 2)
+  Start-Sleep -Milliseconds 800
+  $box = $window.Current.BoundingRectangle
+  if ($box.Bottom -gt $area.Bottom -or $box.Right -gt $area.Right -or $box.Left -lt $area.Left -or $box.Top -lt $area.Top) {
+    throw "$what, a janela devia caber na área de trabalho ($area), e ficou em $box."
+  }
+  $cursor = [System.Windows.Forms.Cursor]::Position
+  if ($box.Contains($cursor.X, $cursor.Y)) { throw "$what, o ponteiro devia ficar fora da janela ($box), e está em $cursor." }
+}
+
 function Read-Window([IntPtr]$handle) {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
   $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
@@ -221,6 +253,7 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
+        Set-ShotFrame $tab "na aba '$section' ($theme)"
         Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png")
       }
       finally {
