@@ -13,8 +13,10 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+$script:borderSaid = $false
 $settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
+. (Join-Path $PSScriptRoot "windows-clear.ps1")
 
 function Save-Screen([string]$path, $box = $null) {
   Start-Sleep -Milliseconds $settleMs
@@ -77,15 +79,43 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
     throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
   }
+  $seen = Get-VisibleBox $window $box
   $behind = @()
   $aside = @()
   foreach ($other in @(Get-OtherWindows $process.Id)) {
     $said = "$($other.Said), em $($other.Box)"
-    if ($other.Box.IntersectsWith($box)) { $behind += $said } else { $aside += $said }
+    if ($other.Box.IntersectsWith($seen)) { $behind += $said } else { $aside += $said }
   }
-  if ($behind.Count -gt 0) { throw "$what, nenhuma janela devia ficar atrás da Bridge ($box), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ')." }
+  if ($behind.Count -gt 0) {
+    $hint = if ($env:GITHUB_ACTIONS -ne "true") { " Fora do CI, o smoke não mexe nas suas janelas: feche ou mova essa e rode de novo." } else { "" }
+    throw "$what, nenhuma janela devia ficar atrás da Bridge ($seen), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ').$hint"
+  }
   if ($aside.Count -gt 0) { Write-Host "$what, fora da janela da Bridge e fora do print: $($aside -join '; ')." }
-  return $box
+  return $seen
+}
+
+function Get-VisibleBox([System.Windows.Automation.AutomationElement]$window, $box) {
+  $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  $inner = $null
+  $from = "pela barra de título"
+  $child = $walker.GetFirstChild($window)
+  while ($null -ne $child -and $null -eq $inner) {
+    if ($child.Current.ControlType.Id -eq [System.Windows.Automation.ControlType]::TitleBar.Id) { $inner = $child.Current.BoundingRectangle }
+    $child = $walker.GetNextSibling($child)
+  }
+  if ($null -eq $inner) {
+    $from = "pela página da Bridge"
+    $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+    $page = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $kind)
+    if ($null -ne $page) { $inner = $page.Current.BoundingRectangle }
+  }
+  $side = if ($null -ne $inner) { [math]::Round($inner.Left - $box.Left) } else { -1 }
+  if ($side -le 0 -or $side -gt 16) {
+    if (-not $script:borderSaid) { Write-Host "o print usa a caixa inteira da janela: a borda invisível não deu pra medir (pela barra de título nem pela página, deu $side)."; $script:borderSaid = $true }
+    return $box
+  }
+  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida $from."; $script:borderSaid = $true }
+  return New-Object System.Windows.Rect ($box.Left + $side), $box.Top, ($box.Width - 2 * $side), ($box.Height - $side)
 }
 
 function Get-BridgeWindow([System.Diagnostics.Process]$process) {
@@ -105,64 +135,6 @@ function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
     $top = $parent
   }
   return $null
-}
-
-function Get-OtherWindows([int]$keep) {
-  $skip = @("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW")
-  $root = [System.Windows.Automation.AutomationElement]::RootElement
-  $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-  foreach ($other in $windows) {
-    try {
-      $about = $other.Current
-      $box = $about.BoundingRectangle
-      if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $box.IsEmpty) { continue }
-      $pattern = $null
-      if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
-      [pscustomobject]@{ Element = $other; ClassName = $about.ClassName; Box = $box; Said = "'$($about.Name)' ($($about.ClassName), pid $($about.ProcessId))" }
-    }
-    catch [System.Windows.Automation.ElementNotAvailableException] {
-      # A janela fechou enquanto era lida, então ela já não está à vista.
-    }
-  }
-}
-
-function Clear-OtherWindows([int]$keep) {
-  $passes = if ($env:GITHUB_ACTIONS -eq "true") { 3 } else { 1 }
-  for ($pass = 1; $pass -le $passes; $pass++) {
-    $left = @(Get-OtherWindows $keep)
-    if ($left.Count -eq 0) { return }
-    Clear-WindowsOnce $left
-    Start-Sleep -Milliseconds 500
-  }
-}
-
-function Clear-WindowsOnce($windows) {
-  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  foreach ($other in $windows) {
-    $done = "ficou onde estava"
-    try {
-      $state = $null
-      $move = $null
-      $hasState = $other.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)
-      if ($hasState -and $env:GITHUB_ACTIONS -eq "true" -and $other.ClassName -eq "#32770") {
-        $state.Close()
-        $done = "fechada, porque é um diálogo que a máquina do CI deixou aberto"
-      }
-      elseif ($hasState -and $state.Current.CanMinimize) {
-        $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Minimized)
-        $done = "minimizada"
-      }
-      elseif ($other.Element.TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$move) -and $move.Current.CanMove) {
-        $move.Move($screen.Right + 100, $screen.Bottom + 100)
-        $done = "movida pra fora da tela"
-      }
-    }
-    catch {
-      # Uma janela que não deixa mexer fica onde está; a checagem do fim diz se ela ficou atrás da Bridge.
-      $done = "ficou onde estava ($($_.Exception.Message))"
-    }
-    Write-Host "antes do print, a janela $($other.Said), em $($other.Box): $done."
-  }
 }
 
 function Read-Window([IntPtr]$handle, [switch]$Visible) {
