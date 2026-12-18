@@ -27,7 +27,7 @@ impl GlassNow {
         let in_use = looks.and_then(|looks| looks.effect(chosen));
         Self {
             in_use,
-            looks: Mutex::new(looks),
+            looks: Mutex::new(looks.filter(|looks| looks.build.is_some())),
             runner,
         }
     }
@@ -42,7 +42,9 @@ impl GlassNow {
             return looks;
         }
         let looks = windows_looks(self.runner.as_ref(), system_root().as_deref()).await;
-        *self.looks.lock().unwrap_or_else(PoisonError::into_inner) = Some(looks);
+        if looks.build.is_some() {
+            *self.looks.lock().unwrap_or_else(PoisonError::into_inner) = Some(looks);
+        }
         looks
     }
 

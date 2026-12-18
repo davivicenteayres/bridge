@@ -173,6 +173,7 @@ fn main() -> ExitCode {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
+            let started = std::time::Instant::now();
             let data = if demo {
                 bridge_core::demo::demo_data_dir()
             } else {
@@ -206,6 +207,11 @@ fn main() -> ExitCode {
                 app.handle().exit(1);
                 return Ok(());
             }
+            bridge_core::log::write(
+                Level::Info,
+                Area::App,
+                &bridge_core::window::opened_line(started.elapsed(), glass.in_use()),
+            );
             close_on_signals(app.handle().clone(), in_setup);
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);

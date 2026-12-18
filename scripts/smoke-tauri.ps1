@@ -80,7 +80,14 @@ function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [bool]$onF
   $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
   $loads = if (Test-Path -LiteralPath $appLog) { @(Select-String -LiteralPath $appLog -SimpleMatch "A p$([char]0xE1)gina" | Select-Object -Last 4 | ForEach-Object { $_.Line }) } else { @() }
   $said = if ($loads.Count -gt 0) { $loads -join " / " } else { "nenhuma linha da página no log ($appLog): o WebView2 não começou a carregar" }
-  return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
+  $rise = @()
+  if (Test-Path -LiteralPath $appLog) {
+    $lines = @(Get-Content -LiteralPath $appLog -Encoding UTF8)
+    $from = [array]::FindLastIndex($lines, [Predicate[string]] { param($line) $line.Contains("abriu (pid $($app.Id))") })
+    if ($from -ge 0) { $rise = @($lines | Select-Object -Skip ($from + 1) -First 12) }
+  }
+  $between = if ($rise.Count -gt 0) { $rise -join " / " } else { "nada" }
+  return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said; da subida até a página: $between"
 }
 
 function Get-FontLine([System.Diagnostics.Process]$app) {
