@@ -226,6 +226,7 @@ small {
 
 .glass {
   border-radius: var(--corner-card);
+  border: 1px solid var(--card-border);
   background: var(--glass);
   backdrop-filter: var(--glass-blur);
   box-shadow:
@@ -644,7 +645,7 @@ small {
 }
 
 .rows li + li {
-  border-top: 1px solid var(--fill);
+  border-top: 1px solid var(--divider);
 }
 
 .rows li > div {
@@ -809,7 +810,7 @@ small {
 }
 
 .preset-rows li + li {
-  border-top: 1px solid var(--fill);
+  border-top: 1px solid var(--divider);
 }
 
 .preset-rows li > div:first-child {
@@ -919,6 +920,21 @@ small {
 
 .session-row {
   padding: 6px 4px;
+}
+
+.computer .session-block {
+  margin-inline: -18px;
+  padding-inline: 18px;
+  border-top: 1px solid var(--divider);
+}
+
+.computer .session-block .session-row {
+  margin-inline: -18px;
+  padding-inline: 22px;
+}
+
+.computer .session-row + .session-row {
+  border-top: 1px solid var(--divider);
 }
 
 .session-line {
@@ -1155,7 +1171,7 @@ small {
   gap: 6px;
   margin-top: 8px;
   padding-top: 10px;
-  border-top: 1px solid var(--fill);
+  border-top: 1px solid var(--divider);
 }
 
 .pair h3 {
