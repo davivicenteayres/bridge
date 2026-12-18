@@ -556,19 +556,22 @@ async fn asking_on_the_old_link(
 }
 
 #[tokio::test(start_paused = true)]
-async fn in_the_middle_of_a_request_an_old_mac_that_answers_the_probe_keeps_the_link() {
+async fn in_the_middle_of_a_request_an_old_mac_that_sends_its_heartbeat_keeps_the_link() {
     let world = world();
     let mut old = linked_with(&world, MAC_HELLO).await;
     let (asking, request) = asking_on_the_old_link(&world, &mut old).await;
     let mut new = world.spare_relay().await;
     new.say(NEW_HELLO).await;
     new.hear().await;
-    let probe = asked(&old.hear().await);
-    assert_eq!(probe.action, "mac.status");
-    assert_ne!(probe.id, request.id);
+    assert!(
+        tokio::time::timeout(Duration::from_secs(30), old.hear())
+            .await
+            .is_err(),
+        "the old Mac is busy and hears nothing while it works"
+    );
     old.say(&format!(
-        r#"{{"elo":1,"type":"response","id":"{}","ok":true,"result":{{}}}}"#,
-        probe.id
+        r#"{{"elo":1,"type":"event","id":"{}","event":{{"step":"trabalhando","done":0,"of":0}}}}"#,
+        request.id
     ))
     .await;
     assert_eq!(new.hear().await, "");
@@ -592,11 +595,9 @@ async fn in_the_middle_of_a_request_an_old_mac_that_stays_quiet_is_replaced() {
     new.say(NEW_HELLO).await;
     new.hear().await;
     let started = tokio::time::Instant::now();
-    let probe = asked(&old.hear().await);
-    assert_eq!(probe.action, "mac.status");
     let bye = old.hear().await;
     assert!(bye.contains(r#""reason":"replaced""#), "{bye}");
-    assert_eq!(started.elapsed(), PROBE_WAIT);
+    assert_eq!(started.elapsed(), LIFE_WAIT);
     assert_eq!(asking.await.unwrap(), Err(EloError::Replaced));
     world.becomes(EloLinkState::Ligado).await;
     assert_eq!(bridge_of(&world).as_deref(), Some("0.9.0"));

@@ -13,7 +13,7 @@ use crate::log::{Area, Level};
 
 pub const REPLACED_LINE: &str =
     "Um relé novo do Mac se apresentou: o de antes recebeu bye (replaced) e foi fechado.";
-pub const KEPT_LINE: &str = "Um relé novo do Mac chegou no meio de um pedido, mas o de antes respondeu: o novo foi recusado.";
+pub const KEPT_LINE: &str = "Um relé novo do Mac chegou no meio de um pedido, mas o de antes deu sinal de vida: o novo foi recusado.";
 
 type Connection<P> = EloConnection<BufReader<ReadHalf<P>>, WriteHalf<P>>;
 type Slot<'a, P> = Pin<Box<dyn Future<Output = Arrival<P>> + Send + 'a>>;

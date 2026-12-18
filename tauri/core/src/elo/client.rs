@@ -20,7 +20,7 @@ pub const VERSION: u32 = 1;
 pub const QUIET: Duration = Duration::from_secs(120);
 pub const PING_EVERY: Duration = Duration::from_secs(30);
 pub const HELLO_WAIT: Duration = Duration::from_secs(10);
-pub const PROBE_WAIT: Duration = Duration::from_secs(5);
+pub const LIFE_WAIT: Duration = Duration::from_secs(40);
 pub const REPLACED: &str = "replaced";
 
 #[derive(Debug)]
@@ -360,7 +360,7 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
         let handling = async {
             let mut waiting: Option<Waiting> = None;
             let mut ping: Option<(String, Instant)> = None;
-            let mut probe: Option<(String, Instant, oneshot::Sender<bool>)> = None;
+            let mut probe: Option<(Instant, oneshot::Sender<bool>)> = None;
             let mut ordered = true;
             let mut quiet_since = Instant::now();
             let ended = loop {
@@ -373,15 +373,18 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                 tokio::select! {
                     line = heard.recv() => {
                         let Some(line) = line else { break EloError::Closed };
+                        if line.is_ok()
+                            && let Some((_, decided)) = probe.take()
+                        {
+                            let _ = decided.send(false);
+                        }
                         let next = line.map_err(EloError::from).and_then(|text| incoming(&text));
                         match next {
                             Ok(Incoming::Response { id: None, error, .. }) => {
                                 break error.map_or(EloError::BadLine, EloError::Refused);
                             }
                             Ok(Incoming::Response { id: Some(id), ok, result, error }) => {
-                                if let Some((_, _, decided)) = probe.take_if(|(asked, _, _)| *asked == id) {
-                                    let _ = decided.send(false);
-                                } else if ping.take_if(|(asked, _)| *asked == id).is_some() {
+                                if ping.take_if(|(asked, _)| *asked == id).is_some() {
                                     quiet_since = Instant::now();
                                 } else if let Some(w) = waiting.take_if(|w| w.id == id) {
                                     quiet_since = Instant::now();
@@ -413,26 +416,11 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> EloConnection<R, W> {
                             let _ = decided.send(true);
                             break EloError::Replaced;
                         }
-                        let id = format!("w-{}", next.fetch_add(1, Ordering::Relaxed));
-                        let line = line_of(&Request {
-                            elo: VERSION,
-                            kind: "request",
-                            id: &id,
-                            command: &Command::MacStatus(NoArgs {}),
-                            approval: None,
-                        });
-                        if let Err(error) = match line {
-                            Ok(line) => send(&mut writer, &line).await,
-                            Err(error) => Err(error),
-                        } {
-                            let _ = decided.send(true);
-                            break error;
-                        }
-                        probe = Some((id, Instant::now() + PROBE_WAIT, decided));
+                        probe = Some((Instant::now() + LIFE_WAIT, decided));
                     }
-                    () = wake(probe.as_ref().map(|(_, deadline, _)| *deadline)) => {
+                    () = wake(probe.as_ref().map(|(deadline, _)| *deadline)) => {
                         let _ = send(&mut writer, &goodbye()).await;
-                        if let Some((_, _, decided)) = probe.take() {
+                        if let Some((_, decided)) = probe.take() {
                             let _ = decided.send(true);
                         }
                         break EloError::Replaced;
