@@ -260,6 +260,7 @@ fn main() -> ExitCode {
         .manage(place)
         .manage(elo)
         .manage(mac_moves::Moves::default())
+        .manage(log_place::FontSaid::default())
         .manage(trace::TraceMode::from_args())
         .invoke_handler(tauri::generate_handler![
             this_computer,
@@ -298,6 +299,7 @@ fn main() -> ExitCode {
             tray::page_visibility,
             tray::tray_asks,
             log_place::log_folder,
+            log_place::page_font,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,

@@ -83,6 +83,14 @@ function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [bool]$onF
   return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
 }
 
+function Get-FontLine([System.Diagnostics.Process]$app) {
+  $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
+  if (-not (Test-Path -LiteralPath $appLog)) { return "sem o bridge.log, não dá pra dizer a fonte." }
+  $said = @(Select-String -LiteralPath $appLog -SimpleMatch "A p$([char]0xE1)gina usa" | Select-Object -Last 1)
+  if ($said.Count -eq 0) { return "a página não disse a fonte no log." }
+  return $said[0].Line
+}
+
 function Get-RunLog([System.Diagnostics.Process]$process) {
   $demoLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($process.Id)\Logs\bridge.log"
   $file = if (Test-Path -LiteralPath $demoLog) { $demoLog } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
@@ -181,6 +189,7 @@ try {
   } while (-not $ready -and $clock.Elapsed.TotalSeconds -lt $LoadSeconds)
   $page = Explain-Page $app $firstAnswer $onFirstRead $clock.Elapsed.TotalSeconds
   Write-Output "a página: $page"
+  Write-Output "a fonte: $(Get-FontLine $app)"
   Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | '). A página: $page" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
