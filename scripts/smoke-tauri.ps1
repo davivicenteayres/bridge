@@ -100,6 +100,14 @@ function Get-FontLine([System.Diagnostics.Process]$app) {
   return $said[0].Line
 }
 
+function Get-AccentLine([System.Diagnostics.Process]$app) {
+  $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
+  if (-not (Test-Path -LiteralPath $appLog)) { return "" }
+  $said = @(Select-String -LiteralPath $appLog -SimpleMatch "Cor de destaque do Windows:" | Select-Object -Last 1)
+  if ($said.Count -eq 0) { return "" }
+  return $said[0].Line
+}
+
 function Get-RunLog([System.Diagnostics.Process]$process) {
   $demoLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($process.Id)\Logs\bridge.log"
   $file = if (Test-Path -LiteralPath $demoLog) { $demoLog } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
@@ -186,11 +194,15 @@ try {
   $story = Explain-Page $page
   Write-Output "a página: $story"
   Write-Output "a fonte: $(Get-FontLine $app)"
+  $accent = Get-AccentLine $app
+  $noAccent = "a p$([char]0xE1)gina n$([char]0xE3)o pediu a cor de destaque."
+  Write-Output "a cor de destaque: $(if ($accent) { $accent } else { $noAccent })"
   Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
   if ($texts -notcontains "Agentes") { Fail-Page $page "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | '). A página: $story" }
   if ($texts -notcontains $wanted) { Fail-Page $page "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $demoWord) { throw "na demonstração, o rodapé devia dizer '$demoWord'. O que a janela diz: $($texts -join ' | ')" }
+  if ($accent -notmatch "#[0-9a-f]{6} no claro e #[0-9a-f]{6} no escuro") { throw "a Bridge devia ler a cor de destaque do Windows. O log diz: $(if ($accent) { $accent } else { $noAccent })" }
   if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
   $left = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   if ($Demo -and -not (Test-Path -LiteralPath $left)) { throw "na demonstração, a pasta $left devia existir com o app aberto." }
