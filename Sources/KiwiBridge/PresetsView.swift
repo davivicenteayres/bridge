@@ -391,7 +391,7 @@ struct WindowSlider: View {
                     set: { tokens = Int(($0 / 50_000).rounded()) * 50_000 }),
                 in: 200_000...1_000_000, step: 50_000
             )
-            .frame(width: 420)
+            .padding(.trailing, 20)
             .accessibilityValue(Self.text(tokens))
             HStack(spacing: 0) {
                 ForEach(Self.marks, id: \.self) { mark in
@@ -401,11 +401,11 @@ struct WindowSlider: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .frame(width: 440)
             if !Self.marks.contains(tokens) {
                 Text(Self.text(tokens)).font(.caption.bold()).foregroundStyle(.green).monospacedDigit()
             }
         }
+        .frame(minWidth: 300, maxWidth: 440)
     }
 
     static func text(_ tokens: Int) -> String {

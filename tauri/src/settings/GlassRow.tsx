@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Glass } from "../shell/Glass.tsx";
 import {
   chosenOf,
   coreGlass,
@@ -14,7 +13,7 @@ function problemOf(error: unknown): string {
   return error instanceof Error ? error.message : "erro sem texto";
 }
 
-export function GlassScreen({
+export function GlassRowView({
   state,
   onChoose,
 }: {
@@ -25,40 +24,34 @@ export function GlassScreen({
   const chosen = state.state === "read" ? chosenOf(state.view) : null;
   const busy = state.state !== "read" || state.saving;
   return (
-    <Glass className="card settings" label={glassTexts.title}>
-      <h2>{glassTexts.title}</h2>
-      <p className="secondary callout">{glassTexts.says}</p>
-      <ul className="rows">
-        <li>
-          <div>
-            <span>{glassTexts.name}</span>
-            {glassLines(state).map((line) => (
-              <small key={line} className="secondary">
-                {line}
-              </small>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label={glassTexts.name}>
-            {choices.map((choice) => (
-              <button
-                key={choice.glass}
-                type="button"
-                aria-pressed={choice.glass === chosen}
-                disabled={busy || choice.whyNot !== null}
-                title={choice.whyNot ?? undefined}
-                onClick={() => onChoose(choice.glass)}
-              >
-                {choice.label}
-              </button>
-            ))}
-          </div>
-        </li>
-      </ul>
-    </Glass>
+    <li>
+      <div>
+        <span>{glassTexts.name}</span>
+        {glassLines(state).map((line) => (
+          <small key={line} className="secondary">
+            {line}
+          </small>
+        ))}
+      </div>
+      <div className="segmented" role="group" aria-label={glassTexts.name}>
+        {choices.map((choice) => (
+          <button
+            key={choice.glass}
+            type="button"
+            aria-pressed={choice.glass === chosen}
+            disabled={busy || choice.whyNot !== null}
+            title={choice.whyNot ?? undefined}
+            onClick={() => onChoose(choice.glass)}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </li>
   );
 }
 
-export function GlassCard({ source = coreGlass }: { source?: GlassSource }) {
+export function GlassRow({ source = coreGlass }: { source?: GlassSource }) {
   const [state, setState] = useState<GlassState>({ state: "reading" });
 
   useEffect(() => {
@@ -87,5 +80,5 @@ export function GlassCard({ source = coreGlass }: { source?: GlassSource }) {
     );
   }
 
-  return <GlassScreen state={state} onChoose={onChoose} />;
+  return <GlassRowView state={state} onChoose={onChoose} />;
 }

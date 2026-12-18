@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,7 +15,7 @@ use crate::history::{
 };
 use crate::mac_view::{
     MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
-    MacSettings, MacSource, MacStatus, MacTask, ProjectFolder, WindowsHello,
+    MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -29,6 +30,13 @@ const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
 pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
+pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
+
+pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_STUCK_FLAG)
+}
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
@@ -280,6 +288,16 @@ pub struct DemoStory {
     pub history: Vec<StoryFreeing>,
     #[serde(default)]
     pub requests: Option<StoryRequests>,
+    #[serde(default, rename = "macSettings")]
+    pub mac_settings: Option<StoryMacSettings>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StoryMacSettings {
+    pub live_crossing: bool,
+    pub stay_here: Vec<String>,
+    pub project_folders: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -525,10 +543,22 @@ impl DemoSession {
     }
 }
 
-pub struct DemoMac;
+pub struct DemoMac {
+    pub stuck: bool,
+}
 
 impl DemoMac {
-    pub fn reading() -> MacReading {
+    pub fn stuck_crossing() -> MacStuckCrossing {
+        MacStuckCrossing {
+            agent: "b2".to_owned(),
+            session: "e2674301-0000-4000-8000-000000000000".to_owned(),
+            last_step: Some("Retomando no Mac".to_owned()),
+            partly_undone: true,
+            seconds: 600,
+        }
+    }
+
+    pub fn reading(&self) -> MacReading {
         let story = demo_story();
         let now = Stamp::now().unix();
         let sessions = story
@@ -593,19 +623,14 @@ impl DemoMac {
                 channels: true,
                 seats,
             },
-            settings: Some(MacSettings {
-                live_crossing: true,
-                stay_here: Some(vec!["notas-pessoais".to_owned()]),
-                project_folders: vec![
-                    ProjectFolder {
-                        project: "side-project".to_owned(),
-                        folder: "side-project".to_owned(),
-                    },
-                    ProjectFolder {
-                        project: "work/web-server".to_owned(),
-                        folder: "web-server".to_owned(),
-                    },
-                ],
+            settings: story.mac_settings.map(|told| MacSettings {
+                live_crossing: told.live_crossing,
+                stay_here: Some(told.stay_here),
+                project_folders: told
+                    .project_folders
+                    .into_iter()
+                    .map(|(project, folder)| ProjectFolder { project, folder })
+                    .collect(),
                 windows_hello: Some(WindowsHello {
                     registered: false,
                     sha256: None,
@@ -644,6 +669,11 @@ impl DemoMac {
                     open_from_outside: false,
                 },
             ]),
+            stuck: Some(if self.stuck {
+                vec![Self::stuck_crossing()]
+            } else {
+                Vec::new()
+            }),
         }
     }
 }
@@ -652,7 +682,7 @@ pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
-        Box::pin(std::future::ready(Ok(Self::reading())))
+        Box::pin(std::future::ready(Ok(self.reading())))
     }
 }
 
@@ -1087,6 +1117,30 @@ mod tests {
         assert!(demo_session_count(["bridge", "--demo-sessions"]).is_err());
     }
 
+    #[test]
+    fn the_demo_mac_settings_come_from_the_story_both_bridges_read() {
+        let told = demo_story()
+            .mac_settings
+            .expect("the story tells the Mac settings");
+        let settings = DemoMac { stuck: false }
+            .reading()
+            .settings
+            .expect("the demo Mac sends its settings");
+        assert_eq!(settings.live_crossing, told.live_crossing);
+        assert_eq!(settings.stay_here, Some(told.stay_here.clone()));
+        assert_eq!(told.stay_here, vec!["notas-pessoais".to_owned()]);
+        let folders: Vec<(String, String)> = settings
+            .project_folders
+            .into_iter()
+            .map(|kept| (kept.project, kept.folder))
+            .collect();
+        assert_eq!(
+            folders,
+            told.project_folders.into_iter().collect::<Vec<_>>()
+        );
+        assert!(!folders.is_empty());
+    }
+
     #[tokio::test]
     async fn the_demo_sessions_started_a_while_ago_counted_from_now() {
         let (sessions, _) = demo(Computer::Windows);
@@ -1516,7 +1570,7 @@ mod tests {
     async fn the_demo_mac_shows_the_explorer_that_the_mac_card_always_showed() {
         let watch = crate::mac_view::MacWatch::default();
         let now = crate::mac_view::Moment::now();
-        watch.refresh(&DemoMac, now).await;
+        watch.refresh(&DemoMac { stuck: false }, now).await;
         let view = watch.view(now);
         assert_eq!(view.link, crate::mac_view::Link::Live);
         assert_eq!(view.background.len(), 1);
