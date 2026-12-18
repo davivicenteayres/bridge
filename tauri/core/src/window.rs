@@ -130,6 +130,20 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_page_that_started_loading_is_never_cut_however_slow_it_is() {
+        let report = PageReport::default();
+        report.heard();
+        let kicks = std::cell::Cell::new(0);
+        let watching = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+            kicks.set(kicks.get() + 1);
+            Ok(())
+        });
+        tokio::time::sleep(PAGE_START_LIMIT * 3).await;
+        assert_eq!(watching.await, PageStart::Started);
+        assert_eq!(kicks.get(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_new_navigation_that_fails_says_why_in_the_log() {
         let report = PageReport::default();
         let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
