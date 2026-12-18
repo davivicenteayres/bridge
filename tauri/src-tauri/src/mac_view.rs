@@ -12,3 +12,8 @@ pub fn link(demo: bool, elo: Arc<EloLink>) -> Arc<MacLink> {
 pub fn mac_view(link: State<'_, Arc<MacLink>>) -> MacView {
     link.view()
 }
+
+#[tauri::command]
+pub async fn look_at_mac(link: State<'_, Arc<MacLink>>) -> Result<MacView, String> {
+    Ok(link.look_now().await)
+}

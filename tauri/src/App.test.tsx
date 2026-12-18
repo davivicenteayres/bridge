@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "./App.tsx";
 import type { Here } from "./here.ts";
+import { RefreshContext, refresher } from "./shell/refresh.ts";
 import { tabs } from "./shell/tabs.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
@@ -127,4 +128,25 @@ test("a card over everything covers any tab and takes the screen away from the t
   const plain = renderToStaticMarkup(<Shell here={windows} />);
   expect(plain).not.toContain('role="dialog"');
   expect(plain).not.toContain("inert");
+});
+
+test("Atualizar sits right of the tabs, with the hint of the Mac's button", () => {
+  const page = renderToStaticMarkup(<Shell here={windows} />);
+  expect(page).toMatch(
+    /<nav class="top"><div class="tabs".*?<\/div><button[^>]*aria-label="Atualizar"/,
+  );
+  expect(page).toContain('title="Olhar os computadores agora"');
+  expect(page).not.toMatch(/aria-label="Atualizar"[^>]*disabled/);
+});
+
+test("while the computers are being looked at, Atualizar stays off", () => {
+  const refresh = refresher();
+  refresh.join(() => new Promise(() => {}));
+  void refresh.now();
+  const page = renderToStaticMarkup(
+    <RefreshContext value={refresh}>
+      <Shell here={windows} />
+    </RefreshContext>,
+  );
+  expect(page).toMatch(/<button[^>]*aria-label="Atualizar"[^>]*disabled=""/);
 });
