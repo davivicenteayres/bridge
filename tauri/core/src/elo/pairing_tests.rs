@@ -225,6 +225,7 @@ async fn the_key_state_says_whether_this_windows_has_a_key() {
         KeyState {
             supported: true,
             has_key: false,
+            sha256: None,
             problem: None
         }
     );
@@ -233,6 +234,7 @@ async fn the_key_state_says_whether_this_windows_has_a_key() {
         KeyState {
             supported: true,
             has_key: true,
+            sha256: Some(key_digest(&[1])),
             problem: None
         }
     );
@@ -240,10 +242,11 @@ async fn the_key_state_says_whether_this_windows_has_a_key() {
         serde_json::to_string(&KeyState {
             supported: true,
             has_key: false,
+            sha256: None,
             problem: None
         })
         .unwrap(),
-        r#"{"supported":true,"hasKey":false,"problem":null}"#
+        r#"{"supported":true,"hasKey":false,"sha256":null,"problem":null}"#
     );
 }
 
@@ -255,6 +258,7 @@ async fn removing_the_key_deletes_it_from_the_hello_and_says_there_is_none() {
         Ok(KeyState {
             supported: true,
             has_key: false,
+            sha256: None,
             problem: None
         })
     );
@@ -270,6 +274,7 @@ async fn removing_with_no_key_still_asks_the_hello_which_has_nothing_to_delete()
         Ok(KeyState {
             supported: true,
             has_key: false,
+            sha256: None,
             problem: None
         })
     );
@@ -314,12 +319,13 @@ async fn a_key_that_cannot_be_read_is_a_problem_never_no_key() {
         KeyState {
             supported: true,
             has_key: false,
+            sha256: None,
             problem: Some("o Windows Hello está bloqueado por tentativas erradas".to_owned()),
         }
     );
     assert_eq!(
         serde_json::to_string(&key_state(&locked).await).unwrap(),
-        r#"{"supported":true,"hasKey":false,"problem":"o Windows Hello está bloqueado por tentativas erradas"}"#
+        r#"{"supported":true,"hasKey":false,"sha256":null,"problem":"o Windows Hello está bloqueado por tentativas erradas"}"#
     );
 }
 
@@ -350,4 +356,23 @@ async fn registering_over_a_key_that_cannot_be_read_stops_before_the_mac_and_mak
     assert_eq!(locked.created.load(Ordering::SeqCst), 0);
     assert_eq!(locked.deleted.load(Ordering::SeqCst), 0);
     assert_eq!(*locked.key.lock().unwrap(), Some(vec![7; 8]));
+}
+
+fn shared_vector(name: &str) -> String {
+    include_str!("windows-hello-sha256.txt")
+        .lines()
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn the_digest_of_this_windows_key_is_the_one_the_mac_sends_for_the_same_key() {
+    let spki = STANDARD.decode(shared_vector("spki")).unwrap();
+    let state = key_state(&keys(Some(spki))).await;
+    assert_eq!(state.sha256, Some(shared_vector("sha256")));
+    assert_eq!(
+        key_digest(&[1]),
+        "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
+    );
 }

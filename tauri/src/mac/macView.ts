@@ -29,10 +29,13 @@ export type MacAgent = {
 
 export type ProjectFolder = { project: string; folder: string };
 
+export type WindowsHello = { registered: boolean; sha256: string | null };
+
 export type MacSettings = {
   liveCrossing: boolean;
   stayHere: string[] | null;
   projectFolders: ProjectFolder[];
+  windowsHello: WindowsHello | null;
 };
 
 export type BuildLine = {
@@ -146,15 +149,31 @@ function parseStayHere(value: unknown): string[] | null | undefined {
   return texts(value) ?? undefined;
 }
 
+function parseWindowsHello(value: unknown): WindowsHello | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const { registered, sha256 } = value;
+  if (typeof registered !== "boolean") return undefined;
+  if (sha256 === null || sha256 === undefined) return { registered, sha256: null };
+  if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) return undefined;
+  return { registered, sha256 };
+}
+
 function parseSettings(value: unknown): MacSettings | null | undefined {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) return undefined;
   const { liveCrossing } = value;
   const stayHere = parseStayHere(value["stayHere"]);
   const projectFolders = all(value["projectFolders"], parseFolder);
-  if (typeof liveCrossing !== "boolean" || stayHere === undefined || projectFolders === null)
+  const windowsHello = parseWindowsHello(value["windowsHello"]);
+  if (
+    typeof liveCrossing !== "boolean" ||
+    stayHere === undefined ||
+    projectFolders === null ||
+    windowsHello === undefined
+  )
     return undefined;
-  return { liveCrossing, stayHere, projectFolders };
+  return { liveCrossing, stayHere, projectFolders, windowsHello };
 }
 
 function parseBuild(value: unknown): BuildLine | null {

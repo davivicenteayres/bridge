@@ -14,7 +14,7 @@ use crate::history::{
 };
 use crate::mac_view::{
     MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
-    MacSettings, MacSource, MacStatus, MacTask, ProjectFolder,
+    MacSettings, MacSource, MacStatus, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -606,6 +606,10 @@ impl DemoMac {
                         folder: "web-server".to_owned(),
                     },
                 ],
+                windows_hello: Some(WindowsHello {
+                    registered: false,
+                    sha256: None,
+                }),
             }),
             builds: story.requests.map(|requests| {
                 let pending = requests.pending;

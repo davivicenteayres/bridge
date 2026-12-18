@@ -48,7 +48,7 @@ pub use moves::{
     MoverFuture, NONCE_LIFE, NOT_SIGNABLE, agents_in, batch_outcomes, batch_title, numbered,
     result_line, run_move, run_move_within, run_moves,
 };
-pub use pair::pair_code;
+pub use pair::{key_digest, pair_code};
 pub use pairing::{
     DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register, remove_key,
 };
