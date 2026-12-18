@@ -506,7 +506,8 @@ outro dia.
 | 🔑 W4: o passo 2 da seção do log (desligar o Windows com a Bridge aberta) | O mesmo. |
 | 🔑 W5.3 Pôr o Mac pra dormir | Para os agentes do canal no Mac enquanto ele dorme. |
 | 🔑 W6.1 Registrar a chave do Windows Hello | Cria uma chave no Windows Hello dele e registra no Mac com Touch ID. |
-| 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. O "Desligar tudo" para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
+| 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. |
+| 🔑 W7.4 "Desligar tudo" | Para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. Pede um ok à parte: só num momento sem agentes no Mac, com o dono dizendo a hora. |
 | 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
 | 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
 | 🔑 W10.1 e W10.2 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
@@ -603,7 +604,11 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
 ## W3. Bandeja e "Abrir com o Windows"
 
 Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"** (#105), como estão lá, com o
-dono no Windows. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
+dono no Windows. **Onde está o interruptor:** hoje, em Ajustes → "Conexão com o Mac" → "Abrir com o
+Windows". Em 18/12, o dono não achou de primeira, porque não espera esse ajuste ali. O T8092 leva o
+interruptor pra um cartão próprio, e quem fizer o T8092 atualiza esta linha e o passo 3 da seção
+do T4764. No passo de desligar, é o dono quem procura o interruptor: anotar se ele achou sozinho,
+porque é isso que o passo testa. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
 (reiniciar o Windows), com o elo ligado no Mac: **o elo volta sozinho**, com o rodapé do W5.1, sem
 ninguém abrir a Bridge.
 → parte da caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows…"**.
@@ -672,8 +677,11 @@ mostra a sessão como agente ("Nenhum agente pra trazer").
 3. **"Parar"** no cartão do Mac, pro `b2`: aprovar, e ele some do `claude agents` do Mac ("Parou no
    Mac.").
 4. **"Desligar tudo"** no cabeçalho do cartão do Mac: aprovar. As sessões do Mac ficam estacionadas
-   ("O Mac desligou tudo."). **Para os agentes deste canal também:** avisar no canal antes e só com o
-   ok do dono. Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac religou.").
+   ("O Mac desligou tudo."). Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac
+   religou."). **Só num momento sem agentes no Mac, com o dono dizendo a hora.** O passo para
+   **todos** os agentes do Mac, inclusive o lead e os builders deste canal, e o ok do dono pros 🔑 do
+   Windows não cobre isso (#8074). Sem esse momento, o passo fica pra outro dia; nunca roda com o
+   canal no ar.
 5. **Build pelo Windows (T5453, com o T5464 no Mac):** com o portão ligado no app do Mac ("Atender
    pedidos"), o `b3` pede um build pelo canal de teste. Enquanto o Touch ID espera no Mac, a aba
    **Pedidos** do Windows mostra o pedido (quem pediu, comando, repo, commit, "Espera mais …").
@@ -830,7 +838,7 @@ Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com 
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
-3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac". Conferir o valor, sem admin:
+3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac" (até o T8092 mudar o lugar; veja o W3). Conferir o valor, sem admin:
 
 ```sh
 ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge'
