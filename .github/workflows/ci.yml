@@ -216,7 +216,7 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/weigh-tauri.ps1
-      - name: trace the smoothness of the demo on Windows, at full CPU, at 4x slower and idle
+      - name: trace the smoothness of the demo on Windows, measured by the page itself
         id: trace
         if: runner.os == 'Windows'
         shell: pwsh
