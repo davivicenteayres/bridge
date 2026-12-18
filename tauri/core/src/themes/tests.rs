@@ -1,0 +1,206 @@
+use super::*;
+
+const BUNDLED_IDS: [&str; 44] = [
+    "channels-oled",
+    "channels-dark",
+    "channels-light",
+    "abyssal-trench",
+    "alpine-milk",
+    "basalt-shore",
+    "buttercream-diner",
+    "cathode-amber",
+    "charcoal-atelier",
+    "cinder-peak",
+    "coastal-linen",
+    "cobalt-foundry",
+    "ember-hollow",
+    "glacier-mint",
+    "heliotrope-haze",
+    "ink-meridian",
+    "ivory-gallery",
+    "juniper-smoke",
+    "lavender-postcard",
+    "merino-dark",
+    "merino-light",
+    "midnight-tundra",
+    "misty-forest",
+    "moss-cathedral",
+    "neon-arcade",
+    "newsprint-fog",
+    "nocturne-rose",
+    "orchard-breeze",
+    "oxblood-library",
+    "peach-veranda",
+    "petrol-lagoon",
+    "phosphor-archive",
+    "polar-aurora",
+    "porcelain-morning",
+    "roasted-umber",
+    "saffron-nightfall",
+    "silver-point-dark",
+    "silver-point-light",
+    "sonoran-dusk",
+    "static-noir",
+    "sunlit-parchment",
+    "terracotta-noon",
+    "velvet-dusk",
+    "whitby-bay",
+];
+
+fn one_theme(change: impl FnOnce(&mut serde_json::Value)) -> String {
+    let mut book: serde_json::Value = serde_json::from_str(BUNDLED).unwrap_or_default();
+    if let Some(themes) = book.get_mut("themes").and_then(|t| t.as_array_mut()) {
+        themes.truncate(1);
+    }
+    change(&mut book);
+    book.to_string()
+}
+
+fn first(book: &mut serde_json::Value) -> &mut serde_json::Value {
+    &mut book["themes"][0]
+}
+
+#[test]
+fn the_bundled_file_reads_whole_with_the_same_ids_the_swift_and_the_page_read() {
+    let read = ThemeBook::read(BUNDLED);
+    assert!(read.is_ok(), "{read:?}");
+    let book = ThemeBook::bundled();
+    assert_eq!(book.tokens.len(), 33);
+    assert_eq!(book.ids(), BUNDLED_IDS);
+    assert!(book.left.is_empty());
+}
+
+#[test]
+fn a_theme_carries_its_side_its_colors_and_what_follows_from_them() {
+    let book = ThemeBook::bundled();
+    let light = book.theme("channels-light");
+    assert_eq!(light.map(|t| t.name.as_str()), Some("Channels Light"));
+    assert_eq!(light.map(|t| t.appearance), Some(ThemeSide::Light));
+    assert_eq!(
+        light
+            .and_then(|t| t.derived.get("live-text"))
+            .map(String::as_str),
+        Some("#1f9352")
+    );
+    assert_eq!(
+        light
+            .and_then(|t| t.derived.get("on-accent"))
+            .map(String::as_str),
+        Some("#ffffff")
+    );
+    assert_eq!(
+        book.theme("channels-dark").map(|t| t.appearance),
+        Some(ThemeSide::Dark)
+    );
+}
+
+#[test]
+fn only_a_plain_known_id_names_a_theme_and_the_rest_is_the_bridge_look() {
+    let book = ThemeBook::bundled();
+    assert!(book.theme(BRIDGE_THEME).is_none());
+    assert!(book.theme("gone-theme").is_none());
+    assert!(book.theme("Channels-Dark").is_none());
+    assert!(book.theme("../channels-dark").is_none());
+    assert!(book.theme("").is_none());
+    assert!(is_theme_id(&"a".repeat(THEME_ID_MAX)));
+    assert!(!is_theme_id(&"a".repeat(THEME_ID_MAX + 1)));
+    assert!(!is_theme_id("dark;color:red"));
+    assert!(!is_theme_id("tema-é"));
+}
+
+#[test]
+fn a_color_is_six_hex_digits_or_rgb_with_an_alpha() {
+    for good in [
+        "#18181b",
+        "rgb(255 255 255 / 0.06)",
+        "rgb(0 0 0 / 1)",
+        "rgb(0 0 0 / .5)",
+    ] {
+        assert!(is_color(good), "{good}");
+    }
+    for bad in [
+        "#18181B",
+        "#18181",
+        "rgb(256 0 0 / 0.1)",
+        "rgb(0 0 / 0.1)",
+        "rgb(0 0 0 / 0.12345)",
+        "rgb(0 0 0 / 2)",
+        "red",
+        "#000000;background:url(x)",
+        "rgb(0 0 0 / 0.1)}",
+        "rgb(0  0 0 / 0.1)",
+    ] {
+        assert!(!is_color(bad), "{bad}");
+    }
+}
+
+#[test]
+fn a_file_out_of_shape_is_refused_with_the_reason() {
+    let cases: Vec<(String, &str)> = vec![
+        (
+            one_theme(|b| first(b)["extra"] = serde_json::json!(1)),
+            "unknown field",
+        ),
+        (
+            one_theme(|b| first(b)["id"] = serde_json::json!(BRIDGE_THEME)),
+            "id fora da forma",
+        ),
+        (
+            one_theme(|b| first(b)["id"] = serde_json::json!("Dark")),
+            "id fora da forma",
+        ),
+        (
+            one_theme(|b| first(b)["appearance"] = serde_json::json!("dim")),
+            "unknown variant",
+        ),
+        (
+            one_theme(|b| {
+                if let Some(colors) = first(b)["colors"].as_object_mut() {
+                    colors.remove("bg");
+                }
+            }),
+            "não são os tokens",
+        ),
+        (
+            one_theme(|b| first(b)["colors"]["line"] = serde_json::json!("red")),
+            "line não é uma cor",
+        ),
+        (
+            one_theme(|b| first(b)["colors"]["ink"] = serde_json::json!("rgb(0 0 0 / 1)")),
+            "ink tem de ser #rrggbb",
+        ),
+        (
+            one_theme(|b| {
+                if let Some(derived) = first(b)["derived"].as_object_mut() {
+                    derived.remove("on-accent");
+                }
+            }),
+            "quatro cores",
+        ),
+        (
+            one_theme(|b| first(b)["derived"]["live-text"] = serde_json::json!("#FFF")),
+            "derived não é",
+        ),
+        (
+            one_theme(|b| {
+                let theme = first(b).clone();
+                if let Some(themes) = b["themes"].as_array_mut() {
+                    themes.push(theme);
+                }
+            }),
+            "se repete",
+        ),
+        (
+            one_theme(|b| b["tokens"] = serde_json::json!(["bg"])),
+            "falta o token",
+        ),
+    ];
+    for (text, reason) in cases {
+        let read = ThemeBook::read(&text);
+        assert!(
+            read.as_ref().is_err_and(|why| why.contains(reason)),
+            "{reason}: {read:?}"
+        );
+    }
+    assert!(ThemeBook::read(&one_theme(|_| {})).is_ok());
+}
