@@ -12,6 +12,7 @@ use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
 mod over_elo;
+mod read_trail;
 
 pub use over_elo::{CurrentMac, OverElo, mac_source};
 
@@ -488,7 +489,8 @@ fn problem_of(error: EloError) -> MacProblem {
         | EloError::Bye(_)
         | EloError::Io(_)
         | EloError::TimedOut
-        | EloError::Silent => MacProblem::NotLinked,
+        | EloError::Silent
+        | EloError::Replaced => MacProblem::NotLinked,
         EloError::Refused(failure) => MacProblem::Failed(failure.message),
         EloError::TooLong
         | EloError::BadLine
@@ -500,37 +502,36 @@ fn problem_of(error: EloError) -> MacProblem {
     }
 }
 
-pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
-    let status = mac
-        .ask(&Command::MacStatus(NoArgs {}))
-        .await
-        .map_err(problem_of)?;
-    let sessions = mac
-        .ask(&Command::MacSessions(NoArgs {}))
-        .await
-        .map_err(problem_of)?;
-    let seats = mac
-        .ask(&Command::MacSeats(NoArgs {}))
-        .await
-        .map_err(problem_of)?;
+pub struct Missed {
+    pub action: &'static str,
+    pub error: EloError,
+}
+
+async fn asked<T: DeserializeOwned + Send>(
+    mac: &impl MacAsk,
+    command: Command,
+) -> Result<T, Missed> {
+    mac.ask(&command).await.map_err(|error| Missed {
+        action: command.action(),
+        error,
+    })
+}
+
+pub async fn read_traced(mac: &impl MacAsk) -> Result<MacReading, Missed> {
+    let status = asked(mac, Command::MacStatus(NoArgs {})).await?;
+    let sessions = asked(mac, Command::MacSessions(NoArgs {})).await?;
+    let seats = asked(mac, Command::MacSeats(NoArgs {})).await?;
     let settings = if mac
         .announced()
         .iter()
         .any(|action| action == SETTINGS_ACTION)
     {
-        Some(
-            mac.ask(&Command::MacSettings(NoArgs {}))
-                .await
-                .map_err(problem_of)?,
-        )
+        Some(asked(mac, Command::MacSettings(NoArgs {})).await?)
     } else {
         None
     };
     let builds = if mac.announced().iter().any(|action| action == BUILDS_ACTION) {
-        let pending: MacBuilds = mac
-            .ask(&Command::BuildPending(NoArgs {}))
-            .await
-            .map_err(problem_of)?;
+        let pending: MacBuilds = asked(mac, Command::BuildPending(NoArgs {})).await?;
         Some(pending.builds)
     } else {
         None
@@ -539,10 +540,7 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
         .iter()
         .all(|wanted| mac.announced().iter().any(|action| action == wanted));
     let presets = if starts {
-        let read: MacPresets = mac
-            .ask(&Command::MacPresets(NoArgs {}))
-            .await
-            .map_err(problem_of)?;
+        let read: MacPresets = asked(mac, Command::MacPresets(NoArgs {})).await?;
         Some(read.presets)
     } else {
         None
@@ -555,6 +553,12 @@ pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> 
         builds,
         presets,
     })
+}
+
+pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
+    read_traced(mac)
+        .await
+        .map_err(|missed| problem_of(missed.error))
 }
 
 pub const MAC_TICK: Duration = Duration::from_secs(5);

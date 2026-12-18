@@ -31,8 +31,13 @@ impl WindowsGameMode {
         ))
     }
 
-    pub fn demo(runner: Arc<dyn CommandRunner>, data_dir: &Path) -> Self {
-        Self::with(demo::demo_game_mode(Computer::current(), runner, data_dir))
+    pub fn demo(runner: Arc<dyn CommandRunner>, data_dir: &Path, freeing: bool) -> Self {
+        let mode = demo::demo_game_mode(Computer::current(), runner, data_dir);
+        Self::with(if freeing {
+            mode.with_timing(demo::DEMO_FREE_TIMING)
+        } else {
+            mode
+        })
     }
 
     pub fn current(&self) -> WindowsMode {

@@ -59,6 +59,11 @@ test("each event from the core is read as the Rust sends it, and anything else i
   expect(parseEvent({ kind: "plan", steps: ["reachWindows"] })).toBeNull();
   expect(parseEvent({ kind: "step", step: "waitTurns", state: { is: "maybe" } })).toBeNull();
   expect(parseEvent({ kind: "output", step: "waitTurns", text: 3 })).toBeNull();
+  expect(parseEvent({ kind: "waiting", step: "waitTurns", text: "ainda trabalhando: b1" })).toEqual(
+    { kind: "waiting", step: "waitTurns", text: "ainda trabalhando: b1" },
+  );
+  expect(parseEvent({ kind: "waiting", step: "waitTurns", text: null })).toBeNull();
+  expect(parseEvent({ kind: "waiting", step: "other", text: "x" })).toBeNull();
   expect(parseEvent({ kind: "other" })).toBeNull();
 });
 
@@ -105,4 +110,36 @@ test("the confirmation says the same as the Mac Bridge", () => {
   expect(parkedLine({ free: true, parked: 0, problem: null, turnWaitMinutes: 3 })).toBe(
     "O Windows está livre.",
   );
+});
+
+test("ten rounds of the same wait show one line, which changes when who works changes", () => {
+  const plan: ModeEvent[] = [
+    { kind: "plan", steps: ["listSessions", "waitTurns"] },
+    { kind: "step", step: "waitTurns", state: { is: "running", text: null } },
+  ];
+  const rounds: ModeEvent[] = Array.from({ length: 10 }, (_, round) => ({
+    kind: "waiting",
+    step: "waitTurns",
+    text: `ainda trabalhando: b1, b2 · esperando há ${round * 5} s`,
+  }));
+  const waited = [...plan, ...rounds].reduce(advance, startProgress);
+  const line = waited.lines[1];
+  expect(line?.outputs).toEqual([]);
+  expect(line?.waiting).toBe("ainda trabalhando: b1, b2 · esperando há 45 s");
+
+  const fewer = advance(waited, {
+    kind: "waiting",
+    step: "waitTurns",
+    text: "ainda trabalhando: b1 · esperando há 50 s",
+  });
+  expect(fewer.lines[1]?.waiting).toBe("ainda trabalhando: b1 · esperando há 50 s");
+  expect(fewer.lines[1]?.outputs).toEqual([]);
+
+  const done = advance(fewer, {
+    kind: "step",
+    step: "waitTurns",
+    state: { is: "done", text: null },
+  });
+  expect(done.lines[1]?.waiting).toBeNull();
+  expect(done.lines[0]?.waiting).toBeNull();
 });

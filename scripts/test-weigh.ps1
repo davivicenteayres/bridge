@@ -46,7 +46,7 @@ try {
   Test-Shows "a mediana ignora a medida alta solta" "e 0.50% de CPU de média em 1 s, a mediana delas"
   Test-Weigh "falha" "duas CPUs altas derrubam" @("70.0 1.20 7 71.0 1", "70.0 0.40 7 71.0 1", "70.0 1.50 7 71.0 1")
   Test-Shows "a mediana de duas altas passa do teto" "e 1.20% de CPU de média em 1 s, a mediana delas"
-  Test-Shows "o teto estourado aparece no log" "passou do teto."
+  Test-Shows "o teto estourado aparece no log, com quanto passou" "passou do teto: a CPU (a mediana), 1.2%, está 0.2% acima dos 1% (20% a mais)."
 
   Test-Weigh "falha" "um pico de memória acima do teto derruba, mesmo numa medida só" @("80.0 0.40 7 81.0 1", "140.0 0.40 7 160.0 1", "90.0 0.40 7 91.0 1")
   Test-Shows "o pico é o maior das três" "pico de 160.0 MB, o maior das 3 medidas"
