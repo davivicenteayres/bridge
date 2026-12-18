@@ -52,6 +52,7 @@ fn cause(error: &EloError) -> String {
         EloError::TimedOut => "o Mac não respondeu a tempo (TimedOut)".to_owned(),
         EloError::Silent => "o Mac parou de dar sinal de vida (Silent)".to_owned(),
         EloError::Closed => "a conexão fechou (Closed)".to_owned(),
+        EloError::Replaced => "um relé novo do Mac tomou o lugar (Replaced)".to_owned(),
         EloError::Bye(_) => "o Mac encerrou o elo (Bye)".to_owned(),
         EloError::Io(kind) => format!("erro de rede {kind:?} (Io)"),
         EloError::Refused(failure) => plain_code(&failure.code).map_or_else(

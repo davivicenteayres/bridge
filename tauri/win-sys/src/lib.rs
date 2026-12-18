@@ -25,5 +25,8 @@ pub use instance::{BRIDGE_INSTANCE, FirstInstance, Instance, SecondInstance, cla
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]
-pub use pipe::{ELO_PIPE, PipeError, create_owner_only_pipe, current_user_sid};
+pub use pipe::{
+    ELO_INSTANCES, ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe,
+    current_user_sid,
+};
 pub use sddl::{is_sid, owner_only_sddl};
