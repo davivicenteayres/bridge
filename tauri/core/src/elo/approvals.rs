@@ -36,10 +36,12 @@ pub enum SignFailure {
 }
 
 impl SignFailure {
-    fn words(&self) -> String {
+    pub(super) fn words(&self) -> String {
         match self {
             Self::Canceled => CANCELED.to_owned(),
-            Self::Failed(why) => format!("O Windows Hello não aprovou ({why}): {NOTHING_CHANGED}"),
+            Self::Failed(what_happened) => {
+                format!("O Windows Hello {what_happened}: {NOTHING_CHANGED}")
+            }
         }
     }
 }

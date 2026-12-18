@@ -33,6 +33,20 @@ impl fmt::Display for HelloError {
     }
 }
 
+impl HelloError {
+    #[must_use]
+    pub fn what_happened(&self) -> String {
+        match self {
+            Self::Unsupported => "não está configurado neste Windows".to_owned(),
+            Self::Exists => "já tem a chave da Bridge".to_owned(),
+            Self::NoKey => "não tem a chave da Bridge".to_owned(),
+            Self::Canceled => "foi cancelado".to_owned(),
+            Self::Locked => "está bloqueado por tentativas erradas".to_owned(),
+            Self::Failed(why) => format!("falhou ({why})"),
+        }
+    }
+}
+
 impl std::error::Error for HelloError {}
 
 impl From<windows::core::Error> for HelloError {
@@ -140,6 +154,26 @@ fn delete_named(name: &str) -> Result<(), HelloError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_happened_follows_the_windows_hello_without_naming_it_again() {
+        for error in [
+            HelloError::Unsupported,
+            HelloError::Exists,
+            HelloError::NoKey,
+            HelloError::Canceled,
+            HelloError::Locked,
+            HelloError::Failed("o dispositivo não respondeu".to_owned()),
+        ] {
+            let words = error.what_happened();
+            assert!(!words.contains("Windows Hello"), "{words}");
+            assert!(!words.starts_with("o "), "{words}");
+        }
+        assert_eq!(
+            HelloError::Locked.what_happened(),
+            "está bloqueado por tentativas erradas"
+        );
+    }
 
     #[test]
     fn each_refusal_says_what_the_person_can_do() {
