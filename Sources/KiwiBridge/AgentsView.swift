@@ -213,6 +213,7 @@ struct ComputerSection: View {
 
 struct AgentRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.textScale) private var scale
     let agent: Agent
     let computer: Computer
     let presets: [Preset]
@@ -248,12 +249,12 @@ struct AgentRow: View {
         HStack(spacing: 14) {
             AgentAvatar(role: role, asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
             Text(agent.name).bold().lineLimit(1)
-                .frame(width: 90, alignment: .leading)
+                .frame(width: 90 * scale, alignment: .leading)
                 .help(seat.map { "@\($0.handle) no canal \($0.channel)" } ?? "")
             Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 100, alignment: .leading)
+                .frame(width: 100 * scale, alignment: .leading)
             Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
-                .frame(maxWidth: showsTask ? 170 : .infinity, alignment: .leading)
+                .frame(maxWidth: showsTask ? 170 * scale : .infinity, alignment: .leading)
                 .help(agent.displayCwd)
             if showsTask {
                 taskText
@@ -408,6 +409,7 @@ struct AgentStateBadge: View {
 
 struct SessionRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.textScale) private var scale
     let session: BackgroundSession
     let computer: Computer
 
@@ -418,7 +420,7 @@ struct SessionRow: View {
                 .frame(width: 34)
                 .accessibilityHidden(true)
             Text(session.label).bold().lineLimit(1)
-                .frame(width: 204, alignment: .leading)
+                .frame(width: 204 * scale, alignment: .leading)
                 .help(session.shortID.map { "Sessão \($0)" } ?? "")
             Text(session.folderName).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
