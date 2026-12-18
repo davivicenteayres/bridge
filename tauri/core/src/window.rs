@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::autostart::PageWaiter;
+use crate::autostart::{PageReport, PageWaiter};
 use crate::computer::Computer;
 
 pub const WEBVIEW_BUSY: &str = "A pasta do WebView2 ainda está em uso por uma Bridge que fechou; abra de novo em alguns segundos.";
@@ -50,8 +50,10 @@ pub fn retried_line(tries: u32) -> String {
 }
 
 pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);
+pub const PAGE_START_ASKS: u32 = 3;
 pub const KICKED_LINE: &str =
     "A página não começou a carregar em 10 s; a janela pediu o endereço do app de novo.";
+pub const NOT_OPENED_TEXT: &str = "A Bridge não conseguiu abrir a tela. Use o Sair do ícone da Bridge na bandeja e abra a Bridge de novo.";
 
 pub const fn app_url(computer: Computer, https: bool) -> &'static str {
     match (computer, https) {
@@ -61,10 +63,37 @@ pub const fn app_url(computer: Computer, https: bool) -> &'static str {
     }
 }
 
+pub fn starts_the_app(loading: &str, app: &str) -> bool {
+    !app.is_empty() && loading.starts_with(app)
+}
+
+pub fn hear_load(report: &PageReport, loading: &str, app: &str) {
+    if starts_the_app(loading, app) {
+        report.heard();
+    }
+}
+
+pub fn kicked_line(ask: u32) -> String {
+    if ask <= 1 {
+        KICKED_LINE.to_owned()
+    } else {
+        format!(
+            "A página do app ainda não começou a carregar; a janela pediu o endereço do app de novo ({ask}º pedido de {PAGE_START_ASKS})."
+        )
+    }
+}
+
+pub fn not_opened_script() -> String {
+    format!(
+        "document.documentElement.innerHTML = '<body></body>'; document.body.style.font = '16px system-ui, sans-serif'; document.body.style.margin = '32px'; document.body.textContent = '{NOT_OPENED_TEXT}';"
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageStart {
     Started,
-    Kicked,
+    Kicked(u32),
+    GaveUp(u32),
     KickFailed(String),
 }
 
@@ -72,7 +101,12 @@ impl PageStart {
     pub fn line(&self) -> Option<String> {
         match self {
             Self::Started => None,
-            Self::Kicked => Some(KICKED_LINE.to_owned()),
+            Self::Kicked(asks) => Some(format!(
+                "A página do app começou a carregar depois de {asks} pedido(s) do endereço."
+            )),
+            Self::GaveUp(asks) => Some(format!(
+                "A página do app não começou a carregar nem depois de {asks} pedidos do endereço; a janela diz que a Bridge não abriu a tela."
+            )),
             Self::KickFailed(why) => Some(format!(
                 "A página não começou a carregar em 10 s, e a janela não conseguiu pedir o endereço do app de novo: {why}"
             )),
@@ -81,16 +115,27 @@ impl PageStart {
 }
 
 pub async fn start_or_kick(
-    started: PageWaiter,
+    mut started: PageWaiter,
     limit: Duration,
-    kick: impl FnOnce() -> Result<(), String>,
+    asks: u32,
+    mut kick: impl FnMut(u32) -> Result<(), String>,
 ) -> PageStart {
-    if started.heard_within(limit).await {
-        return PageStart::Started;
-    }
-    match kick() {
-        Ok(()) => PageStart::Kicked,
-        Err(why) => PageStart::KickFailed(why),
+    let mut asked = 0;
+    loop {
+        if started.heard_by(limit).await {
+            return if asked == 0 {
+                PageStart::Started
+            } else {
+                PageStart::Kicked(asked)
+            };
+        }
+        if asked == asks {
+            return PageStart::GaveUp(asked);
+        }
+        asked += 1;
+        if let Err(why) = kick(asked) {
+            return PageStart::KickFailed(why);
+        }
     }
 }
 
@@ -101,40 +146,79 @@ mod tests {
     use super::*;
     use crate::autostart::PageReport;
 
+    const APP: &str = "http://tauri.localhost/";
+
     #[tokio::test(start_paused = true)]
-    async fn a_page_that_stays_silent_until_the_limit_gets_one_new_navigation() {
+    async fn a_page_that_stays_silent_is_asked_again_up_to_the_limit_and_then_given_up() {
         let report = PageReport::default();
-        let kicks = std::cell::Cell::new(0);
+        let kicks = RefCell::new(Vec::new());
         let started = tokio::time::Instant::now();
-        let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
-            kicks.set(kicks.get() + 1);
+        let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, PAGE_START_ASKS, |ask| {
+            kicks.borrow_mut().push(ask);
             Ok(())
         })
         .await;
-        assert_eq!(outcome, PageStart::Kicked);
-        assert_eq!(kicks.get(), 1);
-        assert_eq!(started.elapsed(), PAGE_START_LIMIT);
-        assert_eq!(outcome.line().as_deref(), Some(KICKED_LINE));
+        assert_eq!(outcome, PageStart::GaveUp(PAGE_START_ASKS));
+        assert_eq!(*kicks.borrow(), vec![1, 2, 3]);
+        assert_eq!(started.elapsed(), PAGE_START_LIMIT * (PAGE_START_ASKS + 1));
+        assert!(
+            outcome
+                .line()
+                .is_some_and(|line| line.contains("nem depois de 3 pedidos"))
+        );
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_page_that_starts_in_time_is_left_alone() {
         let report = std::sync::Arc::new(PageReport::default());
-        let waiting = tokio::spawn(start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
-            Err("não devia pedir de novo".to_owned())
-        }));
+        let waiting = tokio::spawn(start_or_kick(
+            report.waiter(),
+            PAGE_START_LIMIT,
+            PAGE_START_ASKS,
+            |_| Err("não devia pedir de novo".to_owned()),
+        ));
         tokio::time::sleep(Duration::from_secs(6)).await;
-        report.heard();
+        hear_load(&report, APP, APP);
         assert_eq!(waiting.await.ok(), Some(PageStart::Started));
         assert_eq!(PageStart::Started.line(), None);
     }
 
     #[tokio::test(start_paused = true)]
+    async fn about_blank_before_and_after_the_ask_is_not_the_app_starting() {
+        let report = std::sync::Arc::new(PageReport::default());
+        let kicks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let asked = std::sync::Arc::clone(&kicks);
+        let waiting = tokio::spawn(start_or_kick(
+            report.waiter(),
+            PAGE_START_LIMIT,
+            PAGE_START_ASKS,
+            move |ask| {
+                if let Ok(mut kicks) = asked.lock() {
+                    kicks.push(ask);
+                }
+                Ok(())
+            },
+        ));
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        hear_load(&report, "about:blank", APP);
+        tokio::time::sleep(Duration::from_millis(4001)).await;
+        hear_load(&report, "about:blank", APP);
+        tokio::time::sleep(PAGE_START_LIMIT).await;
+        assert!(!waiting.is_finished());
+        assert_eq!(
+            kicks.lock().map(|kicks| kicks.clone()).ok(),
+            Some(vec![1, 2])
+        );
+        hear_load(&report, "http://tauri.localhost/index.html", APP);
+        assert_eq!(waiting.await.ok(), Some(PageStart::Kicked(2)));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_page_that_started_loading_is_never_cut_however_slow_it_is() {
         let report = PageReport::default();
-        report.heard();
+        hear_load(&report, APP, APP);
         let kicks = std::cell::Cell::new(0);
-        let watching = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+        let watching = start_or_kick(report.waiter(), PAGE_START_LIMIT, PAGE_START_ASKS, |_| {
             kicks.set(kicks.get() + 1);
             Ok(())
         });
@@ -146,7 +230,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_new_navigation_that_fails_says_why_in_the_log() {
         let report = PageReport::default();
-        let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+        let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, PAGE_START_ASKS, |_| {
             Err("a janela já fechou".to_owned())
         })
         .await;
@@ -159,6 +243,41 @@ mod tests {
                 .line()
                 .is_some_and(|line| line.ends_with("a janela já fechou"))
         );
+    }
+
+    #[test]
+    fn only_a_load_of_the_app_address_counts_as_the_app_starting() {
+        assert!(starts_the_app("http://tauri.localhost/", APP));
+        assert!(starts_the_app("http://tauri.localhost/index.html", APP));
+        assert!(starts_the_app(
+            "http://localhost:5173/",
+            "http://localhost:5173/"
+        ));
+        assert!(!starts_the_app("about:blank", APP));
+        assert!(!starts_the_app("http://tauri.localhost.example/", APP));
+        assert!(!starts_the_app("https://tauri.localhost/", APP));
+        assert!(!starts_the_app("about:blank", ""));
+    }
+
+    #[test]
+    fn every_ask_line_says_the_window_asked_again_for_the_page_wait_in_the_smoke() {
+        assert_eq!(kicked_line(1), KICKED_LINE);
+        for ask in 1..=PAGE_START_ASKS {
+            assert!(kicked_line(ask).contains("a janela pediu o endereço do app de novo"));
+        }
+        assert!(kicked_line(2).contains("2º pedido de 3"));
+        assert_eq!(
+            PageStart::Kicked(1).line().as_deref(),
+            Some("A página do app começou a carregar depois de 1 pedido(s) do endereço.")
+        );
+    }
+
+    #[test]
+    fn the_blank_window_script_writes_the_text_without_html() {
+        let script = not_opened_script();
+        assert!(script.contains(&format!("textContent = '{NOT_OPENED_TEXT}'")));
+        assert!(!NOT_OPENED_TEXT.contains('\''));
+        assert!(!NOT_OPENED_TEXT.contains('\\'));
     }
 
     #[test]
