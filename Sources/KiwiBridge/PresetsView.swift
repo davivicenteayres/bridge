@@ -360,8 +360,8 @@ struct PresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
-        .glassEffect(selected ? .regular.tint(.green.opacity(0.18)) : .regular, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.green.opacity(0.7) : .clear, lineWidth: 1.5))
+        .glassEffect(selected ? .regular.tint(Color.accentColor.opacity(0.18)) : .regular, in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1.5))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -397,12 +397,12 @@ struct WindowSlider: View {
                 ForEach(Self.marks, id: \.self) { mark in
                     Text(Self.text(mark))
                         .font(.caption.weight(mark == tokens ? .bold : .regular))
-                        .foregroundStyle(mark == tokens ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(mark == tokens ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                 }
             }
             if !Self.marks.contains(tokens) {
-                Text(Self.text(tokens)).font(.caption.bold()).foregroundStyle(.green).monospacedDigit()
+                Text(Self.text(tokens)).font(.caption.bold()).foregroundStyle(Color.accentColor).monospacedDigit()
             }
         }
         .frame(minWidth: 300, maxWidth: 440)
