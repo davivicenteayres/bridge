@@ -2,7 +2,14 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import type { Link } from "./macView.ts";
 
-export type MoveKind = "toWindows" | "toMac" | "stop" | "park" | "resume";
+export type MoveKind =
+  | "toWindows"
+  | "toMac"
+  | "stop"
+  | "park"
+  | "resume"
+  | "approveBuild"
+  | "denyBuild";
 
 export type MoveResult =
   | { outcome: "done" }
@@ -21,6 +28,8 @@ export const actionOf: Record<MoveKind, string> = {
   stop: "session.stop",
   park: "mac.park",
   resume: "mac.resume",
+  approveBuild: "build.approve",
+  denyBuild: "build.deny",
 };
 
 export const moveTexts = {
@@ -41,6 +50,8 @@ const doneWords: Record<MoveKind, (count: number) => string> = {
   stop: () => "Parou no Mac.",
   park: () => "O Mac desligou tudo.",
   resume: () => "O Mac religou.",
+  approveBuild: () => "Aprovado: o build roda no Mac, e o resultado sai no canal.",
+  denyBuild: () => "Negado: o build não roda no Mac.",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
