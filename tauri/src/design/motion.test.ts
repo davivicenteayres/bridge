@@ -130,3 +130,11 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
     expect({ selector, inside }).toEqual({ selector, inside: true });
   }
 });
+
+test("the sheet, the confirmation and the card on top are solid, so what moves inside them costs no blur", () => {
+  const solid = rules().find(
+    (rule) => rule.selectors.includes(".ask-dialog") && rule.selectors.includes(".over"),
+  );
+  expect(solid?.body).toContain("--glass: var(--menu-surface);");
+  expect(solid?.body).toContain("--glass-blur: none;");
+});

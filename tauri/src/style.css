@@ -1342,6 +1342,12 @@ small {
   display: contents;
 }
 
+.ask-dialog,
+.over {
+  --glass: var(--menu-surface);
+  --glass-blur: none;
+}
+
 .ask-dialog .glass > *,
 .over-card > * {
   opacity: 1;
