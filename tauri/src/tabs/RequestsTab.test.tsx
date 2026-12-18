@@ -74,6 +74,9 @@ test("an answer the Mac does not announce keeps its button off, and so does a ru
 test("each state of the Mac says what is going on", () => {
   expect(say(null)).toContain(requestTexts.notLinked);
   expect(say(unlinked)).toContain(requestTexts.notLinked);
+  const quiet = "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+  expect(say({ ...unlinked, problem: quiet })).toContain(quiet);
+  expect(say({ ...unlinked, problem: quiet })).not.toContain(requestTexts.notLinked);
   expect(say(view(null))).toContain(requestTexts.notServed);
   expect(say(view([]))).toContain(requestTexts.none);
   expect(say(view([]))).not.toContain("Aprovar");

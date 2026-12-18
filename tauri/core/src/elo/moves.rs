@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
+use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
 use super::command::{Command, NoArgs, Park, Request, Session, Sessions, Start};
+use crate::log::Level;
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
 pub const BATCH_ACTION: &str = "crossing.toWindowsBatch";
@@ -321,6 +323,82 @@ fn words(error: EloError) -> String {
     }
 }
 
+pub const LATE_LINE: &str = "Aprovação pelo elo: o prazo venceu antes de a assinatura sair.";
+
+pub fn agents_in(command: &Command) -> usize {
+    match command {
+        Command::CrossingToWindowsBatch(Sessions { sessions }) => sessions.len(),
+        Command::SessionStart(_)
+        | Command::SessionStop(_)
+        | Command::CrossingToWindows(_)
+        | Command::CrossingToMac(_) => 1,
+        Command::MacStatus(_)
+        | Command::MacSessions(_)
+        | Command::MacSeats(_)
+        | Command::MacPresets(_)
+        | Command::MacHistory(_)
+        | Command::MacSettings(_)
+        | Command::BuildPending(_)
+        | Command::EloChallenge(_)
+        | Command::EloPing(_)
+        | Command::EloPair(_)
+        | Command::MacPark(_)
+        | Command::MacResume(_)
+        | Command::BuildApprove(_)
+        | Command::BuildDeny(_) => 0,
+    }
+}
+
+fn batch_words(answer: &str, sessions: &[String]) -> String {
+    let outcomes = batch_outcomes(answer, sessions);
+    if matches!(outcomes.as_slice(), [MoveOutcome::Unread]) {
+        return "não deu pra ler quem veio".to_owned();
+    }
+    let count =
+        |wanted: fn(&MoveOutcome) -> bool| outcomes.iter().filter(|each| wanted(each)).count();
+    let crossed = count(|each| matches!(each, MoveOutcome::Done(_)));
+    let failed = count(|each| matches!(each, MoveOutcome::Failed(_)));
+    let not_tried = count(|each| matches!(each, MoveOutcome::NotTried));
+    format!(
+        "{crossed} de {} vieram, {failed} falharam, {not_tried} ficaram sem tentar",
+        sessions.len()
+    )
+}
+
+pub fn result_line(command: &Command, result: Result<&str, &EloError>) -> String {
+    let what = match (result, command) {
+        (Ok(answer), Command::CrossingToWindowsBatch(Sessions { sessions })) => {
+            batch_words(answer, sessions)
+        }
+        (Ok(_), _) => "feito".to_owned(),
+        (Err(EloError::Refused(_)), _) => "o Mac recusou".to_owned(),
+        (
+            Err(
+                EloError::Closed
+                | EloError::Bye(_)
+                | EloError::Io(_)
+                | EloError::Silent
+                | EloError::Replaced,
+            ),
+            _,
+        ) => "o elo caiu".to_owned(),
+        (Err(EloError::TimedOut), _) => "o Mac não respondeu a tempo".to_owned(),
+        (Err(EloError::NotSignable), _) => {
+            "o Mac mandou uma aprovação que esta Bridge não sabe assinar".to_owned()
+        }
+        (
+            Err(
+                EloError::TooLong
+                | EloError::BadLine
+                | EloError::OtherVersion
+                | EloError::BadResult,
+            ),
+            _,
+        ) => "a resposta veio num formato que esta Bridge não conhece".to_owned(),
+    };
+    format!("Resultado do Mac: {}, {what}.", command.action())
+}
+
 pub async fn run_move(
     mover: &dyn MacMover,
     approver: &dyn Approver,
@@ -365,12 +443,14 @@ async fn run_command_within(
     };
     let ask = ApprovalAsk {
         action: command.action(),
+        agents: agents_in(&command),
         what,
         summary: challenge.summary.clone(),
         text,
         deadline,
     };
     let Ok(answer) = tokio::time::timeout_at(deadline, approver.approve(ask)).await else {
+        approver.note(Level::Info, EXPIRED_LINE);
         return MoveOutcome::Expired;
     };
     let (key, signature) = match answer {
@@ -379,12 +459,17 @@ async fn run_command_within(
         ApprovalAnswer::Failed(why) => return MoveOutcome::Failed(why),
     };
     if Instant::now() >= deadline {
+        approver.note(Level::Info, LATE_LINE);
         return MoveOutcome::Expired;
     }
-    match mover
+    let result = mover
         .approved(&command, &key, &challenge.nonce, &signature, &mut on_event)
-        .await
-    {
+        .await;
+    approver.note(
+        Level::Info,
+        &result_line(&command, result.as_ref().map(|answer| answer.get())),
+    );
+    match result {
         Ok(answer) => MoveOutcome::Done(answer.get().to_owned()),
         Err(error) => MoveOutcome::Failed(words(error)),
     }

@@ -2,13 +2,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use std::time::Duration;
 
-use bridge_core::autostart::starts_in_the_tray;
+use bridge_core::autostart::{FIRST_REPORT_LIMIT, NO_REPORT_LINE, PageWaiter, starts_in_the_tray};
 use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
     KeyState, MacMover, demo_ask,
 };
+use bridge_core::log::{self, Area, Level};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 type CardChannel = Channel<Option<ApprovalCard>>;
 
@@ -148,12 +149,14 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     });
 }
 
-const HIDDEN_DEMO_WAIT: Duration = Duration::from_secs(6);
-
-fn show_demo_approval(elo: &Elo, wait: Duration) {
+fn show_demo_approval(elo: &Elo, page: Option<PageWaiter>) {
     let approvals = Arc::clone(&elo.approvals);
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(wait).await;
+        if let Some(page) = page
+            && !page.heard_within(FIRST_REPORT_LIMIT).await
+        {
+            log::write(Level::Info, Area::App, NO_REPORT_LINE);
+        }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
         approvals.approve(demo_ask(deadline)).await;
     });
@@ -162,12 +165,11 @@ fn show_demo_approval(elo: &Elo, wait: Duration) {
 pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
     watch_approvals(app, elo);
     if demo && demo_approval {
-        let wait = if starts_in_the_tray(std::env::args()) {
-            HIDDEN_DEMO_WAIT
-        } else {
-            Duration::ZERO
-        };
-        show_demo_approval(elo, wait);
+        let page = starts_in_the_tray(std::env::args())
+            .then(|| app.try_state::<crate::tray::PageHidden>())
+            .flatten()
+            .map(|seen| seen.waiter());
+        show_demo_approval(elo, page);
     }
     if !demo {
         open_pipe(Arc::clone(&elo.link));
@@ -253,7 +255,7 @@ mod pipe {
 mod hello {
     use std::sync::Arc;
 
-    use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem};
+    use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem, SignFailure};
     use bridge_win_sys::HelloError;
 
     struct WindowsHello;
@@ -261,8 +263,11 @@ mod hello {
     pub struct Hello;
 
     impl bridge_core::elo::Signer for Hello {
-        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
-            bridge_win_sys::sign(text).map_err(|why| why.to_string())
+        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+            bridge_win_sys::sign(text).map_err(|why| match why {
+                HelloError::Canceled => SignFailure::Canceled,
+                other => SignFailure::Failed(other.to_string()),
+            })
         }
     }
 
@@ -304,13 +309,15 @@ mod hello {
 
 #[cfg(not(windows))]
 mod hello {
-    use bridge_core::elo::{EloClient, KeyState, PairProblem};
+    use bridge_core::elo::{EloClient, KeyState, PairProblem, SignFailure};
 
     pub struct Hello;
 
     impl bridge_core::elo::Signer for Hello {
-        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, String> {
-            Err("este computador não tem o Windows Hello".to_owned())
+        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+            Err(SignFailure::Failed(
+                "este computador não tem o Windows Hello".to_owned(),
+            ))
         }
     }
 

@@ -59,6 +59,7 @@ struct GatedMac: EloMac {
     func seats() async -> ChannelSeats? { nil }
     func history() async -> GameHistory { GameHistory(sessions: []) }
     func settings() async -> MacSettings { await FakeEloMac().settings() }
+    func stuck() async -> [CrossingRecord] { [] }
 }
 
 @Suite struct EloLinkTests {
