@@ -6,8 +6,8 @@ param(
   [ValidateScript({ $_ -gt 0 -and $_ % 2 -eq 1 })]
   [int]$Samples = 3,
   [int]$Running = 0,
-  [double]$TrayMaxMB = 150,
-  [double]$TrayMaxCpu = 1,
+  [double]$TrayMaxMB = 100,
+  [double]$TrayMaxCpu = 0.2,
   [switch]$Tray
 )
 $ErrorActionPreference = "Stop"

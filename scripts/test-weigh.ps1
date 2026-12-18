@@ -54,11 +54,12 @@ try {
   Test-Shows "o pico vale, e não a mediana da média" "pico de 149.0 MB, o maior das 3 medidas, e 0.40% de CPU de média em 1 s, a mediana delas (90.0 MB de média)"
 
   $low = @("70.0 0.30 7 71.0 1", "70.0 0.35 7 71.0 1", "70.0 0.40 7 71.0 1")
-  Test-Weigh "falha" "na bandeja vale o teto da bandeja" $low @{ Tray = $true; TrayMaxCpu = 0.2 }
-  Test-Shows "a medida da bandeja diz que é da bandeja e o teto dela" "na bandeja: pico de 71.0 MB, o maior das 3 medidas, e 0.35% de CPU de média em 1 s, a mediana delas (70.0 MB de média), somando 7 processos (teto: 150 MB no pico e 0.2% de CPU)"
-  Test-Weigh "passa" "o teto da bandeja não vale com a janela à vista" $low @{ TrayMaxCpu = 0.2 }
-  Test-Weigh "falha" "o pico de memória também tem teto na bandeja" $low @{ Tray = $true; TrayMaxMB = 60 }
-
+  Test-Weigh "falha" "na bandeja vale o teto da bandeja, 0,2% de CPU" $low @{ Tray = $true }
+  Test-Shows "a medida da bandeja diz que é da bandeja e o teto dela" "na bandeja: pico de 71.0 MB, o maior das 3 medidas, e 0.35% de CPU de média em 1 s, a mediana delas (70.0 MB de média), somando 7 processos (teto: 100 MB no pico e 0.2% de CPU)"
+  Test-Weigh "passa" "o teto da bandeja não vale com a janela à vista" $low
+  Test-Weigh "passa" "na bandeja, abaixo do teto dela" @("60.0 0.05 7 62.0 1", "37.0 0.46 7 38.0 1", "54.0 0.02 7 61.0 1") @{ Tray = $true }
+  Test-Weigh "falha" "na bandeja, 110 MB de pico passa dos 100 MB" @("60.0 0.05 7 62.0 1", "90.0 0.05 7 110.0 1", "54.0 0.02 7 61.0 1") @{ Tray = $true }
+  
   $refused = $false
   try {
     & $weigh -Running $PID -Seconds 1 -Samples 2 *> $null
