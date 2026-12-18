@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -280,6 +281,16 @@ pub struct DemoStory {
     pub history: Vec<StoryFreeing>,
     #[serde(default)]
     pub requests: Option<StoryRequests>,
+    #[serde(default, rename = "macSettings")]
+    pub mac_settings: Option<StoryMacSettings>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StoryMacSettings {
+    pub live_crossing: bool,
+    pub stay_here: Vec<String>,
+    pub project_folders: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -593,19 +604,14 @@ impl DemoMac {
                 channels: true,
                 seats,
             },
-            settings: Some(MacSettings {
-                live_crossing: true,
-                stay_here: Some(vec!["notas-pessoais".to_owned()]),
-                project_folders: vec![
-                    ProjectFolder {
-                        project: "side-project".to_owned(),
-                        folder: "side-project".to_owned(),
-                    },
-                    ProjectFolder {
-                        project: "work/web-server".to_owned(),
-                        folder: "web-server".to_owned(),
-                    },
-                ],
+            settings: story.mac_settings.map(|told| MacSettings {
+                live_crossing: told.live_crossing,
+                stay_here: Some(told.stay_here),
+                project_folders: told
+                    .project_folders
+                    .into_iter()
+                    .map(|(project, folder)| ProjectFolder { project, folder })
+                    .collect(),
                 windows_hello: Some(WindowsHello {
                     registered: false,
                     sha256: None,
@@ -1085,6 +1091,29 @@ mod tests {
             assert!(said.is_err_and(|why| why.contains("de 0 a 5")), "{wrong:?}");
         }
         assert!(demo_session_count(["bridge", "--demo-sessions"]).is_err());
+    }
+
+    #[test]
+    fn the_demo_mac_settings_come_from_the_story_both_bridges_read() {
+        let told = demo_story()
+            .mac_settings
+            .expect("the story tells the Mac settings");
+        let settings = DemoMac::reading()
+            .settings
+            .expect("the demo Mac sends its settings");
+        assert_eq!(settings.live_crossing, told.live_crossing);
+        assert_eq!(settings.stay_here, Some(told.stay_here.clone()));
+        assert_eq!(told.stay_here, vec!["notas-pessoais".to_owned()]);
+        let folders: Vec<(String, String)> = settings
+            .project_folders
+            .into_iter()
+            .map(|kept| (kept.project, kept.folder))
+            .collect();
+        assert_eq!(
+            folders,
+            told.project_folders.into_iter().collect::<Vec<_>>()
+        );
+        assert!(!folders.is_empty());
     }
 
     #[tokio::test]
