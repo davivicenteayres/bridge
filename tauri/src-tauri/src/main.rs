@@ -300,6 +300,7 @@ fn main() -> ExitCode {
             agents::new_session_name,
             game_mode::windows_mode,
             mac_view::mac_view,
+            mac_view::look_at_mac,
             game_mode::switch_windows_mode,
             game_mode::cancel_windows_mode,
             history::game_history,

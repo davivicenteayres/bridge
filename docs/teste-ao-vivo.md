@@ -597,6 +597,9 @@ do passo 1 de lá é o que fica aberto desde o começo desta parte.
    os botões que mudam o Mac ficam desligados. Anotar o tempo do Repouso até o rodapé mudar.
 4. **O Mac acorda:** o elo volta sozinho (o Mac religa esperando 2 s, 4 s… até 60 s), e o rodapé
    volta a "Mac · conectado".
+5. **Atualizar** (T6626): com o elo de volta, apertar a seta à direita das abas da Bridge do Windows.
+   Ela fica apagada enquanto olha os dois computadores e volta em poucos segundos, e o cartão do Mac
+   segue ao vivo. Anotar quanto tempo ela ficou apagada.
 → caixa **"O caminho Windows→Mac escolhido pelo dono e provado ao vivo"**.
 
 ## W6. Windows Hello

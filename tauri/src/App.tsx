@@ -11,6 +11,8 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { RefreshButton } from "./shell/RefreshButton.tsx";
+import { RefreshContext, refresher } from "./shell/refresh.ts";
 import { noTrayAsks, trayAsks, useTrayAsks, type TrayAsks } from "./shell/trayAsk.ts";
 import { tellCore, watchVisibility } from "./shell/visibility.ts";
 import { Tabs } from "./shell/Tabs.tsx";
@@ -105,6 +107,7 @@ export function Shell({
       <div className="frame" inert={covered}>
         <nav className="top">
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
+          <RefreshButton />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
           <Content tab={tab} here={here} link={link} marked={focus?.request ?? null} asks={asks} />
@@ -129,6 +132,7 @@ export function App() {
   const link = useLink();
   const status = useShellStatus();
   const approval = useApproval();
+  const [refresh] = useState(refresher);
   const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
@@ -192,17 +196,19 @@ export function App() {
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
   return (
-    <MacViewProvider>
-      <Shell
-        key={start}
-        here={here}
-        link={link}
-        status={status}
-        start={start}
-        over={over}
-        focus={focus}
-        asks={asks}
-      />
-    </MacViewProvider>
+    <RefreshContext value={refresh}>
+      <MacViewProvider>
+        <Shell
+          key={start}
+          here={here}
+          link={link}
+          status={status}
+          start={start}
+          over={over}
+          focus={focus}
+          asks={asks}
+        />
+      </MacViewProvider>
+    </RefreshContext>
   );
 }
