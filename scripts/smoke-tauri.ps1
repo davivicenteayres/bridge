@@ -43,9 +43,21 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   Clear-OtherWindows $process.Id
   Start-Sleep -Milliseconds 500
   $state = $null
-  if (-not $window.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)) {
-    throw "$what, a janela da Bridge devia deixar a acessibilidade mudar o estado dela (o WindowPattern), e não deixa."
+  $tries = 0
+  while (-not $window.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state) -and $tries -lt 20) {
+    $tries++
+    Start-Sleep -Milliseconds 250
+    $process.Refresh()
+    if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+      $handle = $process.MainWindowHandle
+      $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+    }
   }
+  if ($null -eq $state) {
+    $about = $window.Current
+    throw "$what, a janela da Bridge devia deixar a acessibilidade mudar o estado dela (o WindowPattern), e em 5 s não deixou. A janela que o processo dá: '$($about.Name)', classe $($about.ClassName), $($about.ControlType.ProgrammaticName), handle $handle."
+  }
+  if ($tries -gt 0) { Write-Host "$what, o WindowPattern da janela só veio depois de $tries tentativa(s) de 250 ms (handle $handle)." }
   if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
     $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
   }
