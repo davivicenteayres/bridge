@@ -169,6 +169,7 @@ function running(name: string): AgentLine {
     attachCommand: null,
     resumeCommand: null,
     opensTerminal: false,
+    goesToTerminal: false,
     parked: null,
     role: null,
     runningSinceMs: null,

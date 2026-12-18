@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { answerKey, changeWatcher, failedKey } from "./changes.ts";
 import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
+import { documentPage, lookWhileShown, type Page } from "./shell/looking.ts";
 
 export const shownValues = [
   "working",
@@ -30,6 +31,7 @@ export type AgentLine = {
   attachCommand: string | null;
   resumeCommand: string | null;
   opensTerminal: boolean;
+  goesToTerminal: boolean;
   parked: string | null;
   runningSinceMs: number | null;
   role: Role | null;
@@ -127,7 +129,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const shown = parseShown(value["shown"]);
   const role = parseRole(value["role"]);
   const seat = parseSeat(value["seat"]);
-  const { inTerminal, canResume, opensTerminal } = value;
+  const { inTerminal, canResume, opensTerminal, goesToTerminal } = value;
   if (
     id === null ||
     label === null ||
@@ -145,7 +147,8 @@ export function parseLine(value: unknown): AgentLine | null {
     shown === null ||
     typeof inTerminal !== "boolean" ||
     typeof canResume !== "boolean" ||
-    typeof opensTerminal !== "boolean"
+    typeof opensTerminal !== "boolean" ||
+    typeof goesToTerminal !== "boolean"
   ) {
     return null;
   }
@@ -163,6 +166,7 @@ export function parseLine(value: unknown): AgentLine | null {
     attachCommand,
     resumeCommand,
     opensTerminal,
+    goesToTerminal,
     parked,
     runningSinceMs,
     role,
@@ -332,6 +336,7 @@ export type AgentActions = {
   resume: (line: AgentLine) => void;
   copy: (line: AgentLine, choice: Copy) => void;
   terminal: (line: AgentLine) => void;
+  goToTerminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
   confirm: () => void;
   cancel: () => void;
@@ -341,7 +346,10 @@ export type LineNotes = Record<string, Note | undefined>;
 
 const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
-export function useAgents(every = 10_000): {
+export function useAgents(
+  every = 10_000,
+  page: Page = documentPage,
+): {
   agents: AgentsState;
   busy: ReadonlySet<string>;
   notes: LineNotes;
@@ -372,14 +380,7 @@ export function useAgents(every = 10_000): {
     }
   }, []);
 
-  useEffect(() => {
-    const first = window.setTimeout(() => void look(), 0);
-    const timer = window.setInterval(() => void look(), every);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-    };
-  }, [look, every]);
+  useEffect(() => lookWhileShown(() => void look(), page, every), [look, page, every]);
 
   const act = useCallback(
     async (line: AgentLine, run: () => Promise<Note>) => {
@@ -416,6 +417,16 @@ export function useAgents(every = 10_000): {
           const opened: unknown = await invoke("open_in_terminal", { shortId });
           return typeof opened === "string"
             ? { text: opened, problem: false }
+            : { text: unknownAnswer, problem: true };
+        });
+    },
+    goToTerminal: (line) => {
+      const sessionId = line.sessionId;
+      if (sessionId && line.goesToTerminal)
+        void act(line, async () => {
+          const brought: unknown = await invoke("go_to_terminal", { sessionId });
+          return typeof brought === "string"
+            ? { text: brought, problem: false }
             : { text: unknownAnswer, problem: true };
         });
     },

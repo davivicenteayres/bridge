@@ -31,6 +31,7 @@ const line = {
   attachCommand: "claude attach 4c86d518",
   resumeCommand: "claude --resume 7f3c2a10-0000-4000-8000-0000000000b1",
   opensTerminal: false,
+  goesToTerminal: false,
   parked: null,
   role: null,
   runningSinceMs: null,
@@ -174,6 +175,27 @@ test("a seat waiting for the person turns the character to needs-you, and no tas
   expect(taskWords({ ...seat, task: null })).toBe("sem tarefa");
 });
 
+test("a line says whether it goes to its terminal, or it is refused", () => {
+  const open = { ...line, inTerminal: true, goesToTerminal: true };
+  const view = parseAgents({
+    computer: "windows",
+    background: [],
+    inTerminal: [open],
+    problem: null,
+  });
+  expect(view?.inTerminal[0]?.goesToTerminal).toBe(true);
+  for (const wrong of [{ goesToTerminal: "yes" }, { goesToTerminal: undefined }]) {
+    expect(
+      parseAgents({
+        computer: "windows",
+        background: [],
+        inTerminal: [{ ...open, ...wrong }],
+        problem: null,
+      }),
+    ).toBeNull();
+  }
+});
+
 test("a line says whether it opens in the terminal, or it is refused", () => {
   const view = parseAgents({
     computer: "windows",
@@ -255,6 +277,7 @@ test("the start of a running session is checked before it becomes a number", () 
     attachCommand: null,
     resumeCommand: null,
     opensTerminal: false,
+    goesToTerminal: false,
     parked: null,
     role: null,
     seat: null,
