@@ -14,8 +14,9 @@ New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
 
-function Save-Screen([string]$path) {
+function Save-Screen([string]$path, $box = $null) {
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  if ($null -ne $box) { $bounds = New-Object System.Drawing.Rectangle ([int]$box.X), ([int]$box.Y), ([int]$box.Width), ([int]$box.Height) }
   $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
   $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
@@ -41,13 +42,8 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
   (New-Object -ComObject Shell.Application).MinimizeAll()
   Start-Sleep -Milliseconds 700
-  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  foreach ($other in @(Get-OtherWindows $process.Id)) {
-    $move = $null
-    if ($other.TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$move) -and $move.Current.CanMove) {
-      $move.Move($screen.Right + 100, $screen.Bottom + 100)
-    }
-  }
+  Clear-OtherWindows $process.Id
+  Start-Sleep -Milliseconds 500
   $state = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
   if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
     $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
@@ -75,8 +71,15 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
     throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
   }
-  $others = @(Get-OtherWindows $process.Id | ForEach-Object { "'$($_.Current.Name)' ($($_.Current.ClassName), pid $($_.Current.ProcessId))" })
-  if ($others.Count -gt 0) { throw "$what, só a Bridge e a barra de tarefas deviam estar à vista, e também estão: $($others -join '; ')." }
+  $behind = @()
+  $aside = @()
+  foreach ($other in @(Get-OtherWindows $process.Id)) {
+    $said = "$($other.Said), em $($other.Box)"
+    if ($other.Box.IntersectsWith($box)) { $behind += $said } else { $aside += $said }
+  }
+  if ($behind.Count -gt 0) { throw "$what, nenhuma janela devia ficar atrás da Bridge ($box), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ')." }
+  if ($aside.Count -gt 0) { Write-Host "$what, fora da janela da Bridge e fora do print: $($aside -join '; ')." }
+  return $box
 }
 
 function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
@@ -96,11 +99,46 @@ function Get-OtherWindows([int]$keep) {
   $root = [System.Windows.Automation.AutomationElement]::RootElement
   $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
   foreach ($other in $windows) {
-    $about = $other.Current
-    if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $about.BoundingRectangle.IsEmpty) { continue }
-    $pattern = $null
-    if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
-    $other
+    try {
+      $about = $other.Current
+      $box = $about.BoundingRectangle
+      if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $box.IsEmpty) { continue }
+      $pattern = $null
+      if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
+      [pscustomobject]@{ Element = $other; ClassName = $about.ClassName; Box = $box; Said = "'$($about.Name)' ($($about.ClassName), pid $($about.ProcessId))" }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException] {
+      # A janela fechou enquanto era lida, então ela já não está à vista.
+    }
+  }
+}
+
+function Clear-OtherWindows([int]$keep) {
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  foreach ($other in @(Get-OtherWindows $keep)) {
+    $done = "ficou onde estava"
+    try {
+      $state = $null
+      $move = $null
+      $hasState = $other.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)
+      if ($hasState -and $env:GITHUB_ACTIONS -eq "true" -and $other.ClassName -eq "#32770") {
+        $state.Close()
+        $done = "fechada, porque é um diálogo que a máquina do CI deixou aberto"
+      }
+      elseif ($hasState -and $state.Current.CanMinimize) {
+        $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Minimized)
+        $done = "minimizada"
+      }
+      elseif ($other.Element.TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$move) -and $move.Current.CanMove) {
+        $move.Move($screen.Right + 100, $screen.Bottom + 100)
+        $done = "movida pra fora da tela"
+      }
+    }
+    catch {
+      # Uma janela que não deixa mexer fica onde está; a checagem do fim diz se ela ficou atrás da Bridge.
+      $done = "ficou onde estava ($($_.Exception.Message))"
+    }
+    Write-Host "antes do print, a janela $($other.Said), em $($other.Box): $done."
   }
 }
 
@@ -301,8 +339,8 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
-        Set-ShotFrame $tab "na aba '$section' ($theme)"
-        Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png")
+        $box = Set-ShotFrame $tab "na aba '$section' ($theme)"
+        Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png") $box
       }
       finally {
         if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
@@ -328,8 +366,8 @@ if ($Demo) {
           }
           $read = [math]::Round($clock.Elapsed.TotalSeconds, 1)
           Start-Sleep -Seconds 2
-          Set-ShotFrame $look "com --demo-glass $glass, na aba '$section' ($theme)"
-          Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
+          $box = Set-ShotFrame $look "com --demo-glass $glass, na aba '$section' ($theme)"
+          Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png") $box
           $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
           Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
           if ($texts -notcontains $name) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
