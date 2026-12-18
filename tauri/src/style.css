@@ -523,6 +523,25 @@ small {
   align-items: center;
 }
 
+.request-build {
+  gap: 10px;
+}
+
+.request-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.request-rows dt {
+  color: var(--secondary);
+}
+
+.request-rows dd {
+  margin: 0;
+}
+
 .buttons {
   margin-left: auto;
   display: flex;

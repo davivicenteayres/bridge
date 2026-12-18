@@ -23,6 +23,7 @@ fn view() -> MacView {
                 folder: "side-project".to_owned(),
             }],
         }),
+        builds: None,
         starts: vec![MacPreset {
             id: "builder".to_owned(),
             name: "Builder".to_owned(),
