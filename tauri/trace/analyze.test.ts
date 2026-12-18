@@ -39,15 +39,15 @@ test("within the limits passes, and each number over says which and by how much"
     judge({
       ...good,
       steps: [{ step: "aba Ponte", ms: 200 }],
-      longTasks: [60, 70, 80, 90],
-      droppedFrames: 31,
+      longTasks: [60, 70],
+      droppedFrames: 13,
       idleAnimationFrames: 3,
       idleAnimations: 1,
     }),
   ).toEqual([
-    "aba Ponte levou 200 ms do clique ao quadro, o teto é 150 ms.",
-    "4 tarefas acima de 50 ms, o teto é 3.",
-    "31 quadros perdidos, o teto é 30.",
+    "aba Ponte levou 200 ms do clique ao quadro, o teto é 100 ms.",
+    "2 tarefas acima de 50 ms, o teto é 1.",
+    "13 quadros perdidos, o teto é 12.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);

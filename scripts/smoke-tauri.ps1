@@ -199,15 +199,17 @@ finally {
 }
 
 if ($Demo) {
-  foreach ($section in @("bridge", "presets", "requests", "history", "settings")) {
-    $tab = Open-Bridge @("--demo", "--section", $section)
-    try {
-      Start-Sleep -Seconds 6
-      if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section'" }
-      Save-Screen (Join-Path $shots "bridge-windows-$section-$sha.png")
-    }
-    finally {
-      if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
+  foreach ($theme in @("light", "dark")) {
+    foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
+      $tab = Open-Bridge @("--demo", "--section", $section, "--demo-$theme")
+      try {
+        Start-Sleep -Seconds 6
+        if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
+        Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png")
+      }
+      finally {
+        if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
+      }
     }
   }
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
@@ -364,7 +366,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {
