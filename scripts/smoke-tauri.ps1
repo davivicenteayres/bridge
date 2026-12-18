@@ -280,6 +280,7 @@ if ($Demo) {
           }
           $read = [math]::Round($clock.Elapsed.TotalSeconds, 1)
           Start-Sleep -Seconds 2
+          Set-ShotFrame $look "com --demo-glass $glass, na aba '$section' ($theme)"
           Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
           $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
           Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
