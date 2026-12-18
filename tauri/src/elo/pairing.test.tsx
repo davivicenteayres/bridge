@@ -5,6 +5,7 @@ import { SettingsScreen } from "../tabs/SettingsTab.tsx";
 import { PairCard } from "./PairCard.tsx";
 import {
   formatCode,
+  macKeyOf,
   pairCard,
   pairTexts,
   parseCode,
@@ -15,8 +16,8 @@ import {
   type KeyView,
 } from "./pairing.ts";
 
-const noKey: KeyView = { state: "read", supported: true, hasKey: false };
-const withKey: KeyView = { state: "read", supported: true, hasKey: true };
+const noKey: KeyView = { state: "read", supported: true, hasKey: false, sha256: null };
+const withKey: KeyView = { state: "read", supported: true, hasKey: true, sha256: null };
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
 
@@ -144,7 +145,11 @@ test("a failure shows the reason and lets the person try again", () => {
 
 test("a Windows without Hello or a key that can't be read has no button", () => {
   expect(
-    pairCard("ligado", { state: "read", supported: false, hasKey: false }, { state: "idle" }),
+    pairCard(
+      "ligado",
+      { state: "read", supported: false, hasKey: false, sha256: null },
+      { state: "idle" },
+    ),
   ).toEqual({
     says: [pairTexts.noHello],
     problem: null,
@@ -238,4 +243,47 @@ test("when the key could not be read, the card says why and offers to try again 
   );
   expect(asking.buttons.map((button) => button.action)).toEqual(["confirmRemove", "cancel"]);
   expect(readProblem("x")).toBe("Não deu pra ler a chave do Windows Hello: x.");
+});
+
+const digest = "105f39bc253e0ecdf8d2e4e46fe9efc9e707203069112301538c0a446cf5ecd2";
+const other = "ab".repeat(32);
+const mine: KeyView = { state: "read", supported: true, hasKey: true, sha256: digest };
+
+test("the key state keeps only a lowercase sha256 of this Windows key", () => {
+  expect(parseKeyState({ supported: true, hasKey: true, sha256: digest })).toEqual(mine);
+  expect(parseKeyState({ supported: true, hasKey: true, sha256: digest.toUpperCase() })).toEqual({
+    ...mine,
+    sha256: null,
+  });
+});
+
+test("what the Mac says about the key: an old Mac, no key, this key or another", () => {
+  expect(macKeyOf(mine, null)).toBe("unknown");
+  expect(macKeyOf(mine, { registered: false, sha256: null })).toBe("none");
+  expect(macKeyOf(mine, { registered: true, sha256: digest })).toBe("same");
+  expect(macKeyOf(mine, { registered: true, sha256: other })).toBe("other");
+  expect(macKeyOf(mine, { registered: true, sha256: null })).toBe("unknown");
+  expect(macKeyOf(noKey, { registered: true, sha256: digest })).toBe("unknown");
+  expect(macKeyOf({ state: "reading" }, { registered: true, sha256: digest })).toBe("unknown");
+});
+
+test("when the Mac has this key the card says so and Registrar no Mac is gone", () => {
+  const card = pairCard("ligado", mine, { state: "idle" }, "same");
+  expect(card.says).toEqual([pairTexts.macHasThis]);
+  expect(card.says.join(" ")).not.toContain("Registre no Mac");
+  expect(card.buttons.map((button) => button.action)).toEqual(["again", "remove"]);
+});
+
+test("when the Mac has another key the card says so and keeps Registrar no Mac", () => {
+  const card = pairCard("ligado", mine, { state: "idle" }, "other");
+  expect(card.says).toEqual([pairTexts.macHasOther, pairTexts.hasKey]);
+  expect(card.buttons.map((button) => button.action)).toEqual(["register", "again", "remove"]);
+  const fresh = pairCard("ligado", noKey, { state: "idle" }, "other");
+  expect(fresh.says).toEqual([pairTexts.macHasOther, pairTexts.needed]);
+});
+
+test("an old Mac or a Mac without the key keeps today's words", () => {
+  for (const onMac of ["unknown", "none"] as const) {
+    expect(pairCard("ligado", mine, { state: "idle" }, onMac).says).toEqual([pairTexts.hasKey]);
+  }
 });

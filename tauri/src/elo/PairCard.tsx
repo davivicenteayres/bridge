@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import type { WindowsHello } from "../mac/macView.ts";
 import type { EloLinkState } from "./link.ts";
 import {
   corePairing,
   formatCode,
+  macKeyOf,
   pairCard,
   pairTexts,
   problemOf,
@@ -61,9 +63,11 @@ export function PairCard({
 
 export function LivePairCard({
   link,
+  onMac = null,
   source = corePairing,
 }: {
   link: EloLinkState | null;
+  onMac?: WindowsHello | null;
   source?: PairSource;
 }) {
   const [key, setKey] = useState<KeyView>({ state: "reading" });
@@ -136,5 +140,5 @@ export function LivePairCard({
     );
   }
 
-  return <PairCard model={pairCard(link, key, view)} onAction={onAction} />;
+  return <PairCard model={pairCard(link, key, view, macKeyOf(key, onMac))} onAction={onAction} />;
 }
