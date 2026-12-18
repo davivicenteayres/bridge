@@ -6,8 +6,8 @@ use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
-    self, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionError, SessionResume,
-    Sessions,
+    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
+    Sessions, Woken,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
@@ -179,8 +179,14 @@ pub async fn resume_agent(
         options: Vec::new(),
         name: None,
     };
-    match agents.sessions.resume(&request).await {
-        Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
+    match agents.sessions.wake(&request).await {
+        Ok(Woken::AlreadyRunning(Some(CopyStop {
+            short_id,
+            problem: Some(error),
+        }))) => Err(format!(
+            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+        )),
+        Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
     }
 }
