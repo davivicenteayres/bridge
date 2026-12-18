@@ -360,7 +360,7 @@ if ($Demo) {
           $names = if ($section -eq "settings") { @("Neste Windows", "Abrir com o Windows", "Vidro da janela") } else { @("Voc$([char]0xEA) est$([char]0xE1) no Windows.") }
           $name = $names -join "', '"
           $texts = @()
-          for ($i = 0; $i -lt 30 -and @($names | Where-Object { $texts -notcontains $_ }).Count -gt 0; $i++) {
+          for ($i = 0; $i -lt $LoadSeconds * 2 -and @($names | Where-Object { $texts -notcontains $_ }).Count -gt 0; $i++) {
             Start-Sleep -Milliseconds 500
             if ($look.HasExited) { Stop-Exited $look "com --demo-glass $glass, o app fechou sozinho na aba '$section' ($theme)" }
             $look.Refresh()
@@ -370,8 +370,11 @@ if ($Demo) {
           Start-Sleep -Seconds 2
           $box = Set-ShotFrame $look "com --demo-glass $glass, na aba '$section' ($theme)"
           Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png") $box
-          $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
-          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
+          $lookLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log"
+          $loaded = Get-LoadTime $lookLog $look.Id
+          $kicked = (Test-Path -LiteralPath $lookLog) -and (Select-String -LiteralPath $lookLog -SimpleMatch "a janela pediu o endere" -Quiet)
+          $kick = if ($kicked) { " A página não tinha começado em 10 s, e a Bridge pediu o endereço do app de novo." } else { "" }
+          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir.$kick"
           if (@($names | Where-Object { $texts -notcontains $_ }).Count -gt 0) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
           if ($section -eq "settings") {
             $order = @($texts | Where-Object { $names -contains $_ -or $_ -eq "Conex$([char]0xE3)o com o Mac" } | Select-Object -Unique)
