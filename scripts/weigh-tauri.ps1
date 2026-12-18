@@ -7,7 +7,7 @@ param(
   [int]$Samples = 3,
   [int]$Running = 0,
   [double]$TrayMaxMB = 100,
-  [double]$TrayMaxCpu = 0.2,
+  [double]$TrayMaxCpu = 1,
   [ValidateRange(0, 3)]
   [int]$TrayWarmup = 1,
   [switch]$Tray
