@@ -72,48 +72,52 @@ export function DayEndCard({
   const [confirming, setConfirming] = useState(false);
   const blocked = busy || dayEnd.running !== null;
   return (
-    <Glass className="day-end" label={dayEndLabel}>
-      <div className="day-end-head">
-        <div>
-          <p className="secondary small">{dayEndLabel}</p>
-          <h2 className="day-end-title">{dayEndHeadline(facts)}</h2>
-          <p className="secondary">{dayEndDetail(facts)}</p>
-        </div>
-        <div className="day-end-buttons">
-          {facts.windowsFree ? (
+    <>
+      <Glass className="day-end" label={dayEndLabel}>
+        <div className="day-end-head">
+          <div>
+            <p className="secondary small">{dayEndLabel}</p>
+            <h2 className="day-end-title">{dayEndHeadline(facts)}</h2>
+            <p className="secondary">{dayEndDetail(facts)}</p>
+          </div>
+          <div className="day-end-buttons">
+            {facts.windowsFree ? (
+              <button
+                type="button"
+                className="capsule primary"
+                disabled={blocked}
+                onClick={() => dayEnd.run("resume", facts.withMac)}
+              >
+                Retomar
+              </button>
+            ) : null}
             <button
               type="button"
-              className="capsule primary"
-              disabled={blocked}
-              onClick={() => dayEnd.run("resume", facts.withMac)}
+              className="capsule danger"
+              disabled={blocked || !canTurnOff(facts)}
+              onClick={() => setConfirming(true)}
             >
-              Retomar
+              {offButton(facts)}
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="capsule danger"
-            disabled={blocked || !canTurnOff(facts)}
-            onClick={() => setConfirming(true)}
-          >
-            {offButton(facts)}
-          </button>
+          </div>
         </div>
-      </div>
-      {dayEnd.running ? (
-        <p className="secondary small" role="status">
-          {runningLine(dayEnd.running)}
-        </p>
-      ) : null}
-      {dayEnd.progress?.mac ? <p className="secondary small">Mac: {dayEnd.progress.mac}</p> : null}
-      {dayEnd.progress && dayEnd.progress.windows.lines.length > 0 ? (
-        <ProgressList progress={dayEnd.progress.windows} />
-      ) : null}
-      {dayEnd.message ? (
-        <p className={dayEnd.ok ? "done-line small" : "problem small"} role="status">
-          {dayEnd.message}
-        </p>
-      ) : null}
+        {dayEnd.running ? (
+          <p className="secondary small" role="status">
+            {runningLine(dayEnd.running)}
+          </p>
+        ) : null}
+        {dayEnd.progress?.mac ? (
+          <p className="secondary small">Mac: {dayEnd.progress.mac}</p>
+        ) : null}
+        {dayEnd.progress && dayEnd.progress.windows.lines.length > 0 ? (
+          <ProgressList progress={dayEnd.progress.windows} />
+        ) : null}
+        {dayEnd.message ? (
+          <p className={dayEnd.ok ? "done-line small" : "problem small"} role="status">
+            {dayEnd.message}
+          </p>
+        ) : null}
+      </Glass>
       {confirming ? (
         <ConfirmDayEnd
           facts={facts}
@@ -124,6 +128,6 @@ export function DayEndCard({
           onCancel={() => setConfirming(false)}
         />
       ) : null}
-    </Glass>
+    </>
   );
 }
