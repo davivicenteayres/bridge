@@ -29,16 +29,15 @@ function Save-Screen([string]$path, $box = $null) {
 }
 
 function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
-  $process.Refresh()
-  $handle = $process.MainWindowHandle
-  if ($handle -eq [IntPtr]::Zero) { throw "$what, a página já tinha aparecido, mas o processo não deu a janela pra ser posta dentro da tela antes do print." }
+  $window = Get-BridgeWindow $process
+  if ($null -eq $window) { throw "$what, a página já tinha aparecido, mas o processo não tem uma janela 'Bridge' pra ser posta dentro da tela antes do print." }
+  $handle = [IntPtr]$window.Current.NativeWindowHandle
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   $margin = 16
   $width = [math]::Min(1120, $area.Width - 2 * $margin)
   $height = [math]::Min(760, $area.Height - 2 * $margin)
   $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
   $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
   Clear-OtherWindows $process.Id
   Start-Sleep -Milliseconds 500
   $state = $null
@@ -87,6 +86,13 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   if ($behind.Count -gt 0) { throw "$what, nenhuma janela devia ficar atrás da Bridge ($box), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ')." }
   if ($aside.Count -gt 0) { Write-Host "$what, fora da janela da Bridge e fora do print: $($aside -join '; ')." }
   return $box
+}
+
+function Get-BridgeWindow([System.Diagnostics.Process]$process) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $mine = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, "Bridge")
+  return $root.FindFirst([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.AndCondition]::new($mine, $named))
 }
 
 function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
