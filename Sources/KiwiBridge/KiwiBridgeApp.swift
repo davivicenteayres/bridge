@@ -27,7 +27,6 @@ struct KiwiBridgeApp: App {
     var body: some Scene {
         Window("Bridge", id: "main") {
             RootView()
-                .themed(demo: Self.demoColors)
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)

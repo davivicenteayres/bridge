@@ -37,7 +37,7 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 
 Hex fixo só existe em dois lugares: as cores dos papéis (§5) e o selo do Channels. O resto vem do sistema.
 
-**Com um tema de cor (T9808, spec #9771, no Mac):** o padrão "Bridge" é tudo o que está acima, sem mudar nada. Com um tema escolhido, o fundo, o vidro dos cartões (`bg-2` por cima do vidro), os três textos (`ink`, `ink-2`, `ink-3`), o destaque (`accent`) e os estados saem do tema, com o mesmo sentido: verde é o `live`, laranja é o `decide`, vermelho é o `alert`. As cores dos papéis ficam fixas em todo tema, porque são identidade (#9827).
+**Com um tema de cor (T9808, spec #9771, no Mac):** o padrão "Bridge" é tudo o que está acima, sem mudar nada. Com um tema escolhido, o fundo, o vidro dos cartões (`bg-2` por cima do vidro), os três textos (`ink`, `ink-2`, `ink-3`) e os estados saem do tema (o destaque, `accent`, entra nos controles de escolha com o Aparência, T9809), com o mesmo sentido: verde é o `live`, laranja é o `decide`, vermelho é o `alert`. As cores dos papéis ficam fixas em todo tema, porque são identidade (#9827).
 
 O que está escolhido ou ligado num controle (a opção da escolha segmentada, o interruptor ligado, a barra, o anel de foco) usa a **cor de destaque do sistema**, como no Mac, e não o verde: o verde é estado, o destaque é escolha. Na Bridge do Windows (T8415), a cor vem do próprio Windows, com o tom que ele usa em cada tema (no claro, o mais escuro, com texto branco; no escuro, o mais claro, com texto escuro). Se não der pra ler, fica o azul de fábrica do Windows nos mesmos dois tons. A cor é lida ao abrir e cada vez que a janela volta a ficar à vista: quem troca o destaque com a Bridge na frente vê a cor nova quando ela some e volta.
 

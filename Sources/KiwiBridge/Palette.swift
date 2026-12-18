@@ -13,12 +13,6 @@ struct Palette: Equatable {
 
     var tones: ThemeTones?
 
-    var ink: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.ink)) } ?? AnyShapeStyle(.primary) }
-    var ink2: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.ink2)) } ?? AnyShapeStyle(.secondary) }
-    var ink3: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.ink3)) } ?? AnyShapeStyle(.tertiary) }
-    var accent: Color? { tones.map { Color($0.accent) } }
-    var onAccent: Color? { tones.map { Color($0.onAccent) } }
-    var line: Color? { tones.map { Color($0.line) } }
     var base: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.bg)) } ?? AnyShapeStyle(.background) }
     var backdrop: [Color] { tones.map { $0.backdrop.map { Color($0) } } ?? [.blue, .purple, .pink] }
     var glow: Color { tones.map { Color($0.glow) } ?? .green }
@@ -84,10 +78,13 @@ struct Themed: ViewModifier {
 
     func body(content: Content) -> some View {
         let palette = Palette(choice: demo ?? ThemeChoice(mode: mode, dark: dark, light: light), scheme: scheme)
-        content
-            .environment(\.palette, palette)
-            .foregroundStyle(palette.ink, palette.ink2, palette.ink3)
-            .tint(palette.accent)
+        if let tones = palette.tones {
+            content
+                .environment(\.palette, palette)
+                .foregroundStyle(Color(tones.ink), Color(tones.ink2), Color(tones.ink3))
+        } else {
+            content.environment(\.palette, palette)
+        }
     }
 }
 

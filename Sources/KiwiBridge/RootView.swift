@@ -41,6 +41,10 @@ struct RootView: View {
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
     var body: some View {
+        page.themed(demo: KiwiBridgeApp.demoColors)
+    }
+
+    private var page: some View {
         ScrollView {
             Group {
                 switch tab {
