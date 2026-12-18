@@ -24,7 +24,7 @@ body {
       color-mix(in srgb, var(--backdrop-purple) calc(var(--backdrop-tint) * 100%), transparent),
       color-mix(in srgb, var(--backdrop-pink) calc(var(--backdrop-tint) * 80%), transparent)
     ),
-    Canvas;
+    var(--backdrop-base);
   background-attachment: fixed;
 }
 
