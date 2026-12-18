@@ -9,6 +9,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { noTrayAsks, trayAsks, useTrayAsks, type TrayAsks } from "./shell/trayAsk.ts";
 import { tellCore, watchVisibility } from "./shell/visibility.ts";
 import { Tabs } from "./shell/Tabs.tsx";
 import { unknownStatus, useShellStatus, type ShellStatus } from "./shell/status.ts";
@@ -21,12 +22,22 @@ import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
 import { LiveRequestsTab, waitingBuilds } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
-function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
+function Content({
+  tab,
+  here,
+  link,
+  asks,
+}: {
+  tab: TabId;
+  here: Here;
+  link: EloLinkState | null;
+  asks: TrayAsks;
+}) {
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      return <LiveBridgeTab here={here} demo={demo} />;
+      return <LiveBridgeTab here={here} demo={demo} asks={asks} />;
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
@@ -44,14 +55,18 @@ export function Shell({
   status = unknownStatus,
   start = firstTab,
   over,
+  asks = noTrayAsks,
 }: {
   here: Here;
   link?: EloLinkState | null;
   status?: ShellStatus;
   start?: TabId;
   over?: ReactNode | undefined;
+  asks?: TrayAsks;
 }) {
   const [tab, setTab] = useState<TabId>(start);
+
+  useEffect(() => asks.subscribe(() => setTab("bridge")), [asks]);
   const mac = hereComputer(here) === "mac";
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
@@ -81,7 +96,7 @@ export function Shell({
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} link={link} />
+          <Content tab={tab} here={here} link={link} asks={asks} />
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
@@ -103,6 +118,8 @@ export function App() {
   const link = useLink();
   const status = useShellStatus();
   const approval = useApproval();
+  const [asks] = useState(trayAsks);
+  useTrayAsks(asks);
 
   useEffect(() => watchVisibility(document, tellCore), []);
 
@@ -162,7 +179,15 @@ export function App() {
     ) : undefined;
   return (
     <MacViewProvider>
-      <Shell key={start} here={here} link={link} status={status} start={start} over={over} />
+      <Shell
+        key={start}
+        here={here}
+        link={link}
+        status={status}
+        start={start}
+        over={over}
+        asks={asks}
+      />
     </MacViewProvider>
   );
 }

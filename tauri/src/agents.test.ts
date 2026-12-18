@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  copyChoices,
   lineMood,
   lookKey,
   moodOf,
@@ -28,6 +29,7 @@ const line = {
   canResume: false,
   endAction: "Parar",
   attachCommand: "claude attach 4c86d518",
+  resumeCommand: "claude --resume 7f3c2a10-0000-4000-8000-0000000000b1",
   opensTerminal: false,
   parked: null,
   role: null,
@@ -192,6 +194,36 @@ test("a line says whether it opens in the terminal, or it is refused", () => {
   }
 });
 
+test("the menu copies only what the line has, and a resume command that is not text refuses the line", () => {
+  const view = parseAgents({
+    computer: "windows",
+    background: [line],
+    inTerminal: [],
+    problem: null,
+  });
+  const parsed = view?.background[0];
+  if (!parsed) throw new Error("the line did not parse");
+  expect(parsed.resumeCommand).toBe("claude --resume 7f3c2a10-0000-4000-8000-0000000000b1");
+  expect(copyChoices(parsed).map((choice) => choice.label)).toEqual([
+    "Copiar comando de abrir",
+    "Copiar a pasta",
+    "Copiar sessão do Claude",
+    "Copiar comando de retomar",
+  ]);
+  const bare = { ...parsed, attachCommand: null, sessionId: null, resumeCommand: null };
+  expect(copyChoices(bare)).toEqual([
+    { label: "Copiar a pasta", text: "C:\\Users\\dev\\code\\side-project" },
+  ]);
+  expect(
+    parseAgents({
+      computer: "windows",
+      background: [{ ...line, resumeCommand: 7 }],
+      inTerminal: [],
+      problem: null,
+    }),
+  ).toBeNull();
+});
+
 test("how long a session has run reads like the Mac's Format.running", () => {
   const cases: [number, string][] = [
     [0, "agora"],
@@ -221,6 +253,7 @@ test("the start of a running session is checked before it becomes a number", () 
     canResume: false,
     endAction: null,
     attachCommand: null,
+    resumeCommand: null,
     opensTerminal: false,
     parked: null,
     role: null,

@@ -28,6 +28,7 @@ export type AgentLine = {
   canResume: boolean;
   endAction: string | null;
   attachCommand: string | null;
+  resumeCommand: string | null;
   opensTerminal: boolean;
   parked: string | null;
   runningSinceMs: number | null;
@@ -119,6 +120,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const shortId = optionalText(value["shortId"]);
   const sessionId = optionalText(value["sessionId"]);
   const attachCommand = optionalText(value["attachCommand"]);
+  const resumeCommand = optionalText(value["resumeCommand"]);
   const endAction = optionalText(value["endAction"]);
   const parked = optionalText(value["parked"]);
   const runningSinceMs = optionalStamp(value["runningSinceMs"]);
@@ -134,6 +136,7 @@ export function parseLine(value: unknown): AgentLine | null {
     shortId === undefined ||
     sessionId === undefined ||
     attachCommand === undefined ||
+    resumeCommand === undefined ||
     endAction === undefined ||
     parked === undefined ||
     runningSinceMs === undefined ||
@@ -158,6 +161,7 @@ export function parseLine(value: unknown): AgentLine | null {
     canResume,
     endAction,
     attachCommand,
+    resumeCommand,
     opensTerminal,
     parked,
     runningSinceMs,
@@ -312,9 +316,21 @@ function why(error: unknown): string {
   return "A Bridge não conseguiu falar com o núcleo. Feche e abra de novo.";
 }
 
+export type Copy = { label: string; text: string };
+
+export function copyChoices(line: AgentLine): Copy[] {
+  const choices: (Copy | null)[] = [
+    line.attachCommand ? { label: "Copiar comando de abrir", text: line.attachCommand } : null,
+    { label: "Copiar a pasta", text: line.folder },
+    line.sessionId ? { label: "Copiar sessão do Claude", text: line.sessionId } : null,
+    line.resumeCommand ? { label: "Copiar comando de retomar", text: line.resumeCommand } : null,
+  ];
+  return choices.filter((choice): choice is Copy => choice !== null);
+}
+
 export type AgentActions = {
   resume: (line: AgentLine) => void;
-  copy: (line: AgentLine) => void;
+  copy: (line: AgentLine, choice: Copy) => void;
   terminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
   confirm: () => void;
@@ -447,19 +463,17 @@ export function useAgents(every = 10_000): {
         });
     },
     cancel: () => setAsking(null),
-    copy: (line) => {
-      const command = line.attachCommand;
-      if (!command) return;
-      navigator.clipboard.writeText(command).then(
+    copy: (line, choice) => {
+      navigator.clipboard.writeText(choice.text).then(
         () =>
           setNotes((now) => ({
             ...now,
-            [line.id]: { text: `Copiado: ${command}`, problem: false },
+            [line.id]: { text: `Copiado: ${choice.text}`, problem: false },
           })),
         () =>
           setNotes((now) => ({
             ...now,
-            [line.id]: { text: "Não consegui copiar o comando.", problem: true },
+            [line.id]: { text: "Não consegui copiar.", problem: true },
           })),
       );
     },
