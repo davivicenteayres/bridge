@@ -213,6 +213,15 @@ fn main() -> ExitCode {
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
+            if let Some(theme) = bridge_core::demo::demo_theme(std::env::args())
+                && let Some(window) = app.get_webview_window("main")
+                && let Err(why) = window.set_theme(Some(match theme {
+                    bridge_core::demo::DemoTheme::Light => tauri::Theme::Light,
+                    bridge_core::demo::DemoTheme::Dark => tauri::Theme::Dark,
+                }))
+            {
+                eprintln!("a demonstração não trocou o tema da janela: {why}");
+            }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
