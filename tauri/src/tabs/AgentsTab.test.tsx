@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState, Asking } from "../agents.ts";
 import type { Here } from "../here.ts";
-import { AgentsTab, EndCard } from "./AgentsTab.tsx";
+import { AgentsTab, closeWhenOutside, CopyMenu, EndCard } from "./AgentsTab.tsx";
 
 const windows: Here = { state: "known", computer: "windows" };
 const nothing: AgentActions = {
@@ -29,17 +29,23 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
+    resumeCommand: null,
     opensTerminal: false,
     goesToTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
     ...over,
   };
 }
 
 function seen(background: AgentLine[], inTerminal: AgentLine[] = []): AgentsState {
-  return { state: "seen", view: { computer: "windows", background, inTerminal, problem: null } };
+  return {
+    state: "seen",
+    view: { computer: "windows", background, inTerminal, problem: null },
+    now: Date.UTC(2026, 11, 17, 12),
+  };
 }
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ");
@@ -82,8 +88,11 @@ test("the sessions of this computer show with their state and buttons", () => {
   expect(page.match(/>Tirar da lista</g)?.length).toBe(1);
   expect(page.match(/>Retomar</g)?.length).toBe(1);
   expect(page).toContain(
-    'aria-label="Copiar o comando que abre a sessão side-project-b1 no Windows"',
+    'aria-label="Mais opções da sessão side-project-b1" aria-haspopup="menu" aria-expanded="false">⋯</button>',
   );
+  expect(page.match(/aria-haspopup="menu"/g)?.length).toBe(3);
+  expect(page).not.toContain(">Copiar comando<");
+  expect(page).not.toContain('role="menu"');
   expect(text.indexOf("Windows")).toBeLessThan(text.indexOf("Mac"));
   expect(text).toContain("você está aqui");
   expect(page).toContain("＋ Sessão");
@@ -133,6 +142,7 @@ test("looking, an empty list, a problem and a failure each say so", () => {
         inTerminal: [],
         problem: "Não achei o Claude Code nesse computador.",
       },
+      now: 0,
     }),
   ).toContain("Não achei o Claude Code nesse computador.");
   expect(
@@ -272,7 +282,7 @@ test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => 
   expect(on).not.toContain("Chega na próxima versão");
 });
 
-test("a session that opens in the terminal has the button beside the copy", () => {
+test("a session that opens in the terminal has the button beside the menu", () => {
   const page = renderToStaticMarkup(
     <AgentsTab
       here={windows}
@@ -288,7 +298,7 @@ test("a session that opens in the terminal has the button beside the copy", () =
   );
   expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
   expect(page.match(/>Abrir no terminal</g)?.length).toBe(1);
-  expect(page.match(/>Copiar comando</g)?.length).toBe(2);
+  expect(page.match(/aria-haspopup="menu"/g)?.length).toBe(2);
 });
 
 test("a session open in a terminal on Windows has the button that goes to its terminal", () => {
@@ -343,4 +353,105 @@ test("a full row keeps its name and buttons whole: the buttons drop below the na
   expect(rule(css, ".session-info")).toContain("min-width: 0");
   expect(rule(css, ".session-buttons")).toContain("margin-left: auto");
   expect(rule(css, ".session-buttons .capsule")).toContain("white-space: nowrap");
+});
+
+test("the ⋯ menu lists the copies like the Mac's, each with what it copies", () => {
+  const full = line({ resumeCommand: "claude --resume a-1" });
+  const open = renderToStaticMarkup(
+    <CopyMenu line={full} open onToggle={() => {}} onClose={() => {}} onCopy={() => {}} />,
+  );
+  expect(open).toContain('aria-expanded="true"');
+  const items = [...open.matchAll(/role="menuitem" title="([^"]*)">([^<]*)</g)].map((match) => [
+    match[2],
+    match[1],
+  ]);
+  expect(items).toEqual([
+    ["Copiar comando de abrir", "claude attach 4c86d518"],
+    ["Copiar a pasta", "C:\\Users\\dev\\code\\side-project"],
+    ["Copiar sessão do Claude", "a-1"],
+    ["Copiar comando de retomar", "claude --resume a-1"],
+  ]);
+  const closed = renderToStaticMarkup(
+    <CopyMenu line={full} open={false} onToggle={() => {}} onClose={() => {}} onCopy={() => {}} />,
+  );
+  expect(closed).not.toContain('role="menu"');
+  expect(closed).toContain('aria-expanded="false"');
+});
+
+test("the demo opens only the first background session's menu, for the print", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      menuFirst
+      agents={seen(
+        [line({}), line({ id: "a-2", label: "web-server-rev" })],
+        [line({ id: "a-3", label: "exp", inTerminal: true })],
+      )}
+    />,
+  );
+  expect(page.match(/role="menu"/g)?.length).toBe(1);
+  const first = page.indexOf('role="menu"');
+  expect(first).toBeGreaterThan(page.indexOf("side-project-b1"));
+  expect(first).toBeLessThan(page.indexOf("web-server-rev"));
+});
+
+test("the menu sits over the next card, solid enough to read, right under its button", () => {
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(rule(css, ".row-menu")).toContain("position: relative");
+  const menu = rule(css, '.row-menu [role="menu"]');
+  expect(menu).toContain("position: absolute");
+  expect(menu).toContain("right: 0");
+  expect(menu).toContain("background: light-dark(rgb(250 250 252), rgb(38 38 44))");
+  expect(menu).not.toContain("color-mix");
+  expect(menu).not.toContain("var(--glass)");
+  expect(menu).not.toContain("backdrop-filter");
+  expect(rule(css, '.glass:has(.row-menu [role="menu"])')).toContain("z-index");
+  expect(rule(css, '.session-row:has(.row-menu [role="menu"])')).toContain("z-index: 1");
+  expect(rule(css, '.row-menu [role="menuitem"]')).toContain("white-space: nowrap");
+});
+
+test("an open menu closes on a click outside it or on Esc, without needing focus, and stops listening once closed", () => {
+  const page = new EventTarget();
+  let closed = 0;
+  let clickInside = false;
+  const stop = closeWhenOutside(
+    page,
+    () => clickInside,
+    () => {
+      closed += 1;
+    },
+  );
+  clickInside = true;
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(closed).toBe(0);
+  clickInside = false;
+  page.dispatchEvent(new Event("pointerdown"));
+  expect(closed).toBe(1);
+  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Enter" }));
+  expect(closed).toBe(1);
+  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  expect(closed).toBe(2);
+  stop();
+  page.dispatchEvent(new Event("pointerdown"));
+  page.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  expect(closed).toBe(2);
+});
+
+test("a running session says for how long in the Mac's words, a sleeping or parked one says –, and the Mac's lines say nothing", () => {
+  const since = Date.UTC(2026, 11, 17, 12) - (2 * 3600 + 5 * 60) * 1000;
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ id: "a-1", runningSinceMs: since }),
+        line({ id: "a-2", label: "side-project-b2", runningSinceMs: null, shown: "asleep" }),
+      ])}
+    />,
+  );
+  expect(plain(page)).toContain("2 h 5 min");
+  expect(page).toContain('title="Há quanto tempo este agente está rodando"');
+  expect(page.match(/session-running/g)?.length).toBe(2);
+  expect(plain(page)).toContain("side-project-b2  side-project  –");
 });

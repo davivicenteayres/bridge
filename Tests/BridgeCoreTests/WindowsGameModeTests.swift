@@ -43,6 +43,7 @@ final class WindowsSim: CommandRunner {
         var log: [String] = []
         var kiwi = CommandResult(exitCode: 0)
         var failResume: Set<String> = []
+        var wakesBeforeResume: Set<String> = []
         var failBind = false
         var failDaemonStop = false
         var listFails = false
@@ -146,9 +147,21 @@ final class WindowsSim: CommandRunner {
         case "--resume":
             guard let i = s.sessions.firstIndex(where: { $0.sessionID == argv[1] }) else { return CommandResult(exitCode: 1, stderr: "no conversation") }
             if s.failResume.contains(s.sessions[i].shortID) { return CommandResult(exitCode: 1, stderr: "resume failed") }
+            if s.wakesBeforeResume.contains(s.sessions[i].shortID) { s.sessions[i].alive = true }
+            let original = s.sessions[i]
+            if original.alive || argv.count > 4 {
+                let copy = SimSession.alive("c0" + original.shortID.dropFirst(2), original.name)
+                s.sessions.append(copy)
+                let why = original.alive ? "is already running in the background, so this" : "keeps its own saved options, so the flags you passed"
+                return CommandResult(
+                    exitCode: 0,
+                    stdout: "note: session \(original.shortID) \(why) started a copy as \(copy.shortID).\nbackgrounded · \(copy.shortID) · \(copy.name)\n")
+            }
             s.sessions[i].alive = true
             s.sessions[i].busyPolls = 0
-            return CommandResult(exitCode: 0, stdout: "backgrounded · \(s.sessions[i].shortID) · \(s.sessions[i].name)\n")
+            return CommandResult(
+                exitCode: 0,
+                stdout: "note: woke session \(original.shortID) with its saved options (--name).\nbackgrounded · \(original.shortID) · \(original.name)\n")
         default:
             return CommandResult(exitCode: 2, stderr: "unexpected claude \(argv)")
         }
@@ -418,8 +431,8 @@ func position(_ log: [String], _ prefix: String) -> Int {
         _ = await collect(sim.bridge(store: store).switchMode(to: .code))
         let seated = try #require(sim.log.first { $0.hasPrefix("claude --resume aa11bb22-") })
         let seatless = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
-        #expect(seated.contains("--bg --name side-project-b1 O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
-        #expect(seatless.contains("--bg --name web-server-b2 O Windows voltou do modo jogo. "))
+        #expect(seated.contains("--bg O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
+        #expect(seatless.contains("--bg O Windows voltou do modo jogo. "))
         #expect(!seatless.contains("assento") && !seatless.contains("kiwi") && !seatless.contains("canal"))
     }
 
@@ -434,7 +447,50 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(finalStates(events)[.resumeSessions] == .done("2 de 2"))
         let odd = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
         #expect(!odd.contains("--name"))
-        #expect(sim.log.contains { $0.hasPrefix("claude --resume aa11bb22-") && $0.contains("--bg --name side-project-b1 ") })
+        #expect(sim.log.contains { $0.hasPrefix("claude --resume aa11bb22-") && $0.contains("--bg O Windows voltou") })
+    }
+
+    @Test func aKnownSessionComesBackUnderItsOwnIdWithNoFlags() async throws {
+        let (sim, store) = try parkedSim()
+        let before = sim.sessions.map(\.shortID)
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+        #expect(finalStates(events)[.resumeSessions] == .done("2 de 2"))
+        #expect(sim.sessions.map(\.shortID) == before)
+        let resumes = sim.log.filter { $0.hasPrefix("claude --resume ") }
+        #expect(resumes.count == 2 && resumes.allSatisfy { !$0.contains("--name") && !$0.contains("--model") })
+        #expect(events.contains(.output(.resumeSessions, "retomada: side-project-b1")))
+    }
+
+    @Test func aSessionThatWokeUpMeanwhileHasItsCopyStoppedAndKeepsItsSeat() async throws {
+        let (sim, store) = try parkedSim()
+        sim.set { $0.wakesBeforeResume = ["aa11bb22"] }
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+        #expect(finalStates(events)[.resumeSessions] == .done("2 de 2"))
+        #expect(events.contains(.output(.resumeSessions, "já estava rodando: side-project-b1")))
+        let stops = sim.log.filter { $0.hasPrefix("claude stop ") }
+        #expect(stops == ["claude stop c011bb22"])
+        #expect(sim.sessions.first { $0.shortID == "c011bb22" }?.alive == false)
+        #expect(sim.sessions.first { $0.shortID == "aa11bb22" }?.alive == true)
+        let binds = sim.log.filter { $0.contains("seat bind") }
+        #expect(binds.count == 1 && binds[0].contains("--session aa11bb22-1111-4222-8333-444455556666"))
+        #expect(!store.exists)
+    }
+
+    @Test func aCopyThatWillNotStopIsAProblemAndTheSessionStaysInTheJournal() async throws {
+        let (sim, store) = try parkedSim()
+        sim.set {
+            $0.wakesBeforeResume = ["aa11bb22"]
+            $0.failStop = true
+        }
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+        guard case .warning(let why)? = finalStates(events)[.resumeSessions] else {
+            Issue.record("a cópia de pé tem que aparecer")
+            return
+        }
+        #expect(why.contains("side-project-b1") && why.contains("cópia (c011bb22)") && why.contains("não parou"))
+        #expect(!events.contains(.output(.resumeSessions, "já estava rodando: side-project-b1")))
+        #expect(!sim.log.contains { $0.contains("seat bind") && $0.contains("aa11bb22") })
+        #expect(try store.load()?.sessions.map(\.sessionID) == ["aa11bb22-1111-4222-8333-444455556666"])
     }
 
     @Test func failedResumeStaysInTheJournal() async throws {

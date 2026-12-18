@@ -11,6 +11,7 @@ import {
   ModeButtons,
   ModeControls,
   countingAgents,
+  trayAction,
   type Action,
   type ModeView,
 } from "./ModeButtons.tsx";
@@ -166,10 +167,12 @@ function running(name: string): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    resumeCommand: null,
     opensTerminal: false,
     goesToTerminal: false,
     parked: null,
     role: null,
+    runningSinceMs: null,
     seat: null,
   };
 }
@@ -219,6 +222,7 @@ test("the buttons sit in the Windows card only, when this Bridge is the Windows"
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const onWindows = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={three} modeButtons={marked} />,
@@ -298,4 +302,25 @@ test("Religar o Windows asks nothing, as on the Mac", () => {
   const { source, runs } = counting();
   clicks([{ kind: "wake" }], source);
   expect(runs).toEqual(["code"]);
+});
+
+test("Liberar from the tray opens the two ways of the Ponte and frees nothing by itself", () => {
+  expect(trayAction(working, false, { id: 1, ask: "free" })).toEqual({ kind: "open" });
+  const { source, runs } = counting();
+  const opened = act(closedUi, { kind: "open" }, (target) => void source.run(target, nothing));
+  expect(opened).toEqual({ menuOpen: true, asking: null });
+  expect(runs).toEqual([]);
+  expect(buttons(controls(known(working), { menuOpen: opened.menuOpen }))).toEqual([
+    "Liberar o Windows",
+    "Estacionar quem está lá e liberar",
+    "Liberar agora, parando no meio",
+  ]);
+});
+
+test("Religar from the tray starts like the Ponte button, and an ask that no longer fits does nothing", () => {
+  expect(trayAction(free, false, { id: 2, ask: "wake" })).toEqual({ kind: "wake" });
+  expect(trayAction(free, false, { id: 3, ask: "free" })).toBeNull();
+  expect(trayAction(working, false, { id: 4, ask: "wake" })).toBeNull();
+  expect(trayAction(working, true, { id: 5, ask: "free" })).toBeNull();
+  expect(trayAction(free, true, { id: 6, ask: "wake" })).toBeNull();
 });

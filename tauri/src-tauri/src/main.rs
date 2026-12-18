@@ -10,6 +10,7 @@ mod mac_view;
 mod presets;
 mod settings;
 mod tray;
+mod window;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -17,8 +18,9 @@ use std::time::SystemTime;
 
 use bridge_core::Computer;
 use bridge_core::instance::Opening;
-use bridge_core::log::{AppLog, Level, LogFile, exit_reason};
+use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
+use tauri::webview::PageLoadEvent;
 
 #[tauri::command]
 fn this_computer() -> Computer {
@@ -40,6 +42,11 @@ fn start_section() -> Option<String> {
 #[tauri::command]
 fn start_sheet() -> bool {
     bridge_core::demo::wants_demo_sheet(std::env::args())
+}
+
+#[tauri::command]
+fn start_menu() -> bool {
+    bridge_core::demo::wants_demo_menu(std::env::args())
 }
 
 fn home() -> Option<String> {
@@ -129,6 +136,7 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
         Opening::Second(None) => return ExitCode::SUCCESS,
@@ -155,15 +163,30 @@ fn main() -> ExitCode {
     let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
+            if let Err(why) = window::open_main(app, demo) {
+                in_setup.closing(&why, Level::Error);
+                eprintln!("{why}");
+                app.handle().exit(1);
+                return Ok(());
+            }
+            let data = if demo {
+                bridge_core::demo::demo_data_dir()
+            } else {
+                match app.path().data_dir() {
+                    Ok(data) => data,
+                    Err(why) => {
+                        let why = format!("A Bridge não achou a pasta de dados: {why}");
+                        in_setup.closing(&why, Level::Error);
+                        eprintln!("{why}");
+                        app.handle().exit(1);
+                        return Ok(());
+                    }
+                }
+            };
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
-            let data = if demo {
-                bridge_core::demo::demo_data_dir()
-            } else {
-                app.path().data_dir()?
-            };
             app.manage(if demo {
                 settings::SettingsFile::for_demo(data.clone(), demo_ask)
             } else {
@@ -174,6 +197,7 @@ fn main() -> ExitCode {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
+            tray::refresh_mode(app.handle());
             app.manage(if demo {
                 match bridge_core::demo::demo_history(&data, bridge_core::Stamp::now()) {
                     Ok(store) => history::History::demo(store),
@@ -186,7 +210,7 @@ fn main() -> ExitCode {
                 history::History::at(&data, Computer::current())
             });
             app.manage(presets::Presets::at(data));
-            let mac = mac_view::link(demo);
+            let mac = mac_view::link(demo, link.link());
             let watching = mac.clone();
             tauri::async_runtime::spawn(async move { watching.watch_forever().await });
             app.manage(mac);
@@ -196,8 +220,19 @@ fn main() -> ExitCode {
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
+            if demo_tray_ask {
+                tray::ask_from_tray(app.handle());
+            }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
+        })
+        .on_page_load(|_, payload| {
+            let finished = matches!(payload.event(), PageLoadEvent::Finished);
+            bridge_core::log::write(
+                Level::Info,
+                Area::App,
+                &page_load_line(finished, payload.url().as_str()),
+            );
         })
         .on_window_event(tray::on_window_event)
         .manage(agents)
@@ -209,7 +244,9 @@ fn main() -> ExitCode {
             start_section,
             demo_start,
             start_sheet,
+            start_menu,
             agents::list_agents,
+            agents::shell_status,
             agents::open_in_terminal,
             agents::go_to_terminal,
             agents::resume_agent,
@@ -233,11 +270,13 @@ fn main() -> ExitCode {
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
             tray::page_visibility,
+            tray::tray_asks,
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,
+            elo::elo_remove_key,
             elo::elo_approvals,
             elo::elo_answer,
             mac_moves::mac_moves_offered,

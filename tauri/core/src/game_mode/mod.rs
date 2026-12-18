@@ -10,7 +10,9 @@ use crate::parked::{ParkedSeat, ParkedSession, ParkedSessions, ParkedStore};
 use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS};
 use crate::session_end::SEAT_TOKEN;
 use crate::sessions::checks::{first_line, folder_problem, is_valid_session_id, is_valid_short_id};
-use crate::sessions::{Kind, Session, SessionError, SessionResume, Sessions, State, Status};
+use crate::sessions::{
+    CopyStop, Kind, Session, SessionError, SessionResume, Sessions, State, Status, Woken,
+};
 use crate::stamp::Stamp;
 
 pub const RESUME_OPENING: &str = "O Windows voltou do modo jogo.";
@@ -756,6 +758,7 @@ impl GameMode {
             state: StepState::Running,
         });
         let mut back = Vec::new();
+        let mut back_ids = Vec::new();
         let mut left = Vec::new();
         let mut problems = Vec::new();
         for session in &parked.sessions {
@@ -770,21 +773,45 @@ impl GameMode {
                 options: Vec::new(),
                 name: session.name.clone().filter(|name| is_valid_short_id(name)),
             };
-            match self.sessions.resume(&request).await {
-                Ok(started) => {
-                    let note = started.note.map(|n| format!(" ({n})")).unwrap_or_default();
+            match self.sessions.wake(&request).await {
+                Ok(Woken::AlreadyRunning(copy)) => {
+                    let about = match copy {
+                        None => String::new(),
+                        Some(CopyStop {
+                            short_id,
+                            problem: None,
+                        }) => format!(" (a cópia {short_id} foi parada)"),
+                        Some(CopyStop {
+                            short_id,
+                            problem: Some(error),
+                        }) => format!(" (a cópia {short_id} não parou: {error})"),
+                    };
                     emit(ModeEvent::Output {
                         step: ModeStep::ResumeSessions,
-                        text: format!("retomada: {}{note}", session.label()),
+                        text: format!("já estava rodando: {}{about}", session.label()),
                     });
+                    back_ids.push(session.session_id.clone());
                     back.push(session.clone());
                 }
-                Err(SessionError::StillRunning(_)) => {
+                Ok(Woken::Back(started)) => {
                     emit(ModeEvent::Output {
                         step: ModeStep::ResumeSessions,
-                        text: format!("já estava rodando: {}", session.label()),
+                        text: format!("retomada: {}", session.label()),
                     });
-                    back.push(session.clone());
+                    back_ids.push(session.session_id.clone());
+                    let mut returned = session.clone();
+                    if let Some(id) = started.session_id {
+                        returned.session_id = id;
+                    }
+                    back.push(returned);
+                }
+                Err(SessionError::NotBack(why)) => {
+                    emit(ModeEvent::Output {
+                        step: ModeStep::ResumeSessions,
+                        text: format!("não voltou: {}: {why}", session.label()),
+                    });
+                    problems.push(format!("{} não voltou: {why}", session.label()));
+                    left.push(session.clone());
                 }
                 Err(error) => {
                     problems.push(format!("{}: {error}", session.label()));
@@ -798,7 +825,7 @@ impl GameMode {
             state: if problems.is_empty() {
                 StepState::Done(Some(resumed))
             } else {
-                StepState::Warning(problems.join("; "))
+                StepState::Warning(format!("{resumed} retomadas; {}", problems.join("; ")))
             },
         });
 
@@ -827,7 +854,6 @@ impl GameMode {
             });
         }
 
-        let back_ids: Vec<String> = back.iter().map(|s| s.session_id.clone()).collect();
         let everyone_back = left.is_empty();
         self.record(emit, |history| {
             history.record_return(parked.parked_at, &back_ids, everyone_back, Stamp::now())
@@ -849,10 +875,15 @@ impl GameMode {
         if !left.is_empty() {
             return (
                 false,
-                plural(
-                    left.len(),
-                    "sessão não voltou; fica guardada pra tentar de novo",
-                    "sessões não voltaram; ficam guardadas pra tentar de novo",
+                format!(
+                    "{} de {} retomadas; {}",
+                    back.len(),
+                    parked.sessions.len(),
+                    plural(
+                        left.len(),
+                        "sessão não voltou e fica guardada pra tentar de novo",
+                        "sessões não voltaram e ficam guardadas pra tentar de novo",
+                    )
                 ),
             );
         }

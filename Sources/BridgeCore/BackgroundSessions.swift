@@ -104,14 +104,22 @@ public struct StartedSession: Sendable, Equatable {
     public var shortID: String
     public var name: String?
     public var note: String?
+    public var sessionID: String?
+    public var copyOf: String?
 
-    public init(shortID: String, name: String? = nil, note: String? = nil) {
+    public init(shortID: String, name: String? = nil, note: String? = nil, sessionID: String? = nil, copyOf: String? = nil) {
         self.shortID = shortID
         self.name = name
         self.note = note
+        self.sessionID = sessionID
+        self.copyOf = copyOf
     }
 
-    public var isCopy: Bool { note != nil }
+    public var isCopy: Bool { copyOf != nil }
+
+    public func copyNotStopped(_ error: SessionError) -> String {
+        "o Claude abriu uma cópia (\(shortID)) em vez de retomar a sessão, e a cópia não parou: \(error)"
+    }
 }
 
 public struct SessionStart: Sendable, Equatable {
@@ -242,8 +250,17 @@ public struct BackgroundSessions: Sendable {
         guard let folder = request.folder ?? known?.cwd else { return .failure(.notFound(request.sessionID)) }
         if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
         let named = request.name.map { ["--name", $0] } ?? []
-        let arguments = ["--resume", request.sessionID, "--bg"] + named + request.options + [request.message]
-        return await launch(arguments, in: folder, doing: "Retomar a sessão") { $0.sessionID == request.sessionID && $0.isAlive }
+        let flags = known == nil ? named + request.options : []
+        let arguments = ["--resume", request.sessionID, "--bg"] + flags + [request.message]
+        let result = await launch(arguments, in: folder, doing: "Retomar a sessão") { $0.sessionID == request.sessionID && $0.isAlive }
+        guard case .success(var started) = result else { return result }
+        if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {
+            started.sessionID = request.sessionID
+            return .success(started)
+        }
+        started.copyOf = request.sessionID
+        started.sessionID = await list().sessions.first { $0.shortID == started.shortID }?.sessionID
+        return .success(started)
     }
 
     public func stop(_ id: String) async -> SessionError? {

@@ -39,18 +39,43 @@ test("the computer the person is on comes first, with the pin", () => {
   expect(fromWindows.indexOf(" Windows ")).toBeLessThan(fromWindows.indexOf(" Mac "));
 });
 
-test("the footer says it's a demonstration, the other computer and Channels, without a line", () => {
-  const page = renderToStaticMarkup(<Shell here={windows} link="ligado" />);
-  expect(page).toContain("Demonstração");
-  expect(page).toContain("Mac · conectado");
-  expect(page).toContain("Channels conectado");
+test("the footer says it's a demonstration only in the demo, and Channels only when it answers", () => {
+  const both = renderToStaticMarkup(
+    <Shell here={windows} link="ligado" status={{ demo: true, channels: true }} />,
+  );
+  expect(both).toContain("Demonstração");
+  expect(both).toContain("Mac · conectado");
+  expect(both).toContain("Channels conectado");
+
+  const real = renderToStaticMarkup(
+    <Shell here={windows} link="ligado" status={{ demo: false, channels: true }} />,
+  );
+  expect(real).not.toContain("Demonstração");
+  expect(real).toContain("Channels conectado");
+
+  const noKiwi = renderToStaticMarkup(
+    <Shell here={windows} link="ligado" status={{ demo: false, channels: false }} />,
+  );
+  expect(noKiwi).not.toContain("Demonstração");
+  expect(noKiwi).not.toContain("Channels conectado");
+  expect(noKiwi).toContain("Mac · conectado");
+
+  const notYet = renderToStaticMarkup(<Shell here={windows} link="ligado" />);
+  expect(notYet).not.toContain("Demonstração");
+  expect(notYet).not.toContain("Channels conectado");
   expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
 });
 
-test("Pedidos shows how many requests wait", () => {
-  const page = renderToStaticMarkup(<Shell here={windows} />);
-  expect(page).toMatch(/aria-label="Pedidos, 1"/);
-  expect(page).toContain('<span class="count">1</span>');
+test("Pedidos has no count and no made-up request before the Mac answers, demo or not", () => {
+  for (const demo of [true, false]) {
+    const page = renderToStaticMarkup(
+      <Shell here={windows} status={{ demo, channels: !demo }} start="requests" />,
+    );
+    expect(page).not.toMatch(/aria-label="Pedidos, \d/);
+    expect(page).not.toContain('class="count"');
+    expect(page).not.toContain("side-project");
+    expect(page).toContain("Os pedidos de build do Mac aparecem aqui");
+  }
 });
 
 test("no tab uses a machine word or calls the Windows a PC", () => {

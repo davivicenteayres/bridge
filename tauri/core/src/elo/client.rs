@@ -31,6 +31,10 @@ pub struct Progress {
     pub step: String,
     pub done: u32,
     pub of: u32,
+    #[serde(default)]
+    pub agent: Option<u32>,
+    #[serde(default)]
+    pub agents: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

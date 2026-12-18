@@ -5,6 +5,7 @@ use crate::parked::{ParkedError, ParkedSessions};
 use crate::roles::AgentRole;
 use crate::seats::{ChannelSeat, ChannelSeats, SeatTask};
 use crate::session_end::{self, Kiwi};
+use crate::sessions::checks::is_valid_session_id;
 use crate::sessions::{Kind, Session, SessionList, Sessions, State};
 
 pub const RESUME_MESSAGE: &str =
@@ -37,6 +38,12 @@ pub fn refuse_parked(parked: &ParkedRead, session_id: Option<&str>) -> Result<()
         Err(_) => Err(PARKED_UNKNOWN),
         Ok(_) => Err(PARKED_NOTE),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ShellStatus {
+    pub demo: bool,
+    pub channels: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -78,9 +85,11 @@ pub struct AgentLine {
     pub can_resume: bool,
     pub end_action: Option<String>,
     pub attach_command: Option<String>,
+    pub resume_command: Option<String>,
     pub opens_terminal: bool,
     pub goes_to_terminal: bool,
     pub parked: Option<String>,
+    pub running_since_ms: Option<f64>,
     pub role: Option<AgentRole>,
     pub seat: Option<SeatLine>,
 }
@@ -135,6 +144,10 @@ pub fn attach_command(short_id: &str) -> Option<String> {
     is_attach_id(short_id).then(|| format!("claude attach {short_id}"))
 }
 
+pub fn resume_command(session_id: &str) -> Option<String> {
+    is_valid_session_id(session_id).then(|| format!("claude --resume {session_id}"))
+}
+
 pub(crate) fn folder_name(cwd: &str) -> String {
     cwd.split(['/', '\\'])
         .rfind(|part| !part.is_empty())
@@ -180,9 +193,11 @@ fn line(session: &Session, computer: Computer, seats: Option<&ChannelSeats>) -> 
             && shown != Shown::Failed,
         end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
+        resume_command: session.session_id.as_deref().and_then(resume_command),
         opens_terminal: computer == Computer::Windows && attach_id.is_some(),
         goes_to_terminal: crate::terminal_window::goes_to_terminal(session, computer),
         parked: None,
+        running_since_ms: session.is_alive().then_some(session.started_at_ms),
         role: role_of(seat, session.name.as_deref()),
         seat: seat.map(SeatLine::of),
     }
@@ -194,10 +209,14 @@ pub fn mark_parked(view: &mut AgentsView, parked: &ParkedRead) {
         if !is_parked(parked, line.session_id.as_deref()) {
             continue;
         }
-        touched |= line.can_resume || line.end_action.is_some() || line.opens_terminal;
+        touched |= line.can_resume
+            || line.end_action.is_some()
+            || line.opens_terminal
+            || line.resume_command.is_some();
         line.can_resume = false;
         line.end_action = None;
         line.opens_terminal = false;
+        line.resume_command = None;
         if parked.is_ok() {
             line.parked = Some(PARKED_NOTE.to_owned());
         }
@@ -239,8 +258,8 @@ pub fn view_with(list: &SessionList, seats: Option<&ChannelSeats>) -> AgentsView
 #[cfg(test)]
 mod tests {
     use super::{
-        AgentRole, AgentsView, SeatLine, SeatTask, Shown, attach_command, mark_parked, role_of,
-        shown, view, view_with,
+        AgentRole, AgentsView, SeatLine, SeatTask, Shown, attach_command, mark_parked,
+        resume_command, role_of, shown, view, view_with,
     };
     use crate::computer::Computer;
     use crate::sessions::{Kind, Session, SessionList, State};
@@ -258,6 +277,26 @@ mod tests {
             waiting_for: None,
             started_at_ms: 1.0,
         }
+    }
+
+    #[test]
+    fn a_running_session_says_since_when_and_a_stopped_one_does_not() {
+        let mut alive = session(Kind::Background, Some(State::Working), Some(10));
+        alive.started_at_ms = 1_797_268_338_669.0;
+        assert_eq!(
+            super::line(&alive, Computer::Windows, None).running_since_ms,
+            Some(1_797_268_338_669.0)
+        );
+        let asleep = session(Kind::Background, Some(State::Done), None);
+        assert_eq!(
+            super::line(&asleep, Computer::Windows, None).running_since_ms,
+            None
+        );
+        let json = serde_json::to_string(&super::line(&alive, Computer::Windows, None)).unwrap();
+        assert!(
+            json.contains(r#""runningSinceMs":1797268338669.0"#),
+            "{json}"
+        );
     }
 
     #[test]
@@ -376,6 +415,49 @@ mod tests {
         })
     }
 
+    #[test]
+    fn the_resume_command_comes_only_from_a_clean_session_id_and_leaves_when_parked() {
+        assert_eq!(
+            resume_command("7f3c2a10-0000-4000-8000-0000000000b1").as_deref(),
+            Some("claude --resume 7f3c2a10-0000-4000-8000-0000000000b1")
+        );
+        for wrong in [
+            "",
+            "-x",
+            "a b",
+            "a;rm -rf ~",
+            "a&b",
+            "$(x)",
+            "a\nb",
+            "C:\\x",
+        ] {
+            assert_eq!(resume_command(wrong), None, "{wrong:?}");
+        }
+        let on = |id: Option<&str>| {
+            let mut one = session(Kind::Background, Some(State::Working), None);
+            one.session_id = id.map(str::to_owned);
+            view(&SessionList {
+                computer: Computer::Windows,
+                sessions: vec![one],
+                problem: None,
+            })
+        };
+        assert_eq!(
+            on(Some("7f3c2a10-0000-4000-8000-0000000000b1")).background[0]
+                .resume_command
+                .as_deref(),
+            Some("claude --resume 7f3c2a10-0000-4000-8000-0000000000b1")
+        );
+        assert_eq!(on(Some("x;y")).background[0].resume_command, None);
+        assert_eq!(on(None).background[0].resume_command, None);
+        let mut parked_view = on(Some("7f3c2a10-0000-4000-8000-0000000000b1"));
+        mark_parked(
+            &mut parked_view,
+            &parked(&["7f3c2a10-0000-4000-8000-0000000000b1"]),
+        );
+        assert_eq!(parked_view.background[0].resume_command, None);
+    }
+
     fn parked(ids: &[&str]) -> super::ParkedRead {
         let sessions = ids
             .iter()
@@ -492,6 +574,20 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn the_footer_gets_whether_it_is_the_demo_and_whether_channels_answers()
+    -> Result<(), serde_json::Error> {
+        let status = super::ShellStatus {
+            demo: false,
+            channels: true,
+        };
+        assert_eq!(
+            serde_json::to_value(status)?,
+            serde_json::json!({ "demo": false, "channels": true })
+        );
+        Ok(())
     }
 
     #[test]

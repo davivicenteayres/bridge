@@ -28,9 +28,11 @@ export type AgentLine = {
   canResume: boolean;
   endAction: string | null;
   attachCommand: string | null;
+  resumeCommand: string | null;
   opensTerminal: boolean;
   goesToTerminal: boolean;
   parked: string | null;
+  runningSinceMs: number | null;
   role: Role | null;
   seat: SeatLine | null;
 };
@@ -52,7 +54,7 @@ export type AgentsView = {
 
 export type AgentsState =
   | { state: "looking" }
-  | { state: "seen"; view: AgentsView }
+  | { state: "seen"; view: AgentsView; now: number }
   | { state: "failed"; why: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -66,6 +68,11 @@ function text(value: unknown): string | null {
 function optionalText(value: unknown): string | null | undefined {
   if (value === null || value === undefined) return null;
   return typeof value === "string" ? value : undefined;
+}
+
+function optionalStamp(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 function parseShown(value: unknown): Shown | null {
@@ -114,8 +121,10 @@ export function parseLine(value: unknown): AgentLine | null {
   const shortId = optionalText(value["shortId"]);
   const sessionId = optionalText(value["sessionId"]);
   const attachCommand = optionalText(value["attachCommand"]);
+  const resumeCommand = optionalText(value["resumeCommand"]);
   const endAction = optionalText(value["endAction"]);
   const parked = optionalText(value["parked"]);
+  const runningSinceMs = optionalStamp(value["runningSinceMs"]);
   const shown = parseShown(value["shown"]);
   const role = parseRole(value["role"]);
   const seat = parseSeat(value["seat"]);
@@ -128,8 +137,10 @@ export function parseLine(value: unknown): AgentLine | null {
     shortId === undefined ||
     sessionId === undefined ||
     attachCommand === undefined ||
+    resumeCommand === undefined ||
     endAction === undefined ||
     parked === undefined ||
+    runningSinceMs === undefined ||
     role === undefined ||
     seat === undefined ||
     shown === null ||
@@ -152,12 +163,40 @@ export function parseLine(value: unknown): AgentLine | null {
     canResume,
     endAction,
     attachCommand,
+    resumeCommand,
     opensTerminal,
     goesToTerminal,
     parked,
+    runningSinceMs,
     role,
     seat,
   };
+}
+
+export const runningHint = "Há quanto tempo este agente está rodando";
+
+export function runningWords(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return "agora";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86_400) {
+    const minutes = Math.floor((s % 3600) / 60);
+    const hours = Math.floor(s / 3600);
+    return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+  }
+  return `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h`;
+}
+
+export function lookKey(answer: unknown, now: number): string {
+  return `${Math.floor(now / 60_000)}:${answerKey(answer)}`;
+}
+
+export const notRunning = "–";
+
+export function runningFor(line: AgentLine, now: number): string {
+  return line.runningSinceMs === null
+    ? notRunning
+    : runningWords((now - line.runningSinceMs) / 1000);
 }
 
 function parseLines(value: unknown): AgentLine[] | null {
@@ -280,9 +319,21 @@ function why(error: unknown): string {
   return "A Bridge não conseguiu falar com o núcleo. Feche e abra de novo.";
 }
 
+export type Copy = { label: string; text: string };
+
+export function copyChoices(line: AgentLine): Copy[] {
+  const choices: (Copy | null)[] = [
+    line.attachCommand ? { label: "Copiar comando de abrir", text: line.attachCommand } : null,
+    { label: "Copiar a pasta", text: line.folder },
+    line.sessionId ? { label: "Copiar sessão do Claude", text: line.sessionId } : null,
+    line.resumeCommand ? { label: "Copiar comando de retomar", text: line.resumeCommand } : null,
+  ];
+  return choices.filter((choice): choice is Copy => choice !== null);
+}
+
 export type AgentActions = {
   resume: (line: AgentLine) => void;
-  copy: (line: AgentLine) => void;
+  copy: (line: AgentLine, choice: Copy) => void;
   terminal: (line: AgentLine) => void;
   goToTerminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
@@ -314,9 +365,10 @@ export function useAgents(every = 10_000): {
   const look = useCallback(async () => {
     try {
       const answer: unknown = await invoke("list_agents");
-      if (!changed.current(answerKey(answer))) return;
+      const now = Date.now();
+      if (!changed.current(lookKey(answer, now))) return;
       const view = parseAgents(answer);
-      setAgents(view ? { state: "seen", view } : { state: "failed", why: unknownAnswer });
+      setAgents(view ? { state: "seen", view, now } : { state: "failed", why: unknownAnswer });
     } catch (error) {
       const failed = why(error);
       if (!changed.current(`${failedKey}:${failed}`)) return;
@@ -425,19 +477,17 @@ export function useAgents(every = 10_000): {
         });
     },
     cancel: () => setAsking(null),
-    copy: (line) => {
-      const command = line.attachCommand;
-      if (!command) return;
-      navigator.clipboard.writeText(command).then(
+    copy: (line, choice) => {
+      navigator.clipboard.writeText(choice.text).then(
         () =>
           setNotes((now) => ({
             ...now,
-            [line.id]: { text: `Copiado: ${command}`, problem: false },
+            [line.id]: { text: `Copiado: ${choice.text}`, problem: false },
           })),
         () =>
           setNotes((now) => ({
             ...now,
-            [line.id]: { text: "Não consegui copiar o comando.", problem: true },
+            [line.id]: { text: "Não consegui copiar.", problem: true },
           })),
       );
     },

@@ -218,7 +218,7 @@ private func runScript(
         let runner = CallRunner { call in
             if isTrust(call) { return CommandResult(exitCode: 0) }
             if call.arguments.contains("agents") { return Sample.list(Sample.macStopped) }
-            return attempts.next() == 1 ? notTrusted : Sample.started
+            return attempts.next() == 1 ? notTrusted : CommandResult(exitCode: 0, stdout: "backgrounded · 5af853de · side-project-b1\n")
         }
 
         let resumed = try await sessions(.mac, trusting: true, runner: runner).resume(
@@ -226,7 +226,7 @@ private func runScript(
         )
         .get()
 
-        #expect(resumed.shortID == "7c5dcf5d")
+        #expect(resumed.shortID == "5af853de" && !resumed.isCopy)
         #expect(steps(runner) == ["/bin/zsh", "/bin/zsh", "trust", "/bin/zsh"])
         #expect(runner.recorded[3].arguments.contains("--resume"))
     }

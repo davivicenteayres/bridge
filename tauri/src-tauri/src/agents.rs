@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
+use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
-    self, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionError, SessionResume,
-    Sessions,
+    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
+    Sessions, Woken,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
@@ -21,6 +21,7 @@ use crate::settings::SettingsFile;
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
+    demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
     desktop: Arc<dyn Desktop>,
     mcp_config: Option<String>,
@@ -55,6 +56,7 @@ impl Agents {
             sessions: Sessions::new(host.clone(), runner)
                 .with_accepter(Arc::new(PtyAccepter::new(host))),
             kiwi,
+            demo: false,
             launcher: Arc::new(NewConsole),
             desktop: system_desktop(),
             mcp_config,
@@ -67,6 +69,7 @@ impl Agents {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            demo: true,
             launcher: Arc::new(NoTerminal),
             desktop: Arc::new(demo::DemoDesktop),
             mcp_config: None,
@@ -103,6 +106,14 @@ impl Agents {
 
 fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(), String> {
     agents::refuse_parked(&game.parked(), session_id).map_err(str::to_owned)
+}
+
+#[tauri::command]
+pub async fn shell_status(agents: State<'_, Agents>) -> Result<ShellStatus, String> {
+    Ok(ShellStatus {
+        demo: agents.demo,
+        channels: agents.kiwi.answers().await,
+    })
 }
 
 #[tauri::command]
@@ -198,8 +209,14 @@ pub async fn resume_agent(
         options: Vec::new(),
         name: None,
     };
-    match agents.sessions.resume(&request).await {
-        Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
+    match agents.sessions.wake(&request).await {
+        Ok(Woken::AlreadyRunning(Some(CopyStop {
+            short_id,
+            problem: Some(error),
+        }))) => Err(format!(
+            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+        )),
+        Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
     }
 }
