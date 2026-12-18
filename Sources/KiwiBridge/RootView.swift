@@ -128,6 +128,11 @@ struct TabStrip: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(tab.title)
+                            .fontWeight(.semibold)
+                            .hidden()
+                            .overlay {
+                                Text(tab.title).fontWeight(selection == tab ? .semibold : .regular)
+                            }
                         if badge(tab) > 0 {
                             Text("\(badge(tab))")
                                 .font(.caption2.bold())
@@ -138,7 +143,8 @@ struct TabStrip: View {
                                 .background(.red, in: .capsule)
                         }
                     }
-                    .font(.callout.weight(selection == tab ? .semibold : .regular))
+                    .font(.callout)
+                    .lineLimit(1)
                     .foregroundStyle(selection == tab ? .primary : .secondary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 5)
@@ -152,6 +158,7 @@ struct TabStrip: View {
             }
         }
         .padding(.horizontal, 3)
+        .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Abas")
     }
