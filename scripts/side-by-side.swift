@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 let sections = ["agents", "bridge", "presets", "requests", "history", "settings"]
 let themes = ["light", "dark"]
+let glasses = ["mica", "acrylic"]
+let glassSections = ["agents", "settings"]
 let height = 800
 let gap = 24
 let header = 56
@@ -55,7 +57,7 @@ func label(_ text: String, in context: CGContext, at point: CGPoint, size: CGFlo
     CTLineDraw(line, context)
 }
 
-func pair(_ mac: CGImage, _ windows: CGImage, title: String) -> CGImage? {
+func pair(_ mac: CGImage, _ windows: CGImage, title: String, glass: String?) -> CGImage? {
     func width(_ image: CGImage) -> Int { image.width * height / max(image.height, 1) }
     let left = width(mac)
     let right = width(windows)
@@ -74,7 +76,7 @@ func pair(_ mac: CGImage, _ windows: CGImage, title: String) -> CGImage? {
     context.draw(windows, in: CGRect(x: gap * 2 + left, y: gap, width: right, height: height))
     let baseline = gap + height + 18
     label("Mac · \(title)", in: context, at: CGPoint(x: gap, y: baseline), size: 22)
-    label("Windows · \(title)", in: context, at: CGPoint(x: gap * 2 + left, y: baseline), size: 22)
+    label("Windows · \(title)\(glass.map { " · \($0)" } ?? "")", in: context, at: CGPoint(x: gap * 2 + left, y: baseline), size: 22)
     return context.makeImage()
 }
 
@@ -102,38 +104,50 @@ do {
 var problems: [String] = []
 var looks: [String: Look] = [:]
 var made: [String] = []
-for theme in themes {
-    for section in sections {
-        let sides = [
-            ("Mac", "\(macFolder)/bridge-mac-\(section)-\(theme)-\(sha).png"), ("Windows", "\(windowsFolder)/bridge-windows-\(section)-\(theme)-\(sha).png"),
-        ]
-        var images: [CGImage] = []
-        for (side, path) in sides {
-            guard let image = load(path) else {
-                problems.append("falta o print do \(side) da aba \(section) no \(theme): \(path)")
-                continue
-            }
-            guard let seen = look(image) else {
-                problems.append("não li o print do \(side) da aba \(section) no \(theme)")
-                continue
-            }
-            if seen.spread < 0.02 {
-                problems.append(
-                    "o print do \(side) da aba \(section) no \(theme) é de uma cor só (média \(String(format: "%.2f", seen.mean))): a tela não foi gravada?")
-            }
-            looks["\(side) \(section) \(theme)"] = seen
-            images.append(image)
+func makePair(section: String, theme: String, windows: String, label: String, name: String, title: String, glass: String? = nil) {
+    let sides = [("Mac", "\(macFolder)/bridge-mac-\(section)-\(theme)-\(sha).png"), (label, "\(windowsFolder)/\(windows)")]
+    var images: [CGImage] = []
+    for (side, path) in sides {
+        guard let image = load(path) else {
+            problems.append("falta o print do \(side) da aba \(section) no \(theme): \(path)")
+            continue
         }
-        guard images.count == 2 else { continue }
-        let name = "pair-\(section)-\(theme)-\(sha).png"
-        if let joined = pair(images[0], images[1], title: "\(section) · \(theme == "dark" ? "escuro" : "claro")"), save(joined, to: "\(out)/\(name)") {
-            made.append(name)
-        } else {
-            problems.append("não montei \(name)")
+        guard let seen = look(image) else {
+            problems.append("não li o print do \(side) da aba \(section) no \(theme)")
+            continue
+        }
+        if seen.spread < 0.02 {
+            problems.append(
+                "o print do \(side) da aba \(section) no \(theme) é de uma cor só (média \(String(format: "%.2f", seen.mean))): a tela não foi gravada?")
+        }
+        looks["\(side) \(section) \(theme)"] = seen
+        images.append(image)
+    }
+    guard images.count == 2 else { return }
+    if let joined = pair(images[0], images[1], title: title, glass: glass), save(joined, to: "\(out)/\(name)") {
+        made.append(name)
+    } else {
+        problems.append("não montei \(name)")
+    }
+}
+
+for theme in themes {
+    let themeWord = theme == "dark" ? "escuro" : "claro"
+    for section in sections {
+        makePair(
+            section: section, theme: theme, windows: "bridge-windows-\(section)-\(theme)-\(sha).png", label: "Windows",
+            name: "pair-\(section)-\(theme)-\(sha).png", title: "\(section) · \(themeWord)")
+    }
+    for glass in glasses {
+        for section in glassSections {
+            makePair(
+                section: section, theme: theme, windows: "bridge-windows-glass-\(glass)-\(section)-\(theme)-\(sha).png",
+                label: "Windows \(glass)", name: "pair-glass-\(glass)-\(section)-\(theme)-\(sha).png",
+                title: "\(section) · \(themeWord)", glass: glass == "mica" ? "Mica" : "Acrylic")
         }
     }
 }
-for side in ["Mac", "Windows"] {
+for side in ["Mac", "Windows"] + glasses.map({ "Windows \($0)" }) {
     for section in sections {
         guard let light = looks["\(side) \(section) light"], let dark = looks["\(side) \(section) dark"] else { continue }
         if dark.mean > light.mean - 0.05 {
