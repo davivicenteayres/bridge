@@ -1,16 +1,11 @@
-use std::sync::Arc;
+use std::io;
 
 use super::*;
-use crate::command::CommandResult;
-use crate::fake::FakeRunner;
 
 const WIN11: WindowsLooks = WindowsLooks {
     build: Some(26_100),
     transparency: Some(true),
 };
-
-const BUILD_OUT: &str = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\r\n    CurrentBuildNumber    REG_SZ    26100\r\n\r\n";
-const TRANSPARENCY_OUT: &str = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\r\n    EnableTransparency    REG_DWORD    0x0\r\n\r\n";
 
 #[test]
 fn only_the_three_words_are_a_glass() {
@@ -88,53 +83,44 @@ fn the_choices_are_the_three_with_the_chosen_one_and_the_reason() {
 }
 
 #[test]
-fn the_build_and_the_transparency_come_from_reg_query() {
-    assert_eq!(parse_build(BUILD_OUT), Some(26_100));
-    assert_eq!(parse_transparency(TRANSPARENCY_OUT), Some(false));
-    assert_eq!(
-        parse_transparency("    EnableTransparency    REG_DWORD    0x1"),
-        Some(true)
-    );
-    assert_eq!(parse_build("nada aqui"), None);
-}
-
-#[test]
-fn the_queries_only_read_and_die_with_the_bridge() {
-    for request in [
-        build_request(None),
-        transparency_request(Some(r"D:\Windows\")),
-    ] {
-        assert!(request.executable.ends_with(r"\System32\reg.exe"));
-        assert_eq!(request.arguments[0], "query");
-        assert!(request.dies_with_bridge);
-    }
-}
-
-#[tokio::test]
-async fn the_looks_of_windows_come_from_two_reads() {
-    let runner = Arc::new(FakeRunner::new(|call| {
-        if call
-            .arguments
-            .iter()
-            .any(|word| word == "CurrentBuildNumber")
-        {
-            CommandResult::success(BUILD_OUT)
-        } else {
-            CommandResult::failure(
-                1,
-                "ERROR: The system was unable to find the specified registry key or value.",
-            )
-        }
-    }));
-    let looks = windows_looks(runner.as_ref(), None).await;
+fn the_registry_gives_the_build_and_the_transparency() {
+    let looks = WindowsLooks::from_registry(Ok(Some("26100".to_owned())), Ok(Some(0)));
     assert_eq!(
         looks,
         WindowsLooks {
             build: Some(26_100),
-            transparency: Some(true)
+            transparency: Some(false)
         }
     );
-    assert_eq!(runner.calls().len(), 2);
+    assert_eq!(
+        WindowsLooks::from_registry(Ok(Some(" 19045 ".to_owned())), Ok(Some(1))).build,
+        Some(19_045)
+    );
+}
+
+#[test]
+fn a_missing_transparency_value_is_on_and_an_unreadable_one_is_unknown() {
+    let missing = WindowsLooks::from_registry(Ok(Some("26100".to_owned())), Ok(None));
+    assert_eq!(missing.transparency, Some(true));
+    let broken = WindowsLooks::from_registry(
+        Ok(Some("26100".to_owned())),
+        Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+    );
+    assert_eq!(broken.transparency, None);
+    assert_eq!(broken.effect(Some(Glass::Mica)), Some(Glass::Mica));
+}
+
+#[test]
+fn a_build_that_is_missing_or_not_a_number_is_unknown() {
+    for build in [
+        Ok(None),
+        Ok(Some("vinte e seis mil".to_owned())),
+        Err(io::Error::from(io::ErrorKind::NotFound)),
+    ] {
+        let looks = WindowsLooks::from_registry(build, Ok(Some(1)));
+        assert_eq!(looks.build, None);
+        assert_eq!(looks.effect(Some(Glass::Acrylic)), None);
+    }
 }
 
 #[test]

@@ -200,7 +200,7 @@ fn main() -> ExitCode {
                 eprintln!("a demonstração não gravou o vidro da janela: {why}");
             }
             let chosen = settings_file.window_glass();
-            let glass = glass::GlassNow::at_opening(Computer::current(), chosen, Arc::clone(&log));
+            let glass = glass::GlassNow::at_opening(Computer::current(), chosen);
             if let Err(why) = window::open_main(app, demo, glass.in_use()) {
                 in_setup.closing(&why, Level::Error);
                 eprintln!("{why}");

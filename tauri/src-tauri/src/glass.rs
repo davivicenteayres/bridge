@@ -1,55 +1,46 @@
-use std::sync::{Arc, Mutex, PoisonError};
-
-use bridge_core::glass::{Glass, GlassView, WindowsLooks, glass_view, windows_looks};
-use bridge_core::log::{BridgeLog, LoggingRunner};
-use bridge_core::{CommandRunner, Computer, ProcessRunner};
+use bridge_core::Computer;
+use bridge_core::glass::{Glass, GlassView, WindowsLooks, glass_view};
 use tauri::State;
 
 use crate::settings::SettingsFile;
 
 pub struct GlassNow {
+    computer: Computer,
     in_use: Option<Glass>,
-    looks: Mutex<Option<WindowsLooks>>,
-    runner: Arc<dyn CommandRunner>,
 }
 
-fn system_root() -> Option<String> {
-    std::env::var("SystemRoot").ok()
+#[cfg(windows)]
+fn read_looks() -> WindowsLooks {
+    use bridge_core::glass::{BUILD_KEY, BUILD_VALUE, TRANSPARENCY_KEY, TRANSPARENCY_VALUE};
+    use bridge_win_sys::{Hive, read_dword, read_text};
+    WindowsLooks::from_registry(
+        read_text(Hive::LocalMachine, BUILD_KEY, BUILD_VALUE),
+        read_dword(Hive::CurrentUser, TRANSPARENCY_KEY, TRANSPARENCY_VALUE),
+    )
+}
+
+#[cfg(not(windows))]
+fn read_looks() -> WindowsLooks {
+    WindowsLooks::default()
 }
 
 impl GlassNow {
-    pub fn at_opening(computer: Computer, chosen: Option<Glass>, log: Arc<BridgeLog>) -> Self {
-        let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
+    pub fn at_opening(computer: Computer, chosen: Option<Glass>) -> Self {
         let wants = chosen.filter(|glass| *glass != Glass::Nenhum && computer == Computer::Windows);
-        let looks = wants.map(|_| {
-            tauri::async_runtime::block_on(windows_looks(runner.as_ref(), system_root().as_deref()))
-        });
-        let in_use = looks.and_then(|looks| looks.effect(chosen));
-        Self {
-            in_use,
-            looks: Mutex::new(looks.filter(|looks| looks.build.is_some())),
-            runner,
-        }
+        let in_use = wants.and_then(|_| read_looks().effect(chosen));
+        Self { computer, in_use }
     }
 
     pub const fn in_use(&self) -> Option<Glass> {
         self.in_use
     }
 
-    async fn looks(&self) -> WindowsLooks {
-        let known = *self.looks.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(looks) = known {
-            return looks;
+    fn looks(&self) -> WindowsLooks {
+        if self.computer == Computer::Windows {
+            read_looks()
+        } else {
+            WindowsLooks::default()
         }
-        let looks = windows_looks(self.runner.as_ref(), system_root().as_deref()).await;
-        if looks.build.is_some() {
-            *self.looks.lock().unwrap_or_else(PoisonError::into_inner) = Some(looks);
-        }
-        looks
-    }
-
-    async fn view(&self, chosen: Option<Glass>) -> GlassView {
-        glass_view(self.looks().await, chosen, self.in_use)
     }
 }
 
@@ -59,15 +50,12 @@ pub fn glass_in_use(now: State<'_, GlassNow>) -> Glass {
 }
 
 #[tauri::command]
-pub async fn glass_choices(
-    now: State<'_, GlassNow>,
-    settings: State<'_, SettingsFile>,
-) -> Result<GlassView, String> {
-    Ok(now.view(settings.window_glass()).await)
+pub fn glass_choices(now: State<'_, GlassNow>, settings: State<'_, SettingsFile>) -> GlassView {
+    glass_view(now.looks(), settings.window_glass(), now.in_use)
 }
 
 #[tauri::command]
-pub async fn choose_glass(
+pub fn choose_glass(
     now: State<'_, GlassNow>,
     settings: State<'_, SettingsFile>,
     word: String,
@@ -78,5 +66,5 @@ pub async fn choose_glass(
         ));
     };
     let saved = settings.set_window_glass(glass)?;
-    Ok(now.view(saved.window_glass).await)
+    Ok(glass_view(now.looks(), saved.window_glass, now.in_use))
 }

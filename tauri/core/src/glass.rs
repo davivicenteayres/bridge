@@ -1,18 +1,14 @@
-use std::time::Duration;
+use std::io;
 
 use serde::{Deserialize, Deserializer, Serialize};
-
-use crate::command::{CommandRequest, CommandRunner};
-use crate::log::Area;
 
 pub const MICA_BUILD: u32 = 22_000;
 pub const ACRYLIC_BUILD: u32 = 17_134;
 
-const BUILD_KEY: &str = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-const BUILD_VALUE: &str = "CurrentBuildNumber";
-const TRANSPARENCY_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-const TRANSPARENCY_VALUE: &str = "EnableTransparency";
-const TIMEOUT: Duration = Duration::from_secs(1);
+pub const BUILD_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+pub const BUILD_VALUE: &str = "CurrentBuildNumber";
+pub const TRANSPARENCY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+pub const TRANSPARENCY_VALUE: &str = "EnableTransparency";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -66,6 +62,23 @@ pub struct WindowsLooks {
 }
 
 impl WindowsLooks {
+    pub fn from_registry(
+        build: io::Result<Option<String>>,
+        transparency: io::Result<Option<u32>>,
+    ) -> Self {
+        Self {
+            build: build
+                .ok()
+                .flatten()
+                .and_then(|build| build.trim().parse().ok()),
+            transparency: match transparency {
+                Ok(Some(number)) => Some(number != 0),
+                Ok(None) => Some(true),
+                Err(_) => None,
+            },
+        }
+    }
+
     pub fn why_not(self, glass: Glass) -> Option<String> {
         if glass == Glass::Nenhum {
             return None;
@@ -134,69 +147,6 @@ pub fn glass_view(looks: WindowsLooks, chosen: Option<Glass>, in_use: Option<Gla
         choices: choices(looks, chosen),
         in_use,
         next_opening: looks.effect(chosen).unwrap_or(Glass::Nenhum) != in_use,
-    }
-}
-
-fn reg_query(system_root: Option<&str>, key: &str, value: &str) -> CommandRequest {
-    let root = system_root
-        .map(|root| root.trim_end_matches('\\'))
-        .filter(|root| !root.is_empty())
-        .unwrap_or(r"C:\Windows");
-    CommandRequest::new(
-        format!(r"{root}\System32\reg.exe"),
-        ["query", key, "/v", value],
-        TIMEOUT,
-    )
-    .dying_with_the_bridge()
-    .expecting([1])
-    .in_area(Area::App)
-}
-
-pub fn build_request(system_root: Option<&str>) -> CommandRequest {
-    reg_query(system_root, BUILD_KEY, BUILD_VALUE)
-}
-
-pub fn transparency_request(system_root: Option<&str>) -> CommandRequest {
-    reg_query(system_root, TRANSPARENCY_KEY, TRANSPARENCY_VALUE)
-}
-
-fn value_of<'a>(stdout: &'a str, value: &str) -> Option<&'a str> {
-    stdout.lines().find_map(|line| {
-        let mut words = line.split_whitespace();
-        (words.next() == Some(value))
-            .then(|| words.nth(1))
-            .flatten()
-    })
-}
-
-pub fn parse_build(stdout: &str) -> Option<u32> {
-    value_of(stdout, BUILD_VALUE)?.parse().ok()
-}
-
-pub fn parse_transparency(stdout: &str) -> Option<bool> {
-    let word = value_of(stdout, TRANSPARENCY_VALUE)?;
-    let number = word.strip_prefix("0x").map_or_else(
-        || word.parse().ok(),
-        |hex| u32::from_str_radix(hex, 16).ok(),
-    )?;
-    Some(number != 0)
-}
-
-pub async fn windows_looks(runner: &dyn CommandRunner, system_root: Option<&str>) -> WindowsLooks {
-    let build = runner.run(build_request(system_root)).await;
-    let transparency = runner.run(transparency_request(system_root)).await;
-    WindowsLooks {
-        build: build
-            .succeeded()
-            .then(|| parse_build(&build.stdout))
-            .flatten(),
-        transparency: if transparency.succeeded() {
-            parse_transparency(&transparency.stdout)
-        } else if transparency.exit_code == 1 {
-            Some(true)
-        } else {
-            None
-        },
     }
 }
 
