@@ -328,6 +328,26 @@ if ($Demo) {
   finally {
     if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
   }
+  $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
+  try {
+    Start-Sleep -Seconds 6
+    if ($stuck.HasExited) { Stop-Exited $stuck "na demonstração, o app fechou sozinho com a travessia presa" }
+    $title = "A travessia do b2 ficou no meio"
+    $note = "O `"Devolver ao Windows`" se faz na Bridge do Mac, por enquanto."
+    $said = @()
+    for ($i = 0; $i -lt 20 -and $said -notcontains $title; $i++) {
+      $stuck.Refresh()
+      $said = Read-Window $stuck.MainWindowHandle
+      if ($said -notcontains $title) { Start-Sleep -Milliseconds 500 }
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-stuck-$sha.png")
+    if ($said -notcontains $title -or $said -notcontains $note) {
+      throw "com --demo-stuck, a Ponte devia mostrar o cartão '$title' e a frase '$note'. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $stuck.HasExited) { & taskkill /PID $stuck.Id /T /F | Out-Null }
+  }
   $first = Open-Bridge @("--demo", "--demo-ask", "--section", "agents")
   try {
     Start-Sleep -Seconds 6
