@@ -34,6 +34,12 @@ pub struct Start {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Park {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Session {
     pub session: String,
 }
@@ -78,7 +84,7 @@ pub enum Command {
     #[serde(rename = "session.stop")]
     SessionStop(Session),
     #[serde(rename = "mac.park")]
-    MacPark(NoArgs),
+    MacPark(Park),
     #[serde(rename = "mac.resume")]
     MacResume(NoArgs),
     #[serde(rename = "crossing.toWindows")]
@@ -153,6 +159,7 @@ impl Command {
             Self::BuildApprove(r) | Self::BuildDeny(r) => {
                 vec![("request".to_owned(), r.request.clone())]
             }
+            Self::MacPark(Park { now: Some(now) }) => vec![("now".to_owned(), now.to_string())],
             _ => Vec::new(),
         };
         lines.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));

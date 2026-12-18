@@ -24,7 +24,14 @@ import { hereComputer, hereLine, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
 import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
-import { moveTexts, noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import {
+  moveTexts,
+  noMoves,
+  parkMessage,
+  useMacMoves,
+  type MoveKind,
+  type Moves,
+} from "../mac/moves.ts";
 import { StartSheet } from "../mac/StartSheet.tsx";
 import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
@@ -332,6 +339,65 @@ function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions 
   );
 }
 
+export function ParkCard({
+  message,
+  canNow,
+  onPick,
+  onCancel,
+}: {
+  message: string;
+  canNow: boolean;
+  onPick: (kind: MoveKind) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Glass className="ask" tint="red" label={moveTexts.parkAsk}>
+      <h2 className="ask-title">{moveTexts.parkAsk}</h2>
+      <p className="ask-message">{message}</p>
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={onCancel}>
+          {moveTexts.cancel}
+        </button>
+        <button type="button" className="capsule danger" onClick={() => onPick("park")}>
+          {moveTexts.park}
+        </button>
+        {canNow ? (
+          <button type="button" className="capsule danger" onClick={() => onPick("parkNow")}>
+            {moveTexts.parkNow}
+          </button>
+        ) : null}
+      </div>
+    </Glass>
+  );
+}
+
+function ParkDialog(props: {
+  message: string;
+  canNow: boolean;
+  onPick: (kind: MoveKind) => void;
+  onCancel: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const open = dialog.current;
+    if (open && !open.open) open.showModal();
+    return () => open?.close();
+  }, []);
+  const { onCancel } = props;
+  return (
+    <dialog
+      ref={dialog}
+      className="ask-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <ParkCard {...props} />
+    </dialog>
+  );
+}
+
 const nothing = () => {};
 
 const readOnly: AgentActions = {
@@ -369,6 +435,7 @@ export function AwayCard({
   const name = computerName(computer);
   const sessions = mac ? mac.background.length + mac.inTerminal.length : 0;
   const whole = sessions > 0 ? "park" : "resume";
+  const [choosing, setChoosing] = useState(false);
   const stop: ExtraFor = (line) =>
     line.sessionId && moves.can("stop")
       ? {
@@ -404,12 +471,23 @@ export function AwayCard({
             type="button"
             className="capsule small head-move"
             disabled={moves.running}
-            onClick={() => moves.run(whole, [])}
+            onClick={() => (whole === "park" ? setChoosing(true) : moves.run(whole, []))}
           >
             {whole === "park" ? moveTexts.park : moveTexts.resume}
           </button>
         ) : null}
       </div>
+      {choosing && mac ? (
+        <ParkDialog
+          message={parkMessage(mac.background.length, mac.inTerminal.length)}
+          canNow={moves.can("parkNow")}
+          onPick={(kind) => {
+            setChoosing(false);
+            moves.run(kind, []);
+          }}
+          onCancel={() => setChoosing(false)}
+        />
+      ) : null}
       <MoveNoteLine moves={moves} />
       {start?.note ? (
         <p className="done-line small" role="status">

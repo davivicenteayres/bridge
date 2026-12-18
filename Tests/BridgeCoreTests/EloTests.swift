@@ -172,10 +172,24 @@ struct FakeEloMac: EloMac {
             Issue.record("não leu o pedido")
             return
         }
-        #expect(request.command == .macPark)
+        #expect(request.command == .macPark(now: nil))
         #expect(request.approval?.key == "windows-hello")
         let badNonce = Self.request("mac.park", "{}", extra: #""approval":{"key":"windows-hello","nonce":"short","signature":"c2ln"}"#)
         #expect(Self.failure(badNonce) == .badArgs)
+    }
+
+    @Test func parkTakesAnOptionalNowAndNothingElse() {
+        func command(_ args: String) -> Elo.Command? {
+            guard case .request(let request) = Elo.parse(Self.request("mac.park", args, extra: Self.approval)) else { return nil }
+            return request.command
+        }
+        #expect(command("{}") == .macPark(now: nil))
+        #expect(command(#"{"now":true}"#) == .macPark(now: true))
+        #expect(command(#"{"now":false}"#) == .macPark(now: false))
+        for wrong in [#"{"now":"yes"}"#, #"{"now":1}"#, #"{"now":0}"#, #"{"now":null}"#] {
+            #expect(Self.failure(Self.request("mac.park", wrong, extra: Self.approval)) == .badArgs)
+        }
+        #expect(Self.failure(Self.request("mac.park", #"{"now":true,"all":true}"#, extra: Self.approval)) == .badArgs)
     }
 
     @Test func aChallengeNamesAChangeWithItsArgs() {

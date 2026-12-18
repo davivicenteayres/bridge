@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::value::RawValue;
 
+use super::command::Park;
 use super::*;
 
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
@@ -312,6 +313,7 @@ async fn a_mac_that_does_not_serve_the_move_is_never_asked() {
     assert!(mac.sent().is_empty());
     assert!(approver.asked().is_empty());
     assert!(MacMove::Park.offered(&mac.announced()));
+    assert!(MacMove::ParkNow.offered(&mac.announced()));
     assert!(!bring().offered(&mac.announced()));
 }
 
@@ -487,6 +489,11 @@ fn what_the_screen_asks_becomes_a_move_only_with_a_session_id_where_one_belongs(
     assert_eq!(MacMove::asked(MoveKind::Stop, Some("../../etc")), None);
     assert_eq!(MacMove::asked(MoveKind::ToWindows, None), None);
     assert_eq!(MacMove::asked(MoveKind::Park, None), Some(MacMove::Park));
+    assert_eq!(
+        MacMove::asked(MoveKind::ParkNow, None),
+        Some(MacMove::ParkNow)
+    );
+    assert_eq!(MacMove::asked(MoveKind::ParkNow, Some(SESSION)), None);
     assert_eq!(MacMove::asked(MoveKind::Resume, Some(SESSION)), None);
 }
 
@@ -496,6 +503,10 @@ fn the_card_title_is_said_by_the_windows_and_numbered_in_a_batch() {
     assert_eq!(bring.what(Some("@b1")), "Trazer @b1 pra cá");
     assert_eq!(bring.what(None), "Trazer a sessão pra cá");
     assert_eq!(MacMove::Park.what(None), "Desligar tudo no Mac");
+    assert_eq!(
+        MacMove::ParkNow.what(None),
+        "Desligar tudo no Mac agora, sem esperar"
+    );
     assert_eq!(
         numbered(bring.what(Some("@b1")), 1, 3),
         "Trazer @b1 pra cá (1 de 3)"
@@ -659,6 +670,23 @@ fn a_batch_of_moves_can_run_on_any_thread_of_the_app() {
     let asked = three();
     let batch = run_moves(&mac, &approver, &asked, |_, _| {});
     sendable(&batch);
+}
+
+#[test]
+fn only_park_now_asks_the_mac_not_to_wait() {
+    assert_eq!(
+        MacMove::ParkNow.command(),
+        Command::MacPark(Park { now: Some(true) })
+    );
+    assert_eq!(
+        MacMove::Park.command(),
+        Command::MacPark(Park { now: None })
+    );
+    assert!(MacMove::Park.command().signed_args().is_empty());
+    assert_eq!(
+        MacMove::ParkNow.command().signed_args(),
+        vec![("now".to_owned(), "true".to_owned())]
+    );
 }
 
 #[test]

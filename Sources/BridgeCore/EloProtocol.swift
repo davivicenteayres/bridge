@@ -125,6 +125,18 @@ public enum Elo {
         }
     }
 
+    public struct Park: Sendable, Equatable, Decodable {
+        public var now: Bool?
+
+        public init(now: Bool?) { self.now = now }
+
+        public init(from decoder: any Decoder) throws {
+            try Strict.only(["now"], in: decoder)
+            let c = try decoder.container(keyedBy: Strict.Key.self)
+            now = c.contains("now") ? try c.decode(Bool.self, forKey: "now") : nil
+        }
+    }
+
     public struct Pair: Sendable, Equatable, Decodable {
         public var key: String
         public var publicKey: String
@@ -175,7 +187,8 @@ public enum Elo {
         case eloPair(Pair)
         case sessionStart(Start)
         case sessionStop(session: String)
-        case macPark, macResume
+        case macPark(now: Bool?)
+        case macResume
         case crossingToWindows(session: String)
         case crossingToMac(session: String)
         case buildApprove(request: String)
@@ -287,7 +300,7 @@ public enum Elo {
             case .macSettings: return try none(data, decoder, .macSettings)
             case .buildPending: return try none(data, decoder, .buildPending)
             case .eloPing: return try none(data, decoder, .eloPing)
-            case .macPark: return try none(data, decoder, .macPark)
+            case .macPark: return .macPark(now: try decoder.decode(Body<Park>.self, from: data).args.now)
             case .macResume: return try none(data, decoder, .macResume)
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }
             case .crossingToWindows: return try session(data, decoder).map { .crossingToWindows(session: $0) }

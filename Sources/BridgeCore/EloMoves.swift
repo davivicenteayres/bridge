@@ -2,14 +2,14 @@ import Foundation
 import Synchronization
 
 public enum EloMove: Sendable, Equatable {
-    case park
+    case park(now: Bool)
     case resume
     case toWindows(session: String)
     case toMac(session: String)
 
     init?(_ command: Elo.Command) {
         switch command {
-        case .macPark: self = .park
+        case .macPark(let now): self = .park(now: now ?? false)
         case .macResume: self = .resume
         case .crossingToWindows(let session): self = .toWindows(session: session)
         case .crossingToMac(let session): self = .toMac(session: session)
@@ -88,9 +88,10 @@ public struct EloMoves: Sendable {
 
     public func check(_ move: EloMove) async -> Result<[String], Elo.Failure> {
         switch move {
-        case .park:
+        case .park(let now):
             let n = await target.parkCount()
             guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há sessão rodando no Mac pra desligar.")) }
+            if now { return .success(["Desligar agora no Mac: \(Self.sessions(n)) param já, sem esperar um ponto seguro."]) }
             return .success(["Desligar tudo no Mac: \(Self.sessions(n)) param num ponto seguro."])
         case .resume:
             let n = await target.resumeCount()
