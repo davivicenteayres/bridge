@@ -738,6 +738,11 @@ sessões de verdade.
 se confere aqui, a cada fase da "cara do Mac" (spec #2818) que entrar: a Bridge instalada **parada** (passo
 1) vai até **0,09%**, os 0,07% do W10 de 18/12 (#6901, `docs/regua-windows.json`, `cpuAoVivo`) ×1,25.
 
+**A fonte (T7567):** com a Bridge instalada aberta (passo 1), o `bridge.log` tem que dizer
+`A página usa a fonte Segoe UI Variable Text.`, uma vez por abertura. Se disser "a Segoe UI antiga"
+ou "a fonte do sistema", a tela do Windows não está com a fonte do Mac. A prova a olho é um print
+com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os números).
+
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma
 
 | Caixa | Passo |

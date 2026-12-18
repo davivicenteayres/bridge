@@ -42,11 +42,7 @@ function PlaceCard({
   children?: ReactNode;
 }) {
   return (
-    <Glass
-      className={here ? "place here" : "place"}
-      tint={here ? "green" : undefined}
-      label={computerName(place.computer)}
-    >
+    <Glass className={here ? "place here" : "place"} label={computerName(place.computer)}>
       <div className="computer-head">
         <ComputerIcon kind={place.kind} />
         <div className="computer-title">

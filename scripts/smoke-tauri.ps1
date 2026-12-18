@@ -83,6 +83,14 @@ function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [bool]$onF
   return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
 }
 
+function Get-FontLine([System.Diagnostics.Process]$app) {
+  $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
+  if (-not (Test-Path -LiteralPath $appLog)) { return "sem o bridge.log, não dá pra dizer a fonte." }
+  $said = @(Select-String -LiteralPath $appLog -SimpleMatch "A p$([char]0xE1)gina usa" | Select-Object -Last 1)
+  if ($said.Count -eq 0) { return "a página não disse a fonte no log." }
+  return $said[0].Line
+}
+
 function Get-RunLog([System.Diagnostics.Process]$process) {
   $demoLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($process.Id)\Logs\bridge.log"
   $file = if (Test-Path -LiteralPath $demoLog) { $demoLog } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
@@ -181,6 +189,7 @@ try {
   } while (-not $ready -and $clock.Elapsed.TotalSeconds -lt $LoadSeconds)
   $page = Explain-Page $app $firstAnswer $onFirstRead $clock.Elapsed.TotalSeconds
   Write-Output "a página: $page"
+  Write-Output "a fonte: $(Get-FontLine $app)"
   Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
   if ($texts -notcontains "Agentes") { throw "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | '). A página: $page" }
   if ($texts -notcontains $wanted) { throw "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
@@ -217,26 +226,30 @@ if ($Demo) {
   foreach ($glass in @("nenhum", "mica", "acrylic")) {
     foreach ($theme in @("light", "dark")) {
       foreach ($section in @("agents", "settings")) {
+        $before = Get-WebViewCount
         $look = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-glass", $glass)
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-          $name = "Vidro da janela"
+          $name = if ($section -eq "settings") { "Vidro da janela" } else { "Voc$([char]0xEA) est$([char]0xE1) no Windows." }
           $texts = @()
-          for ($i = 0; $i -lt 30 -and ($section -ne "settings" -or $texts -notcontains $name); $i++) {
+          for ($i = 0; $i -lt 30 -and $texts -notcontains $name; $i++) {
             Start-Sleep -Milliseconds 500
             if ($look.HasExited) { Stop-Exited $look "com --demo-glass $glass, o app fechou sozinho na aba '$section' ($theme)" }
             $look.Refresh()
-            if ($section -eq "settings" -and $look.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $look.MainWindowHandle }
+            if ($look.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $look.MainWindowHandle }
           }
           $read = [math]::Round($clock.Elapsed.TotalSeconds, 1)
           Start-Sleep -Seconds 2
           Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
           $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
-          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s."
-          if ($section -eq "settings" -and $texts -notcontains $name) { throw "com --demo-glass $glass, os Ajustes deviam mostrar '$name' ($loaded). O que eles dizem: $($texts -join ' | ')" }
+          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
+          if ($texts -notcontains $name) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
         }
         finally {
           if (-not $look.HasExited) { & taskkill /PID $look.Id /T /F | Out-Null }
+          for ($i = 0; $i -lt 20 -and (Get-WebViewCount) -gt $before; $i++) { Start-Sleep -Milliseconds 500 }
+          $left = Get-WebViewCount
+          if ($left -gt $before) { Write-Output "vidro $glass, aba $section ($theme): $($left - $before) processo(s) do WebView2 ainda vivos 10 s depois de fechar." }
         }
       }
     }
