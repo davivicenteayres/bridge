@@ -7,7 +7,8 @@ import {
   runningFor,
   runningHint,
   seatTitle,
-  sessionsLine,
+  agentsLine,
+  sessionCount,
   shownTint,
   shownWords,
   taskWords,
@@ -23,8 +24,7 @@ import {
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
-import { StatusPills } from "../mac/StatusPills.tsx";
-import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
+import { seenLine, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import {
   moveTexts,
@@ -37,6 +37,7 @@ import {
 import { StartSheet } from "../mac/StartSheet.tsx";
 import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
+import { HereBadge } from "../shell/HereBadge.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
@@ -45,6 +46,28 @@ import { closeWhenOutside } from "../shell/outside.ts";
 
 function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
+}
+
+function countLines(
+  computer: Computer | null,
+  agents: AgentsState,
+  mac: MacView | null,
+): { text: string }[] {
+  if (computer === null) return [];
+  if (agents.state === "looking") return [{ text: "Procurando os agentes…" }];
+  if (agents.state === "failed" || agents.view.problem) return [];
+  const here = { name: computerName(computer), agents: agents.view.background.length };
+  const away =
+    computer === "windows" && mac && mac.link !== "notLinked"
+      ? { name: computerName("mac"), agents: mac.background.length }
+      : null;
+  return [{ text: agentsLine(here, away) }];
+}
+
+function hereCount(agents: AgentsState): string | null {
+  if (agents.state === "looking") return "procurando…";
+  if (agents.state === "failed" || agents.view.problem) return null;
+  return sessionCount(agents.view.background.length, agents.view.inTerminal.length);
 }
 
 export type Extra = { label: string; aria: string; disabled: boolean; onClick: () => void };
@@ -330,15 +353,16 @@ function HereCard({
           onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
         }
       : null;
+  const count = hereCount(agents);
   return (
     <Glass className="computer" label={computerName(computer)}>
       <div className="computer-head">
         <ComputerIcon kind={kindOf(computer)} />
-        <div>
+        <div className="computer-title">
           <b className="computer-name">{computerName(computer)}</b>
-          <span className="secondary"> · {kindOf(computer)}</span>
+          {count ? <span className="secondary"> · {count}</span> : null}
         </div>
-        <span className="pill here">você está aqui</span>
+        <HereBadge computer={computer} />
         <button
           type="button"
           className="capsule add"
@@ -536,17 +560,19 @@ export function AwayCard({
           onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),
         }
       : null;
-  const words = mac ? statusWords(mac.status) : [];
   const seen = mac ? seenLine(mac) : null;
+  const count =
+    mac === null || mac.link === "notLinked"
+      ? null
+      : sessionCount(mac.background.length, mac.inTerminal.length);
   return (
     <Glass className="computer away" label={name}>
       <div className="computer-head">
         <ComputerIcon kind={kindOf(computer)} />
         <div className="computer-title">
           <b className="computer-name">{name}</b>
-          <span className="secondary"> · {kindOf(computer)}</span>
+          {count ? <span className="secondary"> · {count}</span> : null}
         </div>
-        <StatusPills words={words} />
         {start && canStart(mac) ? (
           <button
             type="button"
@@ -662,12 +688,7 @@ export function AgentsTab({
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
-  const lines = [
-    ...(where ? [where] : []),
-    ...(agents.state === "seen" && !agents.view.problem
-      ? [{ text: sessionsLine(agents.view) }]
-      : []),
-  ];
+  const lines = where?.problem ? [where] : countLines(computer, agents, mac);
   return (
     <Page title="Agentes" lines={lines}>
       {computer ? (

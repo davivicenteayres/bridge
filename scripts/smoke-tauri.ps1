@@ -183,7 +183,7 @@ try {
   if ($app.MainWindowTitle -ne "Bridge") {
     throw "a janela devia se chamar 'Bridge' e se chama '$($app.MainWindowTitle)'."
   }
-  $wanted = "Voc$([char]0xEA) est$([char]0xE1) no Windows."
+  $wanted = "Windows: voc$([char]0xEA) est$([char]0xE1) aqui"
   $session = "side-project-b1"
   $footer = "Mac $([char]0xB7) conectado"
   $demoWord = "Demonstra$([char]0xE7)$([char]0xE3)o"
@@ -249,7 +249,7 @@ if ($Demo) {
         $look = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-glass", $glass)
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-          $names = if ($section -eq "settings") { @("Neste Windows", "Abrir com o Windows", "Vidro da janela") } else { @("Voc$([char]0xEA) est$([char]0xE1) no Windows.") }
+          $names = if ($section -eq "settings") { @("Neste Windows", "Abrir com o Windows", "Vidro da janela") } else { @("Windows: voc$([char]0xEA) est$([char]0xE1) aqui") }
           $name = $names -join "', '"
           $texts = @()
           for ($i = 0; $i -lt $LoadSeconds * 2 -and @($names | Where-Object { $texts -notcontains $_ }).Count -gt 0; $i++) {
