@@ -12,6 +12,7 @@ import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import {
   agentCount,
   bringButton,
@@ -41,11 +42,7 @@ function PlaceCard({
   children?: ReactNode;
 }) {
   return (
-    <Glass
-      className={here ? "place here" : "place"}
-      tint={here ? "green" : undefined}
-      label={computerName(place.computer)}
-    >
+    <Glass className={here ? "place here" : "place"} label={computerName(place.computer)}>
       <div className="computer-head">
         <ComputerIcon kind={place.kind} />
         <div className="computer-title">
@@ -160,6 +157,7 @@ export function BridgeTab({
   mac = null,
   moves = noMoves,
   modeButtons,
+  asks = noTrayAsks,
 }: {
   here: Here;
   demo: Demo;
@@ -167,6 +165,7 @@ export function BridgeTab({
   mac?: MacView | null;
   moves?: Moves;
   modeButtons?: (agents: AgentCount, prominent: boolean) => ReactNode;
+  asks?: TrayAsks;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -183,10 +182,10 @@ export function BridgeTab({
     moves.can("toWindows") &&
     !moves.running;
   const windowsButtons = (agents: AgentCount) =>
-    (modeButtons ?? ((count, prominent) => <ModeButtons agents={count} prominent={prominent} />))(
-      agents,
-      button === null,
-    );
+    (
+      modeButtons ??
+      ((count, prominent) => <ModeButtons agents={count} prominent={prominent} asks={asks} />)
+    )(agents, button === null);
   return (
     <Page
       title="Ponte"
@@ -226,9 +225,19 @@ export function BridgeTab({
   );
 }
 
-export function LiveBridgeTab({ here, demo }: { here: Here; demo: Demo }) {
+export function LiveBridgeTab({
+  here,
+  demo,
+  asks = noTrayAsks,
+}: {
+  here: Here;
+  demo: Demo;
+  asks?: TrayAsks;
+}) {
   const mac = useSharedMacView();
   const { agents } = useAgents();
   const moves = useMacMoves(mac?.link ?? null);
-  return <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} />;
+  return (
+    <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} asks={asks} />
+  );
 }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Glass } from "../shell/Glass.tsx";
+import { closeWhenOutside } from "../shell/outside.ts";
+import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
 import {
   advance,
   coreMode,
@@ -26,8 +28,10 @@ export type Ui = { menuOpen: boolean; asking: FreeTarget | null };
 
 export type Action =
   | { kind: "menu" }
+  | { kind: "open" }
   | { kind: "choose"; target: FreeTarget }
   | { kind: "dismiss" }
+  | { kind: "closeMenu" }
   | { kind: "confirm" }
   | { kind: "wake" };
 
@@ -37,10 +41,14 @@ export function decide(ui: Ui, action: Action): { ui: Ui; run: Target | null } {
   switch (action.kind) {
     case "menu":
       return { ui: { ...ui, menuOpen: !ui.menuOpen }, run: null };
+    case "open":
+      return { ui: { menuOpen: true, asking: null }, run: null };
     case "choose":
       return { ui: { menuOpen: false, asking: action.target }, run: null };
     case "dismiss":
       return { ui: closedUi, run: null };
+    case "closeMenu":
+      return { ui: { ...ui, menuOpen: false }, run: null };
     case "confirm":
       return { ui: closedUi, run: ui.asking };
     case "wake":
@@ -52,6 +60,12 @@ export function act(ui: Ui, action: Action, start: (target: Target) => void): Ui
   const { ui: next, run } = decide(ui, action);
   if (run) start(run);
   return next;
+}
+
+export function trayAction(mode: WindowsMode, running: boolean, ask: TrayAsk): Action | null {
+  if (running) return null;
+  if (ask.ask === "free") return mode.free ? null : { kind: "open" };
+  return mode.free ? { kind: "wake" } : null;
 }
 
 export const freeChoices = [
@@ -91,6 +105,11 @@ export function ProgressList({ progress }: { progress: Progress }) {
                   {text}
                 </small>
               ))}
+              {line.waiting ? (
+                <small className="secondary mono" role="status">
+                  {line.waiting}
+                </small>
+              ) : null}
             </div>
           </li>
         ))}
@@ -150,6 +169,73 @@ export function ConfirmFree({
 
 export const countingAgents = "Contando os agentes daqui antes de liberar.";
 
+export function closeFreeMenu(
+  page: EventTarget,
+  inside: (target: EventTarget | null) => boolean,
+  backToButton: () => void,
+  onClose: () => void,
+): () => void {
+  return closeWhenOutside(page, inside, () => {
+    backToButton();
+    onClose();
+  });
+}
+
+function FreeMenu({
+  prominent,
+  counting,
+  open,
+  onMenu,
+  onClose,
+  onAsk,
+}: {
+  prominent: boolean;
+  counting: boolean;
+  open: boolean;
+  onMenu: () => void;
+  onClose: () => void;
+  onAsk: (target: FreeTarget) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    return closeFreeMenu(
+      document,
+      (target) => target instanceof Node && (root.current?.contains(target) ?? false),
+      () => button.current?.focus(),
+      onClose,
+    );
+  }, [open, onClose]);
+  return (
+    <div className="menu" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className={prominent ? "capsule primary big" : "capsule small"}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={counting}
+        title={counting ? countingAgents : undefined}
+        onClick={onMenu}
+      >
+        {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
+      </button>
+      {open ? (
+        <ul role="menu">
+          {freeChoices.map((choice) => (
+            <li key={choice.target} role="none">
+              <button type="button" role="menuitem" onClick={() => onAsk(choice.target)}>
+                {choice.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function ModeControls({
   view,
   agents,
@@ -159,6 +245,7 @@ export function ModeControls({
   asking,
   menuOpen,
   onMenu,
+  onCloseMenu,
   onAsk,
   onConfirm,
   onCancelAsk,
@@ -173,6 +260,7 @@ export function ModeControls({
   asking: Exclude<Target, "code"> | null;
   menuOpen: boolean;
   onMenu: () => void;
+  onCloseMenu: () => void;
   onAsk: (target: Exclude<Target, "code">) => void;
   onConfirm: () => void;
   onCancelAsk: () => void;
@@ -201,30 +289,14 @@ export function ModeControls({
           </button>
         </>
       ) : (
-        <div className="menu">
-          <button
-            type="button"
-            className={prominent ? "capsule primary big" : "capsule small"}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            disabled={agents === "counting"}
-            title={agents === "counting" ? countingAgents : undefined}
-            onClick={onMenu}
-          >
-            {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
-          </button>
-          {menuOpen ? (
-            <ul role="menu">
-              {freeChoices.map((choice) => (
-                <li key={choice.target} role="none">
-                  <button type="button" role="menuitem" onClick={() => onAsk(choice.target)}>
-                    {choice.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        <FreeMenu
+          prominent={prominent}
+          counting={agents === "counting"}
+          open={menuOpen}
+          onMenu={onMenu}
+          onClose={onCloseMenu}
+          onAsk={onAsk}
+        />
       )}
       {mode.problem ? <p className="problem">{mode.problem}</p> : null}
       {asking && agents !== "counting" ? (
@@ -244,21 +316,26 @@ export function ModeButtons({
   agents,
   prominent,
   source = coreMode,
+  asks = noTrayAsks,
 }: {
   agents: AgentCount;
   prominent: boolean;
   source?: ModeSource;
+  asks?: TrayAsks;
 }) {
   const [view, setView] = useState<ModeView>({ state: "reading" });
   const [progress, setProgress] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
   const [ui, setUi] = useState<Ui>(closedUi);
+  const busy = useRef(false);
 
-  const reread = useCallback(
-    (current: { alive: boolean } = { alive: true }) => {
+  const read = useCallback(
+    (current: { alive: boolean }, then: (mode: WindowsMode) => void = () => {}) => {
       source.read().then(
         (mode) => {
-          if (current.alive) setView({ state: "known", mode });
+          if (!current.alive) return;
+          setView({ state: "known", mode });
+          then(mode);
         },
         (error: unknown) => {
           if (current.alive) setView({ state: "unreadable", problem: problemOf(error) });
@@ -268,32 +345,71 @@ export function ModeButtons({
     [source],
   );
 
+  const run = useCallback(
+    (target: Target) => {
+      busy.current = true;
+      setRunning(true);
+      setProgress(startProgress);
+      source
+        .run(target, (event) => setProgress((before) => advance(before ?? startProgress, event)))
+        .catch((error: unknown) =>
+          setProgress((before) => ({
+            ...(before ?? startProgress),
+            finished: { ok: false, message: problemOf(error) },
+          })),
+        )
+        .finally(() => {
+          busy.current = false;
+          setRunning(false);
+          read({ alive: true });
+        });
+    },
+    [source, read],
+  );
+
+  const answerTray = useCallback(
+    (mode: WindowsMode) => {
+      const ask = asks.take();
+      const action = ask ? trayAction(mode, busy.current, ask) : null;
+      if (action?.kind === "wake") {
+        setUi(closedUi);
+        run("code");
+      } else if (action) {
+        setUi((before) => decide(before, action).ui);
+      }
+    },
+    [asks, run],
+  );
+
   useEffect(() => {
     const current = { alive: true };
-    reread(current);
+    read(current, answerTray);
+    const stop = asks.subscribe(() => read(current, answerTray));
     return () => {
       current.alive = false;
+      stop();
     };
-  }, [reread]);
+  }, [read, answerTray, asks]);
 
-  function run(target: Target) {
-    setRunning(true);
-    setProgress(startProgress);
-    source
-      .run(target, (event) => setProgress((before) => advance(before ?? startProgress, event)))
-      .catch((error: unknown) =>
-        setProgress((before) => ({
-          ...(before ?? startProgress),
-          finished: { ok: false, message: problemOf(error) },
-        })),
-      )
-      .finally(() => {
-        setRunning(false);
-        reread();
-      });
-  }
+  const freeing = useRef(false);
+  useEffect(() => {
+    if (freeing.current || !source.startsFreeing) return;
+    freeing.current = true;
+    source.startsFreeing().then(
+      (wanted) => {
+        if (wanted) run("free");
+      },
+      () => {
+        // Sem o comando (fora do app), o Liberar só começa pelo botão.
+      },
+    );
+  });
 
   const dispatch = (action: Action) => setUi(act(ui, action, run));
+  const closeMenu = useCallback(
+    () => setUi((before) => decide(before, { kind: "closeMenu" }).ui),
+    [],
+  );
 
   return (
     <ModeControls
@@ -305,6 +421,7 @@ export function ModeButtons({
       asking={ui.asking}
       menuOpen={ui.menuOpen}
       onMenu={() => dispatch({ kind: "menu" })}
+      onCloseMenu={closeMenu}
       onAsk={(target) => dispatch({ kind: "choose", target })}
       onConfirm={() => dispatch({ kind: "confirm" })}
       onCancelAsk={() => dispatch({ kind: "dismiss" })}

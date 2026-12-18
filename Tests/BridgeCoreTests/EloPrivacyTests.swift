@@ -7,6 +7,7 @@ struct PathyMac: EloMac {
     static let sessionID = "5af853de-38d0-483b-94c0-0f58eb87dc79"
 
     var bridgeVersion = "0.1.0"
+    var parkWait: Duration = .seconds(180)
 
     func host() async -> MacHostState {
         MacHostState(

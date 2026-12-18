@@ -333,6 +333,7 @@ extension Elo.Failure {
 
 public struct LiveEloMac: EloMac {
     public let bridgeVersion: String
+    public var parkWait: Duration { MacParker.defaultWaitLimit }
     let stuckCrossings: @Sendable () async -> [CrossingRecord]
 
     public init(bridgeVersion: String, stuck: @escaping @Sendable () async -> [CrossingRecord]) {

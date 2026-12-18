@@ -1,3 +1,4 @@
+import BridgeCore
 import BuildGateCore
 import Foundation
 import KiwiBridgeGate
@@ -26,6 +27,7 @@ public actor BuildGateService {
     let authenticator: any Authenticator
     let loadCatalog: @Sendable () throws -> CommandCatalog
     let now: @Sendable () -> Date
+    let builds: BuildApprovals?
     let onEvent: (@Sendable (GateEvent) -> Void)?
 
     public static let maxAge: TimeInterval = 30 * 60
@@ -40,6 +42,7 @@ public actor BuildGateService {
         authenticator: any Authenticator = LocalAuthenticator(),
         loadCatalog: @escaping @Sendable () throws -> CommandCatalog = { try CommandCatalog.load() },
         now: @escaping @Sendable () -> Date = { Date() },
+        builds: BuildApprovals? = nil,
         onEvent: (@Sendable (GateEvent) -> Void)? = nil
     ) {
         self.transport = transport
@@ -49,6 +52,7 @@ public actor BuildGateService {
         self.authenticator = authenticator
         self.loadCatalog = loadCatalog
         self.now = now
+        self.builds = builds
         self.onEvent = onEvent
     }
 
@@ -117,13 +121,27 @@ public actor BuildGateService {
         onEvent?(.checked(channel: channel.alias, seq: message.seq, commit: info, argv: argv))
         let reason = Self.approvalText(request: request, from: message.from, channel: channel.alias, info: info, argv: argv)
         onEvent?(.waitingForFinger(channel: channel.alias, seq: message.seq, reason: reason))
-        let approval = await authenticator.authenticate(reason: reason, policy: .biometricsOnly, timeout: Self.fingerTimeout)
-        guard approval == .approved else {
-            return await refuse(message, channel, "denied", "Negado no Mac (\(Self.denialText(approval))). Nada foi rodado.")
+        let pending = PendingBuild(
+            id: UUID().uuidString, repo: request.repo, commit: request.commit, command: request.command, from: message.from,
+            channel: channel.alias, task: request.task, until: now().addingTimeInterval(TimeInterval(Self.fingerTimeout.components.seconds)))
+        let authenticator = self.authenticator
+        let windows: (@Sendable () async -> BuildApprovals.Answer?)?
+        if let builds { windows = { await builds.answer(for: pending) } } else { windows = nil }
+        let approval = await Self.approval(
+            finger: { await authenticator.authenticate(reason: reason, policy: .biometricsOnly, timeout: Self.fingerTimeout) },
+            windows: windows, timeout: Self.fingerTimeout)
+        let approvedBy: String
+        switch approval {
+        case .finger(.approved): approvedBy = "no Mac"
+        case .windows(.approved): approvedBy = "pelo Windows"
+        case .finger(let denied):
+            return await refuse(message, channel, "denied", "Negado no Mac (\(Self.denialText(denied))). Nada foi rodado.")
+        case .windows(.denied):
+            return await refuse(message, channel, "denied", "Negado pelo Windows. Nada foi rodado.")
         }
 
         _ = await transport.reply(
-            channel, to: message.seq, text: "Aprovado no Mac. Rodando `\(argv.joined(separator: " "))` em `\(Self.short(request.commit))`…")
+            channel, to: message.seq, text: "Aprovado \(approvedBy). Rodando `\(argv.joined(separator: " "))` em `\(Self.short(request.commit))`…")
         onEvent?(.started(channel: channel.alias, seq: message.seq))
         let seq = message.seq, alias = channel.alias, onEvent = self.onEvent
         let outcome = await executor.run(

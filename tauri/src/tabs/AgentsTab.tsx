@@ -2,7 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
+  copyChoices,
   lineMood,
+  runningFor,
+  runningHint,
   seatTitle,
   sessionsLine,
   shownTint,
@@ -13,6 +16,7 @@ import {
   type AgentLine,
   type AgentsState,
   type Asking,
+  type Copy,
   type LineNotes,
   type Note,
 } from "../agents.ts";
@@ -22,7 +26,14 @@ import { hereComputer, hereLine, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
 import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
-import { moveTexts, noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import {
+  moveTexts,
+  noMoves,
+  parkMessage,
+  useMacMoves,
+  type MoveKind,
+  type Moves,
+} from "../mac/moves.ts";
 import { StartSheet } from "../mac/StartSheet.tsx";
 import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
@@ -30,6 +41,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
 import { sheetTexts } from "../sessions/newSession.ts";
+import { closeWhenOutside } from "../shell/outside.ts";
 
 function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
@@ -41,6 +53,66 @@ type ExtraFor = (line: AgentLine) => Extra | null;
 
 const noExtra: ExtraFor = () => null;
 
+export function CopyMenu({
+  line,
+  open,
+  onToggle,
+  onClose,
+  onCopy,
+}: {
+  line: AgentLine;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onCopy: (choice: Copy) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    first.current?.focus();
+    return closeWhenOutside(
+      document,
+      (target) => target instanceof Node && (root.current?.contains(target) ?? false),
+      onClose,
+    );
+  }, [open, onClose]);
+  return (
+    <div className="row-menu" ref={root}>
+      <button
+        type="button"
+        className="capsule"
+        aria-label={`Mais opções da sessão ${line.label}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        ⋯
+      </button>
+      {open ? (
+        <ul role="menu">
+          {copyChoices(line).map((choice, index) => (
+            <li key={choice.label} role="none">
+              <button
+                ref={index === 0 ? first : undefined}
+                type="button"
+                role="menuitem"
+                title={choice.text}
+                onClick={() => {
+                  onCopy(choice);
+                  onClose();
+                }}
+              >
+                {choice.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function Row({
   line,
   computer,
@@ -48,6 +120,9 @@ function Row({
   note,
   actions,
   extra,
+  copies,
+  startOpen,
+  now,
 }: {
   line: AgentLine;
   computer: Computer;
@@ -55,7 +130,13 @@ function Row({
   note: LineNotes[string];
   actions: AgentActions;
   extra: Extra | null;
+  copies: boolean;
+  startOpen: boolean;
+  now: number | null;
 }) {
+  const [menu, setMenu] = useState<boolean | null>(null);
+  const menuOpen = menu ?? startOpen;
+  const closeMenu = useCallback(() => setMenu(false), []);
   return (
     <li className="session-row">
       <div className="session-line">
@@ -68,6 +149,7 @@ function Row({
           <span className="mono secondary session-folder" title={line.folder}>
             {line.folderName}
           </span>
+          {now === null ? null : <Running line={line} now={now} />}
           {line.seat ? (
             <span
               className={line.seat.task ? "session-task" : "session-task secondary"}
@@ -130,16 +212,25 @@ function Row({
               Abrir no terminal
             </button>
           ) : null}
-          {line.attachCommand ? (
+          {line.goesToTerminal ? (
             <button
               type="button"
               className="capsule"
-              aria-label={`Copiar o comando que abre a sessão ${line.label} no ${computerName(computer)}`}
-              title={line.attachCommand}
-              onClick={() => actions.copy(line)}
+              disabled={busy}
+              aria-label={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
+              onClick={() => actions.goToTerminal(line)}
             >
-              Copiar comando
+              Ir pro terminal
             </button>
+          ) : null}
+          {copies ? (
+            <CopyMenu
+              line={line}
+              open={menuOpen}
+              onToggle={() => setMenu(!menuOpen)}
+              onClose={closeMenu}
+              onCopy={(choice) => actions.copy(line, choice)}
+            />
           ) : null}
         </div>
       </div>
@@ -154,6 +245,14 @@ function Row({
   );
 }
 
+function Running({ line, now }: { line: AgentLine; now: number }) {
+  return (
+    <span className="secondary session-running" title={runningHint}>
+      {runningFor(line, now)}
+    </span>
+  );
+}
+
 function Block({
   title,
   lines,
@@ -162,6 +261,9 @@ function Block({
   notes,
   actions,
   extraFor = noExtra,
+  copies = true,
+  menuFirst = false,
+  now = null,
 }: {
   title: string;
   lines: AgentLine[];
@@ -170,13 +272,16 @@ function Block({
   notes: LineNotes;
   actions: AgentActions;
   extraFor?: ExtraFor;
+  copies?: boolean;
+  menuFirst?: boolean;
+  now?: number | null;
 }) {
   if (lines.length === 0) return null;
   return (
     <div className="session-block">
       <h2 className="block-title secondary">{title}</h2>
       <ul>
-        {lines.map((line) => (
+        {lines.map((line, index) => (
           <Row
             key={line.id}
             line={line}
@@ -185,6 +290,9 @@ function Block({
             note={notes[line.id]}
             actions={actions}
             extra={extraFor(line)}
+            copies={copies}
+            startOpen={menuFirst && index === 0}
+            now={now}
           />
         ))}
       </ul>
@@ -201,6 +309,7 @@ function HereCard({
   actions,
   onNew,
   moves,
+  menuFirst,
 }: {
   computer: Computer;
   agents: AgentsState;
@@ -210,6 +319,7 @@ function HereCard({
   actions: AgentActions;
   onNew: (() => void) | null;
   moves: Moves;
+  menuFirst: boolean;
 }) {
   const send: ExtraFor = (line) =>
     line.sessionId && moves.can("toMac")
@@ -260,6 +370,8 @@ function HereCard({
             notes={notes}
             actions={actions}
             extraFor={send}
+            menuFirst={menuFirst}
+            now={agents.now}
           />
           <Block
             title="Abertas num terminal"
@@ -268,6 +380,7 @@ function HereCard({
             busy={busy}
             notes={notes}
             actions={actions}
+            now={agents.now}
           />
         </>
       ) : null}
@@ -314,12 +427,72 @@ function EndDialog({ asking, actions }: { asking: Asking; actions: AgentActions 
   );
 }
 
+export function ParkCard({
+  message,
+  canNow,
+  onPick,
+  onCancel,
+}: {
+  message: string;
+  canNow: boolean;
+  onPick: (kind: MoveKind) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Glass className="ask" tint="red" label={moveTexts.parkAsk}>
+      <h2 className="ask-title">{moveTexts.parkAsk}</h2>
+      <p className="ask-message">{message}</p>
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={onCancel}>
+          {moveTexts.cancel}
+        </button>
+        <button type="button" className="capsule danger" onClick={() => onPick("park")}>
+          {moveTexts.park}
+        </button>
+        {canNow ? (
+          <button type="button" className="capsule danger" onClick={() => onPick("parkNow")}>
+            {moveTexts.parkNow}
+          </button>
+        ) : null}
+      </div>
+    </Glass>
+  );
+}
+
+function ParkDialog(props: {
+  message: string;
+  canNow: boolean;
+  onPick: (kind: MoveKind) => void;
+  onCancel: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const open = dialog.current;
+    if (open && !open.open) open.showModal();
+    return () => open?.close();
+  }, []);
+  const { onCancel } = props;
+  return (
+    <dialog
+      ref={dialog}
+      className="ask-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <ParkCard {...props} />
+    </dialog>
+  );
+}
+
 const nothing = () => {};
 
 const readOnly: AgentActions = {
   resume: nothing,
   copy: nothing,
   terminal: nothing,
+  goToTerminal: nothing,
   end: nothing,
   confirm: nothing,
   cancel: nothing,
@@ -333,7 +506,9 @@ export function seeOnly(lines: AgentLine[]): AgentLine[] {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    resumeCommand: null,
     opensTerminal: false,
+    goesToTerminal: false,
   }));
 }
 
@@ -351,6 +526,7 @@ export function AwayCard({
   const name = computerName(computer);
   const sessions = mac ? mac.background.length + mac.inTerminal.length : 0;
   const whole = sessions > 0 ? "park" : "resume";
+  const [choosing, setChoosing] = useState(false);
   const stop: ExtraFor = (line) =>
     line.sessionId && moves.can("stop")
       ? {
@@ -386,12 +562,27 @@ export function AwayCard({
             type="button"
             className="capsule small head-move"
             disabled={moves.running}
-            onClick={() => moves.run(whole, [])}
+            onClick={() => (whole === "park" ? setChoosing(true) : moves.run(whole, []))}
           >
             {whole === "park" ? moveTexts.park : moveTexts.resume}
           </button>
         ) : null}
       </div>
+      {choosing && mac ? (
+        <ParkDialog
+          message={parkMessage(
+            mac.background.length,
+            mac.inTerminal.length,
+            mac.status?.parkWaitSeconds ?? null,
+          )}
+          canNow={moves.can("parkNow")}
+          onPick={(kind) => {
+            setChoosing(false);
+            moves.run(kind, []);
+          }}
+          onCancel={() => setChoosing(false)}
+        />
+      ) : null}
       <MoveNoteLine moves={moves} />
       {start?.note ? (
         <p className="done-line small" role="status">
@@ -423,6 +614,7 @@ export function AwayCard({
             notes={{}}
             actions={readOnly}
             extraFor={stop}
+            copies={false}
           />
           <Block
             title="Abertas num terminal"
@@ -431,6 +623,7 @@ export function AwayCard({
             busy={noneBusy}
             notes={{}}
             actions={readOnly}
+            copies={false}
           />
         </>
       )}
@@ -450,6 +643,7 @@ export function AgentsTab({
   sheet = null,
   mac = null,
   moves = noMoves,
+  menuFirst = false,
   start = null,
 }: {
   here: Here;
@@ -463,6 +657,7 @@ export function AgentsTab({
   sheet?: ReactNode;
   mac?: MacView | null;
   moves?: Moves;
+  menuFirst?: boolean;
   start?: MacStarting | null;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
@@ -486,6 +681,7 @@ export function AgentsTab({
             actions={actions}
             onNew={onNew}
             moves={computer === "windows" ? moves : noMoves}
+            menuFirst={menuFirst}
           />
           <AwayCard
             computer={other(computer)}
@@ -512,6 +708,7 @@ export function AgentsTab({
 export function LiveAgentsTab({ here }: { here: Here }) {
   const { agents, busy, notes, asking, notice, actions, announce } = useAgents();
   const [newOpen, setNewOpen] = useState(false);
+  const [menuFirst, setMenuFirst] = useState(false);
   const computer = hereComputer(here);
   useEffect(() => {
     let live = true;
@@ -521,6 +718,14 @@ export function LiveAgentsTab({ here }: { here: Here }) {
       },
       () => {
         if (live) setNewOpen(false);
+      },
+    );
+    invoke("start_menu").then(
+      (open) => {
+        if (live && open === true) setMenuFirst(true);
+      },
+      () => {
+        if (live) setMenuFirst(false);
       },
     );
     return () => {
@@ -556,6 +761,7 @@ export function LiveAgentsTab({ here }: { here: Here }) {
     <AgentsTab
       mac={mac}
       moves={moves}
+      menuFirst={menuFirst}
       start={start}
       here={here}
       agents={agents}

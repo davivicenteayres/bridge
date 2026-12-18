@@ -225,6 +225,8 @@ pub fn active() -> Option<Arc<BridgeLog>> {
     ACTIVE.get().cloned()
 }
 
+pub type Note = Arc<dyn Fn(Level, &str) + Send + Sync>;
+
 pub fn write(level: Level, area: Area, text: &str) {
     if let Some(log) = ACTIVE.get() {
         log.write(level, area, text);
@@ -251,6 +253,34 @@ impl<R: CommandRunner> CommandRunner for LoggingRunner<R> {
             self.log.command(&ran, &result, started.elapsed());
             result
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageFont {
+    Variable,
+    Classic,
+    System,
+}
+
+pub const fn page_font_line(font: PageFont) -> &'static str {
+    match font {
+        PageFont::Variable => "A página usa a fonte Segoe UI Variable Text.",
+        PageFont::Classic => {
+            "A página usa a Segoe UI antiga: a Segoe UI Variable não está neste Windows."
+        }
+        PageFont::System => {
+            "A página usa a fonte do sistema: nem a Segoe UI Variable nem a Segoe UI estão aqui."
+        }
+    }
+}
+
+pub fn page_load_line(finished: bool, address: &str) -> String {
+    if finished {
+        format!("A página carregou ({address}).")
+    } else {
+        format!("A página começou a carregar ({address}).")
     }
 }
 
@@ -343,6 +373,44 @@ mod tests {
         ] {
             assert!(!all.contains(secret), "{secret} chegou ao log:\n{all}");
         }
+    }
+
+    #[test]
+    fn the_font_line_says_which_font_the_page_ended_up_with() {
+        assert_eq!(
+            super::page_font_line(super::PageFont::Variable),
+            "A página usa a fonte Segoe UI Variable Text."
+        );
+        assert!(super::page_font_line(super::PageFont::Classic).contains("Segoe UI antiga"));
+        assert!(super::page_font_line(super::PageFont::System).contains("fonte do sistema"));
+    }
+
+    #[test]
+    fn the_page_can_only_say_one_of_the_three_fonts() {
+        let said: Vec<super::PageFont> =
+            serde_json::from_str(r#"["variable", "classic", "system"]"#).unwrap();
+        assert_eq!(
+            said,
+            [
+                super::PageFont::Variable,
+                super::PageFont::Classic,
+                super::PageFont::System
+            ]
+        );
+        assert!(serde_json::from_str::<super::PageFont>(r#""Arial""#).is_err());
+        assert!(serde_json::from_str::<super::PageFont>(r#""rm -rf /""#).is_err());
+    }
+
+    #[test]
+    fn the_page_load_lines_say_the_stage_and_the_address() {
+        assert_eq!(
+            super::page_load_line(false, "http://tauri.localhost/"),
+            "A página começou a carregar (http://tauri.localhost/)."
+        );
+        assert_eq!(
+            super::page_load_line(true, "http://tauri.localhost/"),
+            "A página carregou (http://tauri.localhost/)."
+        );
     }
 
     #[test]

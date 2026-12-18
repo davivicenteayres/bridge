@@ -2,13 +2,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use std::time::Duration;
 
-use bridge_core::autostart::starts_in_the_tray;
+use bridge_core::autostart::{FIRST_REPORT_LIMIT, NO_REPORT_LINE, PageWaiter, starts_in_the_tray};
 use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
     KeyState, MacMover, demo_ask,
 };
+use bridge_core::log::{self, Area, Level};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 type CardChannel = Channel<Option<ApprovalCard>>;
 
@@ -28,6 +29,10 @@ impl Elo {
         self.link
             .client()
             .map(|client| Arc::new(client) as Arc<dyn MacMover>)
+    }
+
+    pub fn link(&self) -> Arc<EloLink> {
+        Arc::clone(&self.link)
     }
 
     pub fn approver(&self) -> Arc<Approvals> {
@@ -93,10 +98,7 @@ pub fn elo_state(elo: State<'_, Elo>, on_state: Channel<EloLinkState>) {
 #[tauri::command]
 pub async fn elo_key_state(elo: State<'_, Elo>) -> Result<KeyState, String> {
     if elo.demo {
-        return Ok(KeyState {
-            supported: true,
-            has_key: false,
-        });
+        return Ok(KeyState::without_key(true));
     }
     Ok(hello::key_state().await)
 }
@@ -114,6 +116,16 @@ pub async fn elo_register(
     to_front(&app);
     let client = elo.link.client();
     hello::register(client, again)
+        .await
+        .map_err(|problem| problem.to_string())
+}
+
+#[tauri::command]
+pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
+    if elo.demo {
+        return Ok(KeyState::without_key(true));
+    }
+    hello::remove_key()
         .await
         .map_err(|problem| problem.to_string())
 }
@@ -137,12 +149,14 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     });
 }
 
-const HIDDEN_DEMO_WAIT: Duration = Duration::from_secs(6);
-
-fn show_demo_approval(elo: &Elo, wait: Duration) {
+fn show_demo_approval(elo: &Elo, page: Option<PageWaiter>) {
     let approvals = Arc::clone(&elo.approvals);
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(wait).await;
+        if let Some(page) = page
+            && !page.heard_within(FIRST_REPORT_LIMIT).await
+        {
+            log::write(Level::Info, Area::App, NO_REPORT_LINE);
+        }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
         approvals.approve(demo_ask(deadline)).await;
     });
@@ -151,12 +165,11 @@ fn show_demo_approval(elo: &Elo, wait: Duration) {
 pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
     watch_approvals(app, elo);
     if demo && demo_approval {
-        let wait = if starts_in_the_tray(std::env::args()) {
-            HIDDEN_DEMO_WAIT
-        } else {
-            Duration::ZERO
-        };
-        show_demo_approval(elo, wait);
+        let page = starts_in_the_tray(std::env::args())
+            .then(|| app.try_state::<crate::tray::PageHidden>())
+            .flatten()
+            .map(|seen| seen.waiter());
+        show_demo_approval(elo, page);
     }
     if !demo {
         open_pipe(Arc::clone(&elo.link));
@@ -178,7 +191,7 @@ mod pipe {
     use std::task::{Context, Poll};
 
     use bridge_core::elo::{EloLink, Pipe};
-    use bridge_win_sys::{ELO_PIPE, PipeError, create_owner_only_pipe};
+    use bridge_win_sys::{ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe};
     use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
     use tokio::net::windows::named_pipe::NamedPipeServer;
 
@@ -223,10 +236,17 @@ mod pipe {
     }
 
     pub async fn serve(link: &EloLink) {
-        match create_owner_only_pipe(ELO_PIPE) {
-            Ok(server) => link.run(Server(server), env!("CARGO_PKG_VERSION")).await,
-            Err(PipeError::Taken) => eprintln!("outro programa já tem o pipe do elo"),
-            Err(error) => eprintln!("o pipe do elo não abriu: {error:?}"),
+        let first = match create_owner_only_pipe(ELO_PIPE) {
+            Ok(server) => server,
+            Err(PipeError::Taken) => return eprintln!("outro programa já tem o pipe do elo"),
+            Err(error) => return eprintln!("o pipe do elo não abriu: {error:?}"),
+        };
+        match add_owner_only_instance(ELO_PIPE) {
+            Ok(second) => {
+                link.run(Server(first), Server(second), env!("CARGO_PKG_VERSION"))
+                    .await;
+            }
+            Err(error) => eprintln!("a segunda instância do pipe do elo não abriu: {error:?}"),
         }
     }
 }
@@ -235,7 +255,7 @@ mod pipe {
 mod hello {
     use std::sync::Arc;
 
-    use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem};
+    use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem, SignFailure};
     use bridge_win_sys::HelloError;
 
     struct WindowsHello;
@@ -243,8 +263,11 @@ mod hello {
     pub struct Hello;
 
     impl bridge_core::elo::Signer for Hello {
-        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, String> {
-            bridge_win_sys::sign(text).map_err(|why| why.to_string())
+        fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+            bridge_win_sys::sign(text).map_err(|why| match why {
+                HelloError::Canceled => SignFailure::Canceled,
+                other => SignFailure::Failed(other.to_string()),
+            })
         }
     }
 
@@ -255,8 +278,8 @@ mod hello {
             bridge_win_sys::hello_supported().unwrap_or(false)
         }
 
-        fn public_key(&self) -> Option<Vec<u8>> {
-            bridge_win_sys::public_key().ok().flatten()
+        fn public_key(&self) -> Result<Option<Vec<u8>>, HelloError> {
+            bridge_win_sys::public_key()
         }
 
         fn create_key(&self) -> Result<Vec<u8>, HelloError> {
@@ -278,28 +301,35 @@ mod hello {
     pub async fn register(client: Option<EloClient>, again: bool) -> Result<String, PairProblem> {
         bridge_core::elo::register(client, &Arc::new(WindowsHello), again).await
     }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
+        bridge_core::elo::remove_key(&Arc::new(WindowsHello)).await
+    }
 }
 
 #[cfg(not(windows))]
 mod hello {
-    use bridge_core::elo::{EloClient, KeyState, PairProblem};
+    use bridge_core::elo::{EloClient, KeyState, PairProblem, SignFailure};
 
     pub struct Hello;
 
     impl bridge_core::elo::Signer for Hello {
-        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, String> {
-            Err("este computador não tem o Windows Hello".to_owned())
+        fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, SignFailure> {
+            Err(SignFailure::Failed(
+                "este computador não tem o Windows Hello".to_owned(),
+            ))
         }
     }
 
     pub async fn key_state() -> KeyState {
-        KeyState {
-            supported: false,
-            has_key: false,
-        }
+        KeyState::without_key(false)
     }
 
     pub async fn register(_client: Option<EloClient>, _again: bool) -> Result<String, PairProblem> {
+        Err(PairProblem::NoHello)
+    }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
         Err(PairProblem::NoHello)
     }
 }

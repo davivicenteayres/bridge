@@ -1,29 +1,111 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use bridge_core::Computer;
 use bridge_core::autostart::{
-    CloseAction, on_window_close, page_line, starts_in_the_tray, wants_tray,
+    CloseAction, PageReport, PageWaiter, on_window_close, page_line, starts_in_the_tray, wants_tray,
 };
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level};
+use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks};
+use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, Webview, WebviewWindow, Window, WindowEvent};
+use tauri::{AppHandle, Manager, State, Webview, WebviewWindow, Window, WindowEvent, Wry};
+
+use crate::game_mode::WindowsGameMode;
 
 const WINDOW: &str = "main";
 const OPEN: &str = "abrir";
+const MODE: &str = "modo";
 const QUIT: &str = "sair";
 
 #[derive(Default)]
 pub struct Tray(AtomicBool);
 
 #[derive(Default)]
-pub struct PageHidden(AtomicBool);
+pub struct PageHidden {
+    hidden: AtomicBool,
+    report: PageReport,
+}
+
+impl PageHidden {
+    pub fn waiter(&self) -> PageWaiter {
+        self.report.waiter()
+    }
+}
+
+#[derive(Default)]
+pub struct ModeItem(Mutex<Option<MenuItem<Wry>>>);
+
+#[derive(Default)]
+pub struct Asks(Mutex<TrayAsks<Channel<TrayAskMessage>>>);
+
+fn send_ask(screen: &Channel<TrayAskMessage>, message: TrayAskMessage) -> bool {
+    screen.send(message).is_ok()
+}
 
 #[tauri::command]
-pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
-    if seen.0.swap(hidden, Ordering::Relaxed) != hidden {
+pub fn tray_asks(asks: State<'_, Asks>, on_ask: Channel<TrayAskMessage>) {
+    asks.0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .listen(on_ask, send_ask);
+}
+
+fn current_ask(app: &AppHandle) -> Option<TrayAsk> {
+    let game = app.try_state::<WindowsGameMode>()?;
+    Some(TrayAsk::for_mode(&game.current()))
+}
+
+pub fn refresh_mode(app: &AppHandle) {
+    let Some(ask) = current_ask(app) else {
+        return;
+    };
+    let item = app.try_state::<ModeItem>().and_then(|item| {
+        item.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    });
+    if let Some(item) = item
+        && let Err(error) = item.set_text(ask.item_text())
+    {
+        log::write(
+            Level::Error,
+            Area::App,
+            &format!("Não deu pra trocar o item do modo na bandeja: {error}"),
+        );
+    }
+}
+
+pub fn ask_from_tray(app: &AppHandle) {
+    let Some(ask) = current_ask(app) else {
+        return;
+    };
+    show(app);
+    log::write(
+        Level::Info,
+        Area::App,
+        &format!("Pela bandeja: {}.", ask.item_text()),
+    );
+    if let Some(asks) = app.try_state::<Asks>() {
+        asks.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ask(ask, send_ask);
+    }
+    refresh_mode(app);
+}
+
+#[tauri::command]
+pub fn page_visibility(app: AppHandle, seen: State<'_, PageHidden>, hidden: bool) {
+    if seen.hidden.swap(hidden, Ordering::Relaxed) != hidden {
         log::write(Level::Info, Area::App, page_line(hidden));
+    }
+    seen.report.heard();
+    if !hidden {
+        crate::build_alert::page_seen(&app);
     }
 }
 
@@ -59,34 +141,42 @@ fn hide(window: &WebviewWindow) -> tauri::Result<()> {
     window.hide()
 }
 
-fn install(app: &AppHandle) -> tauri::Result<()> {
+fn install(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
     let open = MenuItem::with_id(app, OPEN, "Abrir a Bridge", true, None::<&str>)?;
+    let mode = MenuItem::with_id(app, MODE, TrayAsk::Free.item_text(), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "Sair", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &mode, &quit])?;
     let mut tray = TrayIconBuilder::with_id("bridge")
         .tooltip("Bridge")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             OPEN => show(app),
+            MODE => ask_from_tray(app),
             QUIT => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
+                button,
+                button_state,
                 ..
             } = event
             {
-                show(tray.app_handle());
+                match (button, button_state) {
+                    (MouseButton::Left, MouseButtonState::Up) => show(tray.app_handle()),
+                    (MouseButton::Right, MouseButtonState::Down) => {
+                        refresh_mode(tray.app_handle());
+                    }
+                    _ => {}
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok(())
+    Ok(mode)
 }
 
 pub fn start(app: &AppHandle, demo: bool) {
@@ -95,9 +185,13 @@ pub fn start(app: &AppHandle, demo: bool) {
         demo,
         starts_in_the_tray(std::env::args()),
     );
+    let mode_item = ModeItem::default();
     let has_tray = wanted
         && match install(app) {
-            Ok(()) => true,
+            Ok(item) => {
+                *mode_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(item);
+                true
+            }
             Err(error) => {
                 log::write(
                     Level::Error,
@@ -111,6 +205,11 @@ pub fn start(app: &AppHandle, demo: bool) {
         };
     app.manage(Tray(AtomicBool::new(has_tray)));
     app.manage(PageHidden::default());
+    app.manage(mode_item);
+    app.manage(Asks::default());
+    if wanted && !has_tray && starts_in_the_tray(std::env::args()) {
+        show(app);
+    }
     if has_tray
         && starts_in_the_tray(std::env::args())
         && let Some(window) = app.get_webview_window(WINDOW)
@@ -139,6 +238,7 @@ pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
             "Abriram a Bridge de novo: a janela desta voltou.",
         );
         show(&first);
+        crate::build_alert::after_second_opening(&first);
     });
     if let Some(why) = trouble {
         log::write(Level::Error, Area::App, &why);

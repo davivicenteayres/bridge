@@ -65,8 +65,6 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
-      - name: the weigh judges by the median of 3
-        run: scripts/test-weigh.sh
       - name: privileged deps
         run: scripts/check-privileged-deps.sh
       - name: agent trailer
@@ -95,6 +93,8 @@ jobs:
     name: build / app
     runs-on: xcode-27
     timeout-minutes: 25
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,6 +103,16 @@ jobs:
         run: scripts/ci-toolchain.sh
       - name: build the app and keep it open in the demo
         run: scripts/smoke-app.sh 10
+      - name: a print of every tab of the Mac app, light and dark
+        id: prints_mac
+        run: scripts/prints-app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
+        with:
+          name: prints-mac-${{ env.SMOKE_SHA }}
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 7
 
   tauri:
     name: tauri / ${{ matrix.name }}
@@ -117,9 +127,6 @@ jobs:
           - name: windows
             os: windows-latest
             bundle: nsis
-          - name: macos
-            os: xcode-27
-            bundle: app
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
@@ -143,7 +150,6 @@ jobs:
           key: tauri-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
       - name: toolchain
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then sw_vers; xcodebuild -version; fi
           rustup toolchain install
           rustc --version
           cargo clippy --version
@@ -158,6 +164,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-weigh.ps1
+      - name: the ruler takes memory and size up to +25% and says by how much
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-ruler.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
@@ -207,11 +218,29 @@ jobs:
           path: tauri/target/installer
           if-no-files-found: error
           retention-days: 7
-      - name: weigh the app on Windows, idle and with 5 sessions
+      - name: the installer and the installed folder, at most +25% over the ruler
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/size-tauri.ps1
+      - name: weigh the app on Windows, idle, with 5 sessions and with 5 sessions in the tray
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/weigh-tauri.ps1
+      - name: trace the smoothness of the demo on Windows, measured by the page itself
+        id: trace
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
+        with:
+          name: tauri-${{ matrix.name }}-trace-${{ env.SMOKE_SHA }}
+          path: tauri/target/trace
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
         with:
@@ -220,81 +249,50 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  tauri-macos-smoke:
-    name: tauri / macos-smoke
-    needs: changes
-    if: needs.changes.outputs.tauri == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 45
+  prints:
+    name: prints / pairs
+    needs: [app, tauri]
+    runs-on: xcode-27
+    timeout-minutes: 10
     env:
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: tauri
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          bun-version: 1.4.4
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          name: prints-mac-${{ env.SMOKE_SHA }}
+          path: prints/mac
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            tauri/target
-          key: tauri-smoke-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
-      - name: toolchain
-        run: |
-          sw_vers
-          xcodebuild -version
-          rustup toolchain install
-          rustc --version
-          bun --version
-      - name: packages
-        run: bun install --frozen-lockfile
-      - name: screen build
-        run: bun run build
-      - name: build the app
-        run: bun run tauri build --bundles app
-      - name: leave a print from an old build, for the smoke to clear
-        working-directory: .
-        run: mkdir -p tauri/target/smoke && echo old > tauri/target/smoke/bridge-old-build.png
-      - name: open the app on macOS, read the window and close it
-        id: smoke_macos
-        working-directory: .
-        run: scripts/smoke-tauri.sh 10 --demo
-      - name: only prints from this build
-        if: steps.smoke_macos.outcome == 'success'
-        working-directory: tauri/target/smoke
-        run: |
-          short=${SMOKE_SHA:0:7}
-          ls
-          for shot in *; do
-            case "$shot" in
-              bridge-*-"$short".png) ;;
-              *) echo "o print $shot não é deste build ($short)." >&2; exit 1 ;;
-            esac
-          done
-          ls bridge-*-"$short".png >/dev/null
-      - name: weigh the app on macOS, idle and with 5 sessions
-        working-directory: .
-        run: scripts/weigh-tauri.sh
+          name: tauri-windows-window-${{ env.SMOKE_SHA }}
+          path: prints/windows
+      - name: the Mac and the Windows side by side, light and dark
+        id: pairs_made
+        run: swift scripts/side-by-side.swift prints/mac prints/windows prints/pairs "${SMOKE_SHA:0:7}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && (steps.smoke_macos.outcome == 'success' || steps.smoke_macos.outcome == 'failure')
+        id: pairs
+        if: always() && (steps.pairs_made.outcome == 'success' || steps.pairs_made.outcome == 'failure')
         with:
-          name: tauri-macos-window-${{ env.SMOKE_SHA }}
-          path: tauri/target/smoke
+          name: prints-pairs-${{ env.SMOKE_SHA }}
+          path: prints/pairs
           if-no-files-found: ignore
           retention-days: 7
+      - name: where the pairs are, in the job summary
+        if: always() && steps.pairs.outputs.artifact-url != ''
+        env:
+          PAIRS_URL: ${{ steps.pairs.outputs.artifact-url }}
+        run: |
+          {
+            echo "### Mac | Windows, lado a lado (${SMOKE_SHA:0:7})"
+            echo
+            echo "Cada aba no claro e no escuro, a Bridge do Mac à esquerda e a do Windows à direita: [prints-pairs-${SMOKE_SHA}](${PAIRS_URL})"
+          } >>"$GITHUB_STEP_SUMMARY"
 
   ci-ok:
     name: ci-ok
-    needs: [changes, static, unit, app, tauri]
+    needs: [changes, static, unit, app, tauri, prints]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -302,7 +300,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: every job passed, and the Tauri ones were skipped only when the change does not touch them
+      - name: every job passed, and the Tauri ones and the pairs were skipped only when the change does not touch the Tauri
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: scripts/ci-ok.sh

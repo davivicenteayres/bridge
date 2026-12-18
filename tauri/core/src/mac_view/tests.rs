@@ -1,14 +1,15 @@
 use std::collections::VecDeque;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::{
-    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacFuture, MacPreset, MacPresets, MacProblem,
-    MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacWatch,
-    Moment, Mood, ProjectFolder, ago, read_over_elo,
+    BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
+    MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat, MacSeats,
+    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, ProjectFolder, ago,
+    read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -36,6 +37,7 @@ fn reading() -> MacReading {
         sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the sessions read"),
         seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
         settings: None,
+        builds: None,
         presets: None,
     }
 }
@@ -258,7 +260,7 @@ fn the_age_reads_like_the_mac_ponte() {
 fn the_session_problem_from_the_mac_reaches_the_card() {
     let mut read = reading();
     read.sessions.problem = Some("Não consegui listar as sessões.".to_owned());
-    let view = super::view_of(&read, Link::Live, None, None);
+    let view = super::view_of(&read, Link::Live, None, None, Stamp::now());
     assert_eq!(
         view.problem.as_deref(),
         Some("Não consegui listar as sessões.")
@@ -287,15 +289,25 @@ fn the_swift_mac_sends_folder_names_and_never_a_path_of_the_mac() {
 #[tokio::test]
 async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
     let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
-    assert_eq!(lines.len(), 5);
+    assert_eq!(lines.len(), 6);
+    let builds = result::<MacBuilds>(lines[5]).builds;
+    assert_eq!(builds.len(), 1);
+    assert_eq!(builds[0].request, "req-1");
+    assert_eq!(builds[0].repo, "side-project");
+    assert_eq!(
+        builds[0].until,
+        Stamp::parse("2026-12-11T14:42:00Z").expect("a date")
+    );
     let read = MacReading {
         status: result::<MacStatus>(lines[0]),
         sessions: result::<MacSessions>(lines[1]),
         seats: result::<MacSeats>(lines[2]),
         settings: Some(result::<MacSettings>(lines[3])),
+        builds: Some(builds),
         presets: Some(result::<MacPresets>(lines[4]).presets),
     };
     assert_eq!(read.status.memory_used_bytes, 6000);
+    assert_eq!(read.status.park_wait_seconds, Some(180));
     assert_eq!(
         read.settings
             .as_ref()
@@ -446,6 +458,7 @@ impl MacAsk for ScriptedMac {
             "mac.sessions" => Ok(result::<T>(lines[1])),
             "mac.seats" => Ok(result::<T>(lines[2])),
             "mac.settings" => Ok(result::<T>(lines[3])),
+            "build.pending" => Ok(result::<T>(PENDING)),
             "mac.presets" => Ok(result::<T>(lines[4])),
             _ => Err(EloError::BadResult),
         };
@@ -556,4 +569,133 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
         .expect("the view carries the settings");
     assert_eq!(settings.stay_here, Some(vec!["private-notes".to_owned()]));
     assert_eq!(settings.project_folders[0].folder, "side-project");
+}
+
+#[test]
+fn a_mac_from_before_the_wait_was_announced_still_reads() {
+    let old = r#"{"elo":1,"id":"r-1","ok":true,"result":{"availableBytes":1,"bridge":"0.1.0","externalDisplay":null,"lidOpen":null,"memoryTotalBytes":2,"memoryUsedBytes":1,"onPower":null},"type":"response"}"#;
+    assert_eq!(result::<MacStatus>(old).park_wait_seconds, None);
+}
+
+const PENDING: &str = r#"{"elo":1,"id":"r-1","ok":true,"result":{"builds":[{"channel":"web-server","command":"test","commit":"3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f","from":"b1","repo":"web-server","request":"req-1","task":"T12","until":"2026-12-11T14:42:00Z"},{"channel":"web-server","command":"lint","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"b2","repo":"web-server","request":"req-2","until":"2026-12-11T14:40:30Z"}]},"type":"response"}"#;
+
+#[tokio::test]
+async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_waiting() {
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "build.pending"]);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(
+        *mac.asked.lock().expect("the asks are kept"),
+        [READS[0], READS[1], READS[2], "build.pending"]
+    );
+    let builds = read.builds.clone().expect("the reading carries the builds");
+    assert_eq!(builds.len(), 2);
+    assert_eq!(builds[1].task, None);
+    let now = Stamp::parse("2026-12-11T14:40:40Z").expect("a stamp");
+    let view = super::view_of(&read, Link::Live, None, None, now);
+    let lines = view.builds.clone().expect("the view carries the builds");
+    assert_eq!(
+        lines,
+        [BuildLine {
+            request: "req-1".to_owned(),
+            repo: "web-server".to_owned(),
+            commit: "3f2a9c1e0b".to_owned(),
+            command: "test".to_owned(),
+            from: "b1".to_owned(),
+            channel: "web-server".to_owned(),
+            task: Some("T12".to_owned()),
+            waits: "Espera mais 1 min".to_owned(),
+        }]
+    );
+    assert_eq!(lines[0].title(), "web-server: test em 3f2a9c1e0b");
+    assert_eq!(
+        view.build_title("req-1").as_deref(),
+        Ok("web-server: test em 3f2a9c1e0b")
+    );
+    assert_eq!(view.build_title("req-2"), Err(BUILD_GONE));
+    assert_eq!(view.build_title("req-9"), Err(BUILD_GONE));
+    let late = Stamp::parse("2026-12-11T14:41:30Z").expect("a stamp");
+    let last = super::view_of(&read, Link::Live, None, None, late);
+    assert_eq!(
+        last.builds.expect("the builds")[0].waits,
+        "Espera mais 30 s"
+    );
+}
+
+#[tokio::test]
+async fn a_mac_that_does_not_serve_builds_is_never_asked_and_the_view_has_no_list() {
+    let mac = ScriptedMac::announcing(&READS);
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    assert_eq!(read.builds, None);
+    let (watch, at) = watching([Ok(read)]).await;
+    let view = watch.view(at(1));
+    assert_eq!(view.builds, None);
+    assert_eq!(view.build_title("req-1"), Err(BUILD_GONE));
+}
+
+fn with_builds(builds: Vec<MacBuild>) -> MacReading {
+    MacReading {
+        builds: Some(builds),
+        ..reading()
+    }
+}
+
+fn waiting_build(request: &str, left: i64) -> MacBuild {
+    MacBuild {
+        request: request.to_owned(),
+        repo: "web-server".to_owned(),
+        commit: "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f".to_owned(),
+        command: "test".to_owned(),
+        from: "b1".to_owned(),
+        channel: "web-server".to_owned(),
+        task: None,
+        until: Stamp::from_unix(Stamp::now().unix() + left),
+    }
+}
+
+#[tokio::test]
+async fn the_link_alerts_a_new_request_once_and_not_while_the_mac_is_unreachable() {
+    let one = vec![waiting_build("req-1", 120)];
+    let two = vec![waiting_build("req-1", 120), waiting_build("req-2", 120)];
+    let link = MacLink::new(Arc::new(QueuedMac::new([
+        Err(MacProblem::NotLinked),
+        Ok(with_builds(one.clone())),
+        Ok(with_builds(one)),
+        Err(MacProblem::NotLinked),
+        Ok(with_builds(two)),
+    ])));
+    let at = clock();
+    let mut alerted = Vec::new();
+    for read in 0..5 {
+        for alert in link.read_once(at(read * 5)).await {
+            alerted.push(alert.request);
+        }
+    }
+    assert_eq!(alerted, ["req-1", "req-2"]);
+    assert_eq!(link.unseen_build(), Some("req-2".to_owned()));
+    assert_eq!(link.unseen_build(), Some("req-1".to_owned()));
+    assert_eq!(link.unseen_build(), None);
+}
+
+#[tokio::test]
+async fn a_click_on_the_alert_names_its_request_and_looking_at_the_page_sees_them_all() {
+    let link = MacLink::new(Arc::new(QueuedMac::new([Ok(with_builds(vec![
+        waiting_build("req-1", 120),
+        waiting_build("req-2", 120),
+    ]))])));
+    let alerts = link.read_once(clock()(0)).await;
+    assert_eq!(alerts.len(), 2);
+    assert_eq!(
+        alerts[0].body,
+        "web-server: abra a Bridge pra aprovar ou negar."
+    );
+    assert_eq!(link.clicked(alerts[0].id), Some("req-1".to_owned()));
+    link.builds_seen();
+    assert_eq!(link.unseen_build(), None);
+}
+
+#[tokio::test]
+async fn a_mac_without_builds_never_alerts() {
+    let link = MacLink::new(Arc::new(QueuedMac::new([Ok(reading())])));
+    assert!(link.read_once(clock()(0)).await.is_empty());
+    assert_eq!(link.unseen_build(), None);
 }

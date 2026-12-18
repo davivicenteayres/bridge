@@ -1,17 +1,23 @@
 import AppKit
+import BridgeCore
 import SwiftUI
 
 @main
 struct KiwiBridgeApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
-    @State private var model = AppModel(demo: Self.isDemo)
-    @State private var gate = GateModel(demo: Self.isDemo)
+    @State private var model = AppModel(demo: Self.isDemo, builds: Self.builds)
+    @State private var gate = GateModel(demo: Self.isDemo, builds: Self.builds)
+
+    static let builds = BuildApprovals()
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
     init() {
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)
+        if let theme = DemoTheme.from(CommandLine.arguments, demo: Self.isDemo) {
+            NSApplication.shared.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
+        }
     }
 
     var body: some Scene {

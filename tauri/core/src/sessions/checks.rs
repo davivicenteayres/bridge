@@ -99,8 +99,10 @@ pub fn parse_started(output: &str) -> Option<StartedSession> {
             let name = rest.first().filter(|name| !name.is_empty());
             started = Some(StartedSession {
                 short_id: (*id).to_owned(),
+                session_id: None,
                 name: name.map(|name| (*name).to_owned()),
                 note: None,
+                copy: false,
             });
         }
     }

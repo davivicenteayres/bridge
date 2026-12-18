@@ -3,9 +3,12 @@ use std::pin::Pin;
 
 use tokio::time::Instant;
 
+use crate::log::Level;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalAsk {
     pub action: &'static str,
+    pub agents: usize,
     pub what: String,
     pub summary: Vec<String>,
     pub text: String,
@@ -23,4 +26,5 @@ pub type ApproverFuture<'a> = Pin<Box<dyn Future<Output = ApprovalAnswer> + Send
 
 pub trait Approver: Send + Sync {
     fn approve(&self, ask: ApprovalAsk) -> ApproverFuture<'_>;
+    fn note(&self, level: Level, line: &str);
 }
