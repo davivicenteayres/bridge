@@ -234,6 +234,56 @@ fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacStuckCrossing {
+    pub agent: String,
+    pub session: String,
+    #[serde(default)]
+    pub last_step: Option<String>,
+    pub partly_undone: bool,
+    pub seconds: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MacStuck {
+    pub crossings: Vec<MacStuckCrossing>,
+}
+
+pub const STUCK_NOTE: &str = "O \"Devolver ao Windows\" se faz na Bridge do Mac, por enquanto.";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StuckCard {
+    pub session: String,
+    pub title: String,
+    pub reached: String,
+    pub since: String,
+    pub note: String,
+}
+
+impl StuckCard {
+    pub fn of(crossing: &MacStuckCrossing, elapsed: i64) -> Self {
+        let last = crossing.last_step.as_ref().map_or_else(
+            || "Nenhum passo tinha sido feito.".to_owned(),
+            |step| format!("O último passo feito foi \"{step}\"."),
+        );
+        let reached = if crossing.partly_undone {
+            format!("{last} A Bridge já desfez parte dela.")
+        } else {
+            last
+        };
+        let seconds = crossing.seconds.max(0).saturating_add(elapsed.max(0));
+        Self {
+            session: crossing.session.clone(),
+            title: format!("A travessia do {} ficou no meio", crossing.agent),
+            reached,
+            since: format!("Começou {}.", ago(seconds)),
+            note: STUCK_NOTE.to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacReading {
     pub status: MacStatus,
@@ -242,6 +292,7 @@ pub struct MacReading {
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<MacBuild>>,
     pub presets: Option<Vec<MacPreset>>,
+    pub stuck: Option<Vec<MacStuckCrossing>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,6 +348,7 @@ pub struct MacView {
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
+    pub stuck: Vec<StuckCard>,
 }
 
 impl MacView {
@@ -312,6 +364,7 @@ impl MacView {
             settings: None,
             builds: None,
             starts: Vec::new(),
+            stuck: Vec::new(),
         }
     }
 
@@ -451,6 +504,7 @@ fn view_of(
     link: Link,
     seen: Option<String>,
     problem: Option<String>,
+    elapsed: i64,
     now: Stamp,
 ) -> MacView {
     let mut sessions: Vec<&MacSession> = reading
@@ -491,6 +545,12 @@ fn view_of(
             .filter(|preset| preset.open_from_outside)
             .cloned()
             .collect(),
+        stuck: reading
+            .stuck
+            .iter()
+            .flatten()
+            .map(|crossing| StuckCard::of(crossing, elapsed))
+            .collect(),
     }
 }
 
@@ -498,6 +558,7 @@ pub const SETTINGS_ACTION: &str = "mac.settings";
 pub const BUILDS_ACTION: &str = "build.pending";
 pub const BUILD_GONE: &str = "Esse pedido já não espera.";
 pub const PRESETS_ACTION: &str = "mac.presets";
+pub const STUCK_ACTION: &str = "mac.stuck";
 pub const START_ACTION: &str = "session.start";
 
 pub trait MacAsk {
@@ -583,6 +644,12 @@ pub async fn read_traced(mac: &impl MacAsk) -> Result<MacReading, Missed> {
     } else {
         None
     };
+    let stuck = if mac.announced().iter().any(|action| action == STUCK_ACTION) {
+        let read: MacStuck = asked(mac, Command::MacStuck(NoArgs {})).await?;
+        Some(read.crossings)
+    } else {
+        None
+    };
     Ok(MacReading {
         status,
         sessions,
@@ -590,6 +657,7 @@ pub async fn read_traced(mac: &impl MacAsk) -> Result<MacReading, Missed> {
         settings,
         builds,
         presets,
+        stuck,
     })
 }
 
@@ -679,13 +747,13 @@ impl MacWatch {
             });
         };
         let age = age(*read_at, now);
+        let elapsed = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
         let link = match age {
             Some(age) if watched.problem.is_none() && age <= MAC_FRESH_FOR => Link::Live,
             _ => Link::Stale,
         };
-        let seen = (link == Link::Stale)
-            .then(|| ago(age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX))));
-        view_of(reading, link, seen, problem, now.wall)
+        let seen = (link == Link::Stale).then(|| ago(elapsed));
+        view_of(reading, link, seen, problem, elapsed, now.wall)
     }
 }
 

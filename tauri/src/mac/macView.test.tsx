@@ -73,6 +73,7 @@ const fromCore = {
     },
   ],
   starts: [],
+  stuck: [],
 };
 
 function live(): MacView {
@@ -243,4 +244,17 @@ test("even if the core sends actions, the Mac card in Agentes has no button", ()
   expect(html).not.toContain("<button");
   expect(html).not.toContain("row-menu");
   expect(plain(html)).toContain("web-server-exp");
+});
+
+test("the stuck crossings the core read come as cards, and a broken one drops the whole view", () => {
+  const card = {
+    session: "e2674301-0000-4000-8000-000000000000",
+    title: "A travessia do b2 ficou no meio",
+    reached: 'O último passo feito foi "Retomando no Mac". A Bridge já desfez parte dela.',
+    since: "Começou há 10 min.",
+    note: 'O "Devolver ao Windows" se faz na Bridge do Mac, por enquanto.',
+  };
+  expect(parseMacView({ ...fromCore, stuck: [card] })?.stuck).toEqual([card]);
+  expect(parseMacView({ ...fromCore, stuck: [{ ...card, since: 600 }] })).toBeNull();
+  expect(parseMacView({ ...fromCore, stuck: undefined })).toBeNull();
 });
