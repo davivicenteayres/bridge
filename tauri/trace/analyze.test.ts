@@ -13,6 +13,7 @@ const good: Report = {
   idleAnimationFrames: 0,
   idleAnimations: 0,
   reducedMotion: false,
+  windowGlass: "nenhum",
 };
 
 test("the report comes from the last Fluidez line of the log", () => {
@@ -29,6 +30,7 @@ test("the report comes from the last Fluidez line of the log", () => {
 test("a report with a missing, negative or fractional number is not read", () => {
   expect(parseReport({ ...good, frames: undefined })).toBeNull();
   expect(parseReport({ ...good, reducedMotion: "não" })).toBeNull();
+  expect(parseReport({ ...good, windowGlass: "vidro" })).toBeNull();
   expect(parseReport({ ...good, droppedFrames: -1 })).toBeNull();
   expect(
     parseReport({ ...good, steps: [{ step: "x", ms: 1.5, settledMs: 1.5, droppedFrames: 0 }] }),
@@ -54,6 +56,7 @@ test("within the limits passes, and each number over says which and by how much"
         idleAnimationFrames: 3,
         idleAnimations: 1,
         reducedMotion: true,
+        windowGlass: "mica",
       },
       LIMITS,
       "required",
@@ -65,6 +68,7 @@ test("within the limits passes, and each number over says which and by how much"
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
     "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+    "o trace rodou com o vidro da janela ligado, que tira o desfoque dos cartões: a régua vale pro vidro Nenhum, o caso mais caro.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
 });
@@ -88,6 +92,7 @@ test("the summary says each number in words", () => {
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: o sistema não pediu menos movimento.",
+    "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
   ]);
 });
 

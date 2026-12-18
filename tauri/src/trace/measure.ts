@@ -11,7 +11,14 @@ export type TraceReport = {
   idleAnimationFrames: number;
   idleAnimations: number;
   reducedMotion: boolean;
+  windowGlass: WindowGlass;
 };
+
+export type WindowGlass = "mica" | "acrylic" | "nenhum";
+
+export function windowGlassOf(marked: string | undefined): WindowGlass {
+  return marked === "mica" || marked === "acrylic" ? marked : "nenhum";
+}
 
 type Step = { step: string; target: () => HTMLElement | null; done: () => boolean };
 
@@ -205,6 +212,7 @@ export function buildReport(
   longTasks: number[],
   still: { frames: number; animations: number },
   reducedMotion: boolean,
+  windowGlass: WindowGlass,
 ): TraceReport {
   return {
     steps,
@@ -215,6 +223,7 @@ export function buildReport(
     idleAnimationFrames: still.frames,
     idleAnimations: still.animations,
     reducedMotion,
+    windowGlass,
   };
 }
 
@@ -232,7 +241,14 @@ export async function traceIfAsked(): Promise<void> {
     const still = await idle();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     await invoke("trace_report", {
-      report: buildReport(steps, stamps, longTasks, still, reduced),
+      report: buildReport(
+        steps,
+        stamps,
+        longTasks,
+        still,
+        reduced,
+        windowGlassOf(document.documentElement.dataset["glass"]),
+      ),
     });
   } catch (error) {
     const stop: TraceStop = error instanceof StepFailed ? error.stop : { at: "report" };

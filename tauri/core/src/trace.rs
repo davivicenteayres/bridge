@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::demo::wants_demo;
+use crate::glass::Glass;
 
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
@@ -44,6 +45,7 @@ pub struct TraceReport {
     pub idle_animation_frames: u32,
     pub idle_animations: u32,
     pub reduced_motion: bool,
+    pub window_glass: Glass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -123,6 +125,7 @@ mod tests {
             idle_animation_frames: 0,
             idle_animations: 0,
             reduced_motion: false,
+            window_glass: Glass::Nenhum,
         }
     }
 
@@ -140,7 +143,7 @@ mod tests {
         assert!(line.contains(r#""longTasks":[70]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
         assert!(line.contains(r#""settledMs":310,"droppedFrames":2"#));
-        assert!(line.contains(r#""reducedMotion":false"#));
+        assert!(line.contains(r#""reducedMotion":false,"windowGlass":"nenhum""#));
         assert!(!line.contains('\n'));
         Ok(())
     }
@@ -187,8 +190,15 @@ mod tests {
     }
 
     #[test]
+    fn the_window_glass_is_one_of_the_three_words() {
+        let line = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"#;
+        assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"mica"}}"#)).is_ok());
+        assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"vidro"}}"#)).is_err());
+    }
+
+    #[test]
     fn a_field_the_core_does_not_know_is_refused() {
-        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"path":"x"}"#;
+        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"nenhum","path":"x"}"#;
         assert!(serde_json::from_str::<TraceReport>(extra).is_err());
     }
 }

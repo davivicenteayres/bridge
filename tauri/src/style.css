@@ -85,7 +85,6 @@ small {
   place-items: center;
   padding: 32px;
   background: var(--scrim);
-  backdrop-filter: blur(6px);
 }
 
 .over-card {
@@ -1018,7 +1017,6 @@ small {
 
 .ask-dialog::backdrop {
   background: var(--scrim);
-  backdrop-filter: blur(6px);
 }
 
 .ask {

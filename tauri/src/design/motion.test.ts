@@ -116,7 +116,9 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
   const blurred = rules()
     .filter((rule) => rule.body.includes("backdrop-filter"))
     .flatMap((rule) => rule.selectors);
-  expect(blurred).toEqual(expect.arrayContaining([".glass", ".over", ".ask-dialog::backdrop"]));
+  expect(blurred).toContain(".glass");
+  expect(blurred).not.toContain(".ask-dialog::backdrop");
+  expect(blurred).not.toContain(".over");
   const moving = rules()
     .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
     .flatMap((rule) => rule.selectors);

@@ -9,6 +9,7 @@ export type Report = {
   idleAnimationFrames: number;
   idleAnimations: number;
   reducedMotion: boolean;
+  windowGlass: "mica" | "acrylic" | "nenhum";
 };
 
 export type Limits = {
@@ -56,9 +57,10 @@ function step(value: unknown): StepTime | null {
 
 export function parseReport(value: unknown): Report | null {
   if (!isRecord(value)) return null;
-  const { steps, longTasks, reducedMotion } = value;
+  const { steps, longTasks, reducedMotion, windowGlass } = value;
   if (!Array.isArray(steps) || !Array.isArray(longTasks) || typeof reducedMotion !== "boolean")
     return null;
+  if (windowGlass !== "mica" && windowGlass !== "acrylic" && windowGlass !== "nenhum") return null;
   const read = steps.map(step);
   const long = longTasks.map(count);
   const numbers = [
@@ -92,6 +94,7 @@ export function parseReport(value: unknown): Report | null {
     idleAnimationFrames,
     idleAnimations,
     reducedMotion,
+    windowGlass,
   };
 }
 
@@ -123,6 +126,9 @@ export function summary(report: Report): string[] {
     report.reducedMotion
       ? "o sistema pediu menos movimento: nenhuma animação rodou."
       : "as animações rodaram: o sistema não pediu menos movimento.",
+    report.windowGlass === "nenhum"
+      ? "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro)."
+      : `vidro da janela: ${report.windowGlass === "mica" ? "Mica" : "Acrylic"}, sem o desfoque dos cartões em CSS.`,
   ];
 }
 
@@ -155,6 +161,10 @@ export function judge(report: Report, limits: Limits = LIMITS, motion: Motion = 
   if (report.reducedMotion && motion === "required")
     problems.push(
       "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+    );
+  if (report.windowGlass !== "nenhum" && motion === "required")
+    problems.push(
+      "o trace rodou com o vidro da janela ligado, que tira o desfoque dos cartões: a régua vale pro vidro Nenhum, o caso mais caro.",
     );
   if (report.idleAnimations > limits.idleAnimations)
     problems.push(
