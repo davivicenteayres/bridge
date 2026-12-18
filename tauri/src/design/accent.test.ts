@@ -1,0 +1,61 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { accentTokens, markAccent, parseAccent, type AccentStyle } from "./accent.ts";
+
+const blue = { onLight: "#005fb8", onDark: "#60cdff" };
+
+function fakeStyle(): AccentStyle & { values: Map<string, string> } {
+  const values = new Map<string, string>();
+  return {
+    values,
+    setProperty: (name, value) => {
+      values.set(name, value);
+    },
+    removeProperty: (name) => {
+      const before = values.get(name) ?? "";
+      values.delete(name);
+      return before;
+    },
+  };
+}
+
+test("only two tones of six hex digits come in as the accent", () => {
+  expect(parseAccent(blue)).toEqual(blue);
+  expect(parseAccent(null)).toBeNull();
+  expect(parseAccent({ onLight: "#005fb8" })).toBeNull();
+  expect(parseAccent({ onLight: "#005FB8", onDark: "#60cdff" })).toBeNull();
+  expect(parseAccent({ onLight: "red", onDark: "#60cdff" })).toBeNull();
+  expect(parseAccent({ onLight: "#005fb8;color:red", onDark: "#60cdff" })).toBeNull();
+});
+
+test("the page puts the tones on the root, and takes them away when there is none", () => {
+  const style = fakeStyle();
+  markAccent(style, blue);
+  expect(style.values.get(accentTokens.onLight)).toBe("#005fb8");
+  expect(style.values.get(accentTokens.onDark)).toBe("#60cdff");
+  markAccent(style, null);
+  expect(style.values.size).toBe(0);
+});
+
+test("the chosen and the on controls take the accent, and the green stays for state", () => {
+  const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8")
+    .replace(/\s+/g, " ")
+    .replace(/\( /g, "(")
+    .replace(/ \)/g, ")");
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(tokens).toContain(
+    `--accent: light-dark(var(${accentTokens.onLight}, #005fb8), var(${accentTokens.onDark}, #60cdff));`,
+  );
+  expect(tokens).toContain("--on-accent: light-dark(#fff, #000);");
+  const rule = (selector: string) => {
+    const start = style.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return style.slice(start, style.indexOf("}", start));
+  };
+  expect(rule('.segmented button[aria-pressed="true"]')).toContain("background: var(--accent);");
+  expect(rule('.segmented button[aria-pressed="true"]')).toContain("color: var(--on-accent);");
+  expect(rule('.switch[aria-checked="true"]')).toContain("background: var(--accent);");
+  expect(rule('.preset-field input[type="range"]')).toContain("accent-color: var(--accent);");
+  expect(style).not.toContain("AccentColor");
+  expect(rule(".dot.green")).toContain("var(--green)");
+});
