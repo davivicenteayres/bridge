@@ -42,6 +42,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
 import { sheetTexts } from "../sessions/newSession.ts";
+import { closeWhenOutside } from "../shell/outside.ts";
 
 function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
@@ -52,25 +53,6 @@ export type Extra = { label: string; aria: string; disabled: boolean; onClick: (
 type ExtraFor = (line: AgentLine) => Extra | null;
 
 const noExtra: ExtraFor = () => null;
-
-export function closeWhenOutside(
-  page: EventTarget,
-  inside: (target: EventTarget | null) => boolean,
-  onClose: () => void,
-): () => void {
-  const pointer = (event: Event) => {
-    if (!inside(event.target)) onClose();
-  };
-  const key = (event: Event) => {
-    if ("key" in event && event.key === "Escape") onClose();
-  };
-  page.addEventListener("pointerdown", pointer);
-  page.addEventListener("keydown", key);
-  return () => {
-    page.removeEventListener("pointerdown", pointer);
-    page.removeEventListener("keydown", key);
-  };
-}
 
 export function CopyMenu({
   line,

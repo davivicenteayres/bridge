@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Leaving } from "../design/Leaving.tsx";
 import { Glass } from "../shell/Glass.tsx";
+import { closeWhenOutside } from "../shell/outside.ts";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
 import {
   advance,
@@ -31,6 +32,7 @@ export type Action =
   | { kind: "open" }
   | { kind: "choose"; target: FreeTarget }
   | { kind: "dismiss" }
+  | { kind: "closeMenu" }
   | { kind: "confirm" }
   | { kind: "wake" };
 
@@ -46,6 +48,8 @@ export function decide(ui: Ui, action: Action): { ui: Ui; run: Target | null } {
       return { ui: { menuOpen: false, asking: action.target }, run: null };
     case "dismiss":
       return { ui: closedUi, run: null };
+    case "closeMenu":
+      return { ui: { ...ui, menuOpen: false }, run: null };
     case "confirm":
       return { ui: closedUi, run: ui.asking };
     case "wake":
@@ -166,6 +170,73 @@ export function ConfirmFree({
 
 export const countingAgents = "Contando os agentes daqui antes de liberar.";
 
+export function closeFreeMenu(
+  page: EventTarget,
+  inside: (target: EventTarget | null) => boolean,
+  backToButton: () => void,
+  onClose: () => void,
+): () => void {
+  return closeWhenOutside(page, inside, () => {
+    backToButton();
+    onClose();
+  });
+}
+
+function FreeMenu({
+  prominent,
+  counting,
+  open,
+  onMenu,
+  onClose,
+  onAsk,
+}: {
+  prominent: boolean;
+  counting: boolean;
+  open: boolean;
+  onMenu: () => void;
+  onClose: () => void;
+  onAsk: (target: FreeTarget) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    return closeFreeMenu(
+      document,
+      (target) => target instanceof Node && (root.current?.contains(target) ?? false),
+      () => button.current?.focus(),
+      onClose,
+    );
+  }, [open, onClose]);
+  return (
+    <div className="menu" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className={prominent ? "capsule primary big" : "capsule small"}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={counting}
+        title={counting ? countingAgents : undefined}
+        onClick={onMenu}
+      >
+        {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
+      </button>
+      {open ? (
+        <ul role="menu">
+          {freeChoices.map((choice) => (
+            <li key={choice.target} role="none">
+              <button type="button" role="menuitem" onClick={() => onAsk(choice.target)}>
+                {choice.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function ModeControls({
   view,
   agents,
@@ -175,6 +246,7 @@ export function ModeControls({
   asking,
   menuOpen,
   onMenu,
+  onCloseMenu,
   onAsk,
   onConfirm,
   onCancelAsk,
@@ -189,6 +261,7 @@ export function ModeControls({
   asking: Exclude<Target, "code"> | null;
   menuOpen: boolean;
   onMenu: () => void;
+  onCloseMenu: () => void;
   onAsk: (target: Exclude<Target, "code">) => void;
   onConfirm: () => void;
   onCancelAsk: () => void;
@@ -217,30 +290,14 @@ export function ModeControls({
           </button>
         </>
       ) : (
-        <div className="menu">
-          <button
-            type="button"
-            className={prominent ? "capsule primary big" : "capsule small"}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            disabled={agents === "counting"}
-            title={agents === "counting" ? countingAgents : undefined}
-            onClick={onMenu}
-          >
-            {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
-          </button>
-          {menuOpen ? (
-            <ul role="menu">
-              {freeChoices.map((choice) => (
-                <li key={choice.target} role="none">
-                  <button type="button" role="menuitem" onClick={() => onAsk(choice.target)}>
-                    {choice.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        <FreeMenu
+          prominent={prominent}
+          counting={agents === "counting"}
+          open={menuOpen}
+          onMenu={onMenu}
+          onClose={onCloseMenu}
+          onAsk={onAsk}
+        />
       )}
       {mode.problem ? <p className="problem">{mode.problem}</p> : null}
       <Leaving>
@@ -352,6 +409,10 @@ export function ModeButtons({
   });
 
   const dispatch = (action: Action) => setUi(act(ui, action, run));
+  const closeMenu = useCallback(
+    () => setUi((before) => decide(before, { kind: "closeMenu" }).ui),
+    [],
+  );
 
   return (
     <ModeControls
@@ -363,6 +424,7 @@ export function ModeButtons({
       asking={ui.asking}
       menuOpen={ui.menuOpen}
       onMenu={() => dispatch({ kind: "menu" })}
+      onCloseMenu={closeMenu}
       onAsk={(target) => dispatch({ kind: "choose", target })}
       onConfirm={() => dispatch({ kind: "confirm" })}
       onCancelAsk={() => dispatch({ kind: "dismiss" })}
