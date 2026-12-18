@@ -316,6 +316,7 @@ fn main() -> ExitCode {
             mac_view::mac_view,
             mac_view::look_at_mac,
             game_mode::switch_windows_mode,
+            game_mode::end_the_day_on_both,
             game_mode::cancel_windows_mode,
             history::game_history,
             agents::end_confirmation,

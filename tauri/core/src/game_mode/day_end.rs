@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use serde::{Deserialize, Serialize};
 
 use super::{Emit, GameMode, ModeEvent, ModeTarget};
-use crate::elo::{Approver, MacMove, MacMover, MoveOutcome, Progress, run_move};
+use crate::elo::{Approver, MacMove, MacMover, MoveOutcome, MoveStep, Progress, run_move};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +48,13 @@ pub enum MacSide {
     Refused,
     Expired,
     Failed { why: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "side", content = "event")]
+pub enum DayEndStep {
+    Mac(MoveStep),
+    Windows(ModeEvent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
