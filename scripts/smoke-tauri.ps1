@@ -12,6 +12,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+$env:RUST_BACKTRACE = "1"
 
 function Save-Screen([string]$path) {
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -98,6 +99,39 @@ function Get-ExitWords([int]$code) {
 
 function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-RunLog $process)"
+}
+
+function Get-WebViewCount {
+  return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
+}
+
+function Test-ReopenAfterKill([string[]]$arguments, [string]$label, [int]$times) {
+  for ($round = 1; $round -le $times; $round++) {
+    $leftover = Get-WebViewCount
+    $stderr = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-reopen-$label-$round-$PID.txt"
+    $open = if ($arguments.Count -gt 0) {
+      Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -RedirectStandardError $stderr
+    } else {
+      Start-Process -FilePath $exe -PassThru -RedirectStandardError $stderr
+    }
+    try {
+      for ($i = 0; $i -lt 40 -and -not $open.HasExited; $i++) {
+        Start-Sleep -Milliseconds 250
+        $open.Refresh()
+        if ($open.MainWindowHandle -ne [IntPtr]::Zero) { break }
+      }
+      Start-Sleep -Milliseconds 1500
+      if ($open.HasExited) {
+        $said = if (Test-Path -LiteralPath $stderr) { (Get-Content -LiteralPath $stderr -Tail 60) -join "`n" } else { "" }
+        Stop-Exited $open "aberta logo depois de um taskkill /F ($label, vez $round de $times, com $leftover processo(s) do WebView2 ainda de pé), a Bridge fechou sozinha. O stderr dela:`n$said`n"
+      }
+    }
+    finally {
+      if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
+      Remove-Item -LiteralPath $stderr -Force -ErrorAction SilentlyContinue
+    }
+  }
+  Write-Output "aberta $times vezes logo depois de um taskkill /F ($label), a Bridge não caiu."
 }
 
 $app = if ($Demo) { Start-Process -FilePath $exe -ArgumentList "--demo" -PassThru } else { Start-Process -FilePath $exe -PassThru }
@@ -239,6 +273,7 @@ if ($Demo) {
     throw "um --section desconhecido devia fechar o app na hora, e ele ficou aberto."
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
+  Test-ReopenAfterKill @("--demo") "demo" 8
   Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do cartão de aprovação, da pergunta da primeira abertura e da folha Nova sessão no Mac em $shots, e um --section desconhecido sai com erro."
 }
 
@@ -329,6 +364,7 @@ if ($Tray) {
   finally {
     if (-not $hidden.HasExited) { & taskkill /PID $hidden.Id /T /F | Out-Null }
   }
+  Test-ReopenAfterKill @() "real" 8
   $asked = Start-Process -FilePath $exe -ArgumentList "--demo", "--na-bandeja", "--demo-approval" -PassThru
   $askedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($asked.Id)"
   $askedLog = Join-Path $askedFolder "Logs\bridge.log"
