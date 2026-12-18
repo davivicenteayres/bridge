@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use super::client::{EloClient, EloError};
+use super::pair::key_digest;
 
 pub const MAC_KEY_NAME: &str = "windows-hello";
 pub const DEMO_CODE: &str = "116619";
@@ -22,6 +23,7 @@ pub trait HelloKeys: Send + Sync + 'static {
 pub struct KeyState {
     pub supported: bool,
     pub has_key: bool,
+    pub sha256: Option<String>,
     pub problem: Option<String>,
 }
 
@@ -31,6 +33,7 @@ impl KeyState {
         Self {
             supported,
             has_key: false,
+            sha256: None,
             problem: None,
         }
     }
@@ -98,11 +101,13 @@ pub async fn key_state<K: HelloKeys>(keys: &Arc<K>) -> KeyState {
             Ok(found) => KeyState {
                 supported: true,
                 has_key: found.is_some(),
+                sha256: found.as_deref().map(key_digest),
                 problem: None,
             },
             Err(why) => KeyState {
                 supported: true,
                 has_key: false,
+                sha256: None,
                 problem: Some(why.to_string()),
             },
         }

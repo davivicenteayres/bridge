@@ -274,13 +274,17 @@ struct FakeEloMac: EloMac {
         #expect(none.contains(#""channels":false"#))
     }
 
+    static func noKeys() -> EloKeyStore {
+        EloKeyStore(url: FileManager.default.temporaryDirectory.appending(path: "elo-no-keys-\(UUID().uuidString).json"))
+    }
+
     @Test func settingsCarryOnlyFolderNamesNeverAPath() async throws {
-        let talk = EloConversation(mac: FakeEloMac())
+        let talk = EloConversation(mac: FakeEloMac(), keys: Self.noKeys())
         _ = await talk.receive(Self.hello)
         let settings = try #require(await talk.receive(EloProtocolTests.request("mac.settings", "{}")).lines.first)
         #expect(
             settings
-                == #"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":true,"projectFolders":[{"folder":"side-project","project":"side-project"},{"folder":"web-server","project":"work/web-server"}],"stayHere":["private-notes","taxes"]},"type":"response"}"#
+                == #"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":true,"projectFolders":[{"folder":"side-project","project":"side-project"},{"folder":"web-server","project":"work/web-server"}],"stayHere":["private-notes","taxes"],"windowsHello":{"registered":false}},"type":"response"}"#
         )
         #expect(!settings.contains("/Users"))
         #expect(!settings.contains("Documents"))
@@ -289,10 +293,10 @@ struct FakeEloMac: EloMac {
     @Test func anUnreadableStayHereListIsLeftOutNotEmpty() async throws {
         var mac = FakeEloMac()
         mac.macSettings = MacSettings(liveCrossing: false, stayHere: nil, projectFolders: [:])
-        let talk = EloConversation(mac: mac)
+        let talk = EloConversation(mac: mac, keys: Self.noKeys())
         _ = await talk.receive(Self.hello)
         let settings = try #require(await talk.receive(EloProtocolTests.request("mac.settings", "{}")).lines.first)
-        #expect(settings.contains(#""result":{"liveCrossing":false,"projectFolders":[]}"#))
+        #expect(settings.contains(#""result":{"liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}}"#))
     }
 
     @Test func aChangeWithoutApprovalIsRefused() async throws {
