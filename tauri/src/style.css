@@ -656,6 +656,12 @@ small {
   margin-left: auto;
 }
 
+.rows li > .segmented {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .switch {
   width: 38px;
   height: 22px;

@@ -56,6 +56,8 @@ export const texts = {
   stayHereUnread:
     "O Mac não conseguiu ler essa lista. Enquanto isso, nenhum agente muda de computador.",
   noProjectFolders: "Nenhum projeto com pasta escolhida no Mac.",
+  thisWindows:
+    "O que é da própria Bridge neste Windows, e não muda nada no Mac: quando ela abre e o fundo da janela.",
   macOpens: "Quem abre a conexão é o Mac: o elo liga nos Ajustes da Bridge de lá.",
   opensWithWindows:
     "A Bridge abre sozinha quando você entra no Windows e fica na bandeja, sem janela. É ela que o Mac procura pra ligar o elo.",
@@ -259,7 +261,19 @@ export function settingsGroups(
     read
       ? { id, title, says: macSays(id), rows: macRows(id, read.settings), seen: read.seen }
       : { id, title, says: texts.onMac, rows: [] };
+  const thisWindows: Group[] =
+    there === "Mac"
+      ? [
+          {
+            id: "this-windows",
+            title: "Neste Windows",
+            says: texts.thisWindows,
+            rows: [opensRow(view)],
+          },
+        ]
+      : [];
   return [
+    ...thisWindows,
     {
       id: "sessions",
       title: "Sessões",
@@ -273,7 +287,7 @@ export function settingsGroups(
       id: "connection",
       title: `Conexão com o ${there}`,
       says: there === "Mac" ? texts.macOpens : texts.onMac,
-      rows: there === "Mac" ? [opensRow(view)] : [],
+      rows: [],
     },
     { id: "terminal", title: "No terminal", says: texts.terminal, rows: [] },
     { id: "log", title: "Log", says: texts.log, rows: [logRow(log)] },

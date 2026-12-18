@@ -605,10 +605,9 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
 ## W3. Bandeja e "Abrir com o Windows"
 
 Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"** (#105), como estão lá, com o
-dono no Windows. **Onde está o interruptor:** hoje, em Ajustes → "Conexão com o Mac" → "Abrir com o
-Windows". Em 18/12, o dono não achou de primeira, porque não espera esse ajuste ali. O T8092 leva o
-interruptor pra um cartão próprio, e quem fizer o T8092 atualiza esta linha e o passo 3 da seção
-do T4764. No passo de desligar, é o dono quem procura o interruptor: anotar se ele achou sozinho,
+dono no Windows. **Onde está o interruptor:** em Ajustes → "Neste Windows", o primeiro cartão → "Abrir
+com o Windows" (T8092). Em 18/12, quando ele ficava na "Conexão com o Mac", o dono não achou de
+primeira, porque não esperava esse ajuste ali. No passo de desligar, é o dono quem procura o interruptor: anotar se ele achou sozinho,
 porque é isso que o passo testa. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
 (reiniciar o Windows), com o elo ligado no Mac: **o elo volta sozinho**, com o rodapé do W5.1, sem
 ninguém abrir a Bridge.
@@ -804,7 +803,7 @@ isso, o Mica e o Acrylic aparecem desligados nos Ajustes, com o motivo embaixo.
 
 Para cada vidro, nesta ordem: **Mica**, **Acrylic** e **Nenhum**:
 
-1. 🔑 **Escolher:** na Bridge instalada, Ajustes › "Janela" › "Vidro da janela", escolher o vidro. A
+1. 🔑 **Escolher:** na Bridge instalada, Ajustes › "Neste Windows" › "Vidro da janela", escolher o vidro. A
    frase "Vale quando a Bridge abrir de novo." aparece. "Sair" pela bandeja e abrir a Bridge de novo.
    No `bridge.log`, a linha `A janela foi criada N ms depois do começo do .setup (<vidro>).` diz o vidro
    que a janela pegou; com "sem vidro" no Mica ou no Acrylic, o Windows não tem o efeito, e o passo
@@ -875,7 +874,7 @@ Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com 
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
-3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac" (até o T8092 mudar o lugar; veja o W3). Conferir o valor, sem admin:
+3. **Ligar "Abrir com o Windows"** nos Ajustes, no cartão "Neste Windows", o primeiro (T8092; antes ficava na "Conexão com o Mac"; veja o W3). Conferir o valor, sem admin:
 
 ```sh
 ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge'
