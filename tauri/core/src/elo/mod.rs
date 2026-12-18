@@ -31,8 +31,9 @@ pub use approvals::{
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{
-    Approval, Challenge, EloClient, EloConnection, EloError, Failure, MacHello, PING_EVERY,
-    Progress, QUIET, VERSION, connect, text_to_sign,
+    Approval, Challenge, EloClient, EloConnection, EloError, Failure, HELLO_WAIT, LIFE_WAIT,
+    MacHello, PING_EVERY, Progress, QUIET, REPLACED, Replace, VERSION, connect, connect_within,
+    text_to_sign,
 };
 pub use command::{Command, Join, NoArgs, Pair, Request, Session, Sessions, Start, sha256_hex};
 pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};

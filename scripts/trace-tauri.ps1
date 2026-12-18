@@ -45,7 +45,9 @@ function Get-PortWords {
     $asked = if ($browser.CommandLine -match '--remote-debugging-port=(\d+)') { "pediu a porta $($Matches[1])" } else { "sem --remote-debugging-port" }
     $listening = @(Get-NetTCPConnection -State Listen -OwningProcess $browser.ProcessId -ErrorAction SilentlyContinue |
         ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" })
-    $lines += "pid $($browser.ProcessId): $asked; escuta em: $(if ($listening.Count -gt 0) { $listening -join ', ' } else { 'nada' }). Linha de comando: $($browser.CommandLine.Substring(0, [Math]::Min(400, $browser.CommandLine.Length)))"
+    $profile = if ($browser.CommandLine -match '--user-data-dir="?([^"]+)"?') { $Matches[1] } else { "nenhuma" }
+    $ours = if ($profile -like "*bridge-demo-$($app.Id)*") { "é a pasta desta demonstração" } else { "NÃO é a pasta desta demonstração (bridge-demo-$($app.Id))" }
+    $lines += "pid $($browser.ProcessId) (pai $($browser.ParentProcessId), a Bridge é $($app.Id)): $asked; escuta em: $(if ($listening.Count -gt 0) { $listening -join ', ' } else { 'nada' }); --user-data-dir: $profile, que $ours."
   }
   $active = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter "DevToolsActivePort" -Recurse -ErrorAction SilentlyContinue |
       Where-Object { $_.FullName -like "*bridge-demo-$($app.Id)*" })

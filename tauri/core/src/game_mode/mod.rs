@@ -99,7 +99,25 @@ pub enum ModeEvent {
     Plan { steps: Vec<ModeStep> },
     Step { step: ModeStep, state: StepState },
     Output { step: ModeStep, text: String },
+    Waiting { step: ModeStep, text: String },
     Finished { ok: bool, message: String },
+}
+
+pub fn waited_words(waited: Duration) -> String {
+    let seconds = waited.as_secs();
+    match (seconds / 60, seconds % 60) {
+        (0, seconds) => format!("{seconds} s"),
+        (minutes, 0) => format!("{minutes} min"),
+        (minutes, seconds) => format!("{minutes} min {seconds} s"),
+    }
+}
+
+pub fn still_working(names: &[&str], waited: Duration) -> String {
+    format!(
+        "ainda trabalhando: {} · esperando há {}",
+        names.join(", "),
+        waited_words(waited)
+    )
 }
 
 #[derive(Clone)]
@@ -516,7 +534,8 @@ impl GameMode {
             step: ModeStep::WaitTurns,
             state: StepState::Running,
         });
-        let deadline = Instant::now() + self.timing.turn_wait;
+        let began = Instant::now();
+        let deadline = began + self.timing.turn_wait;
         let mut busy: Vec<Session>;
         loop {
             busy = self
@@ -540,9 +559,9 @@ impl GameMode {
                 .iter()
                 .map(|s| s.name.as_deref().or(s.short_id.as_deref()).unwrap_or("?"))
                 .collect();
-            emit(ModeEvent::Output {
+            emit(ModeEvent::Waiting {
                 step: ModeStep::WaitTurns,
-                text: format!("ainda trabalhando: {}", names.join(", ")),
+                text: still_working(&names, began.elapsed()),
             });
             if Instant::now() >= deadline {
                 break;
