@@ -7,7 +7,7 @@ while IFS= read -r file || [ -n "$file" ]; do
       scripts/ruler.ps1 | scripts/size-tauri.ps1 | scripts/test-ruler.ps1 | docs/regua-windows.json | \
       scripts/check-forbidden.sh | scripts/ci-tauri-changed.sh | scripts/ci-ok.sh | scripts/test-ci-rules.sh | \
       scripts/ci-cargo-deny.sh | scripts/pack-installer.sh | scripts/fixtures/deny-forbidden-license/* | Tests/shared/* | \
-      scripts/side-by-side.swift | scripts/prints-app.sh)
+      scripts/side-by-side.swift | scripts/prints-app.sh | Resources/demo-story.json)
       touched=true
       ;;
   esac
