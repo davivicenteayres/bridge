@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
+import { traceIfAsked } from "./trace/measure.ts";
 import "./style.css";
 
 coreGlass.inUse().then(
@@ -16,4 +17,5 @@ if (root) {
       <App />
     </StrictMode>,
   );
+  void traceIfAsked();
 }
