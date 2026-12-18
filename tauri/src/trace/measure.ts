@@ -58,7 +58,7 @@ function byText(scope: ParentNode | null, selector: string, texts: string[]): HT
   return found instanceof HTMLElement ? found : null;
 }
 
-const openDialog = () => document.querySelector("dialog[open]:not(.leaving > dialog)");
+const openDialog = () => document.querySelector("dialog[open]");
 
 function tab(title: string): Step {
   const target = () => byText(document, "[role=tab]", [title]);
@@ -85,10 +85,7 @@ const ROUTE: Step[] = [
   {
     step: "apertar Parar",
     target: () => byText(document, ".session-buttons button", ["Parar", "Tirar da lista"]),
-    done: () =>
-      document.querySelector(
-        "dialog.ask-dialog[open]:not(.sheet-dialog):not(.leaving > dialog)",
-      ) !== null,
+    done: () => document.querySelector("dialog.ask-dialog[open]:not(.sheet-dialog)") !== null,
   },
   {
     step: "Cancelar",

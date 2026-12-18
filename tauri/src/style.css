@@ -85,6 +85,7 @@ small {
   place-items: center;
   padding: 32px;
   background: var(--scrim);
+  backdrop-filter: blur(6px);
 }
 
 .over-card {
@@ -1060,6 +1061,7 @@ small {
 
 .ask-dialog::backdrop {
   background: var(--scrim);
+  backdrop-filter: blur(6px);
 }
 
 .ask {
@@ -1335,45 +1337,6 @@ small {
     opacity: 0;
     transform: scale(0.94);
   }
-}
-
-.staying,
-.leaving {
-  display: contents;
-}
-
-.ask-dialog,
-.over {
-  --glass: var(--menu-surface);
-  --glass-blur: none;
-}
-
-.ask-dialog .glass > *,
-.over-card > * {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity var(--smooth-switch) var(--smooth),
-    transform var(--smooth-switch) var(--smooth);
-}
-
-@starting-style {
-  .ask-dialog .glass > *,
-  .over-card > * {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-
-.leaving .ask-dialog .glass > *,
-.leaving .over-card > * {
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-.leaving .ask-dialog,
-.leaving .over {
-  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

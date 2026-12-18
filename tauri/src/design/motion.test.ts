@@ -56,7 +56,7 @@ test("every motion runs on the curve and a duration token, never a loose number"
   const moving = [...declarations("transition"), ...declarations("animation")].filter(
     (each) => each !== "none !important",
   );
-  expect(moving.length).toBeGreaterThan(3);
+  expect(moving.length).toBeGreaterThanOrEqual(3);
   for (const each of moving) {
     for (const part of each.split(",")) {
       expect(part).toContain("var(--smooth)");
@@ -116,13 +116,11 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
   const blurred = rules()
     .filter((rule) => rule.body.includes("backdrop-filter"))
     .flatMap((rule) => rule.selectors);
-  expect(blurred).toContain(".glass");
-  expect(blurred).not.toContain(".ask-dialog::backdrop");
-  expect(blurred).not.toContain(".over");
+  expect(blurred).toEqual(expect.arrayContaining([".glass", ".over", ".ask-dialog::backdrop"]));
   const moving = rules()
     .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
     .flatMap((rule) => rule.selectors);
-  expect(moving.length).toBeGreaterThan(3);
+  expect(moving.length).toBeGreaterThanOrEqual(3);
   for (const selector of moving) {
     expect(blurred).not.toContain(selector);
     const inside =
@@ -131,10 +129,10 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
   }
 });
 
-test("the sheet, the confirmation and the card on top are solid, so what moves inside them costs no blur", () => {
-  const solid = rules().find(
-    (rule) => rule.selectors.includes(".ask-dialog") && rule.selectors.includes(".over"),
-  );
-  expect(solid?.body).toContain("--glass: var(--menu-surface);");
-  expect(solid?.body).toContain("--glass-blur: none;");
+test("sheets, confirmations and the card on top open at once: animating them dropped 9 or 10 frames each on a weak machine", () => {
+  const moving = rules()
+    .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
+    .flatMap((rule) => rule.selectors);
+  expect(moving.filter((selector) => /dialog|\.over|::backdrop/.test(selector))).toEqual([]);
+  expect(style).not.toContain("@starting-style");
 });
