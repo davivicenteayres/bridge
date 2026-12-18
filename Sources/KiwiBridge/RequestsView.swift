@@ -59,6 +59,7 @@ struct GateToggle: View {
 }
 
 struct GateStatusLine: View {
+    @Environment(\.palette) private var palette
     @Environment(GateModel.self) private var gate
 
     var body: some View {
@@ -69,7 +70,7 @@ struct GateStatusLine: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .glassEffect(in: .capsule)
+            .cardGlass(in: .capsule)
 
             if let problem = gate.problem {
                 ProblemsBox(problems: [problem])
@@ -89,10 +90,10 @@ struct GateStatusLine: View {
 
     private var color: Color {
         switch gate.state {
-        case .listening: .green
+        case .listening: palette[.live]
         case .off: .gray
         case .busyElsewhere: .blue
-        case .notConfigured: .orange
+        case .notConfigured: palette[.decide]
         }
     }
 }
@@ -106,7 +107,7 @@ struct SetupCard: View {
             ForEach(Array(gate.setup.enumerated()), id: \.element.id) { i, item in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: item.done ? "checkmark.circle.fill" : "\(i + 1).circle")
-                        .foregroundStyle(item.done ? .green : .secondary)
+                        .foregroundStyle(item.done ? AnyShapeStyle(.live) : AnyShapeStyle(.secondary))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title)
                         Text(item.detail).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
@@ -116,11 +117,12 @@ struct SetupCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 }
 
 struct RequestHeroCard: View {
+    @Environment(\.palette) private var palette
     let record: GateRecord
 
     var body: some View {
@@ -155,7 +157,7 @@ struct RequestHeroCard: View {
         }
         .padding(24)
         .frame(maxWidth: 680)
-        .glassEffect(.regular.tint(RequestStyle.color(record.phase).opacity(0.10)), in: .rect(cornerRadius: 32))
+        .glassEffect(.regular.tint(RequestStyle.color(record.phase, palette).opacity(0.10)), in: .rect(cornerRadius: 32))
         .frame(maxWidth: .infinity)
         .animation(.smooth(duration: 0.4), value: record)
     }
@@ -228,6 +230,7 @@ struct RequestDetails: View {
 }
 
 struct LogView: View {
+    @Environment(\.palette) private var palette
     let lines: [String]
     var live = false
     var maxHeight: CGFloat = 220
@@ -257,18 +260,19 @@ struct LogView: View {
 
     private func color(_ line: String) -> Color {
         let l = line.lowercased()
-        if l.contains("error") || l.contains("✘") || l.contains("failed") { return .red }
-        if l.contains("✔") || l.contains("passed") || l.contains("build complete") { return .green }
+        if l.contains("error") || l.contains("✘") || l.contains("failed") { return palette[.alert] }
+        if l.contains("✔") || l.contains("passed") || l.contains("build complete") { return palette[.live] }
         return .primary
     }
 }
 
 struct PhaseBadge: View {
+    @Environment(\.palette) private var palette
     let phase: GateRecord.Phase
     var size: CGFloat = 34
 
     var body: some View {
-        let color = RequestStyle.color(phase)
+        let color = RequestStyle.color(phase, palette)
         ZStack {
             Circle().fill(color.gradient)
             Image(systemName: RequestStyle.symbol(phase))
@@ -313,6 +317,7 @@ struct RecentList: View {
 }
 
 struct RequestRow: View {
+    @Environment(\.palette) private var palette
     let record: GateRecord
     @State private var expanded = false
 
@@ -333,7 +338,7 @@ struct RequestRow: View {
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(RequestStyle.short(record)).font(.callout.weight(.semibold))
-                            .foregroundStyle(RequestStyle.color(record.phase))
+                            .foregroundStyle(RequestStyle.color(record.phase, palette))
                         Text(Format.day(record.receivedAt)).font(.caption).foregroundStyle(.secondary)
                     }
                     Image(systemName: "chevron.right")
@@ -359,7 +364,7 @@ struct RequestRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 16))
+        .cardGlass(in: .rect(cornerRadius: 16))
     }
 
     private var line: String {
@@ -418,13 +423,13 @@ enum RequestStyle {
 
     static func duration(_ r: GateRecord) -> String { Format.duration(r.durationSeconds ?? 0) }
 
-    static func color(_ phase: GateRecord.Phase) -> Color {
+    static func color(_ phase: GateRecord.Phase, _ palette: Palette) -> Color {
         switch phase {
         case .checking: .blue
         case .authorizingAgent, .waitingForFinger: .pink
-        case .building: .orange
-        case .passed: .green
-        case .failed: .red
+        case .building: palette[.decide]
+        case .passed: palette[.live]
+        case .failed: palette[.alert]
         case .refused: .gray
         case .interrupted: .gray
         }

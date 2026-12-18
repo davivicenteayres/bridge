@@ -37,7 +37,7 @@ struct EloPairSheet: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 16))
+            .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 16))
             if let replaces = request.replaces {
                 Text(
                     "Substitui a chave \"\(request.key)\" registrada em \(replaces.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Format.locale)))."
@@ -47,7 +47,7 @@ struct EloPairSheet: View {
             }
             Label(SettingsTexts.eloPairCheck, systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.decide)
                 .fixedSize(horizontal: false, vertical: true)
             if let notice = model.eloNotice {
                 Text(notice).font(.callout).foregroundStyle(.secondary)
@@ -86,7 +86,7 @@ struct EloPairClashSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Label(SettingsTexts.eloPairTitle, systemImage: "exclamationmark.triangle.fill")
                 .font(.title2.bold())
-                .foregroundStyle(.orange)
+                .foregroundStyle(.decide)
             Text(SettingsTexts.eloPairClash)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)

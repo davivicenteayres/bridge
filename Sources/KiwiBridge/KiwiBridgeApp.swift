@@ -12,17 +12,22 @@ struct KiwiBridgeApp: App {
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
+    static let demoColors: ThemeChoice? = isDemo ? ThemeChoice.demo(CommandLine.arguments) : nil
+
     init() {
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)
         if let theme = DemoTheme.from(CommandLine.arguments, demo: Self.isDemo) {
             NSApplication.shared.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
+        } else if !Self.isDemo {
+            NSApplication.shared.appearance = Self.appearance(ThemeChoice.read().mode)
         }
     }
 
     var body: some Scene {
         Window("Bridge", id: "main") {
             RootView()
+                .themed(demo: Self.demoColors)
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
@@ -55,6 +60,7 @@ struct KiwiBridgeApp: App {
 
         MenuBarExtra {
             MenuBarPanel()
+                .themed(demo: Self.demoColors)
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
@@ -70,6 +76,14 @@ struct KiwiBridgeApp: App {
             .accessibilityLabel("Bridge")
         }
         .menuBarExtraStyle(.window)
+    }
+
+    static func appearance(_ mode: ThemeMode) -> NSAppearance? {
+        switch mode {
+        case .system: nil
+        case .dark: NSAppearance(named: .darkAqua)
+        case .light: NSAppearance(named: .aqua)
+        }
     }
 
     static let menuBarIcon: NSImage? = {

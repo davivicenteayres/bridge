@@ -152,7 +152,7 @@ struct PresetsView: View {
                                 : "O agente pergunta antes de rodar comandos e mudar arquivos."
                         )
                         .font(.callout)
-                        .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
                     }
                 }
             }
@@ -190,7 +190,7 @@ struct PresetsView: View {
             }
             if let why = editor.draft.problem, editor.hasChanges {
                 Label(why, systemImage: "exclamationmark.circle.fill")
-                    .foregroundStyle(.orange).font(.callout).padding(.top, 10)
+                    .foregroundStyle(.decide).font(.callout).padding(.top, 10)
             }
             Label(
                 "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
@@ -200,7 +200,7 @@ struct PresetsView: View {
             .padding(.top, 22)
         }
         .padding(24)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 
     private var header: some View {
@@ -210,9 +210,9 @@ struct PresetsView: View {
                 HStack(spacing: 8) {
                     Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).font(.title.bold())
                     if editor.hasChanges {
-                        Text("não salvo").font(.caption.bold()).foregroundStyle(.orange)
+                        Text("não salvo").font(.caption.bold()).foregroundStyle(.decide)
                             .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(.orange.opacity(0.15), in: .capsule)
+                            .background(.decide.opacity(0.15), in: .capsule)
                     }
                 }
                 Text(editor.saved.summary).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct PresetsView: View {
                 .help(editor.hasChanges ? "Salve antes de duplicar" : "Uma cópia, que nasce pedindo confirmação")
             Button("Salvar") { save() }
                 .buttonStyle(.glassProminent)
-                .tint(.green)
+                .tint(Tone.live)
                 .disabled(!editor.canSave)
                 .keyboardShortcut("s", modifiers: .command)
         }
@@ -341,7 +341,7 @@ struct PresetCard: View {
                 }
                 Spacer(minLength: 4)
                 if edited {
-                    Circle().fill(.orange).frame(width: 7, height: 7).accessibilityLabel("não salvo")
+                    Circle().fill(.decide).frame(width: 7, height: 7).accessibilityLabel("não salvo")
                 }
                 if preset.openFromOutside {
                     Image(systemName: "pc").font(.caption).foregroundStyle(.secondary)
@@ -349,7 +349,7 @@ struct PresetCard: View {
                         .accessibilityLabel(EloSessionTexts.presetSwitch)
                 }
                 if preset.skipPermissions {
-                    Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.orange)
+                    Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.decide)
                         .help("Age sem pedir confirmação")
                         .accessibilityLabel("Age sem pedir confirmação")
                 }
@@ -360,8 +360,8 @@ struct PresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
-        .glassEffect(selected ? .regular.tint(.green.opacity(0.18)) : .regular, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.green.opacity(0.7) : .clear, lineWidth: 1.5))
+        .toneGlass(selected ? .live : nil, 0.18, in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? AnyShapeStyle(.live.opacity(0.7)) : AnyShapeStyle(.clear), lineWidth: 1.5))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -397,12 +397,12 @@ struct WindowSlider: View {
                 ForEach(Self.marks, id: \.self) { mark in
                     Text(Self.text(mark))
                         .font(.caption.weight(mark == tokens ? .bold : .regular))
-                        .foregroundStyle(mark == tokens ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(mark == tokens ? AnyShapeStyle(.live) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                 }
             }
             if !Self.marks.contains(tokens) {
-                Text(Self.text(tokens)).font(.caption.bold()).foregroundStyle(.green).monospacedDigit()
+                Text(Self.text(tokens)).font(.caption.bold()).foregroundStyle(.live).monospacedDigit()
             }
         }
         .frame(minWidth: 300, maxWidth: 440)
@@ -432,10 +432,10 @@ struct ToolChips: View {
         Text(text)
             .font(.callout.weight(.medium))
             .strikethrough(!on)
-            .foregroundStyle(on ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(on ? AnyShapeStyle(.live) : AnyShapeStyle(.tertiary))
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
-            .background((on ? Color.green : Color.secondary).opacity(0.12), in: .capsule)
+            .background(on ? AnyShapeStyle(.live.opacity(0.12)) : AnyShapeStyle(Color.secondary.opacity(0.12)), in: .capsule)
             .accessibilityLabel(on ? text : "\(text), fora")
     }
 }
