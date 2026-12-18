@@ -13,6 +13,7 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+$script:borderSaid = $false
 
 function Save-Screen([string]$path, $box = $null) {
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -84,15 +85,31 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
     throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
   }
+  $seen = Get-VisibleBox $window $box
   $behind = @()
   $aside = @()
   foreach ($other in @(Get-OtherWindows $process.Id)) {
     $said = "$($other.Said), em $($other.Box)"
-    if ($other.Box.IntersectsWith($box)) { $behind += $said } else { $aside += $said }
+    if ($other.Box.IntersectsWith($seen)) { $behind += $said } else { $aside += $said }
   }
-  if ($behind.Count -gt 0) { throw "$what, nenhuma janela devia ficar atrás da Bridge ($box), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ')." }
+  if ($behind.Count -gt 0) {
+    $hint = if ($env:GITHUB_ACTIONS -ne "true") { " Fora do CI, o smoke não mexe nas suas janelas: feche ou mova essa e rode de novo." } else { "" }
+    throw "$what, nenhuma janela devia ficar atrás da Bridge ($seen), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ').$hint"
+  }
   if ($aside.Count -gt 0) { Write-Host "$what, fora da janela da Bridge e fora do print: $($aside -join '; ')." }
-  return $box
+  return $seen
+}
+
+function Get-VisibleBox([System.Windows.Automation.AutomationElement]$window, $box) {
+  $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TitleBar)
+  $bar = $window.FindFirst([System.Windows.Automation.TreeScope]::Children, $kind)
+  $side = if ($null -ne $bar) { [math]::Round($bar.Current.BoundingRectangle.Left - $box.Left) } else { -1 }
+  if ($side -le 0 -or $side -gt 16) {
+    if (-not $script:borderSaid) { Write-Host "o print usa a caixa inteira da janela: a borda invisível não deu pra medir pela barra de título (deu $side)."; $script:borderSaid = $true }
+    return $box
+  }
+  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida pela barra de título."; $script:borderSaid = $true }
+  return New-Object System.Windows.Rect ($box.Left + $side), $box.Top, ($box.Width - 2 * $side), ($box.Height - $side)
 }
 
 function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
@@ -129,12 +146,16 @@ function Get-OtherWindows([int]$keep) {
 function Clear-OtherWindows([int]$keep) {
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   foreach ($other in @(Get-OtherWindows $keep)) {
+    if ($env:GITHUB_ACTIONS -ne "true") {
+      Write-Host "antes do print, a janela $($other.Said), em $($other.Box): ficou onde estava, porque fora do CI o smoke não mexe nas janelas da pessoa."
+      continue
+    }
     $done = "ficou onde estava"
     try {
       $state = $null
       $move = $null
       $hasState = $other.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)
-      if ($hasState -and $env:GITHUB_ACTIONS -eq "true" -and $other.ClassName -eq "#32770") {
+      if ($hasState -and $other.ClassName -eq "#32770") {
         $state.Close()
         $done = "fechada, porque é um diálogo que a máquina do CI deixou aberto"
       }
