@@ -2,6 +2,7 @@
 
 mod accent;
 mod agents;
+mod appearance;
 mod build_alert;
 mod elo;
 mod game_mode;
@@ -234,6 +235,7 @@ fn main() -> ExitCode {
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
             app.manage(settings_file);
+            app.manage(appearance::Themes(book));
             app.manage(glass);
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
@@ -350,6 +352,9 @@ fn main() -> ExitCode {
             log_place::log_folder,
             log_place::page_font,
             log_place::page_theme,
+            appearance::appearance,
+            appearance::choose_mode,
+            appearance::choose_theme,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,
