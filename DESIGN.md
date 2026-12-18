@@ -22,7 +22,7 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 - **Vidro:** `glassEffect` do SwiftUI nos cartões e nas cápsulas, nunca um desfoque feito à mão. Cantos: `20` nos cartões grandes, `18` nos cartões de computador, `16` e `12` nos menores; cápsula (`.capsule`) nas abas, selos e botões.
 - **Nada de faixa de material na largura toda** (`.ultraThinMaterial` atrás de uma barra): a beirada dela vira linha. Barra e rodapé ficam sobre o fundo; se um texto precisar de apoio, ganha uma cápsula de vidro pequena.
 - **Vidro com estado:** `.regular.tint(cor.opacity(…))` só quando o cartão diz um estado (o pedido de build na fase dele, a troca que deu certo ou falhou, o agente selecionado).
-- **Botões:** cápsula; o principal da tela é um só e diz quantos agentes vão ("Mandar 3 pro Windows").
+- **Botões:** cápsula; o principal da tela é um só e diz quantos agentes vão ("Mandar 3 pro Windows"). No Mac, o botão de vidro do sistema (`.glass`, `.glassProminent`) desenha um retângulo de canto pequeno; a janela e o menu da barra pedem a cápsula uma vez só, na raiz (`.buttonBorderShape(.capsule)`, T8287).
 - **Tipo:** a fonte do sistema. Título da tela em `.largeTitle`, títulos de cartão em `.title`/`.headline`, texto de apoio em `.callout`, legendas e avisos em `.caption`. `.monospaced` só pra coisa de máquina que a pessoa copia (um comando, um commit).
 - **Cores do texto:** as semânticas do sistema (`.primary`, `.secondary`, `.tertiary`), nunca um cinza fixo. O app segue o tema do sistema, claro ou escuro.
 
