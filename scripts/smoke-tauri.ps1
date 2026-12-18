@@ -40,11 +40,12 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
   $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
-  (New-Object -ComObject Shell.Application).MinimizeAll()
-  Start-Sleep -Milliseconds 700
   Clear-OtherWindows $process.Id
   Start-Sleep -Milliseconds 500
-  $state = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+  $state = $null
+  if (-not $window.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)) {
+    throw "$what, a janela da Bridge devia deixar a acessibilidade mudar o estado dela (o WindowPattern), e não deixa."
+  }
   if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
     $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
   }
