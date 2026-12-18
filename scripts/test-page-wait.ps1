@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName WindowsBase
 . (Join-Path $PSScriptRoot "page-wait.ps1")
 $failed = 0
 $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-page-wait-$PID"
@@ -42,8 +43,26 @@ $tail = @(1..40 | ForEach-Object { Get-Line (2 + $_) "linha $_" })
 Test-Story "o fim do log são as 25 últimas linhas da abertura" $tail @("linha 40", "linha 16") @("linha 15")
 Remove-Item -LiteralPath $folder -Recurse -Force
 
+$frame = [System.Windows.Rect]::new(100, 100, 900, 700)
+function Test-Seen([bool]$want, [string]$what, $offscreen, $box) {
+  $got = Test-OnScreen $offscreen $box $frame
+  if ($got -ne $want) {
+    Write-Output "  - à vista devia dar '$want' e deu '$got': $what"
+    $script:failed++
+  }
+}
+Test-Seen $true "o botão da confirmação dentro da janela" $false ([System.Windows.Rect]::new(400, 300, 120, 32))
+Test-Seen $true "um cartão que encosta na borda da janela" $false ([System.Windows.Rect]::new(100, 100, 900, 700))
+Test-Seen $false "a UIA diz que está fora da tela" $true ([System.Windows.Rect]::new(400, 300, 120, 32))
+Test-Seen $false "cortado embaixo, como a confirmação presa no cartão" $false ([System.Windows.Rect]::new(400, 760, 120, 80))
+Test-Seen $false "fora à direita" $false ([System.Windows.Rect]::new(980, 300, 120, 32))
+Test-Seen $false "sem tamanho" $false ([System.Windows.Rect]::new(400, 300, 0, 0))
+Test-Seen $false "sem retângulo" $false ([System.Windows.Rect]::Empty)
+Test-Seen $false "a UIA não respondeu se está fora da tela (elemento que sumiu no meio da leitura)" $null ([System.Windows.Rect]::new(400, 300, 120, 32))
+Test-Seen $false "a UIA não deu o retângulo" $false $null
+
 if ($failed -gt 0) {
   Write-Output "test-page-wait: $failed caso(s) errado(s)."
   exit 1
 }
-Write-Output "test-page-wait: a espera da página lê só as linhas do bridge.log depois da própria abertura, em UTC, e diz se a Bridge pediu o endereço de novo."
+Write-Output "test-page-wait: a espera da página lê só as linhas do bridge.log depois da própria abertura, em UTC, e diz se a Bridge pediu o endereço de novo; nas folhas e confirmações, só vale o que está à vista (não fora da tela e inteiro dentro da janela)."

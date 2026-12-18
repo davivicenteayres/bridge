@@ -26,7 +26,13 @@ function Get-PageStory([datetime]$since, [string]$file) {
   return "$kick. O fim do bridge.log desta abertura ($file):`n$($tail -join "`n")"
 }
 
-function Wait-Page([System.Diagnostics.Process]$app, [scriptblock]$ready, [string]$what, [bool]$inDemo = $true) {
+function Test-OnScreen($offscreen, $box, $frame) {
+  if ($offscreen -isnot [bool] -or $box -isnot [System.Windows.Rect] -or $frame -isnot [System.Windows.Rect]) { return $false }
+  if ($offscreen -or $box.IsEmpty -or $frame.IsEmpty -or $box.Width -le 0 -or $box.Height -le 0) { return $false }
+  return $box.Left -ge $frame.Left - 1 -and $box.Top -ge $frame.Top - 1 -and $box.Right -le $frame.Right + 1 -and $box.Bottom -le $frame.Bottom + 1
+}
+
+function Wait-Page([System.Diagnostics.Process]$app, [scriptblock]$ready, [string]$what, [bool]$inDemo = $true, [switch]$Visible) {
   $clock = [System.Diagnostics.Stopwatch]::StartNew()
   $texts = @()
   $firstAnswer = $null
@@ -37,7 +43,7 @@ function Wait-Page([System.Diagnostics.Process]$app, [scriptblock]$ready, [strin
     if ($app.HasExited) { Stop-Exited $app "$what, o app fechou sozinho" }
     $app.Refresh()
     if ($app.MainWindowTitle -eq "Bridge") {
-      $texts = @(Read-Window $app.MainWindowHandle)
+      $texts = @(Read-Window $app.MainWindowHandle -Visible:$Visible)
       $reads++
       if ($null -eq $firstAnswer -and $texts.Count -gt 0) {
         $firstAnswer = [math]::Round(((Get-Date) - $app.StartTime).TotalSeconds, 1)

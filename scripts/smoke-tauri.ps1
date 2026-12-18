@@ -165,9 +165,11 @@ function Clear-WindowsOnce($windows) {
   }
 }
 
-function Read-Window([IntPtr]$handle) {
+function Read-Window([IntPtr]$handle, [switch]$Visible) {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+  $frame = $window.Current.BoundingRectangle
   $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  if ($Visible) { $all = @($all | Where-Object { Test-OnScreen $_.Current.IsOffscreen $_.Current.BoundingRectangle $frame }) }
   return @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
 }
 
@@ -408,7 +410,7 @@ if ($Demo) {
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
     $title = "Nova sess$([char]0xE3)o no Windows"
-    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-new-session"
+    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-new-session" -Visible
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
     if ($texts -notcontains $title) { Fail-Page $page "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O que ela diz: $($texts -join ' | ')" }
@@ -430,7 +432,7 @@ if ($Demo) {
   $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
   try {
     $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"
-    $page = Wait-Page $trayAsk { param($seen) $seen -contains $choice } "com --demo-tray-ask"
+    $page = Wait-Page $trayAsk { param($seen) $seen -contains $choice } "com --demo-tray-ask" -Visible
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-tray-ask-$sha.png")
     if ($texts -notcontains $choice) { Fail-Page $page "com --demo-tray-ask, o pedido da bandeja devia abrir a Ponte com as duas escolhas ('$choice'). O que ela diz: $($texts -join ' | ')" }
@@ -443,7 +445,7 @@ if ($Demo) {
     Start-Sleep -Seconds 6
     if ($card.HasExited) { Stop-Exited $card "na demonstração, o app fechou sozinho com o cartão de aprovação" }
     $approve = "Aprovar com o Windows Hello"
-    $page = Wait-Page $card { param($seen) $seen -contains $approve } "com --demo-approval"
+    $page = Wait-Page $card { param($seen) $seen -contains $approve } "com --demo-approval" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-approval-$sha.png")
     if ($said -notcontains $approve -or $said -notcontains "Desligar tudo no Mac") {
@@ -459,7 +461,7 @@ if ($Demo) {
     if ($stuck.HasExited) { Stop-Exited $stuck "na demonstração, o app fechou sozinho com a travessia presa" }
     $title = "A travessia do b2 ficou no meio"
     $note = "O `"Devolver ao Windows`" se faz na Bridge do Mac, por enquanto."
-    $page = Wait-Page $stuck { param($seen) $seen -contains $title } "com --demo-stuck"
+    $page = Wait-Page $stuck { param($seen) $seen -contains $title } "com --demo-stuck" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-stuck-$sha.png")
     if ($said -notcontains $title -or $said -notcontains $note) {
@@ -474,7 +476,7 @@ if ($Demo) {
     Start-Sleep -Seconds 6
     if ($first.HasExited) { Stop-Exited $first "na demonstração, o app fechou sozinho com a pergunta da primeira abertura" }
     $question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
-    $page = Wait-Page $first { param($seen) $seen -contains $question } "com --demo-ask"
+    $page = Wait-Page $first { param($seen) $seen -contains $question } "com --demo-ask" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-ask-$sha.png")
     if ($said -notcontains $question) {
@@ -489,7 +491,7 @@ if ($Demo) {
     Start-Sleep -Seconds 6
     if ($sheet.HasExited) { Stop-Exited $sheet "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac" }
     $title = "Nova sessão no Mac"
-    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-start"
+    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-start" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-start-$sha.png")
     if ($said -notcontains $title) {
