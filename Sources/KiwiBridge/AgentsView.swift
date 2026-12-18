@@ -155,19 +155,19 @@ struct ComputerSection: View {
             .padding(.vertical, 12)
 
             if agents.isEmpty, inTerminal.isEmpty, background.isEmpty, sessions?.problem == nil {
-                Divider()
+                ThemeLine()
                 Text(empty)
                     .foregroundStyle(.secondary)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ForEach(Self.sorted(agents)) { agent in
-                    Divider()
+                    ThemeLine()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
                 }
             }
             if !inTerminal.isEmpty {
-                Divider()
+                ThemeLine()
                 Text("Abertas num terminal")
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
@@ -176,12 +176,12 @@ struct ComputerSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("Sessões abertas numa janela de terminal. O botão de terminal leva até a aba delas. O \"Desligar tudo\" não mexe nelas.")
                 ForEach(inTerminal) { agent in
-                    Divider()
+                    ThemeLine()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
                 }
             }
             if !background.isEmpty || sessions?.problem != nil {
-                Divider()
+                ThemeLine()
                 HStack(spacing: 8) {
                     Text(agents.isEmpty ? "Em segundo plano" : "Outras sessões").font(.caption.bold()).foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
@@ -192,7 +192,7 @@ struct ComputerSection: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 ForEach(background, id: \.rowID) { session in
-                    Divider()
+                    ThemeLine()
                     SessionRow(session: session, computer: computer)
                 }
             }
