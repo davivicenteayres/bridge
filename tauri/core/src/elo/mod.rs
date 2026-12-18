@@ -27,9 +27,9 @@ mod tests;
 
 pub use approval::{HEADER, signed_text};
 pub use approvals::{
-    ApprovalCard, ApprovalChanges, Approvals, BUSY, BUSY_LINE, DemoHello, EXPIRED, EXPIRED_LINE,
-    HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE, REFUSED_LINE,
-    SignFailure, Signer, asked_line, demo_ask,
+    ApprovalCard, ApprovalChanges, Approvals, BUSY, BUSY_LINE, CANCELED, DemoHello, EXPIRED,
+    EXPIRED_LINE, HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE,
+    REFUSED, REFUSED_LINE, STOPPED, SignFailure, Signer, asked_line, demo_ask,
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{

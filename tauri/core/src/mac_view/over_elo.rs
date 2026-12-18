@@ -73,11 +73,13 @@ impl<C: CurrentMac> MacSource for OverElo<C> {
     }
 }
 
-pub fn mac_source<C: CurrentMac + 'static>(demo: bool, link: Arc<C>) -> Arc<dyn MacSource> {
-    if demo {
-        Arc::new(DemoMac)
-    } else {
-        Arc::new(OverElo::new(link))
+pub fn mac_source<C: CurrentMac + 'static>(
+    demo: Option<DemoMac>,
+    link: Arc<C>,
+) -> Arc<dyn MacSource> {
+    match demo {
+        Some(mac) => Arc::new(mac),
+        None => Arc::new(OverElo::new(link)),
     }
 }
 
@@ -175,7 +177,7 @@ mod tests {
     async fn outside_the_demo_the_mac_is_read_over_the_elo() {
         let link = Arc::new(Link::default());
         link.linked(true);
-        let source = mac_source(false, Arc::clone(&link));
+        let source = mac_source(None, Arc::clone(&link));
         let read = source.read().await.expect("the linked Mac answers");
         assert_eq!(read.status.bridge, "0.1.0");
         assert!(!read.sessions.sessions.is_empty());
@@ -185,7 +187,7 @@ mod tests {
     #[tokio::test]
     async fn without_the_elo_the_card_says_not_linked() {
         let link = Arc::new(Link::default());
-        let source = mac_source(false, Arc::clone(&link));
+        let source = mac_source(None, Arc::clone(&link));
         assert_eq!(source.read().await, Err(MacProblem::NotLinked));
         assert_eq!(link.asked.load(Ordering::SeqCst), 1);
     }
@@ -193,7 +195,7 @@ mod tests {
     #[tokio::test]
     async fn the_elo_is_looked_up_again_on_every_read() {
         let link = Arc::new(Link::default());
-        let source = mac_source(false, Arc::clone(&link));
+        let source = mac_source(None, Arc::clone(&link));
         assert_eq!(source.read().await, Err(MacProblem::NotLinked));
         link.linked(true);
         assert!(source.read().await.is_ok());
@@ -206,14 +208,27 @@ mod tests {
     async fn the_demo_reads_its_own_mac_and_never_the_elo() {
         let link = Arc::new(Link::default());
         link.linked(true);
-        let source = mac_source(true, Arc::clone(&link));
-        assert_eq!(source.read().await, Ok(DemoMac::reading()));
+        let source = mac_source(Some(DemoMac { stuck: false }), Arc::clone(&link));
+        assert_eq!(source.read().await, Ok(DemoMac { stuck: false }.reading()));
         assert_eq!(link.asked.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
+    async fn the_demo_stuck_crossing_reaches_the_reading_through_the_source() {
+        let link = Arc::new(Link::default());
+        let stuck = mac_source(Some(DemoMac { stuck: true }), Arc::clone(&link));
+        let read = stuck.read().await.map(|reading| reading.stuck);
+        assert_eq!(read, Ok(Some(vec![DemoMac::stuck_crossing()])));
+        let calm = mac_source(Some(DemoMac { stuck: false }), Arc::clone(&link));
+        assert_eq!(
+            calm.read().await.map(|reading| reading.stuck),
+            Ok(Some(Vec::new()))
+        );
+    }
+
+    #[tokio::test]
     async fn a_real_elo_link_that_never_connected_is_not_linked() {
-        let source = mac_source(false, Arc::new(EloLink::default()));
+        let source = mac_source(None, Arc::new(EloLink::default()));
         assert_eq!(source.read().await, Err(MacProblem::NotLinked));
     }
 

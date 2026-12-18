@@ -266,7 +266,7 @@ mod hello {
         fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
             bridge_win_sys::sign(text).map_err(|why| match why {
                 HelloError::Canceled => SignFailure::Canceled,
-                other => SignFailure::Failed(other.to_string()),
+                other => SignFailure::Failed(other.what_happened()),
             })
         }
     }
@@ -316,7 +316,7 @@ mod hello {
     impl bridge_core::elo::Signer for Hello {
         fn sign(&self, _text: &[u8]) -> Result<Vec<u8>, SignFailure> {
             Err(SignFailure::Failed(
-                "este computador não tem o Windows Hello".to_owned(),
+                "não existe neste computador".to_owned(),
             ))
         }
     }

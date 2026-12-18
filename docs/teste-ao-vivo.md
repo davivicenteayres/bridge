@@ -650,7 +650,8 @@ do passo 1 de lá é o que fica aberto desde o começo desta parte.
    o título, "O que o Mac diz que vai acontecer:" e "Pedido pelo elo. Aprove só se foi você que
    pediu.". "Aprovar com o Windows Hello", o PIN, e a ação acontece no Mac.
 3. **Recusar:** o mesmo, com "Recusar" no cartão (e de novo cancelando o PIN do Windows Hello). A
-   linha embaixo diz "Recusado no Windows Hello: nada mudou no Mac.", e a sessão continua no `claude
+   linha embaixo diz "Você recusou o pedido: nada mudou no Mac." (com o PIN cancelado, "Você cancelou o
+   Windows Hello: nada mudou no Mac."), e a sessão continua no `claude
    agents` do Mac.
 4. **Deixar vencer com o PIN aberto** (nota do #5068): pedir a ação, clicar "Aprovar com o Windows
    Hello" e deixar a caixa do PIN aberta até o cartão vencer (o tempo dele aparece no cartão, "Vence
@@ -670,7 +671,7 @@ mostra a sessão como agente ("Nenhum agente pra trazer").
 1. **"Trazer 3 pra cá"** na Ponte do Windows. Abre **um cartão por agente, em sequência**, com
    "(1 de 3)", "(2 de 3)" e "(3 de 3)" no título. Aprovar o 1º, **recusar o 2º**, aprovar o 3º. No
    fim: `b1` e `b3` no `claude agents` do Windows, com o mesmo id, e `b2` continua no do Mac. A linha
-   de baixo diz o resultado de cada um ("Veio pra cá." e "Recusado no Windows Hello: nada mudou no
+   de baixo diz o resultado de cada um ("Veio pra cá." e "Você recusou o pedido: nada mudou no
    Mac.").
 2. **"Mandar pro Mac"** no cartão do Windows, na aba Agentes, pro `b1`. Um cartão, aprovar: o `b1`
    volta pro `claude agents` do Mac, com o mesmo id ("Foi pro Mac.").

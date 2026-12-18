@@ -549,6 +549,11 @@ small {
   gap: 8px;
 }
 
+.stuck h2 {
+  font-size: var(--text-headline);
+  font-weight: 600;
+}
+
 .request {
   flex-direction: row;
   align-items: center;
