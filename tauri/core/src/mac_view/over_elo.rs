@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(taken(&notes), []);
 
         link.fails("mac.sessions", EloError::TimedOut);
-        assert_eq!(source.read().await, Err(MacProblem::NotLinked));
+        assert_eq!(source.read().await, Err(MacProblem::NoAnswer));
         assert_eq!(
             taken(&notes),
             [(

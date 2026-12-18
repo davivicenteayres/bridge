@@ -1,15 +1,17 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use tokio::sync::Semaphore;
 
 use super::{
     BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
     MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat, MacSeats,
-    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, ProjectFolder, ago,
-    read_over_elo,
+    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, NO_ANSWER,
+    NO_ANSWER_YET, ProjectFolder, WindowsHello, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -238,6 +240,30 @@ async fn a_mac_that_never_answered_is_not_linked_and_says_why_when_it_knows() {
     );
 }
 
+#[tokio::test]
+async fn a_linked_mac_that_never_answers_says_so_instead_of_asking_to_link_the_bridges() {
+    let (quiet, at) = watching([Err(MacProblem::NoAnswer)]).await;
+    let view = quiet.view(at(0));
+    assert_eq!(view.link, Link::NotLinked);
+    assert_eq!(view.problem.as_deref(), Some(NO_ANSWER_YET));
+    assert!(!NO_ANSWER_YET.contains("quando as duas Bridges estiverem ligadas"));
+
+    let watch = MacWatch::default();
+    let at = clock();
+    let mac = QueuedMac::new([Ok(reading()), Err(MacProblem::NoAnswer)]);
+    watch.refresh(&mac, at(0)).await;
+    watch.refresh(&mac, at(15)).await;
+    let stopped = watch.view(at(16));
+    assert_eq!(stopped.link, Link::Stale);
+    assert_eq!(stopped.problem.as_deref(), Some(NO_ANSWER));
+}
+
+#[test]
+fn a_read_that_times_out_is_a_mac_that_did_not_answer_not_a_dropped_link() {
+    assert_eq!(super::problem_of(EloError::TimedOut), MacProblem::NoAnswer);
+    assert_eq!(super::problem_of(EloError::Closed), MacProblem::NotLinked);
+}
+
 #[test]
 fn the_age_reads_like_the_mac_ponte() {
     let cases = [
@@ -402,6 +428,59 @@ fn the_mac_is_read_at_start_every_fifteen_seconds_and_right_after_the_computer_w
     assert!(super::due(Some(at(0)), at(0), slept));
 }
 
+struct GatedMac {
+    reads: AtomicUsize,
+    gate: Semaphore,
+}
+
+impl GatedMac {
+    fn with_passes(passes: usize) -> Arc<Self> {
+        Arc::new(Self {
+            reads: AtomicUsize::new(0),
+            gate: Semaphore::new(passes),
+        })
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl MacSource for GatedMac {
+    fn read(&self) -> MacFuture<'_> {
+        Box::pin(async move {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            match self.gate.acquire().await {
+                Ok(_pass) => Ok(reading()),
+                Err(_closed) => Err(MacProblem::NotLinked),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn looking_now_reads_the_mac_again_even_with_a_fresh_reading() {
+    let mac = GatedMac::with_passes(1);
+    let link = MacLink::new(mac.clone());
+    assert_eq!(link.look_now().await.link, Link::Live);
+    assert_eq!(link.look_now().await.link, Link::Live);
+    assert_eq!(mac.reads(), 2);
+}
+
+#[tokio::test]
+async fn a_look_that_comes_while_the_mac_is_being_read_waits_for_that_reading() {
+    let mac = GatedMac::with_passes(0);
+    let link = MacLink::new(mac.clone());
+    let open = async {
+        tokio::task::yield_now().await;
+        mac.gate.add_permits(1);
+    };
+    let (first, second, ()) = tokio::join!(link.look_now(), link.look_now(), open);
+    assert_eq!(mac.reads(), 1);
+    assert_eq!(first.link, Link::Live);
+    assert_eq!(second.link, Link::Live);
+}
+
 #[tokio::test]
 async fn the_card_title_names_the_agent_by_its_seat_or_by_its_line() {
     let (watch, at) = watching([Ok(reading())]).await;
@@ -561,6 +640,7 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
             project: "side-project".to_owned(),
             folder: "C:\\Users\\dev\\code\\side-project".to_owned(),
         }],
+        windows_hello: None,
     });
     let (watch, at) = watching([Ok(read)]).await;
     let settings = watch
@@ -569,6 +649,67 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
         .expect("the view carries the settings");
     assert_eq!(settings.stay_here, Some(vec!["private-notes".to_owned()]));
     assert_eq!(settings.project_folders[0].folder, "side-project");
+}
+
+#[test]
+fn the_windows_hello_key_on_the_mac_has_three_distinct_answers() {
+    let old = result::<MacSettings>(
+        r#"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":false,"projectFolders":[]},"type":"response"}"#,
+    );
+    assert_eq!(old.windows_hello, None);
+    let none = result::<MacSettings>(
+        r#"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}},"type":"response"}"#,
+    );
+    assert_eq!(
+        none.windows_hello,
+        Some(WindowsHello {
+            registered: false,
+            sha256: None
+        })
+    );
+    let digest = "105f39bc253e0ecdf8d2e4e46fe9efc9e707203069112301538c0a446cf5ecd2";
+    let kept = result::<MacSettings>(&format!(
+        r#"{{"elo":1,"id":"r-1","ok":true,"result":{{"liveCrossing":false,"projectFolders":[],"windowsHello":{{"registered":true,"sha256":"{digest}"}}}},"type":"response"}}"#
+    ));
+    assert_eq!(
+        kept.windows_hello,
+        Some(WindowsHello {
+            registered: true,
+            sha256: Some(digest.to_owned())
+        })
+    );
+}
+
+#[tokio::test]
+async fn only_a_lowercase_sha256_from_the_mac_reaches_the_screen() {
+    for (sent, shown) in [
+        (Some("ABCDEF".repeat(10) + "ABCD"), None),
+        (Some("not a digest".to_owned()), None),
+        (Some("ab".repeat(32)), Some("ab".repeat(32))),
+    ] {
+        let mut read = reading();
+        read.settings = Some(MacSettings {
+            live_crossing: false,
+            stay_here: None,
+            project_folders: Vec::new(),
+            windows_hello: Some(WindowsHello {
+                registered: true,
+                sha256: sent,
+            }),
+        });
+        let (watch, at) = watching([Ok(read)]).await;
+        let settings = watch
+            .view(at(1))
+            .settings
+            .expect("the view carries the settings");
+        assert_eq!(
+            settings.windows_hello,
+            Some(WindowsHello {
+                registered: true,
+                sha256: shown
+            })
+        );
+    }
 }
 
 #[test]
@@ -698,4 +839,21 @@ async fn a_mac_without_builds_never_alerts() {
     let link = MacLink::new(Arc::new(QueuedMac::new([Ok(reading())])));
     assert!(link.read_once(clock()(0)).await.is_empty());
     assert_eq!(link.unseen_build(), None);
+}
+
+#[tokio::test]
+async fn a_request_first_seen_by_looking_now_is_still_alerted_by_the_next_reading() {
+    let builds = vec![waiting_build("req-1", 120)];
+    let link = MacLink::new(Arc::new(QueuedMac::new([
+        Ok(with_builds(builds.clone())),
+        Ok(with_builds(builds)),
+    ])));
+    assert!(link.look_now().await.builds.is_some());
+    let alerted: Vec<String> = link
+        .read_once(clock()(15))
+        .await
+        .into_iter()
+        .map(|alert| alert.request)
+        .collect();
+    assert_eq!(alerted, ["req-1"]);
 }

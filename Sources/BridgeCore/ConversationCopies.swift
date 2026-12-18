@@ -53,9 +53,8 @@ public struct StuckCrossing: Sendable, Equatable, Identifiable {
     public var title: String { "A travessia do \(record.agent.handle) ficou no meio" }
 
     public var reached: String {
-        let last = record.done.last(where: { $0 != .preflight }).map { "O último passo feito foi \"\($0.title)\"." } ?? "Nenhum passo tinha sido feito."
-        let undone = (record.undone ?? []).filter { $0 != .preflight }
-        return undone.isEmpty ? last : "\(last) A Bridge já desfez parte dela."
+        let last = record.lastStepDone.map { "O último passo feito foi \"\($0.title)\"." } ?? "Nenhum passo tinha sido feito."
+        return record.partlyUndone ? "\(last) A Bridge já desfez parte dela." : last
     }
 
     public static func leaveNote(leftovers: String) -> String {

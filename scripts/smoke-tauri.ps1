@@ -80,7 +80,14 @@ function Explain-Page([System.Diagnostics.Process]$app, $firstAnswer, [bool]$onF
   $appLog = if ($Demo) { Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log" } else { Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log" }
   $loads = if (Test-Path -LiteralPath $appLog) { @(Select-String -LiteralPath $appLog -SimpleMatch "A p$([char]0xE1)gina" | Select-Object -Last 4 | ForEach-Object { $_.Line }) } else { @() }
   $said = if ($loads.Count -gt 0) { $loads -join " / " } else { "nenhuma linha da página no log ($appLog): o WebView2 não começou a carregar" }
-  return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said"
+  $rise = @()
+  if (Test-Path -LiteralPath $appLog) {
+    $lines = @(Get-Content -LiteralPath $appLog -Encoding UTF8)
+    $from = [array]::FindLastIndex($lines, [Predicate[string]] { param($line) $line.Contains("abriu (pid $($app.Id))") })
+    if ($from -ge 0) { $rise = @($lines | Select-Object -Skip ($from + 1) -First 12) }
+  }
+  $between = if ($rise.Count -gt 0) { $rise -join " / " } else { "nada" }
+  return "$(Get-LoadTime $appLog $app.Id); $answer; WebView2 $runtime; $($pages.Count) processo(s) do WebView2 da Bridge, $renderers da página; o log: $said; da subida até a página: $between"
 }
 
 function Get-FontLine([System.Diagnostics.Process]$app) {
@@ -221,6 +228,36 @@ if ($Demo) {
       }
     }
   }
+  $build = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion").CurrentBuildNumber
+  Write-Output "o Windows do runner tem o build $($build), e o Mica pede 22000 ou mais."
+  foreach ($glass in @("nenhum", "mica", "acrylic")) {
+    foreach ($theme in @("light", "dark")) {
+      foreach ($section in @("agents", "settings")) {
+        $before = Get-WebViewCount
+        $look = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-glass", $glass)
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+          $name = if ($section -eq "settings") { "Vidro da janela" } else { "Voc$([char]0xEA) est$([char]0xE1) no Windows." }
+          $texts = @()
+          for ($i = 0; $i -lt 30 -and $texts -notcontains $name; $i++) {
+            Start-Sleep -Milliseconds 500
+            if ($look.HasExited) { Stop-Exited $look "com --demo-glass $glass, o app fechou sozinho na aba '$section' ($theme)" }
+            $look.Refresh()
+            if ($look.MainWindowHandle -ne [IntPtr]::Zero) { $texts = Read-Window $look.MainWindowHandle }
+          }
+          $read = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+          Start-Sleep -Seconds 2
+          Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
+          $loaded = Get-LoadTime (Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log") $look.Id
+          Write-Output "vidro $glass, aba $section ($theme): $loaded; a espera acabou em $read s; $before processo(s) do WebView2 antes de abrir."
+          if ($texts -notcontains $name) { throw "com --demo-glass $glass, a aba '$section' devia mostrar '$name' ($loaded). O que ela diz: $($texts -join ' | ')" }
+        }
+        finally {
+          if (-not $look.HasExited) { & taskkill /PID $look.Id /T /F | Out-Null }
+        }
+      }
+    }
+  }
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
     $title = "Nova sess$([char]0xE3)o no Windows"
@@ -326,6 +363,37 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $looked = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    Start-Sleep -Seconds 6
+    if ($looked.HasExited) { Stop-Exited $looked "na demonstração, o app fechou sozinho antes do Atualizar" }
+    $looked.Refresh()
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($looked.MainWindowHandle)
+    $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), "Atualizar"
+    $button = $null
+    for ($i = 0; $i -lt 20 -and $null -eq $button; $i++) {
+      $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+      if ($null -eq $button) { Start-Sleep -Milliseconds 500 }
+    }
+    if ($null -eq $button) { throw "a janela não tem o botão 'Atualizar'. O que ela diz: $((Read-Window $looked.MainWindowHandle) -join ' | ')" }
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $back = $false
+    for ($i = 0; $i -lt 20 -and -not $back; $i++) {
+      Start-Sleep -Milliseconds 250
+      $back = $button.Current.IsEnabled
+    }
+    $said = Read-Window $looked.MainWindowHandle
+    Save-Screen (Join-Path $shots "bridge-windows-refresh-$sha.png")
+    if (-not $back) { throw "depois do clique, o 'Atualizar' devia voltar a ficar ligado em 5 s." }
+    $macSession = "web-server-exp"
+    $unlinked = "As sess$([char]0xF5)es do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
+    if ($said -notcontains $session -or $said -notcontains $macSession -or $said -contains $unlinked) {
+      throw "depois do Atualizar, a aba Agentes devia seguir com '$session' no Windows e '$macSession' no Mac. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $looked.HasExited) { & taskkill /PID $looked.Id /T /F | Out-Null }
+  }
   $alerted = Open-Bridge @("--demo", "--demo-build-alert", "--section", "agents")
   try {
     Start-Sleep -Seconds 6
@@ -375,7 +443,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {

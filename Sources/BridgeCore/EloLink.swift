@@ -334,10 +334,14 @@ extension Elo.Failure {
 public struct LiveEloMac: EloMac {
     public let bridgeVersion: String
     public var parkWait: Duration { MacParker.defaultWaitLimit }
+    let stuckCrossings: @Sendable () async -> [CrossingRecord]
 
-    public init(bridgeVersion: String) {
+    public init(bridgeVersion: String, stuck: @escaping @Sendable () async -> [CrossingRecord]) {
         self.bridgeVersion = bridgeVersion
+        self.stuckCrossings = stuck
     }
+
+    public func stuck() async -> [CrossingRecord] { await stuckCrossings() }
 
     public func host() async -> MacHostState { MacHost.current() }
     public func sessions() async -> BackgroundSessionList { await BackgroundSessions(device: .mac).list() }

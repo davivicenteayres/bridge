@@ -55,6 +55,7 @@
   --selected-fill: color-mix(in srgb, CanvasText 12%, transparent);
 
   --backdrop-tint: 0.3;
+  --backdrop-base: Canvas;
   --backdrop-blue: light-dark(#007aff, #0a84ff);
   --backdrop-purple: light-dark(#af52de, #bf5af2);
   --backdrop-pink: light-dark(#ff2d55, #ff375f);
@@ -84,5 +85,17 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --backdrop-tint: 0.22;
+  }
+}
+
+:root[data-glass] {
+  --backdrop-base: transparent;
+  --backdrop-tint: 0.15;
+  --glass-blur: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-glass] {
+    --backdrop-tint: 0.11;
   }
 }

@@ -460,8 +460,11 @@ abaixo diz a linha que tem que aparecer. A seção "O log da Bridge em Tauri" di
 dizer.
 
 ```sh
-ssh windows 'powershell -NoProfile -Command "Get-Content -Wait -Tail 50 -Encoding UTF8 $env:LOCALAPPDATA\Bridge\Logs\bridge.log"' > /tmp/kb-teste/bridge-windows.log 2>&1 &
+ssh windows 'powershell -NoProfile -Command "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Wait -Tail 50 -Encoding UTF8 $env:LOCALAPPDATA\Bridge\Logs\bridge.log"' > /tmp/kb-teste/bridge-windows.log 2>&1 &
 ```
+
+Sem o `OutputEncoding`, o PowerShell do outro lado escreve na página de código do console, e os
+acentos chegam quebrados no Mac ("A pgina carregou").
 
 **Antes de começar, o que precisa estar no `main`.** Um passo cujo pré-requisito falta fica pra
 depois; os outros rodam.
@@ -478,6 +481,21 @@ depois; os outros rodam.
 | W8, W9 | Nada além do `main` de hoje (o W9 precisa do W7 pra travessia pela Ponte do Windows) |
 | W10 | O peso no Windows (#104, T4725) |
 
+**A Bridge do Mac também é do `main`.** W5, W6 e W7 falam com a Bridge do Mac pelo elo, e ela tem que
+ser do mesmo `main` do instalador. Com uma mais velha (em 18/12, uma de dois dias antes), o elo liga
+e o rodapé diz "Mac · conectado", mas o cartão do Mac não lê, e o "Registrar no Mac" diz "A Bridge
+do Mac ainda não aceita registro". Pra trocar, com o ok do dono:
+1. Montar a nova num worktree limpo do `main`, com `scripts/build-app.sh`.
+2. Fechar a Bridge do Mac aberta **pelo pid**, nunca pelo AppleScript.
+3. Trocar o `/Applications/Bridge.app` pelo `build/Bridge.app` e abrir.
+
+O "Elo com o Windows" continua como estava, porque é ajuste salvo.
+
+**O canal de teste.** W2.4 e W7 precisam de um canal de teste com convite **gerado pelo dono**,
+nunca o convite deste canal. No W7, os agentes que a Ponte atravessa são sessões com assento num
+canal, então as três sessões de teste entram nesse canal. Sem o convite, esses passos ficam pra
+outro dia.
+
 ## O que precisa do ok do dono (parte #2818)
 
 | Passo | Por quê |
@@ -488,7 +506,8 @@ depois; os outros rodam.
 | 🔑 W4: o passo 2 da seção do log (desligar o Windows com a Bridge aberta) | O mesmo. |
 | 🔑 W5.3 Pôr o Mac pra dormir | Para os agentes do canal no Mac enquanto ele dorme. |
 | 🔑 W6.1 Registrar a chave do Windows Hello | Cria uma chave no Windows Hello dele e registra no Mac com Touch ID. |
-| 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. O "Desligar tudo" para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. |
+| 🔑 W7 cada ação no Mac | Cada uma muda o Mac, com o Windows Hello dele. |
+| 🔑 W7.4 "Desligar tudo" | Para **todos** os agentes do Mac, inclusive o lead e os builders deste canal. Pede um ok à parte: só num momento sem agentes no Mac, com o dono dizendo a hora. |
 | 🔑 W8.1 e W8.4 Liberar e religar o Windows | Muda o estado do Windows. |
 | 🔑 W9.1 "Mandar pro Mac" com a chave repetida | Tenta mover o `b1` de teste; tem que ser recusado, mas mexe no assento dele se der errado. |
 | 🔑 W10.1 e W10.2 | Abre a Bridge instalada e 5 sessões de teste no Windows dele. |
@@ -501,7 +520,10 @@ depois; os outros rodam.
 2. 🔑 **Instalar** com dois cliques. **O instalador não é assinado:** o SmartScreen mostra "O Windows
    protegeu o computador". "Mais informações" e "Executar assim mesmo" seguem. Nenhuma caixa do
    controle de conta (UAC) aparece: a instalação é por usuário, o padrão do Tauri (`installMode`
-   `currentUser`), sem admin.
+   `currentUser`), sem admin. O SmartScreen só aparece pra arquivo marcado como baixado da internet.
+   O `.exe` que vem pelo navegador já tem a marca. Se ele chegou por `scp`, marcar antes, no
+   PowerShell do Windows:
+   `Set-Content -Path .\Bridge_0.1.0_x64-setup.exe -Stream Zone.Identifier -Value '[ZoneTransfer]','ZoneId=3'`.
 3. **Conferir onde entrou**, sem admin:
    ```sh
    ssh windows 'Test-Path "$env:LOCALAPPDATA\Bridge\bridge.exe"'
@@ -530,15 +552,21 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    ```
    No runner do CI, a página respondeu 11,2 s depois de abrir (#144), e o smoke antigo desistia em
    ~10 s. Se no Windows de verdade a primeira abertura passar de 10 s, isso vai no T6479.
-3. **Listar sem o Mac:** com uma sessão de teste aberta antes, pelo `ssh`, num lugar à parte:
+3. **Listar sem o Mac:** com uma sessão de teste aberta antes, num lugar à parte, **na sessão do
+   dono**, num PowerShell aberto por ele:
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:TEMP\kb-w-2" | Out-Null; Set-Location "$env:TEMP\kb-w-2"; claude --bg --name kb-w2 --model haiku
+   ```
+   Nunca pelo `ssh`: ele roda como admin, na sessão 0, e a Bridge mostra a sessão aberta por ele
+   como "falhou". Ler a lista pelo `ssh` pode:
    ```sh
-   ssh windows 'New-Item -ItemType Directory -Force "$env:TEMP\kb-w-2" | Out-Null; Set-Location "$env:TEMP\kb-w-2"; claude --bg --name kb-w2 --model haiku'
    ssh windows 'claude agents --json --all'
    ```
    A aba Agentes mostra a `kb-w2` em "Em segundo plano", com o mesmo id do `claude agents`. O rodapé
    diz "O Mac não está ligado ao Windows", e as abas respondem ao clique.
 4. **Abrir uma nova sem o Mac:** "＋ Sessão" na aba Agentes, preset Builder, pasta `%TEMP%\kb-w-2`,
-   nome `kb-w2b`. Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
+   nome `kb-w2b`. A folha pede o convite de um canal: o do canal de teste (veja "O canal de teste",
+   no começo desta parte). Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
    mostra o botão pra aceitar, e o dono decide. A sessão aparece na lista e no `claude agents`, com
    pid.
 5. **Abrir no terminal (T5457):** "Abrir no terminal" na linha da `kb-w2`. O terminal padrão do
@@ -552,6 +580,10 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    A linha da `kb-w2` vira "dormindo", com "Retomar" e, como no Mac, "Abrir no terminal". O botão
    abre o terminal padrão com o `claude attach` dela; anotar o que ele mostra (a conversa, ou o
    recado do `claude`).
+   **Em 18/12 este passo não deu:** com o `claude` 2.1.352, o serviço de fundo sobe a sessão de
+   novo logo depois do `Stop-Process`, e a linha nunca vira "dormindo". Até achar outro jeito de
+   deixar uma sessão dormindo sem pará-la, o passo fica de fora. Anotar a versão do `claude` e se
+   ela ainda sobe sozinha.
 7. 🔑 **Ir pro terminal (T5740):** o dono abre o Windows Terminal, entra em `%TEMP%\kb-w-2` e roda
    `claude --model haiku` numa aba; abre uma segunda aba qualquer e deixa ela selecionada; minimiza a
    janela. Na Bridge, a sessão aparece em "Abertas num terminal" com o botão "Ir pro terminal". O
@@ -572,7 +604,11 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
 ## W3. Bandeja e "Abrir com o Windows"
 
 Os passos 1 a 5 da seção **"A bandeja e o 'Abrir com o Windows' (T4764)"** (#105), como estão lá, com o
-dono no Windows. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
+dono no Windows. **Onde está o interruptor:** hoje, em Ajustes → "Conexão com o Mac" → "Abrir com o
+Windows". Em 18/12, o dono não achou de primeira, porque não espera esse ajuste ali. O T8092 leva o
+interruptor pra um cartão próprio, e quem fizer o T8092 atualiza esta linha e o passo 3 da seção
+do T4764. No passo de desligar, é o dono quem procura o interruptor: anotar se ele achou sozinho,
+porque é isso que o passo testa. O passo 6 de lá, o instalador, é o W1. Este roteiro só acrescenta, no passo 4 de lá
 (reiniciar o Windows), com o elo ligado no Mac: **o elo volta sozinho**, com o rodapé do W5.1, sem
 ninguém abrir a Bridge.
 → parte da caixa **"As mesmas funções da Bridge do Mac, pela Bridge do Windows…"**.
@@ -588,7 +624,9 @@ do passo 1 de lá é o que fica aberto desde o começo desta parte.
 
 1. **O Mac liga:** "Elo com o Windows" nos Ajustes da Bridge do Mac. O rodapé da Bridge do Windows
    passa de "O Mac não está ligado ao Windows" a "Falando com o Mac…" e a "Mac · conectado". Anotar
-   quanto tempo leva.
+   quanto tempo leva (em 18/12, ~2 s). Ligar **pelo interruptor**, nunca com
+   `defaults write com.kiwiinit.kiwibridge eloComWindows`: a Bridge do Mac lê o ajuste só ao abrir
+   e quando o interruptor muda, então o `defaults` sozinho não liga nada.
 2. **Ver o Mac:** as abas Agentes e Ponte do Windows mostram as sessões do Mac, sem pedir o Windows
    Hello (ver é livre).
 3. 🔑 **O Mac dorme** (menu Apple, Repouso). **Em até 150 s** (o `elo.ping` a cada 30 s e 120 s sem
@@ -596,6 +634,9 @@ do passo 1 de lá é o que fica aberto desde o começo desta parte.
    os botões que mudam o Mac ficam desligados. Anotar o tempo do Repouso até o rodapé mudar.
 4. **O Mac acorda:** o elo volta sozinho (o Mac religa esperando 2 s, 4 s… até 60 s), e o rodapé
    volta a "Mac · conectado".
+5. **Atualizar** (T6626): com o elo de volta, apertar a seta à direita das abas da Bridge do Windows.
+   Ela fica apagada enquanto olha os dois computadores e volta em poucos segundos, e o cartão do Mac
+   segue ao vivo. Anotar quanto tempo ela ficou apagada.
 → caixa **"O caminho Windows→Mac escolhido pelo dono e provado ao vivo"**.
 
 ## W6. Windows Hello
@@ -623,7 +664,9 @@ do passo 1 de lá é o que fica aberto desde o começo desta parte.
 ## W7. Ações no Mac pela Bridge do Windows (🔑 cada uma)
 
 Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/kb-w-7-1` a `-3`, nomes
-`b1`, `b2` e `b3`, numa das Pastas dos projetos do Mac (a travessia só aceita pasta da lista).
+`b1`, `b2` e `b3`, numa das Pastas dos projetos do Mac (a travessia só aceita pasta da lista). As três
+entram no canal de teste (veja "O canal de teste", no começo desta parte): sem assento, a Ponte não
+mostra a sessão como agente ("Nenhum agente pra trazer").
 
 1. **"Trazer 3 pra cá"** na Ponte do Windows. Abre **um cartão por agente, em sequência**, com
    "(1 de 3)", "(2 de 3)" e "(3 de 3)" no título. Aprovar o 1º, **recusar o 2º**, aprovar o 3º. No
@@ -635,8 +678,11 @@ Com três sessões de teste no Mac, em segundo plano, nas pastas `/private/tmp/k
 3. **"Parar"** no cartão do Mac, pro `b2`: aprovar, e ele some do `claude agents` do Mac ("Parou no
    Mac.").
 4. **"Desligar tudo"** no cabeçalho do cartão do Mac: aprovar. As sessões do Mac ficam estacionadas
-   ("O Mac desligou tudo."). **Para os agentes deste canal também:** avisar no canal antes e só com o
-   ok do dono. Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac religou.").
+   ("O Mac desligou tudo."). Depois, **"Religar"**: aprovar, e elas voltam com o mesmo id ("O Mac
+   religou."). **Só num momento sem agentes no Mac, com o dono dizendo a hora.** O passo para
+   **todos** os agentes do Mac, inclusive o lead e os builders deste canal, e o ok do dono pros 🔑 do
+   Windows não cobre isso (#8074). Sem esse momento, o passo fica pra outro dia; nunca roda com o
+   canal no ar.
 5. **Build pelo Windows (T5453, com o T5464 no Mac):** com o portão ligado no app do Mac ("Atender
    pedidos"), o `b3` pede um build pelo canal de teste. Enquanto o Touch ID espera no Mac, a aba
    **Pedidos** do Windows mostra o pedido (quem pediu, comando, repo, commit, "Espera mais …").
@@ -793,7 +839,7 @@ Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com 
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
 2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
-3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac". Conferir o valor, sem admin:
+3. **Ligar "Abrir com o Windows"** nos Ajustes, grupo "Conexão com o Mac" (até o T8092 mudar o lugar; veja o W3). Conferir o valor, sem admin:
 
 ```sh
 ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge'

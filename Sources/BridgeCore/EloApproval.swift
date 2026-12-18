@@ -50,8 +50,8 @@ public enum EloApproval {
             lines = [Elo.Line("request", request)]
         case .macPark(let now):
             lines = now.map { [Elo.Line("now", $0 ? "true" : "false")] } ?? []
-        case .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .buildPending, .eloChallenge, .eloPing,
-            .eloPair:
+        case .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .buildPending, .eloChallenge,
+            .eloPing, .eloPair:
             lines = []
         }
         return lines.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }

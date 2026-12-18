@@ -25,6 +25,9 @@ pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
     "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
 pub const LINK_LOST: &str = "O elo com o Mac caiu.";
+pub const NO_ANSWER_YET: &str =
+    "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
+pub const NO_ANSWER: &str = "O Mac está ligado, mas não respondeu.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +100,35 @@ pub struct MacSettings {
     #[serde(default)]
     pub stay_here: Option<Vec<String>>,
     pub project_folders: Vec<ProjectFolder>,
+    #[serde(default)]
+    pub windows_hello: Option<WindowsHello>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsHello {
+    pub registered: bool,
+    #[serde(default)]
+    pub sha256: Option<String>,
+}
+
+impl WindowsHello {
+    fn checked(&self) -> Self {
+        Self {
+            registered: self.registered,
+            sha256: self
+                .sha256
+                .clone()
+                .filter(|digest| self.registered && is_digest(digest)),
+        }
+    }
+}
+
+pub fn is_digest(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 impl MacSettings {
@@ -115,6 +147,7 @@ impl MacSettings {
                     folder: name_only(&kept.folder),
                 })
                 .collect(),
+            windows_hello: self.windows_hello.as_ref().map(WindowsHello::checked),
         }
     }
 }
@@ -214,6 +247,7 @@ pub struct MacReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MacProblem {
     NotLinked,
+    NoAnswer,
     Failed(String),
 }
 
@@ -492,9 +526,9 @@ fn problem_of(error: EloError) -> MacProblem {
         EloError::Closed
         | EloError::Bye(_)
         | EloError::Io(_)
-        | EloError::TimedOut
         | EloError::Silent
         | EloError::Replaced => MacProblem::NotLinked,
+        EloError::TimedOut => MacProblem::NoAnswer,
         EloError::Refused(failure) => MacProblem::Failed(failure.message),
         EloError::TooLong
         | EloError::BadLine
@@ -634,11 +668,13 @@ impl MacWatch {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
             MacProblem::NotLinked => LINK_LOST.to_owned(),
+            MacProblem::NoAnswer => NO_ANSWER.to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
         let Some((reading, read_at)) = &watched.last else {
             return MacView::not_linked(match &watched.problem {
                 Some(MacProblem::Failed(why)) => Some(why.clone()),
+                Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
                 Some(MacProblem::NotLinked) | None => None,
             });
         };
@@ -674,6 +710,7 @@ impl MacSource for NoElo {
 pub struct MacLink {
     watch: MacWatch,
     source: std::sync::Arc<dyn MacSource>,
+    reading: tokio::sync::Mutex<()>,
     alerts: BuildAlerts,
 }
 
@@ -682,6 +719,7 @@ impl MacLink {
         Self {
             watch: MacWatch::default(),
             source,
+            reading: tokio::sync::Mutex::new(()),
             alerts: BuildAlerts::default(),
         }
     }
@@ -690,9 +728,21 @@ impl MacLink {
         self.watch.view(Moment::now())
     }
 
+    pub async fn look_now(&self) -> MacView {
+        self.refresh_once(Moment::now()).await;
+        self.view()
+    }
+
     pub async fn read_once(&self, now: Moment) -> Vec<BuildAlert> {
-        self.watch.refresh(self.source.as_ref(), now).await;
+        self.refresh_once(now).await;
         self.alerts.fresh(&self.watch.waiting_builds(), now.wall)
+    }
+
+    async fn refresh_once(&self, now: Moment) {
+        match self.reading.try_lock() {
+            Ok(_turn) => self.watch.refresh(self.source.as_ref(), now).await,
+            Err(_reading) => drop(self.reading.lock().await),
+        }
     }
 
     pub fn clicked(&self, id: i32) -> Option<String> {

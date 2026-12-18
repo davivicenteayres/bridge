@@ -14,7 +14,7 @@ use crate::history::{
 };
 use crate::mac_view::{
     MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
-    MacSettings, MacSource, MacStatus, MacTask, ProjectFolder,
+    MacSettings, MacSource, MacStatus, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -98,6 +98,22 @@ pub fn demo_theme<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Opti
     } else {
         None
     }
+}
+
+pub const DEMO_GLASS_FLAG: &str = "--demo-glass";
+
+pub fn demo_glass<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Option<crate::glass::Glass> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    words
+        .iter()
+        .position(|word| word.as_ref() == DEMO_GLASS_FLAG)
+        .and_then(|at| words.get(at + 1))
+        .and_then(|word| crate::glass::Glass::from_word(word.as_ref()))
 }
 
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
@@ -590,6 +606,10 @@ impl DemoMac {
                         folder: "web-server".to_owned(),
                     },
                 ],
+                windows_hello: Some(WindowsHello {
+                    registered: false,
+                    sha256: None,
+                }),
             }),
             builds: story.requests.map(|requests| {
                 let pending = requests.pending;
@@ -997,6 +1017,16 @@ mod tests {
             Some(DemoTheme::Dark)
         );
         assert_eq!(demo_theme(["bridge", "--demo"]), None);
+        assert_eq!(
+            demo_glass(["bridge", "--demo", "--demo-glass", "mica"]),
+            Some(crate::glass::Glass::Mica)
+        );
+        assert_eq!(demo_glass(["bridge", "--demo-glass", "mica"]), None);
+        assert_eq!(
+            demo_glass(["bridge", "--demo", "--demo-glass", "blur"]),
+            None
+        );
+        assert_eq!(demo_glass(["bridge", "--demo", "--demo-glass"]), None);
         assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
         assert!(wants_demo_build_alert([
             "bridge",

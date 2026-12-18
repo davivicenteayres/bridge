@@ -19,6 +19,7 @@ public enum Elo {
         case macSeats = "mac.seats"
         case macPresets = "mac.presets"
         case macHistory = "mac.history"
+        case macStuck = "mac.stuck"
         case macSettings = "mac.settings"
         case buildPending = "build.pending"
         case eloChallenge = "elo.challenge"
@@ -36,12 +37,12 @@ public enum Elo {
 
         public var changesTheMac: Bool {
             switch self {
-            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .buildPending, .eloChallenge, .eloPing, .eloPair:
+            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .buildPending, .eloChallenge, .eloPing,
+                .eloPair:
                 false
             case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch, .buildApprove,
                 .buildDeny:
                 true
-
             }
         }
     }
@@ -185,7 +186,7 @@ public enum Elo {
     }
 
     public indirect enum Command: Sendable, Equatable {
-        case macStatus, macSessions, macSeats, macPresets, macHistory, macSettings, buildPending
+        case macStatus, macSessions, macSeats, macPresets, macHistory, macStuck, macSettings, buildPending
         case eloChallenge(Command)
         case eloPing
         case eloPair(Pair)
@@ -206,6 +207,7 @@ public enum Elo {
             case .macSeats: .macSeats
             case .macPresets: .macPresets
             case .macHistory: .macHistory
+            case .macStuck: .macStuck
             case .macSettings: .macSettings
             case .buildPending: .buildPending
             case .eloChallenge: .eloChallenge
@@ -303,6 +305,7 @@ public enum Elo {
             case .macSeats: return try none(data, decoder, .macSeats)
             case .macPresets: return try none(data, decoder, .macPresets)
             case .macHistory: return try none(data, decoder, .macHistory)
+            case .macStuck: return try none(data, decoder, .macStuck)
             case .macSettings: return try none(data, decoder, .macSettings)
             case .buildPending: return try none(data, decoder, .buildPending)
             case .eloPing: return try none(data, decoder, .eloPing)
