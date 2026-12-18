@@ -25,6 +25,22 @@ try {
   Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 }
 
+function Get-PortWords {
+  $browsers = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -notmatch '--type=' })
+  $lines = @("processos do WebView2 sem --type (o navegador): $($browsers.Count).")
+  foreach ($browser in $browsers) {
+    $asked = if ($browser.CommandLine -match '--remote-debugging-port=(\d+)') { "pediu a porta $($Matches[1])" } else { "sem --remote-debugging-port" }
+    $listening = @(Get-NetTCPConnection -State Listen -OwningProcess $browser.ProcessId -ErrorAction SilentlyContinue |
+        ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" })
+    $lines += "pid $($browser.ProcessId): $asked; escuta em: $(if ($listening.Count -gt 0) { $listening -join ', ' } else { 'nada' })."
+  }
+  $active = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter "DevToolsActivePort" -Recurse -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -like "*bridge-demo-$($app.Id)*" })
+  $lines += if ($active.Count -gt 0) { "DevToolsActivePort: $((Get-Content -LiteralPath $active[0].FullName -TotalCount 1))." } else { "nenhum DevToolsActivePort na pasta da demonstração." }
+  return $lines -join "`n"
+}
+
 try {
   Push-Location (Join-Path $root "tauri")
   try {
@@ -42,7 +58,7 @@ try {
     $said = if (Test-Path -LiteralPath $stderr) { (Get-Content -LiteralPath $stderr -Encoding UTF8 -Tail 40) -join "`n" } else { "" }
     throw "a Bridge fechou sozinha durante o trace (saída $($app.ExitCode)).`n$said"
   }
-  if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge (saída $code): o motivo está nas linhas acima." }
+  if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge (saída $code): o motivo está nas linhas acima.`n$(Get-PortWords)" }
   Write-Output "o trace de fluidez passou, com a porta de depuração só em 127.0.0.1 e só nesta Bridge da demonstração. Os traces e o numeros.json estão em $out."
 } finally {
   if (-not $app.HasExited) {

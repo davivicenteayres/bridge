@@ -96,22 +96,25 @@ function option(name: string): string {
 
 async function pageSocket(port: number, seconds: number): Promise<string> {
   const deadline = Date.now() + seconds * 1000;
+  let last = "a porta nunca respondeu";
   while (Date.now() < deadline) {
     try {
       const answer = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets: unknown = await answer.json();
+      last = `a porta respondeu ${JSON.stringify(targets).slice(0, 400)}`;
       if (Array.isArray(targets)) {
         for (const target of targets) {
           const url = field(target, "webSocketDebuggerUrl");
           if (field(target, "type") === "page" && typeof url === "string") return url;
         }
       }
-    } catch {
+    } catch (error) {
       // O WebView2 ainda está subindo: a porta só responde depois que a página abre.
+      last = `a porta não respondeu: ${error instanceof Error ? error.message : String(error)}`;
     }
     await sleep(250);
   }
-  throw new Error(`a página da Bridge não apareceu na porta ${port} em ${seconds} s.`);
+  throw new Error(`a página da Bridge não apareceu na porta ${port} em ${seconds} s; ${last}.`);
 }
 
 async function evaluate(cdp: Cdp, expression: string): Promise<unknown> {
