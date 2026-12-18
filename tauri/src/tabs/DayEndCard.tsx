@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ProgressList } from "../bridge/ModeButtons.tsx";
 import { Glass } from "../shell/Glass.tsx";
+import { Modal } from "../shell/Modal.tsx";
 import {
   canTurnOff,
   confirmMessage,
@@ -25,22 +26,9 @@ export function ConfirmDayEnd({
   onPick: (ask: DayEndAsk) => void;
   onCancel: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const shown = dialog.current;
-    if (shown && !shown.open) shown.showModal();
-    return () => shown?.close();
-  }, []);
   const title = confirmTitle(facts);
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
+    <Modal onCancel={() => onCancel()}>
       <Glass className="ask" tint="red" label={title}>
         <h2 className="ask-title">{title}</h2>
         {confirmMessage(facts)
@@ -62,7 +50,7 @@ export function ConfirmDayEnd({
           </button>
         </div>
       </Glass>
-    </dialog>
+    </Modal>
   );
 }
 
