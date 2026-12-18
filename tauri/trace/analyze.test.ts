@@ -3,8 +3,8 @@ import { LIMITS, judge, parseReport, reportFromLog, summary, type Report } from 
 
 const good: Report = {
   steps: [
-    { step: "aba Ponte", ms: 24 },
-    { step: "Cancelar", ms: 31 },
+    { step: "aba Ponte", ms: 24, settledMs: 300 },
+    { step: "Cancelar", ms: 31, settledMs: 300 },
   ],
   longTasks: [],
   frames: 180,
@@ -28,7 +28,9 @@ test("the report comes from the last Fluidez line of the log", () => {
 test("a report with a missing, negative or fractional number is not read", () => {
   expect(parseReport({ ...good, frames: undefined })).toBeNull();
   expect(parseReport({ ...good, droppedFrames: -1 })).toBeNull();
-  expect(parseReport({ ...good, steps: [{ step: "x", ms: 1.5 }] })).toBeNull();
+  expect(parseReport({ ...good, steps: [{ step: "x", ms: 1.5, settledMs: 1.5 }] })).toBeNull();
+  expect(parseReport({ ...good, steps: [{ step: "x", ms: 40 }] })).toBeNull();
+  expect(parseReport({ ...good, steps: [{ step: "x", ms: 40, settledMs: 30 }] })).toBeNull();
   expect(parseReport({ ...good, longTasks: ["70"] })).toBeNull();
   expect(parseReport(good)).toEqual(good);
 });
@@ -38,7 +40,7 @@ test("within the limits passes, and each number over says which and by how much"
   expect(
     judge({
       ...good,
-      steps: [{ step: "aba Ponte", ms: 200 }],
+      steps: [{ step: "aba Ponte", ms: 200, settledMs: 640 }],
       longTasks: [60, 70],
       droppedFrames: 17,
       idleAnimationFrames: 3,
@@ -46,6 +48,7 @@ test("within the limits passes, and each number over says which and by how much"
     }),
   ).toEqual([
     "aba Ponte levou 200 ms do clique ao quadro, o teto é 50 ms.",
+    "aba Ponte levou 640 ms do clique ao fim da animação, o teto é 500 ms.",
     "2 tarefas acima de 50 ms, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
@@ -67,6 +70,7 @@ test("the idle Bridge has no room for a single animation frame", () => {
 test("the summary says each number in words", () => {
   expect(summary({ ...good, longTasks: [70] })).toEqual([
     "do clique ao quadro: aba Ponte 24 ms · Cancelar 31 ms.",
+    "do clique ao fim da animação: aba Ponte 300 ms · Cancelar 300 ms.",
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
   ]);

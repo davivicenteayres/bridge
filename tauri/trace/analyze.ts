@@ -1,4 +1,4 @@
-export type StepTime = { step: string; ms: number };
+export type StepTime = { step: string; ms: number; settledMs: number };
 
 export type Report = {
   steps: StepTime[];
@@ -12,6 +12,7 @@ export type Report = {
 
 export type Limits = {
   clickToFrameMs: number;
+  settledMs: number;
   longTasks: number;
   droppedFrames: number;
   idleAnimationFrames: number;
@@ -22,6 +23,7 @@ export const PREFIX = "Fluidez: ";
 
 export const LIMITS: Limits = {
   clickToFrameMs: 50,
+  settledMs: 500,
   longTasks: 1,
   droppedFrames: 16,
   idleAnimationFrames: 0,
@@ -39,8 +41,11 @@ function count(value: unknown): number | null {
 function step(value: unknown): StepTime | null {
   if (!isRecord(value)) return null;
   const ms = count(value["ms"]);
+  const settledMs = count(value["settledMs"]);
   const name = value["step"];
-  return typeof name === "string" && ms !== null ? { step: name, ms } : null;
+  return typeof name === "string" && ms !== null && settledMs !== null && settledMs >= ms
+    ? { step: name, ms, settledMs }
+    : null;
 }
 
 export function parseReport(value: unknown): Report | null {
@@ -103,6 +108,7 @@ export function summary(report: Report): string[] {
       : `${report.longTasks.length} (${report.longTasks.join(", ")} ms)`;
   return [
     `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms`).join(" · ")}.`,
+    `do clique ao fim da animação: ${report.steps.map((each) => `${each.step} ${each.settledMs} ms`).join(" · ")}.`,
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
     `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
   ];
@@ -116,6 +122,10 @@ export function judge(report: Report, limits: Limits = LIMITS): string[] {
     if (each.ms > limits.clickToFrameMs)
       problems.push(
         `${each.step} levou ${each.ms} ms do clique ao quadro, o teto é ${limits.clickToFrameMs} ms.`,
+      );
+    if (each.settledMs > limits.settledMs)
+      problems.push(
+        `${each.step} levou ${each.settledMs} ms do clique ao fim da animação, o teto é ${limits.settledMs} ms.`,
       );
   }
   if (report.longTasks.length > limits.longTasks)

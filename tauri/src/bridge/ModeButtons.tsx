@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Leaving } from "../design/Leaving.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
 import {
@@ -242,15 +243,17 @@ export function ModeControls({
         </div>
       )}
       {mode.problem ? <p className="problem">{mode.problem}</p> : null}
-      {asking && agents !== "counting" ? (
-        <ConfirmFree
-          target={asking}
-          agents={agents}
-          minutes={mode.turnWaitMinutes}
-          onConfirm={onConfirm}
-          onCancel={onCancelAsk}
-        />
-      ) : null}
+      <Leaving>
+        {asking && agents !== "counting" ? (
+          <ConfirmFree
+            target={asking}
+            agents={agents}
+            minutes={mode.turnWaitMinutes}
+            onConfirm={onConfirm}
+            onCancel={onCancelAsk}
+          />
+        ) : null}
+      </Leaving>
     </div>
   );
 }

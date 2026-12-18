@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type StepTime = { step: string; ms: number };
+export type StepTime = { step: string; ms: number; settledMs: number };
 
 export type TraceReport = {
   steps: StepTime[];
@@ -46,7 +46,7 @@ function byText(scope: ParentNode | null, selector: string, texts: string[]): HT
   return found instanceof HTMLElement ? found : null;
 }
 
-const openDialog = () => document.querySelector("dialog[open]");
+const openDialog = () => document.querySelector("dialog[open]:not(.leaving > dialog)");
 
 function tab(title: string): Step {
   const target = () => byText(document, "[role=tab]", [title]);
@@ -73,7 +73,10 @@ const ROUTE: Step[] = [
   {
     step: "apertar Parar",
     target: () => byText(document, ".session-buttons button", ["Parar", "Tirar da lista"]),
-    done: () => document.querySelector("dialog.ask-dialog[open]:not(.sheet-dialog)") !== null,
+    done: () =>
+      document.querySelector(
+        "dialog.ask-dialog[open]:not(.sheet-dialog):not(.leaving > dialog)",
+      ) !== null,
   },
   {
     step: "Cancelar",
@@ -112,6 +115,20 @@ async function untilShown(shown: () => boolean, clicked: number): Promise<number
   return clickToFrame(checks, clicked);
 }
 
+export function settled(animations: { playState: string }[]): boolean {
+  return animations.every((each) => each.playState !== "running");
+}
+
+async function untilSettled(clicked: number): Promise<number | null> {
+  const checks: FrameCheck[] = [];
+  while (performance.now() - clicked < STEP_SECONDS * 1000) {
+    const check = await frameCheck(() => settled(document.getAnimations()));
+    checks.push(check);
+    if (check.shown) break;
+  }
+  return clickToFrame(checks, clicked);
+}
+
 async function waitFor(done: () => boolean, seconds: number): Promise<boolean> {
   const deadline = performance.now() + seconds * 1000;
   while (performance.now() < deadline) {
@@ -144,7 +161,9 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
       target.click();
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
-      steps.push({ step: each.step, ms });
+      const settledMs = await untilSettled(clicked);
+      if (settledMs === null) throw new StepFailed({ at: "step", index });
+      steps.push({ step: each.step, ms, settledMs });
       await sleep(300);
     }
   } finally {

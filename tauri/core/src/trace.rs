@@ -29,6 +29,7 @@ pub fn wants_demo_trace<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
 pub struct StepTime {
     pub step: String,
     pub ms: u32,
+    pub settled_ms: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +59,7 @@ pub fn stopped_line(stop: TraceStop) -> Result<String, String> {
         }
         TraceStop::Step { index } => match ROUTE.get(index) {
             Some(step) => format!(
-                "o roteiro parou em \"{step}\": o botão não estava na tela ou a mudança não veio em 5 s."
+                "o roteiro parou em \"{step}\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s."
             ),
             None => return Err("o trace parou num passo que o roteiro não tem.".to_owned()),
         },
@@ -75,10 +76,13 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     if names != ROUTE {
         return Err("o roteiro do trace veio com outros passos.".to_owned());
     }
+    if report.steps.iter().any(|step| step.settled_ms < step.ms) {
+        return Err("um passo do trace terminou a animação antes do primeiro quadro.".to_owned());
+    }
     let numbers = report
         .steps
         .iter()
-        .map(|step| step.ms)
+        .flat_map(|step| [step.ms, step.settled_ms])
         .chain(report.long_tasks.iter().copied())
         .chain([
             report.frames,
@@ -106,6 +110,7 @@ mod tests {
                 .map(|step| StepTime {
                     step: (*step).to_owned(),
                     ms: 24,
+                    settled_ms: 310,
                 })
                 .collect(),
             long_tasks: vec![70],
@@ -130,6 +135,7 @@ mod tests {
         assert!(line.starts_with(TRACE_PREFIX));
         assert!(line.contains(r#""longTasks":[70]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
+        assert!(line.contains(r#""settledMs":310"#));
         assert!(!line.contains('\n'));
         Ok(())
     }
@@ -145,6 +151,12 @@ mod tests {
         let mut huge = report();
         huge.frames = MAX_MS + 1;
         assert!(report_line(&huge).is_err());
+        let mut backwards = report();
+        backwards.steps[1].settled_ms = 10;
+        assert!(report_line(&backwards).is_err());
+        let mut slow = report();
+        slow.steps[1].settled_ms = MAX_MS + 1;
+        assert!(report_line(&slow).is_err());
         let mut many = report();
         many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
         assert!(report_line(&many).is_err());
@@ -156,7 +168,7 @@ mod tests {
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
-            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela ou a mudança não veio em 5 s."
+            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s."
         );
         assert!(stopped_line(TraceStop::Ready)?.starts_with(TRACE_STOPPED_PREFIX));
         assert!(stopped_line(TraceStop::Report)?.starts_with(TRACE_STOPPED_PREFIX));

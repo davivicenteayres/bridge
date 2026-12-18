@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { IDLE_SECONDS, buildReport, clickToFrame, droppedFrames, frameGaps } from "./measure.ts";
+import {
+  IDLE_SECONDS,
+  buildReport,
+  clickToFrame,
+  droppedFrames,
+  frameGaps,
+  settled,
+} from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
   const gaps = frameGaps([0, 16, 33, 80, 96]);
@@ -9,12 +16,17 @@ test("the gaps between frames come from their stamps, and only a gap over 25 ms 
 });
 
 test("the report carries numbers only, rounded, with the idle count apart", () => {
-  const report = buildReport([{ step: "aba Ponte", ms: 24 }], [0, 16, 60], [51.6, 80.2], {
-    frames: 0,
-    animations: 0,
-  });
+  const report = buildReport(
+    [{ step: "aba Ponte", ms: 24, settledMs: 300 }],
+    [0, 16, 60],
+    [51.6, 80.2],
+    {
+      frames: 0,
+      animations: 0,
+    },
+  );
   expect(report).toEqual({
-    steps: [{ step: "aba Ponte", ms: 24 }],
+    steps: [{ step: "aba Ponte", ms: 24, settledMs: 300 }],
     longTasks: [52, 80],
     frames: 3,
     droppedFrames: 1,
@@ -35,4 +47,10 @@ test("click to frame counts the first frame that shows the change, timed after i
   expect(clickToFrame(checks.slice(0, 2), 100)).toBeNull();
   expect(clickToFrame([], 100)).toBeNull();
   expect(clickToFrame([{ shown: true, at: 99.6 }], 100)).toBe(0);
+});
+
+test("a step settles only when no animation is still running", () => {
+  expect(settled([])).toBe(true);
+  expect(settled([{ playState: "finished" }, { playState: "idle" }])).toBe(true);
+  expect(settled([{ playState: "finished" }, { playState: "running" }])).toBe(false);
 });

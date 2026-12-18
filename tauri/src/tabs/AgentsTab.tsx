@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Leaving } from "../design/Leaving.tsx";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
   copyChoices,
@@ -586,21 +587,23 @@ export function AwayCard({
           </button>
         ) : null}
       </div>
-      {choosing && mac ? (
-        <ParkDialog
-          message={parkMessage(
-            mac.background.length,
-            mac.inTerminal.length,
-            mac.status?.parkWaitSeconds ?? null,
-          )}
-          canNow={moves.can("parkNow")}
-          onPick={(kind) => {
-            setChoosing(false);
-            moves.run(kind, []);
-          }}
-          onCancel={() => setChoosing(false)}
-        />
-      ) : null}
+      <Leaving>
+        {choosing && mac ? (
+          <ParkDialog
+            message={parkMessage(
+              mac.background.length,
+              mac.inTerminal.length,
+              mac.status?.parkWaitSeconds ?? null,
+            )}
+            canNow={moves.can("parkNow")}
+            onPick={(kind) => {
+              setChoosing(false);
+              moves.run(kind, []);
+            }}
+            onCancel={() => setChoosing(false)}
+          />
+        ) : null}
+      </Leaving>
       <MoveNoteLine moves={moves} />
       {start?.note ? (
         <p className="done-line small" role="status">
@@ -709,16 +712,20 @@ export function AgentsTab({
           />
         </>
       ) : null}
-      {computer === "windows" && start?.sheet && mac && canStart(mac) ? (
-        <StartSheet
-          mac={mac}
-          state={{ opening: start.opening, problem: start.problem }}
-          onOpen={start.send}
-          onCancel={start.close}
-        />
-      ) : null}
-      {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
-      {sheet}
+      <Leaving>
+        {computer === "windows" && start?.sheet && mac && canStart(mac) ? (
+          <StartSheet
+            mac={mac}
+            state={{ opening: start.opening, problem: start.problem }}
+            onOpen={start.send}
+            onCancel={start.close}
+          />
+        ) : null}
+      </Leaving>
+      <Leaving>
+        {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
+      </Leaving>
+      <Leaving>{sheet}</Leaving>
     </Page>
   );
 }

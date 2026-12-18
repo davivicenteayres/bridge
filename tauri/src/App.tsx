@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Leaving } from "./design/Leaving.tsx";
 import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
@@ -111,13 +112,21 @@ export function Shell({
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
-      {covered ? (
-        <div className="over">
-          <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
-            {over}
+      <Leaving>
+        {covered ? (
+          <div className="over">
+            <div
+              className="glass over-card"
+              role="dialog"
+              aria-modal="true"
+              tabIndex={-1}
+              ref={card}
+            >
+              {over}
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </Leaving>
     </div>
   );
 }
