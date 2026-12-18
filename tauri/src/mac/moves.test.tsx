@@ -4,15 +4,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState } from "../agents.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
-import { AgentsTab, AwayCard } from "../tabs/AgentsTab.tsx";
+import { AgentsTab, AwayCard, ParkCard } from "../tabs/AgentsTab.tsx";
 import { BridgeTab } from "../tabs/BridgeTab.tsx";
 import type { MacAgent, MacView } from "./macView.ts";
 import { MoveNoteLine } from "./MoveNoteLine.tsx";
 import {
+  actionOf,
   canMove,
   moveTexts,
   noMoves,
   noteOf,
+  parkMessage,
+  waitWords,
   parseResults,
   parseStep,
   resultNote,
@@ -24,11 +27,12 @@ import {
 
 const windows: Here = { state: "known", computer: "windows" };
 const onMac: Here = { state: "known", computer: "mac" };
-const everything: MoveKind[] = ["toWindows", "toMac", "stop", "park", "resume"];
+const everything: MoveKind[] = ["toWindows", "toMac", "stop", "park", "parkNow", "resume"];
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const nothing: AgentActions = {
   resume: () => {},
   copy: () => {},
+  terminal: () => {},
   end: () => {},
   confirm: () => {},
   cancel: () => {},
@@ -51,7 +55,11 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: null,
     attachCommand: null,
+    opensTerminal: false,
     parked: null,
+    role: null,
+    runningSinceMs: null,
+    seat: null,
     ...over,
   };
 }
@@ -67,6 +75,8 @@ function view(over: Partial<MacView> = {}): MacView {
     problem: null,
     status: null,
     settings: null,
+    builds: null,
+    starts: [],
     background: [line({})],
     inTerminal: [
       line({
@@ -252,6 +262,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
       inTerminal: [],
       problem: null,
     },
+    now: 0,
   };
   const html = renderToStaticMarkup(
     <AgentsTab here={windows} actions={nothing} agents={agents} mac={view()} moves={moves()} />,
@@ -273,4 +284,55 @@ test("the Mac header's button sits on the right, like ＋ Sessão on the Windows
   expect(html).toMatch(/<button[^>]*class="capsule small head-move"[^>]*>Desligar tudo<\/button>/);
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.head-move \{\s*margin-left: auto;/);
+});
+
+test("turning the Mac off asks first, like the Mac: wait for a safe point or stop now", () => {
+  const html = renderToStaticMarkup(
+    <ParkCard message={parkMessage(2, 1, 180)} canNow onPick={() => {}} onCancel={() => {}} />,
+  );
+  const text = plain(html);
+  expect(text).toContain("Desligar todos os agentes do Mac?");
+  expect(text).toContain("Cancelar");
+  expect(html).toMatch(/<button[^>]*class="capsule danger"[^>]*>Desligar tudo<\/button>/);
+  expect(html).toMatch(
+    /<button[^>]*class="capsule danger"[^>]*>Desligar agora, sem esperar<\/button>/,
+  );
+  const old = plain(
+    renderToStaticMarkup(
+      <ParkCard
+        message={parkMessage(1, 0, 180)}
+        canNow={false}
+        onPick={() => {}}
+        onCancel={() => {}}
+      />,
+    ),
+  );
+  expect(old).not.toContain("sem esperar");
+});
+
+test("the choice says what stops and what stays, and both kinds ask the Mac for mac.park", () => {
+  expect(parkMessage(2, 1, 180)).toStartWith("As 2 sessões em segundo plano do Mac param");
+  expect(parkMessage(2, 1, 180)).toContain("A aberta num terminal fica ligada.");
+  expect(parkMessage(1, 3, 180)).toStartWith(
+    "A sessão em segundo plano do Mac para, e o assento dela",
+  );
+  expect(parkMessage(1, 3, 180)).toContain("As 3 abertas num terminal ficam ligadas.");
+  expect(parkMessage(1, 0, 180)).not.toContain("terminal");
+  expect(parkMessage(1, 0, 180)).toContain('Com "agora", todos param na hora.');
+  expect(actionOf.parkNow).toBe("mac.park");
+});
+
+test("the minutes of the wait come from the Mac, and an older Mac gets no number", () => {
+  expect(parkMessage(1, 0, 180)).toContain("tem até 3 min pra terminar");
+  expect(parkMessage(1, 0, 300)).toContain("tem até 5 min pra terminar");
+  expect(parkMessage(1, 0, 90)).toContain("tem até 1 min e 30 s pra terminar");
+  expect(parkMessage(1, 0, 45)).toContain("tem até 45 s pra terminar");
+  expect(parkMessage(1, 0, null)).toContain("tem um tempo pra terminar");
+  expect(waitWords(120)).toBe("2 min");
+});
+
+test("the Mac's sessions seen from the Windows carry no running time", () => {
+  const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
+  expect(html).toContain("session-row");
+  expect(html).not.toContain("session-running");
 });

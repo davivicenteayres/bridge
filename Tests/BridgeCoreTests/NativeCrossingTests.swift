@@ -25,6 +25,8 @@ final class FakeNativeWindows: NativeWindows {
         var failsRemove: Set<String> = []
         var excluded: [String] = []
         var failsResume = false
+        var copiesOnResume = false
+        var copyWontStop = false
         var watched: String?
         var resumedWith: [String] = []
         var bindRefusal: String?
@@ -145,6 +147,7 @@ final class FakeNativeWindows: NativeWindows {
 
     func stop(_ shortID: String) async -> SessionError? {
         note("stop \(shortID)")
+        if shortID == copyShortID { return state.withLock { $0.copyWontStop } ? .failed("a cópia não parou") : nil }
         state.withLock { s in
             guard !s.ignoresStop else { return }
             s.session.pid = nil
@@ -160,6 +163,7 @@ final class FakeNativeWindows: NativeWindows {
         return state.withLock { s in
             s.resumedWith = (request.name.map { ["--name", $0] } ?? []) + request.options + [request.message]
             guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
+            if s.copiesOnResume { return .success(StartedSession(shortID: copyShortID, copyOf: request.sessionID)) }
             guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
@@ -168,6 +172,8 @@ final class FakeNativeWindows: NativeWindows {
         }
     }
 }
+
+let copyShortID = "c0c0c0c0"
 
 final class FakeMac: CommandRunner {
     struct State {

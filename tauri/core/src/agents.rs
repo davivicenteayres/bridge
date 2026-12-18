@@ -2,8 +2,10 @@ use serde::Serialize;
 
 use crate::computer::Computer;
 use crate::parked::{ParkedError, ParkedSessions};
-use crate::session_end;
-use crate::sessions::{Kind, Session, SessionList, State};
+use crate::roles::AgentRole;
+use crate::seats::{ChannelSeat, ChannelSeats, SeatTask};
+use crate::session_end::{self, Kiwi};
+use crate::sessions::{Kind, Session, SessionList, Sessions, State};
 
 pub const RESUME_MESSAGE: &str =
     "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade.";
@@ -35,6 +37,12 @@ pub fn refuse_parked(parked: &ParkedRead, session_id: Option<&str>) -> Result<()
         Err(_) => Err(PARKED_UNKNOWN),
         Ok(_) => Err(PARKED_NOTE),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ShellStatus {
+    pub demo: bool,
+    pub channels: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -76,7 +84,41 @@ pub struct AgentLine {
     pub can_resume: bool,
     pub end_action: Option<String>,
     pub attach_command: Option<String>,
+    pub opens_terminal: bool,
     pub parked: Option<String>,
+    pub running_since_ms: Option<f64>,
+    pub role: Option<AgentRole>,
+    pub seat: Option<SeatLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeatLine {
+    pub handle: String,
+    pub channel: String,
+    pub task: Option<SeatTask>,
+    pub needs_person: bool,
+    pub waiting: Option<String>,
+}
+
+impl SeatLine {
+    fn of(seat: &ChannelSeat) -> Self {
+        let needs_person = seat.needs_person();
+        Self {
+            handle: seat.handle.clone(),
+            channel: seat.channel.clone(),
+            task: seat.task.clone(),
+            needs_person,
+            waiting: needs_person.then(|| seat.waiting_hint()),
+        }
+    }
+}
+
+pub fn role_of(seat: Option<&ChannelSeat>, name: Option<&str>) -> Option<AgentRole> {
+    seat.and_then(|seat| seat.role.as_deref())
+        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
+        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
+        .or_else(|| name.and_then(AgentRole::from_word))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -115,7 +157,8 @@ pub fn label(session: &Session) -> String {
         .unwrap_or_else(|| "sessão".to_owned())
 }
 
-fn line(session: &Session) -> AgentLine {
+fn line(session: &Session, computer: Computer, seats: Option<&ChannelSeats>) -> AgentLine {
+    let seat = seats.and_then(|seats| seats.seat_of_session(session));
     let in_terminal = session.kind == Kind::Interactive;
     let shown = shown(session);
     let attach_id = session
@@ -143,7 +186,11 @@ fn line(session: &Session) -> AgentLine {
             && shown != Shown::Failed,
         end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
         attach_command: attach_id.and_then(attach_command),
+        opens_terminal: computer == Computer::Windows && attach_id.is_some(),
         parked: None,
+        running_since_ms: session.is_alive().then_some(session.started_at_ms),
+        role: role_of(seat, session.name.as_deref()),
+        seat: seat.map(SeatLine::of),
     }
 }
 
@@ -153,9 +200,10 @@ pub fn mark_parked(view: &mut AgentsView, parked: &ParkedRead) {
         if !is_parked(parked, line.session_id.as_deref()) {
             continue;
         }
-        touched |= line.can_resume || line.end_action.is_some();
+        touched |= line.can_resume || line.end_action.is_some() || line.opens_terminal;
         line.can_resume = false;
         line.end_action = None;
+        line.opens_terminal = false;
         if parked.is_ok() {
             line.parked = Some(PARKED_NOTE.to_owned());
         }
@@ -165,7 +213,17 @@ pub fn mark_parked(view: &mut AgentsView, parked: &ParkedRead) {
     }
 }
 
+pub async fn listed(sessions: &Sessions, kiwi: &Kiwi) -> AgentsView {
+    let (list, seats) = tokio::join!(sessions.list(), kiwi.listed_seats());
+    view_with(&list, seats.as_ref())
+}
+
 pub fn view(list: &SessionList) -> AgentsView {
+    view_with(list, None)
+}
+
+pub fn view_with(list: &SessionList, seats: Option<&ChannelSeats>) -> AgentsView {
+    let live = seats.map(|seats| seats.live(&list.sessions));
     let mut sessions: Vec<&Session> = list
         .sessions
         .iter()
@@ -174,7 +232,7 @@ pub fn view(list: &SessionList) -> AgentsView {
     sessions.sort_by(|a, b| b.started_at_ms.total_cmp(&a.started_at_ms));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .into_iter()
-        .map(line)
+        .map(|session| line(session, list.computer, live.as_ref()))
         .partition(|line| line.in_terminal);
     AgentsView {
         computer: list.computer,
@@ -186,7 +244,10 @@ pub fn view(list: &SessionList) -> AgentsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{AgentsView, Shown, attach_command, shown, view};
+    use super::{
+        AgentRole, AgentsView, SeatLine, SeatTask, Shown, attach_command, mark_parked, role_of,
+        shown, view, view_with,
+    };
     use crate::computer::Computer;
     use crate::sessions::{Kind, Session, SessionList, State};
 
@@ -203,6 +264,26 @@ mod tests {
             waiting_for: None,
             started_at_ms: 1.0,
         }
+    }
+
+    #[test]
+    fn a_running_session_says_since_when_and_a_stopped_one_does_not() {
+        let mut alive = session(Kind::Background, Some(State::Working), Some(10));
+        alive.started_at_ms = 1_797_268_338_669.0;
+        assert_eq!(
+            super::line(&alive, Computer::Windows, None).running_since_ms,
+            Some(1_797_268_338_669.0)
+        );
+        let asleep = session(Kind::Background, Some(State::Done), None);
+        assert_eq!(
+            super::line(&asleep, Computer::Windows, None).running_since_ms,
+            None
+        );
+        let json = serde_json::to_string(&super::line(&alive, Computer::Windows, None)).unwrap();
+        assert!(
+            json.contains(r#""runningSinceMs":1797268338669.0"#),
+            "{json}"
+        );
     }
 
     #[test]
@@ -437,5 +518,203 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn the_footer_gets_whether_it_is_the_demo_and_whether_channels_answers()
+    -> Result<(), serde_json::Error> {
+        let status = super::ShellStatus {
+            demo: false,
+            channels: true,
+        };
+        assert_eq!(
+            serde_json::to_value(status)?,
+            serde_json::json!({ "demo": false, "channels": true })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_background_session_on_windows_opens_in_the_terminal_and_never_while_parked() {
+        let on = |computer: Computer| {
+            view(&SessionList {
+                computer,
+                sessions: vec![
+                    session(Kind::Background, Some(State::Working), Some(1)),
+                    session(Kind::Interactive, Some(State::Working), Some(2)),
+                ],
+                problem: None,
+            })
+        };
+        let windows = on(Computer::Windows);
+        assert!(windows.background[0].opens_terminal);
+        assert!(!windows.in_terminal[0].opens_terminal);
+        assert!(!on(Computer::Mac).background[0].opens_terminal);
+        let asleep = view(&SessionList {
+            computer: Computer::Windows,
+            sessions: vec![session(Kind::Background, Some(State::Working), None)],
+            problem: None,
+        });
+        assert_eq!(asleep.background[0].shown, Shown::Asleep);
+        assert!(asleep.background[0].opens_terminal);
+        let mut odd = session(Kind::Background, Some(State::Working), Some(1));
+        odd.short_id = Some("not-hex!".to_owned());
+        let odd = view(&SessionList {
+            computer: Computer::Windows,
+            sessions: vec![odd],
+            problem: None,
+        });
+        assert!(!odd.background[0].opens_terminal);
+        let mut parked_view = on(Computer::Windows);
+        mark_parked(
+            &mut parked_view,
+            &parked(&["7f3c2a10-0000-4000-8000-0000000000b1"]),
+        );
+        assert!(!parked_view.background[0].opens_terminal);
+        let mut unknown = on(Computer::Windows);
+        unknown.background[0].can_resume = false;
+        unknown.background[0].end_action = None;
+        mark_parked(
+            &mut unknown,
+            &Err(crate::parked::ParkedError::Unreadable("x".to_owned())),
+        );
+        assert!(!unknown.background[0].opens_terminal);
+        assert_eq!(unknown.problem.as_deref(), Some(super::PARKED_UNKNOWN));
+    }
+
+    fn seats(json: &str) -> crate::seats::ChannelSeats {
+        crate::seats::ChannelSeats::parse(&crate::command::CommandResult::success(format!(
+            r#"{{"version":1,"seats":[{json}]}}"#
+        )))
+        .unwrap()
+    }
+
+    fn named(name: &str, id: &str, pid: Option<i64>, state: State) -> Session {
+        let mut one = session(Kind::Background, Some(state), pid);
+        one.name = Some(name.to_owned());
+        one.session_id = Some(id.to_owned());
+        one.short_id = None;
+        one
+    }
+
+    #[test]
+    fn each_session_shows_its_channels_seat_by_pid_or_by_session() {
+        let list = SessionList {
+            computer: Computer::Windows,
+            sessions: vec![
+                named("app-one", "sess-a", Some(295), State::Working),
+                named("app-two", "sess-b", None, State::Blocked),
+                named("side-project-exp", "sess-c", Some(9), State::Working),
+            ],
+            problem: None,
+        };
+        let shown = view_with(
+            &list,
+            Some(&seats(
+                r#"{"channel":"app","handle":"wren","folder":"","pid":295,"session":"other","running":true,"role":"builder","state":"working","task":{"id":"T7","title":"Ship the list"}},
+                {"channel":"app","handle":"owl","folder":"","pid":297,"session":"sess-b","running":true,"role":"reviewer","state":"waiting","task":{"id":"T9","title":"Pick a name"},"gate":{"kind":"decision","ask":31}}"#,
+            )),
+        );
+        let by_name = |name: &str| {
+            shown
+                .background
+                .iter()
+                .find(|line| line.label == name)
+                .unwrap()
+        };
+        let wren = by_name("app-one");
+        assert_eq!(wren.role, Some(AgentRole::Builder));
+        assert_eq!(
+            wren.seat,
+            Some(SeatLine {
+                handle: "wren".to_owned(),
+                channel: "app".to_owned(),
+                task: Some(SeatTask {
+                    id: "T7".to_owned(),
+                    title: "Ship the list".to_owned()
+                }),
+                needs_person: false,
+                waiting: None,
+            })
+        );
+        let owl = by_name("app-two");
+        assert_eq!(owl.role, Some(AgentRole::Reviewer));
+        let owl = owl.seat.as_ref().unwrap();
+        assert!(owl.needs_person);
+        assert_eq!(
+            owl.waiting.as_deref(),
+            Some("Espera uma resposta sua no canal app (pergunta #31).")
+        );
+        let alone = by_name("side-project-exp");
+        assert_eq!(alone.seat, None);
+        assert_eq!(alone.role, None);
+        assert!(
+            view(&list)
+                .background
+                .iter()
+                .all(|line| line.seat.is_none())
+        );
+    }
+
+    #[test]
+    fn a_seat_that_left_only_follows_a_session_still_alive() {
+        let list = SessionList {
+            computer: Computer::Windows,
+            sessions: vec![
+                named("gone", "sess-d", None, State::Done),
+                named("alive", "sess-e", Some(40), State::Working),
+            ],
+            problem: None,
+        };
+        let shown = view_with(
+            &list,
+            Some(&seats(
+                r#"{"channel":"app","handle":"heron","folder":"","session":"sess-d","running":false},
+                {"channel":"app","handle":"kite3","folder":"","session":"sess-e","running":false}"#,
+            )),
+        );
+        let handles: Vec<(&str, Option<&str>)> = shown
+            .background
+            .iter()
+            .map(|line| {
+                (
+                    line.label.as_str(),
+                    line.seat.as_ref().map(|seat| seat.handle.as_str()),
+                )
+            })
+            .collect();
+        assert_eq!(handles, [("gone", None), ("alive", Some("kite3"))]);
+    }
+
+    #[test]
+    fn the_role_comes_from_the_seat_then_the_handle_then_the_name() {
+        let seat = |role: Option<&str>, handle: &str| crate::seats::ChannelSeat {
+            channel: "app".to_owned(),
+            handle: handle.to_owned(),
+            folder: String::new(),
+            pid: None,
+            session: None,
+            running: true,
+            role: role.map(str::to_owned),
+            state: None,
+            task: None,
+            gate: None,
+            link: None,
+            stale: false,
+        };
+        assert_eq!(
+            role_of(Some(&seat(Some("bug-hunter"), "b1")), Some("rev")),
+            Some(AgentRole::BugHunter)
+        );
+        assert_eq!(
+            role_of(Some(&seat(None, "rev")), Some("b1")),
+            Some(AgentRole::Reviewer)
+        );
+        assert_eq!(
+            role_of(Some(&seat(None, "wren")), Some("b1")),
+            Some(AgentRole::Builder)
+        );
+        assert_eq!(role_of(None, Some("rev2")), Some(AgentRole::Reviewer));
+        assert_eq!(role_of(None, Some("side-project")), None);
     }
 }

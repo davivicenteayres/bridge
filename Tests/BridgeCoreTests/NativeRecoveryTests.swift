@@ -260,6 +260,52 @@ extension NativeWorld {
         #expect(resumed == ["--name", world.agent.tab, NativeCrossingOps.stayedMessage])
     }
 
+    @Test func aCopyFromTheUndoIsStoppedByItsOwnIdAndTheOriginalStays() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { $0.copiesOnResume = true }
+        try await world.ops.restartAgent(world.agent)
+        let log = world.windows.state.withLock { $0.log }
+        #expect(log.filter { $0.hasPrefix("stop ") } == ["stop \(copyShortID)"])
+        #expect(world.windows.state.withLock { $0.session.pid } == 4242)
+    }
+
+    @Test func aCopyFromTheUndoThatWillNotStopFailsTheStep() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock {
+            $0.copiesOnResume = true
+            $0.copyWontStop = true
+        }
+        do {
+            try await world.ops.restartAgent(world.agent)
+            Issue.record("a cópia de pé tem que aparecer")
+        } catch {
+            guard case .failed(.stopAgent, let why) = error else {
+                Issue.record("esperava o passo de parar o agente: \(error)")
+                return
+            }
+            #expect(why.contains("cópia (\(copyShortID))") && why.contains("não parou"))
+        }
+    }
+
+    @Test func aCopyOnTheWayBackIsStoppedByItsOwnIdAndTheReturnFails() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { $0.copiesOnResume = true }
+        do {
+            try await world.ops.startOnWindows(world.agent)
+            Issue.record("uma cópia não é a volta")
+        } catch {
+            guard case .failedBack(.startOnWindows, _) = error else {
+                Issue.record("esperava o passo de abrir no Windows: \(error)")
+                return
+            }
+        }
+        let log = world.windows.state.withLock { $0.log }
+        #expect(log.filter { $0.hasPrefix("stop ") } == ["stop \(copyShortID)"])
+    }
+
     @Test func aTabThatIsNotASessionNameIsLeftOut() {
         var agent = crossingAgent
         agent.tab = "_rascunho"

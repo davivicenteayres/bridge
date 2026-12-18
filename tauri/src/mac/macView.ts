@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { answerKey, changeWatcher, failedKey } from "../changes.ts";
 import { useEffect, useState } from "react";
 import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
@@ -12,6 +13,7 @@ export type Link = "notLinked" | "live" | "stale";
 export type MacStatus = {
   onPower: boolean | null;
   lidOpen: boolean | null;
+  parkWaitSeconds: number | null;
 };
 
 export type MacAgent = {
@@ -31,6 +33,18 @@ export type MacSettings = {
   projectFolders: ProjectFolder[];
 };
 
+export type BuildLine = {
+  request: string;
+  repo: string;
+  commit: string;
+  command: string;
+  from: string;
+  channel: string;
+  task: string | null;
+  waits: string;
+};
+export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
+
 export type MacView = {
   link: Link;
   seen: string | null;
@@ -40,6 +54,8 @@ export type MacView = {
   inTerminal: AgentLine[];
   agents: MacAgent[];
   settings: MacSettings | null;
+  builds: BuildLine[] | null;
+  starts: MacStart[];
 };
 
 export const unlinked: MacView = {
@@ -51,6 +67,8 @@ export const unlinked: MacView = {
   inTerminal: [],
   agents: [],
   settings: null,
+  builds: null,
+  starts: [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -65,6 +83,11 @@ function optionalText(value: unknown): string | null | undefined {
 function optionalFlag(value: unknown): boolean | null | undefined {
   if (value === null || value === undefined) return null;
   return typeof value === "boolean" ? value : undefined;
+}
+
+function optionalSeconds(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 function parseLink(value: unknown): Link | null {
@@ -85,8 +108,11 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
   if (!isRecord(value)) return undefined;
   const onPower = optionalFlag(value["onPower"]);
   const lidOpen = optionalFlag(value["lidOpen"]);
-  if (onPower === undefined || lidOpen === undefined) return undefined;
-  return { onPower, lidOpen };
+  const parkWaitSeconds = optionalSeconds(value["parkWaitSeconds"]);
+  if (onPower === undefined || lidOpen === undefined || parkWaitSeconds === undefined) {
+    return undefined;
+  }
+  return { onPower, lidOpen, parkWaitSeconds };
 }
 
 function parseAgent(value: unknown): MacAgent | null {
@@ -129,6 +155,39 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
   return { liveCrossing, stayHere, projectFolders };
 }
 
+function parseBuild(value: unknown): BuildLine | null {
+  if (!isRecord(value)) return null;
+  const { request, repo, commit, command, from, channel, waits } = value;
+  const task = optionalText(value["task"]);
+  const words = [request, repo, commit, command, from, channel, waits];
+  if (task === undefined || !words.every((word) => typeof word === "string")) return null;
+  return {
+    request: String(request),
+    repo: String(repo),
+    commit: String(commit),
+    command: String(command),
+    from: String(from),
+    channel: String(channel),
+    task,
+    waits: String(waits),
+  };
+}
+
+function parseBuilds(value: unknown): BuildLine[] | null | undefined {
+  if (value === null || value === undefined) return null;
+  return all(value, parseBuild) ?? undefined;
+}
+
+function parseStart(value: unknown): MacStart | null {
+  if (!isRecord(value)) return null;
+  const { id, name, shortcut } = value;
+  const channelsRole = optionalText(value["channelsRole"]);
+  if (typeof id !== "string" || typeof name !== "string" || typeof shortcut !== "string")
+    return null;
+  if (channelsRole === undefined) return null;
+  return { id, name, shortcut, channelsRole };
+}
+
 function all<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
   const parsed = value.map(parse);
@@ -145,11 +204,14 @@ export function parseMacView(value: unknown): MacView | null {
   const inTerminal = all(value["inTerminal"], parseLine);
   const agents = all(value["agents"], parseAgent);
   const settings = parseSettings(value["settings"]);
+  const builds = parseBuilds(value["builds"]);
+  const starts = all(value["starts"], parseStart);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  return { link, seen, problem, status, background, inTerminal, agents, settings };
+  if (builds === undefined || starts === null) return null;
+  return { link, seen, problem, status, background, inTerminal, agents, settings, builds, starts };
 }
 
 export function statusWords(status: MacStatus | null): string[] {
@@ -188,13 +250,15 @@ export function useMacView(source: MacSource = coreMac, every = 5_000): MacView 
   const [view, setView] = useState<MacView | null>(null);
   useEffect(() => {
     let alive = true;
+    const changed = changeWatcher();
     const look = () => {
       source().then(
         (answer) => {
-          if (alive) setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
+          if (alive && changed(answerKey(answer)))
+            setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
         },
         () => {
-          if (alive) setView(unlinked);
+          if (alive && changed(failedKey)) setView(unlinked);
         },
       );
     };

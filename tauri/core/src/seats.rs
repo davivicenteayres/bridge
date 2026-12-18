@@ -90,13 +90,24 @@ impl ChannelSeat {
         self.link.as_deref().and_then(ChannelsLink::parse)
     }
 
-    pub fn needs_person_hint(&self) -> String {
-        let question = self
-            .gate
+    fn question(&self) -> String {
+        self.gate
             .as_ref()
             .and_then(|gate| gate.ask)
             .map(|ask| format!(" (pergunta #{ask})"))
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    pub fn waiting_hint(&self) -> String {
+        format!(
+            "Espera uma resposta sua no canal {}{}.",
+            self.channel,
+            self.question()
+        )
+    }
+
+    pub fn needs_person_hint(&self) -> String {
+        let question = self.question();
         let opening = self.opens().map_or_else(
             || "o Channels".to_owned(),
             |link| format!("{} no Channels", link.what()),

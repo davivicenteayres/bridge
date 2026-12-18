@@ -5,6 +5,9 @@ mod approvals_tests;
 mod approver;
 mod client;
 mod command;
+mod invite;
+#[cfg(test)]
+mod invite_tests;
 mod lines;
 mod link;
 #[cfg(test)]
@@ -16,6 +19,9 @@ mod pair;
 mod pairing;
 #[cfg(test)]
 mod pairing_tests;
+mod start;
+#[cfg(test)]
+mod start_tests;
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +35,8 @@ pub use client::{
     Progress, QUIET, VERSION, connect, text_to_sign,
 };
 pub use command::{Command, Join, NoArgs, Pair, Request, Session, Sessions, Start, sha256_hex};
+pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};
+
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use moves::{
@@ -38,4 +46,7 @@ pub use moves::{
     run_moves,
 };
 pub use pair::pair_code;
-pub use pairing::{DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register};
+pub use pairing::{
+    DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register, remove_key,
+};
+pub use start::{StartAnswer, StartAsked, answer_of, plan_start};

@@ -2,10 +2,12 @@ import { computerName, type Computer } from "../computer.ts";
 import type { Mood, Role } from "../characters/characters.ts";
 
 export type Agent = {
+  id?: string;
   name: string;
   role: Role | null;
   project: string;
   task: string | null;
+  under?: string;
   mood: Mood;
   stays?: string;
   session?: string | null;
@@ -17,11 +19,8 @@ export type Place = {
   agents: Agent[];
 };
 
-export type Request = { who: string; what: string };
-
 export type Demo = {
   places: Place[];
-  requests: Request[];
   presets: { role: Role | null; name: string; model: string; noConfirm: boolean }[];
 };
 

@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::value::RawValue;
 
+use super::command::Park;
 use super::*;
 
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
@@ -170,7 +171,7 @@ async fn run(mac: &FakeMac, approver: &FakeApprover) -> MoveOutcome {
 }
 
 #[test]
-fn only_the_five_moves_exist_and_each_one_changes_the_mac() {
+fn only_the_seven_moves_exist_and_each_one_changes_the_mac() {
     let id = || SESSION.to_owned();
     let moves = [
         MacMove::ToWindows { session: id() },
@@ -178,6 +179,12 @@ fn only_the_five_moves_exist_and_each_one_changes_the_mac() {
         MacMove::Stop { session: id() },
         MacMove::Park,
         MacMove::Resume,
+        MacMove::Approve {
+            request: "req-1".to_owned(),
+        },
+        MacMove::Deny {
+            request: "req-1".to_owned(),
+        },
     ];
     let actions: Vec<&str> = moves.iter().map(|kind| kind.command().action()).collect();
     assert_eq!(
@@ -187,7 +194,9 @@ fn only_the_five_moves_exist_and_each_one_changes_the_mac() {
             "crossing.toMac",
             "session.stop",
             "mac.park",
-            "mac.resume"
+            "mac.resume",
+            "build.approve",
+            "build.deny"
         ]
     );
     assert!(moves.iter().all(|kind| kind.command().changes_the_mac()));
@@ -306,6 +315,7 @@ async fn a_mac_that_does_not_serve_the_move_is_never_asked() {
     assert!(mac.sent().is_empty());
     assert!(approver.asked().is_empty());
     assert!(MacMove::Park.offered(&mac.announced()));
+    assert!(MacMove::ParkNow.offered(&mac.announced()));
     assert!(!bring().offered(&mac.announced()));
 }
 
@@ -481,6 +491,11 @@ fn what_the_screen_asks_becomes_a_move_only_with_a_session_id_where_one_belongs(
     assert_eq!(MacMove::asked(MoveKind::Stop, Some("../../etc")), None);
     assert_eq!(MacMove::asked(MoveKind::ToWindows, None), None);
     assert_eq!(MacMove::asked(MoveKind::Park, None), Some(MacMove::Park));
+    assert_eq!(
+        MacMove::asked(MoveKind::ParkNow, None),
+        Some(MacMove::ParkNow)
+    );
+    assert_eq!(MacMove::asked(MoveKind::ParkNow, Some(SESSION)), None);
     assert_eq!(MacMove::asked(MoveKind::Resume, Some(SESSION)), None);
 }
 
@@ -490,6 +505,10 @@ fn the_card_title_is_said_by_the_windows_and_numbered_in_a_batch() {
     assert_eq!(bring.what(Some("@b1")), "Trazer @b1 pra cá");
     assert_eq!(bring.what(None), "Trazer a sessão pra cá");
     assert_eq!(MacMove::Park.what(None), "Desligar tudo no Mac");
+    assert_eq!(
+        MacMove::ParkNow.what(None),
+        "Desligar tudo no Mac agora, sem esperar"
+    );
     assert_eq!(
         numbered(bring.what(Some("@b1")), 1, 3),
         "Trazer @b1 pra cá (1 de 3)"
@@ -657,6 +676,104 @@ fn a_batch_of_moves_can_run_on_any_thread_of_the_app() {
     sendable(&batch);
 }
 
+#[test]
+fn only_park_now_asks_the_mac_not_to_wait() {
+    assert_eq!(
+        MacMove::ParkNow.command(),
+        Command::MacPark(Park { now: Some(true) })
+    );
+    assert_eq!(
+        MacMove::Park.command(),
+        Command::MacPark(Park { now: None })
+    );
+    assert!(MacMove::Park.command().signed_args().is_empty());
+    assert_eq!(
+        MacMove::ParkNow.command().signed_args(),
+        vec![("now".to_owned(), "true".to_owned())]
+    );
+}
+
+#[test]
+fn a_build_is_asked_by_its_request_id_and_named_by_its_repo() {
+    assert_eq!(
+        MacMove::asked(MoveKind::ApproveBuild, Some("5A1B-c_2")),
+        Some(MacMove::Approve {
+            request: "5A1B-c_2".to_owned()
+        })
+    );
+    assert_eq!(
+        MacMove::asked(MoveKind::DenyBuild, Some("req-1")),
+        Some(MacMove::Deny {
+            request: "req-1".to_owned()
+        })
+    );
+    for bad in ["", "a/b", "req 1", "ação", &"x".repeat(65)] {
+        assert_eq!(
+            MacMove::asked(MoveKind::ApproveBuild, Some(bad)),
+            None,
+            "{bad}"
+        );
+    }
+    assert_eq!(MacMove::asked(MoveKind::DenyBuild, None), None);
+    let approve = MacMove::Approve {
+        request: "req-1".to_owned(),
+    };
+    assert_eq!(
+        approve.what(Some("web-server")),
+        "Aprovar o build de web-server"
+    );
+    let deny = MacMove::Deny {
+        request: "req-1".to_owned(),
+    };
+    assert_eq!(deny.what(None), "Negar o build de um repo");
+}
+
+#[tokio::test]
+async fn denying_a_build_also_goes_through_the_hello_and_signs_the_request() {
+    let mac = FakeMac::serving(&["build.deny"]);
+    let approver = FakeApprover::answering(signed());
+    let deny = MacMove::Deny {
+        request: "req-1".to_owned(),
+    };
+    let outcome = run_move(
+        &mac,
+        &approver,
+        "Negar o build de web-server".to_owned(),
+        &deny,
+        |_| {},
+    )
+    .await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    assert_eq!(mac.sent(), ["elo.challenge build.deny", "build.deny"]);
+    let asked = approver
+        .asked
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].action, "build.deny");
+    assert!(
+        asked[0].text.contains("\nrequest:req-1\n"),
+        "{}",
+        asked[0].text
+    );
+    assert!(
+        asked[0].text.contains("\nmac:side-project-b1\n"),
+        "{}",
+        asked[0].text
+    );
+}
+
+#[tokio::test]
+async fn a_mac_without_the_build_actions_is_never_asked() {
+    let mac = FakeMac::serving(&["crossing.toWindows"]);
+    let approver = FakeApprover::answering(signed());
+    let approve = MacMove::Approve {
+        request: "req-1".to_owned(),
+    };
+    let outcome = run_move(&mac, &approver, "Aprovar".to_owned(), &approve, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::NotOffered);
+    assert!(mac.sent().is_empty());
+}
 fn serving_the_batch() -> FakeMac {
     FakeMac::serving(&["crossing.toWindows", BATCH_ACTION])
 }
