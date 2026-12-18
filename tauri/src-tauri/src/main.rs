@@ -10,6 +10,7 @@ mod mac_view;
 mod presets;
 mod settings;
 mod tray;
+mod window;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -156,15 +157,30 @@ fn main() -> ExitCode {
     let link = elo.clone();
     let built = tauri::Builder::default()
         .setup(move |app| {
+            if let Err(why) = window::open_main(app, demo) {
+                in_setup.closing(&why, Level::Error);
+                eprintln!("{why}");
+                app.handle().exit(1);
+                return Ok(());
+            }
+            let data = if demo {
+                bridge_core::demo::demo_data_dir()
+            } else {
+                match app.path().data_dir() {
+                    Ok(data) => data,
+                    Err(why) => {
+                        let why = format!("A Bridge não achou a pasta de dados: {why}");
+                        in_setup.closing(&why, Level::Error);
+                        eprintln!("{why}");
+                        app.handle().exit(1);
+                        return Ok(());
+                    }
+                }
+            };
             let log = in_setup.log();
             close_on_signals(app.handle().clone(), in_setup);
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
-            let data = if demo {
-                bridge_core::demo::demo_data_dir()
-            } else {
-                app.path().data_dir()?
-            };
             app.manage(if demo {
                 settings::SettingsFile::for_demo(data.clone(), demo_ask)
             } else {

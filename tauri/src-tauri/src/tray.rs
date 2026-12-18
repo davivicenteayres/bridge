@@ -111,6 +111,9 @@ pub fn start(app: &AppHandle, demo: bool) {
         };
     app.manage(Tray(AtomicBool::new(has_tray)));
     app.manage(PageHidden::default());
+    if wanted && !has_tray && starts_in_the_tray(std::env::args()) {
+        show(app);
+    }
     if has_tray
         && starts_in_the_tray(std::env::args())
         && let Some(window) = app.get_webview_window(WINDOW)

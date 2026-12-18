@@ -121,11 +121,32 @@ pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
+pub fn demo_webview_dir() -> PathBuf {
+    demo_data_dir().join("WebView2")
+}
+
+pub const FORGET_TRIES: u32 = 15;
+pub const FORGET_WAIT: Duration = Duration::from_millis(200);
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        other => other,
+    forget_demo_data_with(folder, std::thread::sleep)
+}
+
+pub fn forget_demo_data_with(folder: &Path, mut wait: impl FnMut(Duration)) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for tries in 1..=FORGET_TRIES {
+        match std::fs::remove_dir_all(folder) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                last = Err(error);
+                if tries < FORGET_TRIES {
+                    wait(FORGET_WAIT);
+                }
+            }
+        }
     }
+    last
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
@@ -855,6 +876,32 @@ mod tests {
         forget_demo_data(&folder)?;
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn the_demo_webview_profile_lives_in_the_demo_folder() {
+        assert!(demo_webview_dir().starts_with(demo_data_dir()));
+        assert_ne!(demo_webview_dir(), demo_data_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_still_held_is_tried_again_for_a_few_seconds_and_then_told() -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base =
+            std::env::temp_dir().join(format!("bridge-demo-test-{}-held", std::process::id()));
+        let folder = base.join("bridge-demo-1");
+        std::fs::create_dir_all(folder.join("WebView2"))?;
+        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o500))?;
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(&folder, |wait| waited.push(wait));
+        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700))?;
+        std::fs::remove_dir_all(&base)?;
+        assert!(forgot.is_err());
+        assert_eq!(waited.len(), 14);
+        assert!(waited.iter().all(|wait| *wait == FORGET_WAIT));
         Ok(())
     }
 
