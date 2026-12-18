@@ -107,11 +107,50 @@ async fn a_hello_that_fails_says_why() {
     approvals.answer(card.id, true);
     assert_eq!(
         asking.await.unwrap(),
-        ApprovalAnswer::Failed(
-            "Não deu pra usar o Windows Hello: o pedido do Windows Hello foi cancelado.".to_owned()
-        )
+        ApprovalAnswer::Failed(CANCELED.to_owned())
     );
     assert_eq!(approvals.card(), None);
+}
+
+#[tokio::test]
+async fn a_hello_that_breaks_says_what_happened_naming_the_hello_once_and_that_nothing_changed() {
+    let approvals = Arc::new(Approvals::new(Arc::new(FakeHello {
+        refuse: Some(SignFailure::Failed(
+            "está bloqueado por tentativas erradas".to_owned(),
+        )),
+        ..FakeHello::default()
+    })));
+    let asking = tokio::spawn({
+        let approvals = Arc::clone(&approvals);
+        async move { approvals.approve(ask(Duration::from_secs(110))).await }
+    });
+    let card = opened(&approvals).await;
+    approvals.answer(card.id, true);
+    assert_eq!(
+        asking.await.unwrap(),
+        ApprovalAnswer::Failed(
+            "O Windows Hello está bloqueado por tentativas erradas: nada mudou no Mac.".to_owned()
+        )
+    );
+}
+
+#[test]
+fn refusing_canceling_and_letting_it_expire_speak_the_same_way() {
+    for text in [REFUSED, CANCELED, EXPIRED, BUSY, STOPPED] {
+        assert!(text.ends_with(": nada mudou no Mac."), "{text}");
+        assert!(text.matches("Windows Hello").count() <= 1, "{text}");
+    }
+    assert!(!REFUSED.contains("Windows Hello"));
+    for what_happened in [
+        "não está configurado neste Windows",
+        "não tem a chave da Bridge",
+        "está bloqueado por tentativas erradas",
+        "falhou (o dispositivo não respondeu)",
+    ] {
+        let text = SignFailure::Failed(what_happened.to_owned()).words();
+        assert!(text.ends_with(": nada mudou no Mac."), "{text}");
+        assert_eq!(text.matches("Windows Hello").count(), 1, "{text}");
+    }
 }
 
 #[tokio::test]
