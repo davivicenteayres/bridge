@@ -129,13 +129,21 @@ pub const FORGET_TRIES: u32 = 15;
 pub const FORGET_WAIT: Duration = Duration::from_millis(200);
 
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
-    forget_demo_data_with(folder, std::thread::sleep)
+    forget_demo_data_with(
+        folder,
+        |path| std::fs::remove_dir_all(path),
+        std::thread::sleep,
+    )
 }
 
-pub fn forget_demo_data_with(folder: &Path, mut wait: impl FnMut(Duration)) -> std::io::Result<()> {
+pub fn forget_demo_data_with(
+    folder: &Path,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+    mut wait: impl FnMut(Duration),
+) -> std::io::Result<()> {
     let mut last = Ok(());
     for tries in 1..=FORGET_TRIES {
-        match std::fs::remove_dir_all(folder) {
+        match remove(folder) {
             Ok(()) => return Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
             Err(error) => {
@@ -885,24 +893,52 @@ mod tests {
         assert_ne!(demo_webview_dir(), demo_data_dir());
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_folder_still_held_is_tried_again_for_a_few_seconds_and_then_told() -> std::io::Result<()> {
-        use std::os::unix::fs::PermissionsExt;
+    fn held(times: u32) -> impl FnMut(&Path) -> std::io::Result<()> {
+        let mut left = times;
+        move |_| {
+            if left == 0 {
+                return Ok(());
+            }
+            left = left.saturating_sub(1);
+            Err(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "o WebView2 ainda segura um arquivo",
+            ))
+        }
+    }
 
-        let base =
-            std::env::temp_dir().join(format!("bridge-demo-test-{}-held", std::process::id()));
-        let folder = base.join("bridge-demo-1");
-        std::fs::create_dir_all(folder.join("WebView2"))?;
-        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o500))?;
+    #[test]
+    fn a_folder_held_for_a_moment_goes_on_a_later_try() {
         let mut waited = Vec::new();
-        let forgot = forget_demo_data_with(&folder, |wait| waited.push(wait));
-        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700))?;
-        std::fs::remove_dir_all(&base)?;
-        assert!(forgot.is_err());
+        let forgot = forget_demo_data_with(Path::new("demo"), held(3), |wait| waited.push(wait));
+        assert!(forgot.is_ok());
+        assert_eq!(waited, vec![FORGET_WAIT; 3]);
+    }
+
+    #[test]
+    fn a_folder_held_for_too_long_gives_the_error_after_all_the_tries() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(u32::MAX), |wait| {
+            waited.push(wait);
+        });
+        assert_eq!(
+            forgot.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
         assert_eq!(waited.len(), 14);
-        assert!(waited.iter().all(|wait| *wait == FORGET_WAIT));
-        Ok(())
+        assert_eq!(FORGET_TRIES, 15);
+    }
+
+    #[test]
+    fn a_folder_already_gone_is_fine_without_waiting() {
+        let mut waited = 0;
+        let forgot = forget_demo_data_with(
+            Path::new("demo"),
+            |_| Err(std::io::Error::from(ErrorKind::NotFound)),
+            |_| waited += 1,
+        );
+        assert!(forgot.is_ok());
+        assert_eq!(waited, 0);
     }
 
     #[tokio::test]
