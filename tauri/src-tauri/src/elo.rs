@@ -30,6 +30,10 @@ impl Elo {
             .map(|client| Arc::new(client) as Arc<dyn MacMover>)
     }
 
+    pub fn link(&self) -> Arc<EloLink> {
+        Arc::clone(&self.link)
+    }
+
     pub fn approver(&self) -> Arc<Approvals> {
         Arc::clone(&self.approvals)
     }

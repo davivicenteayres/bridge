@@ -186,7 +186,7 @@ fn main() -> ExitCode {
                 history::History::at(&data, Computer::current())
             });
             app.manage(presets::Presets::at(data));
-            let mac = mac_view::link(demo);
+            let mac = mac_view::link(demo, link.link());
             let watching = mac.clone();
             tauri::async_runtime::spawn(async move { watching.watch_forever().await });
             app.manage(mac);
