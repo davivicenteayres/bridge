@@ -22,6 +22,8 @@ pub mod sessions;
 mod settings;
 mod stamp;
 pub mod terminal;
+pub mod tray_menu;
+pub mod window;
 
 pub use claude::ClaudeHost;
 pub use command::{

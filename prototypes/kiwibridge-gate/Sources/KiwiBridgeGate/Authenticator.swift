@@ -85,10 +85,14 @@ public struct LocalAuthenticator: Authenticator {
         }
         defer { timer.cancel() }
 
-        let (success, error) = await withCheckedContinuation { (continuation: CheckedContinuation<(Bool, NSError?), Never>) in
-            box.context.evaluatePolicy(laPolicy, localizedReason: reason) { success, error in
-                continuation.resume(returning: (success, error as NSError?))
+        let (success, error) = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<(Bool, NSError?), Never>) in
+                box.context.evaluatePolicy(laPolicy, localizedReason: reason) { success, error in
+                    continuation.resume(returning: (success, error as NSError?))
+                }
             }
+        } onCancel: {
+            box.context.invalidate()
         }
 
         if success { return .approved }

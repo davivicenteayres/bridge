@@ -254,6 +254,14 @@ impl<R: CommandRunner> CommandRunner for LoggingRunner<R> {
     }
 }
 
+pub fn page_load_line(finished: bool, address: &str) -> String {
+    if finished {
+        format!("A página carregou ({address}).")
+    } else {
+        format!("A página começou a carregar ({address}).")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -343,6 +351,18 @@ mod tests {
         ] {
             assert!(!all.contains(secret), "{secret} chegou ao log:\n{all}");
         }
+    }
+
+    #[test]
+    fn the_page_load_lines_say_the_stage_and_the_address() {
+        assert_eq!(
+            super::page_load_line(false, "http://tauri.localhost/"),
+            "A página começou a carregar (http://tauri.localhost/)."
+        );
+        assert_eq!(
+            super::page_load_line(true, "http://tauri.localhost/"),
+            "A página carregou (http://tauri.localhost/)."
+        );
     }
 
     #[test]

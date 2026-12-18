@@ -398,7 +398,9 @@ struct BridgeColumn: View {
     }
 
     @ViewBuilder private var bring: some View {
-        if let title = plan.buttonTitle {
+        if let ask = model.bringAsk {
+            asking(ask)
+        } else if let title = plan.buttonTitle {
             Button {
                 model.bringHere()
             } label: {
@@ -408,7 +410,7 @@ struct BridgeColumn: View {
             .tint(.green)
             .controlSize(.extraLarge)
             .disabled(model.liveRefusal != nil || !model.busy.canCross)
-            .help("Traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
+            .help("Pede o Touch ID uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
             if let refusal = model.liveRefusal {
                 switchedOff(refusal)
             } else if let line = model.busy.eloLine {
@@ -420,13 +422,42 @@ struct BridgeColumn: View {
                 .foregroundStyle(.orange)
                 .multilineTextAlignment(.center)
         }
+        if let notice = model.bringNotice, model.bringAsk == nil {
+            Label(notice, systemImage: "touchid")
+                .font(.callout.bold())
+                .foregroundStyle(.orange)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         ForEach(plan.stayLines(), id: \.self) { line in
             note(line)
         }
-        if plan.buttonTitle != nil {
+        if plan.buttonTitle != nil, model.bringAsk == nil {
             note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
         }
         freeButton(prominent: false)
+    }
+
+    private func asking(_ ask: BringConsent) -> some View {
+        VStack(spacing: 10) {
+            Label(ask.title, systemImage: "touchid")
+                .font(.headline)
+                .symbolRenderingMode(.multicolor)
+            Text(ask.lead).font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(ask.agents) { agent in
+                    HStack(spacing: 8) {
+                        AgentAvatar(role: agent.role, asleep: agent.isIdle, alert: agent.seat?.needsPerson == true, size: 26)
+                        Text(agent.name).font(.callout.bold())
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            note(ask.footnote)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .glassEffect(.regular.tint(Color.green.opacity(0.12)), in: .rect(cornerRadius: 14))
     }
 
     @ViewBuilder private func crossing(_ run: CrossingRun) -> some View {

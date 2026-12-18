@@ -27,9 +27,19 @@ import Testing
     }
 
     @Test func parkAndResumeHaveNoArgLines() {
-        #expect(Self.text(.macPark) == "kiwibridge-elo-action-v1\naction:mac.park\nnonce:\(Self.nonce)\n")
+        #expect(Self.text(.macPark(now: nil)) == "kiwibridge-elo-action-v1\naction:mac.park\nnonce:\(Self.nonce)\n")
         #expect(Self.text(.macResume) == "kiwibridge-elo-action-v1\naction:mac.resume\nnonce:\(Self.nonce)\n")
     }
+
+    @Test func parkSignsNowOnlyWhenTheWindowsSendsIt() throws {
+        #expect(Self.text(.macPark(now: false)) == "kiwibridge-elo-action-v1\naction:mac.park\nnow:false\nnonce:\(Self.nonce)\n")
+        let shared = try String(contentsOf: Self.sharedParkNow, encoding: .utf8)
+        #expect(Self.text(.macPark(now: true)) == shared)
+    }
+
+    static let sharedParkNow = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "tauri/core/src/elo/signed-park-now.txt")
 
     static let sharedStart = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -339,7 +349,7 @@ struct TestHelloKey {
         defer { try? FileManager.default.removeItem(at: folder) }
         let key = try TestHelloKey()
         let talk = try await talk(registering: key)
-        let nonce = try await nonce(talk, .macPark)
+        let nonce = try await nonce(talk, .macPark(now: nil))
         let text = "kiwibridge-elo-action-v1\naction:mac.park\nnonce:\(nonce)\n"
         #expect(await refusal(talk, try Self.approved("mac.park", "{}", nonce: nonce, signature: try key.sign(text))) == nil)
     }
