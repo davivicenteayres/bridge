@@ -43,4 +43,21 @@ import Testing
         }
         #expect(loose.isEmpty, "um texto fora do .scaledFont não cresce com o Tamanho do texto: \(loose.sorted())")
     }
+
+    @Test func everyAnimationStopsWithReducedMotion() throws {
+        let files = try FileManager.default.contentsOfDirectory(at: Self.app, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "StillMotion.swift" }
+        var loose: [String] = []
+        for file in files {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
+            for (index, line) in lines.enumerated() {
+                let free =
+                    line.contains(".animation(") || line.contains(".contentTransition(.symbolEffect")
+                    || line.contains("repeatForever")
+                    || (line.contains(".symbolEffect(") && line.contains(".repeating") && !line.contains("!still"))
+                if free { loose.append("\(file.lastPathComponent):\(index + 1)") }
+            }
+        }
+        #expect(loose.isEmpty, "um movimento que o Movimento Reduzido não para: \(loose.sorted())")
+    }
 }

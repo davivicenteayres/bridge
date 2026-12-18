@@ -93,7 +93,13 @@ struct Themed: ViewModifier {
             .modifier(DefaultFont(scale: scale))
             .environment(\.palette, palette)
             .environment(\.textScale, scale)
-            .transaction { if still { $0.animation = nil } }
+            .environment(\.stillMotion, still)
+            .transaction {
+                if still {
+                    $0.animation = nil
+                    $0.disablesAnimations = true
+                }
+            }
         if let tones = palette.tones {
             themed.foregroundStyle(Color(tones.ink), Color(tones.ink2), Color(tones.ink3))
         } else {

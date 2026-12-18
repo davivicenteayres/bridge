@@ -54,7 +54,7 @@ struct BridgeView: View {
                 .scaledFont(.caption)
                 .foregroundStyle(.tertiary)
         }
-        .animation(.smooth(duration: 0.3), value: scene.kind)
+        .moving(.smooth(duration: 0.3), value: scene.kind)
         .task { await model.refreshPonte(force: true) }
     }
 }

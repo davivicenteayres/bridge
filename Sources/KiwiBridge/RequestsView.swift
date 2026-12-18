@@ -32,11 +32,11 @@ struct RequestsView: View {
                     }
                     RecentList(records: gate.records.filter { $0.id != hero?.id })
                 }
-                .animation(.smooth(duration: 0.45), value: hero?.id)
+                .moving(.smooth(duration: 0.45), value: hero?.id)
             }
         }
-        .animation(.smooth(duration: 0.35), value: gate.activity)
-        .animation(.smooth(duration: 0.35), value: gate.state)
+        .moving(.smooth(duration: 0.35), value: gate.activity)
+        .moving(.smooth(duration: 0.35), value: gate.state)
     }
 
     private func heroRecord(now: Date) -> GateRecord? {
@@ -159,7 +159,7 @@ struct RequestHeroCard: View {
         .frame(maxWidth: 680)
         .glassEffect(.regular.tint(RequestStyle.color(record.phase, palette).opacity(0.10)), in: .rect(cornerRadius: 32))
         .frame(maxWidth: .infinity)
-        .animation(.smooth(duration: 0.4), value: record)
+        .moving(.smooth(duration: 0.4), value: record)
     }
 }
 
@@ -174,7 +174,7 @@ struct PhaseSubtitle: View {
                 Text("No usuário kiwibuild · \(Format.duration(elapsed))")
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .animation(.default, value: Int(elapsed))
+                    .moving(.default, value: Int(elapsed))
             }
         default:
             Text(RequestStyle.subtitle(record))
@@ -268,6 +268,7 @@ struct LogView: View {
 
 struct PhaseBadge: View {
     @Environment(\.palette) private var palette
+    @Environment(\.stillMotion) private var still
     let phase: GateRecord.Phase
     var size: CGFloat = 34
 
@@ -278,14 +279,14 @@ struct PhaseBadge: View {
             Image(systemName: RequestStyle.symbol(phase))
                 .font(.system(size: size * 0.46, weight: .semibold))
                 .foregroundStyle(.white)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.pulse, options: .repeating, isActive: phase == .waitingForFinger || phase == .authorizingAgent)
-                .symbolEffect(.rotate, options: .repeating, isActive: phase == .building)
+                .symbolSwap()
+                .symbolEffect(.pulse, options: .repeating, isActive: !still && (phase == .waitingForFinger || phase == .authorizingAgent))
+                .symbolEffect(.rotate, options: .repeating, isActive: !still && phase == .building)
         }
         .frame(width: size, height: size)
         .padding(size * 0.08)
         .background(Circle().fill(color.opacity(0.22)))
-        .animation(.smooth, value: phase)
+        .moving(.smooth, value: phase)
     }
 }
 

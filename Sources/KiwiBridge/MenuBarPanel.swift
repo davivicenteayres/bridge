@@ -76,7 +76,7 @@ struct MenuBarPanel: View {
         }
         .padding(16)
         .frame(width: 320)
-        .animation(.smooth, value: gate.current)
+        .moving(.smooth, value: gate.current)
     }
 
     private func confirmText(_ target: ModeTarget) -> String {

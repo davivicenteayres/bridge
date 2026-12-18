@@ -41,6 +41,8 @@ import Testing
         #expect(TextChoice.demo(["--demo", TextChoice.demoFlag, "maximo"], book: book).size == "maximo")
         #expect(TextChoice.demo(["--demo", TextChoice.demoFlag, "../x"], book: book).size == "padrao")
         #expect(TextChoice.demo(["--demo"], book: book) == TextChoice(book: book))
+        #expect(TextChoice.demo(["--demo", TextChoice.demoMotionFlag, "reduzido"], book: book).motion == .reduzido)
+        #expect(TextChoice.demo(["--demo", TextChoice.demoMotionFlag, "parado"], book: book).motion == .completo)
     }
 
     @Test func aFileOutOfShapeReadsAsNothing() throws {

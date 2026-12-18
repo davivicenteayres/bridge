@@ -61,10 +61,14 @@ public struct TextChoice: Equatable, Sendable {
     }
 
     public static let demoFlag = "--demo-text-size"
+    public static let demoMotionFlag = "--demo-motion"
 
     public static func demo(_ arguments: [String], book: TextSizeBook) -> TextChoice {
-        guard let flag = arguments.lastIndex(of: demoFlag), arguments.indices.contains(flag + 1) else { return TextChoice(book: book) }
-        return TextChoice(size: arguments[flag + 1], book: book)
+        func value(_ flag: String) -> String? {
+            guard let index = arguments.lastIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+            return arguments[index + 1]
+        }
+        return TextChoice(size: value(demoFlag), motion: value(demoMotionFlag), book: book)
     }
 
     public static func read(_ defaults: UserDefaults = .standard, book: TextSizeBook) -> TextChoice {
