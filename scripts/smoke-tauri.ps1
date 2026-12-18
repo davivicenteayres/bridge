@@ -41,6 +41,13 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
   (New-Object -ComObject Shell.Application).MinimizeAll()
   Start-Sleep -Milliseconds 700
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  foreach ($other in @(Get-OtherWindows $process.Id)) {
+    $move = $null
+    if ($other.TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$move) -and $move.Current.CanMove) {
+      $move.Move($screen.Right + 100, $screen.Bottom + 100)
+    }
+  }
   $state = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
   if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
     $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
@@ -68,7 +75,7 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
     throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
   }
-  $others = @(Get-OtherWindows $process.Id)
+  $others = @(Get-OtherWindows $process.Id | ForEach-Object { "'$($_.Current.Name)' ($($_.Current.ClassName), pid $($_.Current.ProcessId))" })
   if ($others.Count -gt 0) { throw "$what, só a Bridge e a barra de tarefas deviam estar à vista, e também estão: $($others -join '; ')." }
 }
 
@@ -93,7 +100,7 @@ function Get-OtherWindows([int]$keep) {
     if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $about.BoundingRectangle.IsEmpty) { continue }
     $pattern = $null
     if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
-    "'$($about.Name)' ($($about.ClassName), pid $($about.ProcessId))"
+    $other
   }
 }
 
