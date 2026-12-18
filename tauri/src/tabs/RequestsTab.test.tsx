@@ -120,3 +120,15 @@ test("a Mac that does not serve builds is told apart from an old one in one sent
   expect(said).toContain("Atender pedidos");
   expect(said).toContain("atualize a Bridge do Mac");
 });
+
+test("the card the alert opened is marked, and only that one", () => {
+  const other: BuildLine = { ...build, request: "req-2", command: "lint" };
+  const html = renderToStaticMarkup(<RequestsTab mac={view([build, other])} marked="req-2" />);
+  const cards = html.split("<section").slice(1);
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).not.toContain("marked");
+  expect(cards[1]).toContain("request-build marked");
+  expect(plain(cards[1] ?? "")).toContain(requestTexts.fromAlert);
+  expect(plain(html).split(requestTexts.fromAlert)).toHaveLength(2);
+  expect(say(view([build]))).not.toContain(requestTexts.fromAlert);
+});

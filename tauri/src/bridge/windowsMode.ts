@@ -39,6 +39,7 @@ export type ModeEvent =
   | { kind: "plan"; steps: Step[] }
   | { kind: "step"; step: Step; state: StepState }
   | { kind: "output"; step: Step; text: string }
+  | { kind: "waiting"; step: Step; text: string }
   | { kind: "finished"; ok: boolean; message: string };
 
 export type Target = "free" | "freeNow" | "code";
@@ -85,6 +86,10 @@ export function parseEvent(value: unknown): ModeEvent | null {
       const { step, text } = value;
       return isStep(step) && typeof text === "string" ? { kind: "output", step, text } : null;
     }
+    case "waiting": {
+      const { step, text } = value;
+      return isStep(step) && typeof text === "string" ? { kind: "waiting", step, text } : null;
+    }
     case "finished": {
       const { ok, message } = value;
       return typeof ok === "boolean" && typeof message === "string"
@@ -96,7 +101,13 @@ export function parseEvent(value: unknown): ModeEvent | null {
   }
 }
 
-export type Line = { step: Step; title: string; state: StepState | null; outputs: string[] };
+export type Line = {
+  step: Step;
+  title: string;
+  state: StepState | null;
+  outputs: string[];
+  waiting: string | null;
+};
 
 export type Progress = { lines: Line[]; finished: { ok: boolean; message: string } | null };
 
@@ -111,6 +122,7 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
           title: stepTitles[step],
           state: null,
           outputs: [],
+          waiting: null,
         })),
         finished: null,
       };
@@ -118,7 +130,13 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
       return {
         ...progress,
         lines: progress.lines.map((line) =>
-          line.step === event.step ? { ...line, state: event.state } : line,
+          line.step === event.step
+            ? {
+                ...line,
+                state: event.state,
+                waiting: event.state.is === "running" ? line.waiting : null,
+              }
+            : line,
         ),
       };
     case "output":
@@ -126,6 +144,13 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
         ...progress,
         lines: progress.lines.map((line) =>
           line.step === event.step ? { ...line, outputs: [...line.outputs, event.text] } : line,
+        ),
+      };
+    case "waiting":
+      return {
+        ...progress,
+        lines: progress.lines.map((line) =>
+          line.step === event.step ? { ...line, waiting: event.text } : line,
         ),
       };
     case "finished":
@@ -164,6 +189,7 @@ export type ModeSource = {
   read: () => Promise<WindowsMode>;
   run: (target: Target, onEvent: (event: ModeEvent) => void) => Promise<boolean>;
   cancel: () => Promise<boolean>;
+  startsFreeing?: () => Promise<boolean>;
 };
 
 function said(error: unknown): string {
@@ -194,4 +220,5 @@ export const coreMode: ModeSource = {
     return ok === true;
   },
   cancel: async () => (await invoke("cancel_windows_mode")) === true,
+  startsFreeing: async () => (await invoke("demo_free")) === true,
 };

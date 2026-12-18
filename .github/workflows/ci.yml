@@ -164,6 +164,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-weigh.ps1
+      - name: the ruler takes memory and size up to +25% and says by how much
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-ruler.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
@@ -213,7 +218,12 @@ jobs:
           path: tauri/target/installer
           if-no-files-found: error
           retention-days: 7
-      - name: weigh the app on Windows, idle and with 5 sessions
+      - name: the installer and the installed folder, at most +25% over the ruler
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/size-tauri.ps1
+      - name: weigh the app on Windows, idle, with 5 sessions and with 5 sessions in the tray
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
