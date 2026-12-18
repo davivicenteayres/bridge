@@ -78,6 +78,8 @@ pub enum Command {
     MacSettings(NoArgs),
     #[serde(rename = "build.pending")]
     BuildPending(NoArgs),
+    #[serde(rename = "mac.stuck")]
+    MacStuck(NoArgs),
     #[serde(rename = "elo.challenge")]
     EloChallenge(Box<Command>),
     #[serde(rename = "elo.ping")]
@@ -114,6 +116,7 @@ impl Command {
             Self::MacHistory(_) => "mac.history",
             Self::MacSettings(_) => "mac.settings",
             Self::BuildPending(_) => "build.pending",
+            Self::MacStuck(_) => "mac.stuck",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPing(_) => "elo.ping",
             Self::EloPair(_) => "elo.pair",

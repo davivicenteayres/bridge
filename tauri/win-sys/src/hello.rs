@@ -26,9 +26,23 @@ impl fmt::Display for HelloError {
             Self::Unsupported => write!(f, "o Windows Hello não está configurado neste Windows"),
             Self::Exists => write!(f, "a chave da Bridge já existe no Windows Hello"),
             Self::NoKey => write!(f, "a chave da Bridge não existe no Windows Hello"),
-            Self::Canceled => write!(f, "o pedido do Windows Hello foi cancelado"),
+            Self::Canceled => write!(f, "o pedido foi cancelado"),
             Self::Locked => write!(f, "o Windows Hello está bloqueado por tentativas erradas"),
             Self::Failed(why) => write!(f, "o Windows Hello falhou: {why}"),
+        }
+    }
+}
+
+impl HelloError {
+    #[must_use]
+    pub fn what_happened(&self) -> String {
+        match self {
+            Self::Unsupported => "não está configurado neste Windows".to_owned(),
+            Self::Exists => "já tem a chave da Bridge".to_owned(),
+            Self::NoKey => "não tem a chave da Bridge".to_owned(),
+            Self::Canceled => "foi cancelado".to_owned(),
+            Self::Locked => "está bloqueado por tentativas erradas".to_owned(),
+            Self::Failed(why) => format!("falhou ({why})"),
         }
     }
 }
@@ -140,6 +154,26 @@ fn delete_named(name: &str) -> Result<(), HelloError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_happened_follows_the_windows_hello_without_naming_it_again() {
+        for error in [
+            HelloError::Unsupported,
+            HelloError::Exists,
+            HelloError::NoKey,
+            HelloError::Canceled,
+            HelloError::Locked,
+            HelloError::Failed("o dispositivo não respondeu".to_owned()),
+        ] {
+            let words = error.what_happened();
+            assert!(!words.contains("Windows Hello"), "{words}");
+            assert!(!words.starts_with("o "), "{words}");
+        }
+        assert_eq!(
+            HelloError::Locked.what_happened(),
+            "está bloqueado por tentativas erradas"
+        );
+    }
 
     #[test]
     fn each_refusal_says_what_the_person_can_do() {

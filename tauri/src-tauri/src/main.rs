@@ -239,7 +239,11 @@ fn main() -> ExitCode {
                 history::History::at(&data, Computer::current())
             });
             app.manage(presets::Presets::at(data));
-            let mac = mac_view::link(demo, link.link());
+            let mac = mac_view::link(
+                demo,
+                bridge_core::demo::wants_demo_stuck(std::env::args()),
+                link.link(),
+            );
             app.manage(Arc::clone(&mac));
             build_alert::start(app.handle(), &mac, demo, demo_build_alert);
             if demo
