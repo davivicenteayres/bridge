@@ -10,11 +10,11 @@ import {
   parseNote,
   runningFor,
   runningWords,
-  sessionsLine,
+  agentsLine,
+  sessionCount,
   shownValues,
   shownWords,
   taskWords,
-  type AgentsView,
 } from "./agents.ts";
 
 const line = {
@@ -80,33 +80,22 @@ test("every state has the Mac Bridge's word and a face", () => {
   expect(moodOf("working")).toBe("working");
 });
 
-test("the line under the title counts both blocks", () => {
-  expect(sessionsLine(counted(0, 0))).toBe("Nenhuma sessão aqui.");
-  expect(sessionsLine(counted(1, 0))).toBe("1 sessão em segundo plano.");
-  expect(sessionsLine(counted(2, 7))).toBe("2 sessões em segundo plano · 7 no terminal.");
-  expect(sessionsLine(counted(0, 1))).toBe("1 no terminal.");
+test("the card header counts like the Mac: the sessions, then how many are in a terminal", () => {
+  expect(sessionCount(0, 0)).toBe("nenhuma sessão");
+  expect(sessionCount(1, 0)).toBe("1 sessão");
+  expect(sessionCount(3, 0)).toBe("3 sessões");
+  expect(sessionCount(1, 1)).toBe("1 sessão · 1 num terminal");
+  expect(sessionCount(0, 2)).toBe("0 sessões · 2 num terminal");
 });
 
-function parseAgentsLine() {
-  const parsed = parseAgents({
-    computer: "mac",
-    background: [line],
-    inTerminal: [],
-    problem: null,
-  });
-  const first = parsed?.background[0];
-  if (!first) throw new Error("a linha de exemplo devia passar");
-  return first;
-}
-
-function counted(background: number, terminal: number): AgentsView {
-  return {
-    computer: "mac",
-    background: Array.from({ length: background }, () => parseAgentsLine()),
-    inTerminal: Array.from({ length: terminal }, () => parseAgentsLine()),
-    problem: null,
-  };
-}
+test("the page header says it in one line like the Mac: this computer first, then the other one", () => {
+  const windows = { name: "Windows", agents: 3 };
+  expect(agentsLine(windows, { name: "Mac", agents: 1 })).toBe("3 agentes no Windows, 1 no Mac.");
+  expect(agentsLine({ name: "Windows", agents: 1 }, null)).toBe("1 agente no Windows.");
+  expect(agentsLine({ name: "Windows", agents: 0 }, { name: "Mac", agents: 0 })).toBe(
+    "0 agentes no Windows, 0 no Mac.",
+  );
+});
 
 test("the confirmation and the note of a stop are checked too", () => {
   const asked = { title: "Parar a sessão b1?", action: "Parar", message: "A sessão para no Mac." };

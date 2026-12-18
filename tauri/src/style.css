@@ -269,6 +269,12 @@ small {
   background: color-mix(in srgb, var(--green) 15%, transparent);
 }
 
+.here-pin {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
 .pill.orange {
   color: var(--orange);
   background: color-mix(in srgb, var(--orange) 15%, transparent);
@@ -736,6 +742,16 @@ small {
   grid-template-columns: minmax(220px, 280px) 1fr;
   gap: 16px;
   align-items: start;
+}
+
+.preset-column {
+  display: grid;
+  gap: 12px;
+}
+
+.preset-note {
+  margin: 0 4px;
+  font-size: var(--text-callout);
 }
 
 .preset-list ul {
