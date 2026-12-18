@@ -60,9 +60,10 @@ changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.swift scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
-  Tests/shared/log-scrub.tsv; do
+  Tests/shared/log-scrub.tsv Resources/demo-story.json; do
   changed true "$file" "$file"$'\n'
 done
+changed false "outro recurso do app do Mac" $'Resources/menubar.png\n'
 
 yml=.github/workflows/ci.yml
 job() {
