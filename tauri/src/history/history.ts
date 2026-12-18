@@ -145,11 +145,11 @@ export function summaryTint(card: HistoryCard): "green" | "orange" | "secondary"
 
 export const stateWords: Record<
   ReturnState,
-  { label: string; tint: "green" | "orange" | "secondary"; mark: string }
+  { label: string; tint: "green" | "orange" | "secondary" }
 > = {
-  returned: { label: "voltou", tint: "green", mark: "✓" },
-  notSeen: { label: "sem sinal", tint: "orange", mark: "?" },
-  pending: { label: "esperando", tint: "secondary", mark: "⌛" },
+  returned: { label: "voltou", tint: "green" },
+  notSeen: { label: "sem sinal", tint: "orange" },
+  pending: { label: "esperando", tint: "secondary" },
 };
 
 export type HistoryCalls = { read: () => Promise<unknown> };

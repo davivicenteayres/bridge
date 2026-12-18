@@ -1,4 +1,5 @@
 import { Glass, Page } from "../shell/Glass.tsx";
+import { ReturnIcon } from "../shell/StateIcon.tsx";
 import {
   stateWords,
   summaryOf,
@@ -24,7 +25,7 @@ function Agent({ line }: { line: HistoryLine }) {
   return (
     <li className="history-agent" title={`claude --resume ${line.sessionId}`}>
       <span className={`history-mark ${words.tint}`} aria-hidden="true">
-        {words.mark}
+        <ReturnIcon state={line.state} />
       </span>
       <span className="history-who">
         <b>{line.name}</b>

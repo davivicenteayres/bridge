@@ -7,6 +7,7 @@ import {
   clickToFrame,
   droppedFrames,
   frameGaps,
+  named,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -58,4 +59,20 @@ test("the page walks the same route the core accepts, through Presets and back t
     "escolher outro preset",
     "voltar à aba Agentes",
   ]);
+});
+
+function button(text: string, label: string | null) {
+  return {
+    textContent: text,
+    getAttribute: (name: string) => (name === "aria-label" ? label : null),
+  };
+}
+
+test("the trace finds a button by its text or, when it shows only an icon, by the start of its aria-label", () => {
+  const names = ["Parar", "Tirar da lista"];
+  expect(named(button("", "Parar a sessão side-project-b1"), names)).toBe(true);
+  expect(named(button("", "Tirar da lista a sessão web-server-rev"), names)).toBe(true);
+  expect(named(button("Cancelar", null), ["Cancelar"])).toBe(true);
+  expect(named(button("", "Retomar a sessão x"), names)).toBe(false);
+  expect(named(button("", "Parar tudo"), ["Parar a"])).toBe(false);
 });
