@@ -7,6 +7,7 @@ pub mod demo;
 pub mod elo;
 mod fake;
 mod game_mode;
+pub mod glass;
 mod history;
 mod history_screen;
 pub mod instance;
