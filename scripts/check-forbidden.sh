@@ -49,6 +49,7 @@ if [ -d tauri ]; then
     if ! grep -rqsF 'core:event' "$capabilities" && ! grep -rqsF 'core:default' "$capabilities"; then
         report "@tauri-apps/api/event: a janela não tem a permissão core:event, então o listen é negado; mande do núcleo por um Channel" < <(screen -F -e '@tauri-apps/api/event')
     fi
+    report "porta de depuração do WebView2 no app: a Bridge nunca abre a porta, e o trace de fluidez mede de dentro da página" < <(grep -rnF --include='*.rs' --include='*.ts' --include='*.tsx' --include='*.json' --exclude-dir=target --exclude-dir=node_modules --exclude-dir=dist -e 'remote-debugging' tauri/src tauri/src-tauri tauri/core | cut -d: -f1,2)
     report "@tauri-apps/plugin-notification: o aviso de build sai só do núcleo (build_alert.rs); a página não tem a permissão nem o pacote" < <(screen -F -e '@tauri-apps/plugin-notification')
     report "setInterval fora do lookWhileShown: uma olhada periódica tem de pausar com a janela escondida na bandeja (tauri/src/shell/looking.ts)" < <(screen -F -e 'setInterval' | grep -v -e '^tauri/src/shell/looking.ts:' -e '\.test\.tsx\?:')
     for token in '@ts-ignore' '@ts-expect-error' '@ts-nocheck' 'oxlint-disable' 'eslint-disable'; do
