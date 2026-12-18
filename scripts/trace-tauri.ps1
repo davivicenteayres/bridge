@@ -17,11 +17,25 @@ $free.Start()
 $port = $free.LocalEndpoint.Port
 $free.Stop()
 
-$start = [System.Diagnostics.ProcessStartInfo]::new($exe)
-$start.ArgumentList.Add("--demo")
-$start.UseShellExecute = $false
-$start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=$port"
-$app = [System.Diagnostics.Process]::Start($start)
+$policy = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+$madePolicy = -not (Test-Path -LiteralPath $policy)
+if ($madePolicy) { New-Item -Path $policy -Force | Out-Null }
+New-ItemProperty -LiteralPath $policy -Name "bridge.exe" -Value "--remote-debugging-port=$port" -PropertyType String -Force | Out-Null
+function Remove-Policy {
+  Remove-ItemProperty -LiteralPath $policy -Name "bridge.exe" -ErrorAction SilentlyContinue
+  if ($madePolicy) { Remove-Item -LiteralPath $policy -Force -ErrorAction SilentlyContinue }
+}
+
+try {
+  $start = [System.Diagnostics.ProcessStartInfo]::new($exe)
+  $start.ArgumentList.Add("--demo")
+  $start.UseShellExecute = $false
+  $app = [System.Diagnostics.Process]::Start($start)
+} catch {
+  # Sem a Bridge aberta não há trace, e o registro volta como estava antes de o erro subir.
+  Remove-Policy
+  throw
+}
 
 function Get-PortWords {
   $browsers = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
@@ -54,8 +68,9 @@ try {
   }
   if ($app.HasExited) { throw "a Bridge fechou sozinha durante o trace (saída $($app.ExitCode))." }
   if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge (saída $code): o motivo está nas linhas acima.`n$(Get-PortWords)" }
-  Write-Output "o trace de fluidez passou, com a porta de depuração só em 127.0.0.1 e só nesta Bridge da demonstração. Os traces e o numeros.json estão em $out."
+  Write-Output "o trace de fluidez passou, com a porta de depuração só em 127.0.0.1, pedida pela política do WebView2 pro bridge.exe só durante este passo. Os traces e o numeros.json estão em $out."
 } finally {
+  Remove-Policy
   if (-not $app.HasExited) {
     & taskkill /PID $app.Id /T /F | Out-Null
     if (-not $app.WaitForExit(10000)) { throw "a Bridge $($app.Id) não fechou depois do taskkill." }
