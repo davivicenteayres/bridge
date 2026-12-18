@@ -1,11 +1,14 @@
 import AppKit
+import BridgeCore
 import SwiftUI
 
 @main
 struct KiwiBridgeApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
-    @State private var model = AppModel(demo: Self.isDemo)
-    @State private var gate = GateModel(demo: Self.isDemo)
+    @State private var model = AppModel(demo: Self.isDemo, builds: Self.builds)
+    @State private var gate = GateModel(demo: Self.isDemo, builds: Self.builds)
+
+    static let builds = BuildApprovals()
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 

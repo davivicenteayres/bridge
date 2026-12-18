@@ -65,7 +65,8 @@ pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use super::super::command::{Join, NoArgs, Request, Session, Start};
+    use super::super::command::{Join, NoArgs, Park, Request, Session, Sessions, Start};
+
     use super::*;
 
     const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
@@ -90,12 +91,29 @@ mod tests {
     #[test]
     fn park_and_resume_have_no_arg_lines() {
         assert_eq!(
-            signed_text(&Command::MacPark(NoArgs {}), &[], NONCE).unwrap(),
+            signed_text(&Command::MacPark(Park { now: None }), &[], NONCE).unwrap(),
             format!("kiwibridge-elo-action-v1\naction:mac.park\nnonce:{NONCE}\n")
         );
         assert_eq!(
             signed_text(&Command::MacResume(NoArgs {}), &[], NONCE).unwrap(),
             format!("kiwibridge-elo-action-v1\naction:mac.resume\nnonce:{NONCE}\n")
+        );
+    }
+
+    #[test]
+    fn park_now_signs_the_same_text_as_the_mac_from_the_shared_vector() {
+        let now = Command::MacPark(Park { now: Some(true) });
+        assert_eq!(
+            signed_text(&now, &[], NONCE).unwrap(),
+            include_str!("signed-park-now.txt")
+        );
+        assert_eq!(
+            serde_json::to_string(&now).unwrap(),
+            r#"{"action":"mac.park","args":{"now":true}}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&Command::MacPark(Park { now: None })).unwrap(),
+            r#"{"action":"mac.park","args":{}}"#
         );
     }
 
@@ -120,6 +138,24 @@ mod tests {
                 .unwrap()
                 .contains("name:")
         );
+    }
+
+    #[test]
+    fn a_batch_signs_its_sessions_in_order_on_one_line_like_the_shared_vector() {
+        let batch = |ids: &[&str]| {
+            Command::CrossingToWindowsBatch(Sessions {
+                sessions: ids.iter().map(|id| (*id).to_owned()).collect(),
+            })
+        };
+        let first = "5af853de-38d0-483b-94c0-0f58eb87dc79";
+        let second = "0c9e7f52-1b2a-4c3d-9e8f-7a6b5c4d3e2f";
+        let text = signed_text(&batch(&[first, second]), &[], NONCE).unwrap();
+        assert_eq!(text, include_str!("signed-batch.txt"));
+        assert_ne!(
+            signed_text(&batch(&[second, first]), &[], NONCE).unwrap(),
+            text
+        );
+        assert!(signed_text(&batch(&[first]), &["sessions:x".to_owned()], NONCE).is_none());
     }
 
     fn sha256_hex_of(text: &str) -> String {
@@ -208,7 +244,7 @@ mod tests {
                 "{line}"
             );
         }
-        let park = Command::MacPark(NoArgs {});
+        let park = Command::MacPark(Park { now: None });
         assert_eq!(
             signed_text(&park, &["session:x".to_owned()], NONCE)
                 .map(|text| text.contains("session:x")),
