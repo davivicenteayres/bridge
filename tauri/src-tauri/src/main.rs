@@ -44,6 +44,11 @@ fn start_sheet() -> bool {
     bridge_core::demo::wants_demo_sheet(std::env::args())
 }
 
+#[tauri::command]
+fn start_menu() -> bool {
+    bridge_core::demo::wants_demo_menu(std::env::args())
+}
+
 fn home() -> Option<String> {
     std::env::var(match Computer::current() {
         Computer::Windows => "USERPROFILE",
@@ -131,6 +136,7 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
         Opening::Second(None) => return ExitCode::SUCCESS,
@@ -191,6 +197,7 @@ fn main() -> ExitCode {
                 Some(runner) => game_mode::WindowsGameMode::demo(runner.clone(), &data),
                 None => game_mode::WindowsGameMode::at(&data, log),
             });
+            tray::refresh_mode(app.handle());
             app.manage(if demo {
                 match bridge_core::demo::demo_history(&data, bridge_core::Stamp::now()) {
                     Ok(store) => history::History::demo(store),
@@ -222,6 +229,9 @@ fn main() -> ExitCode {
             {
                 eprintln!("a demonstração não trocou o tema da janela: {why}");
             }
+            if demo_tray_ask {
+                tray::ask_from_tray(app.handle());
+            }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
@@ -243,9 +253,11 @@ fn main() -> ExitCode {
             start_section,
             demo_start,
             start_sheet,
+            start_menu,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,
+            agents::go_to_terminal,
             agents::resume_agent,
             agents::open_session,
             agents::new_session_name,
@@ -267,6 +279,7 @@ fn main() -> ExitCode {
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
             tray::page_visibility,
+            tray::tray_asks,
             log_place::log_folder,
             log_place::open_log,
             elo::elo_state,
