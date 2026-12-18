@@ -1277,16 +1277,6 @@ small {
   color: var(--orange);
 }
 
-.page {
-  animation: page-in var(--smooth-quick) var(--smooth);
-}
-
-@keyframes page-in {
-  from {
-    opacity: 0;
-  }
-}
-
 .capsule {
   transition: transform var(--smooth-quick) var(--smooth);
 }
@@ -1295,7 +1285,7 @@ small {
   transform: scale(0.97);
 }
 
-.card.request-build {
+.card.request-build > * {
   animation: card-in var(--smooth-hero) var(--smooth);
 }
 
@@ -1311,7 +1301,8 @@ small {
   display: contents;
 }
 
-.ask-dialog[open] {
+.ask-dialog .glass > *,
+.over-card > * {
   opacity: 1;
   transform: none;
   transition:
@@ -1319,60 +1310,23 @@ small {
     transform var(--smooth-switch) var(--smooth);
 }
 
-.ask-dialog[open]::backdrop {
-  opacity: 1;
-  transition: opacity var(--smooth-switch) var(--smooth);
-}
-
 @starting-style {
-  .ask-dialog[open] {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-
-  .ask-dialog[open]::backdrop {
-    opacity: 0;
-  }
-}
-
-.leaving > .ask-dialog[open] {
-  opacity: 0;
-  transform: scale(0.95);
-  pointer-events: none;
-}
-
-.leaving > .ask-dialog[open]::backdrop {
-  opacity: 0;
-}
-
-.over {
-  transition: opacity var(--smooth-switch) var(--smooth);
-}
-
-.over-card {
-  transition:
-    opacity var(--smooth-switch) var(--smooth),
-    transform var(--smooth-switch) var(--smooth);
-}
-
-@starting-style {
-  .over {
-    opacity: 0;
-  }
-
-  .over-card {
+  .ask-dialog .glass > *,
+  .over-card > * {
     opacity: 0;
     transform: scale(0.95);
   }
 }
 
-.leaving > .over {
+.leaving .ask-dialog .glass > *,
+.leaving .over-card > * {
   opacity: 0;
-  pointer-events: none;
+  transform: scale(0.95);
 }
 
-.leaving > .over > .over-card {
-  transform: scale(0.95);
+.leaving .ask-dialog,
+.leaving .over {
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

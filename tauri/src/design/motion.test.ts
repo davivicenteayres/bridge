@@ -56,7 +56,7 @@ test("every motion runs on the curve and a duration token, never a loose number"
   const moving = [...declarations("transition"), ...declarations("animation")].filter(
     (each) => each !== "none !important",
   );
-  expect(moving.length).toBeGreaterThan(5);
+  expect(moving.length).toBeGreaterThan(3);
   for (const each of moving) {
     for (const part of each.split(",")) {
       expect(part).toContain("var(--smooth)");
@@ -103,4 +103,28 @@ test("the smoke waits out the longest motion before each print, so the pairs com
 
 test("CI traces with the Windows animations on, since the runner ships with them off", () => {
   expect(ci).toContain("run: ./scripts/trace-tauri.ps1 -TurnOnMotion\n");
+});
+
+function rules(): { selectors: string[]; body: string }[] {
+  return [...style.matchAll(/\n([^\n{}@][^{}]*)\{([^{}]*)\}/g)].map((match) => ({
+    selectors: (match[1] ?? "").split(",").map((each) => each.trim()),
+    body: match[2] ?? "",
+  }));
+}
+
+test("the glass never fades or moves: only what is inside it does, so the blur is not redone each frame", () => {
+  const blurred = rules()
+    .filter((rule) => rule.body.includes("backdrop-filter"))
+    .flatMap((rule) => rule.selectors);
+  expect(blurred).toEqual(expect.arrayContaining([".glass", ".over", ".ask-dialog::backdrop"]));
+  const moving = rules()
+    .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
+    .flatMap((rule) => rule.selectors);
+  expect(moving.length).toBeGreaterThan(3);
+  for (const selector of moving) {
+    expect(blurred).not.toContain(selector);
+    const inside =
+      selector.endsWith("> *") || selector === ".tab::before" || selector === ".capsule";
+    expect({ selector, inside }).toEqual({ selector, inside: true });
+  }
 });
