@@ -5,13 +5,16 @@ use crate::demo::wants_demo;
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 6] = [
+pub const ROUTE: [&str; 9] = [
     "aba Ponte",
     "aba Agentes",
     "abrir a folha Nova sessão",
     "fechar a folha",
     "apertar Parar",
     "Cancelar",
+    "aba Presets",
+    "escolher outro preset",
+    "voltar à aba Agentes",
 ];
 const MAX_MS: u32 = 60_000;
 const MAX_LONG_TASKS: usize = 64;
@@ -164,6 +167,22 @@ mod tests {
         assert!(serde_json::from_str::<TraceStop>(r#"{"at":"step","index":1,"why":"x"}"#).is_err());
         assert!(serde_json::from_str::<TraceStop>(r#"{"at":"C:\Users"}"#).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn the_route_goes_through_presets_and_comes_back_to_agents() {
+        assert_eq!(
+            ROUTE[6..],
+            [
+                "aba Presets",
+                "escolher outro preset",
+                "voltar à aba Agentes"
+            ]
+        );
+        assert_eq!(
+            stopped_line(TraceStop::Step { index: 7 }),
+            Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela ou a mudança não veio em 5 s.".to_owned())
+        );
     }
 
     #[test]

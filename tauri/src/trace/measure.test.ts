@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { IDLE_SECONDS, buildReport, clickToFrame, droppedFrames, frameGaps } from "./measure.ts";
+import { readFileSync } from "node:fs";
+import {
+  IDLE_SECONDS,
+  ROUTE_STEPS,
+  buildReport,
+  clickToFrame,
+  droppedFrames,
+  frameGaps,
+} from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
   const gaps = frameGaps([0, 16, 33, 80, 96]);
@@ -35,4 +43,19 @@ test("click to frame counts the first frame that shows the change, timed after i
   expect(clickToFrame(checks.slice(0, 2), 100)).toBeNull();
   expect(clickToFrame([], 100)).toBeNull();
   expect(clickToFrame([{ shown: true, at: 99.6 }], 100)).toBe(0);
+});
+
+test("the page walks the same route the core accepts, through Presets and back to Agents", () => {
+  const core = readFileSync(new URL("../../core/src/trace.rs", import.meta.url), "utf8");
+  const block = core.slice(
+    core.indexOf("pub const ROUTE"),
+    core.indexOf("];", core.indexOf("pub const ROUTE")),
+  );
+  const names = [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  expect(names).toEqual([...ROUTE_STEPS]);
+  expect(ROUTE_STEPS.slice(-3)).toEqual([
+    "aba Presets",
+    "escolher outro preset",
+    "voltar à aba Agentes",
+  ]);
 });
