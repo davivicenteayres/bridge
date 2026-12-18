@@ -362,7 +362,10 @@ if ($Tray) {
   }
   function Wait-Log([string]$needle, [int]$before, [string]$what, [string]$file = $log) {
     for ($i = 0; $i -lt 40 -and (Count-Log $needle $file) -le $before; $i++) { Start-Sleep -Milliseconds 500 }
-    if ((Count-Log $needle $file) -le $before) { throw "$what O log ($file) não ganhou a linha com '$needle'." }
+    if ((Count-Log $needle $file) -le $before) {
+      $tail = if (Test-Path -LiteralPath $file) { (Get-Content -LiteralPath $file -Encoding UTF8 -Tail 25) -join "`n" } else { "o arquivo nem existe." }
+      throw "$what O log ($file) não ganhou a linha com '$needle'. O fim dele:`n$tail"
+    }
   }
   $stopped = Count-Log "parou: a janela"
   $back = Count-Log "voltou: a janela"
