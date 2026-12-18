@@ -29,12 +29,26 @@ public struct EloProgress: Sendable, Equatable, Encodable {
     public var step: String
     public var done: Int
     public var of: Int
+    public var agent: Int?
+    public var agents: Int?
 
-    public init(step: String, done: Int, of: Int) {
+    public init(step: String, done: Int, of: Int, agent: Int? = nil, agents: Int? = nil) {
         self.step = step
         self.done = done
         self.of = of
+        self.agent = agent
+        self.agents = agents
     }
+
+    func of(agent: Int, agents: Int) -> EloProgress {
+        EloProgress(step: step, done: done, of: of, agent: agent, agents: agents)
+    }
+}
+
+public enum EloBatchResult: Sendable, Equatable {
+    case crossed(EloMoved)
+    case failed(Elo.Failure)
+    case notTried
 }
 
 public struct EloMoved: Sendable, Equatable, Encodable {
@@ -116,8 +130,55 @@ public struct EloMoves: Sendable {
     public func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
         if case .failure(let failure) = await check(move) { return .failure(failure) }
         let beat = EloHeartbeat(send: progress)
+        let beating = beating(beat)
+        let result = await target.run(move, progress: beat.record)
+        beat.finish()
+        beating.cancel()
+        return result
+    }
+
+    public func check(batch sessions: [String]) async -> Result<[String], Elo.Failure> {
+        var lines: [String] = []
+        for (index, session) in sessions.enumerated() {
+            switch await check(.toWindows(session: session)) {
+            case .success(let said): lines += said
+            case .failure(let failure): return .failure(Self.inBatch(failure, at: index + 1, of: sessions.count))
+            }
+        }
+        return .success(lines)
+    }
+
+    public func run(batch sessions: [String], progress: @escaping @Sendable (EloProgress) -> Void) async -> [EloBatchResult] {
+        let beat = EloHeartbeat(send: progress)
+        let beating = beating(beat)
+        var results: [EloBatchResult] = []
+        for (index, session) in sessions.enumerated() {
+            let agent = index + 1
+            let mark: @Sendable (EloProgress) -> Void = { beat.record($0.of(agent: agent, agents: sessions.count)) }
+            mark(Self.working)
+            let move = EloMove.toWindows(session: session)
+            let result: Result<EloMoved, Elo.Failure>
+            switch await check(move) {
+            case .failure(let failure): result = .failure(failure)
+            case .success: result = await target.run(move, progress: mark)
+            }
+            switch result {
+            case .success(let moved):
+                results.append(.crossed(moved))
+            case .failure(let failure):
+                results.append(.failed(failure))
+                results += Array(repeating: .notTried, count: sessions.count - agent)
+            }
+            if results.count == sessions.count { break }
+        }
+        beat.finish()
+        beating.cancel()
+        return results
+    }
+
+    private func beating(_ beat: EloHeartbeat) -> Task<Void, Never> {
         let sleep = sleep
-        let beating = Task {
+        return Task {
             while true {
                 let seen = beat.sent
                 do {
@@ -129,10 +190,10 @@ public struct EloMoves: Sendable {
                 beat.repeatIfQuiet(since: seen)
             }
         }
-        let result = await target.run(move, progress: beat.record)
-        beat.finish()
-        beating.cancel()
-        return result
+    }
+
+    static func inBatch(_ failure: Elo.Failure, at agent: Int, of agents: Int) -> Elo.Failure {
+        agents == 1 ? failure : Elo.Failure(failure.code, "Agente \(agent) de \(agents): \(failure.message)")
     }
 
     private func stayHereRefusal(_ subject: EloMoveSubject) -> Elo.Failure? {
