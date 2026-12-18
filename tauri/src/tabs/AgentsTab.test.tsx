@@ -84,6 +84,15 @@ test("the sessions of this computer show with their state and buttons", () => {
   expect(text).toContain("trabalhando");
   expect(text).toContain("dormindo");
   expect(text).toContain("no terminal");
+  expect(page).toMatch(
+    /<span class="pill green"><svg class="state-icon play"[^]*?<\/svg>trabalhando<\/span>/,
+  );
+  expect(page).toMatch(
+    /<span class="pill gray"><svg class="state-icon moon"[^]*?<\/svg>dormindo<\/span>/,
+  );
+  expect(page).toMatch(
+    /<span class="pill gray"><svg class="state-icon terminal"[^]*?<\/svg>no terminal<\/span>/,
+  );
   expect(page.match(/>Parar</g)?.length).toBe(1);
   expect(page.match(/>Tirar da lista</g)?.length).toBe(1);
   expect(page.match(/>Retomar</g)?.length).toBe(1);
@@ -255,10 +264,10 @@ test("a session with a channels seat shows its character, @name, task and when i
     '<span class="session-task" title="T7 · Lista de sessões">Lista de sessões</span>',
   );
   expect(page).toContain('<span class="session-task secondary">sem tarefa</span>');
-  expect(page).toContain(
-    '<span class="pill orange" title="Espera uma resposta sua no canal side-project (pergunta #31).">precisa de você</span>',
+  expect(page).toMatch(
+    /<span class="pill orange" title="Espera uma resposta sua no canal side-project \(pergunta #31\)."><svg class="state-icon exclamation"[^]*?<\/svg>precisa de você<\/span>/,
   );
-  expect(page).not.toContain(">esperando<");
+  expect(page).not.toContain("</svg>esperando<");
   expect(plain(page)).not.toContain("@web-server");
   expect(page.match(/session-handle/g)?.length).toBe(2);
 });
