@@ -9,6 +9,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
     public var source: String?
     public var runningSeconds: Int?
     public var sessionName: String?
+    public var shown: BackgroundSession.Shown?
 
     public var id: String { block }
 
@@ -44,6 +45,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
             pid: session.pid ?? 0, block: prefix + (session.shortID ?? sessionID), claudeSessionID: sessionID,
             cwd: session.cwd, args: "", source: "claude --bg",
             runningSeconds: session.pid == nil ? nil : max(0, Int(Date().timeIntervalSince(session.startedAt))), sessionName: session.name)
+        shown = session.shown
     }
 
     public init?(terminalSession session: BackgroundSession) {
@@ -52,6 +54,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
             pid: pid, block: Self.terminalSessionPrefix + (session.shortID ?? String(pid)), claudeSessionID: session.sessionID ?? "",
             cwd: session.cwd, args: "", source: "terminal", runningSeconds: max(0, Int(Date().timeIntervalSince(session.startedAt))),
             sessionName: session.name)
+        shown = session.shown
     }
 
     public var isInTerminal: Bool { block.hasPrefix(Self.terminalSessionPrefix) }

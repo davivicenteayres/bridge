@@ -61,6 +61,9 @@ struct StayHereSection: View {
     }
 
     private func load() {
+        if model.isDemo, !FileManager.default.fileExists(atPath: store.url.path) {
+            try? store.save(DemoService.story.stayHere(at: Date()))
+        }
         do {
             list = try store.load()
             problem = nil
