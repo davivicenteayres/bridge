@@ -530,10 +530,12 @@ if ($Demo) {
   }
   $ending = Open-Bridge @("--demo", "--section", "agents")
   try {
-    $page = Wait-Page $ending { param($seen) $seen -contains "Parar" } "antes do Parar"
-    if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar' numa sessão do Windows. O que ela diz: $($page.Texts -join ' | ')" }
-    Invoke-Named $page "Parar"
-    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar a sess$([char]0xE3)o *[?]" }).Count -gt 0 } "depois do Parar"
+    $isStop = { param($name) $name -like "Parar a sess$([char]0xE3)o *" -and $name -notlike "* no Mac" -and $name -notlike "*[?]" }
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { & $isStop $_ }).Count -gt 0 } "antes do Parar"
+    if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar a sessão …' numa sessão do Windows. O que ela diz: $($page.Texts -join ' | ')" }
+    $stop = @($page.Texts | Where-Object { & $isStop $_ })[0]
+    Invoke-Named $page $stop
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar a sess$([char]0xE3)o *[?]" }).Count -gt 0 } "depois do Parar" -Visible
     Save-Screen (Join-Path $shots "bridge-windows-end-$sha.png")
     if (-not $page.Ready) { Fail-Page $page "o 'Parar' devia abrir o cartão vermelho 'Parar a sessão …?'. O que ela diz: $($page.Texts -join ' | ')" }
   }
@@ -548,7 +550,7 @@ if ($Demo) {
     $page = Wait-Page $removing { param($seen) $seen -contains "Apagar" } "depois do Duplicar"
     if (-not $page.Ready) { Fail-Page $page "a cópia do preset devia ter o botão 'Apagar'. O que ela diz: $($page.Texts -join ' | ')" }
     Invoke-Named $page "Apagar"
-    $page = Wait-Page $removing { param($seen) @($seen | Where-Object { $_ -like "Apagar o preset *[?]" }).Count -gt 0 } "depois do Apagar"
+    $page = Wait-Page $removing { param($seen) @($seen | Where-Object { $_ -like "Apagar o preset *[?]" }).Count -gt 0 } "depois do Apagar" -Visible
     Save-Screen (Join-Path $shots "bridge-windows-preset-remove-$sha.png")
     if (-not $page.Ready) { Fail-Page $page "o 'Apagar' devia abrir o cartão 'Apagar o preset …?'. O que ela diz: $($page.Texts -join ' | ')" }
   }
