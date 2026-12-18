@@ -37,6 +37,8 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 
 Hex fixo só existe em dois lugares: as cores dos papéis (§5) e o selo do Channels. O resto vem do sistema.
 
+O que está escolhido ou ligado num controle (a opção da escolha segmentada, o interruptor ligado, a barra, o anel de foco) usa a **cor de destaque do sistema**, como no Mac, e não o verde: o verde é estado, o destaque é escolha. Na Bridge do Windows (T8415), a cor vem do próprio Windows, com o tom que ele usa em cada tema (no claro, o mais escuro, com texto branco; no escuro, o mais claro, com texto escuro). Se não der pra ler, fica o azul de fábrica do Windows nos mesmos dois tons.
+
 ## 5. Personagens
 
 São os do Kiwi Channels: os mesmos desenhos (caixa 100×100, olhos recortados no corpo), lidos de `personagens.json`. O papel vem das palavras do `ccd` ou do nome da aba (`b1`, `rev`, `lead`).

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accent;
 mod agents;
 mod build_alert;
 mod elo;
@@ -277,8 +278,10 @@ fn main() -> ExitCode {
         .manage(elo)
         .manage(mac_moves::Moves::default())
         .manage(log_place::FontSaid::default())
+        .manage(accent::AccentSaid::default())
         .manage(trace::TraceMode::from_args())
         .invoke_handler(tauri::generate_handler![
+            accent::accent_colors,
             glass::glass_in_use,
             glass::glass_choices,
             glass::choose_glass,

@@ -1,3 +1,4 @@
+pub mod accent;
 pub mod agents;
 pub mod autostart;
 mod claude;
