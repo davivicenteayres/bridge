@@ -21,6 +21,7 @@ const KIWI: &str = r"C:\Users\dev\.kiwi\bin\kiwi.exe";
 const TOKEN: &str = "kst_abcdefghij0123456789";
 const BUILDER: &str = "4c86d518-b982-4015-a022-6f47f914e501";
 const REVIEWER: &str = "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b";
+const COPY: &str = "c9f0f45b-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
 
 #[derive(Clone)]
 struct Live {
@@ -29,6 +30,7 @@ struct Live {
     name: &'static str,
     cwd: &'static str,
     alive: bool,
+    failed: bool,
     busy_lists: usize,
 }
 
@@ -38,6 +40,9 @@ struct World {
     seats: Vec<(&'static str, &'static str, &'static str)>,
     hold_fails: bool,
     resume_fails: Vec<&'static str>,
+    resume_dies: Vec<&'static str>,
+    resume_copies: Vec<&'static str>,
+    forgotten: Vec<Live>,
     cancel_on_hold: Option<Arc<AtomicBool>>,
 }
 
@@ -49,6 +54,7 @@ impl World {
             name: "side-project-b1",
             cwd: r"C:\Users\dev\code\side-project",
             alive: true,
+            failed: false,
             busy_lists: 0,
         }
     }
@@ -60,6 +66,7 @@ impl World {
             name: "web-server-rev",
             cwd: r"C:\Users\dev\code\work\web-server",
             alive: false,
+            failed: false,
             busy_lists: 0,
         }
     }
@@ -72,7 +79,12 @@ impl World {
                 let busy = live.busy_lists > 0;
                 live.busy_lists = live.busy_lists.saturating_sub(1);
                 let cwd = live.cwd.replace('\\', "\\\\");
-                if live.alive {
+                if live.failed {
+                    format!(
+                        r#"{{"id":"{}","cwd":"{cwd}","kind":"background","startedAt":1797261269617,"sessionId":"{}","name":"{}","state":"failed","status":"session not found"}}"#,
+                        live.short_id, live.session_id, live.name
+                    )
+                } else if live.alive {
                     format!(
                         r#"{{"pid":4100,"id":"{}","cwd":"{cwd}","kind":"background","startedAt":1797261269617,"sessionId":"{}","name":"{}","status":"{}","state":"working"}}"#,
                         live.short_id,
@@ -108,13 +120,44 @@ impl World {
                 if self.resume_fails.contains(id) {
                     return CommandResult::failure(1, "não deu");
                 }
+                if let Some(gone) = self.forgotten.iter().find(|l| l.session_id == *id) {
+                    let copy = Live {
+                        session_id: COPY,
+                        short_id: "c9f0f45b",
+                        alive: true,
+                        ..gone.clone()
+                    };
+                    let name = copy.name;
+                    self.sessions.push(copy);
+                    return CommandResult::success(format!(
+                        "note: the flags you passed started a copy.\nbackgrounded · c9f0f45b · {name}\n"
+                    ));
+                }
+                let dies = self.resume_dies.contains(id);
+                let copies = self.resume_copies.contains(id);
                 let Some(live) = self.sessions.iter_mut().find(|l| l.session_id == *id) else {
                     return CommandResult::failure(1, "sessão desconhecida");
                 };
-                live.alive = true;
+                if dies {
+                    live.failed = true;
+                } else {
+                    live.alive = true;
+                }
+                let (short_id, name) = (live.short_id, live.name);
+                if copies {
+                    let copy = Live {
+                        session_id: COPY,
+                        short_id: "c9f0f45b",
+                        alive: true,
+                        ..live.clone()
+                    };
+                    self.sessions.push(copy);
+                    return CommandResult::success(format!(
+                        "note: {short_id} is already running in the background, so this started a copy.\nbackgrounded · c9f0f45b · {name}\n"
+                    ));
+                }
                 CommandResult::success(format!(
-                    "backgrounded · {} · {}\n",
-                    live.short_id, live.name
+                    "note: woke session {short_id} with its saved options (--name).\nbackgrounded · {short_id} · {name}\n"
                 ))
             }
             _ => CommandResult::failure(1, format!("claude {}", words.join(" "))),
@@ -392,14 +435,10 @@ async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_th
         .collect();
     assert_eq!(resumed.len(), 2);
     assert_eq!(resumed[0].arguments[1], BUILDER);
-    assert_eq!(
-        resumed[0].arguments[2..5],
-        ["--bg", "--name", "side-project-b1"]
-    );
-    assert_eq!(
-        resumed[1].arguments[2..5],
-        ["--bg", "--name", "web-server-rev"]
-    );
+    assert_eq!(resumed[0].arguments.len(), 4, "{:?}", resumed[0].arguments);
+    assert_eq!(resumed[0].arguments[2], "--bg");
+    assert_eq!(resumed[1].arguments[..3], ["--resume", REVIEWER, "--bg"]);
+    assert_eq!(resumed[1].arguments.len(), 4);
     assert_eq!(
         resumed[0].folder.as_deref(),
         Some(r"C:\Users\dev\code\side-project")
@@ -604,7 +643,7 @@ async fn a_session_that_does_not_come_back_stays_in_the_journal() {
     assert!(!ok);
     assert_eq!(
         finished(&events),
-        "1 sessão não voltou; fica guardada pra tentar de novo"
+        "1 de 2 retomadas; 1 sessão não voltou e fica guardada pra tentar de novo"
     );
     let left: Vec<String> = setup
         .store
@@ -615,8 +654,118 @@ async fn a_session_that_does_not_come_back_stays_in_the_journal() {
         .unwrap_or_default();
     assert_eq!(left, [REVIEWER]);
     assert!(
-        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w.starts_with("web-server-rev: "))
+        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w.starts_with("1 de 2 retomadas; web-server-rev: "))
     );
+}
+
+#[tokio::test]
+async fn a_resume_that_exits_well_but_leaves_the_session_failed_does_not_count() {
+    let mut world = two_sessions_one_seated();
+    world.resume_dies = vec![REVIEWER];
+    let setup = build(world, true);
+    assert!(run(&setup, GAME).await.0);
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(!ok);
+    assert_eq!(
+        finished(&events),
+        "1 de 2 retomadas; 1 sessão não voltou e fica guardada pra tentar de novo"
+    );
+    assert!(events.iter().any(|event| matches!(event,
+        ModeEvent::Output { text, .. }
+            if text == "não voltou: web-server-rev: o Claude Code marcou a sessão como falha"
+    )));
+    assert!(
+        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w == "1 de 2 retomadas; web-server-rev não voltou: o Claude Code marcou a sessão como falha")
+    );
+    let left: Vec<String> = setup
+        .store
+        .load()
+        .ok()
+        .flatten()
+        .map(|p| p.sessions.into_iter().map(|s| s.session_id).collect())
+        .unwrap_or_default();
+    assert_eq!(left, [REVIEWER]);
+    let history = setup.history.load();
+    assert_eq!(
+        history[0]
+            .agents
+            .iter()
+            .filter(|a| a.state == ReturnState::Returned)
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_copy_of_a_session_that_is_not_running_is_the_one_that_came_back() {
+    let setup = build(two_sessions_one_seated(), true);
+    assert!(run(&setup, GAME).await.0);
+    {
+        let mut world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
+        let builder = world.sessions.remove(0);
+        world.forgotten.push(builder);
+    }
+    let before = setup.runner.calls().len();
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok, "{events:?}");
+    assert!(events.iter().any(|event| matches!(event,
+        ModeEvent::Output { text, .. } if text == "retomada: side-project-b1"
+    )));
+    let calls: Vec<Call> = setup.runner.calls().into_iter().skip(before).collect();
+    assert!(!words(&calls, CLAUDE).iter().any(|w| w.starts_with("stop")));
+    let world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(
+        world
+            .sessions
+            .iter()
+            .any(|l| l.session_id == COPY && l.alive)
+    );
+    drop(world);
+    let bind: Vec<&Call> = calls
+        .iter()
+        .filter(|c| c.arguments.contains(&"bind".to_owned()))
+        .collect();
+    assert_eq!(bind.len(), 1);
+    assert_eq!(bind[0].arguments.last().map(String::as_str), Some(COPY));
+    assert!(!setup.store.exists());
+    assert!(
+        setup.history.load()[0]
+            .agents
+            .iter()
+            .all(|a| a.state == ReturnState::Returned)
+    );
+}
+
+#[tokio::test]
+async fn a_copy_opened_on_coming_back_is_stopped_and_counts_as_already_running() {
+    let mut world = two_sessions_one_seated();
+    world.resume_copies = vec![BUILDER];
+    let setup = build(world, true);
+    assert!(run(&setup, GAME).await.0);
+    let before = setup.runner.calls().len();
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok, "{events:?}");
+    assert!(events.iter().any(|event| matches!(event,
+        ModeEvent::Output { text, .. }
+            if text == "já estava rodando: side-project-b1 (a cópia c9f0f45b foi parada)"
+    )));
+    let calls: Vec<Call> = setup.runner.calls().into_iter().skip(before).collect();
+    assert!(words(&calls, CLAUDE).contains(&"stop c9f0f45b".to_owned()));
+    let world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(
+        world
+            .sessions
+            .iter()
+            .any(|l| l.session_id == COPY && !l.alive)
+    );
+    drop(world);
+    let bind: Vec<&Call> = calls
+        .iter()
+        .filter(|c| c.arguments.contains(&"bind".to_owned()))
+        .collect();
+    assert_eq!(bind.len(), 1);
+    assert_eq!(bind[0].arguments.last().map(String::as_str), Some(BUILDER));
+    assert!(!setup.store.exists());
 }
 
 #[tokio::test]

@@ -95,9 +95,7 @@ public enum EloSessionRules {
     static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar uma sessão em segundo plano.")
     public static let needsPerson = Elo.Failure(.needsPerson, "Essa sessão precisa de você no Mac pra aceitar o aviso.")
 
-    static func listUnread(_ why: String) -> Elo.Failure {
-        Elo.Failure(.failed, "Não consegui conferir as sessões que já rodam no Mac, então não abri nada: \(why)")
-    }
+    static let listUnread = Elo.Failure(.failed, "Não consegui conferir as sessões que já rodam no Mac, então não abri nada.")
 
     static func nameTaken(_ name: String) -> Elo.Failure {
         Elo.Failure(.notAllowed, "Já existe uma sessão rodando com o nome \(name) no Mac.")
@@ -140,7 +138,7 @@ public enum EloSessionRules {
         guard let channel = facts.channels[start.join.code] else { return .failure(unknownChannel) }
         guard let room = inviteRoom(start.join.invite) else { return .failure(badInvite) }
         guard room == channel.roomId else { return .failure(otherRoom) }
-        if let problem = facts.sessions.problem { return .failure(listUnread(problem)) }
+        if facts.sessions.problem != nil { return .failure(listUnread) }
         let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
         let name = start.name ?? SessionLaunch.suggestName(preset: preset, folder: folder, taken: taken)
         if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
@@ -158,24 +156,36 @@ public enum EloSessionRules {
 
     public static func stop(session id: String, facts: EloSessionFacts) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
         guard let session = facts.sessions.sessions.first(where: { $0.sessionID == id }) else {
-            if let problem = facts.sessions.problem { return .failure(Elo.Failure(.failed, "Não consegui ler as sessões do Mac: \(problem)")) }
+            if facts.sessions.problem != nil { return .failure(Elo.Failure(.failed, Elo.sessionsUnread)) }
             return .failure(noSession)
         }
         guard SessionEnd.canEnd(session) else { return .failure(notBackground) }
         let verb = session.isAlive ? "Parar a sessão" : "Tirar da lista a sessão"
-        let summary = ["\(verb) \(shown(session.label)) no Mac", "Pasta: \(StayHereList.displayPath(session.cwd))"]
+        let summary = ["\(verb) \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))"]
         return .success((session, Elo.Checked(summary: summary)))
     }
 
     public static func failure(_ refusal: SessionLaunch.Refusal) -> Elo.Failure {
         switch refusal {
         case .nameTaken(let name): nameTaken(name)
-        case .listUnread(let why): listUnread(why)
+        case .listUnread: listUnread
         case .noFolder, .noInvite: Elo.Failure.badArgs
         }
     }
 
     static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu a sessão no Mac.")
+
+    public static func stopNote(_ outcome: SessionEnd.Outcome, session: BackgroundSession) -> String {
+        var text =
+            switch outcome.state {
+            case .removed: "A sessão \(session.label) saiu da lista do Mac."
+            case .stoppedButListed: "A sessão \(session.label) parou, mas continua na lista do Mac."
+            case .failed: "Não parei a sessão \(session.label) no Mac."
+            }
+        if let handle = outcome.freedSeat { text += " O assento de @\(handle) ficou livre." }
+        if outcome.seatProblem != nil { text += " O assento do Channels ficou segurado: veja na Bridge do Mac." }
+        return text
+    }
 
     static func folderGone(_ project: String) -> Elo.Failure {
         Elo.Failure(.failed, "A pasta do projeto \(shown(project)) não existe no Mac.")
@@ -257,7 +267,7 @@ public struct LiveEloSessions: EloSessions {
             case .success(let value): request = value
             }
             switch await background().start(request) {
-            case .success(let started): return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: started.note))
+            case .success(let started): return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: nil))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
             }
         case .sessionStop(let id):
@@ -267,7 +277,7 @@ public struct LiveEloSessions: EloSessions {
             case .success(let value): session = value.0
             }
             let outcome = await background().end(session)
-            let note = SessionEnd.notice(outcome, session: session, on: .mac)
+            let note = EloSessionRules.stopNote(outcome, session: session)
             if case .failed = outcome.state { return .failure(Elo.Failure(.failed, note)) }
             return .success(EloOut.SessionDone(shortID: session.shortID, name: session.name, note: note))
         default:

@@ -239,6 +239,6 @@ func eventually(_ condition: () -> Bool) async -> Bool {
                 EloProgress(step: "side-project-b1 parou", done: 1, of: 2),
                 EloProgress(step: "side-project-b2 parou", done: 2, of: 2),
             ])
-        #expect(park.moved == EloMoved(done: ["side-project-b1"], problems: ["side-project-b2: ainda trabalhando"]))
+        #expect(park.moved == EloMoved(done: ["side-project-b1"], problems: ["side-project-b2 continua rodando no Mac."]))
     }
 }

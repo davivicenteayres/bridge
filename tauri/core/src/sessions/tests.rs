@@ -1,17 +1,19 @@
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::checks::{parse_list, parse_started};
 use super::{
-    AcceptFuture, Kind, NewSession, PersonStep, Refusal, Session, SessionError, SessionList,
-    SessionResume, SessionStart, Sessions, SessionsConfig, State, Status, WarningAccepter, explain,
-    live_names, person_step, request, suggest_name,
+    AcceptFuture, CopyStop, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
+    Refusal, Session, SessionError, SessionList, SessionResume, SessionStart, Sessions,
+    SessionsConfig, State, Status, WarningAccepter, Woken, explain, live_names, open, options,
+    person_step, powershell_command, request, suggest_name, suggested_name,
 };
 use crate::claude::{CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING};
 use crate::command::CommandResult;
 use crate::computer::Computer;
 use crate::fake::{Call, FakeRunner};
+use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 
 const MAC_WORKING: &str = r#"{"pid":60552,"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338669,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","status":"busy","state":"working"}"#;
 const MAC_STOPPED: &str = r#"{"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338014,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","state":"done"}"#;
@@ -21,6 +23,32 @@ const WIN_STOPPED: &str = r#"{"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-
 const INTERACTIVE: &str = r#"{"pid":5715,"cwd":"/Users/dev/code/work/web-server","kind":"interactive","startedAt":1797200000000,"sessionId":"0b1c2d3e-4f50-4617-8899-aabbccddeeff","name":"web-server","status":"idle"}"#;
 const STARTED: &str = "Starting background service…\nbackgrounded · 7c5dcf5d · side-project-b1\n  claude agents             list sessions\n  claude attach 7c5dcf5d    open in this terminal\n";
 const WIN_SESSION: &str = "4c86d518-b982-4015-a022-6f47f914e501";
+const WIN_FAILED: &str = r#"{"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797256610638,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-rev","state":"failed","status":"session not found"}"#;
+const WIN_COPY: &str = r#"{"pid":13950,"id":"c9f0f45b","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797261290000,"sessionId":"c9f0f45b-1a2b-4c3d-8e4f-5a6b7c8d9e0f","name":"side-project-rev","status":"idle","state":"done"}"#;
+const WOKE: &str = "note: woke session 4c86d518 with its saved options (--name, --model).\nbackgrounded · 4c86d518 · side-project-rev\n";
+const COPIED: &str = "note: 4c86d518 is already running in the background, so this started a copy.\nbackgrounded · c9f0f45b · side-project-rev\n";
+
+fn resuming(
+    before: &'static [&'static str],
+    after: &'static [&'static str],
+    said: &'static str,
+) -> impl Fn(&Call) -> CommandResult + Send + Sync + 'static {
+    let resumed = AtomicBool::new(false);
+    move |call| {
+        if is_list(call) {
+            list_of(if resumed.load(Ordering::SeqCst) {
+                after
+            } else {
+                before
+            })
+        } else if claude_arguments(call).first().map(String::as_str) == Some("--resume") {
+            resumed.store(true, Ordering::SeqCst);
+            CommandResult::success(said)
+        } else {
+            CommandResult::success(STARTED)
+        }
+    }
+}
 
 fn list_of(entries: &[&str]) -> CommandResult {
     CommandResult::success(format!("[\n  {}\n]\n", entries.join(",\n  ")))
@@ -218,7 +246,7 @@ async fn starting_on_windows_runs_claude_directly_and_arguments_arrive_untouched
 }
 
 #[test]
-fn the_started_line_gives_the_id_and_a_note_means_a_copy() {
+fn the_started_line_gives_the_id_and_a_note_alone_is_not_a_copy() {
     let plain = parse_started("backgrounded · abc123\n").unwrap();
     assert_eq!((plain.short_id.as_str(), plain.name), ("abc123", None));
     let copy = parse_started(
@@ -226,7 +254,7 @@ fn the_started_line_gives_the_id_and_a_note_means_a_copy() {
     )
     .unwrap();
     assert_eq!(copy.short_id, "9f8e7d6c");
-    assert!(copy.is_copy());
+    assert!(!copy.is_copy());
     assert_eq!(
         copy.note.as_deref(),
         Some("session was still running forked a copy")
@@ -435,25 +463,30 @@ fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
 }
 
 #[tokio::test]
-async fn a_resume_keeps_the_session_name_and_refuses_a_bad_one() {
-    let (sessions, runner) = windows(|call| {
-        if is_list(call) {
-            list_of(&[WIN_ASLEEP])
-        } else {
-            CommandResult::success(STARTED)
-        }
-    });
+async fn a_known_session_goes_without_name_and_options_and_an_unknown_one_with_both() {
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE], WOKE));
     let mut request = resume_of(WIN_SESSION, None);
     request.name = Some("side-project-rev".to_owned());
-    assert!(sessions.resume(&request).await.is_ok());
+    sessions.resume(&request).await.unwrap();
     assert_eq!(
-        claude_arguments(&runner.calls()[1])[..5],
+        claude_arguments(&runner.calls()[1]),
+        strings(&["--resume", WIN_SESSION, "--bg", "voltei"])
+    );
+
+    let (sessions, runner) = windows(resuming(&[], &[WIN_IDLE], WOKE));
+    request.folder = Some("C:\\Users\\dev\\code\\side-project".to_owned());
+    sessions.resume(&request).await.unwrap();
+    assert_eq!(
+        claude_arguments(&runner.calls()[1]),
         strings(&[
             "--resume",
             WIN_SESSION,
             "--bg",
             "--name",
-            "side-project-rev"
+            "side-project-rev",
+            "--model",
+            "opus",
+            "voltei"
         ])
     );
     request.name = Some("--model x".to_owned());
@@ -461,7 +494,7 @@ async fn a_resume_keeps_the_session_name_and_refuses_a_bad_one() {
         sessions.resume(&request).await,
         Err(SessionError::Invalid(_))
     ));
-    assert_eq!(runner.calls().len(), 2);
+    assert_eq!(runner.calls().len(), 3);
 }
 
 #[tokio::test]
@@ -480,39 +513,164 @@ async fn a_live_session_is_never_resumed() {
 }
 
 #[tokio::test]
-async fn an_asleep_session_is_resumed_in_its_folder_with_the_preset() {
-    let (sessions, runner) = windows(|call| {
-        if is_list(call) {
-            list_of(&[WIN_ASLEEP])
-        } else {
-            CommandResult::success(STARTED)
-        }
-    });
+async fn an_asleep_session_wakes_in_its_folder_with_the_same_id() {
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE], WOKE));
     let started = sessions
         .resume(&resume_of(WIN_SESSION, None))
         .await
         .unwrap();
-    assert_eq!(started.short_id, "7c5dcf5d");
+    assert_eq!(started.short_id, "4c86d518");
+    assert_eq!(started.session_id.as_deref(), Some(WIN_SESSION));
+    assert!(!started.is_copy());
+    assert_eq!(
+        started.note.as_deref(),
+        Some("woke session 4c86d518 with its saved options (--name, --model).")
+    );
     let call = &runner.calls()[1];
     assert_eq!(
         call.folder.as_deref(),
         Some("C:\\Users\\dev\\code\\side-project")
     );
+    assert_eq!(call.arguments, ["--resume", WIN_SESSION, "--bg", "voltei"]);
+    assert!(is_list(&runner.calls()[2]));
+}
+
+#[tokio::test]
+async fn a_copy_is_told_by_the_id_and_brings_the_new_id_from_the_list() {
+    let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE, WIN_COPY], COPIED));
+    let started = sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap();
+    assert!(started.is_copy());
+    assert_eq!(started.short_id, "c9f0f45b");
     assert_eq!(
-        call.arguments,
-        ["--resume", WIN_SESSION, "--bg", "--model", "opus", "voltei"]
+        started.session_id.as_deref(),
+        Some("c9f0f45b-1a2b-4c3d-8e4f-5a6b7c8d9e0f")
     );
 }
 
 #[tokio::test]
-async fn an_arriving_session_uses_the_given_folder_and_an_unknown_one_needs_it() {
-    let (sessions, runner) = mac(|call| {
+async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
+    let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_FAILED], WOKE));
+    let error = sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "A sessão não voltou: o Claude Code marcou a sessão como falha."
+    );
+
+    let quick = SessionsConfig {
+        came_back_wait: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    };
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_ASLEEP], WOKE));
+    let sessions = sessions.with_config(quick.clone());
+    assert_eq!(
+        sessions.resume(&resume_of(WIN_SESSION, None)).await,
+        Err(SessionError::NotBack(
+            "ela não ficou de pé depois de retomar".to_owned()
+        ))
+    );
+    assert_eq!(runner.calls().iter().filter(|c| is_list(c)).count(), 6);
+
+    let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[], WOKE));
+    assert_eq!(
+        sessions
+            .with_config(quick)
+            .resume(&resume_of(WIN_SESSION, None))
+            .await,
+        Err(SessionError::NotBack(
+            "ela não apareceu na lista depois de retomar".to_owned()
+        ))
+    );
+}
+
+#[tokio::test]
+async fn waking_stops_a_copy_and_says_the_session_was_already_running() {
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE, WIN_COPY], COPIED));
+    assert_eq!(
+        sessions.wake(&resume_of(WIN_SESSION, None)).await,
+        Ok(Woken::AlreadyRunning(Some(CopyStop {
+            short_id: "c9f0f45b".to_owned(),
+            problem: None,
+        })))
+    );
+    assert_eq!(
+        claude_arguments(runner.calls().last().unwrap()),
+        strings(&["stop", "c9f0f45b"])
+    );
+
+    let (sessions, runner) = windows(resuming(&[WIN_IDLE], &[WIN_IDLE], WOKE));
+    assert_eq!(
+        sessions.wake(&resume_of(WIN_SESSION, None)).await,
+        Ok(Woken::AlreadyRunning(None))
+    );
+    assert_eq!(runner.calls().len(), 1);
+
+    let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE], WOKE));
+    assert!(matches!(
+        sessions.wake(&resume_of(WIN_SESSION, None)).await,
+        Ok(Woken::Back(started)) if started.session_id.as_deref() == Some(WIN_SESSION)
+    ));
+}
+
+#[tokio::test]
+async fn a_copy_while_the_session_is_stopped_is_the_one_that_came_back() {
+    let (sessions, runner) = windows(resuming(&[], &[WIN_STOPPED, WIN_COPY], COPIED));
+    let mut request = resume_of(WIN_SESSION, Some("C:\\Users\\dev\\code\\side-project"));
+    request.name = Some("side-project-rev".to_owned());
+    let woken = sessions.wake(&request).await;
+    assert!(
+        matches!(
+            &woken,
+            Ok(Woken::Back(started))
+                if started.is_copy()
+                    && started.session_id.as_deref() == Some("c9f0f45b-1a2b-4c3d-8e4f-5a6b7c8d9e0f")
+        ),
+        "{woken:?}"
+    );
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|c| claude_arguments(c).first().map(String::as_str) == Some("stop"))
+    );
+}
+
+#[tokio::test]
+async fn a_session_that_shows_up_a_moment_later_still_counts() {
+    let looks = AtomicUsize::new(0);
+    let (sessions, _) = windows(move |call| {
         if is_list(call) {
-            list_of(&[])
+            match looks.fetch_add(1, Ordering::SeqCst) {
+                0 | 1 => list_of(&[WIN_ASLEEP]),
+                _ => list_of(&[WIN_IDLE]),
+            }
         } else {
-            CommandResult::success(STARTED)
+            CommandResult::success(WOKE)
         }
     });
+    let sessions = sessions.with_config(SessionsConfig {
+        came_back_wait: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    });
+    let started = sessions
+        .resume(&resume_of(WIN_SESSION, None))
+        .await
+        .unwrap();
+    assert_eq!(started.session_id.as_deref(), Some(WIN_SESSION));
+}
+
+#[tokio::test]
+async fn an_arriving_session_uses_the_given_folder_and_an_unknown_one_needs_it() {
+    let (sessions, runner) = mac(resuming(&[], &[WIN_IDLE], WOKE));
+    assert_eq!(
+        sessions.resume(&resume_of(WIN_SESSION, None)).await,
+        Err(SessionError::NotFound(WIN_SESSION.to_owned()))
+    );
     sessions
         .resume(&resume_of(
             WIN_SESSION,
@@ -521,13 +679,10 @@ async fn an_arriving_session_uses_the_given_folder_and_an_unknown_one_needs_it()
         .await
         .unwrap();
     assert_eq!(
-        runner.calls()[1].arguments[4],
+        runner.calls()[2].arguments[4],
         "/Users/dev/code/side-project"
     );
-    assert_eq!(
-        sessions.resume(&resume_of(WIN_SESSION, None)).await,
-        Err(SessionError::NotFound(WIN_SESSION.to_owned()))
-    );
+    assert!(claude_arguments(&runner.calls()[2]).contains(&"--model".to_owned()));
 }
 
 #[tokio::test]
@@ -822,13 +977,7 @@ fn a_session_the_list_gives_is_what_the_seat_matches_by_id() {
 
 #[tokio::test]
 async fn a_session_is_never_tied_to_the_bridge_but_the_short_commands_around_it_are() {
-    let (sessions, runner) = windows(|call| {
-        if is_list(call) {
-            list_of(&[WIN_ASLEEP])
-        } else {
-            CommandResult::success(STARTED)
-        }
-    });
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE], WOKE));
     sessions
         .start(&start_in("C:\\Users\\dev\\code\\side-project"))
         .await
@@ -859,8 +1008,298 @@ async fn a_session_is_never_tied_to_the_bridge_but_the_short_commands_around_it_
             ("agents".to_owned(), true),
             ("--bg".to_owned(), false),
             ("agents".to_owned(), true),
+            ("agents".to_owned(), true),
             ("stop".to_owned(), true),
             ("daemon".to_owned(), true),
         ]
+    );
+}
+
+fn builder() -> Preset {
+    Preset::built_ins()
+        .into_iter()
+        .find(|preset| preset.id == "builder")
+        .unwrap()
+}
+
+#[test]
+fn a_lean_preset_without_the_mcp_file_opens_without_it_and_with_it_points_at_it() {
+    let lean = builder();
+    let tools = PresetTools::LEAN_LIST.join(",");
+    let without = options(&lean, None);
+    assert_eq!(
+        without[..4],
+        strings(&["--tools", &tools, "--strict-mcp-config", "--settings"])
+    );
+    assert!(
+        !without
+            .iter()
+            .any(|word| word == "--mcp-config" || word == MCP_CONFIG_PATH)
+    );
+    let file = "C:\\Users\\dev\\.claude\\ccd-mcp.json";
+    let with = options(&lean, Some(file));
+    assert_eq!(
+        with[..5],
+        strings(&[
+            "--tools",
+            &tools,
+            "--mcp-config",
+            file,
+            "--strict-mcp-config"
+        ])
+    );
+    assert_eq!(with[5..], without[3..]);
+    let mut full = builder();
+    full.tools = PresetTools::Full;
+    assert_eq!(options(&full, None), full.claude_args(MCP_CONFIG_PATH, &[]));
+    assert_eq!(options(&full, Some(file)), options(&full, None));
+    assert!(without.contains(&"--dangerously-skip-permissions".to_owned()));
+    assert_eq!(
+        without[without.len() - 4..],
+        strings(&["--model", "claude-opus-5-5", "--effort", "high"])
+    );
+}
+
+#[test]
+fn the_powershell_line_quotes_the_folder_and_refuses_one_it_cannot_quote() {
+    assert_eq!(
+        powershell_command(
+            PersonStep::TrustFolder,
+            " C:\\Users\\dev\\code\\side-project "
+        ),
+        Some("Set-Location -LiteralPath 'C:\\Users\\dev\\code\\side-project'; claude".to_owned())
+    );
+    assert_eq!(
+        powershell_command(PersonStep::AcceptBypass, "C:\\code\\it's\u{2019}x"),
+        Some(
+            "Set-Location -LiteralPath 'C:\\code\\it''s\u{2019}\u{2019}x'; claude --dangerously-skip-permissions"
+                .to_owned()
+        )
+    );
+    for bad in [
+        "",
+        "side-project",
+        "/Users/dev/code",
+        "C:\\code\\a\"b",
+        "C:\\code\\a\nb",
+        "C:\\code\\..\\x",
+        "C:\\code\\a\u{1b}b",
+    ] {
+        assert_eq!(
+            powershell_command(PersonStep::TrustFolder, bad),
+            None,
+            "{bad:?}"
+        );
+    }
+}
+
+const PROJECT: &str = "C:\\Users\\dev\\code\\side-project";
+
+fn opening(start: CommandResult) -> (Sessions, Arc<FakeRunner>) {
+    windows(move |call| {
+        if is_list(call) {
+            list_of(&[WIN_IDLE])
+        } else {
+            start.clone()
+        }
+    })
+}
+
+fn ask<'a>(preset: &'a Preset, name: &'a str, invite: &'a str) -> OpenAsk<'a> {
+    OpenAsk {
+        preset,
+        mcp_config: None,
+        folder: " C:\\Users\\dev\\code\\side-project ",
+        name,
+        invite,
+        accepts: HashSet::new(),
+    }
+}
+
+fn started_args(runner: &FakeRunner) -> Vec<Vec<String>> {
+    runner
+        .calls()
+        .iter()
+        .filter(|call| !is_list(call))
+        .map(claude_arguments)
+        .collect()
+}
+
+#[tokio::test]
+async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_last() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    let outcome = open(&sessions, ask(&preset, " b1 ", "kiwi join abc\n")).await;
+    assert_eq!(
+        outcome,
+        OpenOutcome::Started {
+            name: "side-project-b1".to_owned()
+        }
+    );
+    let calls = started_args(&runner);
+    let mut want = strings(&["--bg", "--name", "b1"]);
+    want.extend(options(&preset, None));
+    want.push("kiwi join abc".to_owned());
+    assert_eq!(calls, [want]);
+    let folders: Vec<Option<String>> = runner
+        .calls()
+        .iter()
+        .filter(|call| !is_list(call))
+        .map(|call| call.folder.clone())
+        .collect();
+    assert_eq!(folders, [Some(PROJECT.to_owned())]);
+}
+
+#[tokio::test]
+async fn without_a_name_it_takes_the_suggested_one_and_skips_a_live_one() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    assert_eq!(
+        suggested_name(&sessions, &preset.shortcut, " C:\\x\\side-project ").await,
+        "b-side-project"
+    );
+    assert_eq!(
+        suggested_name(&sessions, "side-project", "C:\\x\\rev").await,
+        "side-project-rev-2"
+    );
+    open(&sessions, ask(&preset, " ", "kiwi join abc")).await;
+    assert_eq!(
+        started_args(&runner)[0][..3],
+        strings(&["--bg", "--name", "b-side-project"])
+    );
+    let mut rev = builder();
+    rev.shortcut = "side-project".to_owned();
+    let mut asked = ask(&rev, "", "kiwi join abc");
+    asked.folder = "C:\\x\\rev";
+    open(&sessions, asked).await;
+    assert_eq!(
+        started_args(&runner)[1][..3],
+        strings(&["--bg", "--name", "side-project-rev-2"])
+    );
+}
+
+#[tokio::test]
+async fn a_missing_invite_or_a_taken_name_starts_nothing() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    for (name, invite, why) in [
+        ("b1", " \n", "Cole o convite do canal"),
+        (
+            "Side-Project-Rev",
+            "kiwi join abc",
+            "Já existe uma sessão rodando com o nome Side-Project-Rev",
+        ),
+    ] {
+        match open(&sessions, ask(&preset, name, invite)).await {
+            OpenOutcome::Refused { why: said } => assert!(said.starts_with(why), "{said}"),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(started_args(&runner).is_empty());
+}
+
+#[tokio::test]
+async fn a_warning_asks_the_person_with_the_powershell_line_and_says_if_the_bridge_tried() {
+    let preset = builder();
+    let (sessions, _) = opening(CommandResult::failure(1, "Workspace not trusted"));
+    assert_eq!(
+        open(&sessions, ask(&preset, "b1", "kiwi join abc")).await,
+        OpenOutcome::NeedsPerson {
+            step: PersonStep::TrustFolder,
+            tried: false,
+            command: Some(format!("Set-Location -LiteralPath '{PROJECT}'; claude")),
+        }
+    );
+    let (sessions, runner) = opening(CommandResult::failure(
+        1,
+        "accept the disclaimer for --dangerously-skip-permissions first",
+    ));
+    let mut asked = ask(&preset, "b1", "kiwi join abc");
+    asked.accepts = HashSet::from([PersonStep::AcceptBypass]);
+    assert_eq!(
+        open(&sessions, asked).await,
+        OpenOutcome::NeedsPerson {
+            step: PersonStep::AcceptBypass,
+            tried: true,
+            command: Some(format!(
+                "Set-Location -LiteralPath '{PROJECT}'; claude --dangerously-skip-permissions"
+            )),
+        }
+    );
+    assert_eq!(started_args(&runner).len(), 1);
+    let (sessions, _) = opening(CommandResult::failure(
+        1,
+        "not trusted: the home directory can't be trusted",
+    ));
+    match open(&sessions, ask(&preset, "b1", "kiwi join abc")).await {
+        OpenOutcome::Refused { why } => assert!(why.contains("pasta pessoal do Windows"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_accepted_step_is_answered_by_the_accepter_and_then_it_opens() {
+    let preset = builder();
+    let tries = Arc::new(AtomicUsize::new(0));
+    let counted = tries.clone();
+    let (sessions, runner) = windows(move |call| {
+        if is_list(call) {
+            list_of(&[])
+        } else if counted.fetch_add(1, Ordering::SeqCst) == 0 {
+            CommandResult::failure(1, "Workspace not trusted")
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let accepter = Arc::new(CountingAccepter {
+        answer: true,
+        asked: Mutex::new(Vec::new()),
+    });
+    let sessions = sessions.with_accepter(accepter.clone());
+    let mut asked = ask(&preset, "b1", "kiwi join abc");
+    asked.accepts = HashSet::from([PersonStep::TrustFolder]);
+    assert!(matches!(
+        open(&sessions, asked).await,
+        OpenOutcome::Started { .. }
+    ));
+    assert_eq!(
+        *accepter.asked.lock().unwrap(),
+        [(PersonStep::TrustFolder, PROJECT.to_owned())]
+    );
+    assert_eq!(started_args(&runner).len(), 2);
+    let (plain, _) = opening(CommandResult::failure(1, "Workspace not trusted"));
+    let plain = plain.with_accepter(accepter.clone());
+    assert!(matches!(
+        open(&plain, ask(&preset, "b1", "kiwi join abc")).await,
+        OpenOutcome::NeedsPerson { tried: false, .. }
+    ));
+    assert_eq!(accepter.asked.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn the_outcome_goes_to_the_screen_in_camel_case() {
+    let json = serde_json::to_string(&OpenOutcome::NeedsPerson {
+        step: PersonStep::AcceptBypass,
+        tried: true,
+        command: None,
+    })
+    .unwrap();
+    assert_eq!(
+        json,
+        r#"{"outcome":"needsPerson","step":"acceptBypass","tried":true,"command":null}"#
+    );
+    let asked: OpenRequest = serde_json::from_str(
+        r#"{"presetId":"builder","folder":"C:\\x","name":"","invite":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        asked,
+        OpenRequest {
+            preset_id: "builder".to_owned(),
+            folder: "C:\\x".to_owned(),
+            name: String::new(),
+            invite: "kiwi join abc".to_owned(),
+            accepting: vec![PersonStep::TrustFolder, PersonStep::AcceptBypass],
+        }
     );
 }

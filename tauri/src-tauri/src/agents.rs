@@ -1,19 +1,33 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
+use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
-use bridge_core::sessions::{Session, SessionError, SessionResume, Sessions};
+use bridge_core::sessions::{
+    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
+    Sessions, Woken,
+};
+use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
 use crate::game_mode::WindowsGameMode;
+use crate::presets::Presets;
+use crate::settings::SettingsFile;
 
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
+    demo: bool,
+    launcher: Arc<dyn TerminalLauncher>,
+    mcp_config: Option<String>,
+}
+
+fn mcp_config_in(home: Option<&str>) -> Option<String> {
+    let file = Path::new(home?).join(".claude").join("ccd-mcp.json");
+    file.is_file().then(|| file.to_string_lossy().into_owned())
 }
 
 impl Agents {
@@ -25,9 +39,14 @@ impl Agents {
             host.home.as_deref().map(Path::new),
             runner.clone(),
         );
+        let mcp_config = mcp_config_in(host.home.as_deref());
         Self {
-            sessions: Sessions::new(host, runner),
+            sessions: Sessions::new(host.clone(), runner)
+                .with_accepter(Arc::new(PtyAccepter::new(host))),
             kiwi,
+            demo: false,
+            launcher: Arc::new(NewConsole),
+            mcp_config,
         }
     }
 }
@@ -37,6 +56,9 @@ impl Agents {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            demo: true,
+            launcher: Arc::new(NoTerminal),
+            mcp_config: None,
         }
     }
 
@@ -73,13 +95,41 @@ fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(),
 }
 
 #[tauri::command]
+pub async fn shell_status(agents: State<'_, Agents>) -> Result<ShellStatus, String> {
+    Ok(ShellStatus {
+        demo: agents.demo,
+        channels: agents.kiwi.answers().await,
+    })
+}
+
+#[tauri::command]
 pub async fn list_agents(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
 ) -> Result<AgentsView, String> {
-    let mut view = agents::view(&agents.sessions.list().await);
+    let mut view = agents::listed(&agents.sessions, &agents.kiwi).await;
     agents::mark_parked(&mut view, &game.parked());
     Ok(view)
+}
+
+#[tauri::command]
+pub async fn open_in_terminal(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    short_id: String,
+) -> Result<String, String> {
+    let list = agents.sessions.list().await;
+    let parked = game.parked();
+    terminal::open_attach(
+        &TerminalAsk {
+            computer: agents.sessions.computer(),
+            claude: agents.sessions.claude_program(),
+            list: &list,
+            parked: &parked,
+            short_id: &short_id,
+        },
+        agents.launcher.as_ref(),
+    )
 }
 
 #[tauri::command]
@@ -129,8 +179,49 @@ pub async fn resume_agent(
         options: Vec::new(),
         name: None,
     };
-    match agents.sessions.resume(&request).await {
-        Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
+    match agents.sessions.wake(&request).await {
+        Ok(Woken::AlreadyRunning(Some(CopyStop {
+            short_id,
+            problem: Some(error),
+        }))) => Err(format!(
+            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+        )),
+        Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
     }
+}
+
+#[tauri::command]
+pub async fn open_session(
+    agents: State<'_, Agents>,
+    presets: State<'_, Presets>,
+    settings: State<'_, SettingsFile>,
+    ask: OpenRequest,
+) -> Result<OpenOutcome, String> {
+    let preset = presets.find(&ask.preset_id)?;
+    let mut accepts = settings.accepted_steps();
+    accepts.extend(ask.accepting);
+    Ok(sessions::open(
+        &agents.sessions,
+        OpenAsk {
+            preset: &preset,
+            mcp_config: agents.mcp_config.as_deref(),
+            folder: &ask.folder,
+            name: &ask.name,
+            invite: &ask.invite,
+            accepts,
+        },
+    )
+    .await)
+}
+
+#[tauri::command]
+pub async fn new_session_name(
+    agents: State<'_, Agents>,
+    presets: State<'_, Presets>,
+    preset_id: String,
+    folder: String,
+) -> Result<String, String> {
+    let preset = presets.find(&preset_id)?;
+    Ok(sessions::suggested_name(&agents.sessions, &preset.shortcut, &folder).await)
 }

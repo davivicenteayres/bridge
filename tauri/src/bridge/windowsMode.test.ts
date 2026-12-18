@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   advance,
   freeMessage,
+  unseenAgents,
   parkedLine,
   parseEvent,
   parseMode,
@@ -83,6 +84,9 @@ test("the progress follows the plan, step by step, and ends with the message", (
 
 test("the wait promised in the confirmation is the one the core sends", () => {
   expect(freeMessage("free", 2, 5)).toContain("(até 5 min)");
+  expect(freeMessage("free", "unseen", 5)).toBe(unseenAgents);
+  expect(freeMessage("freeNow", "unseen", 5)).toBe(unseenAgents);
+  expect(unseenAgents).toBe("Não consegui ver os agentes deste Windows. Liberar mesmo assim?");
 });
 
 test("the confirmation says the same as the Mac Bridge", () => {

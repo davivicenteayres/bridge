@@ -1,4 +1,5 @@
 import Foundation
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -80,17 +81,17 @@ struct BackgroundSessionsLiveTests {
     func roundTrip(
         _ bg: BackgroundSessions, folder: String, transcript: (String) async -> String?, started: (String) -> Void
     ) async throws {
-        let clock = ContinuousClock()
-        let begin = clock.now
         let name = "kb-live-\(tag)"
         let filler = String(repeating: "ação ünïcode \"aspas\" $HOME `crase` \\barra\\ ", count: 70)
         let prompt = "Responda só \"ok\". O resto é enchimento do teste da Bridge: \(filler)"
         #expect(prompt.count > 3000)
-        let opened = try await bg.start(
-            SessionStart(name: name, folder: folder, prompt: prompt, options: ["--model", PresetModel.haiku.rawValue])
-        ).get()
+        let (opened, took) = try await WallClock.time {
+            try await bg.start(
+                SessionStart(name: name, folder: folder, prompt: prompt, options: ["--model", PresetModel.haiku.rawValue])
+            ).get()
+        }
         started(opened.shortID)
-        #expect(clock.now - begin < .seconds(45))
+        #expect(took < .seconds(45))
         #expect(opened.name == name && !opened.isCopy)
 
         let session = try #require(await waitFor(bg, opened.shortID) { $0.state == .done || $0.state == .blocked })
