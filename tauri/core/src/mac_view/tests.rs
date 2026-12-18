@@ -8,8 +8,8 @@ use serde::de::DeserializeOwned;
 use super::{
     BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
     MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat, MacSeats,
-    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, ProjectFolder, ago,
-    read_over_elo,
+    MacSessions, MacSettings, MacSource, MacStatus, MacWatch, Moment, Mood, ProjectFolder,
+    WindowsHello, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -561,6 +561,7 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
             project: "side-project".to_owned(),
             folder: "C:\\Users\\dev\\code\\side-project".to_owned(),
         }],
+        windows_hello: None,
     });
     let (watch, at) = watching([Ok(read)]).await;
     let settings = watch
@@ -569,6 +570,67 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
         .expect("the view carries the settings");
     assert_eq!(settings.stay_here, Some(vec!["private-notes".to_owned()]));
     assert_eq!(settings.project_folders[0].folder, "side-project");
+}
+
+#[test]
+fn the_windows_hello_key_on_the_mac_has_three_distinct_answers() {
+    let old = result::<MacSettings>(
+        r#"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":false,"projectFolders":[]},"type":"response"}"#,
+    );
+    assert_eq!(old.windows_hello, None);
+    let none = result::<MacSettings>(
+        r#"{"elo":1,"id":"r-1","ok":true,"result":{"liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}},"type":"response"}"#,
+    );
+    assert_eq!(
+        none.windows_hello,
+        Some(WindowsHello {
+            registered: false,
+            sha256: None
+        })
+    );
+    let digest = "105f39bc253e0ecdf8d2e4e46fe9efc9e707203069112301538c0a446cf5ecd2";
+    let kept = result::<MacSettings>(&format!(
+        r#"{{"elo":1,"id":"r-1","ok":true,"result":{{"liveCrossing":false,"projectFolders":[],"windowsHello":{{"registered":true,"sha256":"{digest}"}}}},"type":"response"}}"#
+    ));
+    assert_eq!(
+        kept.windows_hello,
+        Some(WindowsHello {
+            registered: true,
+            sha256: Some(digest.to_owned())
+        })
+    );
+}
+
+#[tokio::test]
+async fn only_a_lowercase_sha256_from_the_mac_reaches_the_screen() {
+    for (sent, shown) in [
+        (Some("ABCDEF".repeat(10) + "ABCD"), None),
+        (Some("not a digest".to_owned()), None),
+        (Some("ab".repeat(32)), Some("ab".repeat(32))),
+    ] {
+        let mut read = reading();
+        read.settings = Some(MacSettings {
+            live_crossing: false,
+            stay_here: None,
+            project_folders: Vec::new(),
+            windows_hello: Some(WindowsHello {
+                registered: true,
+                sha256: sent,
+            }),
+        });
+        let (watch, at) = watching([Ok(read)]).await;
+        let settings = watch
+            .view(at(1))
+            .settings
+            .expect("the view carries the settings");
+        assert_eq!(
+            settings.windows_hello,
+            Some(WindowsHello {
+                registered: true,
+                sha256: shown
+            })
+        );
+    }
 }
 
 #[test]

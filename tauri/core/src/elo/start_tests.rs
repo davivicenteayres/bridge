@@ -22,6 +22,7 @@ fn view() -> MacView {
                 project: "work/side-project".to_owned(),
                 folder: "side-project".to_owned(),
             }],
+            windows_hello: None,
         }),
         builds: None,
         starts: vec![MacPreset {

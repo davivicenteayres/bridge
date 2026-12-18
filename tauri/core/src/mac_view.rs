@@ -97,6 +97,35 @@ pub struct MacSettings {
     #[serde(default)]
     pub stay_here: Option<Vec<String>>,
     pub project_folders: Vec<ProjectFolder>,
+    #[serde(default)]
+    pub windows_hello: Option<WindowsHello>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsHello {
+    pub registered: bool,
+    #[serde(default)]
+    pub sha256: Option<String>,
+}
+
+impl WindowsHello {
+    fn checked(&self) -> Self {
+        Self {
+            registered: self.registered,
+            sha256: self
+                .sha256
+                .clone()
+                .filter(|digest| self.registered && is_digest(digest)),
+        }
+    }
+}
+
+pub fn is_digest(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 impl MacSettings {
@@ -115,6 +144,7 @@ impl MacSettings {
                     folder: name_only(&kept.folder),
                 })
                 .collect(),
+            windows_hello: self.windows_hello.as_ref().map(WindowsHello::checked),
         }
     }
 }

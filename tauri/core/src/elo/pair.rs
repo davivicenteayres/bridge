@@ -2,6 +2,13 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 
+pub fn key_digest(spki: &[u8]) -> String {
+    Sha256::digest(spki)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 pub fn pair_code(spki: &[u8], pair_nonce: &str) -> Option<String> {
     let nonce = URL_SAFE_NO_PAD.decode(pair_nonce).ok()?;
     if nonce.len() != 32 {

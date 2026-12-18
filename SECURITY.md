@@ -33,6 +33,7 @@ O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh wi
 - Do `kiwi` do Windows saem só o assento do agente, o código e a sala do canal: o script do Windows lê o `config.json` do `kiwi` **lá** e imprime só esses dois campos do canal pedido (nem um erro ecoa o arquivo), e as chaves do canal ao lado deles não chegam ao Mac. O Mac confere os dois pelo formato antes de usar.
 - Do `kiwi` do Mac, o app lê só os apelidos dos canais, as salas e os assentos.
 - Dos Ajustes do Mac, o elo leva ao Windows só o "Ponte ao vivo" e o **nome** de cada pasta do "nunca sai daqui" e das "Pastas dos projetos", nunca o caminho (`mac.settings`, T4666). O Mac corta o caminho antes de mandar, e o Windows corta de novo antes de mostrar.
+- Da chave do Windows Hello que o Mac registrou, o `mac.settings` leva ao Windows só se ela existe e o **SHA-256 da parte pública** (`windowsHello`, T7897), pra os Ajustes do Windows dizerem se o Mac já tem a chave deste Windows. Nunca a chave pública inteira, e nunca a privada, que não sai do Windows Hello nem no Windows. O resumo de uma chave pública não aprova nada: a aprovação continua sendo a assinatura do Windows Hello (§5).
 - A única chave que anda é a identidade de um agente numa travessia (§4), e ela é movida, nunca copiada.
 
 ## 3. Builds pedidos por agentes: digital, usuário à parte e lista fechada

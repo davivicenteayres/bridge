@@ -16,6 +16,7 @@ const read: SettingsView = {
 const macOnly = ["ponte", "stay-here", "project-folders"];
 
 const settings = {
+  windowsHello: null,
   liveCrossing: true,
   stayHere: ["private-notes", "taxes"],
   projectFolders: [
@@ -54,8 +55,18 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
     stayHere: null,
   });
   expect(parseMacView({ ...core, settings: null })?.settings).toBeNull();
+  const hello = (windowsHello: unknown) =>
+    parseMacView({ ...core, settings: { ...settings, windowsHello } })?.settings?.windowsHello;
+  const digest = "ab".repeat(32);
+  expect(hello(undefined)).toBeNull();
+  expect(hello({ registered: false })).toEqual({ registered: false, sha256: null });
+  expect(hello({ registered: true, sha256: digest })).toEqual({ registered: true, sha256: digest });
+  expect(hello({ registered: true, sha256: "AB".repeat(32) })).toBeUndefined();
+  expect(hello({ registered: "yes" })).toBeUndefined();
   expect(parseMacView({ ...core, settings: { ...settings, stayHere: [1] } })).toBeNull();
-  expect(parseMacView({ ...core, settings: { ...settings, liveCrossing: "yes" } })).toBeNull();
+  expect(
+    parseMacView({ ...core, settings: { ...settings, windowsHello: null, liveCrossing: "yes" } }),
+  ).toBeNull();
   expect(
     parseMacView({ ...core, settings: { ...settings, projectFolders: [{ project: "x" }] } }),
   ).toBeNull();
@@ -136,7 +147,7 @@ test("an old reading is marked on each group, never shown as now", () => {
 test("empty lists, an unreadable list and the bridge switched off are said in words", () => {
   const off: MacView = {
     ...live,
-    settings: { liveCrossing: false, stayHere: null, projectFolders: [] },
+    settings: { windowsHello: null, liveCrossing: false, stayHere: null, projectFolders: [] },
   };
   expect(group("ponte", off)?.rows[0]?.says).toEqual([texts.liveOff]);
   expect(group("stay-here", off)?.rows).toEqual([{ name: "Lista", says: [texts.stayHereUnread] }]);

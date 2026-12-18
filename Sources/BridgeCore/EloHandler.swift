@@ -277,7 +277,7 @@ public actor EloConversation {
             return EloOut.ok(
                 id, EloOut.History(sessions: history.sessions.map(EloOut.GameSession.init), problems: history.problems.isEmpty ? [] : [Elo.historyUnread]))
         case .macSettings:
-            return EloOut.ok(id, EloOut.Settings(await mac.settings()))
+            return EloOut.ok(id, EloOut.Settings(await mac.settings(), windowsHello: keys.key(named: EloOut.WindowsHello.keyName)))
         case .macPresets, .sessionStart, .sessionStop:
             return await sessionsAnswer(request, approved: approved)
         case .eloChallenge(let asked):
