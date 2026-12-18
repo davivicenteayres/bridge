@@ -439,6 +439,18 @@ if ($Demo) {
   finally {
     if (-not $removing.HasExited) { & taskkill /PID $removing.Id /T /F | Out-Null }
   }
+  $closing = Open-Bridge @("--demo", "--section", "bridge")
+  try {
+    $page = Wait-Page $closing { param($seen) $seen -contains "Desligar tudo" } "antes do Desligar tudo"
+    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Desligar tudo"
+    $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "depois do Desligar tudo"
+    Save-Screen (Join-Path $shots "bridge-windows-day-end-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "o 'Desligar tudo' devia abrir a confirmação 'Desligar todos os agentes?'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $closing.HasExited) { & taskkill /PID $closing.Id /T /F | Out-Null }
+  }
   $freeing = Open-Bridge @("--demo", "--demo-free", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
