@@ -77,6 +77,27 @@ pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
             .any(|argument| argument.as_ref() == DEMO_SHEET_FLAG)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemoTheme {
+    Light,
+    Dark,
+}
+
+pub fn demo_theme<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<DemoTheme> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    let has = |flag: &str| words.iter().any(|word| word.as_ref() == flag);
+    if has("--demo-dark") {
+        Some(DemoTheme::Dark)
+    } else if has("--demo-light") {
+        Some(DemoTheme::Light)
+    } else {
+        None
+    }
+}
+
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
 
 pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -883,6 +904,20 @@ mod tests {
         assert!(!wants_demo_free(["bridge", "--demo"]));
         assert!(!wants_demo_start(["bridge", "--demo-start"]));
         assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
+        assert_eq!(
+            demo_theme(["bridge", "--demo", "--demo-dark"]),
+            Some(DemoTheme::Dark)
+        );
+        assert_eq!(
+            demo_theme(["bridge", "--demo", "--demo-light"]),
+            Some(DemoTheme::Light)
+        );
+        assert_eq!(
+            demo_theme(["bridge", "--demo-light", "--demo", "--demo-dark"]),
+            Some(DemoTheme::Dark)
+        );
+        assert_eq!(demo_theme(["bridge", "--demo"]), None);
+        assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
         assert!(wants_demo_build_alert([
             "bridge",
             "--demo",

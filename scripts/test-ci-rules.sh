@@ -3,9 +3,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
 needs() {
-  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg unit "${4:-success}" '{
+  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg unit "${4:-success}" --arg prints "${5:-$3}" '{
     app: {result: "success", outputs: {}},
     changes: {result: $changes, outputs: (if $decided == "" then {} else {tauri: $decided} end)},
+    prints: {result: $prints, outputs: {}},
     static: {result: "success", outputs: {}},
     tauri: {result: $tauri, outputs: {}},
     unit: {result: $unit, outputs: {}}
@@ -33,6 +34,10 @@ ok falha "o tauri falhou num PR sem tauri" "$(needs success false failure)"
 ok falha "o test / unit falhou" "$(needs success false skipped failure)"
 ok falha "o test / unit foi pulado" "$(needs success false skipped skipped)"
 ok falha "o changes foi pulado" "$(needs skipped false skipped)"
+ok falha "os pares do Mac e do Windows falharam" "$(needs success true success success failure)"
+ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
+ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
+ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
 ok falha "falta um job" "$(needs success true success | jq 'del(.unit)')"
 ok falha "job a mais" "$(needs success true success | jq '.novo = {result: "success", outputs: {}}')"
 ok falha "lista vazia" "{}"
@@ -55,7 +60,7 @@ changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
-  scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
+  scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.swift scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv; do
   changed true "$file" "$file"$'\n'
 done
@@ -78,7 +83,11 @@ grep -q 'smoke-tauri.ps1' <<<"$tauri_job" || broken "o smoke do Windows continua
 grep -q 'weigh-tauri.ps1' <<<"$tauri_job" || broken "a pesagem do Windows fica no tauri / windows"
 grep -q 'scripts/size-tauri.ps1' <<<"$tauri_job" || broken "o tamanho do instalador e da pasta instalada passa pela régua no tauri / windows"
 grep -q 'scripts/test-ruler.ps1' <<<"$tauri_job" || broken "o teste da régua roda no tauri / windows"
-[ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri]" ] || broken "o ci-ok espera só changes, static, unit, app e tauri: $ci_ok_needs"
+[ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri, prints]" ] || broken "o ci-ok espera só changes, static, unit, app, tauri e prints: $ci_ok_needs"
+prints_job=$(job prints)
+grep -q 'needs: \[app, tauri\]' <<<"$prints_job" || broken "o prints / pairs espera o app (os prints do Mac) e o tauri (os do Windows)"
+grep -q 'side-by-side.swift' <<<"$prints_job" || broken "o prints / pairs monta os pares com o scripts/side-by-side.swift"
+grep -q 'prints-app.sh' <<<"$(job app)" || broken "o build / app grava os prints do Mac (scripts/prints-app.sh)"
 
 pack() {
   local want=$1 what=$2

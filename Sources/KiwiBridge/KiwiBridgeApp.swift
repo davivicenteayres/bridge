@@ -15,6 +15,9 @@ struct KiwiBridgeApp: App {
     init() {
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)
+        if let theme = DemoTheme.from(CommandLine.arguments, demo: Self.isDemo) {
+            NSApplication.shared.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
+        }
     }
 
     var body: some Scene {
