@@ -10,7 +10,8 @@ export type MoveResult =
   | { outcome: "refused" }
   | { outcome: "expired" }
   | { outcome: "failed"; why: string }
-  | { outcome: "notTried" };
+  | { outcome: "notTried" }
+  | { outcome: "unread" };
 
 export type MoveStep = { agent: number; agents: number; step: string; done: number; of: number };
 
@@ -34,6 +35,8 @@ export const moveTexts = {
   refused: "Recusado no Windows Hello: nada mudou no Mac.",
   expired: "O pedido venceu antes da aprovação: nada mudou no Mac.",
   notOffered: "O Mac não oferece essa ação.",
+  unread:
+    "O Mac respondeu num formato que esta Bridge não conhece, então não deu pra saber quem veio pra cá. Confira na aba Agentes.",
 };
 
 const doneWords: Record<MoveKind, (count: number) => string> = {
@@ -52,7 +55,7 @@ function parseResult(value: unknown): MoveResult | null {
   if (!isRecord(value)) return null;
   const outcome = value["outcome"];
   if (outcome === "done" || outcome === "notOffered" || outcome === "refused") return { outcome };
-  if (outcome === "expired" || outcome === "notTried") return { outcome };
+  if (outcome === "expired" || outcome === "notTried" || outcome === "unread") return { outcome };
   const why = value["why"];
   return outcome === "failed" && typeof why === "string" ? { outcome, why } : null;
 }
@@ -93,6 +96,8 @@ function whyWords(result: MoveResult): string {
       return result.why;
     case "notTried":
       return "";
+    case "unread":
+      return moveTexts.unread;
   }
 }
 
@@ -103,6 +108,8 @@ function stayedWords(count: number): string {
 }
 
 export function resultNote(kind: MoveKind, asked: number, results: MoveResult[]): MoveNote {
+  if (results.some((result) => result.outcome === "unread"))
+    return { text: moveTexts.unread, problem: true };
   const done = results.filter((result) => result.outcome === "done").length;
   const stayed = results.filter((result) => result.outcome === "notTried").length;
   const missed = results.find(

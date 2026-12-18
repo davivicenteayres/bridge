@@ -215,6 +215,7 @@ pub enum MoveOutcome {
     Expired,
     Failed(String),
     NotTried,
+    Unread,
 }
 
 pub type MoverFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, EloError>> + Send + 'a>>;
@@ -400,7 +401,7 @@ impl BatchAgent {
 }
 
 pub fn batch_outcomes(answer: &str, sessions: &[String]) -> Vec<MoveOutcome> {
-    let unknown = || vec![MoveOutcome::Failed(UNKNOWN_ANSWER.to_owned())];
+    let unknown = || vec![MoveOutcome::Unread];
     let Ok(read) = serde_json::from_str::<BatchAnswer>(answer) else {
         return unknown();
     };
@@ -518,6 +519,7 @@ pub enum MoveResult {
     Expired,
     Failed { why: String },
     NotTried,
+    Unread,
 }
 
 impl From<MoveOutcome> for MoveResult {
@@ -529,6 +531,7 @@ impl From<MoveOutcome> for MoveResult {
             MoveOutcome::Expired => Self::Expired,
             MoveOutcome::Failed(why) => Self::Failed { why },
             MoveOutcome::NotTried => Self::NotTried,
+            MoveOutcome::Unread => Self::Unread,
         }
     }
 }

@@ -727,6 +727,10 @@ async fn a_batch_that_stops_keeps_the_ones_not_tried_apart_from_the_failure() {
         as_json(&MoveOutcome::NotTried.into()),
         r#"{"outcome":"notTried"}"#
     );
+    assert_eq!(
+        as_json(&MoveOutcome::Unread.into()),
+        r#"{"outcome":"unread"}"#
+    );
 }
 
 #[tokio::test]
@@ -740,13 +744,7 @@ async fn an_answer_for_another_list_is_not_read_as_anyone_crossing() {
         mac.answer = Ok(answer.clone());
         let approver = FakeApprover::answering(signed());
         let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
-        assert_eq!(
-            outcomes,
-            vec![MoveOutcome::Failed(
-                crate::elo::moves::UNKNOWN_ANSWER.to_owned()
-            )],
-            "{answer}"
-        );
+        assert_eq!(outcomes, vec![MoveOutcome::Unread], "{answer}");
     }
 }
 

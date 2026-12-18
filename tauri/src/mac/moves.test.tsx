@@ -10,6 +10,7 @@ import type { MacAgent, MacView } from "./macView.ts";
 import { MoveNoteLine } from "./MoveNoteLine.tsx";
 import {
   canMove,
+  moveTexts,
   noMoves,
   noteOf,
   parseResults,
@@ -160,6 +161,15 @@ test("in a batch with one Hello, the ones not tried stay on the Mac and are neve
   expect(
     resultNote("toWindows", 2, [{ outcome: "failed", why: "caiu" }, { outcome: "notTried" }]).text,
   ).toBe("0 de 2 vieram pra cá. caiu 1 não foi tentado e continua no Mac.");
+});
+
+test("a batch answer this Bridge cannot read never says how many came", () => {
+  const results = parseResults([{ outcome: "unread" }]);
+  expect(results).toEqual([{ outcome: "unread" }]);
+  const note = resultNote("toWindows", 3, results ?? []);
+  expect(note).toEqual({ text: moveTexts.unread, problem: true });
+  expect(note.text).toContain("não deu pra saber quem veio");
+  expect(note.text).not.toContain("de 3 vieram");
 });
 
 test("while it runs, the step says which agent of how many", () => {
