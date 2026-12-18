@@ -711,6 +711,10 @@ sessões de verdade.
 3. **Limpar:** parar as 5 sessões pela Bridge, apagar as pastas e as conversas delas.
 → caixa **"Memória e CPU abaixo do teto, parado e com 5 sessões"**.
 
+**A régua da CPU (T7191):** a CPU não entra na régua do CI, porque varia demais no runner. O +25% dela
+se confere aqui, a cada fase da "cara do Mac" (spec #2818) que entrar: a Bridge instalada **parada** (passo
+1) vai até **0,09%**, os 0,07% do W10 de 18/12 (#6901, `docs/regua-windows.json`, `cpuAoVivo`) ×1,25.
+
 ## Caixas do "Done when" (#2818) e o passo que prova cada uma
 
 | Caixa | Passo |

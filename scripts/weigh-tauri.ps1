@@ -5,9 +5,12 @@ param(
   [double]$MaxCpu = 1,
   [ValidateScript({ $_ -gt 0 -and $_ % 2 -eq 1 })]
   [int]$Samples = 3,
-  [int]$Running = 0
+  [int]$Running = 0,
+  [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
+  [string]$RulerKey = ""
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "ruler.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture
@@ -89,7 +92,7 @@ function Measure-Once([int]$Top) {
 }
 
 $over = $false
-function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage) {
+function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB, [double]$CapCpu) {
   $weights = [System.Collections.Generic.List[object]]::new()
   for ($n = 1; $n -le $Samples; $n++) {
     $weight = Measure-Once $Top
@@ -111,15 +114,26 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage) {
   $mb = $middleMB.ToString("0.0", $invariant)
   $cpu = $middleCpu.ToString("0.00", $invariant)
   $peak = $largestPeak.ToString("0.0", $invariant)
-  Write-Output "${Label}: pico de $peak MB, o maior das $Samples medidas, e $cpu% de CPU de média em $Seconds s, a mediana delas ($mb MB de média), somando $processes processos (teto: $MaxMB MB no pico e $MaxCpu% de CPU)."
-  if ($largestPeak -gt $MaxMB -or $middleCpu -gt $MaxCpu) {
-    Write-Output "  passou do teto."
+  Write-Output "${Label}: pico de $peak MB, o maior das $Samples medidas, e $cpu% de CPU de média em $Seconds s, a mediana delas ($mb MB de média), somando $processes processos (teto: $(Format-Number $CapMB) MB no pico e $(Format-Number $CapCpu)% de CPU)."
+  if ($largestPeak -gt $CapMB) {
+    Write-Output (Format-Over "o pico de memória" $largestPeak $CapMB "MB")
+    $script:over = $true
+  }
+  if ($middleCpu -gt $CapCpu) {
+    Write-Output (Format-Over "a CPU (a mediana)" $middleCpu $CapCpu "%")
     $script:over = $true
   }
 }
 
+function Get-MemoryCap([string]$Sessions) {
+  $rule = Read-Ruler $Ruler
+  $base = [double]$rule.pesagem.PSObject.Properties[$Sessions].Value.picoMB
+  return Get-RulerCap $base ([double]$rule.fator) $MaxMB
+}
+
 if ($Running -ne 0) {
-  Test-Weight "a Bridge (pid $Running)" $Running $false
+  $capMB = if ($RulerKey) { Get-MemoryCap $RulerKey } else { $MaxMB }
+  Test-Weight "a Bridge (pid $Running)" $Running $false $capMB $MaxCpu
   if ($over) { exit 1 }
   exit 0
 }
@@ -127,12 +141,16 @@ if ($Running -ne 0) {
 if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
 }
+$rule = Read-Ruler $Ruler
+$cap0 = Format-Number (Get-MemoryCap "0")
+$cap5 = Format-Number (Get-MemoryCap "5")
+Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 sessões, $cap5 MB com 5). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
 foreach ($sessions in 0, 5) {
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions -PassThru
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    Test-Weight "demonstração com $sessions sessões" $app.Id $true
+    Test-Weight "demonstração com $sessions sessões" $app.Id $true (Get-MemoryCap "$sessions") $MaxCpu
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
