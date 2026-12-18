@@ -1,4 +1,4 @@
-param([int]$Seconds = 10, [int]$LoadSeconds = 30, [switch]$Demo, [switch]$Tray)
+param([int]$Seconds = 10, [int]$LoadSeconds = 50, [switch]$Demo, [switch]$Tray)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
@@ -11,12 +11,15 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+$settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
 
-function Save-Screen([string]$path) {
+function Save-Screen([string]$path, $box = $null) {
+  Start-Sleep -Milliseconds $settleMs
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  if ($null -ne $box) { $bounds = New-Object System.Drawing.Rectangle ([int]$box.X), ([int]$box.Y), ([int]$box.Width), ([int]$box.Height) }
   $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
   $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
@@ -25,9 +28,148 @@ function Save-Screen([string]$path) {
   $bitmap.Dispose()
 }
 
-function Read-Window([IntPtr]$handle) {
+function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
+  $window = Get-BridgeWindow $process
+  if ($null -eq $window) { throw "$what, a página já tinha aparecido, mas o processo não tem uma janela 'Bridge' pra ser posta dentro da tela antes do print." }
+  $handle = [IntPtr]$window.Current.NativeWindowHandle
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  $margin = 16
+  $width = [math]::Min(1120, $area.Width - 2 * $margin)
+  $height = [math]::Min(760, $area.Height - 2 * $margin)
+  $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
+  $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
+  Clear-OtherWindows $process.Id
+  Start-Sleep -Milliseconds 500
+  $state = $null
+  $tries = 0
+  while (-not $window.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state) -and $tries -lt 20) {
+    $tries++
+    Start-Sleep -Milliseconds 250
+  }
+  if ($null -eq $state) {
+    $about = $window.Current
+    throw "$what, a janela da Bridge devia deixar a acessibilidade mudar o estado dela (o WindowPattern), e em 5 s não deixou. A janela que o processo dá: '$($about.Name)', classe $($about.ClassName), $($about.ControlType.ProgrammaticName), handle $handle."
+  }
+  if ($tries -gt 0) { Write-Host "$what, o WindowPattern da janela só veio depois de $tries tentativa(s) de 250 ms (handle $handle)." }
+  if ($state.Current.WindowVisualState -ne [System.Windows.Automation.WindowVisualState]::Normal) {
+    $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+  }
+  $frame = $window.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+  $frame.Resize($width, $height)
+  $frame.Move($x, $y)
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ($area.Right - 2), ($area.Top + 2)
+  Start-Sleep -Milliseconds 800
+  $box = $window.Current.BoundingRectangle
+  if ($box.Bottom -gt $area.Bottom -or $box.Right -gt $area.Right -or $box.Left -lt $area.Left -or $box.Top -lt $area.Top) {
+    throw "$what, a janela devia caber na área de trabalho ($area), e ficou em $box."
+  }
+  $cursor = [System.Windows.Forms.Cursor]::Position
+  if ($box.Contains($cursor.X, $cursor.Y)) { throw "$what, o ponteiro devia ficar fora da janela ($box), e está em $cursor." }
+  [Microsoft.VisualBasic.Interaction]::AppActivate($process.Id)
+  Start-Sleep -Milliseconds 500
+  $top = Get-TopWindow ([System.Windows.Automation.AutomationElement]::FocusedElement)
+  if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
+    $focusable = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::IsKeyboardFocusableProperty, $true))
+    if ($null -ne $focusable) { $focusable.SetFocus() }
+    Start-Sleep -Milliseconds 500
+    $top = Get-TopWindow ([System.Windows.Automation.AutomationElement]::FocusedElement)
+  }
+  if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
+    throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
+  }
+  $behind = @()
+  $aside = @()
+  foreach ($other in @(Get-OtherWindows $process.Id)) {
+    $said = "$($other.Said), em $($other.Box)"
+    if ($other.Box.IntersectsWith($box)) { $behind += $said } else { $aside += $said }
+  }
+  if ($behind.Count -gt 0) { throw "$what, nenhuma janela devia ficar atrás da Bridge ($box), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ')." }
+  if ($aside.Count -gt 0) { Write-Host "$what, fora da janela da Bridge e fora do print: $($aside -join '; ')." }
+  return $box
+}
+
+function Get-BridgeWindow([System.Diagnostics.Process]$process) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $mine = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, "Bridge")
+  return $root.FindFirst([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.AndCondition]::new($mine, $named))
+}
+
+function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+  $top = $element
+  while ($null -ne $top) {
+    $parent = $walker.GetParent($top)
+    if ($null -eq $parent -or [System.Windows.Automation.Automation]::Compare($parent, $root)) { return $top }
+    $top = $parent
+  }
+  return $null
+}
+
+function Get-OtherWindows([int]$keep) {
+  $skip = @("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW")
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+  foreach ($other in $windows) {
+    try {
+      $about = $other.Current
+      $box = $about.BoundingRectangle
+      if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $box.IsEmpty) { continue }
+      $pattern = $null
+      if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
+      [pscustomobject]@{ Element = $other; ClassName = $about.ClassName; Box = $box; Said = "'$($about.Name)' ($($about.ClassName), pid $($about.ProcessId))" }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException] {
+      # A janela fechou enquanto era lida, então ela já não está à vista.
+    }
+  }
+}
+
+function Clear-OtherWindows([int]$keep) {
+  $passes = if ($env:GITHUB_ACTIONS -eq "true") { 3 } else { 1 }
+  for ($pass = 1; $pass -le $passes; $pass++) {
+    $left = @(Get-OtherWindows $keep)
+    if ($left.Count -eq 0) { return }
+    Clear-WindowsOnce $left
+    Start-Sleep -Milliseconds 500
+  }
+}
+
+function Clear-WindowsOnce($windows) {
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  foreach ($other in $windows) {
+    $done = "ficou onde estava"
+    try {
+      $state = $null
+      $move = $null
+      $hasState = $other.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)
+      if ($hasState -and $env:GITHUB_ACTIONS -eq "true" -and $other.ClassName -eq "#32770") {
+        $state.Close()
+        $done = "fechada, porque é um diálogo que a máquina do CI deixou aberto"
+      }
+      elseif ($hasState -and $state.Current.CanMinimize) {
+        $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Minimized)
+        $done = "minimizada"
+      }
+      elseif ($other.Element.TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$move) -and $move.Current.CanMove) {
+        $move.Move($screen.Right + 100, $screen.Bottom + 100)
+        $done = "movida pra fora da tela"
+      }
+    }
+    catch {
+      # Uma janela que não deixa mexer fica onde está; a checagem do fim diz se ela ficou atrás da Bridge.
+      $done = "ficou onde estava ($($_.Exception.Message))"
+    }
+    Write-Host "antes do print, a janela $($other.Said), em $($other.Box): $done."
+  }
+}
+
+function Read-Window([IntPtr]$handle, [switch]$Visible) {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+  $frame = $window.Current.BoundingRectangle
   $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  if ($Visible) { $all = @($all | Where-Object { Test-OnScreen $_.Current.IsOffscreen $_.Current.BoundingRectangle $frame }) }
   return @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
 }
 
@@ -223,7 +365,8 @@ if ($Demo) {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
         $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "na demonstração, na aba '$section' ($theme)"
-        Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png")
+        $box = if ($page.Ready) { Set-ShotFrame $tab "na aba '$section' ($theme)" } else { $null }
+        Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png") $box
         if (-not $page.Ready) { Fail-Page $page "na demonstração, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
       }
       finally {
@@ -245,7 +388,8 @@ if ($Demo) {
           $texts = $page.Texts
           $read = $page.Waited
           Start-Sleep -Seconds 2
-          Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png")
+          $box = if ($page.Ready) { Set-ShotFrame $look "com --demo-glass $glass, na aba '$section' ($theme)" } else { $null }
+          Save-Screen (Join-Path $shots "bridge-windows-glass-$glass-$section-$theme-$sha.png") $box
           $lookLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($look.Id)\Logs\bridge.log"
           $loaded = Get-LoadTime $lookLog $look.Id
           $kicked = (Test-Path -LiteralPath $lookLog) -and (Select-String -LiteralPath $lookLog -SimpleMatch "a janela pediu o endere" -Quiet)
@@ -266,7 +410,7 @@ if ($Demo) {
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
     $title = "Nova sess$([char]0xE3)o no Windows"
-    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-new-session"
+    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-new-session" -Visible
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
     if ($texts -notcontains $title) { Fail-Page $page "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O que ela diz: $($texts -join ' | ')" }
@@ -288,7 +432,7 @@ if ($Demo) {
   $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
   try {
     $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"
-    $page = Wait-Page $trayAsk { param($seen) $seen -contains $choice } "com --demo-tray-ask"
+    $page = Wait-Page $trayAsk { param($seen) $seen -contains $choice } "com --demo-tray-ask" -Visible
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-tray-ask-$sha.png")
     if ($texts -notcontains $choice) { Fail-Page $page "com --demo-tray-ask, o pedido da bandeja devia abrir a Ponte com as duas escolhas ('$choice'). O que ela diz: $($texts -join ' | ')" }
@@ -301,7 +445,7 @@ if ($Demo) {
     Start-Sleep -Seconds 6
     if ($card.HasExited) { Stop-Exited $card "na demonstração, o app fechou sozinho com o cartão de aprovação" }
     $approve = "Aprovar com o Windows Hello"
-    $page = Wait-Page $card { param($seen) $seen -contains $approve } "com --demo-approval"
+    $page = Wait-Page $card { param($seen) $seen -contains $approve } "com --demo-approval" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-approval-$sha.png")
     if ($said -notcontains $approve -or $said -notcontains "Desligar tudo no Mac") {
@@ -317,7 +461,7 @@ if ($Demo) {
     if ($stuck.HasExited) { Stop-Exited $stuck "na demonstração, o app fechou sozinho com a travessia presa" }
     $title = "A travessia do b2 ficou no meio"
     $note = "O `"Devolver ao Windows`" se faz na Bridge do Mac, por enquanto."
-    $page = Wait-Page $stuck { param($seen) $seen -contains $title } "com --demo-stuck"
+    $page = Wait-Page $stuck { param($seen) $seen -contains $title } "com --demo-stuck" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-stuck-$sha.png")
     if ($said -notcontains $title -or $said -notcontains $note) {
@@ -332,7 +476,7 @@ if ($Demo) {
     Start-Sleep -Seconds 6
     if ($first.HasExited) { Stop-Exited $first "na demonstração, o app fechou sozinho com a pergunta da primeira abertura" }
     $question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
-    $page = Wait-Page $first { param($seen) $seen -contains $question } "com --demo-ask"
+    $page = Wait-Page $first { param($seen) $seen -contains $question } "com --demo-ask" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-ask-$sha.png")
     if ($said -notcontains $question) {
@@ -347,7 +491,7 @@ if ($Demo) {
     Start-Sleep -Seconds 6
     if ($sheet.HasExited) { Stop-Exited $sheet "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac" }
     $title = "Nova sessão no Mac"
-    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-start"
+    $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-start" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-start-$sha.png")
     if ($said -notcontains $title) {

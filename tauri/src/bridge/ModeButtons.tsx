@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Modal } from "../shell/Modal.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
@@ -136,21 +137,8 @@ export function ConfirmFree({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const shown = dialog.current;
-    if (shown && !shown.open) shown.showModal();
-    return () => shown?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
+    <Modal onCancel={() => onCancel()}>
       <Glass className="ask" tint="red" label="Liberar o Windows?">
         <h2 className="ask-title">Liberar o Windows?</h2>
         <p className="ask-message">{freeMessage(target, agents, minutes)}</p>
@@ -163,7 +151,7 @@ export function ConfirmFree({
           </button>
         </div>
       </Glass>
-    </dialog>
+    </Modal>
   );
 }
 

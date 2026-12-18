@@ -1,0 +1,209 @@
+export const BRIDGE_THEME = "bridge";
+
+export type ThemeSide = "dark" | "light";
+
+export type ColorTheme = {
+  id: string;
+  name: string;
+  appearance: ThemeSide;
+  colors: Record<string, string>;
+};
+
+export const pillStates = ["live", "decide", "alert"] as const;
+
+export type Derived = {
+  "on-accent": string;
+  "live-text": string;
+  "decide-text": string;
+  "alert-text": string;
+};
+
+export type BundledTheme = ColorTheme & { derived: Derived };
+
+export type LeftOut = { id: string; name: string; why: string };
+
+export type ThemeBook = { tokens: string[]; themes: ColorTheme[]; left: LeftOut[] };
+
+const themeId = /^[a-z0-9-]{1,64}$/;
+const hex = /^#[0-9a-f]{6}$/;
+const rgba = /^rgb\((\d{1,3}) (\d{1,3}) (\d{1,3}) \/ (0|1|0?\.\d{1,4})\)$/;
+
+export const measuredTokens = [
+  "bg",
+  "bg-2",
+  "ink",
+  "ink-2",
+  "ink-3",
+  "accent",
+  "live",
+  "decide",
+  "alert",
+] as const;
+
+export const pillTint = 0.15;
+
+const inkStep = 0.05;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isThemeId(id: string): boolean {
+  return themeId.test(id);
+}
+
+export function isColor(value: string): boolean {
+  if (hex.test(value)) return true;
+  const parts = rgba.exec(value);
+  if (parts === null) return false;
+  return parts.slice(1, 4).every((part) => Number(part) <= 255);
+}
+
+function stringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value.filter((item): item is string => typeof item === "string");
+  return list.length === value.length ? list : null;
+}
+
+function readTheme(value: unknown, tokens: string[]): ColorTheme | null {
+  if (!isRecord(value)) return null;
+  const { id, name, appearance, colors } = value;
+  if (typeof id !== "string" || !isThemeId(id) || id === BRIDGE_THEME) return null;
+  if (typeof name !== "string" || name.length === 0) return null;
+  const side: ThemeSide | null =
+    appearance === "dark" || appearance === "light" ? appearance : null;
+  if (side === null) return null;
+  if (!isRecord(colors) || Object.keys(colors).length !== tokens.length) return null;
+  const read: Record<string, string> = {};
+  for (const token of tokens) {
+    const color = colors[token];
+    if (typeof color !== "string" || !isColor(color)) return null;
+    read[token] = color;
+  }
+  for (const token of measuredTokens) {
+    if (!hex.test(read[token] ?? "")) return null;
+  }
+  const theme: ColorTheme = { id, name, appearance: side, colors: read };
+  const derived = value["derived"];
+  if (derived === undefined) return theme;
+  const expected = derivedOf(theme);
+  if (!isRecord(derived) || expected === null) return null;
+  const same =
+    Object.keys(derived).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([key, color]) => derived[key] === color);
+  return same ? theme : null;
+}
+
+function readLeftOut(value: unknown): LeftOut | null {
+  if (!isRecord(value)) return null;
+  const { id, name, why } = value;
+  if (typeof id !== "string" || typeof name !== "string" || typeof why !== "string") return null;
+  return { id, name, why };
+}
+
+export function parseThemeBook(value: unknown): ThemeBook | null {
+  if (!isRecord(value)) return null;
+  const tokens = stringList(value["tokens"]);
+  const themes = value["themes"];
+  const left = value["left"] ?? [];
+  if (tokens === null || !Array.isArray(themes) || !Array.isArray(left)) return null;
+  if (!measuredTokens.every((token) => tokens.includes(token))) return null;
+  const read = themes.map((theme) => readTheme(theme, tokens));
+  const kept = read.filter((theme): theme is ColorTheme => theme !== null);
+  const ids = new Set(kept.map((theme) => theme.id));
+  if (kept.length !== themes.length || ids.size !== kept.length) return null;
+  const leftOut = left.map(readLeftOut).filter((item): item is LeftOut => item !== null);
+  return { tokens, themes: kept, left: leftOut };
+}
+
+export function chosenTheme(book: ThemeBook, id: string | null): ColorTheme | null {
+  if (id === null || !isThemeId(id)) return null;
+  return book.themes.find((theme) => theme.id === id) ?? null;
+}
+
+type Rgb = [number, number, number];
+
+function rgbOf(color: string): Rgb {
+  const value = Number.parseInt(color.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function channel(value: number): number {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance([r, g, b]: Rgb): number {
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function ratioOf(a: Rgb, b: Rgb): number {
+  const one = luminance(a);
+  const other = luminance(b);
+  return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+}
+
+export function contrast(a: string, b: string): number {
+  return ratioOf(rgbOf(a), rgbOf(b));
+}
+
+function mixed(top: Rgb, under: Rgb, share: number): Rgb {
+  return [0, 1, 2].map((i) =>
+    Math.round((top[i] ?? 0) * share + (under[i] ?? 0) * (1 - share)),
+  ) as Rgb;
+}
+
+export function onAccent(accent: string): "#000000" | "#ffffff" {
+  return contrast("#000000", accent) >= contrast("#ffffff", accent) ? "#000000" : "#ffffff";
+}
+
+function hexOf([r, g, b]: Rgb): string {
+  return `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function pillText(theme: ColorTheme, state: (typeof pillStates)[number]): string | null {
+  const color = rgbOf(theme.colors[state] ?? "#000000");
+  const ink = rgbOf(theme.colors["ink"] ?? "#000000");
+  const pill = mixed(color, rgbOf(theme.colors["bg-2"] ?? "#000000"), pillTint);
+  for (let step = 0; step <= 1 / inkStep; step += 1) {
+    const text = mixed(ink, color, step * inkStep);
+    if (ratioOf(text, pill) >= 3) return hexOf(text);
+  }
+  return null;
+}
+
+export function derivedOf(theme: ColorTheme): Derived | null {
+  const live = pillText(theme, "live");
+  const decide = pillText(theme, "decide");
+  const alert = pillText(theme, "alert");
+  if (live === null || decide === null || alert === null) return null;
+  const accent = theme.colors["accent"] ?? "#000000";
+  return {
+    "on-accent": onAccent(accent),
+    "live-text": live,
+    "decide-text": decide,
+    "alert-text": alert,
+  };
+}
+
+function shown(ratio: number): string {
+  return `${ratio.toFixed(2).replace(".", ",")}:1`;
+}
+
+export function contrastProblems(theme: ColorTheme): string[] {
+  const color = (token: string): string => theme.colors[token] ?? "#000000";
+  const problems: string[] = [];
+  const need = (what: string, ratio: number, floor: number): void => {
+    if (ratio < floor) problems.push(`${what}: ${shown(ratio)}, abaixo de ${shown(floor)}`);
+  };
+  need("ink sobre bg", contrast(color("ink"), color("bg")), 4.5);
+  need("ink sobre bg-2", contrast(color("ink"), color("bg-2")), 4.5);
+  need("ink-2 sobre bg-2", contrast(color("ink-2"), color("bg-2")), 4.5);
+  need("ink-3 sobre bg-2", contrast(color("ink-3"), color("bg-2")), 3);
+  for (const state of pillStates) {
+    if (pillText(theme, state) === null) problems.push(`selo ${state}: nem o ink chega a 3,00:1`);
+  }
+  const accent = color("accent");
+  need(`${onAccent(accent)} sobre accent`, contrast(onAccent(accent), accent), 4.5);
+  return problems;
+}
