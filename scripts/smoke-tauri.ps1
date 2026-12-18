@@ -318,7 +318,7 @@ if ($Demo) {
   $freeing = Open-Bridge @("--demo", "--demo-free", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
-    if ($freeing.HasExited) { throw "na demonstração, o app fechou sozinho liberando o Windows (saída $($freeing.ExitCode))." }
+    if ($freeing.HasExited) { Stop-Exited $freeing "na demonstração, o app fechou sozinho liberando o Windows" }
     $waits = @()
     for ($i = 0; $i -lt 30 -and $waits.Count -eq 0; $i++) {
       $freeing.Refresh()
@@ -345,7 +345,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura da folha Nova sessão no Mac e da espera do Liberar em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac e da espera do Liberar em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {
