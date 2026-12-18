@@ -101,14 +101,26 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
 }
 
 function Get-VisibleBox([System.Windows.Automation.AutomationElement]$window, $box) {
-  $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TitleBar)
-  $bar = $window.FindFirst([System.Windows.Automation.TreeScope]::Children, $kind)
-  $side = if ($null -ne $bar) { [math]::Round($bar.Current.BoundingRectangle.Left - $box.Left) } else { -1 }
+  $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  $inner = $null
+  $from = "a barra de título"
+  $child = $walker.GetFirstChild($window)
+  while ($null -ne $child -and $null -eq $inner) {
+    if ($child.Current.ControlType.Id -eq [System.Windows.Automation.ControlType]::TitleBar.Id) { $inner = $child.Current.BoundingRectangle }
+    $child = $walker.GetNextSibling($child)
+  }
+  if ($null -eq $inner) {
+    $from = "a página da Bridge"
+    $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+    $page = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $kind)
+    if ($null -ne $page) { $inner = $page.Current.BoundingRectangle }
+  }
+  $side = if ($null -ne $inner) { [math]::Round($inner.Left - $box.Left) } else { -1 }
   if ($side -le 0 -or $side -gt 16) {
-    if (-not $script:borderSaid) { Write-Host "o print usa a caixa inteira da janela: a borda invisível não deu pra medir pela barra de título (deu $side)."; $script:borderSaid = $true }
+    if (-not $script:borderSaid) { Write-Host "o print usa a caixa inteira da janela: a borda invisível não deu pra medir (pela barra de título nem pela página, deu $side)."; $script:borderSaid = $true }
     return $box
   }
-  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida pela barra de título."; $script:borderSaid = $true }
+  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida por $from."; $script:borderSaid = $true }
   return New-Object System.Windows.Rect ($box.Left + $side), $box.Top, ($box.Width - 2 * $side), ($box.Height - $side)
 }
 
@@ -144,12 +156,23 @@ function Get-OtherWindows([int]$keep) {
 }
 
 function Clear-OtherWindows([int]$keep) {
-  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  foreach ($other in @(Get-OtherWindows $keep)) {
-    if ($env:GITHUB_ACTIONS -ne "true") {
+  if ($env:GITHUB_ACTIONS -ne "true") {
+    foreach ($other in @(Get-OtherWindows $keep)) {
       Write-Host "antes do print, a janela $($other.Said), em $($other.Box): ficou onde estava, porque fora do CI o smoke não mexe nas janelas da pessoa."
-      continue
     }
+    return
+  }
+  for ($pass = 1; $pass -le 3; $pass++) {
+    $left = @(Get-OtherWindows $keep)
+    if ($left.Count -eq 0) { return }
+    Clear-WindowsOnce $left
+    Start-Sleep -Milliseconds 500
+  }
+}
+
+function Clear-WindowsOnce($windows) {
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  foreach ($other in $windows) {
     $done = "ficou onde estava"
     try {
       $state = $null
