@@ -9,7 +9,8 @@
   },
   "tamanho": {
     "instaladorBytes": 1642379,
-    "pastaInstaladaBytes": null
+    "pastaInstaladaBytes": 4458594,
+    "pastaInstaladaMedidaEm": { "sha": "78afe3e3dfce6a36032b74309266d2b12705ed5f", "run": 50218877162 }
   },
   "cpuAoVivo": { "sha": "4464d1c3a5dc79f9a5aab3d24d7b298efc0926ff", "passo": "W10", "mensagem": 6901, "paradaPorcento": 0.07 }
 }
