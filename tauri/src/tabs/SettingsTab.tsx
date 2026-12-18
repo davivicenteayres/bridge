@@ -255,7 +255,9 @@ export function SettingsTab({
   }
 
   const onWindows = hereComputer(here) === "windows";
-  const pair = onWindows ? <LivePairCard link={link} /> : undefined;
+  const pair = onWindows ? (
+    <LivePairCard link={link} onMac={mac?.settings?.windowsHello ?? null} />
+  ) : undefined;
   const look = onWindows ? <GlassCard source={glass} /> : undefined;
   return (
     <SettingsScreen

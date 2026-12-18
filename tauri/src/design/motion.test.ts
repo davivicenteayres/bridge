@@ -102,7 +102,11 @@ test("the smoke waits out the longest motion before each print, so the pairs com
 });
 
 test("CI traces with the Windows animations on, since the runner ships with them off", () => {
-  expect(ci).toContain("run: ./scripts/trace-tauri.ps1 -TurnOnMotion\n");
+  const traces = [...ci.matchAll(/run: \.\/scripts\/trace-tauri\.ps1([^\n]*)\n/g)].map(
+    (match) => match[1] ?? "",
+  );
+  expect(traces.length).toBeGreaterThanOrEqual(3);
+  expect(traces.filter((each) => !each.includes("-TurnOnMotion"))).toEqual([]);
 });
 
 function rules(): { selectors: string[]; body: string }[] {

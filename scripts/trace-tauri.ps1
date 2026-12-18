@@ -1,8 +1,14 @@
-param([int]$WaitSeconds = 120, [switch]$TurnOnMotion)
+param(
+  [int]$WaitSeconds = 120,
+  [ValidateSet("", "mica", "acrylic")]
+  [string]$Glass = "",
+  [switch]$TurnOnMotion
+)
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "glass-line.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
-$out = Join-Path $root "tauri\target\trace"
+$out = if ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
 if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
 }
@@ -30,7 +36,9 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   Write-Output "as animações do Windows estavam $(if ($was -ne 0) { 'ligadas' } else { 'desligadas' }); ficam ligadas durante o trace."
 }
 
-$app = Start-Process -FilePath $exe -ArgumentList @("--demo", "--demo-trace") -PassThru
+$arguments = @("--demo", "--demo-trace")
+if ($Glass) { $arguments += @("--demo-glass", $Glass) }
+$app = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
 $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
 $log = Join-Path $folder "Logs\bridge.log"
 function Get-Tail {
@@ -39,6 +47,7 @@ function Get-Tail {
 }
 
 try {
+  if ($Glass) { Write-Output "vidro $($Glass): $(Assert-Glass $app $Glass)" }
   $found = $false
   for ($i = 0; $i -lt $WaitSeconds * 2 -and -not $found; $i++) {
     Start-Sleep -Milliseconds 500
@@ -55,13 +64,15 @@ try {
   try {
     $judgeArgs = @((Join-Path $out "bridge.log"), (Join-Path $out "numeros.json"))
     if ($TurnOnMotion) { $judgeArgs += "--needs-motion" }
+    $judgeArgs += @("--glass", $(if ($Glass) { $Glass } else { "nenhum" }))
     & bun trace/judge.ts @judgeArgs
     $code = $LASTEXITCODE
   } finally {
     Pop-Location
   }
-  if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge (saída $code): o motivo está nas linhas acima." }
-  Write-Output "o trace de fluidez passou: a página mediu a si mesma na demonstração e escreveu os números no log. O numeros.json está em $out."
+  if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge$(if ($Glass) { " com o vidro $Glass" }) (saída $code): o motivo está nas linhas acima." }
+  $which = if ($Glass) { " com o vidro $Glass" } else { "" }
+  Write-Output "o trace de fluidez passou$($which): a página mediu a si mesma na demonstração e escreveu os números no log. O numeros.json está em $out."
 } finally {
   if (-not $app.HasExited) {
     & taskkill /PID $app.Id /T /F | Out-Null

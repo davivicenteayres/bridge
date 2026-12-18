@@ -128,13 +128,29 @@ export function summary(report: Report): string[] {
       : "as animações rodaram: o sistema não pediu menos movimento.",
     report.windowGlass === "nenhum"
       ? "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro)."
-      : `vidro da janela: ${report.windowGlass === "mica" ? "Mica" : "Acrylic"}, sem o desfoque dos cartões em CSS.`,
+      : `vidro da janela: ${GLASS_NAMES[report.windowGlass]}, sem o desfoque dos cartões em CSS.`,
   ];
 }
 
-export type Motion = "required" | "noted";
+export type Expected = { motion: "required" | "noted"; glass: Report["windowGlass"] | null };
 
-export function judge(report: Report, limits: Limits = LIMITS, motion: Motion = "noted"): string[] {
+export const NOTHING_EXPECTED: Expected = { motion: "noted", glass: null };
+
+const GLASS_NAMES: Record<Report["windowGlass"], string> = {
+  mica: "Mica",
+  acrylic: "Acrylic",
+  nenhum: "Nenhum",
+};
+
+export function parseGlass(word: string | undefined): Report["windowGlass"] | null {
+  return word === "mica" || word === "acrylic" || word === "nenhum" ? word : null;
+}
+
+export function judge(
+  report: Report,
+  limits: Limits = LIMITS,
+  expected: Expected = NOTHING_EXPECTED,
+): string[] {
   const problems: string[] = [];
   if (report.steps.length === 0 || report.frames === 0)
     problems.push("o roteiro não trouxe nenhum passo ou nenhum quadro.");
@@ -158,13 +174,13 @@ export function judge(report: Report, limits: Limits = LIMITS, motion: Motion = 
     problems.push(
       `parada, a página pediu ${report.idleAnimationFrames} requestAnimationFrame, o teto é ${limits.idleAnimationFrames}.`,
     );
-  if (report.reducedMotion && motion === "required")
+  if (report.reducedMotion && expected.motion === "required")
     problems.push(
       "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
     );
-  if (report.windowGlass !== "nenhum" && motion === "required")
+  if (expected.glass !== null && report.windowGlass !== expected.glass)
     problems.push(
-      "o trace rodou com o vidro da janela ligado, que tira o desfoque dos cartões: a régua vale pro vidro Nenhum, o caso mais caro.",
+      `o trace rodou com o vidro da janela ${GLASS_NAMES[report.windowGlass]}, e o pedido era ${GLASS_NAMES[expected.glass]}.`,
     );
   if (report.idleAnimations > limits.idleAnimations)
     problems.push(

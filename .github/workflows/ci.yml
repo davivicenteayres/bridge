@@ -169,6 +169,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-ruler.ps1
+      - name: a measure with a glass only counts when the window took that glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-glass-line.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
@@ -234,6 +239,21 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/trace-tauri.ps1 -TurnOnMotion
+      - name: weigh the demo with each window glass, one measure per glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/weigh-tauri.ps1 -Glass mica,acrylic -Samples 1
+      - name: trace the smoothness with the Mica glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -Glass mica -TurnOnMotion
+      - name: trace the smoothness with the Acrylic glass
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -Glass acrylic -TurnOnMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:

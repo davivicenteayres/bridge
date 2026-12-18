@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { LIMITS, judge, parseReport, reportFromLog, summary, type Report } from "./analyze.ts";
+import {
+  LIMITS,
+  judge,
+  parseGlass,
+  parseReport,
+  reportFromLog,
+  summary,
+  type Report,
+} from "./analyze.ts";
 
 const good: Report = {
   steps: [
@@ -59,7 +67,7 @@ test("within the limits passes, and each number over says which and by how much"
         windowGlass: "mica",
       },
       LIMITS,
-      "required",
+      { motion: "required", glass: "nenhum" },
     ),
   ).toEqual([
     "aba Ponte levou 200 ms do clique ao quadro, o teto é 50 ms.",
@@ -68,7 +76,7 @@ test("within the limits passes, and each number over says which and by how much"
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
     "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
-    "o trace rodou com o vidro da janela ligado, que tira o desfoque dos cartões: a régua vale pro vidro Nenhum, o caso mais caro.",
+    "o trace rodou com o vidro da janela Mica, e o pedido era Nenhum.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
 });
@@ -99,6 +107,17 @@ test("the summary says each number in words", () => {
 test("less motion fails only where the trace turned the animations on; elsewhere it is only noted", () => {
   const still = { ...good, reducedMotion: true };
   expect(judge(still)).toEqual([]);
-  expect(judge(still, LIMITS, "required")).toHaveLength(1);
+  expect(judge(still, LIMITS, { motion: "required", glass: null })).toHaveLength(1);
   expect(summary(still)).toContain("o sistema pediu menos movimento: nenhuma animação rodou.");
+});
+
+test("each glass is judged against the glass the script asked for", () => {
+  const mica = { ...good, windowGlass: "mica" as const };
+  expect(judge(mica, LIMITS, { motion: "required", glass: "mica" })).toEqual([]);
+  expect(judge(good, LIMITS, { motion: "required", glass: "acrylic" })).toEqual([
+    "o trace rodou com o vidro da janela Nenhum, e o pedido era Acrylic.",
+  ]);
+  expect(parseGlass("acrylic")).toBe("acrylic");
+  expect(parseGlass("vidro")).toBeNull();
+  expect(parseGlass(undefined)).toBeNull();
 });
