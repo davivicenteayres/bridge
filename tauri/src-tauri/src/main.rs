@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accent;
 mod agents;
 mod build_alert;
 mod elo;
@@ -201,11 +202,14 @@ fn main() -> ExitCode {
             }
             let chosen = settings_file.window_glass();
             let glass = glass::GlassNow::at_opening(Computer::current(), chosen);
-            if let Err(why) = window::open_main(app, demo, glass.in_use()) {
-                in_setup.closing(&why, Level::Error);
-                eprintln!("{why}");
-                app.handle().exit(1);
-                return Ok(());
+            match window::open_main(app, demo, glass.in_use()) {
+                Ok(opened) => window::watch_page_start(app, opened),
+                Err(why) => {
+                    in_setup.closing(&why, Level::Error);
+                    eprintln!("{why}");
+                    app.handle().exit(1);
+                    return Ok(());
+                }
             }
             bridge_core::log::write(
                 Level::Info,
@@ -267,8 +271,11 @@ fn main() -> ExitCode {
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
-        .on_page_load(|_, payload| {
+        .on_page_load(|webview, payload| {
             let finished = matches!(payload.event(), PageLoadEvent::Finished);
+            if !finished && let Some(started) = webview.try_state::<window::PageStarted>() {
+                started.heard();
+            }
             bridge_core::log::write(
                 Level::Info,
                 Area::App,
@@ -281,8 +288,11 @@ fn main() -> ExitCode {
         .manage(elo)
         .manage(mac_moves::Moves::default())
         .manage(log_place::FontSaid::default())
+        .manage(accent::AccentSaid::default())
         .manage(trace::TraceMode::from_args())
+        .manage(window::PageStarted::default())
         .invoke_handler(tauri::generate_handler![
+            accent::accent_colors,
             glass::glass_in_use,
             glass::glass_choices,
             glass::choose_glass,

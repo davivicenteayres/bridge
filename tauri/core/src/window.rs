@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+use crate::autostart::PageWaiter;
+use crate::computer::Computer;
+
 pub const WEBVIEW_BUSY: &str = "A pasta do WebView2 ainda está em uso por uma Bridge que fechou; abra de novo em alguns segundos.";
 pub const OPEN_TRIES: u32 = 10;
 pub const OPEN_WAIT: Duration = Duration::from_millis(500);
@@ -46,11 +49,124 @@ pub fn retried_line(tries: u32) -> String {
     )
 }
 
+pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);
+pub const KICKED_LINE: &str =
+    "A página não começou a carregar em 10 s; a janela pediu o endereço do app de novo.";
+
+pub const fn app_url(computer: Computer, https: bool) -> &'static str {
+    match (computer, https) {
+        (Computer::Windows, false) => "http://tauri.localhost/",
+        (Computer::Windows, true) => "https://tauri.localhost/",
+        (Computer::Mac, _) => "tauri://localhost/",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageStart {
+    Started,
+    Kicked,
+    KickFailed(String),
+}
+
+impl PageStart {
+    pub fn line(&self) -> Option<String> {
+        match self {
+            Self::Started => None,
+            Self::Kicked => Some(KICKED_LINE.to_owned()),
+            Self::KickFailed(why) => Some(format!(
+                "A página não começou a carregar em 10 s, e a janela não conseguiu pedir o endereço do app de novo: {why}"
+            )),
+        }
+    }
+}
+
+pub async fn start_or_kick(
+    started: PageWaiter,
+    limit: Duration,
+    kick: impl FnOnce() -> Result<(), String>,
+) -> PageStart {
+    if started.heard_within(limit).await {
+        return PageStart::Started;
+    }
+    match kick() {
+        Ok(()) => PageStart::Kicked,
+        Err(why) => PageStart::KickFailed(why),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
 
     use super::*;
+    use crate::autostart::PageReport;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_stays_silent_until_the_limit_gets_one_new_navigation() {
+        let report = PageReport::default();
+        let kicks = std::cell::Cell::new(0);
+        let started = tokio::time::Instant::now();
+        let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+            kicks.set(kicks.get() + 1);
+            Ok(())
+        })
+        .await;
+        assert_eq!(outcome, PageStart::Kicked);
+        assert_eq!(kicks.get(), 1);
+        assert_eq!(started.elapsed(), PAGE_START_LIMIT);
+        assert_eq!(outcome.line().as_deref(), Some(KICKED_LINE));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_starts_in_time_is_left_alone() {
+        let report = std::sync::Arc::new(PageReport::default());
+        let waiting = tokio::spawn(start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+            Err("não devia pedir de novo".to_owned())
+        }));
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        report.heard();
+        assert_eq!(waiting.await.ok(), Some(PageStart::Started));
+        assert_eq!(PageStart::Started.line(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_started_loading_is_never_cut_however_slow_it_is() {
+        let report = PageReport::default();
+        report.heard();
+        let kicks = std::cell::Cell::new(0);
+        let watching = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+            kicks.set(kicks.get() + 1);
+            Ok(())
+        });
+        tokio::time::sleep(PAGE_START_LIMIT * 3).await;
+        assert_eq!(watching.await, PageStart::Started);
+        assert_eq!(kicks.get(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_navigation_that_fails_says_why_in_the_log() {
+        let report = PageReport::default();
+        let outcome = start_or_kick(report.waiter(), PAGE_START_LIMIT, || {
+            Err("a janela já fechou".to_owned())
+        })
+        .await;
+        assert_eq!(
+            outcome,
+            PageStart::KickFailed("a janela já fechou".to_owned())
+        );
+        assert!(
+            outcome
+                .line()
+                .is_some_and(|line| line.ends_with("a janela já fechou"))
+        );
+    }
+
+    #[test]
+    fn the_app_address_follows_the_computer_and_the_scheme() {
+        assert_eq!(app_url(Computer::Windows, false), "http://tauri.localhost/");
+        assert_eq!(app_url(Computer::Windows, true), "https://tauri.localhost/");
+        assert_eq!(app_url(Computer::Mac, false), "tauri://localhost/");
+    }
 
     const BUSY: &str = "runtime error: failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x800700AA), message: \"The requested resource is in use.\" })";
 

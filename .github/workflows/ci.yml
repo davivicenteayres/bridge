@@ -65,6 +65,8 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
+      - name: page waits
+        run: scripts/check-page-waits.sh
       - name: privileged deps
         run: scripts/check-privileged-deps.sh
       - name: agent trailer
@@ -174,6 +176,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-glass-line.ps1
+      - name: the page wait reads only the log lines of its own opening
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-page-wait.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
