@@ -166,6 +166,8 @@ small {
 }
 
 .tab {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -178,8 +180,22 @@ small {
   cursor: pointer;
 }
 
-.tab.on {
+.tab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--selected-fill);
+  opacity: 0;
+  transition: opacity var(--smooth-quick) var(--smooth);
+}
+
+.tab.on::before {
+  opacity: 1;
+}
+
+.tab.on {
   color: CanvasText;
   font-weight: 600;
 }
@@ -267,6 +283,12 @@ small {
 .pill.here {
   color: var(--green);
   background: color-mix(in srgb, var(--green) 15%, transparent);
+}
+
+.here-pin {
+  width: 11px;
+  height: 11px;
+  flex: none;
 }
 
 .pill.orange {
@@ -736,6 +758,16 @@ small {
   grid-template-columns: minmax(220px, 280px) 1fr;
   gap: 16px;
   align-items: start;
+}
+
+.preset-column {
+  display: grid;
+  gap: 12px;
+}
+
+.preset-note {
+  margin: 0 4px;
+  font-size: var(--text-callout);
 }
 
 .preset-list ul {
@@ -1356,4 +1388,33 @@ small {
 
 .history-card .orange {
   color: var(--orange);
+}
+
+.capsule {
+  transition: transform var(--smooth-quick) var(--smooth);
+}
+
+.capsule:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.card.request-build > * {
+  animation: card-in var(--smooth-state) var(--smooth);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
 }
