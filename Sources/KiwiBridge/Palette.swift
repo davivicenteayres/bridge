@@ -167,15 +167,3 @@ extension View {
         modifier(ThemeAccent())
     }
 }
-
-struct DefaultFont: ViewModifier {
-    let scale: Double
-
-    func body(content: Content) -> some View {
-        if scale == 1 {
-            content
-        } else {
-            content.font(ScaledFont.font(.body, scale: scale))
-        }
-    }
-}

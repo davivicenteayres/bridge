@@ -59,6 +59,18 @@ struct ScaledFont: ViewModifier {
     }
 }
 
+struct DefaultFont: ViewModifier {
+    let scale: Double
+
+    func body(content: Content) -> some View {
+        if scale == 1 {
+            content
+        } else {
+            content.font(ScaledFont.font(.body, scale: scale))
+        }
+    }
+}
+
 extension View {
     func scaledFont(_ style: Font.TextStyle, _ change: @escaping @Sendable (Font) -> Font = { $0 }) -> some View {
         modifier(ScaledFont(style: style, change: change))
