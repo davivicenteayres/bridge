@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { markAccent, readAccent } from "./design/accent.ts";
-import { warmPresets } from "./presets/presets.ts";
+import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
 import "./design/tokens.css";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
 import { traceIfAsked } from "./trace/measure.ts";
@@ -21,7 +21,6 @@ function followAccent(): void {
 }
 
 followAccent();
-void warmPresets();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") followAccent();
 });
@@ -34,4 +33,5 @@ if (root) {
     </StrictMode>,
   );
   void traceIfAsked();
+  afterFirstFrame(() => void warmPresets());
 }

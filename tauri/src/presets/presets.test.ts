@@ -12,6 +12,7 @@ import {
   shortcutHint,
   summaryOf,
   windowStep,
+  afterFirstFrame,
   coreCalls,
   keepPresets,
   keptPresets,
@@ -166,4 +167,20 @@ test("the presets are read once when the Bridge opens, so even the first visit t
   const broken = { ...calls, list: async () => Promise.reject("o núcleo recusou") };
   expect(await warmPresets(broken)).toEqual({ state: "failed", why: "o núcleo recusou" });
   expect(keptPresets(broken)).toEqual({ state: "looking" });
+});
+
+test("the read at start waits for the first frame to be painted, so it never delays the window", () => {
+  const order: string[] = [];
+  const frames: (() => void)[] = [];
+  const laters: (() => void)[] = [];
+  afterFirstFrame(
+    () => order.push("read"),
+    (next) => frames.push(next),
+    (next) => laters.push(next),
+  );
+  expect(order).toEqual([]);
+  frames.shift()?.();
+  expect(order).toEqual([]);
+  laters.shift()?.();
+  expect(order).toEqual(["read"]);
 });

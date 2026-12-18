@@ -276,6 +276,14 @@ export async function warmPresets(calls: PresetCalls = coreCalls): Promise<Prese
   return keepPresets(calls, await readPresets(calls));
 }
 
+export function afterFirstFrame(
+  run: () => void,
+  frame: (next: () => void) => void = (next) => void requestAnimationFrame(next),
+  later: (next: () => void) => void = (next) => void setTimeout(next, 0),
+): void {
+  frame(() => later(run));
+}
+
 export function usePresets(calls: PresetCalls = coreCalls): {
   presets: PresetsState;
   actions: PresetActions;
