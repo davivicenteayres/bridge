@@ -211,7 +211,7 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/size-tauri.ps1
-      - name: weigh the app on Windows, idle and with 5 sessions
+      - name: weigh the app on Windows, idle, with 5 sessions and with 5 sessions in the tray
         if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
