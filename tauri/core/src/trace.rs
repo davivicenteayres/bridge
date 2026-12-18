@@ -36,8 +36,20 @@ pub struct StepTime {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlowFrame {
+    pub step: String,
+    pub ms: u32,
+    pub blocking_ms: u32,
+    pub before_render_ms: u32,
+    pub callbacks_ms: u32,
+    pub layout_paint_ms: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TraceReport {
     pub steps: Vec<StepTime>,
+    pub slow_frames: Vec<SlowFrame>,
     pub long_tasks: Vec<u32>,
     pub frames: u32,
     pub dropped_frames: u32,
@@ -78,11 +90,29 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     if names != ROUTE {
         return Err("o roteiro do trace veio com outros passos.".to_owned());
     }
+    if report.slow_frames.len() > MAX_LONG_TASKS
+        || report
+            .slow_frames
+            .iter()
+            .any(|frame| !ROUTE.contains(&frame.step.as_str()))
+    {
+        return Err("o trace trouxe um quadro lento fora do roteiro.".to_owned());
+    }
+    let frame_numbers = report.slow_frames.iter().flat_map(|frame| {
+        [
+            frame.ms,
+            frame.blocking_ms,
+            frame.before_render_ms,
+            frame.callbacks_ms,
+            frame.layout_paint_ms,
+        ]
+    });
     let numbers = report
         .steps
         .iter()
         .map(|step| step.ms)
         .chain(report.long_tasks.iter().copied())
+        .chain(frame_numbers)
         .chain([
             report.frames,
             report.dropped_frames,
@@ -111,6 +141,14 @@ mod tests {
                     ms: 24,
                 })
                 .collect(),
+            slow_frames: vec![SlowFrame {
+                step: "aba Presets".to_owned(),
+                ms: 76,
+                blocking_ms: 26,
+                before_render_ms: 28,
+                callbacks_ms: 6,
+                layout_paint_ms: 42,
+            }],
             long_tasks: vec![70],
             frames: 120,
             dropped_frames: 2,
@@ -132,6 +170,7 @@ mod tests {
         let line = report_line(&report())?;
         assert!(line.starts_with(TRACE_PREFIX));
         assert!(line.contains(r#""longTasks":[70]"#));
+        assert!(line.contains(r#""slowFrames":[{"step":"aba Presets","ms":76,"blockingMs":26,"beforeRenderMs":28,"callbacksMs":6,"layoutPaintMs":42}]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
         assert!(!line.contains('\n'));
         Ok(())
@@ -151,6 +190,15 @@ mod tests {
         let mut many = report();
         many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
         assert!(report_line(&many).is_err());
+        let mut outside = report();
+        outside.slow_frames[0].step = "http://tauri.localhost/x.js".to_owned();
+        assert!(report_line(&outside).is_err());
+        let mut long = report();
+        long.slow_frames[0].layout_paint_ms = MAX_MS + 1;
+        assert!(report_line(&long).is_err());
+        let mut crowded = report();
+        crowded.slow_frames = vec![crowded.slow_frames[0].clone(); MAX_LONG_TASKS + 1];
+        assert!(report_line(&crowded).is_err());
     }
 
     #[test]

@@ -6,6 +6,7 @@ const good: Report = {
     { step: "aba Ponte", ms: 24 },
     { step: "Cancelar", ms: 31 },
   ],
+  slowFrames: [],
   longTasks: [],
   frames: 180,
   droppedFrames: 2,
@@ -68,6 +69,27 @@ test("the summary says each number in words", () => {
   expect(summary({ ...good, longTasks: [70] })).toEqual([
     "do clique ao quadro: aba Ponte 24 ms · Cancelar 31 ms.",
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
+    "quadros acima de 50 ms: nenhum.",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
   ]);
+});
+
+test("the slow frames are read whole and said in words, split by where the time went", () => {
+  const frame = {
+    step: "aba Presets",
+    ms: 76,
+    blockingMs: 26,
+    beforeRenderMs: 28,
+    callbacksMs: 6,
+    layoutPaintMs: 42,
+  };
+  const withFrame = { ...good, slowFrames: [frame] };
+  expect(parseReport(withFrame)).toEqual(withFrame);
+  expect(parseReport({ ...good, slowFrames: [{ ...frame, ms: -1 }] })).toBeNull();
+  expect(parseReport({ ...good, slowFrames: undefined })).toBeNull();
+  expect(summary(withFrame)).toContain(
+    "quadros acima de 50 ms: aba Presets 76 ms (antes da pintura 28, callbacks 6, estilo, layout e pintura 42, bloqueando 26).",
+  );
+  expect(summary(good)).toContain("quadros acima de 50 ms: nenhum.");
+  expect(judge(withFrame)).toEqual([]);
 });
