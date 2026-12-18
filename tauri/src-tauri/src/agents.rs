@@ -23,6 +23,7 @@ pub struct Agents {
     kiwi: Kiwi,
     demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
+    wt: Option<String>,
     desktop: Arc<dyn Desktop>,
     mcp_config: Option<String>,
 }
@@ -58,6 +59,9 @@ impl Agents {
             kiwi,
             demo: false,
             launcher: Arc::new(NewConsole),
+            wt: terminal::wt_in(std::env::var("LOCALAPPDATA").ok().as_deref(), |path| {
+                std::fs::symlink_metadata(path).is_ok()
+            }),
             desktop: system_desktop(),
             mcp_config,
         }
@@ -71,6 +75,7 @@ impl Agents {
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
             demo: true,
             launcher: Arc::new(NoTerminal),
+            wt: None,
             desktop: Arc::new(demo::DemoDesktop),
             mcp_config: None,
         }
@@ -138,11 +143,13 @@ pub async fn open_in_terminal(
         &TerminalAsk {
             computer: agents.sessions.computer(),
             claude: agents.sessions.claude_program(),
+            wt: agents.wt.as_deref(),
             list: &list,
             parked: &parked,
             short_id: &short_id,
         },
         agents.launcher.as_ref(),
+        agents.desktop.as_ref(),
     )
 }
 

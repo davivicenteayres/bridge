@@ -12,12 +12,13 @@ use windows_sys::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindow,
+    EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindow, IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
 use windows_sys::core::BOOL;
 
 const CLASS_ROOM: usize = 256;
+const TITLE_ROOM: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopProcess {
@@ -136,6 +137,19 @@ pub fn top_windows() -> io::Result<Vec<DesktopWindow>> {
         return Err(io::Error::last_os_error());
     }
     Ok(handles.into_iter().map(describe).collect())
+}
+
+pub fn window_title(window: isize) -> Option<String> {
+    let window = window as HWND;
+    // SAFETY: IsWindow accepts any value and only says whether it names a live window.
+    if unsafe { IsWindow(window) } == 0 {
+        return None;
+    }
+    let mut title = [0_u16; TITLE_ROOM];
+    // SAFETY: the buffer holds TITLE_ROOM units and the call is told so, so it never writes past it.
+    let length = unsafe { GetWindowTextW(window, title.as_mut_ptr(), TITLE_ROOM as i32) };
+    let length = usize::try_from(length).ok()?;
+    Some(text_of(title.get(..length)?))
 }
 
 pub fn bring_to_front(window: isize) -> io::Result<bool> {

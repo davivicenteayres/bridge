@@ -48,6 +48,7 @@ pub trait Desktop: Send + Sync {
     fn windows(&self) -> Result<Vec<TopWindow>, String>;
     fn started(&self, process_id: u32) -> Option<u64>;
     fn bring(&self, window: isize) -> Result<bool, String>;
+    fn title(&self, window: isize) -> Option<String>;
 }
 
 pub struct NoDesktop;
@@ -67,6 +68,10 @@ impl Desktop for NoDesktop {
 
     fn bring(&self, _window: isize) -> Result<bool, String> {
         Ok(false)
+    }
+
+    fn title(&self, _window: isize) -> Option<String> {
+        None
     }
 }
 
@@ -113,6 +118,10 @@ impl Desktop for SystemDesktop {
 
     fn bring(&self, window: isize) -> Result<bool, String> {
         bridge_win_sys::bring_to_front(window).map_err(|_| NOT_FOUND.to_owned())
+    }
+
+    fn title(&self, window: isize) -> Option<String> {
+        bridge_win_sys::window_title(window)
     }
 }
 
@@ -249,6 +258,21 @@ pub fn terminal_window_of(process_id: u32, desktop: &dyn Desktop) -> Found {
         current = parent;
     }
     Found::NotFound
+}
+
+pub fn terminal_titled(desktop: &dyn Desktop, title: &str) -> Option<isize> {
+    let processes = desktop.processes().ok()?;
+    let windows = desktop.windows().ok()?;
+    let terminals: Vec<u32> = processes
+        .iter()
+        .filter(|process| named(process, WINDOWS_TERMINAL))
+        .map(|process| process.id)
+        .collect();
+    windows
+        .iter()
+        .filter(|window| window.class == TERMINAL_CLASS && terminals.contains(&window.process_id))
+        .find(|window| desktop.title(window.handle).as_deref() == Some(title))
+        .map(|window| window.handle)
 }
 
 pub fn goes_to_terminal(session: &Session, computer: Computer) -> bool {
