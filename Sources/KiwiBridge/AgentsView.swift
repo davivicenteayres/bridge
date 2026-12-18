@@ -272,6 +272,7 @@ struct AgentRow: View {
                 }
                 Label(Format.running(agent.runningSeconds), systemImage: "clock")
                     .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
                     .help("Há quanto tempo este agente está rodando")
             }
             if let link = seat?.opens {
