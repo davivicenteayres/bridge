@@ -57,6 +57,18 @@ import Testing
         #expect(ThemeChoice.demo(["--demo", ThemeChoice.demoFlag, "x/../y"]) == ThemeChoice())
     }
 
+    @Test func theFourOfferedThemesAreInTheFileOnTheirSide() {
+        #expect(ThemeChoice.offered(in: book, side: .dark).map(\.id) == ["channels-dark", "nocturne-rose"])
+        #expect(ThemeChoice.offered(in: book, side: .light).map(\.id) == ["channels-light", "sunlit-parchment"])
+    }
+
+    @Test func aSavedChoiceReadsBackTheSame() {
+        let store = defaults([:])
+        let choice = ThemeChoice(mode: .dark, dark: "nocturne-rose", light: "sunlit-parchment")
+        choice.save(store)
+        #expect(ThemeChoice.read(store) == choice)
+    }
+
     @Test func aColorReadsAsChannelsFromZeroToOne() {
         #expect(ThemeRGBA("#ff8000") == ThemeRGBA(red: 1, green: 128.0 / 255, blue: 0))
         #expect(ThemeRGBA("rgb(255 255 255 / 0.08)") == ThemeRGBA(red: 1, green: 1, blue: 1, alpha: 0.08))
