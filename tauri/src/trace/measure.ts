@@ -60,8 +60,8 @@ function byText(scope: ParentNode | null, selector: string, texts: string[]): HT
 
 const openDialog = () => document.querySelector("dialog[open]");
 
-function tab(title: string): Step {
-  const target = () => byText(document, "[role=tab]", [title]);
+function tab(id: string, title: string): Step {
+  const target = () => document.querySelector<HTMLElement>(`[role=tab][data-tab="${id}"]`);
   return {
     step: `aba ${title}`,
     target,
@@ -70,8 +70,9 @@ function tab(title: string): Step {
 }
 
 const ROUTE: Step[] = [
-  tab("Ponte"),
-  tab("Agentes"),
+  tab("bridge", "Ponte"),
+  tab("requests", "Pedidos"),
+  tab("agents", "Agentes"),
   {
     step: "abrir a folha Nova sessão",
     target: () => document.querySelector<HTMLElement>("button.capsule.add:not(:disabled)"),

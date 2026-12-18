@@ -6,8 +6,9 @@ use crate::glass::Glass;
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 6] = [
+pub const ROUTE: [&str; 7] = [
     "aba Ponte",
+    "aba Pedidos",
     "aba Agentes",
     "abrir a folha Nova sessão",
     "fechar a folha",
@@ -175,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
-        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":2}"#)
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":3}"#)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
