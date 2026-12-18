@@ -10,8 +10,8 @@ use bridge_core::{
     ClaudeHost, CommandRunner, Computer, GameMode, HistoryStore, ModeEvent, ModeTarget,
     ParkedStore, ProcessRunner, SeatKeeper, WindowsMode, find_kiwi,
 };
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, State};
 
 pub struct WindowsGameMode {
     mode: GameMode,
@@ -38,6 +38,10 @@ impl WindowsGameMode {
         } else {
             mode
         })
+    }
+
+    pub fn current(&self) -> WindowsMode {
+        self.mode.mode()
     }
 
     pub fn parked(&self) -> ParkedRead {
@@ -96,6 +100,7 @@ pub fn windows_mode(game: State<'_, WindowsGameMode>) -> Result<WindowsMode, Str
 
 #[tauri::command]
 pub async fn switch_windows_mode(
+    app: AppHandle,
     game: State<'_, WindowsGameMode>,
     target: String,
     on_event: Channel<ModeEvent>,
@@ -114,6 +119,7 @@ pub async fn switch_windows_mode(
         })
         .await;
     drop(running);
+    crate::tray::refresh_mode(&app);
     Ok(ok)
 }
 

@@ -8,9 +8,11 @@ use tokio::time::Instant;
 
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Session, Start};
+use super::command::{Command, NoArgs, Park, Request, Session, Sessions, Start};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
+pub const BATCH_ACTION: &str = "crossing.toWindowsBatch";
+pub const MAX_BATCH: usize = 16;
 pub const APPROVE_WITHIN: Duration = Duration::from_secs(110);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,7 +21,10 @@ pub enum MacMove {
     ToMac { session: String },
     Stop { session: String },
     Park,
+    ParkNow,
     Resume,
+    Approve { request: String },
+    Deny { request: String },
     Start(Start),
 }
 
@@ -32,8 +37,15 @@ impl MacMove {
             Self::ToWindows { session: id } => Command::CrossingToWindows(session(id)),
             Self::ToMac { session: id } => Command::CrossingToMac(session(id)),
             Self::Stop { session: id } => Command::SessionStop(session(id)),
-            Self::Park => Command::MacPark(NoArgs {}),
+            Self::Park => Command::MacPark(Park { now: None }),
+            Self::ParkNow => Command::MacPark(Park { now: Some(true) }),
             Self::Resume => Command::MacResume(NoArgs {}),
+            Self::Approve { request } => Command::BuildApprove(Request {
+                request: request.clone(),
+            }),
+            Self::Deny { request } => Command::BuildDeny(Request {
+                request: request.clone(),
+            }),
             Self::Start(start) => Command::SessionStart(start.clone()),
         }
     }
@@ -51,7 +63,17 @@ pub enum MoveKind {
     ToMac,
     Stop,
     Park,
+    ParkNow,
     Resume,
+    ApproveBuild,
+    DenyBuild,
+}
+
+pub fn is_request_id(text: &str) -> bool {
+    (1..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 impl MacMove {
@@ -61,13 +83,17 @@ impl MacMove {
                 .filter(|id| crate::log::is_session_id(id))
                 .map(str::to_owned)
         };
+        let request = || session.filter(|id| is_request_id(id)).map(str::to_owned);
         let alone = session.is_none();
         match kind {
             MoveKind::ToWindows => id().map(|session| Self::ToWindows { session }),
             MoveKind::ToMac => id().map(|session| Self::ToMac { session }),
             MoveKind::Stop => id().map(|session| Self::Stop { session }),
             MoveKind::Park => alone.then_some(Self::Park),
+            MoveKind::ParkNow => alone.then_some(Self::ParkNow),
             MoveKind::Resume => alone.then_some(Self::Resume),
+            MoveKind::ApproveBuild => request().map(|request| Self::Approve { request }),
+            MoveKind::DenyBuild => request().map(|request| Self::Deny { request }),
         }
     }
 
@@ -78,7 +104,10 @@ impl MacMove {
             Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
             Self::Stop { .. } => format!("Parar {who} no Mac"),
             Self::Park => "Desligar tudo no Mac".to_owned(),
+            Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
+            Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
+            Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
             Self::Start(start) => match name {
                 Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
                 None => format!("Abrir uma sessão em {} no Mac", start.project),
@@ -128,9 +157,13 @@ impl MacMover for DemoMover {
             "mac.seats",
             "crossing.toWindows",
             "crossing.toMac",
+            BATCH_ACTION,
             "session.stop",
             "mac.park",
             "mac.resume",
+            "build.pending",
+            "build.approve",
+            "build.deny",
             "mac.presets",
             "session.start",
         ]
@@ -141,9 +174,15 @@ impl MacMover for DemoMover {
     fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
         let summary = match command {
             Command::CrossingToWindows(_) => "A sessão sai do Mac e abre no Windows.",
+            Command::CrossingToWindowsBatch(_) => "As sessões saem do Mac e abrem no Windows.",
             Command::CrossingToMac(_) => "A sessão sai do Windows e abre no Mac.",
             Command::SessionStop(_) => "A sessão para no Mac.",
+            Command::MacPark(Park { now: Some(true) }) => {
+                "As sessões do Mac param já, sem esperar um ponto seguro, e ficam guardadas pra religar."
+            }
             Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
+            Command::BuildApprove(_) => "O Mac roda o build, e o resultado sai no canal.",
+            Command::BuildDeny(_) => "O Mac não roda o build, e o canal fica sabendo.",
             Command::SessionStart(_) => "Uma sessão nova abre em segundo plano no Mac.",
             _ => "As sessões guardadas voltam a rodar no Mac.",
         };
@@ -159,23 +198,57 @@ impl MacMover for DemoMover {
 
     fn approved<'a>(
         &'a self,
-        _command: &'a Command,
+        command: &'a Command,
         _key: &'a str,
         _nonce: &'a str,
         _signature: &'a [u8],
         on_event: &'a mut (dyn FnMut(Progress) + Send),
     ) -> MoverFuture<'a, Box<RawValue>> {
-        for (done, step) in ["conferindo", "mudando", "pronto"].iter().enumerate() {
-            on_event(Progress {
-                step: (*step).to_owned(),
-                done: u32::try_from(done).unwrap_or(0) + 1,
-                of: 3,
-            });
+        let sessions = match command {
+            Command::CrossingToWindowsBatch(batch) => batch.sessions.as_slice(),
+            _ => &[],
+        };
+        let agents = u32::try_from(sessions.len()).ok().filter(|n| *n > 0);
+        for agent in 1..=agents.unwrap_or(1) {
+            for (done, step) in ["conferindo", "mudando", "pronto"].iter().enumerate() {
+                on_event(Progress {
+                    step: (*step).to_owned(),
+                    done: u32::try_from(done).unwrap_or(0) + 1,
+                    of: 3,
+                    agent: agents.map(|_| agent),
+                    agents,
+                });
+            }
         }
-        Box::pin(std::future::ready(
-            RawValue::from_string("{}".to_owned()).map_err(|_| EloError::BadResult),
-        ))
+        let answer = if sessions.is_empty() {
+            Ok("{}".to_owned())
+        } else {
+            serde_json::to_string(&DemoBatch {
+                agents: sessions
+                    .iter()
+                    .map(|session| DemoCrossed {
+                        session,
+                        outcome: "crossed",
+                    })
+                    .collect(),
+            })
+            .map_err(|_| EloError::BadResult)
+        };
+        Box::pin(std::future::ready(answer.and_then(|json| {
+            RawValue::from_string(json).map_err(|_| EloError::BadResult)
+        })))
     }
+}
+
+#[derive(Serialize)]
+struct DemoCrossed<'a> {
+    session: &'a str,
+    outcome: &'static str,
+}
+
+#[derive(Serialize)]
+struct DemoBatch<'a> {
+    agents: Vec<DemoCrossed<'a>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +258,8 @@ pub enum MoveOutcome {
     Refused,
     Expired,
     Failed(String),
+    NotTried,
+    Unread,
 }
 
 pub type MoverFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, EloError>> + Send + 'a>>;
@@ -260,12 +335,23 @@ pub async fn run_move_within(
     what: String,
     kind: &MacMove,
     within: Duration,
-    mut on_event: impl FnMut(Progress) + Send,
+    on_event: impl FnMut(Progress) + Send,
 ) -> MoveOutcome {
     if !kind.offered(&mover.announced()) {
         return MoveOutcome::NotOffered;
     }
-    let command = kind.command();
+    run_command_within(mover, approver, what, &kind.command(), within, on_event).await
+}
+
+async fn run_command_within(
+    mover: &dyn MacMover,
+    approver: &dyn Approver,
+    what: String,
+    command: &Command,
+    within: Duration,
+    mut on_event: impl FnMut(Progress) + Send,
+) -> MoveOutcome {
+    let command = command.clone();
     let challenge = match mover.challenge(&command).await {
         Ok(challenge) => challenge,
         Err(error) => return MoveOutcome::Failed(words(error)),
@@ -315,12 +401,121 @@ pub fn numbered(what: String, at: usize, of: usize) -> String {
     }
 }
 
+pub fn batch_title(asked: &[Asked]) -> String {
+    match asked {
+        [one] => one.kind.what(one.name.as_deref()),
+        many => format!("Trazer {} agentes pra cá", many.len()),
+    }
+}
+
+fn batch_of(asked: &[Asked]) -> Option<Vec<String>> {
+    if asked.is_empty() || asked.len() > MAX_BATCH {
+        return None;
+    }
+    asked
+        .iter()
+        .map(|one| match &one.kind {
+            MacMove::ToWindows { session } => Some(session.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct BatchAnswer {
+    agents: Vec<BatchAgent>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+enum BatchAgent {
+    Crossed { session: String },
+    Failed { session: String, message: String },
+    NotTried { session: String },
+}
+
+impl BatchAgent {
+    fn session(&self) -> &str {
+        match self {
+            Self::Crossed { session }
+            | Self::Failed { session, .. }
+            | Self::NotTried { session } => session,
+        }
+    }
+}
+
+pub fn batch_outcomes(answer: &str, sessions: &[String]) -> Vec<MoveOutcome> {
+    let unknown = || vec![MoveOutcome::Unread];
+    let Ok(read) = serde_json::from_str::<BatchAnswer>(answer) else {
+        return unknown();
+    };
+    let same = read.agents.len() == sessions.len()
+        && read
+            .agents
+            .iter()
+            .zip(sessions)
+            .all(|(agent, session)| agent.session() == session);
+    if !same {
+        return unknown();
+    }
+    read.agents
+        .into_iter()
+        .map(|agent| match agent {
+            BatchAgent::Crossed { .. } => MoveOutcome::Done(answer.to_owned()),
+            BatchAgent::Failed { message, .. } => MoveOutcome::Failed(message),
+            BatchAgent::NotTried { .. } => MoveOutcome::NotTried,
+        })
+        .collect()
+}
+
+async fn run_batch(
+    mover: &dyn MacMover,
+    approver: &dyn Approver,
+    asked: &[Asked],
+    sessions: Vec<String>,
+    mut on_event: impl FnMut(usize, Progress) + Send,
+) -> Vec<MoveOutcome> {
+    let last = asked.len().saturating_sub(1);
+    let command = Command::CrossingToWindowsBatch(Sessions {
+        sessions: sessions.clone(),
+    });
+    let outcome = run_command_within(
+        mover,
+        approver,
+        batch_title(asked),
+        &command,
+        APPROVE_WITHIN,
+        |event: Progress| {
+            let agent = event
+                .agent
+                .and_then(|agent| usize::try_from(agent).ok())
+                .and_then(|agent| agent.checked_sub(1))
+                .unwrap_or(0)
+                .min(last);
+            on_event(agent, event);
+        },
+    )
+    .await;
+    match outcome {
+        MoveOutcome::Done(answer) => batch_outcomes(&answer, &sessions),
+        other => vec![other],
+    }
+}
+
 pub async fn run_moves(
     mover: &dyn MacMover,
     approver: &dyn Approver,
     asked: &[Asked],
     mut on_event: impl FnMut(usize, Progress) + Send,
 ) -> Vec<MoveOutcome> {
+    if let Some(sessions) = batch_of(asked)
+        && mover
+            .announced()
+            .iter()
+            .any(|action| action == BATCH_ACTION)
+    {
+        return run_batch(mover, approver, asked, sessions, on_event).await;
+    }
     let mut outcomes = Vec::new();
     for (index, one) in asked.iter().enumerate() {
         let what = numbered(one.kind.what(one.name.as_deref()), index + 1, asked.len());
@@ -367,6 +562,8 @@ pub enum MoveResult {
     Refused,
     Expired,
     Failed { why: String },
+    NotTried,
+    Unread,
 }
 
 impl From<MoveOutcome> for MoveResult {
@@ -377,6 +574,8 @@ impl From<MoveOutcome> for MoveResult {
             MoveOutcome::Refused => Self::Refused,
             MoveOutcome::Expired => Self::Expired,
             MoveOutcome::Failed(why) => Self::Failed { why },
+            MoveOutcome::NotTried => Self::NotTried,
+            MoveOutcome::Unread => Self::Unread,
         }
     }
 }

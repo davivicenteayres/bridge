@@ -6,10 +6,11 @@ use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
-    self, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionError, SessionResume,
-    Sessions,
+    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
+    Sessions, Woken,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
+use bridge_core::terminal_window::{self, Desktop, WindowAsk};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -22,7 +23,18 @@ pub struct Agents {
     kiwi: Kiwi,
     demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
+    desktop: Arc<dyn Desktop>,
     mcp_config: Option<String>,
+}
+
+#[cfg(windows)]
+fn system_desktop() -> Arc<dyn Desktop> {
+    Arc::new(terminal_window::SystemDesktop)
+}
+
+#[cfg(not(windows))]
+fn system_desktop() -> Arc<dyn Desktop> {
+    Arc::new(terminal_window::NoDesktop)
 }
 
 fn mcp_config_in(home: Option<&str>) -> Option<String> {
@@ -46,6 +58,7 @@ impl Agents {
             kiwi,
             demo: false,
             launcher: Arc::new(NewConsole),
+            desktop: system_desktop(),
             mcp_config,
         }
     }
@@ -58,6 +71,7 @@ impl Agents {
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
             demo: true,
             launcher: Arc::new(NoTerminal),
+            desktop: Arc::new(demo::DemoDesktop),
             mcp_config: None,
         }
     }
@@ -133,6 +147,22 @@ pub async fn open_in_terminal(
 }
 
 #[tauri::command]
+pub async fn go_to_terminal(
+    agents: State<'_, Agents>,
+    session_id: String,
+) -> Result<String, String> {
+    let list = agents.sessions.list().await;
+    terminal_window::go_to_terminal(
+        &WindowAsk {
+            computer: agents.sessions.computer(),
+            list: &list,
+            session_id: &session_id,
+        },
+        agents.desktop.as_ref(),
+    )
+}
+
+#[tauri::command]
 pub async fn end_confirmation(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
@@ -179,8 +209,14 @@ pub async fn resume_agent(
         options: Vec::new(),
         name: None,
     };
-    match agents.sessions.resume(&request).await {
-        Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
+    match agents.sessions.wake(&request).await {
+        Ok(Woken::AlreadyRunning(Some(CopyStop {
+            short_id,
+            problem: Some(error),
+        }))) => Err(format!(
+            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+        )),
+        Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
     }
 }
