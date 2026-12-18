@@ -21,7 +21,6 @@ tools=$(mktemp -d -t kiwibridge-prints-tools)
 pid=
 trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
 swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
-again=
 shoot() {
   section=$1
   theme=$2
@@ -60,10 +59,6 @@ shoot() {
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
     exit 1
   fi
-  if [ -n "$again" ]; then
-    sleep 0.5
-    screencapture -x "$shots/$again"
-  fi
   kill "$pid"
   for ((i = 0; i < 50; i++)); do
     kill -0 "$pid" 2>/dev/null || break
@@ -88,10 +83,5 @@ for section in agents bridge presets; do
   for theme in light dark; do
     shoot "$section" "$theme" "bridge-mac-$section-$theme-maximo-$sha.png" --demo-text-size maximo
   done
-done
-for motion in completo reduzido; do
-  again="bridge-mac-requests-dark-$motion-b-$sha.png"
-  shoot requests dark "bridge-mac-requests-dark-$motion-a-$sha.png" --demo-motion "$motion"
-  again=
 done
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas oferecidos os Ajustes com o Nocturne Rose, e Agentes, Ponte e Presets no Máximo."
