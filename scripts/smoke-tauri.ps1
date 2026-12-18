@@ -429,6 +429,25 @@ if ($Demo) {
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
   }
+  $palette = "channels-dark"
+  $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-dark", "--demo-palette", $palette)
+  try {
+    $page = Wait-Page $themed { param($seen) $seen -contains "Agentes" } "com --demo-palette $palette"
+    $said = "Tema na primeira pintura: $palette."
+    $lines = @()
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 10) {
+      $lines = @(Get-LinesSince $page.Log $themed.StartTime | Where-Object { $_.EndsWith($said) })
+      if ($lines.Count -gt 0) { break }
+      Start-Sleep -Milliseconds 500
+    }
+    Save-Screen (Join-Path $shots "bridge-windows-theme-$palette-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette, a aba Agentes devia aparecer. O que ela diz: $($page.Texts -join ' | ')" }
+    if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette, o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
+  }
+  finally {
+    if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+  }
   $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
   try {
     $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"

@@ -74,6 +74,11 @@ public struct ThemeBook: Decodable, Equatable, Sendable {
         return themes.first { $0.id == id }
     }
 
+    static func isTokenName(_ token: String) -> Bool {
+        !token.isEmpty && token.utf8.count <= 32
+            && token.utf8.allSatisfy { (0x61...0x7A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x2D }
+    }
+
     public static func isThemeID(_ id: String) -> Bool {
         !id.isEmpty && id.utf8.count <= idMax
             && id.utf8.allSatisfy { (0x61...0x7A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x2D }
@@ -110,6 +115,7 @@ public struct ThemeBook: Decodable, Equatable, Sendable {
     var problem: String? {
         let tokenSet = Set(tokens)
         if tokenSet.count != tokens.count { return "um token se repete" }
+        if let token = tokens.first(where: { !Self.isTokenName($0) }) { return "o token \(token) sai da forma" }
         if let missing = Self.measured.first(where: { !tokenSet.contains($0) }) { return "falta o token \(missing)" }
         var seen = Set<String>()
         for theme in themes {
