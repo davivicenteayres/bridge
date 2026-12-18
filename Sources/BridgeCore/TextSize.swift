@@ -60,6 +60,13 @@ public struct TextChoice: Equatable, Sendable {
         self.motion = motion.flatMap(Motion.init(rawValue:)) ?? .completo
     }
 
+    public static let demoFlag = "--demo-text-size"
+
+    public static func demo(_ arguments: [String], book: TextSizeBook) -> TextChoice {
+        guard let flag = arguments.lastIndex(of: demoFlag), arguments.indices.contains(flag + 1) else { return TextChoice(book: book) }
+        return TextChoice(size: arguments[flag + 1], book: book)
+    }
+
     public static func read(_ defaults: UserDefaults = .standard, book: TextSizeBook) -> TextChoice {
         TextChoice(size: defaults.string(forKey: sizeKey), motion: defaults.string(forKey: motionKey), book: book)
     }

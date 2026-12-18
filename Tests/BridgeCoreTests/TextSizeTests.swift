@@ -37,6 +37,12 @@ import Testing
         #expect(!TextChoice(motion: "completo", book: book).reducesMotion(system: false))
     }
 
+    @Test func theDemoTakesTheSizeFromItsFlagAndNothingElse() {
+        #expect(TextChoice.demo(["--demo", TextChoice.demoFlag, "maximo"], book: book).size == "maximo")
+        #expect(TextChoice.demo(["--demo", TextChoice.demoFlag, "../x"], book: book).size == "padrao")
+        #expect(TextChoice.demo(["--demo"], book: book) == TextChoice(book: book))
+    }
+
     @Test func aFileOutOfShapeReadsAsNothing() throws {
         let repeated = #"{"default":"a","sizes":[{"id":"a","name":"A","scale":1},{"id":"a","name":"B","scale":1}]}"#
         let noDefault = #"{"default":"z","sizes":[{"id":"a","name":"A","scale":1}]}"#

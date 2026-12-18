@@ -66,7 +66,7 @@ struct GateStatusLine: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Circle().fill(color).frame(width: 9, height: 9)
-                Text(text).font(.callout)
+                Text(text).scaledFont(.callout)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -103,14 +103,14 @@ struct SetupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Pra atender pedidos").font(.headline)
+            Text("Pra atender pedidos").scaledFont(.headline)
             ForEach(Array(gate.setup.enumerated()), id: \.element.id) { i, item in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: item.done ? "checkmark.circle.fill" : "\(i + 1).circle")
                         .foregroundStyle(item.done ? AnyShapeStyle(.live) : AnyShapeStyle(.secondary))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title)
-                        Text(item.detail).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(item.detail).scaledFont(.caption) { $0.monospaced() }.foregroundStyle(.secondary).textSelection(.enabled)
                     }
                 }
             }
@@ -130,10 +130,10 @@ struct RequestHeroCard: View {
             PhaseBadge(phase: record.phase, size: 68)
 
             VStack(spacing: 4) {
-                Text(RequestStyle.title(record)).font(.title.bold())
+                Text(RequestStyle.title(record)).scaledFont(.title) { $0.bold() }
                     .contentTransition(.opacity)
                 PhaseSubtitle(record: record)
-                    .font(.title3)
+                    .scaledFont(.title3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -145,7 +145,7 @@ struct RequestHeroCard: View {
 
             if record.phase == .waitingForFinger || record.phase == .authorizingAgent {
                 Label("Encoste o dedo no Touch ID. Cancelar no diálogo nega o pedido.", systemImage: "touchid")
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .transition(.opacity)
             }
@@ -188,7 +188,7 @@ struct RequestDetails: View {
     var body: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 9) {
             row("Comando") {
-                Text(record.commandLine).font(.body.monospaced().bold())
+                Text(record.commandLine).scaledFont(.body) { $0.monospaced().bold() }
             }
             if let request = record.request {
                 row("Projeto") {
@@ -201,7 +201,7 @@ struct RequestDetails: View {
                 }
                 row("Commit") {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(String(request.commit.prefix(10))).font(.callout.monospaced())
+                        Text(String(request.commit.prefix(10))).scaledFont(.callout) { $0.monospaced() }
                             .textSelection(.enabled)
                             .help(request.commit)
                         if let subject = record.commit?.subject, !subject.isEmpty {
@@ -240,7 +240,7 @@ struct LogView: View {
             VStack(alignment: .leading, spacing: 1) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line.isEmpty ? " " : line)
-                        .font(.caption.monospaced())
+                        .scaledFont(.caption) { $0.monospaced() }
                         .foregroundStyle(color(line))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -302,7 +302,7 @@ struct RecentList: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 220)
             } else {
-                Text("ÚLTIMOS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("ÚLTIMOS").scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.secondary)
                 GlassEffectContainer(spacing: 10) {
                     VStack(spacing: 10) {
                         ForEach(records) { record in
@@ -330,19 +330,19 @@ struct RequestRow: View {
                     PhaseBadge(phase: record.phase, size: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(record.commandLine).font(.body.monospaced().bold())
+                            Text(record.commandLine).scaledFont(.body) { $0.monospaced().bold() }
                             Text("· \(record.request?.repo ?? record.channel)").bold()
                         }
-                        Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(line).scaledFont(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(RequestStyle.short(record)).font(.callout.weight(.semibold))
+                        Text(RequestStyle.short(record)).scaledFont(.callout) { $0.weight(.semibold) }
                             .foregroundStyle(RequestStyle.color(record.phase, palette))
-                        Text(Format.day(record.receivedAt)).font(.caption).foregroundStyle(.secondary)
+                        Text(Format.day(record.receivedAt)).scaledFont(.caption).foregroundStyle(.secondary)
                     }
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .scaledFont(.caption) { $0.weight(.semibold) }
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }

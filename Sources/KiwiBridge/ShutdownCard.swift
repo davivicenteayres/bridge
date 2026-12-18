@@ -82,9 +82,9 @@ struct ShutdownCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("FIM DO DIA").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(headline).font(.title3.bold())
-                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                    Text("FIM DO DIA").scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.secondary)
+                    Text(headline).scaledFont(.title3) { $0.bold() }
+                    Text(detail).scaledFont(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if canResume {
@@ -187,8 +187,8 @@ struct ParkRunPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
-                    Text(row.project).font(.callout.monospaced()).foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).font(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
+                    Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
