@@ -4,7 +4,7 @@ touched=false
 while IFS= read -r file || [ -n "$file" ]; do
   case $file in
     tauri/* | .github/workflows/ci.yml | scripts/smoke-tauri.ps1 | scripts/trace-tauri.ps1 | scripts/weigh-tauri.ps1 | scripts/test-weigh.ps1 | \
-      scripts/ruler.ps1 | scripts/glass-line.ps1 | scripts/test-glass-line.ps1 | scripts/page-wait.ps1 | scripts/test-page-wait.ps1 | scripts/size-tauri.ps1 | scripts/test-ruler.ps1 | docs/regua-windows.json | \
+      scripts/ruler.ps1 | scripts/glass-line.ps1 | scripts/test-glass-line.ps1 | scripts/page-wait.ps1 | scripts/test-page-wait.ps1 | scripts/windows-clear.ps1 | scripts/test-windows-clear.ps1 | scripts/size-tauri.ps1 | scripts/test-ruler.ps1 | docs/regua-windows.json | \
       scripts/check-forbidden.sh | scripts/ci-tauri-changed.sh | scripts/ci-ok.sh | scripts/test-ci-rules.sh | \
       scripts/ci-cargo-deny.sh | scripts/pack-installer.sh | scripts/fixtures/deny-forbidden-license/* | Tests/shared/* | \
       scripts/side-by-side.swift | scripts/prints-app.sh | Resources/demo-story.json)
