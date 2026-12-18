@@ -1,4 +1,4 @@
-use super::moves::{MacMove, MoveOutcome};
+use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
 use super::start::{
     BAD_NAME, EXPIRED, NO_START, NOT_OFFERED, OPENED, REFUSED, StartAsked, answer_of, plan_start,
 };
@@ -23,6 +23,7 @@ fn view() -> MacView {
                 folder: "side-project".to_owned(),
             }],
         }),
+        builds: None,
         starts: vec![MacPreset {
             id: "builder".to_owned(),
             name: "Builder".to_owned(),
@@ -162,6 +163,8 @@ fn the_outcome_becomes_the_sheet_answer() {
         (MoveOutcome::Refused, REFUSED),
         (MoveOutcome::Expired, EXPIRED),
         (MoveOutcome::Failed("O elo caiu.".to_owned()), "O elo caiu."),
+        (MoveOutcome::NotTried, UNKNOWN_ANSWER),
+        (MoveOutcome::Unread, UNKNOWN_ANSWER),
     ] {
         let answer = answer_of(outcome);
         assert!(!answer.opened);

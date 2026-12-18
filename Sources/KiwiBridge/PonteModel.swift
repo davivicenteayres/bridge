@@ -62,8 +62,21 @@ extension AppModel {
             if case .success? = crossingAgents[agent.id] { true } else { false }
         }
         guard !coming.isEmpty else { return }
-        crossing = CrossingRun(agents: coming)
+        let consent = BringConsent(agents: coming)
+        bringNotice = nil
+        bringAsk = consent
         Task {
+            let refused = await consent.gate(ownerCheck)
+            bringAsk = nil
+            if let refused {
+                bringNotice = refused
+                return
+            }
+            guard busy.canCross, liveRefusal == nil else {
+                bringNotice = "Outra coisa começou enquanto o Touch ID esperava. Ninguém saiu do Windows."
+                return
+            }
+            crossing = CrossingRun(agents: coming)
             var stopped = false
             for agent in coming {
                 if stopped || crossing?.cancelling == true {

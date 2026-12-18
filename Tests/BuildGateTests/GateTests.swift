@@ -1,3 +1,4 @@
+import BridgeCore
 import Foundation
 import KiwiBridgeGate
 import Synchronization
@@ -89,7 +90,9 @@ struct Harness {
         fetch: Result<SourceMirror.CommitInfo, SourceMirror.FetchError> = .success(info),
         outcome: BuildOutcome = BuildOutcome(exitCode: 0, duration: .seconds(75), log: "Test Suite passed"),
         allowed: Bool = true,
-        catalogResult: @escaping @Sendable () throws -> CommandCatalog = { catalog() }
+        catalogResult: @escaping @Sendable () throws -> CommandCatalog = { catalog() },
+        finger: (any Authenticator)? = nil,
+        builds: BuildApprovals? = nil
     ) throws {
         dir = try tempDir()
         allowlist = AgentAllowlist(url: URL(fileURLWithPath: "\(dir)/agents.json"))
@@ -98,8 +101,8 @@ struct Harness {
         executor = FakeExecutor(outcome)
         auth = ScriptedAuthenticator(fingers)
         service = BuildGateService(
-            transport: transport, fetcher: fetcher, executor: executor, allowlist: allowlist, authenticator: auth,
-            loadCatalog: catalogResult, now: { now })
+            transport: transport, fetcher: fetcher, executor: executor, allowlist: allowlist, authenticator: finger ?? auth,
+            loadCatalog: catalogResult, now: { now }, builds: builds)
     }
 
     func cleanup() { try? FileManager.default.removeItem(atPath: dir) }
