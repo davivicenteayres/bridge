@@ -4,11 +4,24 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoArgs {}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct Join {
     pub code: String,
     pub nick: String,
     pub invite: String,
+}
+
+impl std::fmt::Debug for Join {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Join")
+            .field("code", &self.code)
+            .field("nick", &self.nick)
+            .field(
+                "invite",
+                &format_args!("‹{} caracteres›", self.invite.chars().count()),
+            )
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -18,6 +31,12 @@ pub struct Start {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub join: Join,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Park {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -52,6 +71,8 @@ pub enum Command {
     MacHistory(NoArgs),
     #[serde(rename = "mac.settings")]
     MacSettings(NoArgs),
+    #[serde(rename = "build.pending")]
+    BuildPending(NoArgs),
     #[serde(rename = "elo.challenge")]
     EloChallenge(Box<Command>),
     #[serde(rename = "elo.ping")]
@@ -63,7 +84,7 @@ pub enum Command {
     #[serde(rename = "session.stop")]
     SessionStop(Session),
     #[serde(rename = "mac.park")]
-    MacPark(NoArgs),
+    MacPark(Park),
     #[serde(rename = "mac.resume")]
     MacResume(NoArgs),
     #[serde(rename = "crossing.toWindows")]
@@ -85,6 +106,7 @@ impl Command {
             Self::MacPresets(_) => "mac.presets",
             Self::MacHistory(_) => "mac.history",
             Self::MacSettings(_) => "mac.settings",
+            Self::BuildPending(_) => "build.pending",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPing(_) => "elo.ping",
             Self::EloPair(_) => "elo.pair",
@@ -137,6 +159,7 @@ impl Command {
             Self::BuildApprove(r) | Self::BuildDeny(r) => {
                 vec![("request".to_owned(), r.request.clone())]
             }
+            Self::MacPark(Park { now: Some(now) }) => vec![("now".to_owned(), now.to_string())],
             _ => Vec::new(),
         };
         lines.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));

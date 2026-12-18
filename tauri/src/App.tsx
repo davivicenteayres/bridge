@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
@@ -8,14 +9,16 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { tellCore, watchVisibility } from "./shell/visibility.ts";
 import { Tabs } from "./shell/Tabs.tsx";
+import { unknownStatus, useShellStatus, type ShellStatus } from "./shell/status.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { firstTab, parseTab, tabForKeys, tabs, type TabId } from "./shell/tabs.ts";
 import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
-import { RequestsTab } from "./tabs/RequestsTab.tsx";
+import { LiveRequestsTab, waitingBuilds } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
 function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkState | null }) {
@@ -27,7 +30,7 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
     case "presets":
       return <LivePresetsTab here={here} />;
     case "requests":
-      return <RequestsTab demo={demo} />;
+      return <LiveRequestsTab />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
@@ -38,11 +41,13 @@ function Content({ tab, here, link }: { tab: TabId; here: Here; link: EloLinkSta
 export function Shell({
   here,
   link = null,
+  status = unknownStatus,
   start = firstTab,
   over,
 }: {
   here: Here;
   link?: EloLinkState | null;
+  status?: ShellStatus;
   start?: TabId;
   over?: ReactNode | undefined;
 }) {
@@ -50,6 +55,7 @@ export function Shell({
   const mac = hereComputer(here) === "mac";
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
+  const waiting = waitingBuilds(useSharedMacView());
 
   useEffect(() => {
     if (covered) card.current?.focus();
@@ -72,12 +78,12 @@ export function Shell({
     <div className="shell">
       <div className="frame" inert={covered}>
         <nav className="top">
-          <Tabs selected={tab} onSelect={setTab} badges={{ requests: demo.requests.length }} />
+          <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
           <Content tab={tab} here={here} link={link} />
         </main>
-        <Footer here={here} link={link} demo channels />
+        <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
       {covered ? (
         <div className="over">
@@ -95,7 +101,10 @@ export function App() {
   const [start, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
+  const status = useShellStatus();
   const approval = useApproval();
+
+  useEffect(() => watchVisibility(document, tellCore), []);
 
   useEffect(() => {
     let current = true;
@@ -151,5 +160,9 @@ export function App() {
     ) : ask.state === "asking" ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
-  return <Shell key={start} here={here} link={link} start={start} over={over} />;
+  return (
+    <MacViewProvider>
+      <Shell key={start} here={here} link={link} status={status} start={start} over={over} />
+    </MacViewProvider>
+  );
 }

@@ -2,7 +2,15 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import type { Link } from "./macView.ts";
 
-export type MoveKind = "toWindows" | "toMac" | "stop" | "park" | "resume";
+export type MoveKind =
+  | "toWindows"
+  | "toMac"
+  | "stop"
+  | "park"
+  | "parkNow"
+  | "resume"
+  | "approveBuild"
+  | "denyBuild";
 
 export type MoveResult =
   | { outcome: "done" }
@@ -20,13 +28,19 @@ export const actionOf: Record<MoveKind, string> = {
   toMac: "crossing.toMac",
   stop: "session.stop",
   park: "mac.park",
+  parkNow: "mac.park",
   resume: "mac.resume",
+  approveBuild: "build.approve",
+  denyBuild: "build.deny",
 };
 
 export const moveTexts = {
   send: "Mandar pro Mac",
   stop: "Parar",
   park: "Desligar tudo",
+  parkNow: "Desligar agora, sem esperar",
+  parkAsk: "Desligar todos os agentes do Mac?",
+  cancel: "Cancelar",
   resume: "Religar o Mac",
   failed: "A ação no Mac não andou.",
   unknown: "O núcleo respondeu num formato que a tela não conhece.",
@@ -40,8 +54,42 @@ const doneWords: Record<MoveKind, (count: number) => string> = {
   toMac: () => "Foi pro Mac.",
   stop: () => "Parou no Mac.",
   park: () => "O Mac desligou tudo.",
+  parkNow: () => "O Mac desligou tudo, sem esperar.",
   resume: () => "O Mac religou.",
+  approveBuild: () => "Aprovado: o build roda no Mac, e o resultado sai no canal.",
+  denyBuild: () => "Negado: o build não roda no Mac.",
 };
+
+export function waitWords(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${minutes} min` : `${minutes} min e ${rest} s`;
+}
+
+export function parkMessage(
+  background: number,
+  inTerminal: number,
+  waitSeconds: number | null,
+): string {
+  const parts = [
+    background === 1
+      ? "A sessão em segundo plano do Mac para, e o assento dela no canal fica guardado pra religar."
+      : `As ${background} sessões em segundo plano do Mac param, e o assento de cada uma no canal fica guardado pra religar.`,
+  ];
+  if (inTerminal > 0) {
+    parts.push(
+      inTerminal === 1
+        ? "A aberta num terminal fica ligada."
+        : `As ${inTerminal} abertas num terminal ficam ligadas.`,
+    );
+  }
+  const until = waitSeconds === null ? "um tempo" : `até ${waitWords(waitSeconds)}`;
+  parts.push(
+    `Quem está no meio de um turno tem ${until} pra terminar; quem não terminar fica ligado. Com "agora", todos param na hora.`,
+  );
+  return parts.join(" ");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

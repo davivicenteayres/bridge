@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState, Asking } from "../agents.ts";
 import type { Here } from "../here.ts";
@@ -8,6 +9,7 @@ const windows: Here = { state: "known", computer: "windows" };
 const nothing: AgentActions = {
   resume: () => {},
   copy: () => {},
+  terminal: () => {},
   end: () => {},
   confirm: () => {},
   cancel: () => {},
@@ -26,13 +28,21 @@ function line(over: Partial<AgentLine>): AgentLine {
     canResume: false,
     endAction: "Parar",
     attachCommand: "claude attach 4c86d518",
+    opensTerminal: false,
     parked: null,
+    role: null,
+    runningSinceMs: null,
+    seat: null,
     ...over,
   };
 }
 
 function seen(background: AgentLine[], inTerminal: AgentLine[] = []): AgentsState {
-  return { state: "seen", view: { computer: "windows", background, inTerminal, problem: null } };
+  return {
+    state: "seen",
+    view: { computer: "windows", background, inTerminal, problem: null },
+    now: Date.UTC(2026, 11, 17, 12),
+  };
 }
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ");
@@ -126,6 +136,7 @@ test("looking, an empty list, a problem and a failure each say so", () => {
         inTerminal: [],
         problem: "Não achei o Claude Code nesse computador.",
       },
+      now: 0,
     }),
   ).toContain("Não achei o Claude Code nesse computador.");
   expect(
@@ -196,4 +207,139 @@ test("how a stop went stays on the card after the line leaves the list", () => {
     />,
   );
   expect(stuck).toContain('class="session-notice problem"');
+});
+
+test("a session with a channels seat shows its character, @name, task and when it needs you", () => {
+  const seat = {
+    handle: "wren",
+    channel: "side-project",
+    task: { id: "T7", title: "Lista de sessões" },
+    needsPerson: false,
+    waiting: null,
+  };
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ role: "builder", seat }),
+        line({
+          id: "a-2",
+          label: "side-project-rev",
+          role: "reviewer",
+          shown: "waiting",
+          seat: {
+            ...seat,
+            handle: "owl",
+            task: null,
+            needsPerson: true,
+            waiting: "Espera uma resposta sua no canal side-project (pergunta #31).",
+          },
+        }),
+        line({ id: "a-3", label: "web-server-exp" }),
+      ])}
+    />,
+  );
+  expect(page).toContain('class="character role-builder working"');
+  expect(page).toContain('class="character role-reviewer needsYou"');
+  expect(page).toContain('class="character role-none working"');
+  expect(page).toContain('title="@wren no canal side-project">side-project-b1</b>');
+  expect(page).toContain('<span class="secondary session-handle">@wren</span>');
+  expect(page).toContain(
+    '<span class="session-task" title="T7 · Lista de sessões">Lista de sessões</span>',
+  );
+  expect(page).toContain('<span class="session-task secondary">sem tarefa</span>');
+  expect(page).toContain(
+    '<span class="pill orange" title="Espera uma resposta sua no canal side-project (pergunta #31).">precisa de você</span>',
+  );
+  expect(page).not.toContain(">esperando<");
+  expect(plain(page)).not.toContain("@web-server");
+  expect(page.match(/session-handle/g)?.length).toBe(2);
+});
+
+test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => {
+  const off = renderToStaticMarkup(
+    <AgentsTab here={windows} agents={seen([])} actions={nothing} />,
+  );
+  expect(off).toMatch(/<button type="button" class="capsule add" disabled="">＋ Sessão<\/button>/);
+  const on = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      agents={seen([])}
+      actions={nothing}
+      onNew={() => {}}
+      sheet={<p>folha aberta</p>}
+    />,
+  );
+  expect(on).toContain('<button type="button" class="capsule add">＋ Sessão</button>');
+  expect(on).toContain("folha aberta");
+  expect(on).not.toContain("Chega na próxima versão");
+});
+
+test("a session that opens in the terminal has the button beside the copy", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ opensTerminal: true }),
+        line({ id: "a-2", label: "web-server-rev", opensTerminal: false }),
+      ])}
+    />,
+  );
+  expect(page).toContain(
+    '<button type="button" class="capsule" aria-label="Abrir a sessão side-project-b1 no terminal do Windows">Abrir no terminal</button>',
+  );
+  expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
+  expect(page.match(/>Abrir no terminal</g)?.length).toBe(1);
+  expect(page.match(/>Copiar comando</g)?.length).toBe(2);
+});
+
+function rule(css: string, selector: string): string {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start < 0) throw new Error(`no rule for ${selector}`);
+  return css.slice(start, css.indexOf("}", start));
+}
+
+test("a full row keeps its name and buttons whole: the buttons drop below the name together", () => {
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([line({ opensTerminal: true, canResume: true })])}
+    />,
+  );
+  const row = /<div class="session-line">(.*?)<\/li>/.exec(page)?.[1] ?? "";
+  const info = row.indexOf('<div class="session-info">');
+  const name = row.indexOf('class="session-name"');
+  const buttons = row.indexOf('<div class="session-buttons">');
+  expect(info).toBeGreaterThanOrEqual(0);
+  expect(name).toBeGreaterThan(info);
+  expect(buttons).toBeGreaterThan(name);
+  expect(row.slice(info, buttons)).not.toContain("<button");
+  expect(row.slice(buttons).match(/<button/g)?.length).toBe(4);
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(rule(css, ".session-line")).toContain("flex-wrap: wrap");
+  expect(rule(css, ".session-info")).toContain("flex: 1 1 auto");
+  expect(rule(css, ".session-info")).toContain("min-width: 0");
+  expect(rule(css, ".session-buttons")).toContain("margin-left: auto");
+  expect(rule(css, ".session-buttons .capsule")).toContain("white-space: nowrap");
+});
+
+test("a running session says for how long in the Mac's words, a sleeping or parked one says –, and the Mac's lines say nothing", () => {
+  const since = Date.UTC(2026, 11, 17, 12) - (2 * 3600 + 5 * 60) * 1000;
+  const page = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={seen([
+        line({ id: "a-1", runningSinceMs: since }),
+        line({ id: "a-2", label: "side-project-b2", runningSinceMs: null, shown: "asleep" }),
+      ])}
+    />,
+  );
+  expect(plain(page)).toContain("2 h 5 min");
+  expect(page).toContain('title="Há quanto tempo este agente está rodando"');
+  expect(page.match(/session-running/g)?.length).toBe(2);
+  expect(plain(page)).toContain("side-project-b2  side-project  –");
 });

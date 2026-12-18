@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Bridge",
         "width": 1120,
         "height": 760,

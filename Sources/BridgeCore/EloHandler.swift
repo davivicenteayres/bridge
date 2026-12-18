@@ -2,6 +2,7 @@ import Foundation
 
 public protocol EloMac: Sendable {
     var bridgeVersion: String { get }
+    var parkWait: Duration { get }
     func host() async -> MacHostState
     func sessions() async -> BackgroundSessionList
     func seats() async -> ChannelSeats?
@@ -18,8 +19,9 @@ public enum EloOut {
         public var memoryUsedBytes: UInt64
         public var memoryTotalBytes: UInt64
         public var availableBytes: UInt64
+        public var parkWaitSeconds: Int
 
-        public init(bridge: String, host: MacHostState) {
+        public init(bridge: String, host: MacHostState, parkWait: Duration) {
             self.bridge = bridge
             onPower = host.onPower
             lidOpen = host.lidOpen
@@ -27,6 +29,7 @@ public enum EloOut {
             memoryUsedBytes = host.memory.usedBytes
             memoryTotalBytes = host.memory.totalBytes
             availableBytes = host.availableBytes
+            parkWaitSeconds = Int(parkWait.components.seconds)
         }
     }
 
@@ -194,6 +197,7 @@ public actor EloConversation {
     let sessions: (any EloSessions)?
     let keys: EloKeyStore
     let pairings: EloPairings?
+    let builds: BuildApprovals?
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
@@ -202,7 +206,7 @@ public actor EloConversation {
 
     public init(
         mac: any EloMac, moves: EloMoves? = nil, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
-        pairings: EloPairings? = nil,
+        pairings: EloPairings? = nil, builds: BuildApprovals? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
@@ -210,6 +214,7 @@ public actor EloConversation {
         self.sessions = sessions
         self.keys = keys
         self.pairings = pairings
+        self.builds = builds
         self.now = now
     }
 
@@ -218,7 +223,7 @@ public actor EloConversation {
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
                 actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
-                    + (pairings == nil ? [] : [.eloPair])))
+                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
@@ -258,7 +263,7 @@ public actor EloConversation {
         }
         switch request.command {
         case .macStatus:
-            return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host()))
+            return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host(), parkWait: mac.parkWait))
         case .macSessions:
             let list = await mac.sessions()
             return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem.map { _ in Elo.sessionsUnread }))
@@ -281,6 +286,8 @@ public actor EloConversation {
             return await move(request, emit: emit)
         case .eloPair(let pair):
             return await paired(id, pair)
+        case .buildPending, .buildApprove, .buildDeny:
+            return buildsAnswer(id, request.command)
         default:
             return EloOut.failure(id, .notServed)
         }

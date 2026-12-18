@@ -1,7 +1,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
@@ -11,8 +11,8 @@ use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacFuture, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings, MacSource,
-    MacStatus, ProjectFolder,
+    MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
+    MacSettings, MacSource, MacStatus, ProjectFolder,
 };
 use crate::parked::ParkedStore;
 use crate::sessions::Sessions;
@@ -24,6 +24,7 @@ pub const DEMO_KIWI: &str = "kiwi";
 const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
+pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -36,6 +37,24 @@ pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_ASK_FLAG)
+}
+
+pub fn wants_demo_start<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let arguments: Vec<S> = arguments.into_iter().collect();
+    wants_demo(arguments.iter().map(AsRef::as_ref))
+        && arguments
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_START_FLAG)
+}
+
+pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
+
+pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_SHEET_FLAG)
 }
 
 pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -71,15 +90,71 @@ pub fn section_of<S: AsRef<str>>(
     Ok(None)
 }
 
+pub const DEMO_SESSIONS_FLAG: &str = "--demo-sessions";
+
+pub const DEMO_SESSIONS_DEFAULT: usize = 4;
+
+pub const DEMO_SESSIONS_MAX: usize = 5;
+
+pub fn demo_session_count<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Result<usize, String> {
+    let mut words = arguments.into_iter();
+    while let Some(word) = words.next() {
+        if word.as_ref() == DEMO_SESSIONS_FLAG {
+            let count = words.next();
+            let count = count.as_ref().map_or("", AsRef::as_ref);
+            return match count.parse::<usize>() {
+                Ok(n) if n <= DEMO_SESSIONS_MAX && count.bytes().all(|b| b.is_ascii_digit()) => {
+                    Ok(n)
+                }
+                _ => Err(format!(
+                    "{DEMO_SESSIONS_FLAG} {count:?} não é um número de 0 a {DEMO_SESSIONS_MAX}."
+                )),
+            };
+        }
+    }
+    Ok(DEMO_SESSIONS_DEFAULT)
+}
+
 pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
+pub fn demo_webview_dir() -> PathBuf {
+    demo_data_dir().join("WebView2")
+}
+
+pub const FORGET_TRIES: u32 = 15;
+pub const FORGET_WAIT: Duration = Duration::from_millis(200);
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        other => other,
+    forget_demo_data_with(
+        folder,
+        |path| std::fs::remove_dir_all(path),
+        std::thread::sleep,
+    )
+}
+
+pub fn forget_demo_data_with(
+    folder: &Path,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+    mut wait: impl FnMut(Duration),
+) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for tries in 1..=FORGET_TRIES {
+        match remove(folder) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                last = Err(error);
+                if tries < FORGET_TRIES {
+                    wait(FORGET_WAIT);
+                }
+            }
+        }
     }
+    last
 }
 
 pub const DEMO_TIMING: ModeTiming = ModeTiming {
@@ -87,8 +162,8 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
-pub fn demo_runner(computer: Computer) -> Arc<dyn CommandRunner> {
-    Arc::new(DemoRunner::new(computer))
+pub fn demo_runner(computer: Computer, count: usize) -> Arc<dyn CommandRunner> {
+    Arc::new(DemoRunner::with_sessions(computer, count))
 }
 
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
@@ -119,13 +194,21 @@ struct DemoSession {
     background: bool,
     pid: Option<i64>,
     state: &'static str,
-    started_at: u64,
+    started_ago_ms: u64,
     seat: Option<&'static str>,
     listed: bool,
 }
 
+fn demo_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 impl DemoSession {
-    fn entry(&self, home: &str, separator: char) -> String {
+    fn entry(&self, home: &str, separator: char, now_ms: u64) -> String {
         let cwd = self
             .folder
             .clone()
@@ -152,7 +235,10 @@ impl DemoSession {
         };
         format!(
             r#"{{{pid}{id}"cwd":"{cwd}","kind":"{kind}","startedAt":{},"sessionId":"{}","name":"{}",{status}"state":"{}"}}"#,
-            self.started_at, self.session_id, self.name, self.state
+            now_ms.saturating_sub(self.started_ago_ms),
+            self.session_id,
+            self.name,
+            self.state
         )
     }
 
@@ -161,8 +247,17 @@ impl DemoSession {
         let pid = self.pid?;
         let folder =
             format!("{home}{separator}code{separator}{}", self.project).replace('\\', "\\\\");
+        let doing = match handle {
+            "b1" => {
+                r#","role":"builder","state":"working","task":{"id":"T7","title":"Lista de sessões"}"#
+            }
+            "b2" => {
+                r#","role":"builder","state":"waiting","task":{"id":"T9","title":"Escolher o nome"},"gate":{"kind":"decision","ask":31}"#
+            }
+            _ => "",
+        };
         Some(format!(
-            r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true}}"#,
+            r#"{{"channel":"{}","handle":"{handle}","folder":"{folder}","pid":{pid},"session":"{}","running":true{doing}}}"#,
             self.project, self.session_id
         ))
     }
@@ -196,6 +291,7 @@ impl DemoMac {
                 memory_used_bytes: 9_663_676_416,
                 memory_total_bytes: 17_179_869_184,
                 available_bytes: 7_516_192_768,
+                park_wait_seconds: Some(180),
             },
             sessions: MacSessions {
                 sessions: vec![
@@ -247,9 +343,41 @@ impl DemoMac {
                     },
                 ],
             }),
+            builds: Some(vec![MacBuild {
+                request: DEMO_BUILD.to_owned(),
+                repo: "web-server".to_owned(),
+                commit: "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f".to_owned(),
+                command: "test".to_owned(),
+                from: "b1".to_owned(),
+                channel: "web-server".to_owned(),
+                task: Some("T12".to_owned()),
+                until: Stamp::from_unix(Stamp::now().unix() + 100),
+            }]),
+            presets: Some(vec![
+                MacPreset {
+                    id: "builder".to_owned(),
+                    name: "Builder".to_owned(),
+                    shortcut: "b".to_owned(),
+                    model: "claude-opus-5-5".to_owned(),
+                    effort: "high".to_owned(),
+                    channels_role: Some("builder".to_owned()),
+                    open_from_outside: true,
+                },
+                MacPreset {
+                    id: "plan".to_owned(),
+                    name: "Planner".to_owned(),
+                    shortcut: "p".to_owned(),
+                    model: "claude-opus-5-5".to_owned(),
+                    effort: "high".to_owned(),
+                    channels_role: None,
+                    open_from_outside: false,
+                },
+            ]),
         }
     }
 }
+
+pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
@@ -264,63 +392,86 @@ pub struct DemoRunner {
 
 impl DemoRunner {
     pub fn new(computer: Computer) -> Self {
+        Self::with_sessions(computer, DEMO_SESSIONS_DEFAULT)
+    }
+
+    pub fn with_sessions(computer: Computer, count: usize) -> Self {
+        let mut sessions = Self::every_session();
+        sessions.truncate(count);
         Self {
             computer,
-            sessions: Mutex::new(vec![
-                DemoSession {
-                    short_id: "aa11bb22".to_owned(),
-                    session_id: "aa11bb22-0000-4000-8000-00000000b001".to_owned(),
-                    name: "side-project-b1".to_owned(),
-                    project: "side-project",
-                    folder: None,
-                    background: true,
-                    pid: Some(4101),
-                    state: "working",
-                    started_at: 1_797_268_338_669,
-                    seat: Some("b1"),
-                    listed: true,
-                },
-                DemoSession {
-                    short_id: "cc33dd44".to_owned(),
-                    session_id: "cc33dd44-0000-4000-8000-00000000b002".to_owned(),
-                    name: "side-project-b2".to_owned(),
-                    project: "side-project",
-                    folder: None,
-                    background: true,
-                    pid: Some(4102),
-                    state: "blocked",
-                    started_at: 1_797_268_000_000,
-                    seat: Some("b2"),
-                    listed: true,
-                },
-                DemoSession {
-                    short_id: "ee55ff66".to_owned(),
-                    session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
-                    name: "web-server-rev".to_owned(),
-                    project: "web-server",
-                    folder: None,
-                    background: true,
-                    pid: None,
-                    state: "done",
-                    started_at: 1_797_260_000_000,
-                    seat: Some("rev"),
-                    listed: true,
-                },
-                DemoSession {
-                    short_id: String::new(),
-                    session_id: "0b1c2d3e-0000-4000-8000-00000000e004".to_owned(),
-                    name: "web-server-exp".to_owned(),
-                    project: "web-server",
-                    folder: None,
-                    background: false,
-                    pid: Some(4104),
-                    state: "done",
-                    started_at: 1_797_250_000_000,
-                    seat: None,
-                    listed: true,
-                },
-            ]),
+            sessions: Mutex::new(sessions),
         }
+    }
+
+    fn every_session() -> Vec<DemoSession> {
+        vec![
+            DemoSession {
+                short_id: "aa11bb22".to_owned(),
+                session_id: "aa11bb22-0000-4000-8000-00000000b001".to_owned(),
+                name: "side-project-b1".to_owned(),
+                project: "side-project",
+                folder: None,
+                background: true,
+                pid: Some(4101),
+                state: "working",
+                started_ago_ms: 42 * 60_000,
+                seat: Some("b1"),
+                listed: true,
+            },
+            DemoSession {
+                short_id: "cc33dd44".to_owned(),
+                session_id: "cc33dd44-0000-4000-8000-00000000b002".to_owned(),
+                name: "side-project-b2".to_owned(),
+                project: "side-project",
+                folder: None,
+                background: true,
+                pid: Some(4102),
+                state: "blocked",
+                started_ago_ms: (2 * 60 + 5) * 60_000,
+                seat: Some("b2"),
+                listed: true,
+            },
+            DemoSession {
+                short_id: "ee55ff66".to_owned(),
+                session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
+                name: "web-server-rev".to_owned(),
+                project: "web-server",
+                folder: None,
+                background: true,
+                pid: None,
+                state: "done",
+                started_ago_ms: (5 * 60 + 20) * 60_000,
+                seat: Some("rev"),
+                listed: true,
+            },
+            DemoSession {
+                short_id: "".to_owned(),
+                session_id: "0b1c2d3e-0000-4000-8000-00000000e004".to_owned(),
+                name: "web-server-exp".to_owned(),
+                project: "web-server",
+                folder: None,
+                background: false,
+                pid: Some(4104),
+                state: "done",
+                started_ago_ms: 27 * 60 * 60_000,
+                seat: None,
+                listed: true,
+            },
+            DemoSession {
+                short_id: "ab12cd34".to_owned(),
+                session_id: "ab12cd34-0000-4000-8000-00000000b005".to_owned(),
+                name: "docs-b3".to_owned(),
+                project: "docs",
+                folder: None,
+                background: true,
+                pid: Some(4105),
+                state: "working",
+                started_ago_ms: 31 * 60 * 60_000,
+                seat: Some("b3"),
+                listed: true,
+            },
+        ]
     }
 
     const fn home(&self) -> (&'static str, char) {
@@ -351,10 +502,11 @@ impl DemoRunner {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         match (program, words.as_slice()) {
             (DEMO_CLAUDE, ["agents", ..]) => {
+                let now_ms = demo_now_ms();
                 let listed: Vec<String> = sessions
                     .iter()
                     .filter(|session| session.listed)
-                    .map(|session| session.entry(home, separator))
+                    .map(|session| session.entry(home, separator, now_ms))
                     .collect();
                 CommandResult::success(format!("[{}]", listed.join(",")))
             }
@@ -391,7 +543,7 @@ impl DemoRunner {
                     background: true,
                     pid: Some(pid),
                     state: "working",
-                    started_at: 1_797_270_000_000,
+                    started_ago_ms: 15 * 60_000,
                     seat: None,
                     listed: true,
                 });
@@ -548,13 +700,13 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use super::*;
-    use crate::agents::{Shown, view};
+    use crate::agents::{Shown, listed, view};
     use crate::game_mode::ModeTarget;
     use crate::session_end::{self, EndState, Kiwi};
     use crate::sessions::{SessionResume, SessionStart, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner = demo_runner(computer);
+        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT);
         (
             demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
@@ -621,8 +773,20 @@ mod tests {
         assert!(!wants_demo(["bridge", "--demonstration"]));
         assert!(wants_demo_ask(["bridge", "--demo", "--demo-ask"]));
         assert!(!wants_demo_ask(["bridge", "--demo"]));
+        assert!(wants_demo_sheet([
+            "bridge",
+            "--demo",
+            "--section",
+            "agents",
+            "--demo-new-session"
+        ]));
+        assert!(!wants_demo_sheet(["bridge", "--demo-new-session"]));
+        assert!(!wants_demo_sheet(["bridge", "--demo"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
+        assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
+        assert!(!wants_demo_start(["bridge", "--demo-start"]));
+        assert!(!wants_demo_start(["bridge", "--demo", "--demo-ask"]));
     }
 
     #[test]
@@ -651,6 +815,61 @@ mod tests {
     }
 
     #[test]
+    fn the_demo_session_count_is_four_by_default_and_from_zero_to_five_by_the_flag() {
+        assert_eq!(demo_session_count(["bridge", "--demo"]), Ok(4));
+        assert_eq!(
+            demo_session_count(["bridge", "--demo", "--demo-sessions", "0"]),
+            Ok(0)
+        );
+        assert_eq!(
+            demo_session_count(["bridge", "--demo-sessions", "5"]),
+            Ok(5)
+        );
+        for wrong in ["6", "-1", "+3", "cinco", ""] {
+            let said = demo_session_count(["bridge", "--demo-sessions", wrong]);
+            assert!(said.is_err_and(|why| why.contains("de 0 a 5")), "{wrong:?}");
+        }
+        assert!(demo_session_count(["bridge", "--demo-sessions"]).is_err());
+    }
+
+    #[tokio::test]
+    async fn the_demo_sessions_started_a_while_ago_counted_from_now() {
+        let (sessions, _) = demo(Computer::Windows);
+        let before = demo_now_ms();
+        let shown = view(&sessions.list().await);
+        let after = demo_now_ms();
+        let ago = |line: &crate::agents::AgentLine, since: u64| {
+            line.running_since_ms.map(|start| {
+                let start = start as u64;
+                (since.saturating_sub(start), start)
+            })
+        };
+        let b1 = ago(&shown.background[0], before).expect("b1 is running");
+        let b1_upper = ago(&shown.background[0], after).expect("b1 is running");
+        assert!(
+            b1.0 <= 42 * 60_000 && b1_upper.0 >= 42 * 60_000,
+            "{b1:?} {b1_upper:?}"
+        );
+        let b2 = ago(&shown.background[1], after).expect("b2 is running");
+        assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
+        assert_eq!(shown.background[2].running_since_ms, None);
+    }
+
+    #[tokio::test]
+    async fn the_demo_lists_as_many_sessions_as_asked() {
+        for count in 0..=DEMO_SESSIONS_MAX {
+            let runner = demo_runner(Computer::Mac, count);
+            let shown = view(&demo_sessions(Computer::Mac, runner).list().await);
+            assert_eq!(shown.problem, None, "{count}");
+            assert_eq!(
+                shown.background.len() + shown.in_terminal.len(),
+                count,
+                "{count}"
+            );
+        }
+    }
+
+    #[test]
     fn the_demo_keeps_its_files_in_a_folder_of_its_own() {
         let folder = demo_data_dir();
         assert!(folder.starts_with(std::env::temp_dir()));
@@ -667,6 +886,103 @@ mod tests {
         assert!(!folder.exists());
         forget_demo_data(&folder)?;
         Ok(())
+    }
+
+    #[test]
+    fn the_demo_webview_profile_lives_in_the_demo_folder() {
+        assert!(demo_webview_dir().starts_with(demo_data_dir()));
+        assert_ne!(demo_webview_dir(), demo_data_dir());
+    }
+
+    fn held(times: u32) -> impl FnMut(&Path) -> std::io::Result<()> {
+        let mut left = times;
+        move |_| {
+            if left == 0 {
+                return Ok(());
+            }
+            left = left.saturating_sub(1);
+            Err(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "o WebView2 ainda segura um arquivo",
+            ))
+        }
+    }
+
+    #[test]
+    fn a_folder_held_for_a_moment_goes_on_a_later_try() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(3), |wait| waited.push(wait));
+        assert!(forgot.is_ok());
+        assert_eq!(waited, vec![FORGET_WAIT; 3]);
+    }
+
+    #[test]
+    fn a_folder_held_for_too_long_gives_the_error_after_all_the_tries() {
+        let mut waited = Vec::new();
+        let forgot = forget_demo_data_with(Path::new("demo"), held(u32::MAX), |wait| {
+            waited.push(wait);
+        });
+        assert_eq!(
+            forgot.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+        assert_eq!(waited.len(), 14);
+        assert_eq!(FORGET_TRIES, 15);
+    }
+
+    #[test]
+    fn a_folder_already_gone_is_fine_without_waiting() {
+        let mut waited = 0;
+        let forgot = forget_demo_data_with(
+            Path::new("demo"),
+            |_| Err(std::io::Error::from(ErrorKind::NotFound)),
+            |_| waited += 1,
+        );
+        assert!(forgot.is_ok());
+        assert_eq!(waited, 0);
+    }
+
+    #[tokio::test]
+    async fn the_demo_sessions_show_their_channels_seat() {
+        for computer in [Computer::Mac, Computer::Windows] {
+            let (sessions, kiwi) = demo(computer);
+            let shown = listed(&sessions, &kiwi).await;
+            let seats: Vec<(&str, Option<&str>, Option<&str>, bool)> = shown
+                .background
+                .iter()
+                .map(|line| {
+                    let seat = line.seat.as_ref();
+                    (
+                        line.label.as_str(),
+                        seat.map(|seat| seat.handle.as_str()),
+                        seat.and_then(|seat| seat.task.as_ref())
+                            .map(|task| task.title.as_str()),
+                        seat.is_some_and(|seat| seat.needs_person),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                seats,
+                [
+                    (
+                        "side-project-b1",
+                        Some("b1"),
+                        Some("Lista de sessões"),
+                        false
+                    ),
+                    ("side-project-b2", Some("b2"), Some("Escolher o nome"), true),
+                    ("web-server-rev", None, None, false),
+                ],
+                "{computer:?}"
+            );
+            assert_eq!(
+                shown.background[1]
+                    .seat
+                    .as_ref()
+                    .and_then(|seat| seat.waiting.as_deref()),
+                Some("Espera uma resposta sua no canal side-project (pergunta #31).")
+            );
+        }
     }
 
     #[tokio::test]
