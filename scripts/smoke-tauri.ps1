@@ -127,8 +127,18 @@ function Get-OtherWindows([int]$keep) {
 }
 
 function Clear-OtherWindows([int]$keep) {
+  $passes = if ($env:GITHUB_ACTIONS -eq "true") { 3 } else { 1 }
+  for ($pass = 1; $pass -le $passes; $pass++) {
+    $left = @(Get-OtherWindows $keep)
+    if ($left.Count -eq 0) { return }
+    Clear-WindowsOnce $left
+    Start-Sleep -Milliseconds 500
+  }
+}
+
+function Clear-WindowsOnce($windows) {
   $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  foreach ($other in @(Get-OtherWindows $keep)) {
+  foreach ($other in $windows) {
     $done = "ficou onde estava"
     try {
       $state = $null
