@@ -245,11 +245,30 @@ export type PresetActions = {
   remove: (id: string) => Promise<string | null>;
 };
 
+const kept = new WeakMap<PresetCalls, PresetsState>();
+
+export function keptPresets(calls: PresetCalls): PresetsState {
+  return kept.get(calls) ?? { state: "looking" };
+}
+
+export function keepPresets(calls: PresetCalls, next: PresetsState): PresetsState {
+  const before = kept.get(calls);
+  if (next.state !== "seen") return next;
+  if (before !== undefined && JSON.stringify(before) === JSON.stringify(next)) return before;
+  kept.set(calls, next);
+  return next;
+}
+
 export function usePresets(calls: PresetCalls = coreCalls): {
   presets: PresetsState;
   actions: PresetActions;
 } {
-  const [presets, setPresets] = useState<PresetsState>({ state: "looking" });
+  const [presets, setShown] = useState<PresetsState>(() => keptPresets(calls));
+  const setPresets = useCallback(
+    (next: PresetsState | ((now: PresetsState) => PresetsState)) =>
+      setShown((now) => keepPresets(calls, typeof next === "function" ? next(now) : next)),
+    [calls],
+  );
 
   const look = useCallback(async () => {
     try {
@@ -264,23 +283,26 @@ export function usePresets(calls: PresetCalls = coreCalls): {
     } catch (error) {
       setPresets({ state: "failed", why: why(error) });
     }
-  }, [calls]);
+  }, [calls, setPresets]);
 
   useEffect(() => {
     const first = window.setTimeout(() => void look(), 0);
     return () => window.clearTimeout(first);
   }, [look]);
 
-  const changeList = useCallback(async (run: () => Promise<unknown>): Promise<string | null> => {
-    try {
-      const list = parsePresets(await run());
-      if (list === null) return strange;
-      setPresets((now) => (now.state === "seen" ? { ...now, presets: list } : now));
-      return null;
-    } catch (error) {
-      return why(error);
-    }
-  }, []);
+  const changeList = useCallback(
+    async (run: () => Promise<unknown>): Promise<string | null> => {
+      try {
+        const list = parsePresets(await run());
+        if (list === null) return strange;
+        setPresets((now) => (now.state === "seen" ? { ...now, presets: list } : now));
+        return null;
+      } catch (error) {
+        return why(error);
+      }
+    },
+    [setPresets],
+  );
 
   const makeOne = useCallback(
     async (run: () => Promise<unknown>): Promise<Preset | string> => {
