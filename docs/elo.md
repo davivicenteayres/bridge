@@ -82,6 +82,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | `mac.presets` | `{}` | Os presets, cada um com `openFromOutside`. |
 | `mac.history` | `{}` | O histórico do modo jogo. |
 | `mac.settings` | `{}` | Os Ajustes do Mac que a Bridge do Windows mostra, só pra ver: o "Ponte ao vivo" (`liveCrossing`), o "nunca sai daqui" (`stayHere`, ausente quando a lista não abre) e as "Pastas dos projetos" (`projectFolders`, cada uma com `project` e `folder`). **Só o nome de cada pasta, nunca o caminho.** |
+| `build.pending` | `{}` | O pedido de build que espera a digital no Mac (T5464): `request` (o id que o `build.approve`/`build.deny` usam), `repo`, `commit`, `command`, quem pediu (`from`), o `channel`, a `task` e até quando espera (`until`). Só nomes e o commit, nunca caminho nem segredo. Lista vazia quando nada espera. |
 | `elo.ping` | `{}` | `{}`, na hora. O Windows manda com o elo parado, pra saber que o Mac ainda está lá (§2). |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
 
@@ -95,8 +96,10 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
 | `crossing.toWindows` | `{"session"}` | A Ponte manda essa sessão do Mac pro Windows (`CrossingEngine`). |
 | `crossing.toMac` | `{"session"}` | A Ponte traz essa sessão do Windows pro Mac (a volta). |
-| `build.approve` | `{"request"}` | Aprova um pedido de build, como o Touch ID no Mac. |
-| `build.deny` | `{"request"}` | Recusa um pedido de build. |
+| `build.approve` | `{"request"}` | Aprova um pedido de build, como o Touch ID no Mac. Devolve `{"done": [frase]}`. |
+| `build.deny` | `{"request"}` | Recusa um pedido de build. Também pede o Windows Hello (#3144). Devolve `{"done": [frase]}`. |
+
+**Os builds pelo Windows (T5464).** As três ações de build só entram no `hello` quando o portão de builds roda dentro do app e está ligado (o `GateModel` marca o `BuildApprovals.serve` ao começar e ao parar, e o `hello` lê na hora de abrir a conversa: ligar o portão com o elo aberto aparece na próxima conexão); com o `kb-gate` sozinho, o pedido continua só com o Touch ID. Enquanto o Touch ID espera, o mesmo pedido aparece no `build.pending`: o primeiro que decide vale, e o outro fecha (o sim do Windows fecha a caixa do Touch ID, e o Touch ID tira o pedido da lista). Um Touch ID que não consegue perguntar (tampa fechada, travado, tela bloqueada) não decide: o pedido segue esperando o Windows até o prazo de 120 s. Um pedido que já saiu da lista responde `not_found`. Autorizar um agente novo no canal continua só no Mac.
 
 **Registrar a chave** (`elo.pair`, `{"key","publicKey"}`) é a exceção: não tem chave registrada pra assinar, e quem aprova é a pessoa no Mac, com Touch ID (§5).
 
