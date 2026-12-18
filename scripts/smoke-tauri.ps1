@@ -103,14 +103,14 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
 function Get-VisibleBox([System.Windows.Automation.AutomationElement]$window, $box) {
   $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
   $inner = $null
-  $from = "a barra de título"
+  $from = "pela barra de título"
   $child = $walker.GetFirstChild($window)
   while ($null -ne $child -and $null -eq $inner) {
     if ($child.Current.ControlType.Id -eq [System.Windows.Automation.ControlType]::TitleBar.Id) { $inner = $child.Current.BoundingRectangle }
     $child = $walker.GetNextSibling($child)
   }
   if ($null -eq $inner) {
-    $from = "a página da Bridge"
+    $from = "pela página da Bridge"
     $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
     $page = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $kind)
     if ($null -ne $page) { $inner = $page.Current.BoundingRectangle }
@@ -120,7 +120,7 @@ function Get-VisibleBox([System.Windows.Automation.AutomationElement]$window, $b
     if (-not $script:borderSaid) { Write-Host "o print usa a caixa inteira da janela: a borda invisível não deu pra medir (pela barra de título nem pela página, deu $side)."; $script:borderSaid = $true }
     return $box
   }
-  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida por $from."; $script:borderSaid = $true }
+  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida $from."; $script:borderSaid = $true }
   return New-Object System.Windows.Rect ($box.Left + $side), $box.Top, ($box.Width - 2 * $side), ($box.Height - $side)
 }
 
