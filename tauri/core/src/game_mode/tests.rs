@@ -546,11 +546,9 @@ async fn a_busy_session_is_waited_for_and_now_does_not_wait() {
         last_state(&events, ModeStep::WaitTurns),
         Some(StepState::Done(None))
     );
-    assert!(events.iter().any(|e| e
-        == &ModeEvent::Output {
-            step: ModeStep::WaitTurns,
-            text: "ainda trabalhando: side-project-b1".to_owned()
-        }));
+    assert!(events.iter().any(|e| matches!(e,
+        ModeEvent::Waiting { step: ModeStep::WaitTurns, text }
+            if text.starts_with("ainda trabalhando: side-project-b1 · esperando há "))));
 
     let mut world = two_sessions_one_seated();
     world.sessions[0].busy_lists = 1000;
@@ -908,4 +906,81 @@ fn the_wait_the_screen_promises_is_the_one_the_core_waits() {
     };
     assert_eq!(seconds(60).turn_wait_minutes(), 1);
     assert_eq!(seconds(61).turn_wait_minutes(), 2);
+}
+
+fn waits(events: &[ModeEvent]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            ModeEvent::Waiting {
+                step: ModeStep::WaitTurns,
+                text,
+            } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn ten_rounds_of_the_same_wait_are_one_line_that_is_replaced() {
+    let mut world = two_sessions_one_seated();
+    world.sessions[0].busy_lists = 10;
+    let setup = build(world, true);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok);
+    let waits = waits(&events);
+    assert_eq!(waits.len(), 9, "{events:?}");
+    assert!(
+        waits
+            .iter()
+            .all(|text| text.starts_with("ainda trabalhando: side-project-b1 · esperando há ")),
+        "{waits:?}"
+    );
+    assert!(
+        !events.iter().any(|event| matches!(
+            event,
+            ModeEvent::Output {
+                step: ModeStep::WaitTurns,
+                ..
+            }
+        )),
+        "a wait never adds a line: {events:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_wait_line_changes_when_who_is_working_changes() {
+    let mut world = two_sessions_one_seated();
+    world.sessions[0].busy_lists = 6;
+    world.sessions[1].alive = true;
+    world.sessions[1].busy_lists = 3;
+    let setup = build(world, true);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok);
+    let names: Vec<String> = waits(&events)
+        .iter()
+        .filter_map(|text| text.split(" · ").next().map(str::to_owned))
+        .collect();
+    assert!(
+        names.first().is_some_and(|first| first.contains(", ")),
+        "{names:?}"
+    );
+    assert_eq!(
+        names.last().map(String::as_str),
+        Some("ainda trabalhando: side-project-b1"),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn the_wait_says_how_long_in_seconds_then_minutes() {
+    use super::{still_working, waited_words};
+    assert_eq!(waited_words(Duration::from_secs(0)), "0 s");
+    assert_eq!(waited_words(Duration::from_secs(45)), "45 s");
+    assert_eq!(waited_words(Duration::from_secs(60)), "1 min");
+    assert_eq!(waited_words(Duration::from_secs(90)), "1 min 30 s");
+    assert_eq!(
+        still_working(&["b1", "b2"], Duration::from_secs(125)),
+        "ainda trabalhando: b1, b2 · esperando há 2 min 5 s"
+    );
 }

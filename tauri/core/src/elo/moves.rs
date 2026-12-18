@@ -308,9 +308,11 @@ pub const NOT_SIGNABLE: &str = "O Mac mandou uma aprovação que esta Bridge nã
 fn words(error: EloError) -> String {
     match error {
         EloError::Refused(failure) => failure.message,
-        EloError::Closed | EloError::Bye(_) | EloError::Io(_) | EloError::Silent => {
-            LINK_DOWN.to_owned()
-        }
+        EloError::Closed
+        | EloError::Bye(_)
+        | EloError::Io(_)
+        | EloError::Silent
+        | EloError::Replaced => LINK_DOWN.to_owned(),
         EloError::TimedOut => NO_ANSWER.to_owned(),
         EloError::NotSignable => NOT_SIGNABLE.to_owned(),
         EloError::TooLong | EloError::BadLine | EloError::OtherVersion | EloError::BadResult => {
