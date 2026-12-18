@@ -6,6 +6,11 @@ param(
   [ValidateScript({ $_ -gt 0 -and $_ % 2 -eq 1 })]
   [int]$Samples = 3,
   [int]$Running = 0,
+  [double]$TrayMaxMB = 100,
+  [double]$TrayMaxCpu = 1,
+  [ValidateRange(0, 3)]
+  [int]$TrayWarmup = 1,
+  [switch]$Tray,
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
   [string]$RulerKey = ""
 )
@@ -32,7 +37,14 @@ function Get-Tree([int]$Top) {
   $drawsPage = [bool]($all | Where-Object {
       $family.Contains([int]$_.ProcessId) -and $_.Name -eq "msedgewebview2.exe" -and "$($_.CommandLine)" -like "*--type=renderer*"
     })
-  return [pscustomobject]@{ Ids = $family; DrawsPage = $drawsPage }
+  $labels = @{}
+  foreach ($process in $all) {
+    if ($family.Contains([int]$process.ProcessId)) {
+      $kind = if ("$($process.CommandLine)" -match '--type=([a-z-]+)') { " ($($Matches[1]))" } else { "" }
+      $labels[[int]$process.ProcessId] = "$($process.Name)$kind"
+    }
+  }
+  return [pscustomobject]@{ Ids = $family; DrawsPage = $drawsPage; Labels = $labels }
 }
 
 function Get-CpuSeconds($Family) {
@@ -50,11 +62,13 @@ function Measure-Tree([int]$Top) {
   $memory = [System.Collections.Generic.List[double]]::new()
   $largest = 0
   $drawsPage = $false
+  $labels = @{}
   for ($i = 0; $i -lt $Seconds; $i++) {
     Start-Sleep -Seconds 1
     $tree = Get-Tree $Top
     $family = $tree.Ids
     $drawsPage = $drawsPage -or $tree.DrawsPage
+    foreach ($id in $tree.Labels.Keys) { $labels[$id] = $tree.Labels[$id] }
     $largest = [Math]::Max($largest, $family.Count)
     $private = 0
     foreach ($counter in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property IDProcess, WorkingSetPrivate)) {
@@ -66,16 +80,22 @@ function Measure-Tree([int]$Top) {
   }
   $wall = $clock.Elapsed.TotalSeconds
   $spent = 0.0
+  $byLabel = @{}
   foreach ($id in $atEnd.Keys) {
     $before = if ($atStart.ContainsKey($id)) { $atStart[$id] } else { 0.0 }
-    $spent += [Math]::Max(0.0, $atEnd[$id] - $before)
+    $mine = [Math]::Max(0.0, $atEnd[$id] - $before)
+    $spent += $mine
+    $label = if ($labels.ContainsKey($id)) { $labels[$id] } else { "pid $id" }
+    $byLabel[$label] = $(if ($byLabel.ContainsKey($label)) { $byLabel[$label] } else { 0.0 }) + $mine / $wall * 100
   }
+  $who = @($byLabel.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Key) $($_.Value.ToString("0.00", $invariant))%" }) -join ", "
   return [pscustomobject]@{
     MB        = ($memory | Measure-Object -Average).Average / 1MB
     PeakMB    = ($memory | Measure-Object -Maximum).Maximum / 1MB
     Cpu       = $spent / $wall * 100
     Processes = $largest
     DrawsPage = $drawsPage
+    Who       = $who
   }
 }
 
@@ -88,11 +108,19 @@ function Measure-Once([int]$Top) {
     Processes = [int]$words[2]
     PeakMB    = [double]::Parse($words[3], $invariant)
     DrawsPage = $words[4] -eq "1"
+    Who       = ""
   }
 }
 
 $over = $false
-function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB, [double]$CapCpu) {
+function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB, [double]$CapCpu, [int]$Warmup = 0) {
+  for ($n = 1; $n -le $Warmup; $n++) {
+    $weight = Measure-Once $Top
+    $cpu = $weight.Cpu.ToString("0.00", $invariant)
+    $peak = $weight.PeakMB.ToString("0.0", $invariant)
+    Write-Output "$Label, aquecimento $n de ${Warmup}, não conta: $cpu% de CPU de média em $Seconds s (pico $peak MB)."
+    if ($weight.Who) { Write-Output "  quem gastou: $($weight.Who)" }
+  }
   $weights = [System.Collections.Generic.List[object]]::new()
   for ($n = 1; $n -le $Samples; $n++) {
     $weight = Measure-Once $Top
@@ -101,6 +129,7 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB
     $cpu = $weight.Cpu.ToString("0.00", $invariant)
     $peak = $weight.PeakMB.ToString("0.0", $invariant)
     Write-Output "$Label, medida $n de ${Samples}: $mb MB (pico $peak MB) e $cpu% de CPU de média em $Seconds s, somando $($weight.Processes) processos."
+    if ($weight.Who) { Write-Output "  quem gastou: $($weight.Who)" }
     if ($NeedsPage -and -not $weight.DrawsPage) {
       Write-Output "  a medida $n não achou o msedgewebview2.exe com --type=renderer, o processo que desenha a página: a soma não vale."
       $script:over = $true
@@ -132,8 +161,13 @@ function Get-MemoryCap([string]$Sessions) {
 }
 
 if ($Running -ne 0) {
-  $capMB = if ($RulerKey) { Get-MemoryCap $RulerKey } else { $MaxMB }
-  Test-Weight "a Bridge (pid $Running)" $Running $false $capMB $MaxCpu
+  if ($Tray) {
+    Test-Weight "a Bridge (pid $Running) na bandeja" $Running $false $TrayMaxMB $TrayMaxCpu $TrayWarmup
+  }
+  else {
+    $capMB = if ($RulerKey) { Get-MemoryCap $RulerKey } else { $MaxMB }
+    Test-Weight "a Bridge (pid $Running)" $Running $false $capMB $MaxCpu
+  }
   if ($over) { exit 1 }
   exit 0
 }
@@ -154,6 +188,30 @@ foreach ($sessions in 0, 5) {
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+    $app.WaitForExit(10000) | Out-Null
   }
+}
+$tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja" -PassThru
+$tuckedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($tucked.Id)"
+$tuckedLog = Join-Path $tuckedFolder "Logs\bridge.log"
+try {
+  for ($i = 0; $i -lt 40 -and -not ((Test-Path -LiteralPath $tuckedLog) -and (Select-String -LiteralPath $tuckedLog -SimpleMatch "parou: a janela" -Quiet)); $i++) {
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not ((Test-Path -LiteralPath $tuckedLog) -and (Select-String -LiteralPath $tuckedLog -SimpleMatch "parou: a janela" -Quiet))) {
+    throw "aberta na bandeja, a demonstração devia começar com a página parada, e o log ($tuckedLog) não ganhou a linha com 'parou: a janela'."
+  }
+  Start-Sleep -Seconds $Settle
+  if ($tucked.HasExited) { throw "a demonstração na bandeja fechou sozinha (saída $($tucked.ExitCode))." }
+  $tucked.Refresh()
+  if ($tucked.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a demonstração devia ficar sem janela, e a janela 'Bridge' está à vista." }
+  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true $TrayMaxMB $TrayMaxCpu $TrayWarmup
+  $tucked.Refresh()
+  if ($tucked.MainWindowTitle -eq "Bridge") { throw "a janela da demonstração saiu da bandeja durante a medida: a medida da bandeja não vale." }
+}
+finally {
+  if (-not $tucked.HasExited) { & taskkill /PID $tucked.Id /T /F | Out-Null }
+  $tucked.WaitForExit(10000) | Out-Null
+  if (Test-Path -LiteralPath $tuckedFolder) { Remove-Item -LiteralPath $tuckedFolder -Recurse -Force -ErrorAction SilentlyContinue }
 }
 if ($over) { exit 1 }
