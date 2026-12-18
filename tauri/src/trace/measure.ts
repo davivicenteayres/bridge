@@ -64,6 +64,16 @@ export function frameTiming(entry: PerformanceEntry): FrameTiming | null {
 
 const wholeMs = (value: number) => Math.max(0, Math.round(value));
 
+export async function timeClick(
+  click: () => void,
+  now: () => number = () => performance.now(),
+): Promise<number> {
+  const start = now();
+  click();
+  await Promise.resolve();
+  return wholeMs(now() - start);
+}
+
 export function slowFrame(frame: FrameTiming, windows: StepWindow[]): SlowFrame | null {
   const end = frame.startTime + frame.duration;
   const step = windows.find((each) => frame.startTime < each.to && end > each.from);
@@ -231,8 +241,7 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: 
       const target = each.target();
       if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
-      target.click();
-      const scriptMs = Math.max(0, Math.round(performance.now() - clicked));
+      const scriptMs = await timeClick(() => target.click());
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
       steps.push({ step: each.step, ms, scriptMs });

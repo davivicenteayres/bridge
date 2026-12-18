@@ -10,6 +10,7 @@ import {
   frameTiming,
   named,
   slowFrame,
+  timeClick,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -131,4 +132,18 @@ test("only an entry with the frame numbers is read, and nothing but numbers come
   const plain = Object.create(PerformanceEntry.prototype) as PerformanceEntry;
   Object.defineProperties(plain, { startTime: { value: 1 }, duration: { value: 2 } });
   expect(frameTiming(plain)).toBeNull();
+});
+
+function busy(ms: number): void {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    continue;
+  }
+}
+
+test("the script time of a click waits for the work React leaves in a microtask, like a render of 30 ms", async () => {
+  const handlerOnly = await timeClick(() => busy(5));
+  expect(handlerOnly).toBeGreaterThanOrEqual(5);
+  const withRender = await timeClick(() => queueMicrotask(() => busy(30)));
+  expect(withRender).toBeGreaterThanOrEqual(30);
 });
