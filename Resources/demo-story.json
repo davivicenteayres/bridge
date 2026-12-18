@@ -9,7 +9,11 @@
       "state": "done",
       "pid": 5101,
       "minutes": 25,
-      "seat": { "handle": "exp", "role": "explorer", "state": "waiting" }
+      "seat": {
+        "handle": "exp",
+        "role": "explorer",
+        "state": "waiting"
+      }
     },
     {
       "session": "9c8d7e6f-0000-4000-8000-00000000a002",
@@ -35,7 +39,10 @@
         "handle": "b1",
         "role": "builder",
         "state": "working",
-        "task": { "id": "T7", "title": "Lista de sessões" }
+        "task": {
+          "id": "T7",
+          "title": "Lista de sessões"
+        }
       }
     },
     {
@@ -51,8 +58,14 @@
         "handle": "b2",
         "role": "builder",
         "state": "waiting",
-        "task": { "id": "T9", "title": "Escolher o nome" },
-        "gate": { "kind": "decision", "ask": 31 }
+        "task": {
+          "id": "T9",
+          "title": "Escolher o nome"
+        },
+        "gate": {
+          "kind": "decision",
+          "ask": 31
+        }
       }
     },
     {
@@ -63,7 +76,9 @@
       "kind": "background",
       "state": "done",
       "minutes": 320,
-      "seat": { "handle": "rev" }
+      "seat": {
+        "handle": "rev"
+      }
     },
     {
       "session": "0b1c2d3e-0000-4000-8000-00000000e004",
@@ -83,8 +98,156 @@
       "state": "working",
       "pid": 4105,
       "minutes": 1860,
-      "seat": { "handle": "b3" },
+      "seat": {
+        "handle": "b3"
+      },
       "more": true
     }
-  ]
+  ],
+  "history": [
+    {
+      "id": "parked-demo-1",
+      "startedMinutes": 35,
+      "agents": [
+        {
+          "name": "side-project-b1",
+          "project": "side-project",
+          "short": "aa11bb22",
+          "state": "pending"
+        },
+        {
+          "name": "web-server-rev",
+          "project": "work/web-server",
+          "short": "bb22cc33",
+          "state": "pending"
+        }
+      ]
+    },
+    {
+      "id": "parked-demo-2",
+      "startedMinutes": 1620,
+      "endedMinutes": 1440,
+      "agents": [
+        {
+          "name": "side-project-b1",
+          "project": "side-project",
+          "short": "aa11bb22",
+          "state": "returned"
+        },
+        {
+          "name": "web-server-rev",
+          "project": "work/web-server",
+          "short": "bb22cc33",
+          "state": "returned"
+        },
+        {
+          "name": "docs-exp",
+          "project": "docs",
+          "short": "cc33dd44",
+          "state": "notSeen"
+        }
+      ]
+    },
+    {
+      "id": "parked-demo-3",
+      "startedMinutes": 4320,
+      "gaveUp": true,
+      "agents": [
+        {
+          "name": "notes-b1",
+          "project": "notes",
+          "short": "dd44ee55",
+          "state": "notSeen"
+        }
+      ]
+    },
+    {
+      "id": "parked-demo-4",
+      "startedMinutes": 7200,
+      "endedMinutes": 7080,
+      "agents": []
+    }
+  ],
+  "requests": {
+    "serving": [
+      "side-project",
+      "web-server"
+    ],
+    "pending": {
+      "request": "demo-build-1",
+      "seq": 902,
+      "repo": "web-server",
+      "commit": "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+      "command": "test",
+      "from": "b1",
+      "task": "T12",
+      "branch": "t12-busca",
+      "subject": "Busca: ignora acentos",
+      "argv": [
+        "swift",
+        "test"
+      ],
+      "waitSeconds": 100
+    },
+    "done": [
+      {
+        "seq": 861,
+        "from": "b1",
+        "repo": "side-project",
+        "command": "test",
+        "task": "T7",
+        "commit": "5d6e7f803f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c",
+        "branch": "t7-sessoes",
+        "subject": "Lista de sessões",
+        "argv": [
+          "swift",
+          "test"
+        ],
+        "minutesAgo": 26,
+        "exitCode": 0,
+        "seconds": 75,
+        "log": [
+          "Building for debugging...",
+          "[312/312] Linking SideProjectPackageTests",
+          "Build complete! (58.20s)",
+          "✔ Suite SessionListTests passed after 0.214 seconds.",
+          "✔ Test run with 143 tests in 21 suites passed after 3.901 seconds."
+        ]
+      },
+      {
+        "seq": 845,
+        "from": "rev",
+        "repo": "web-server",
+        "command": "lint",
+        "task": "T14",
+        "commit": "0badc0ffee0badc0ffee0badc0ffee0badc0ffee",
+        "subject": "Lint: regras novas",
+        "argv": [
+          "swiftlint",
+          "--strict"
+        ],
+        "minutesAgo": 130,
+        "exitCode": 2,
+        "seconds": 34,
+        "log": [
+          "Linting Swift files in current working directory",
+          "Linting 'Router.swift' (41/58)",
+          "Sources/Server/Router.swift:212:1: error: Line Length Violation: Line should be 160 characters or less (line_length)",
+          "Sources/Server/Cache.swift:88:9: error: Force Unwrapping Violation (force_unwrapping)",
+          "Done linting! Found 2 violations, 2 serious in 58 files."
+        ]
+      },
+      {
+        "seq": 1201,
+        "from": "b2",
+        "repo": "side-project",
+        "command": "test",
+        "task": "T9",
+        "commit": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432",
+        "branch": "t9-nome",
+        "minutesAgo": 300,
+        "refused": "gameMode"
+      }
+    ]
+  }
 }

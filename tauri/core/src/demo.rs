@@ -236,6 +236,70 @@ const DEMO_STORY: &str = include_str!("../../../Resources/demo-story.json");
 pub struct DemoStory {
     pub mac: Vec<StorySession>,
     pub windows: Vec<StorySession>,
+    #[serde(default)]
+    pub history: Vec<StoryFreeing>,
+    #[serde(default)]
+    pub requests: Option<StoryRequests>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StoryFreeing {
+    pub id: String,
+    pub started_minutes: i64,
+    #[serde(default)]
+    pub ended_minutes: Option<i64>,
+    #[serde(default)]
+    pub gave_up: bool,
+    pub agents: Vec<StoryReturn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryReturn {
+    pub name: String,
+    pub project: String,
+    pub short: String,
+    pub state: ReturnState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryRequests {
+    pub serving: Vec<String>,
+    pub pending: StoryBuild,
+    pub done: Vec<StoryBuild>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StoryBuild {
+    #[serde(default)]
+    pub request: Option<String>,
+    pub seq: u64,
+    pub from: String,
+    pub repo: String,
+    pub command: String,
+    pub task: String,
+    pub commit: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub argv: Vec<String>,
+    #[serde(default)]
+    pub wait_seconds: Option<i64>,
+    #[serde(default)]
+    pub minutes_ago: Option<i64>,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub seconds: Option<u64>,
+    #[serde(default)]
+    pub log: Vec<String>,
+    #[serde(default)]
+    pub refused: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -503,16 +567,19 @@ impl DemoMac {
                     },
                 ],
             }),
-            builds: Some(vec![MacBuild {
-                request: DEMO_BUILD.to_owned(),
-                repo: "web-server".to_owned(),
-                commit: "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f".to_owned(),
-                command: "test".to_owned(),
-                from: "b1".to_owned(),
-                channel: "web-server".to_owned(),
-                task: Some("T12".to_owned()),
-                until: Stamp::from_unix(Stamp::now().unix() + 100),
-            }]),
+            builds: story.requests.map(|requests| {
+                let pending = requests.pending;
+                vec![MacBuild {
+                    request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
+                    channel: pending.repo.clone(),
+                    repo: pending.repo,
+                    commit: pending.commit,
+                    command: pending.command,
+                    from: pending.from,
+                    task: Some(pending.task),
+                    until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
+                }]
+            }),
             presets: Some(vec![
                 MacPreset {
                     id: "builder".to_owned(),
@@ -727,69 +794,26 @@ pub fn demo_history(data_dir: &Path, now: Stamp) -> Result<HistoryStore, History
     if !store.load().is_empty() {
         return Ok(store);
     }
-    let at = |seconds_ago: i64| Stamp::from_unix(now.unix() - seconds_ago);
-    let hour = 3_600;
-    let day = 24 * hour;
-    let mut gave_up = demo_entry(
-        "parked-demo-3",
-        at(3 * day),
-        None,
-        vec![demo_agent(
-            "notes-b1",
-            "notes",
-            "dd44ee55",
-            ReturnState::NotSeen,
-        )],
-    );
-    gave_up.ended_without_restore = true;
-    store.save(&[
-        demo_entry(
-            "parked-demo-1",
-            at(35 * 60),
-            None,
-            vec![
-                demo_agent(
-                    "side-project-b1",
-                    "side-project",
-                    "aa11bb22",
-                    ReturnState::Pending,
-                ),
-                demo_agent(
-                    "web-server-rev",
-                    "work/web-server",
-                    "bb22cc33",
-                    ReturnState::Pending,
-                ),
-            ],
-        ),
-        demo_entry(
-            "parked-demo-2",
-            at(day + 3 * hour),
-            Some(at(day)),
-            vec![
-                demo_agent(
-                    "side-project-b1",
-                    "side-project",
-                    "aa11bb22",
-                    ReturnState::Returned,
-                ),
-                demo_agent(
-                    "web-server-rev",
-                    "work/web-server",
-                    "bb22cc33",
-                    ReturnState::Returned,
-                ),
-                demo_agent("docs-exp", "docs", "cc33dd44", ReturnState::NotSeen),
-            ],
-        ),
-        gave_up,
-        demo_entry(
-            "parked-demo-4",
-            at(5 * day),
-            Some(at(5 * day - 2 * hour)),
-            Vec::new(),
-        ),
-    ])?;
+    let at = |minutes_ago: i64| Stamp::from_unix(now.unix() - minutes_ago * 60);
+    let entries: Vec<GameModeSession> = demo_story()
+        .history
+        .into_iter()
+        .map(|freeing| {
+            let mut entry = demo_entry(
+                &freeing.id,
+                at(freeing.started_minutes),
+                freeing.ended_minutes.map(at),
+                freeing
+                    .agents
+                    .iter()
+                    .map(|agent| demo_agent(&agent.name, &agent.project, &agent.short, agent.state))
+                    .collect(),
+            );
+            entry.ended_without_restore = freeing.gave_up;
+            entry
+        })
+        .collect();
+    store.save(&entries)?;
     Ok(store)
 }
 
@@ -1401,6 +1425,26 @@ mod tests {
         assert_eq!(told, DEMO_SESSIONS_DEFAULT);
         let mac: Vec<&str> = story.mac.iter().map(shown_on_mac).collect();
         assert_eq!(mac, ["waiting", "working"]);
+        let freeings: Vec<(&str, bool)> = story
+            .history
+            .iter()
+            .map(|freeing| (freeing.id.as_str(), freeing.gave_up))
+            .collect();
+        assert_eq!(
+            freeings,
+            [
+                ("parked-demo-1", false),
+                ("parked-demo-2", false),
+                ("parked-demo-3", true),
+                ("parked-demo-4", false)
+            ]
+        );
+        let requests = story.requests.ok_or_else(|| {
+            <serde_json::Error as serde::de::Error>::custom("a história não tem pedidos")
+        })?;
+        assert_eq!(requests.pending.repo, "web-server");
+        assert_eq!(requests.serving, ["side-project", "web-server"]);
+        assert_eq!(requests.done.len(), 3);
         Ok(())
     }
 
