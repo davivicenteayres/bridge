@@ -107,7 +107,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         let target = WaitingTarget(first: Self.waiting)
         let lines = SentLines()
         let moves = Self.moves(target, clock)
-        let run = Task { await moves.run(.park, progress: lines.add) }
+        let run = Task { await moves.run(.park(now: false), progress: lines.add) }
         #expect(await eventually { target.holding && clock.pending == 1 })
         for passed in 1...6 {
             clock.pass()
@@ -126,7 +126,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         let target = WaitingTarget(first: Self.waiting)
         let lines = SentLines()
         let moves = Self.moves(target, clock)
-        let run = Task { await moves.run(.park, progress: lines.add) }
+        let run = Task { await moves.run(.park(now: false), progress: lines.add) }
         #expect(await eventually { target.holding && clock.pending == 1 })
         clock.pass()
         #expect(await eventually { lines.all.count == 2 && clock.pending == 1 })
@@ -148,7 +148,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         let target = WaitingTarget(first: nil)
         let lines = SentLines()
         let moves = Self.moves(target, clock)
-        let run = Task { await moves.run(.park, progress: lines.add) }
+        let run = Task { await moves.run(.park(now: false), progress: lines.add) }
         #expect(await eventually { target.holding && clock.pending == 1 })
         clock.pass()
         #expect(await eventually { lines.all.count == 1 && clock.pending == 1 })
@@ -198,7 +198,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         let target = WaitingTarget(first: nil)
         let lines = SentLines()
         let moves = Self.moves(target, clock)
-        let run = Task { await moves.run(.park, progress: lines.add) }
+        let run = Task { await moves.run(.park(now: false), progress: lines.add) }
         #expect(await eventually { target.holding && clock.pending == 1 })
         target.feed(.waiting(first))
         target.feed(.waiting(second))

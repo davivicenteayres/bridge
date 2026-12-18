@@ -30,6 +30,10 @@ impl Elo {
             .map(|client| Arc::new(client) as Arc<dyn MacMover>)
     }
 
+    pub fn link(&self) -> Arc<EloLink> {
+        Arc::clone(&self.link)
+    }
+
     pub fn approver(&self) -> Arc<Approvals> {
         Arc::clone(&self.approvals)
     }
@@ -93,10 +97,7 @@ pub fn elo_state(elo: State<'_, Elo>, on_state: Channel<EloLinkState>) {
 #[tauri::command]
 pub async fn elo_key_state(elo: State<'_, Elo>) -> Result<KeyState, String> {
     if elo.demo {
-        return Ok(KeyState {
-            supported: true,
-            has_key: false,
-        });
+        return Ok(KeyState::without_key(true));
     }
     Ok(hello::key_state().await)
 }
@@ -114,6 +115,16 @@ pub async fn elo_register(
     to_front(&app);
     let client = elo.link.client();
     hello::register(client, again)
+        .await
+        .map_err(|problem| problem.to_string())
+}
+
+#[tauri::command]
+pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
+    if elo.demo {
+        return Ok(KeyState::without_key(true));
+    }
+    hello::remove_key()
         .await
         .map_err(|problem| problem.to_string())
 }
@@ -255,8 +266,8 @@ mod hello {
             bridge_win_sys::hello_supported().unwrap_or(false)
         }
 
-        fn public_key(&self) -> Option<Vec<u8>> {
-            bridge_win_sys::public_key().ok().flatten()
+        fn public_key(&self) -> Result<Option<Vec<u8>>, HelloError> {
+            bridge_win_sys::public_key()
         }
 
         fn create_key(&self) -> Result<Vec<u8>, HelloError> {
@@ -278,6 +289,10 @@ mod hello {
     pub async fn register(client: Option<EloClient>, again: bool) -> Result<String, PairProblem> {
         bridge_core::elo::register(client, &Arc::new(WindowsHello), again).await
     }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
+        bridge_core::elo::remove_key(&Arc::new(WindowsHello)).await
+    }
 }
 
 #[cfg(not(windows))]
@@ -293,13 +308,14 @@ mod hello {
     }
 
     pub async fn key_state() -> KeyState {
-        KeyState {
-            supported: false,
-            has_key: false,
-        }
+        KeyState::without_key(false)
     }
 
     pub async fn register(_client: Option<EloClient>, _again: bool) -> Result<String, PairProblem> {
+        Err(PairProblem::NoHello)
+    }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
         Err(PairProblem::NoHello)
     }
 }

@@ -38,7 +38,6 @@ export const demo: Demo = {
       ],
     },
   ],
-  requests: [{ who: "b2", what: "pede pra rodar o build do side-project." }],
   presets: [
     { role: "lead", name: "Lead", model: "Opus · esforço alto", noConfirm: false },
     { role: "builder", name: "Builder", model: "Opus · esforço médio", noConfirm: false },

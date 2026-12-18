@@ -78,7 +78,7 @@ import Testing
         let mac = world.mac.state.withLock { $0 }
         #expect(mac.resumes == 2 && mac.alive)
         #expect(Array(mac.log.suffix(4)) == ["mac seat hold", "mac stop", "mac resume \(world.agent.macFolder)", "mac seat bind +token"])
-        #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", "--name", world.agent.tab, world.agent.stayedPrompt])
+        #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", world.agent.stayedPrompt])
     }
 
     @Test func aDirtyWindowsRepoOrAKeyAlreadyThereStopsNothingOnTheMac() async throws {

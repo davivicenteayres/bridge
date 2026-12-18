@@ -124,14 +124,28 @@ pub struct SessionList {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartedSession {
     pub short_id: String,
+    pub session_id: Option<String>,
     pub name: Option<String>,
     pub note: Option<String>,
+    pub copy: bool,
 }
 
 impl StartedSession {
     pub const fn is_copy(&self) -> bool {
-        self.note.is_some()
+        self.copy
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Woken {
+    Back(StartedSession),
+    AlreadyRunning(Option<CopyStop>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyStop {
+    pub short_id: String,
+    pub problem: Option<SessionError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,6 +172,7 @@ pub enum SessionError {
     FolderMissing(String),
     StillRunning(String),
     NotFound(String),
+    NotBack(String),
     TimedOut(String),
     Failed(String),
 }
@@ -167,6 +182,7 @@ impl fmt::Display for SessionError {
         match self {
             Self::Invalid(why) | Self::Failed(why) => f.write_str(why),
             Self::ClaudeMissing => f.write_str("Não achei o Claude Code nesse computador."),
+            Self::NotBack(why) => write!(f, "A sessão não voltou: {why}."),
             Self::FolderMissing(folder) => {
                 write!(f, "A pasta {folder} não existe nesse computador.")
             }
@@ -203,6 +219,7 @@ pub struct SessionsConfig {
     pub start_timeout: Duration,
     pub stop_timeout: Duration,
     pub stop_all_timeout: Duration,
+    pub came_back_wait: Duration,
     pub accepts: HashSet<PersonStep>,
 }
 
@@ -213,10 +230,13 @@ impl Default for SessionsConfig {
             start_timeout: Duration::from_secs(90),
             stop_timeout: Duration::from_secs(30),
             stop_all_timeout: Duration::from_secs(60),
+            came_back_wait: Duration::from_secs(1),
             accepts: HashSet::new(),
         }
     }
 }
+
+const CAME_BACK_LOOKS: usize = 5;
 
 type Opened<'a> = &'a (dyn Fn(&Session) -> bool + Send + Sync);
 
@@ -359,17 +379,89 @@ impl Sessions {
             request.session_id.clone(),
             "--bg".to_owned(),
         ];
-        if let Some(name) = &request.name {
-            arguments.push("--name".to_owned());
-            arguments.push(name.clone());
+        if known.is_none() {
+            if let Some(name) = &request.name {
+                arguments.push("--name".to_owned());
+                arguments.push(name.clone());
+            }
+            arguments.extend(request.options.iter().cloned());
         }
-        arguments.extend(request.options.iter().cloned());
         arguments.push(request.message.clone());
         let id = request.session_id.clone();
-        self.launch(&arguments, &folder, "Retomar a sessão", &move |session| {
-            session.session_id.as_deref() == Some(id.as_str()) && session.is_alive()
-        })
-        .await
+        let started = self
+            .launch(&arguments, &folder, "Retomar a sessão", &move |session| {
+                session.session_id.as_deref() == Some(id.as_str()) && session.is_alive()
+            })
+            .await?;
+        self.came_back(&request.session_id, started).await
+    }
+
+    pub async fn wake(&self, request: &SessionResume) -> Result<Woken, SessionError> {
+        match self.resume(request).await {
+            Ok(started) if started.is_copy() && self.is_running(&request.session_id).await => {
+                let problem = self.stop(&started.short_id).await.err();
+                Ok(Woken::AlreadyRunning(Some(CopyStop {
+                    short_id: started.short_id,
+                    problem,
+                })))
+            }
+            Ok(started) => Ok(Woken::Back(started)),
+            Err(SessionError::StillRunning(_)) => Ok(Woken::AlreadyRunning(None)),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn is_running(&self, session_id: &str) -> bool {
+        self.list()
+            .await
+            .sessions
+            .iter()
+            .any(|session| session.session_id.as_deref() == Some(session_id) && session.is_alive())
+    }
+
+    async fn came_back(
+        &self,
+        asked: &str,
+        started: StartedSession,
+    ) -> Result<StartedSession, SessionError> {
+        let same = asked.starts_with(started.short_id.as_str());
+        let mut looks = 0;
+        loop {
+            looks += 1;
+            let listed = self.list().await;
+            if let Some(problem) = listed.problem {
+                return Err(SessionError::NotBack(format!(
+                    "não deu pra conferir na lista ({problem})"
+                )));
+            }
+            let opened = listed.sessions.into_iter().find(|session| {
+                if same {
+                    session.session_id.as_deref() == Some(asked)
+                } else {
+                    session.short_id.as_deref() == Some(started.short_id.as_str())
+                }
+            });
+            let why = match opened {
+                Some(session) if session.state == Some(State::Failed) => {
+                    return Err(SessionError::NotBack(
+                        "o Claude Code marcou a sessão como falha".to_owned(),
+                    ));
+                }
+                Some(session) if session.is_alive() => {
+                    return Ok(StartedSession {
+                        session_id: session.session_id,
+                        copy: !same,
+                        ..started
+                    });
+                }
+                Some(_) => "ela não ficou de pé depois de retomar",
+                None => "ela não apareceu na lista depois de retomar",
+            };
+            if looks >= CAME_BACK_LOOKS {
+                return Err(SessionError::NotBack(why.to_owned()));
+            }
+            tokio::time::sleep(self.config.came_back_wait).await;
+        }
     }
 
     pub async fn stop(&self, id: &str) -> Result<(), SessionError> {
@@ -484,12 +576,15 @@ impl Sessions {
             return match found {
                 Some(Session {
                     short_id: Some(short_id),
+                    session_id,
                     name,
                     ..
                 }) => Ok(StartedSession {
                     short_id,
+                    session_id,
                     name,
                     note: None,
+                    copy: false,
                 }),
                 _ => Err(SessionError::Failed(format!(
                     "{what} passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."

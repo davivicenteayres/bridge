@@ -1,16 +1,11 @@
 use std::sync::Arc;
 
-use bridge_core::demo::DemoMac;
-use bridge_core::mac_view::{MacLink, MacSource, MacView, NoElo};
+use bridge_core::elo::EloLink;
+use bridge_core::mac_view::{MacLink, MacView, mac_source};
 use tauri::State;
 
-pub fn link(demo: bool) -> Arc<MacLink> {
-    let source: Arc<dyn MacSource> = if demo {
-        Arc::new(DemoMac)
-    } else {
-        Arc::new(NoElo)
-    };
-    Arc::new(MacLink::new(source))
+pub fn link(demo: bool, elo: Arc<EloLink>) -> Arc<MacLink> {
+    Arc::new(MacLink::new(mac_source(demo, elo)))
 }
 
 #[tauri::command]
