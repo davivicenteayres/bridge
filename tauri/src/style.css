@@ -1354,3 +1354,28 @@ small {
 .history-card .orange {
   color: var(--orange);
 }
+
+.day-end {
+  margin-top: 18px;
+  padding: 18px 20px;
+}
+
+.day-end-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.day-end-head > div:first-child {
+  flex: 1;
+}
+
+.day-end-title {
+  margin: 2px 0 4px;
+  font-size: var(--text-title2);
+}
+
+.day-end-buttons {
+  display: flex;
+  gap: 8px;
+}

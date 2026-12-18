@@ -29,6 +29,8 @@ import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { ponteHeading, quickLine } from "./ponteHeading.ts";
+import { DayEndCard } from "./DayEndCard.tsx";
+import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
 import {
   bringButton,
   other,
@@ -173,6 +175,23 @@ export function countOf(sessions: AgentsState, place: Place): AgentCount {
   return sessions.state === "failed" ? "unseen" : place.agents.length;
 }
 
+export function dayEndFacts(
+  here: Place,
+  mac: Place | undefined,
+  mode: WindowsModeControl | null,
+  macParks: boolean,
+): DayEndFacts {
+  const macAgents = mac?.agents ?? [];
+  return {
+    mac: macAgents.filter((agent) => !agent.inTerminal).map((agent) => agent.name),
+    macTerminal: macAgents.filter((agent) => agent.inTerminal).map((agent) => agent.name),
+    windows: here.agents.map((agent) => agent.name),
+    windowsFree: mode !== null && isFree(mode.view),
+    windowsParked: mode?.view.state === "known" ? mode.view.mode.parked : 0,
+    withMac: mac !== undefined && macParks,
+  };
+}
+
 export function BridgeTab({
   here,
   demo,
@@ -182,6 +201,7 @@ export function BridgeTab({
   modeButtons,
   mode = null,
   asks = noTrayAsks,
+  dayEnd = null,
 }: {
   here: Here;
   demo: Demo;
@@ -191,6 +211,7 @@ export function BridgeTab({
   modeButtons?: (agents: AgentCount, prominent: boolean) => ReactNode;
   mode?: WindowsModeControl | null;
   asks?: TrayAsks;
+  dayEnd?: DayEnd | null;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -255,6 +276,13 @@ export function BridgeTab({
           <PlaceCard place={therePlace} here={false} note={fromMac?.note ?? null} />
         ) : null}
       </div>
+      {computer === "windows" && dayEnd ? (
+        <DayEndCard
+          facts={dayEndFacts(mine.place, fromMac ? therePlace : undefined, mode, moves.can("park"))}
+          dayEnd={dayEnd}
+          busy={moves.running || (mode?.running ?? false)}
+        />
+      ) : null}
     </Page>
   );
 }
@@ -272,7 +300,16 @@ export function LiveBridgeTab({
   const { agents } = useAgents();
   const moves = useMacMoves(mac?.link ?? null);
   const mode = useWindowsMode(undefined, asks);
+  const dayEnd = useDayEnd(coreDayEnd, mode.refresh);
   return (
-    <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} mode={mode} />
+    <BridgeTab
+      here={here}
+      demo={demo}
+      sessions={agents}
+      mac={mac}
+      moves={moves}
+      mode={mode}
+      dayEnd={dayEnd}
+    />
   );
 }

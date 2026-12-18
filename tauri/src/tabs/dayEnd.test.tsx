@@ -1,0 +1,103 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ConfirmDayEnd, DayEndCard } from "./DayEndCard.tsx";
+import {
+  canTurnOff,
+  confirmMessage,
+  dayEndDetail,
+  dayEndHeadline,
+  offButton,
+  parseDayEnd,
+  type DayEnd,
+  type DayEndFacts,
+} from "./dayEnd.ts";
+
+const both: DayEndFacts = {
+  mac: ["@exp"],
+  macTerminal: ["notas"],
+  windows: ["@b1", "@b2", "web-server-rev"],
+  windowsFree: false,
+  windowsParked: 0,
+  withMac: true,
+};
+
+const macDown: DayEndFacts = { ...both, mac: [], macTerminal: [], withMac: false };
+
+const idle: DayEnd = { running: null, message: null, run: () => {} };
+
+function plain(html: string): string {
+  return html
+    .replaceAll(/<[^>]+>/g, " ")
+    .replaceAll("&quot;", '"')
+    .replaceAll(/\s+/g, " ")
+    .trim();
+}
+
+test("the card counts both sides and says the terminal ones stay", () => {
+  expect(dayEndHeadline(both)).toBe("4 agentes rodando");
+  expect(dayEndDetail(both)).toBe(
+    'Mac: 1 · Windows: 3. "Desligar tudo" estaciona cada um num ponto seguro, e "Retomar" traz de volta. A aberta num terminal fica como está.',
+  );
+  expect(offButton(both)).toBe("Desligar tudo");
+  expect(canTurnOff(both)).toBe(true);
+});
+
+test("with the Mac down the button and the line say only the Windows goes, before the click", () => {
+  expect(offButton(macDown)).toBe("Liberar só o Windows");
+  expect(dayEndDetail(macDown)).toBe(
+    'Mac sem resposta · Windows: 3. O Mac não responde: "Liberar só o Windows" desliga só os daqui, e o Mac fica como está.',
+  );
+  const text = plain(
+    renderToStaticMarkup(<DayEndCard facts={macDown} dayEnd={idle} busy={false} />),
+  );
+  expect(text).toContain("Liberar só o Windows");
+  expect(text).not.toContain("Desligar tudo");
+});
+
+test("a free Windows offers Retomar and does not offer to turn off again", () => {
+  const free = { ...both, windows: [], windowsFree: true, windowsParked: 3 };
+  expect(dayEndHeadline(free)).toBe("3 agentes estacionados no Windows");
+  expect(canTurnOff(free)).toBe(false);
+  const html = renderToStaticMarkup(<DayEndCard facts={free} dayEnd={idle} busy={false} />);
+  expect(plain(html)).toContain("Retomar");
+  expect(html).toMatch(/<button type="button" class="capsule danger" disabled="">Desligar tudo/);
+});
+
+test("the confirmation names each side, warns about the Hello and has Cancelar in focus", () => {
+  expect(confirmMessage(both)).toBe(
+    [
+      "No Mac: @exp.",
+      "No Windows: @b1, @b2, web-server-rev, e o Windows fica livre.",
+      "São as sessões em segundo plano (claude --bg), inclusive as do Channels.",
+      "Ficam ligadas as abertas num terminal: notas.",
+      'O assento de cada uma no canal fica guardado e volta no "Retomar".',
+      "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum.",
+    ].join("\n\n"),
+  );
+  const html = renderToStaticMarkup(
+    <ConfirmDayEnd facts={both} onPick={() => {}} onCancel={() => {}} />,
+  );
+  expect(html).toContain('<button type="button" class="capsule" autofocus="">Cancelar</button>');
+  expect(plain(html)).toContain("Desligar agora, sem esperar");
+});
+
+test("the answer from the core is read and anything else is refused", () => {
+  expect(parseDayEnd({ mac: { is: "refused" }, windows: null, message: "Nada mudou." })).toEqual({
+    windows: null,
+    message: "Nada mudou.",
+  });
+  expect(parseDayEnd({ windows: true, message: "O Mac desligou." })).toEqual({
+    windows: true,
+    message: "O Mac desligou.",
+  });
+  expect(parseDayEnd({ windows: "sim", message: "x" })).toBeNull();
+  expect(parseDayEnd({ windows: true })).toBeNull();
+  expect(parseDayEnd(null)).toBeNull();
+});
+
+test("while it runs the buttons wait and the line says the Mac goes first", () => {
+  const running: DayEnd = { ...idle, running: "park" };
+  const html = renderToStaticMarkup(<DayEndCard facts={both} dayEnd={running} busy={false} />);
+  expect(plain(html)).toContain("Desligando: o Mac primeiro, depois o Windows…");
+  expect(html).toMatch(/class="capsule danger" disabled="">Desligar tudo/);
+});
