@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { answerKey, changeWatcher, failedKey } from "./changes.ts";
 import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
+import { documentPage, lookWhileShown, type Page } from "./shell/looking.ts";
 
 export const shownValues = [
   "working",
@@ -345,7 +346,10 @@ export type LineNotes = Record<string, Note | undefined>;
 
 const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
-export function useAgents(every = 10_000): {
+export function useAgents(
+  every = 10_000,
+  page: Page = documentPage,
+): {
   agents: AgentsState;
   busy: ReadonlySet<string>;
   notes: LineNotes;
@@ -376,14 +380,7 @@ export function useAgents(every = 10_000): {
     }
   }, []);
 
-  useEffect(() => {
-    const first = window.setTimeout(() => void look(), 0);
-    const timer = window.setInterval(() => void look(), every);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-    };
-  }, [look, every]);
+  useEffect(() => lookWhileShown(() => void look(), page, every), [look, page, every]);
 
   const act = useCallback(
     async (line: AgentLine, run: () => Promise<Note>) => {
