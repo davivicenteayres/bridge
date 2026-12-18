@@ -16,6 +16,7 @@ use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken}
 use crate::sddl::{is_sid, owner_only_sddl};
 
 pub const ELO_PIPE: &str = r"\\.\pipe\kiwibridge-elo";
+pub const ELO_INSTANCES: usize = 2;
 
 #[derive(Debug)]
 pub enum PipeError {
@@ -144,6 +145,14 @@ fn is_busy(error: &io::Error) -> bool {
 }
 
 pub fn create_owner_only_pipe(name: &str) -> Result<NamedPipeServer, PipeError> {
+    create_instance(name, true)
+}
+
+pub fn add_owner_only_instance(name: &str) -> Result<NamedPipeServer, PipeError> {
+    create_instance(name, false)
+}
+
+fn create_instance(name: &str, first: bool) -> Result<NamedPipeServer, PipeError> {
     let sid = current_user_sid().map_err(PipeError::NoUser)?;
     let sddl = owner_only_sddl(&sid)
         .ok_or_else(|| PipeError::NoUser(io::Error::from(io::ErrorKind::InvalidData)))?;
@@ -156,9 +165,9 @@ pub fn create_owner_only_pipe(name: &str) -> Result<NamedPipeServer, PipeError> 
     };
     let mut options = ServerOptions::new();
     options
-        .first_pipe_instance(true)
+        .first_pipe_instance(first)
         .reject_remote_clients(true)
-        .max_instances(1);
+        .max_instances(ELO_INSTANCES);
     // SAFETY: `attributes` is a valid SECURITY_ATTRIBUTES whose descriptor stays alive until the call returns.
     let created =
         unsafe { options.create_with_security_attributes_raw(name, (&raw mut attributes).cast()) };
@@ -305,6 +314,23 @@ pub(crate) mod tests {
             }
         }
         panic!("the pipe never listened again")
+    }
+
+    #[tokio::test]
+    async fn the_bridge_adds_one_more_instance_with_the_same_lock_and_no_third() {
+        let name = test_pipe("two");
+        let first = create_owner_only_pipe(&name).unwrap();
+        let second = add_owner_only_instance(&name).unwrap();
+        assert_eq!(sddl_of(&second), sddl_of(&first));
+        assert!(matches!(
+            add_owner_only_instance(&name),
+            Err(PipeError::Taken)
+        ));
+        let _one = ClientOptions::new().open(&name).unwrap();
+        let _two = ClientOptions::new().open(&name).unwrap();
+        first.connect().await.unwrap();
+        second.connect().await.unwrap();
+        assert!(ClientOptions::new().open(&name).is_err());
     }
 
     #[tokio::test]
