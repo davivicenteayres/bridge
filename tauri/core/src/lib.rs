@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod autostart;
 mod claude;
 mod command;
 mod computer;
@@ -8,6 +9,7 @@ mod fake;
 mod game_mode;
 mod history;
 mod history_screen;
+pub mod instance;
 pub mod log;
 pub mod mac_view;
 mod parked;
@@ -19,6 +21,8 @@ pub mod session_end;
 pub mod sessions;
 mod settings;
 mod stamp;
+pub mod terminal;
+pub mod window;
 
 pub use claude::ClaudeHost;
 pub use command::{

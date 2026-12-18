@@ -10,6 +10,8 @@ import {
   parseCode,
   parseKeyState,
   problemOf,
+  readProblem,
+  removeProblemOf,
   type KeyView,
 } from "./pairing.ts";
 
@@ -38,20 +40,64 @@ test("with the link on and no key, one button registers", () => {
   ]);
 });
 
-test("with a key already here, it can be sent again or replaced", () => {
+test("with a key already here, it can be sent again, replaced or removed", () => {
   const card = pairCard("ligado", withKey, { state: "idle" });
   expect(card.says).toEqual([pairTexts.hasKey]);
   expect(card.buttons.map((button) => [button.label, button.enabled])).toEqual([
     ["Registrar no Mac", true],
     ["Registrar de novo", true],
+    ["Tirar a chave", true],
   ]);
 });
 
-test("without the link the buttons wait and the card says where to turn it on", () => {
+test("without the link the Mac buttons wait, and removing the key from this Windows still works", () => {
   for (const link of ["nao-ligado", "procurando", null] as const) {
     const card = pairCard(link, withKey, { state: "idle" });
     expect(card.says).toContain(pairTexts.noLink);
-    expect(card.buttons.every((button) => !button.enabled)).toBe(true);
+    expect(card.buttons.map((button) => [button.action, button.enabled])).toEqual([
+      ["register", false],
+      ["again", false],
+      ["remove", true],
+    ]);
+  }
+});
+
+test("removing the key asks first, says the Mac copy approves nothing and where to remove it there", () => {
+  const card = pairCard("nao-ligado", withKey, { state: "confirmingRemove" });
+  expect(card.says).toEqual([pairTexts.confirmRemoveSays]);
+  expect(card.says[0]).toContain("sozinha não aprova nada");
+  expect(card.says[0]).toContain(
+    "“windows-hello” nos Ajustes da Bridge do Mac, em Elo com o Windows",
+  );
+  expect(card.buttons).toEqual([
+    { label: "Tirar", action: "confirmRemove", primary: false, enabled: true },
+    { label: "Cancelar", action: "cancel", primary: true, enabled: true, focus: true },
+  ]);
+});
+
+test("while the key is removed nothing can be pressed, and afterwards the card says to remove it on the Mac", () => {
+  const removing = pairCard("ligado", withKey, { state: "removing" });
+  expect(removing.says).toEqual([pairTexts.hasKey, pairTexts.removing]);
+  expect(removing.buttons.every((button) => !button.enabled)).toBe(true);
+  const removed = pairCard("ligado", noKey, { state: "removed" });
+  expect(removed.says).toEqual([pairTexts.removed, pairTexts.needed]);
+  expect(removed.problem).toBeNull();
+  expect(removed.buttons.map((button) => button.action)).toEqual(["register"]);
+});
+
+test("without a key there is nothing to remove", () => {
+  for (const link of ["ligado", "nao-ligado"] as const) {
+    const actions = pairCard(link, noKey, { state: "idle" }).buttons.map((button) => button.action);
+    expect(actions).not.toContain("remove");
+  }
+});
+
+test("a key that will not leave says why, in the core's words or a plain one", () => {
+  expect(removeProblemOf("Não deu pra usar o Windows Hello: negado.")).toBe(
+    "Não deu pra usar o Windows Hello: negado.",
+  );
+  for (const odd of ["", null, 3, new Error("x")]) {
+    expect(removeProblemOf(odd)).toBe(pairTexts.removeFailed);
   }
 });
 
@@ -114,7 +160,7 @@ test("a Windows without Hello or a key that can't be read has no button", () => 
 test("the card sits in the Mac connection group on Windows, and never on the Mac", () => {
   const view = {
     state: "read",
-    saved: { acceptsWarnings: true },
+    saved: { acceptsWarnings: true, opensWithWindows: null },
     saving: false,
     problem: null,
   } as const;
@@ -127,6 +173,7 @@ test("the card sits in the Mac connection group on Windows, and never on the Mac
       view={view}
       log={{ state: "none" }}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
       pair={card}
     />,
@@ -139,8 +186,56 @@ test("the card sits in the Mac connection group on Windows, and never on the Mac
       view={view}
       log={{ state: "none" }}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
     />,
   );
   expect(onMac).not.toContain("Windows Hello");
+});
+
+test("a key the Hello could not read is its own state, with the reason, never no key", () => {
+  const locked = "o Windows Hello está bloqueado por tentativas erradas";
+  expect(parseKeyState({ supported: true, hasKey: false, problem: locked })).toEqual({
+    state: "failedRead",
+    problem: locked,
+  });
+  expect(parseKeyState({ supported: true, hasKey: true, problem: null })).toEqual(withKey);
+  expect(parseKeyState({ supported: true, hasKey: false, problem: 3 })).toEqual({
+    state: "unreadable",
+  });
+  expect(parseKeyState({ supported: true, hasKey: false, problem: "" })).toEqual({
+    state: "unreadable",
+  });
+});
+
+test("when the key could not be read, the card says why and offers to try again or remove it, never to register", () => {
+  for (const link of ["ligado", "nao-ligado", null] as const) {
+    const card = pairCard(
+      link,
+      { state: "failedRead", problem: "o Windows Hello está bloqueado por tentativas erradas" },
+      { state: "idle" },
+    );
+    expect(card.says).toEqual([pairTexts.failedRead]);
+    expect(card.problem).toBe(
+      "Não deu pra ler a chave do Windows Hello: o Windows Hello está bloqueado por tentativas erradas.",
+    );
+    expect(card.buttons).toEqual([
+      { label: "Tentar de novo", action: "retry", primary: true, enabled: true },
+      { label: "Tirar a chave", action: "remove", primary: false, enabled: true },
+    ]);
+  }
+  const removing = pairCard(
+    "ligado",
+    { state: "failedRead", problem: "bloqueado" },
+    { state: "removing" },
+  );
+  expect(removing.says).toEqual([pairTexts.failedRead, pairTexts.removing]);
+  expect(removing.buttons.every((button) => !button.enabled)).toBe(true);
+  const asking = pairCard(
+    "ligado",
+    { state: "failedRead", problem: "bloqueado" },
+    { state: "confirmingRemove" },
+  );
+  expect(asking.buttons.map((button) => button.action)).toEqual(["confirmRemove", "cancel"]);
+  expect(readProblem("x")).toBe("Não deu pra ler a chave do Windows Hello: x.");
 });

@@ -163,7 +163,7 @@ struct ShutdownCard: View {
             parts.append("Ficam ligadas as abertas num terminal: \(names(model.macTerminalAgents)).")
         }
         parts.append("O assento de cada uma no canal fica guardado e volta no \"Retomar\".")
-        parts.append("Quem está no meio de um turno tem até 3 min pra terminar; quem não terminar fica ligado. Com \"agora\", todos param na hora.")
+        parts.append(MacParker.turnNote(waitSeconds: Int(MacParker.defaultWaitLimit.components.seconds)))
         return parts.joined(separator: "\n\n")
     }
 }

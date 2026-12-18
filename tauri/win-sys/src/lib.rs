@@ -3,6 +3,8 @@ mod file;
 #[cfg(windows)]
 mod hello;
 #[cfg(windows)]
+mod instance;
+#[cfg(windows)]
 mod job;
 #[cfg(windows)]
 mod pipe;
@@ -12,6 +14,8 @@ mod sddl;
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]
 pub use hello::{HELLO_KEY, HelloError, create_key, delete_key, hello_supported, public_key, sign};
+#[cfg(windows)]
+pub use instance::{BRIDGE_INSTANCE, FirstInstance, Instance, SecondInstance, claim_instance};
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]

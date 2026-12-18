@@ -6,6 +6,7 @@ import { SettingsScreen, SettingsTab } from "../tabs/SettingsTab.tsx";
 import { FirstQuestion, firstAnswers } from "./FirstQuestion.tsx";
 import {
   firstAsk,
+  opensName,
   parseSaved,
   settingsGroups,
   texts,
@@ -20,7 +21,7 @@ const read = (
   extra: Partial<{ saving: boolean; problem: string }> = {},
 ): SettingsView => ({
   state: "read",
-  saved: { acceptsWarnings: accepts },
+  saved: { acceptsWarnings: accepts, opensWithWindows: null },
   saving: extra.saving ?? false,
   problem: extra.problem ?? null,
 });
@@ -48,6 +49,7 @@ function page(
       view={view}
       log={log}
       onAccepts={() => {}}
+      onOpens={() => {}}
       onOpenLog={() => {}}
       startOpen={startOpen}
     />,
@@ -59,9 +61,15 @@ function plain(html: string): string {
 }
 
 test("the saved answer comes under the Mac key, and anything else is refused", () => {
-  expect(parseSaved({})).toEqual({ acceptsWarnings: null });
-  expect(parseSaved({ aceitaAvisos: true, eloComMac: false })).toEqual({ acceptsWarnings: true });
-  expect(parseSaved({ aceitaAvisos: false })).toEqual({ acceptsWarnings: false });
+  expect(parseSaved({})).toEqual({ acceptsWarnings: null, opensWithWindows: null });
+  expect(parseSaved({ aceitaAvisos: true, eloComMac: false })).toEqual({
+    acceptsWarnings: true,
+    opensWithWindows: null,
+  });
+  expect(parseSaved({ aceitaAvisos: false })).toEqual({
+    acceptsWarnings: false,
+    opensWithWindows: null,
+  });
   expect(parseSaved({ aceitaAvisos: "sim" })).toBeNull();
   expect(parseSaved([])).toBeNull();
   expect(parseSaved(null)).toBeNull();
@@ -88,7 +96,8 @@ test("what belongs to the Mac only says so, with no switch and no made-up data",
     expect(group?.says).toBe(texts.onMac);
     expect(group?.rows).toEqual([]);
   }
-  expect(page(read(true)).match(/role="switch"/g)?.length).toBe(1);
+  expect(page(read(true)).match(/role="switch"/g)?.length).toBe(2);
+  expect(page(read(true), mac).match(/role="switch"/g)?.length).toBe(1);
 });
 
 test("the switch shows what is saved and turns on only when it can be saved", () => {
@@ -131,6 +140,55 @@ test("the terminal commands are shown as code, and the Windows side has no ssh l
   expect(html).toContain('<code class="mono">claude --resume</code>');
   expect(plain(html)).not.toContain("ssh");
   expect(html).toContain("Como a Bridge trabalha neste Windows.");
+});
+
+function opensRowOf(here: Here, view: SettingsView) {
+  return settingsGroups(here, view, windowsLog)
+    .find((group) => group.id === "connection")
+    ?.rows.find((item) => item.name === opensName);
+}
+
+test("opening with Windows is a switch on the Windows side only, off until someone turns it on", () => {
+  expect(opensRowOf(mac, read(true))).toBeUndefined();
+  const off = opensRowOf(windows, read(true));
+  expect(off?.on).toBe(false);
+  expect(off?.enabled).toBe(true);
+  expect(off?.toggles).toBe("opens");
+  expect(off?.says).toEqual([texts.opensWithWindows, texts.opensOff]);
+  const on = opensRowOf(windows, {
+    state: "read",
+    saved: { acceptsWarnings: true, opensWithWindows: true },
+    saving: false,
+    problem: null,
+  });
+  expect(on?.on).toBe(true);
+  expect(on?.says).toEqual([texts.opensWithWindows]);
+  expect(opensRowOf(windows, { state: "reading" })?.enabled).toBe(false);
+  expect(parseSaved({ abreComWindows: true })).toEqual({
+    acceptsWarnings: null,
+    opensWithWindows: true,
+  });
+  expect(parseSaved({ abreComWindows: "sim" })).toBeNull();
+});
+
+test("a switch that fails says so under itself, not under the other one", () => {
+  const problem = "Não deu pra registrar a Bridge pra abrir com o Windows: acesso negado";
+  const failed: SettingsView = {
+    state: "read",
+    saved: { acceptsWarnings: true, opensWithWindows: null },
+    saving: false,
+    problem,
+    failed: "opens",
+  };
+  const groups = settingsGroups(windows, failed, windowsLog);
+  const says = (id: string) => groups.find((group) => group.id === id)?.rows[0]?.says ?? [];
+  expect(says("connection")).toContain(problem);
+  expect(says("sessions")).not.toContain(problem);
+  const other = settingsGroups(windows, read(true, { problem: "não gravou" }), windowsLog);
+  expect(other.find((group) => group.id === "sessions")?.rows[0]?.says).toContain("não gravou");
+  expect(other.find((group) => group.id === "connection")?.rows[0]?.says).not.toContain(
+    "não gravou",
+  );
 });
 
 test("the log card shows the folder and a button to open it", () => {
@@ -177,6 +235,7 @@ test("the tab starts reading, before the core answers", () => {
       source={{
         read: () => never,
         setAcceptsWarnings: () => never,
+        setOpensWithWindows: () => never,
         logFolder: () => never,
         openLog: () => never,
       }}
@@ -186,13 +245,17 @@ test("the tab starts reading, before the core answers", () => {
 });
 
 test("with no answer saved, the app asks first; with any answer, it doesn't", () => {
-  expect(firstAsk({ acceptsWarnings: null })).toEqual({
+  expect(firstAsk({ acceptsWarnings: null, opensWithWindows: null })).toEqual({
     state: "asking",
     saving: false,
     problem: null,
   });
-  expect(firstAsk({ acceptsWarnings: true })).toEqual({ state: "answered" });
-  expect(firstAsk({ acceptsWarnings: false })).toEqual({ state: "answered" });
+  expect(firstAsk({ acceptsWarnings: true, opensWithWindows: null })).toEqual({
+    state: "answered",
+  });
+  expect(firstAsk({ acceptsWarnings: false, opensWithWindows: null })).toEqual({
+    state: "answered",
+  });
 });
 
 test("the first question explains both warnings and has two answers, neither the Enter default", () => {

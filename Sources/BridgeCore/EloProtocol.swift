@@ -20,6 +20,7 @@ public enum Elo {
         case macPresets = "mac.presets"
         case macHistory = "mac.history"
         case macSettings = "mac.settings"
+        case buildPending = "build.pending"
         case eloChallenge = "elo.challenge"
         case eloPing = "elo.ping"
         case eloPair = "elo.pair"
@@ -35,10 +36,12 @@ public enum Elo {
 
         public var changesTheMac: Bool {
             switch self {
-            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .eloChallenge, .eloPing, .eloPair: false
+            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macSettings, .buildPending, .eloChallenge, .eloPing, .eloPair:
+                false
             case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch, .buildApprove,
                 .buildDeny:
                 true
+
             }
         }
     }
@@ -126,6 +129,18 @@ public enum Elo {
         }
     }
 
+    public struct Park: Sendable, Equatable, Decodable {
+        public var now: Bool?
+
+        public init(now: Bool?) { self.now = now }
+
+        public init(from decoder: any Decoder) throws {
+            try Strict.only(["now"], in: decoder)
+            let c = try decoder.container(keyedBy: Strict.Key.self)
+            now = c.contains("now") ? try c.decode(Bool.self, forKey: "now") : nil
+        }
+    }
+
     public struct Pair: Sendable, Equatable, Decodable {
         public var key: String
         public var publicKey: String
@@ -170,13 +185,14 @@ public enum Elo {
     }
 
     public indirect enum Command: Sendable, Equatable {
-        case macStatus, macSessions, macSeats, macPresets, macHistory, macSettings
+        case macStatus, macSessions, macSeats, macPresets, macHistory, macSettings, buildPending
         case eloChallenge(Command)
         case eloPing
         case eloPair(Pair)
         case sessionStart(Start)
         case sessionStop(session: String)
-        case macPark, macResume
+        case macPark(now: Bool?)
+        case macResume
         case crossingToWindows(session: String)
         case crossingToMac(session: String)
         case crossingToWindowsBatch(sessions: [String])
@@ -191,6 +207,7 @@ public enum Elo {
             case .macPresets: .macPresets
             case .macHistory: .macHistory
             case .macSettings: .macSettings
+            case .buildPending: .buildPending
             case .eloChallenge: .eloChallenge
             case .eloPing: .eloPing
             case .eloPair: .eloPair
@@ -287,8 +304,9 @@ public enum Elo {
             case .macPresets: return try none(data, decoder, .macPresets)
             case .macHistory: return try none(data, decoder, .macHistory)
             case .macSettings: return try none(data, decoder, .macSettings)
+            case .buildPending: return try none(data, decoder, .buildPending)
             case .eloPing: return try none(data, decoder, .eloPing)
-            case .macPark: return try none(data, decoder, .macPark)
+            case .macPark: return .macPark(now: try decoder.decode(Body<Park>.self, from: data).args.now)
             case .macResume: return try none(data, decoder, .macResume)
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }
             case .crossingToWindows: return try session(data, decoder).map { .crossingToWindows(session: $0) }

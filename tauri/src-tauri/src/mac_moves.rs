@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bridge_core::elo::{
     Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, Progress,
-    run_moves,
+    StartAnswer, StartAsked, answer_of, plan_start, run_move, run_moves,
 };
 use bridge_core::mac_view::MacLink;
 use tauri::State;
@@ -53,7 +53,10 @@ pub async fn mac_move(
         let name = match &one {
             MacMove::ToMac { session } => agents.label_of(session).await,
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
-            MacMove::Park | MacMove::Resume => None,
+            MacMove::Park | MacMove::ParkNow | MacMove::Resume | MacMove::Start(_) => None,
+            MacMove::Approve { request } | MacMove::Deny { request } => {
+                Some(view.build_title(request).map_err(str::to_owned)?)
+            }
         };
         asked.push(Asked { kind: one, name });
     }
@@ -68,4 +71,27 @@ pub async fn mac_move(
     })
     .await;
     Ok(outcomes.into_iter().map(MoveResult::from).collect())
+}
+
+#[tauri::command]
+pub async fn mac_start(
+    elo: State<'_, Elo>,
+    mac: State<'_, Arc<MacLink>>,
+    moves: State<'_, Moves>,
+    asked: StartAsked,
+) -> Result<StartAnswer, String> {
+    let Some(_turn) = moves.gate.try_start() else {
+        return Ok(StartAnswer::problem(MOVING));
+    };
+    let planned = match plan_start(&mac.view(), &asked) {
+        Ok(planned) => planned,
+        Err(why) => return Ok(StartAnswer::problem(why)),
+    };
+    let Some(mover) = elo.mover() else {
+        return Ok(StartAnswer::problem(LINK_DOWN));
+    };
+    let approver = elo.approver();
+    let what = planned.kind.what(Some(&planned.preset_name));
+    let outcome = run_move(&*mover, &*approver, what, &planned.kind, |_| {}).await;
+    Ok(answer_of(outcome))
 }

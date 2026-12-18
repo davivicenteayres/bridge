@@ -2,12 +2,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use std::time::Duration;
 
+use bridge_core::autostart::starts_in_the_tray;
 use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
     KeyState, MacMover, demo_ask,
 };
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 type CardChannel = Channel<Option<ApprovalCard>>;
 
@@ -27,6 +28,10 @@ impl Elo {
         self.link
             .client()
             .map(|client| Arc::new(client) as Arc<dyn MacMover>)
+    }
+
+    pub fn link(&self) -> Arc<EloLink> {
+        Arc::clone(&self.link)
     }
 
     pub fn approver(&self) -> Arc<Approvals> {
@@ -92,10 +97,7 @@ pub fn elo_state(elo: State<'_, Elo>, on_state: Channel<EloLinkState>) {
 #[tauri::command]
 pub async fn elo_key_state(elo: State<'_, Elo>) -> Result<KeyState, String> {
     if elo.demo {
-        return Ok(KeyState {
-            supported: true,
-            has_key: false,
-        });
+        return Ok(KeyState::without_key(true));
     }
     Ok(hello::key_state().await)
 }
@@ -117,13 +119,18 @@ pub async fn elo_register(
         .map_err(|problem| problem.to_string())
 }
 
-fn to_front(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    if let Err(why) = window.unminimize().and_then(|()| window.set_focus()) {
-        eprintln!("não trouxe a janela pra frente antes do Windows Hello: {why}");
+#[tauri::command]
+pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
+    if elo.demo {
+        return Ok(KeyState::without_key(true));
     }
+    hello::remove_key()
+        .await
+        .map_err(|problem| problem.to_string())
+}
+
+fn to_front(app: &AppHandle) {
+    crate::tray::show(app);
 }
 
 fn watch_approvals(app: &AppHandle, elo: &Elo) {
@@ -131,10 +138,9 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     let screen = Arc::clone(&elo.screen);
     let mut changes = approvals.changes();
     let window = app.clone();
-    let demo = elo.demo;
     tauri::async_runtime::spawn(async move {
         while changes.changed().await {
-            if approvals.card().is_some() && !demo {
+            if approvals.card().is_some() {
                 to_front(&window);
             }
             send_card(&approvals, &screen);
@@ -142,9 +148,12 @@ fn watch_approvals(app: &AppHandle, elo: &Elo) {
     });
 }
 
-fn show_demo_approval(elo: &Elo) {
+const HIDDEN_DEMO_WAIT: Duration = Duration::from_secs(6);
+
+fn show_demo_approval(elo: &Elo, wait: Duration) {
     let approvals = Arc::clone(&elo.approvals);
     tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(wait).await;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
         approvals.approve(demo_ask(deadline)).await;
     });
@@ -153,7 +162,12 @@ fn show_demo_approval(elo: &Elo) {
 pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
     watch_approvals(app, elo);
     if demo && demo_approval {
-        show_demo_approval(elo);
+        let wait = if starts_in_the_tray(std::env::args()) {
+            HIDDEN_DEMO_WAIT
+        } else {
+            Duration::ZERO
+        };
+        show_demo_approval(elo, wait);
     }
     if !demo {
         open_pipe(Arc::clone(&elo.link));
@@ -252,8 +266,8 @@ mod hello {
             bridge_win_sys::hello_supported().unwrap_or(false)
         }
 
-        fn public_key(&self) -> Option<Vec<u8>> {
-            bridge_win_sys::public_key().ok().flatten()
+        fn public_key(&self) -> Result<Option<Vec<u8>>, HelloError> {
+            bridge_win_sys::public_key()
         }
 
         fn create_key(&self) -> Result<Vec<u8>, HelloError> {
@@ -275,6 +289,10 @@ mod hello {
     pub async fn register(client: Option<EloClient>, again: bool) -> Result<String, PairProblem> {
         bridge_core::elo::register(client, &Arc::new(WindowsHello), again).await
     }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
+        bridge_core::elo::remove_key(&Arc::new(WindowsHello)).await
+    }
 }
 
 #[cfg(not(windows))]
@@ -290,13 +308,14 @@ mod hello {
     }
 
     pub async fn key_state() -> KeyState {
-        KeyState {
-            supported: false,
-            has_key: false,
-        }
+        KeyState::without_key(false)
     }
 
     pub async fn register(_client: Option<EloClient>, _again: bool) -> Result<String, PairProblem> {
+        Err(PairProblem::NoHello)
+    }
+
+    pub async fn remove_key() -> Result<KeyState, PairProblem> {
         Err(PairProblem::NoHello)
     }
 }

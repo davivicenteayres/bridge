@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
-import type { Mood } from "./characters/characters.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { answerKey, changeWatcher, failedKey } from "./changes.ts";
+import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
 
 export const shownValues = [
@@ -27,7 +28,19 @@ export type AgentLine = {
   canResume: boolean;
   endAction: string | null;
   attachCommand: string | null;
+  opensTerminal: boolean;
   parked: string | null;
+  runningSinceMs: number | null;
+  role: Role | null;
+  seat: SeatLine | null;
+};
+
+export type SeatLine = {
+  handle: string;
+  channel: string;
+  task: { id: string; title: string } | null;
+  needsPerson: boolean;
+  waiting: string | null;
 };
 
 export type AgentsView = {
@@ -39,7 +52,7 @@ export type AgentsView = {
 
 export type AgentsState =
   | { state: "looking" }
-  | { state: "seen"; view: AgentsView }
+  | { state: "seen"; view: AgentsView; now: number }
   | { state: "failed"; why: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -55,8 +68,46 @@ function optionalText(value: unknown): string | null | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+function optionalStamp(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 function parseShown(value: unknown): Shown | null {
   return shownValues.find((shown) => shown === value) ?? null;
+}
+
+function parseRole(value: unknown): Role | null | undefined {
+  if (value === null || value === undefined) return null;
+  return roles.find((role) => role === value) ?? undefined;
+}
+
+function parseTask(value: unknown): SeatLine["task"] | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const id = text(value["id"]);
+  const title = text(value["title"]);
+  return id === null || title === null ? undefined : { id, title };
+}
+
+export function parseSeat(value: unknown): SeatLine | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) return undefined;
+  const handle = text(value["handle"]);
+  const channel = text(value["channel"]);
+  const task = parseTask(value["task"]);
+  const waiting = optionalText(value["waiting"]);
+  const { needsPerson } = value;
+  if (
+    handle === null ||
+    channel === null ||
+    task === undefined ||
+    waiting === undefined ||
+    typeof needsPerson !== "boolean"
+  ) {
+    return undefined;
+  }
+  return { handle, channel, task, needsPerson, waiting };
 }
 
 export function parseLine(value: unknown): AgentLine | null {
@@ -70,8 +121,11 @@ export function parseLine(value: unknown): AgentLine | null {
   const attachCommand = optionalText(value["attachCommand"]);
   const endAction = optionalText(value["endAction"]);
   const parked = optionalText(value["parked"]);
+  const runningSinceMs = optionalStamp(value["runningSinceMs"]);
   const shown = parseShown(value["shown"]);
-  const { inTerminal, canResume } = value;
+  const role = parseRole(value["role"]);
+  const seat = parseSeat(value["seat"]);
+  const { inTerminal, canResume, opensTerminal } = value;
   if (
     id === null ||
     label === null ||
@@ -82,9 +136,13 @@ export function parseLine(value: unknown): AgentLine | null {
     attachCommand === undefined ||
     endAction === undefined ||
     parked === undefined ||
+    runningSinceMs === undefined ||
+    role === undefined ||
+    seat === undefined ||
     shown === null ||
     typeof inTerminal !== "boolean" ||
-    typeof canResume !== "boolean"
+    typeof canResume !== "boolean" ||
+    typeof opensTerminal !== "boolean"
   ) {
     return null;
   }
@@ -100,8 +158,38 @@ export function parseLine(value: unknown): AgentLine | null {
     canResume,
     endAction,
     attachCommand,
+    opensTerminal,
     parked,
+    runningSinceMs,
+    role,
+    seat,
   };
+}
+
+export const runningHint = "Há quanto tempo este agente está rodando";
+
+export function runningWords(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return "agora";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86_400) {
+    const minutes = Math.floor((s % 3600) / 60);
+    const hours = Math.floor(s / 3600);
+    return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+  }
+  return `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h`;
+}
+
+export function lookKey(answer: unknown, now: number): string {
+  return `${Math.floor(now / 60_000)}:${answerKey(answer)}`;
+}
+
+export const notRunning = "–";
+
+export function runningFor(line: AgentLine, now: number): string {
+  return line.runningSinceMs === null
+    ? notRunning
+    : runningWords((now - line.runningSinceMs) / 1000);
 }
 
 function parseLines(value: unknown): AgentLine[] | null {
@@ -142,6 +230,18 @@ export function parseNote(value: unknown): Note | null {
   const { problem } = value;
   if (said === null || typeof problem !== "boolean") return null;
   return { text: said, problem };
+}
+
+export function lineMood(line: AgentLine): Mood {
+  return line.seat?.needsPerson ? "needsYou" : moodOf(line.shown);
+}
+
+export function seatTitle(line: AgentLine): string | undefined {
+  return line.seat ? `@${line.seat.handle} no canal ${line.seat.channel}` : undefined;
+}
+
+export function taskWords(seat: SeatLine): string {
+  return seat.task ? seat.task.title : "sem tarefa";
 }
 
 export function moodOf(shown: Shown): Mood {
@@ -215,6 +315,7 @@ function why(error: unknown): string {
 export type AgentActions = {
   resume: (line: AgentLine) => void;
   copy: (line: AgentLine) => void;
+  terminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
   confirm: () => void;
   cancel: () => void;
@@ -231,6 +332,7 @@ export function useAgents(every = 10_000): {
   asking: Asking | null;
   notice: Note | null;
   actions: AgentActions;
+  announce: (note: Note) => void;
 } {
   const [agents, setAgents] = useState<AgentsState>({ state: "looking" });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -238,12 +340,19 @@ export function useAgents(every = 10_000): {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [notice, setNotice] = useState<Note | null>(null);
 
+  const changed = useRef(changeWatcher());
+
   const look = useCallback(async () => {
     try {
-      const view = parseAgents(await invoke("list_agents"));
-      setAgents(view ? { state: "seen", view } : { state: "failed", why: unknownAnswer });
+      const answer: unknown = await invoke("list_agents");
+      const now = Date.now();
+      if (!changed.current(lookKey(answer, now))) return;
+      const view = parseAgents(answer);
+      setAgents(view ? { state: "seen", view, now } : { state: "failed", why: unknownAnswer });
     } catch (error) {
-      setAgents({ state: "failed", why: why(error) });
+      const failed = why(error);
+      if (!changed.current(`${failedKey}:${failed}`)) return;
+      setAgents({ state: "failed", why: failed });
     }
   }, []);
 
@@ -282,6 +391,16 @@ export function useAgents(every = 10_000): {
         void act(line, async () => {
           await invoke("resume_agent", { sessionId: line.sessionId });
           return { text: "Retomada.", problem: false };
+        });
+    },
+    terminal: (line) => {
+      const shortId = line.shortId;
+      if (shortId && line.opensTerminal)
+        void act(line, async () => {
+          const opened: unknown = await invoke("open_in_terminal", { shortId });
+          return typeof opened === "string"
+            ? { text: opened, problem: false }
+            : { text: unknownAnswer, problem: true };
         });
     },
     end: (line) => {
@@ -346,5 +465,13 @@ export function useAgents(every = 10_000): {
     },
   };
 
-  return { agents, busy, notes, asking, notice, actions };
+  const announce = useCallback(
+    (note: Note) => {
+      setNotice(note);
+      void look();
+    },
+    [look],
+  );
+
+  return { agents, busy, notes, asking, notice, actions, announce };
 }

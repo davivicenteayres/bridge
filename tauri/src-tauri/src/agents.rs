@@ -1,14 +1,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE};
+use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
-    self, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionError, SessionResume,
-    Sessions,
+    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
+    Sessions, Woken,
 };
+use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -19,6 +20,8 @@ use crate::settings::SettingsFile;
 pub struct Agents {
     sessions: Sessions,
     kiwi: Kiwi,
+    demo: bool,
+    launcher: Arc<dyn TerminalLauncher>,
     mcp_config: Option<String>,
 }
 
@@ -41,6 +44,8 @@ impl Agents {
             sessions: Sessions::new(host.clone(), runner)
                 .with_accepter(Arc::new(PtyAccepter::new(host))),
             kiwi,
+            demo: false,
+            launcher: Arc::new(NewConsole),
             mcp_config,
         }
     }
@@ -51,6 +56,8 @@ impl Agents {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
             kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            demo: true,
+            launcher: Arc::new(NoTerminal),
             mcp_config: None,
         }
     }
@@ -88,13 +95,41 @@ fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(),
 }
 
 #[tauri::command]
+pub async fn shell_status(agents: State<'_, Agents>) -> Result<ShellStatus, String> {
+    Ok(ShellStatus {
+        demo: agents.demo,
+        channels: agents.kiwi.answers().await,
+    })
+}
+
+#[tauri::command]
 pub async fn list_agents(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
 ) -> Result<AgentsView, String> {
-    let mut view = agents::view(&agents.sessions.list().await);
+    let mut view = agents::listed(&agents.sessions, &agents.kiwi).await;
     agents::mark_parked(&mut view, &game.parked());
     Ok(view)
+}
+
+#[tauri::command]
+pub async fn open_in_terminal(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    short_id: String,
+) -> Result<String, String> {
+    let list = agents.sessions.list().await;
+    let parked = game.parked();
+    terminal::open_attach(
+        &TerminalAsk {
+            computer: agents.sessions.computer(),
+            claude: agents.sessions.claude_program(),
+            list: &list,
+            parked: &parked,
+            short_id: &short_id,
+        },
+        agents.launcher.as_ref(),
+    )
 }
 
 #[tauri::command]
@@ -144,8 +179,14 @@ pub async fn resume_agent(
         options: Vec::new(),
         name: None,
     };
-    match agents.sessions.resume(&request).await {
-        Ok(_) | Err(SessionError::StillRunning(_)) => Ok(()),
+    match agents.sessions.wake(&request).await {
+        Ok(Woken::AlreadyRunning(Some(CopyStop {
+            short_id,
+            problem: Some(error),
+        }))) => Err(format!(
+            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+        )),
+        Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
     }
 }
