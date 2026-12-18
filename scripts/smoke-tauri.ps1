@@ -147,6 +147,15 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
+function Invoke-Named($page, [string]$name) {
+  $page.App.Refresh()
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($page.App.MainWindowHandle)
+  $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
+  $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+  if ($null -eq $button) { Fail-Page $page "a janela diz '$name', mas a acessibilidade não achou o botão. O que ela diz: $($page.Texts -join ' | ')" }
+  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
 function Get-WebViewCount {
   return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
 }
@@ -403,6 +412,33 @@ if ($Demo) {
   finally {
     if (-not $alerted.HasExited) { & taskkill /PID $alerted.Id /T /F | Out-Null }
   }
+  $ending = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    $page = Wait-Page $ending { param($seen) $seen -contains "Parar" } "antes do Parar"
+    if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar' numa sessão do Windows. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Parar"
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar a sess$([char]0xE3)o *[?]" }).Count -gt 0 } "depois do Parar"
+    Save-Screen (Join-Path $shots "bridge-windows-end-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "o 'Parar' devia abrir o cartão vermelho 'Parar a sessão …?'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $ending.HasExited) { & taskkill /PID $ending.Id /T /F | Out-Null }
+  }
+  $removing = Open-Bridge @("--demo", "--section", "presets")
+  try {
+    $page = Wait-Page $removing { param($seen) $seen -contains "Duplicar" } "antes do Duplicar"
+    if (-not $page.Ready) { Fail-Page $page "a aba Presets devia ter o botão 'Duplicar'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Duplicar"
+    $page = Wait-Page $removing { param($seen) $seen -contains "Apagar" } "depois do Duplicar"
+    if (-not $page.Ready) { Fail-Page $page "a cópia do preset devia ter o botão 'Apagar'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Apagar"
+    $page = Wait-Page $removing { param($seen) @($seen | Where-Object { $_ -like "Apagar o preset *[?]" }).Count -gt 0 } "depois do Apagar"
+    Save-Screen (Join-Path $shots "bridge-windows-preset-remove-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "o 'Apagar' devia abrir o cartão 'Apagar o preset …?'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $removing.HasExited) { & taskkill /PID $removing.Id /T /F | Out-Null }
+  }
   $freeing = Open-Bridge @("--demo", "--demo-free", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
@@ -427,7 +463,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build, do cartão do Parar e do Apagar um preset em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {
