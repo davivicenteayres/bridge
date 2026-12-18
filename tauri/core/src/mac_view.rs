@@ -190,6 +190,14 @@ pub struct MacBuild {
     #[serde(default)]
     pub task: Option<String>,
     pub until: Stamp,
+    #[serde(default)]
+    pub run: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub asked: Option<Stamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -208,6 +216,10 @@ pub struct BuildLine {
     pub channel: String,
     pub task: Option<String>,
     pub waits: String,
+    pub run: Option<String>,
+    pub branch: Option<String>,
+    pub subject: Option<String>,
+    pub asked: Option<String>,
 }
 
 impl BuildLine {
@@ -231,7 +243,51 @@ fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
         } else {
             format!("Espera mais {} min", left / 60)
         },
+        run: build.run.as_deref().and_then(outside_line),
+        branch: build.branch.as_deref().and_then(outside_line),
+        subject: build.subject.as_deref().and_then(outside_line),
+        asked: build
+            .asked
+            .map(|asked| ago((now.unix() - asked.unix()).max(0))),
     })
+}
+
+pub const OUTSIDE_LINE_MAX: usize = 120;
+
+fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{600}'..='\u{605}'
+                | '\u{61c}'
+                | '\u{6dd}'
+                | '\u{70f}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{e000}'..='\u{f8ff}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{f0000}'..='\u{10ffff}'
+        )
+}
+
+pub fn outside_line(text: &str) -> Option<String> {
+    let clean: String = text
+        .chars()
+        .map(|c| if hidden(c) { ' ' } else { c })
+        .collect();
+    let clean = clean.trim();
+    if clean.is_empty() {
+        return None;
+    }
+    if clean.chars().count() <= OUTSIDE_LINE_MAX {
+        return Some(clean.to_owned());
+    }
+    let cut: String = clean.chars().take(OUTSIDE_LINE_MAX).collect();
+    Some(format!("{}…", cut.trim_end()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

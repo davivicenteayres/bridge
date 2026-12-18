@@ -47,6 +47,10 @@ export type BuildLine = {
   channel: string;
   task: string | null;
   waits: string;
+  run: string | null;
+  branch: string | null;
+  subject: string | null;
+  asked: string | null;
 };
 export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
 
@@ -190,8 +194,13 @@ function parseBuild(value: unknown): BuildLine | null {
   if (!isRecord(value)) return null;
   const { request, repo, commit, command, from, channel, waits } = value;
   const task = optionalText(value["task"]);
+  const run = optionalText(value["run"]);
+  const branch = optionalText(value["branch"]);
+  const subject = optionalText(value["subject"]);
+  const asked = optionalText(value["asked"]);
   const words = [request, repo, commit, command, from, channel, waits];
-  if (task === undefined || !words.every((word) => typeof word === "string")) return null;
+  const maybe = [task, run, branch, subject, asked];
+  if (maybe.includes(undefined) || !words.every((word) => typeof word === "string")) return null;
   return {
     request: String(request),
     repo: String(repo),
@@ -199,8 +208,12 @@ function parseBuild(value: unknown): BuildLine | null {
     command: String(command),
     from: String(from),
     channel: String(channel),
-    task,
+    task: task ?? null,
     waits: String(waits),
+    run: run ?? null,
+    branch: branch ?? null,
+    subject: subject ?? null,
+    asked: asked ?? null,
   };
 }
 

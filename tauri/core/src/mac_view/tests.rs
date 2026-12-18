@@ -505,6 +505,7 @@ struct ScriptedMac {
     announced: Vec<String>,
     asked: std::sync::Mutex<Vec<&'static str>>,
     refuse_settings: bool,
+    builds: Option<String>,
 }
 
 impl ScriptedMac {
@@ -513,6 +514,14 @@ impl ScriptedMac {
             announced: actions.iter().map(|action| (*action).to_owned()).collect(),
             asked: std::sync::Mutex::new(Vec::new()),
             refuse_settings: false,
+            builds: None,
+        }
+    }
+
+    fn announcing_with_builds(actions: &[&str], builds: &str) -> Self {
+        Self {
+            builds: Some(builds.to_owned()),
+            ..Self::announcing(actions)
         }
     }
 }
@@ -540,7 +549,7 @@ impl MacAsk for ScriptedMac {
             "mac.sessions" => Ok(result::<T>(lines[1])),
             "mac.seats" => Ok(result::<T>(lines[2])),
             "mac.settings" => Ok(result::<T>(lines[3])),
-            "build.pending" => Ok(result::<T>(PENDING)),
+            "build.pending" => Ok(result::<T>(self.builds.as_deref().unwrap_or(PENDING))),
             "mac.presets" => Ok(result::<T>(lines[4])),
             "mac.stuck" => Ok(result::<T>(stuck_lines()[0])),
             _ => Err(EloError::BadResult),
@@ -749,6 +758,10 @@ async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_wai
             channel: "web-server".to_owned(),
             task: Some("T12".to_owned()),
             waits: "Espera mais 1 min".to_owned(),
+            run: None,
+            branch: None,
+            subject: None,
+            asked: None,
         }]
     );
     assert_eq!(lines[0].title(), "web-server: test em 3f2a9c1e0b");
@@ -763,6 +776,53 @@ async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_wai
     assert_eq!(
         last.builds.expect("the builds")[0].waits,
         "Espera mais 30 s"
+    );
+}
+
+const PENDING_FULL: &str = r#"{"elo":1,"id":"r-1","ok":true,"result":{"builds":[{"asked":"2026-12-11T14:39:30Z","branch":"t12-search","channel":"web-server","command":"test","commit":"3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f","from":"b1","repo":"web-server","request":"req-1","run":"swift test","subject":"Fix sync\u202eevil\nnext","task":"T12","until":"2026-12-11T14:42:00Z"},{"branch":"\u200f","channel":"web-server","command":"lint","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"b2","repo":"web-server","request":"req-2","subject":"LONG","until":"2026-12-11T14:42:00Z"}]},"type":"response"}"#;
+
+#[tokio::test]
+async fn a_newer_mac_sends_what_runs_the_branch_the_subject_and_when_and_the_view_shows_them_clean()
+{
+    let full = PENDING_FULL.replace("LONG", &"x".repeat(200));
+    let mac = ScriptedMac::announcing_with_builds(
+        &[READS[0], READS[1], READS[2], "build.pending"],
+        &full,
+    );
+    let read = read_over_elo(&mac).await.expect("the Mac answers");
+    let now = Stamp::parse("2026-12-11T14:40:40Z").expect("a stamp");
+    let view = super::view_of(&read, Link::Live, None, None, 0, now);
+    let lines = view.builds.expect("the view carries the builds");
+    assert_eq!(lines[0].run.as_deref(), Some("swift test"));
+    assert_eq!(lines[0].branch.as_deref(), Some("t12-search"));
+    assert_eq!(lines[0].subject.as_deref(), Some("Fix sync evil next"));
+    assert_eq!(lines[0].asked.as_deref(), Some("há 1 min"));
+    assert_eq!(lines[1].run, None);
+    assert_eq!(lines[1].branch, None);
+    assert_eq!(lines[1].asked, None);
+    let cut = lines[1]
+        .subject
+        .clone()
+        .expect("a long subject is cut, not dropped");
+    assert_eq!(cut.chars().count(), super::OUTSIDE_LINE_MAX + 1);
+    assert!(cut.ends_with('…'));
+}
+
+#[test]
+fn text_from_the_mac_loses_controls_and_bidi_marks_and_an_empty_one_is_nothing() {
+    assert_eq!(
+        super::outside_line("swift test").as_deref(),
+        Some("swift test")
+    );
+    assert_eq!(
+        super::outside_line("a\u{202e}b\u{2066}c\u{0007}d\u{feff}e").as_deref(),
+        Some("a b c d e")
+    );
+    assert_eq!(super::outside_line("  \u{200b}\n "), None);
+    assert_eq!(super::outside_line(""), None);
+    assert_eq!(
+        super::outside_line(&"é".repeat(130)).map(|cut| cut.chars().count()),
+        Some(super::OUTSIDE_LINE_MAX + 1)
     );
 }
 
@@ -794,6 +854,10 @@ fn waiting_build(request: &str, left: i64) -> MacBuild {
         channel: "web-server".to_owned(),
         task: None,
         until: Stamp::from_unix(Stamp::now().unix() + left),
+        run: None,
+        branch: None,
+        subject: None,
+        asked: None,
     }
 }
 
