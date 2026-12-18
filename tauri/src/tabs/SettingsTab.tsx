@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { LivePairCard } from "../elo/PairCard.tsx";
 import type { EloLinkState } from "../elo/link.ts";
@@ -16,7 +16,7 @@ import {
   type SettingsSource,
   type SettingsView,
 } from "../settings/settings.ts";
-import { GlassCard } from "../settings/GlassCard.tsx";
+import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 
@@ -137,38 +137,36 @@ export function SettingsScreen({
   return (
     <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
       {settingsGroups(here, view, log, mac).map((group) => (
-        <Fragment key={group.id}>
-          <Glass className="card settings" label={group.title}>
-            <h2>{group.title}</h2>
-            {group.seen ? (
-              <p
-                className={group.seen.stale ? "session-notice problem" : "tertiary seen"}
-                role={group.seen.stale ? "status" : undefined}
-              >
-                {group.seen.text}
-              </p>
-            ) : null}
-            <p className="secondary callout">
-              <Text text={group.says} />
+        <Glass key={group.id} className="card settings" label={group.title}>
+          <h2>{group.title}</h2>
+          {group.seen ? (
+            <p
+              className={group.seen.stale ? "session-notice problem" : "tertiary seen"}
+              role={group.seen.stale ? "status" : undefined}
+            >
+              {group.seen.text}
             </p>
-            {group.rows.length > 0 ? (
-              <ul className="rows">
-                {group.rows.map((row) => (
-                  <SettingsRow
-                    key={row.name}
-                    row={row}
-                    onToggle={row.toggles === "opens" ? onOpens : onAccepts}
-                    onAction={onOpenLog}
-                    open={open}
-                    onMore={() => setOpen(!open)}
-                  />
-                ))}
-              </ul>
-            ) : null}
-            {group.id === "connection" ? pair : null}
-          </Glass>
-          {group.id === "connection" ? look : null}
-        </Fragment>
+          ) : null}
+          <p className="secondary callout">
+            <Text text={group.says} />
+          </p>
+          {group.rows.length > 0 ? (
+            <ul className="rows">
+              {group.rows.map((row) => (
+                <SettingsRow
+                  key={row.name}
+                  row={row}
+                  onToggle={row.toggles === "opens" ? onOpens : onAccepts}
+                  onAction={onOpenLog}
+                  open={open}
+                  onMore={() => setOpen(!open)}
+                />
+              ))}
+              {group.id === "this-windows" ? look : null}
+            </ul>
+          ) : null}
+          {group.id === "connection" ? pair : null}
+        </Glass>
       ))}
     </Page>
   );
@@ -256,7 +254,7 @@ export function SettingsTab({
 
   const onWindows = hereComputer(here) === "windows";
   const pair = onWindows ? <LivePairCard link={link} /> : undefined;
-  const look = onWindows ? <GlassCard source={glass} /> : undefined;
+  const look = onWindows ? <GlassRow source={glass} /> : undefined;
   return (
     <SettingsScreen
       here={here}

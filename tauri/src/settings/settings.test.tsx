@@ -77,6 +77,7 @@ test("the saved answer comes under the Mac key, and anything else is refused", (
 
 test("the groups follow the Mac's order, with the connection named after the other computer", () => {
   expect(settingsGroups(windows, read(null), windowsLog).map((group) => group.title)).toEqual([
+    "Neste Windows",
     "Sessões",
     "Ponte",
     "Nunca sai daqui",
@@ -88,6 +89,28 @@ test("the groups follow the Mac's order, with the connection named after the oth
   expect(
     settingsGroups(mac, read(null), windowsLog).find((group) => group.id === "connection")?.title,
   ).toBe("Conexão com o Windows");
+  expect(settingsGroups(mac, read(null), windowsLog).map((group) => group.id)).not.toContain(
+    "this-windows",
+  );
+});
+
+test("what is the Bridge's own on this Windows has its card on top, and the connection keeps only the Mac", () => {
+  const groups = settingsGroups(windows, read(true), windowsLog);
+  expect(groups[0]?.title).toBe("Neste Windows");
+  expect(groups[0]?.says).toBe(texts.thisWindows);
+  expect(groups[0]?.rows.map((row) => row.name)).toEqual([opensName]);
+  const connection = groups.find((group) => group.id === "connection");
+  expect(connection?.says).toBe(texts.macOpens);
+  expect(connection?.rows).toEqual([]);
+  const html = page(read(true));
+  const top = html.slice(html.indexOf("<h2>Neste Windows</h2>"), html.indexOf("<h2>Sessões</h2>"));
+  expect(top).toContain(`aria-label="${opensName}"`);
+  const link = html.slice(
+    html.indexOf("<h2>Conexão com o Mac</h2>"),
+    html.indexOf("<h2>No terminal</h2>"),
+  );
+  expect(link).not.toContain(opensName);
+  expect(link).not.toContain('role="switch"');
 });
 
 test("what belongs to the Mac only says so, with no switch and no made-up data", () => {
@@ -144,7 +167,7 @@ test("the terminal commands are shown as code, and the Windows side has no ssh l
 
 function opensRowOf(here: Here, view: SettingsView) {
   return settingsGroups(here, view, windowsLog)
-    .find((group) => group.id === "connection")
+    .find((group) => group.id === "this-windows")
     ?.rows.find((item) => item.name === opensName);
 }
 
@@ -182,11 +205,11 @@ test("a switch that fails says so under itself, not under the other one", () => 
   };
   const groups = settingsGroups(windows, failed, windowsLog);
   const says = (id: string) => groups.find((group) => group.id === id)?.rows[0]?.says ?? [];
-  expect(says("connection")).toContain(problem);
+  expect(says("this-windows")).toContain(problem);
   expect(says("sessions")).not.toContain(problem);
   const other = settingsGroups(windows, read(true, { problem: "não gravou" }), windowsLog);
   expect(other.find((group) => group.id === "sessions")?.rows[0]?.says).toContain("não gravou");
-  expect(other.find((group) => group.id === "connection")?.rows[0]?.says).not.toContain(
+  expect(other.find((group) => group.id === "this-windows")?.rows[0]?.says).not.toContain(
     "não gravou",
   );
 });
