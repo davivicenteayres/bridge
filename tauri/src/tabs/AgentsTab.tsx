@@ -1,11 +1,15 @@
-import { useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
-  moodOf,
+  lineMood,
   runningFor,
   runningHint,
+  seatTitle,
   sessionsLine,
   shownTint,
   shownWords,
+  taskWords,
   useAgents,
   type AgentActions,
   type AgentLine,
@@ -18,12 +22,16 @@ import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
-import { seenLine, statusWords, useMacView, type MacView } from "../mac/macView.ts";
+import { seenLine, statusWords, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { moveTexts, noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import { StartSheet } from "../mac/StartSheet.tsx";
+import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
+import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
+import { sheetTexts } from "../sessions/newSession.ts";
 
 function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
@@ -55,18 +63,35 @@ function Row({
   return (
     <li className="session-row">
       <div className="session-line">
-        <Character role={null} mood={moodOf(line.shown)} />
-        <b className="session-name">{line.label}</b>
-        <span className="mono secondary session-folder" title={line.folder}>
-          {line.folderName}
-        </span>
-        {now === null ? null : <Running line={line} now={now} />}
-        {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
-        {line.parked ? (
-          <span className="pill gray">estacionado</span>
-        ) : (
-          <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
-        )}
+        <div className="session-info">
+          <Character role={line.role} mood={lineMood(line)} />
+          <b className="session-name" title={seatTitle(line)}>
+            {line.label}
+          </b>
+          {line.seat ? <span className="secondary session-handle">@{line.seat.handle}</span> : null}
+          <span className="mono secondary session-folder" title={line.folder}>
+            {line.folderName}
+          </span>
+          {now === null ? null : <Running line={line} now={now} />}
+          {line.seat ? (
+            <span
+              className={line.seat.task ? "session-task" : "session-task secondary"}
+              title={line.seat.task ? `${line.seat.task.id} · ${line.seat.task.title}` : undefined}
+            >
+              {taskWords(line.seat)}
+            </span>
+          ) : null}
+          {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
+          {line.parked ? (
+            <span className="pill gray">estacionado</span>
+          ) : line.seat?.needsPerson ? (
+            <span className="pill orange" title={line.seat.waiting ?? undefined}>
+              precisa de você
+            </span>
+          ) : (
+            <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+          )}
+        </div>
         <div className="session-buttons">
           {extra ? (
             <button
@@ -97,6 +122,17 @@ function Row({
               onClick={() => actions.end(line)}
             >
               {line.endAction}
+            </button>
+          ) : null}
+          {line.opensTerminal ? (
+            <button
+              type="button"
+              className="capsule"
+              disabled={busy}
+              aria-label={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
+              onClick={() => actions.terminal(line)}
+            >
+              Abrir no terminal
             </button>
           ) : null}
           {line.attachCommand ? (
@@ -179,6 +215,7 @@ function HereCard({
   notes,
   notice,
   actions,
+  onNew,
   moves,
 }: {
   computer: Computer;
@@ -187,6 +224,7 @@ function HereCard({
   notes: LineNotes;
   notice: Note | null;
   actions: AgentActions;
+  onNew: (() => void) | null;
   moves: Moves;
 }) {
   const send: ExtraFor = (line) =>
@@ -207,7 +245,12 @@ function HereCard({
           <span className="secondary"> · {kindOf(computer)}</span>
         </div>
         <span className="pill here">você está aqui</span>
-        <button type="button" className="capsule add" disabled title="Chega na próxima versão">
+        <button
+          type="button"
+          className="capsule add"
+          disabled={onNew === null}
+          onClick={onNew ?? undefined}
+        >
           ＋ Sessão
         </button>
       </div>
@@ -294,6 +337,7 @@ const nothing = () => {};
 const readOnly: AgentActions = {
   resume: nothing,
   copy: nothing,
+  terminal: nothing,
   end: nothing,
   confirm: nothing,
   cancel: nothing,
@@ -302,17 +346,25 @@ const readOnly: AgentActions = {
 const noneBusy: ReadonlySet<string> = new Set();
 
 export function seeOnly(lines: AgentLine[]): AgentLine[] {
-  return lines.map((line) => ({ ...line, canResume: false, endAction: null, attachCommand: null }));
+  return lines.map((line) => ({
+    ...line,
+    canResume: false,
+    endAction: null,
+    attachCommand: null,
+    opensTerminal: false,
+  }));
 }
 
 export function AwayCard({
   computer,
   mac,
   moves = noMoves,
+  start = null,
 }: {
   computer: Computer;
   mac: MacView | null;
   moves?: Moves;
+  start?: MacStarting | null;
 }) {
   const name = computerName(computer);
   const sessions = mac ? mac.background.length + mac.inTerminal.length : 0;
@@ -337,6 +389,16 @@ export function AwayCard({
           <span className="secondary"> · {kindOf(computer)}</span>
         </div>
         <StatusPills words={words} />
+        {start && canStart(mac) ? (
+          <button
+            type="button"
+            className="capsule add"
+            disabled={moves.running || start.opening}
+            onClick={start.open}
+          >
+            {startTexts.button}
+          </button>
+        ) : null}
         {moves.can(whole) ? (
           <button
             type="button"
@@ -349,6 +411,11 @@ export function AwayCard({
         ) : null}
       </div>
       <MoveNoteLine moves={moves} />
+      {start?.note ? (
+        <p className="done-line small" role="status">
+          {start.note}
+        </p>
+      ) : null}
       {!mac || mac.link === "notLinked" ? (
         <p className="secondary empty">
           {seen ?? `As sessões do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
@@ -397,8 +464,11 @@ export function AgentsTab({
   asking = null,
   notice = null,
   actions,
+  onNew = null,
+  sheet = null,
   mac = null,
   moves = noMoves,
+  start = null,
 }: {
   here: Here;
   agents: AgentsState;
@@ -407,8 +477,11 @@ export function AgentsTab({
   asking?: Asking | null;
   notice?: Note | null;
   actions: AgentActions;
+  onNew?: (() => void) | null;
+  sheet?: ReactNode;
   mac?: MacView | null;
   moves?: Moves;
+  start?: MacStarting | null;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
@@ -429,28 +502,79 @@ export function AgentsTab({
             notes={notes}
             notice={notice}
             actions={actions}
+            onNew={onNew}
             moves={computer === "windows" ? moves : noMoves}
           />
           <AwayCard
             computer={other(computer)}
             mac={computer === "windows" ? mac : null}
             moves={computer === "windows" ? moves : noMoves}
+            start={computer === "windows" ? start : null}
           />
         </>
       ) : null}
+      {computer === "windows" && start?.sheet && mac && canStart(mac) ? (
+        <StartSheet
+          mac={mac}
+          state={{ opening: start.opening, problem: start.problem }}
+          onOpen={start.send}
+          onCancel={start.close}
+        />
+      ) : null}
       {asking ? <EndDialog key={asking.line.id} asking={asking} actions={actions} /> : null}
+      {sheet}
     </Page>
   );
 }
 
 export function LiveAgentsTab({ here }: { here: Here }) {
-  const { agents, busy, notes, asking, notice, actions } = useAgents();
-  const mac = useMacView();
+  const { agents, busy, notes, asking, notice, actions, announce } = useAgents();
+  const [newOpen, setNewOpen] = useState(false);
+  const computer = hereComputer(here);
+  useEffect(() => {
+    let live = true;
+    invoke("start_sheet").then(
+      (open) => {
+        if (live && open === true) setNewOpen(true);
+      },
+      () => {
+        if (live) setNewOpen(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const opened = useCallback(
+    (name: string) => {
+      setNewOpen(false);
+      if (computer) announce({ text: sheetTexts.opened(name, computer), problem: false });
+    },
+    [announce, computer],
+  );
+  const mac = useSharedMacView();
   const moves = useMacMoves(mac?.link ?? null);
+  const start = useMacStart();
+  const opensSheet = start.open;
+  useEffect(() => {
+    let current = true;
+    invoke("demo_start").then(
+      (wanted) => {
+        if (current && wanted === true) opensSheet();
+      },
+      () => {
+        // Sem o comando (fora do app), a folha só abre pelo botão.
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [opensSheet]);
   return (
     <AgentsTab
       mac={mac}
       moves={moves}
+      start={start}
       here={here}
       agents={agents}
       busy={busy}
@@ -458,6 +582,16 @@ export function LiveAgentsTab({ here }: { here: Here }) {
       asking={asking}
       notice={notice}
       actions={actions}
+      onNew={computer ? () => setNewOpen(true) : null}
+      sheet={
+        newOpen && computer ? (
+          <NewSessionDialog
+            computer={computer}
+            onOpened={opened}
+            onCancel={() => setNewOpen(false)}
+          />
+        ) : null
+      }
     />
   );
 }
