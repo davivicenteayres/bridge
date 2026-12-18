@@ -4,6 +4,7 @@ import { answerKey, changeWatcher, failedKey } from "./changes.ts";
 import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
 import { documentPage, lookWhileShown, type Page } from "./shell/looking.ts";
+import { useRefresh } from "./shell/refresh.ts";
 
 export const shownValues = [
   "working",
@@ -381,6 +382,9 @@ export function useAgents(
   }, []);
 
   useEffect(() => lookWhileShown(() => void look(), page, every), [look, page, every]);
+
+  const refresh = useRefresh();
+  useEffect(() => refresh.join(look), [refresh, look]);
 
   const act = useCallback(
     async (line: AgentLine, run: () => Promise<Note>) => {
