@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ProgressList } from "../bridge/ModeButtons.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import {
   canTurnOff,
@@ -104,8 +105,12 @@ export function DayEndCard({
           {runningLine(dayEnd.running)}
         </p>
       ) : null}
+      {dayEnd.progress?.mac ? <p className="secondary small">Mac: {dayEnd.progress.mac}</p> : null}
+      {dayEnd.progress && dayEnd.progress.windows.lines.length > 0 ? (
+        <ProgressList progress={dayEnd.progress.windows} />
+      ) : null}
       {dayEnd.message ? (
-        <p className="done-line small" role="status">
+        <p className={dayEnd.ok ? "done-line small" : "problem small"} role="status">
           {dayEnd.message}
         </p>
       ) : null}

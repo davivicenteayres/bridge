@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConfirmDayEnd, DayEndCard } from "./DayEndCard.tsx";
 import {
+  advanceDayEnd,
   canTurnOff,
   confirmMessage,
   dayEndDetail,
   dayEndHeadline,
   offButton,
   parseDayEnd,
+  startDayEnd,
   type DayEnd,
   type DayEndFacts,
 } from "./dayEnd.ts";
@@ -23,7 +25,7 @@ const both: DayEndFacts = {
 
 const macDown: DayEndFacts = { ...both, mac: [], macTerminal: [], withMac: false };
 
-const idle: DayEnd = { running: null, message: null, run: () => {} };
+const idle: DayEnd = { running: null, progress: null, message: null, ok: false, run: () => {} };
 
 function plain(html: string): string {
   return html
@@ -100,4 +102,56 @@ test("while it runs the buttons wait and the line says the Mac goes first", () =
   const html = renderToStaticMarkup(<DayEndCard facts={both} dayEnd={running} busy={false} />);
   expect(plain(html)).toContain("Desligando: o Mac primeiro, depois o Windows…");
   expect(html).toMatch(/class="capsule danger" disabled="">Desligar tudo/);
+});
+
+test("each side gets its own line while it runs: the Hello, the Mac's steps and the Windows' steps", () => {
+  let progress = startDayEnd(true);
+  expect(progress.mac).toBe("Esperando o Windows Hello pro pedido ao Mac…");
+  progress = advanceDayEnd(progress, {
+    side: "mac",
+    event: { agent: 1, agents: 1, step: "Estacionando @exp", done: 0, of: 1 },
+  });
+  expect(progress.mac).toBe("Estacionando @exp (0/1)");
+  progress = advanceDayEnd(progress, {
+    side: "windows",
+    event: { kind: "plan", steps: ["listSessions", "waitTurns"] },
+  });
+  progress = advanceDayEnd(progress, {
+    side: "windows",
+    event: {
+      kind: "waiting",
+      step: "waitTurns",
+      text: "ainda trabalhando: @b1 · esperando há 40 s",
+    },
+  });
+  expect(progress.windows.lines.map((line) => line.step)).toEqual(["listSessions", "waitTurns"]);
+  expect(advanceDayEnd(progress, { side: "other", event: {} })).toBe(progress);
+  expect(advanceDayEnd(progress, { side: "mac", event: { step: 3 } })).toBe(progress);
+
+  const running: DayEnd = { ...idle, running: "park", progress };
+  const text = plain(
+    renderToStaticMarkup(<DayEndCard facts={both} dayEnd={running} busy={false} />),
+  );
+  expect(text).toContain("Mac: Estacionando @exp (0/1)");
+  expect(text).toContain("ainda trabalhando: @b1 · esperando há 40 s");
+});
+
+test("without the Mac there is no Hello line, and the first Windows step says the Mac accepted", () => {
+  expect(startDayEnd(false).mac).toBeNull();
+  const accepted = advanceDayEnd(startDayEnd(true), {
+    side: "windows",
+    event: { kind: "plan", steps: ["listSessions"] },
+  });
+  expect(accepted.mac).toBe("O Mac aceitou.");
+});
+
+test("the last line is green only when the Windows side ended well", () => {
+  const nothing = { ...idle, message: "Você recusou o pedido. Nada mudou no Mac nem no Windows." };
+  expect(renderToStaticMarkup(<DayEndCard facts={both} dayEnd={nothing} busy={false} />)).toContain(
+    'class="problem small"',
+  );
+  const done = { ...idle, message: "O Mac desligou. O Windows está livre.", ok: true };
+  expect(renderToStaticMarkup(<DayEndCard facts={both} dayEnd={done} busy={false} />)).toContain(
+    'class="done-line small"',
+  );
 });
