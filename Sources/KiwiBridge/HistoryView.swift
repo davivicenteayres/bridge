@@ -39,12 +39,12 @@ struct GameModeCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "gamecontroller.fill").foregroundStyle(.purple)
-                Text(title).font(.headline)
+                Text(title).scaledFont(.headline)
                 Spacer()
-                Text(summary).font(.callout.weight(.semibold)).foregroundStyle(summaryColor)
+                Text(summary).scaledFont(.callout) { $0.weight(.semibold) }.foregroundStyle(summaryColor)
             }
             if session.agents.isEmpty {
-                Text("Nenhum agente rodava").font(.callout).foregroundStyle(.secondary)
+                Text("Nenhum agente rodava").scaledFont(.callout).foregroundStyle(.secondary)
             } else {
                 FlowRow(items: session.agents)
             }
@@ -86,10 +86,10 @@ struct FlowRow: View {
                         Image(systemName: symbol(item.state)).foregroundStyle(color(item.state))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.agent.sessionName ?? item.agent.args).bold()
-                            Text(item.agent.project).font(.caption).foregroundStyle(.secondary)
+                            Text(item.agent.project).scaledFont(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
-                        Text(label(item.state)).font(.caption).foregroundStyle(color(item.state))
+                        Text(label(item.state)).scaledFont(.caption).foregroundStyle(color(item.state))
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)

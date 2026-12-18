@@ -37,7 +37,7 @@ struct SettingsView: View {
             ProjectFoldersSection()
             SettingsCard("Conexão com o Windows", note: SettingsTexts.connection) {
                 Text("ssh \(config.windowsHost)")
-                    .font(.body.monospaced())
+                    .scaledFont(.body) { $0.monospaced() }
                     .textSelection(.enabled)
             }
             SettingsCard("Elo com o Windows") {
@@ -61,14 +61,14 @@ struct SettingsView: View {
             .onChange(of: elo) { _, on in model.setElo(on) }
             SettingsCard("No terminal") {
                 Text(LocalizedStringKey(SettingsTexts.terminal))
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             SettingsCard("Log", note: SettingsTexts.log) {
                 HStack(spacing: 12) {
                     Text(Format.homeRelative(LogFile.standardFolder.path))
-                        .font(.body.monospaced())
+                        .scaledFont(.body) { $0.monospaced() }
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button("Abrir o log", action: openLog)
@@ -107,10 +107,10 @@ struct SettingsCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.headline)
+            Text(title).scaledFont(.headline)
             if let note {
                 Text(note)
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
@@ -151,7 +151,7 @@ struct SettingsToggle<Detail: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                 VStack(alignment: .leading, spacing: 2) { detail }
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -171,7 +171,7 @@ struct AutoAcceptDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(AutoAccept.question, systemImage: "hand.raised.fill")
-                .font(.title2.bold())
+                .scaledFont(.title2) { $0.bold() }
             ForEach(AutoAccept.explanation, id: \.self) { paragraph in
                 Text(paragraph)
                     .fixedSize(horizontal: false, vertical: true)
@@ -195,7 +195,7 @@ struct EloKeysRows: View {
     var body: some View {
         if model.registeredKeys.isEmpty {
             Text(SettingsTexts.eloKeysEmpty)
-                .font(.callout)
+                .scaledFont(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -203,9 +203,9 @@ struct EloKeysRows: View {
             HStack(spacing: 10) {
                 Image(systemName: "key.fill").foregroundStyle(.live).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(key.name).font(.body.monospaced())
+                    Text(key.name).scaledFont(.body) { $0.monospaced() }
                     Text("chave do Windows Hello, registrada \(Format.ago(key.addedAt))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .scaledFont(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Tirar") { removing = key }
@@ -214,7 +214,7 @@ struct EloKeysRows: View {
             }
         }
         if let notice = model.eloNotice, model.pairCard == nil {
-            Text(notice).font(.callout).foregroundStyle(.secondary)
+            Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
         }
     }
 }

@@ -8,12 +8,16 @@ enum AppearanceTexts {
     static let bridgeCaption = "o visual de sempre"
     static let search = "Buscar tema"
     static let modes: [(ThemeMode, String)] = [(.system, "Sistema"), (.dark, "Escuro"), (.light, "Claro")]
+    static let motions: [(Motion, String)] = [(.completo, "Completo"), (.reduzido, "Reduzido")]
+    static let motionNote = "O Reduzir movimento do Mac vale sempre."
 }
 
 struct AppearanceCard: View {
     @AppStorage(ThemeChoice.modeKey) private var mode = ThemeMode.system.rawValue
     @AppStorage(ThemeChoice.darkKey) private var dark = ThemeBook.bridgeID
     @AppStorage(ThemeChoice.lightKey) private var light = ThemeBook.bridgeID
+    @AppStorage(TextChoice.sizeKey) private var size = Themed.sizes.default
+    @AppStorage(TextChoice.motionKey) private var motion = Motion.completo.rawValue
 
     private var demo: ThemeChoice? { KiwiBridgeApp.demoColors }
 
@@ -24,6 +28,34 @@ struct AppearanceCard: View {
                 Spacer()
                 Picker("Modo", selection: demo.map { .constant($0.mode.rawValue) } ?? $mode) {
                     ForEach(AppearanceTexts.modes, id: \.0) { item in
+                        Text(item.1).tag(item.0.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .themeAccent()
+            }
+            HStack {
+                Text("Tamanho do texto")
+                Spacer()
+                Picker("Tamanho do texto", selection: demo == nil ? $size : .constant(KiwiBridgeApp.demoText.size)) {
+                    ForEach(Themed.sizes.sizes, id: \.id) { item in
+                        Text(item.name).tag(item.id)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .themeAccent()
+            }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Movimento")
+                    Text(AppearanceTexts.motionNote).scaledFont(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Picker("Movimento", selection: demo == nil ? $motion : .constant(KiwiBridgeApp.demoText.motion.rawValue)) {
+                    ForEach(AppearanceTexts.motions, id: \.0) { item in
                         Text(item.1).tag(item.0.rawValue)
                     }
                 }
@@ -96,9 +128,9 @@ struct ThemeSwatch: View {
                 preview
                     .frame(height: 46)
                     .clipShape(.rect(cornerRadius: 8))
-                Text(name).font(.callout.weight(chosen ? .semibold : .regular)).lineLimit(1)
+                Text(name).scaledFont(.callout) { [chosen] in $0.weight(chosen ? .semibold : .regular) }.lineLimit(1)
                 if let caption {
-                    Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(caption).scaledFont(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .padding(8)

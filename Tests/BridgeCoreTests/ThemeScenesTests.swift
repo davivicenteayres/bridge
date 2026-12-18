@@ -29,4 +29,35 @@ import Testing
         }
         #expect(places.sorted() == ["KiwiBridgeApp.swift", "RootView.swift"])
     }
+
+    @Test func everyTextStyleGoesThroughTheTextScale() throws {
+        let styles = ["largeTitle", "title", "title2", "title3", "headline", "subheadline", "body", "callout", "footnote", "caption", "caption2"]
+        let files = try FileManager.default.contentsOfDirectory(at: Self.app, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "ScaledFont.swift" }
+        var loose: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for style in styles where text.contains(".font(.\(style)") || text.contains(".font(Font.\(style)") {
+                loose.append("\(file.lastPathComponent): .font(.\(style)")
+            }
+        }
+        #expect(loose.isEmpty, "um texto fora do .scaledFont não cresce com o Tamanho do texto: \(loose.sorted())")
+    }
+
+    @Test func everyAnimationStopsWithReducedMotion() throws {
+        let files = try FileManager.default.contentsOfDirectory(at: Self.app, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "StillMotion.swift" }
+        var loose: [String] = []
+        for file in files {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
+            for (index, line) in lines.enumerated() {
+                let free =
+                    line.contains(".animation(") || line.contains(".contentTransition(.symbolEffect")
+                    || line.contains("repeatForever")
+                    || (line.contains(".symbolEffect(") && line.contains(".repeating") && !line.contains("!still"))
+                if free { loose.append("\(file.lastPathComponent):\(index + 1)") }
+            }
+        }
+        #expect(loose.isEmpty, "um movimento que o Movimento Reduzido não para: \(loose.sorted())")
+    }
 }
