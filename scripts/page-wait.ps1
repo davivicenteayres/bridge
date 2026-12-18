@@ -7,12 +7,12 @@ function Get-LinesSince([string]$file, [datetime]$since) {
   if (-not (Test-Path -LiteralPath $file)) { return @() }
   $from = [DateTimeOffset]::new($since.ToUniversalTime())
   $lines = @(Get-Content -LiteralPath $file -Encoding UTF8)
-  $first = [array]::FindIndex($lines, [Predicate[string]] {
-      param($line)
-      $stamp = [DateTimeOffset]::MinValue
-      $ok = [DateTimeOffset]::TryParse(($line -split ' ', 2)[0], [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$stamp)
-      return $ok -and $stamp -ge $from
-    })
+  $first = -1
+  for ($i = 0; $i -lt $lines.Count -and $first -lt 0; $i++) {
+    $stamp = [DateTimeOffset]::MinValue
+    $ok = [DateTimeOffset]::TryParse(([string]$lines[$i] -split ' ', 2)[0], [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$stamp)
+    if ($ok -and $stamp -ge $from) { $first = $i }
+  }
   if ($first -lt 0) { return @() }
   return @($lines | Select-Object -Skip $first)
 }
