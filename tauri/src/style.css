@@ -774,6 +774,13 @@ small {
   font-size: var(--text-caption);
 }
 
+.symbol-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
 .preset-new {
   width: 100%;
   padding: 10px;

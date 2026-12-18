@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Character } from "../characters/Character.tsx";
 import { Glass } from "../shell/Glass.tsx";
+import { SymbolIcon } from "../shell/Icons.tsx";
 import {
   hasChanges,
   roleOf,
@@ -277,7 +278,9 @@ export function PresetEditor({
           <small className="secondary">a personalidade com que ele entra nos canais</small>
         </Row>
       </ul>
-      <p className="secondary callout">🔒 {keysNote}</p>
+      <p className="secondary callout keys-note">
+        <SymbolIcon name="lockFill" /> {keysNote}
+      </p>
     </Glass>
   );
 }

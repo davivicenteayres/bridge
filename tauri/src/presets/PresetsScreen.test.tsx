@@ -33,7 +33,9 @@ test("the list shows every preset with its line and marks, and the first one ope
   expect(text).toContain("Builder");
   expect(text).toContain("Docs");
   expect(text).toContain("Opus 5.5 · médio · 200 mil");
-  expect(text).toContain("⚡");
+  expect(page).toContain('<svg class="symbol-icon boltFill"');
+  expect(page).toContain('<svg class="symbol-icon lockFill"');
+  expect(page).not.toMatch(/[⚡🔒＋]/u);
   expect(page).toContain('title="Pode abrir pelo Windows"');
   expect(text).toContain("Escreve código e roda testes");
   expect(text).toContain("os agentes viram b1, b2, b3…");
@@ -144,11 +146,10 @@ test("the list is one card per preset, like the Mac, with a dashed button for a 
     '<button type="button" class="preset-card" aria-pressed="false"',
   ]);
   expect(list).not.toContain('class="glass');
+  expect(list).toContain('<button type="button" class="preset-new"><svg class="symbol-icon plus"');
+  expect(list).toContain("</svg> Novo preset</button>");
   expect(list).toContain(
-    '<button type="button" class="preset-new"><span aria-hidden="true">＋</span> Novo preset</button>',
-  );
-  expect(list).toContain(
-    '<span class="bolt" title="Age sem pedir confirmação" aria-label="Age sem pedir confirmação">⚡</span>',
+    '<span class="bolt" role="img" title="Age sem pedir confirmação" aria-label="Age sem pedir confirmação"><svg class="symbol-icon boltFill"',
   );
   expect(list).not.toContain("pill orange");
 });
