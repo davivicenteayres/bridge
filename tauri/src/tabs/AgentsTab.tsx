@@ -21,6 +21,7 @@ import {
   type Note,
 } from "../agents.ts";
 import { Character } from "../characters/Character.tsx";
+import { roleTitle } from "../characters/characters.ts";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
 import { StatusPills } from "../mac/StatusPills.tsx";
@@ -36,6 +37,7 @@ import {
 } from "../mac/moves.ts";
 import { StartSheet } from "../mac/StartSheet.tsx";
 import { canStart, startTexts, useMacStart, type MacStarting } from "../mac/start.ts";
+import { IconButton, type ActionName } from "../shell/ActionIcon.tsx";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
@@ -47,7 +49,13 @@ function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
 }
 
-export type Extra = { label: string; aria: string; disabled: boolean; onClick: () => void };
+export type Extra = {
+  label: string;
+  icon: ActionName;
+  aria: string;
+  disabled: boolean;
+  onClick: () => void;
+};
 
 type ExtraFor = (line: AgentLine) => Extra | null;
 
@@ -142,14 +150,13 @@ function Row({
       <div className="session-line">
         <div className="session-info">
           <Character role={line.role} mood={lineMood(line)} />
-          <b className="session-name" title={seatTitle(line)}>
+          <b className="session-name" title={nameTitle(line)}>
             {line.label}
           </b>
-          {line.seat ? <span className="secondary session-handle">@{line.seat.handle}</span> : null}
+          <span className="secondary session-role">{line.role ? roleTitle(line.role) : "–"}</span>
           <span className="mono secondary session-folder" title={line.folder}>
             {line.folderName}
           </span>
-          {now === null ? null : <Running line={line} now={now} />}
           {line.seat ? (
             <span
               className={line.seat.task ? "session-task" : "session-task secondary"}
@@ -157,71 +164,68 @@ function Row({
             >
               {taskWords(line.seat)}
             </span>
-          ) : null}
-          {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
-          {line.parked ? (
-            <span className="pill gray">estacionado</span>
-          ) : line.seat?.needsPerson ? (
-            <span className="pill orange" title={line.seat.waiting ?? undefined}>
-              precisa de você
-            </span>
           ) : (
-            <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+            <span className="session-task" />
           )}
+          <span className="session-pills">
+            {line.inTerminal ? <span className="pill gray">no terminal</span> : null}
+            {line.parked ? (
+              <span className="pill gray">estacionado</span>
+            ) : line.seat?.needsPerson ? (
+              <span className="pill orange" title={line.seat.waiting ?? undefined}>
+                precisa de você
+              </span>
+            ) : (
+              <span className={`pill ${shownTint(line.shown)}`}>{shownWords(line.shown)}</span>
+            )}
+          </span>
+          {now === null || line.seat ? <span /> : <Running line={line} now={now} />}
         </div>
         <div className="session-buttons">
           {extra ? (
-            <button
-              type="button"
-              className="capsule"
-              aria-label={extra.aria}
+            <IconButton
+              icon={extra.icon}
+              name={extra.label}
+              aria={extra.aria}
               disabled={busy || extra.disabled}
               onClick={extra.onClick}
-            >
-              {extra.label}
-            </button>
+            />
           ) : null}
           {line.canResume ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon="resume"
+              name="Retomar"
+              aria={`Retomar a sessão ${line.label}`}
               disabled={busy}
               onClick={() => actions.resume(line)}
-            >
-              Retomar
-            </button>
+            />
           ) : null}
           {line.endAction ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon={line.endAction === "Parar" ? "stop" : "remove"}
+              name={line.endAction}
+              aria={`${line.endAction} a sessão ${line.label}`}
               disabled={busy}
               onClick={() => actions.end(line)}
-            >
-              {line.endAction}
-            </button>
+            />
           ) : null}
           {line.opensTerminal ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon="terminal"
+              name="Abrir no terminal"
+              aria={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
               disabled={busy}
-              aria-label={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
               onClick={() => actions.terminal(line)}
-            >
-              Abrir no terminal
-            </button>
+            />
           ) : null}
           {line.goesToTerminal ? (
-            <button
-              type="button"
-              className="capsule"
+            <IconButton
+              icon="terminal"
+              name="Ir pro terminal"
+              aria={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
               disabled={busy}
-              aria-label={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
               onClick={() => actions.goToTerminal(line)}
-            >
-              Ir pro terminal
-            </button>
+            />
           ) : null}
           {copies ? (
             <CopyMenu
@@ -243,6 +247,11 @@ function Row({
       ) : null}
     </li>
   );
+}
+
+function nameTitle(line: AgentLine): string {
+  const seat = seatTitle(line);
+  return seat ? `${line.label} · ${seat}` : line.label;
 }
 
 function Running({ line, now }: { line: AgentLine; now: number }) {
@@ -325,6 +334,7 @@ function HereCard({
     line.sessionId && moves.can("toMac")
       ? {
           label: moveTexts.send,
+          icon: "toMac",
           aria: `Mandar a sessão ${line.label} pro Mac`,
           disabled: moves.running,
           onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
@@ -531,6 +541,7 @@ export function AwayCard({
     line.sessionId && moves.can("stop")
       ? {
           label: moveTexts.stop,
+          icon: "stop",
           aria: `Parar a sessão ${line.label} no ${name}`,
           disabled: moves.running,
           onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),

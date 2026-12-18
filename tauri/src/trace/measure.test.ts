@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { IDLE_SECONDS, buildReport, clickToFrame, droppedFrames, frameGaps } from "./measure.ts";
+import {
+  IDLE_SECONDS,
+  buildReport,
+  clickToFrame,
+  droppedFrames,
+  frameGaps,
+  named,
+} from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
   const gaps = frameGaps([0, 16, 33, 80, 96]);
@@ -35,4 +42,20 @@ test("click to frame counts the first frame that shows the change, timed after i
   expect(clickToFrame(checks.slice(0, 2), 100)).toBeNull();
   expect(clickToFrame([], 100)).toBeNull();
   expect(clickToFrame([{ shown: true, at: 99.6 }], 100)).toBe(0);
+});
+
+function button(text: string, label: string | null) {
+  return {
+    textContent: text,
+    getAttribute: (name: string) => (name === "aria-label" ? label : null),
+  };
+}
+
+test("the trace finds a button by its text or, when it shows only an icon, by the start of its aria-label", () => {
+  const names = ["Parar", "Tirar da lista"];
+  expect(named(button("", "Parar a sessão side-project-b1"), names)).toBe(true);
+  expect(named(button("", "Tirar da lista a sessão web-server-rev"), names)).toBe(true);
+  expect(named(button("Cancelar", null), ["Cancelar"])).toBe(true);
+  expect(named(button("", "Retomar a sessão x"), names)).toBe(false);
+  expect(named(button("", "Parar tudo"), ["Parar a"])).toBe(false);
 });

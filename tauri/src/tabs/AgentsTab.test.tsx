@@ -84,9 +84,12 @@ test("the sessions of this computer show with their state and buttons", () => {
   expect(text).toContain("trabalhando");
   expect(text).toContain("dormindo");
   expect(text).toContain("no terminal");
-  expect(page.match(/>Parar</g)?.length).toBe(1);
-  expect(page.match(/>Tirar da lista</g)?.length).toBe(1);
-  expect(page.match(/>Retomar</g)?.length).toBe(1);
+  expect(page.match(/title="Parar"/g)?.length).toBe(1);
+  expect(page.match(/title="Tirar da lista"/g)?.length).toBe(1);
+  expect(page.match(/title="Retomar"/g)?.length).toBe(1);
+  expect(page).toContain(
+    'aria-label="Tirar da lista a sessão web-server-rev" title="Tirar da lista"',
+  );
   expect(page).toContain(
     'aria-label="Mais opções da sessão side-project-b1" aria-haspopup="menu" aria-expanded="false">⋯</button>',
   );
@@ -108,8 +111,8 @@ test("a button for a session being changed waits, and a note says how it went", 
       notes={{ "a-1": { text: "Não achei a sessão a-1.", problem: true } }}
     />,
   );
-  expect(page).toMatch(/<button type="button" class="capsule" disabled="">Retomar<\/button>/);
-  expect(page).toMatch(/<button type="button" class="capsule" disabled="">Parar<\/button>/);
+  expect(page).toMatch(/aria-label="Retomar a sessão [^"]+" title="Retomar" disabled="">/);
+  expect(page).toMatch(/aria-label="Parar a sessão [^"]+" title="Parar" disabled="">/);
   expect(page).toContain('<p class="session-note problem">Não achei a sessão a-1.</p>');
 });
 
@@ -125,8 +128,8 @@ test("a parked session says who brings it back, with no Retomar or Parar", () =>
   );
   expect(page).toContain('<span class="pill gray">estacionado</span>');
   expect(page).not.toContain("dormindo");
-  expect(page).not.toContain(">Retomar<");
-  expect(page).not.toContain(">Parar<");
+  expect(page).not.toContain('title="Retomar"');
+  expect(page).not.toContain('title="Parar"');
   expect(page).toContain(`<p class="session-note tertiary">${why.replaceAll('"', "&quot;")}</p>`);
 });
 
@@ -249,8 +252,12 @@ test("a session with a channels seat shows its character, @name, task and when i
   expect(page).toContain('class="character role-builder working"');
   expect(page).toContain('class="character role-reviewer needsYou"');
   expect(page).toContain('class="character role-none working"');
-  expect(page).toContain('title="@wren no canal side-project">side-project-b1</b>');
-  expect(page).toContain('<span class="secondary session-handle">@wren</span>');
+  expect(page).toContain(
+    'title="side-project-b1 · @wren no canal side-project">side-project-b1</b>',
+  );
+  expect(page).toContain('<span class="secondary session-role">Builder</span>');
+  expect(page).toContain('<span class="secondary session-role">Reviewer</span>');
+  expect(page).toContain('<span class="secondary session-role">–</span>');
   expect(page).toContain(
     '<span class="session-task" title="T7 · Lista de sessões">Lista de sessões</span>',
   );
@@ -260,7 +267,7 @@ test("a session with a channels seat shows its character, @name, task and when i
   );
   expect(page).not.toContain(">esperando<");
   expect(plain(page)).not.toContain("@web-server");
-  expect(page.match(/session-handle/g)?.length).toBe(2);
+  expect(page.match(/session-role/g)?.length).toBe(3);
 });
 
 test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => {
@@ -294,10 +301,10 @@ test("a session that opens in the terminal has the button beside the menu", () =
     />,
   );
   expect(page).toContain(
-    '<button type="button" class="capsule" aria-label="Abrir a sessão side-project-b1 no terminal do Windows">Abrir no terminal</button>',
+    '<button type="button" class="capsule icon-only" aria-label="Abrir a sessão side-project-b1 no terminal do Windows" title="Abrir no terminal"><svg class="action-icon terminal"',
   );
   expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
-  expect(page.match(/>Abrir no terminal</g)?.length).toBe(1);
+  expect(page.match(/title="Abrir no terminal"/g)?.length).toBe(1);
   expect(page.match(/aria-haspopup="menu"/g)?.length).toBe(2);
 });
 
@@ -319,9 +326,9 @@ test("a session open in a terminal on Windows has the button that goes to its te
     />,
   );
   expect(page).toContain(
-    '<button type="button" class="capsule" aria-label="Ir pro terminal da sessão exp no Windows">Ir pro terminal</button>',
+    '<button type="button" class="capsule icon-only" aria-label="Ir pro terminal da sessão exp no Windows" title="Ir pro terminal"><svg class="action-icon terminal"',
   );
-  expect(page.match(/>Ir pro terminal</g)?.length).toBe(1);
+  expect(page.match(/title="Ir pro terminal"/g)?.length).toBe(1);
 });
 
 function rule(css: string, selector: string): string {
@@ -330,7 +337,7 @@ function rule(css: string, selector: string): string {
   return css.slice(start, css.indexOf("}", start));
 }
 
-test("a full row keeps its name and buttons whole: the buttons drop below the name together", () => {
+test("a row is one line like the Mac's: aligned columns, then the buttons with just an icon", () => {
   const page = renderToStaticMarkup(
     <AgentsTab
       here={windows}
@@ -347,12 +354,19 @@ test("a full row keeps its name and buttons whole: the buttons drop below the na
   expect(buttons).toBeGreaterThan(name);
   expect(row.slice(info, buttons)).not.toContain("<button");
   expect(row.slice(buttons).match(/<button/g)?.length).toBe(4);
+  expect(row.slice(buttons).match(/class="capsule icon-only"/g)?.length).toBe(3);
+  expect(row.slice(buttons).match(/<svg class="action-icon/g)?.length).toBe(3);
+  const cells = ["session-name", "session-role", "session-folder", "session-task", "session-pills"];
+  const at = cells.map((cell) => row.indexOf(cell));
+  expect(at.every((place) => place > info && place < buttons)).toBe(true);
+  expect(at.toSorted((a, b) => a - b)).toEqual(at);
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-  expect(rule(css, ".session-line")).toContain("flex-wrap: wrap");
-  expect(rule(css, ".session-info")).toContain("flex: 1 1 auto");
+  expect(rule(css, ".session-line")).not.toContain("flex-wrap");
+  expect(rule(css, ".session-info")).toContain("display: grid");
+  expect(rule(css, ".session-info")).toContain("grid-template-columns");
   expect(rule(css, ".session-info")).toContain("min-width: 0");
-  expect(rule(css, ".session-buttons")).toContain("margin-left: auto");
-  expect(rule(css, ".session-buttons .capsule")).toContain("white-space: nowrap");
+  expect(rule(css, ".session-buttons")).toContain("flex: none");
+  expect(rule(css, ".capsule.icon-only")).toContain("width: 30px");
 });
 
 test("the ⋯ menu lists the copies like the Mac's, each with what it copies", () => {
@@ -428,5 +442,7 @@ test("a running session says for how long in the Mac's words, a sleeping or park
   expect(plain(page)).toContain("2 h 5 min");
   expect(page).toContain('title="Há quanto tempo este agente está rodando"');
   expect(page.match(/session-running/g)?.length).toBe(2);
-  expect(plain(page)).toContain("side-project-b2  side-project  –");
+  expect(page).toMatch(
+    /side-project-b2<\/b>.*?<span class="secondary session-running"[^>]*>–<\/span>/,
+  );
 });

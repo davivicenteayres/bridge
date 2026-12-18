@@ -923,17 +923,29 @@ small {
 
 .session-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 12px;
 }
 
 .session-info {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 130px) 90px minmax(0, 150px) minmax(0, 1fr) auto auto;
   flex: 1 1 auto;
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+.session-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-pills {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
 .session-name {
@@ -955,10 +967,6 @@ small {
   white-space: nowrap;
 }
 
-.session-handle {
-  white-space: nowrap;
-}
-
 .session-task {
   min-width: 0;
   font-weight: 600;
@@ -968,15 +976,26 @@ small {
 }
 
 .session-buttons {
-  margin-left: auto;
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   justify-content: flex-end;
   gap: 6px;
 }
 
 .session-buttons .capsule {
   white-space: nowrap;
+}
+
+.capsule.icon-only {
+  width: 30px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.action-icon {
+  width: 15px;
+  height: 15px;
 }
 
 .row-menu {
