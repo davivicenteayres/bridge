@@ -638,7 +638,9 @@ Com duas sessões de teste no Windows, `kb-w8a` (com um turno em andamento, como
    **não** foi estacionada (`kb-w8c`, aberta e parada antes do passo 1), "Retomar" nela. Só a `kb-w8c`
    volta; as duas estacionadas continuam fora do `claude agents`, e o diário não muda.
 4. 🔑 **Religar:** "Religar o Windows". As duas voltam com o **mesmo** id (`claude --resume <id>
-   --bg`), os assentos voltam, e o `windows-parked.json` some.
+   --bg`, sem `--name` e sem opções, T6870), os assentos voltam, e o `windows-parked.json` some. Se
+   uma ficar `failed` no `claude agents`, a linha dela diz "não voltou: …", o resumo conta "1 de 2
+   retomadas" e ela continua no diário.
 5. **Limpar:** parar as três e apagar as pastas, as conversas e os `jobs/<id>`.
 → caixa **"Modo jogo pelo próprio Windows: estaciona, libera e retoma"**.
 
