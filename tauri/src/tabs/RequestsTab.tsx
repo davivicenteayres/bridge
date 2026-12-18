@@ -92,7 +92,7 @@ export function RequestsTab({
   return (
     <Page title="Pedidos" lines={lines}>
       {mac === null || mac.link === "notLinked" ? (
-        <Empty text={requestTexts.notLinked} />
+        <Empty text={mac?.problem ?? requestTexts.notLinked} />
       ) : builds === null || builds === undefined ? (
         <Empty text={requestTexts.notServed} />
       ) : builds.length === 0 ? (

@@ -507,7 +507,7 @@ impl Sessions {
                 Lifetime::WithBridge,
             )
             .await;
-        error_of(&result, "Tirar a sessão da lista", None).map_or(Ok(()), Err)
+        error_of(&result, "o claude", None).map_or(Ok(()), Err)
     }
 
     pub async fn stop_all(&self) -> Result<(), SessionError> {
