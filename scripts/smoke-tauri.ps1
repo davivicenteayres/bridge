@@ -289,6 +289,24 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
+function Find-Kind([System.Diagnostics.Process]$app, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $window = Get-BridgeWindow $app
+  if ($null -eq $window) { return $null }
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  $typed = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+  return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($named, $typed))
+}
+
+function Show-Named($page, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $found = @{ Element = $null }
+  $app = $page.App
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Element = Find-Kind $app $name $kind)) }
+  $showing = Wait-Page $app $ready "antes de rolar até '$name'"
+  if (-not $showing.Ready) { Fail-Page $showing "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele em $LoadSeconds s. O que ela diz: $($showing.Texts -join ' | ')" }
+  $scroll = $null
+  if ($found.Element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $found.Element.SetFocus() }
+}
+
 function Get-WebViewCount {
   return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
 }
@@ -428,6 +446,25 @@ if ($Demo) {
   }
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
+  }
+  foreach ($sample in @(@("nocturne-rose", "dark", "Nocturne Rose", "Tema escuro"), @("sunlit-parchment", "light", "Sunlit Parchment", "Tema claro"))) {
+    $palette = $sample[0]
+    $side = $sample[1]
+    $themeName = $sample[2]
+    $grid = $sample[3]
+    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette)
+    try {
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), antes de rolar até a grade"
+      if (-not $page.Ready) { Fail-Page $page "a Ajustes com --demo-palette $palette ($side) devia ter o cartão Aparência com '$grid' e '$themeName'. O que ela diz: $($page.Texts -join ' | ')" }
+      Show-Named $page $themeName ([System.Windows.Automation.ControlType]::Button)
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), depois de rolar até a grade" -Visible
+      $box = if ($page.Ready) { Set-ShotFrame $themed "na grade '$grid' ($palette)" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-settings-$side-$palette-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "depois de rolar, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+    }
   }
   foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"))) {
     $palette = $sample[0]
