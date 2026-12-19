@@ -290,14 +290,23 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
 }
 
 function Show-Named($page, [string]$name, [System.Windows.Automation.ControlType]$kind) {
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($page.App.MainWindowHandle)
+  $found = @{ Element = $null }
+  $app = $page.App
   $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
   $typed = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), $kind
   $both = New-Object System.Windows.Automation.AndCondition $named, $typed
-  $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $both)
-  if ($null -eq $element) { Fail-Page $page "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele. O que ela diz: $($page.Texts -join ' | ')" }
+  $ready = {
+    param($seen)
+    if ($seen -notcontains $name) { return $false }
+    $window = Get-BridgeWindow $app
+    if ($null -eq $window) { return $false }
+    $found.Element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $both)
+    return $null -ne $found.Element
+  }
+  $finding = Wait-Page $app $ready "antes de rolar até '$name'"
+  if (-not $finding.Ready) { Fail-Page $finding "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele em $LoadSeconds s. O que ela diz: $($finding.Texts -join ' | ')" }
   $scroll = $null
-  if ($element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $element.SetFocus() }
+  if ($found.Element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $found.Element.SetFocus() }
 }
 
 function Get-WebViewCount {
