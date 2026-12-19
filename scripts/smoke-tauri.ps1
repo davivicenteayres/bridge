@@ -261,13 +261,22 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
-function Invoke-Named($page, [string]$name) {
-  $page.App.Refresh()
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($page.App.MainWindowHandle)
+function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
   $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
-  if ($null -eq $button) { Fail-Page $page "a janela diz '$name', mas a acessibilidade não achou o botão. O que ela diz: $($page.Texts -join ' | ')" }
-  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  if ($null -eq $button) { return $null }
+  if (-not (Test-OnScreen $button.Current.IsOffscreen $button.Current.BoundingRectangle $window.Current.BoundingRectangle)) { return $null }
+  return $button
+}
+
+function Invoke-Named($page, [string]$name) {
+  $found = @{ Button = $null }
+  $app = $page.App
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Named $app $name)) }
+  $pressing = Wait-Page $app $ready "antes de apertar '$name'" -Visible
+  if (-not $pressing.Ready) { Fail-Page $pressing "a janela dizia '$name', mas a acessibilidade não achou esse botão à vista em $LoadSeconds s. O que ela diz: $($pressing.Texts -join ' | ')" }
+  $found.Button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
 function Get-WebViewCount {
