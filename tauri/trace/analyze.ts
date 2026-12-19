@@ -54,6 +54,7 @@ export type Limits = {
   idleAnimationFrames: number;
   idleAnimations: number;
   warmReadyMs: number;
+  warmTaskMs: number;
 };
 
 export const PREFIX = "Fluidez: ";
@@ -66,6 +67,7 @@ export const LIMITS: Limits = {
   idleAnimationFrames: 0,
   idleAnimations: 0,
   warmReadyMs: 3000,
+  warmTaskMs: 100,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -326,10 +328,19 @@ export function judge(
         `${each.step} levou ${each.settledMs} ms do clique ao fim da animação, o teto é ${limits.settledMs} ms.`,
       );
   }
-  if (report.longTasks.length > limits.longTasks)
+  const warming = (task: LongTask) =>
+    within(task, report.warmUps.presets) || within(task, report.warmUps.sheet);
+  const counted = report.longTasks.filter((task) => !warming(task));
+  if (counted.length > limits.longTasks)
     problems.push(
-      `${report.longTasks.length} tarefas acima de 50 ms, o teto é ${limits.longTasks}.`,
+      `${counted.length} tarefas acima de 50 ms fora dos aquecimentos, o teto é ${limits.longTasks}.`,
     );
+  for (const task of report.longTasks) {
+    if (warming(task) && task.ms > limits.warmTaskMs)
+      problems.push(
+        `uma tarefa de ${task.ms} ms ${taskPlace(task, report.warmUps)}, o teto do aquecimento é ${limits.warmTaskMs}.`,
+      );
+  }
   if (report.droppedFrames > limits.droppedFrames)
     problems.push(`${report.droppedFrames} quadros perdidos, o teto é ${limits.droppedFrames}.`);
   if (report.idleAnimationFrames > limits.idleAnimationFrames)

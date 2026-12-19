@@ -88,7 +88,7 @@ test("within the limits passes, and each number over says which and by how much"
   ).toEqual([
     "aba Ponte levou 200 ms do clique ao quadro, o teto é 50 ms.",
     "aba Ponte levou 640 ms do clique ao fim da animação, o teto é 500 ms.",
-    "2 tarefas acima de 50 ms, o teto é 1.",
+    "2 tarefas acima de 50 ms fora dos aquecimentos, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
     "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
@@ -237,4 +237,22 @@ test("a long task is placed where it fell: a step, a warm-up, before the route, 
   expect(taskPlace({ ms: 60, startMs: 800, step: null }, { ...warm, firstFrameMs: null })).toBe(
     "antes do roteiro",
   );
+});
+
+const longTaskAt = (startMs: number, ms = 70) => ({ ms, startMs, step: null });
+
+test("the one long task allowed counts everything but the warm-ups, and a warm-up task has its own 100 ms ceiling", () => {
+  expect(
+    judge({ ...good, longTasks: [longTaskAt(1220), longTaskAt(1265), longTaskAt(5000)] }),
+  ).toEqual([]);
+  expect(judge({ ...good, longTasks: [longTaskAt(5000), longTaskAt(9900)] })).toEqual([
+    "2 tarefas acima de 50 ms fora dos aquecimentos, o teto é 1.",
+  ]);
+  expect(judge({ ...good, longTasks: [longTaskAt(800), longTaskAt(1350)] })).toEqual([
+    "2 tarefas acima de 50 ms fora dos aquecimentos, o teto é 1.",
+  ]);
+  expect(judge({ ...good, longTasks: [longTaskAt(1265, 130)] })).toEqual([
+    "uma tarefa de 130 ms no aquecimento da folha Nova sessão, o teto do aquecimento é 100.",
+  ]);
+  expect(LIMITS.warmTaskMs).toBe(100);
 });
