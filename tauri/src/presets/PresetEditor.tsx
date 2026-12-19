@@ -6,6 +6,8 @@ import {
   roleOf,
   shortcutHint,
   summaryOf,
+  toolChips,
+  windowMarks,
   windowSlider,
   windowStep,
   windowText,
@@ -180,16 +182,33 @@ export function PresetEditor({
           />
         </Row>
         <Row title="Janela de contexto" hint="quando resumir a conversa">
-          <input
-            type="range"
-            aria-label="Janela de contexto"
-            min={windowSlider.min}
-            max={windowSlider.max}
-            step={windowSlider.step}
-            value={windowStep(draft.contextWindow)}
-            onChange={(event) => change({ contextWindow: windowStep(Number(event.target.value)) })}
-          />
-          <span className="mono">{windowText(draft.contextWindow)}</span>
+          <div className="window-slider">
+            <input
+              type="range"
+              aria-label="Janela de contexto"
+              aria-valuetext={windowText(windowStep(draft.contextWindow))}
+              min={windowSlider.min}
+              max={windowSlider.max}
+              step={windowSlider.step}
+              value={windowStep(draft.contextWindow)}
+              onChange={(event) =>
+                change({ contextWindow: windowStep(Number(event.target.value)) })
+              }
+            />
+            <div className="window-marks" aria-hidden="true">
+              {windowMarks.map((mark) => (
+                <span
+                  key={mark}
+                  className={mark === windowStep(draft.contextWindow) ? "chosen" : undefined}
+                >
+                  {windowText(mark)}
+                </span>
+              ))}
+            </div>
+            {windowMarks.includes(windowStep(draft.contextWindow)) ? null : (
+              <span className="window-value">{windowText(windowStep(draft.contextWindow))}</span>
+            )}
+          </div>
         </Row>
         <Row
           title="Ferramentas"
@@ -205,15 +224,14 @@ export function PresetEditor({
             chosen={draft.tools}
             pick={(id) => change({ tools: id === "full" ? "full" : "lean" })}
           />
-          {draft.tools === "lean" ? (
-            <div className="tool-chips">
-              {choices.leanTools.map((tool) => (
-                <span key={tool} className="tool-chip mono">
-                  {tool}
-                </span>
-              ))}
-            </div>
-          ) : null}
+          <ul className="tool-chips" aria-label="Ferramentas do preset">
+            {toolChips(draft.tools, choices.leanTools).map((chip) => (
+              <li key={chip.text} className={chip.on ? "tool-chip" : "tool-chip off"}>
+                {chip.text}
+                {chip.on ? null : <span className="hidden-text">, fora</span>}
+              </li>
+            ))}
+          </ul>
         </Row>
         <Row title="Permissões">
           <Switch

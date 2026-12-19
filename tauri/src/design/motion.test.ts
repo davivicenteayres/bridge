@@ -128,7 +128,10 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
   for (const selector of moving) {
     expect(blurred).not.toContain(selector);
     const inside =
-      selector.endsWith("> *") || selector === ".tab::before" || selector === ".capsule";
+      selector.endsWith("> *") ||
+      selector === ".tab::before" ||
+      selector === ".capsule" ||
+      selector === ".switch::after";
     expect({ selector, inside }).toEqual({ selector, inside: true });
   }
 });
