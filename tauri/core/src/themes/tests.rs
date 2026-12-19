@@ -333,3 +333,55 @@ fn the_first_paint_line_names_only_a_known_theme() {
         );
     }
 }
+
+#[test]
+fn the_appearance_view_shows_only_themes_that_count_and_the_mode_defaults_to_the_system() {
+    let book = ThemeBook::bundled();
+    let settings = crate::Settings {
+        dark_theme: Some("alpine-milk".to_owned()),
+        light_theme: Some("sunlit-parchment".to_owned()),
+        ..crate::Settings::default()
+    };
+    assert_eq!(
+        AppearanceView::of(&book, &settings),
+        AppearanceView {
+            mode: AppearanceMode::Sistema,
+            dark: None,
+            light: Some("sunlit-parchment".to_owned()),
+            size: TextSize::Padrao,
+            motion: Motion::Completo,
+        }
+    );
+    let larger = crate::Settings {
+        text_size: Some(TextSize::Maximo),
+        motion: Some(Motion::Reduzido),
+        ..crate::Settings::default()
+    };
+    let view = AppearanceView::of(&book, &larger);
+    assert_eq!(
+        (view.size, view.motion),
+        (TextSize::Maximo, Motion::Reduzido)
+    );
+    assert_eq!(
+        serde_json::to_value(&view).ok(),
+        Some(serde_json::json!({
+            "mode": "sistema",
+            "dark": null,
+            "light": null,
+            "size": "maximo",
+            "motion": "reduzido"
+        }))
+    );
+}
+
+#[test]
+fn a_theme_is_chosen_only_on_its_side_and_bridge_clears_it() {
+    let book = ThemeBook::bundled();
+    assert_eq!(
+        theme_choice(&book, ThemeSide::Dark, "nocturne-rose"),
+        Ok(Some("nocturne-rose".to_owned()))
+    );
+    assert_eq!(theme_choice(&book, ThemeSide::Dark, BRIDGE_THEME), Ok(None));
+    assert!(theme_choice(&book, ThemeSide::Dark, "sunlit-parchment").is_err());
+    assert!(theme_choice(&book, ThemeSide::Light, "../x").is_err());
+}

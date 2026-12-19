@@ -158,6 +158,13 @@ impl SettingsStore {
         Ok(settings)
     }
 
+    pub fn set_mode(&self, mode: crate::themes::AppearanceMode) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.appearance_mode = Some(mode);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
     pub fn set_theme(
         &self,
         side: crate::themes::ThemeSide,
@@ -323,6 +330,12 @@ mod tests {
         let cleared = store.set_theme(crate::themes::ThemeSide::Dark, Some("../x".to_owned()))?;
         assert_eq!(cleared.dark_theme, None);
         assert_eq!(store.load()?.dark_theme, None);
+        let moded = store.set_mode(crate::themes::AppearanceMode::Claro)?;
+        assert_eq!(
+            moded.appearance_mode,
+            Some(crate::themes::AppearanceMode::Claro)
+        );
+        assert_eq!(moded.window_glass, Some(crate::glass::Glass::Mica));
         Ok(())
     }
 
