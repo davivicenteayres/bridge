@@ -9,7 +9,7 @@ struct ModeRunPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(run.target == .code ? "Religando o Windows" : "Liberando o Windows").font(.headline)
+                Text(run.target == .code ? "Religando o Windows" : "Liberando o Windows").scaledFont(.headline)
                 Spacer()
                 if run.isRunning {
                     ProgressView().controlSize(.small)
@@ -29,7 +29,7 @@ struct ModeRunPanel: View {
 
             ForEach(run.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout.weight(.semibold))
+                    .scaledFont(.callout) { $0.weight(.semibold) }
                     .foregroundStyle(.decide)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -39,7 +39,7 @@ struct ModeRunPanel: View {
             if let result = run.result {
                 let total = (run.finishedAt ?? Date()).timeIntervalSince(run.began)
                 Label("\(result.message) · \(Self.seconds(total))", systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                    .font(.callout.weight(.semibold))
+                    .scaledFont(.callout) { $0.weight(.semibold) }
                     .foregroundStyle(result.ok ? .live : .alert)
             }
         }
@@ -68,11 +68,11 @@ struct StepLine: View {
                 Text(step.title).foregroundStyle(state == nil ? .secondary : .primary)
                 if let detail { Text("· \(detail)").foregroundStyle(.secondary) }
                 Spacer(minLength: 8)
-                if let seconds { Text(ModeRunPanel.seconds(seconds)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+                if let seconds { Text(ModeRunPanel.seconds(seconds)).scaledFont(.callout) { $0.monospacedDigit() }.foregroundStyle(.secondary) }
             }
             if !output.isEmpty {
                 Text(output.suffix(6).joined(separator: "\n"))
-                    .font(.caption.monospaced())
+                    .scaledFont(.caption) { $0.monospaced() }
                     .foregroundStyle(.secondary)
                     .padding(.leading, 26)
                     .textSelection(.enabled)

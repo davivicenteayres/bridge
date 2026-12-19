@@ -43,12 +43,12 @@ struct ProjectFoldersSection: View {
         let guess = folder == nil ? ProjectFoldersStore.guess(project: project, macAgents: model.macAgents?.agents ?? []) : nil
         HStack(spacing: 10) {
             Image(systemName: "pc").foregroundStyle(.blue).accessibilityHidden(true)
-            Text(project).font(.body.monospaced())
+            Text(project).scaledFont(.body) { $0.monospaced() }
             Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true)
             if let folder {
-                Text(Format.homeRelative(folder)).font(.body.monospaced()).lineLimit(1).truncationMode(.middle)
+                Text(Format.homeRelative(folder)).scaledFont(.body) { $0.monospaced() }.lineLimit(1).truncationMode(.middle)
             } else if let guess {
-                Text("\(Format.homeRelative(guess))?").font(.body.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                Text("\(Format.homeRelative(guess))?").scaledFont(.body) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
             } else {
                 Text("sem pasta").foregroundStyle(.secondary)
             }
