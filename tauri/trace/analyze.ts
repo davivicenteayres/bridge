@@ -17,7 +17,12 @@ export type SlowFrame = {
 
 export type LongTask = { ms: number; startMs: number; step: string | null };
 
-export type WarmMark = { fromMs: number; toMs: number; step: string | null };
+export type WarmMark = {
+  fromMs: number;
+  commitMs: number;
+  toMs: number;
+  step: string | null;
+};
 
 export type WarmUps = {
   presets: WarmMark | null;
@@ -49,6 +54,7 @@ export type Limits = {
   idleAnimationFrames: number;
   idleAnimations: number;
   warmReadyMs: number;
+  warmTaskMs: number;
 };
 
 export const PREFIX = "Fluidez: ";
@@ -61,6 +67,7 @@ export const LIMITS: Limits = {
   idleAnimationFrames: 0,
   idleAnimations: 0,
   warmReadyMs: 3000,
+  warmTaskMs: 100,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -127,11 +134,13 @@ function warmMark(value: unknown): WarmMark | null | undefined {
   if (value === null) return null;
   if (!isRecord(value)) return undefined;
   const fromMs = count(value["fromMs"]);
+  const commitMs = count(value["commitMs"]);
   const toMs = count(value["toMs"]);
   const during = value["step"];
-  if (fromMs === null || toMs === null || toMs < fromMs) return undefined;
+  if (fromMs === null || commitMs === null || toMs === null) return undefined;
+  if (commitMs < fromMs || toMs < commitMs) return undefined;
   if (during !== null && typeof during !== "string") return undefined;
-  return { fromMs, toMs, step: during };
+  return { fromMs, commitMs, toMs, step: during };
 }
 
 function warmUps(value: unknown): WarmUps | null {
@@ -227,7 +236,7 @@ function warmWords(name: keyof typeof WARM_NAMES, mark: WarmMark | null, warm: W
       : inside
         ? "dentro do roteiro, numa pausa entre passos"
         : "fora do roteiro";
-  return `${WARM_NAMES[name]} de ${mark.fromMs} a ${mark.toMs} ms (${mark.toMs - mark.fromMs} ms), ${where}`;
+  return `${WARM_NAMES[name]} de ${mark.fromMs} a ${mark.toMs} ms (${mark.toMs - mark.fromMs} ms: ${mark.commitMs - mark.fromMs} até o commit e ${mark.toMs - mark.commitMs} dele aos 2 quadros), ${where}`;
 }
 
 export function warmLine(warm: WarmUps): string {
@@ -319,10 +328,19 @@ export function judge(
         `${each.step} levou ${each.settledMs} ms do clique ao fim da animação, o teto é ${limits.settledMs} ms.`,
       );
   }
-  if (report.longTasks.length > limits.longTasks)
+  const warming = (task: LongTask) =>
+    within(task, report.warmUps.presets) || within(task, report.warmUps.sheet);
+  const counted = report.longTasks.filter((task) => !warming(task));
+  if (counted.length > limits.longTasks)
     problems.push(
-      `${report.longTasks.length} tarefas acima de 50 ms, o teto é ${limits.longTasks}.`,
+      `${counted.length} tarefas acima de 50 ms fora dos aquecimentos, o teto é ${limits.longTasks}.`,
     );
+  for (const task of report.longTasks) {
+    if (warming(task) && task.ms > limits.warmTaskMs)
+      problems.push(
+        `uma tarefa de ${task.ms} ms ${taskPlace(task, report.warmUps)}, o teto do aquecimento é ${limits.warmTaskMs}.`,
+      );
+  }
   if (report.droppedFrames > limits.droppedFrames)
     problems.push(`${report.droppedFrames} quadros perdidos, o teto é ${limits.droppedFrames}.`);
   if (report.idleAnimationFrames > limits.idleAnimationFrames)
