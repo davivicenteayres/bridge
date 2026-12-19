@@ -62,13 +62,6 @@ export const motions: readonly Motion[] = ["completo", "reduzido"];
 
 export const textSizes: readonly TextSize[] = bundledSizes.sizes;
 
-export const enabledThemes = [
-  "channels-dark",
-  "channels-light",
-  "nocturne-rose",
-  "sunlit-parchment",
-] as const;
-
 export const themeBook: ThemeBook = parseThemeBook(bundled) ?? { tokens: [], themes: [], left: [] };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -135,11 +128,10 @@ function plain(text: string): string {
 }
 
 export function themeItems(book: ThemeBook, side: ThemeSide, query: string): ThemeItem[] {
-  const enabled: readonly string[] = enabledThemes;
   const items: ThemeItem[] = [
     { id: BRIDGE_THEME, name: appearanceTexts.bridge, theme: null },
     ...book.themes
-      .filter((theme) => theme.appearance === side && enabled.includes(theme.id))
+      .filter((theme) => theme.appearance === side)
       .map((theme) => ({ id: theme.id, name: theme.name, theme })),
   ];
   const wanted = plain(query);
