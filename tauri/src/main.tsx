@@ -3,10 +3,13 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { markAccent, readAccent } from "./design/accent.ts";
 import { firstTheme, sayFirstTheme } from "./design/firstTheme.ts";
+import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
+import { warmPresetsScreen } from "./presets/warmScreen.tsx";
+import { warmNewSessionSheet } from "./sessions/warmSheet.tsx";
 import "./design/tokens.css";
 import { startFollowing } from "./settings/appearance.ts";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
-import { traceIfAsked } from "./trace/measure.ts";
+import { NO_WARM, traceIfAsked, type WarmSpans } from "./trace/measure.ts";
 import "./style.css";
 
 sayFirstTheme(firstTheme(document.documentElement));
@@ -36,5 +39,17 @@ if (root) {
       <App />
     </StrictMode>,
   );
-  void traceIfAsked();
+  const warmed = new Promise<WarmSpans>((done) => {
+    afterFirstFrame(() => {
+      const firstFrameMs = Math.round(performance.now());
+      warmPresets()
+        .then(async (presets) => {
+          const presetsSpan = await warmPresetsScreen(presets, false);
+          const sheetSpan = await warmNewSessionSheet(presets);
+          done({ presets: presetsSpan, sheet: sheetSpan, firstFrameMs });
+        })
+        .catch(() => done({ ...NO_WARM, firstFrameMs }));
+    });
+  });
+  void traceIfAsked(warmed);
 }

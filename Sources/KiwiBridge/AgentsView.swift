@@ -50,7 +50,7 @@ struct AgentsView: View {
                         .controlSize(.small)
                 }
                 .padding(12)
-                .glassEffect(in: .rect(cornerRadius: 12))
+                .cardGlass(in: .rect(cornerRadius: 12))
             }
             ComputerSection(
                 computer: .mac, isHere: true, subtitle: macSubtitle, empty: macEmpty,
@@ -141,8 +141,8 @@ struct ComputerSection: View {
                         .font(.caption.bold())
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
-                        .foregroundStyle(.green)
-                        .background(.green.opacity(0.14), in: .capsule)
+                        .foregroundStyle(.live)
+                        .background(.live.opacity(0.14), in: .capsule)
                 }
                 Spacer(minLength: 0)
                 if let onSession {
@@ -155,19 +155,19 @@ struct ComputerSection: View {
             .padding(.vertical, 12)
 
             if agents.isEmpty, inTerminal.isEmpty, background.isEmpty, sessions?.problem == nil {
-                Divider()
+                ThemeLine()
                 Text(empty)
                     .foregroundStyle(.secondary)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ForEach(Self.sorted(agents)) { agent in
-                    Divider()
+                    ThemeLine()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
                 }
             }
             if !inTerminal.isEmpty {
-                Divider()
+                ThemeLine()
                 Text("Abertas num terminal")
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
@@ -176,28 +176,28 @@ struct ComputerSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("Sessões abertas numa janela de terminal. O botão de terminal leva até a aba delas. O \"Desligar tudo\" não mexe nelas.")
                 ForEach(inTerminal) { agent in
-                    Divider()
+                    ThemeLine()
                     AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
                 }
             }
             if !background.isEmpty || sessions?.problem != nil {
-                Divider()
+                ThemeLine()
                 HStack(spacing: 8) {
                     Text(agents.isEmpty ? "Em segundo plano" : "Outras sessões").font(.caption.bold()).foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
-                        Text(problem).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                        Text(problem).font(.caption).foregroundStyle(.decide).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 ForEach(background, id: \.rowID) { session in
-                    Divider()
+                    ThemeLine()
                     SessionRow(session: session, computer: computer)
                 }
             }
         }
-        .glassEffect(in: .rect(cornerRadius: 18))
+        .cardGlass(in: .rect(cornerRadius: 18))
     }
 
     @Environment(AppModel.self) private var model
@@ -340,6 +340,7 @@ struct AgentRow: View {
 }
 
 struct AgentStateBadge: View {
+    @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
     let seat: ChannelSeat
     let state: ChannelSeat.State
@@ -388,8 +389,8 @@ struct AgentStateBadge: View {
 
     private var color: Color {
         switch state {
-        case .working: .green
-        case .waiting: seat.needsPerson ? .orange : .secondary
+        case .working: palette[.live]
+        case .waiting: seat.needsPerson ? palette[.decide] : .secondary
         case .idle: .secondary
         }
     }
@@ -504,6 +505,7 @@ struct EndSessionButton: View {
 }
 
 struct SessionStateBadge: View {
+    @Environment(\.palette) private var palette
     let shown: BackgroundSession.Shown
 
     var body: some View {
@@ -531,9 +533,9 @@ struct SessionStateBadge: View {
 
     private var color: Color {
         switch shown {
-        case .working: .green
-        case .needsYou: .orange
-        case .failed: .red
+        case .working: palette[.live]
+        case .needsYou: palette[.decide]
+        case .failed: palette[.alert]
         case .waiting, .asleep, .stopped, .unknown: .secondary
         }
     }

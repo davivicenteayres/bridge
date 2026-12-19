@@ -15,6 +15,8 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 24) {
             PageHeader(title: "Ajustes", subtitle: SettingsTexts.subtitle)
 
+            AppearanceCard()
+
             SettingsCard("Sessões") {
                 SettingsToggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone, disabled: model.isDemo) {
                     Text(SettingsTexts.sessions)
@@ -115,7 +117,7 @@ struct SettingsCard<Content: View>: View {
             }
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
-                    if row.id != rows.first?.id { Divider() }
+                    if row.id != rows.first?.id { ThemeLine() }
                     row
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,7 +129,7 @@ struct SettingsCard<Content: View>: View {
         .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 }
 
@@ -157,6 +159,7 @@ struct SettingsToggle<Detail: View>: View {
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .themeAccent()
                 .disabled(disabled)
         }
     }
@@ -198,7 +201,7 @@ struct EloKeysRows: View {
         }
         ForEach(model.registeredKeys, id: \.name) { key in
             HStack(spacing: 10) {
-                Image(systemName: "key.fill").foregroundStyle(.green).accessibilityHidden(true)
+                Image(systemName: "key.fill").foregroundStyle(.live).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(key.name).font(.body.monospaced())
                     Text("chave do Windows Hello, registrada \(Format.ago(key.addedAt))")

@@ -239,7 +239,7 @@ test("before the Mac answers, the Mac card invents nobody either", () => {
   const there = html.slice(html.indexOf('aria-label="Mac"'));
   expect(there).toContain(`<p class="secondary empty">${looking}</p>`);
   expect(there).not.toContain('class="token"');
-  expect(plain(html)).toContain("Nenhum agente pra trazer.");
+  expect(plain(html)).toContain("Procurando o Mac…");
   expect(html).not.toContain("exp");
 });
 

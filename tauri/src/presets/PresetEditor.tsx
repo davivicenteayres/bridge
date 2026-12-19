@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import { Character } from "../characters/Character.tsx";
 import { Glass } from "../shell/Glass.tsx";
+import { SymbolIcon } from "../shell/Icons.tsx";
 import {
   hasChanges,
   roleOf,
   shortcutHint,
   summaryOf,
+  toolChips,
+  windowMarks,
   windowSlider,
   windowStep,
   windowText,
@@ -180,16 +183,33 @@ export function PresetEditor({
           />
         </Row>
         <Row title="Janela de contexto" hint="quando resumir a conversa">
-          <input
-            type="range"
-            aria-label="Janela de contexto"
-            min={windowSlider.min}
-            max={windowSlider.max}
-            step={windowSlider.step}
-            value={windowStep(draft.contextWindow)}
-            onChange={(event) => change({ contextWindow: windowStep(Number(event.target.value)) })}
-          />
-          <span className="mono">{windowText(draft.contextWindow)}</span>
+          <div className="window-slider">
+            <input
+              type="range"
+              aria-label="Janela de contexto"
+              aria-valuetext={windowText(windowStep(draft.contextWindow))}
+              min={windowSlider.min}
+              max={windowSlider.max}
+              step={windowSlider.step}
+              value={windowStep(draft.contextWindow)}
+              onChange={(event) =>
+                change({ contextWindow: windowStep(Number(event.target.value)) })
+              }
+            />
+            <div className="window-marks" aria-hidden="true">
+              {windowMarks.map((mark) => (
+                <span
+                  key={mark}
+                  className={mark === windowStep(draft.contextWindow) ? "chosen" : undefined}
+                >
+                  {windowText(mark)}
+                </span>
+              ))}
+            </div>
+            {windowMarks.includes(windowStep(draft.contextWindow)) ? null : (
+              <span className="window-value">{windowText(windowStep(draft.contextWindow))}</span>
+            )}
+          </div>
         </Row>
         <Row
           title="Ferramentas"
@@ -205,15 +225,14 @@ export function PresetEditor({
             chosen={draft.tools}
             pick={(id) => change({ tools: id === "full" ? "full" : "lean" })}
           />
-          {draft.tools === "lean" ? (
-            <div className="tool-chips">
-              {choices.leanTools.map((tool) => (
-                <span key={tool} className="tool-chip mono">
-                  {tool}
-                </span>
-              ))}
-            </div>
-          ) : null}
+          <ul className="tool-chips" aria-label="Ferramentas do preset">
+            {toolChips(draft.tools, choices.leanTools).map((chip) => (
+              <li key={chip.text} className={chip.on ? "tool-chip" : "tool-chip off"}>
+                {chip.text}
+                {chip.on ? null : <span className="hidden-text">, fora</span>}
+              </li>
+            ))}
+          </ul>
         </Row>
         <Row title="Permissões">
           <Switch
@@ -259,7 +278,9 @@ export function PresetEditor({
           <small className="secondary">a personalidade com que ele entra nos canais</small>
         </Row>
       </ul>
-      <p className="secondary callout">🔒 {keysNote}</p>
+      <p className="secondary callout keys-note">
+        <SymbolIcon name="lockFill" /> {keysNote}
+      </p>
     </Glass>
   );
 }

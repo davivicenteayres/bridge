@@ -53,6 +53,7 @@ public actor CrossingEngine {
     let store: CrossingStore
     let seatTimeout: Duration
     let seatPoll: Duration
+    let clock: WaitClock
     let now: @Sendable () -> Date
     let sleepGuard: SleepGuard?
     let stayHere: @Sendable () throws -> StayHereList
@@ -65,7 +66,7 @@ public actor CrossingEngine {
 
     public init(
         ops: any CrossingOps, store: CrossingStore = CrossingStore(),
-        seatTimeout: Duration = .seconds(180), seatPoll: Duration = .seconds(2),
+        seatTimeout: Duration = .seconds(180), seatPoll: Duration = .seconds(2), clock: WaitClock = .real,
         now: @escaping @Sendable () -> Date = { Date() }, sleepGuard: SleepGuard? = nil,
         stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() },
         leftovers: URL = CrossingEngine.defaultLeftovers
@@ -77,6 +78,7 @@ public actor CrossingEngine {
         self.store = store
         self.seatTimeout = seatTimeout
         self.seatPoll = seatPoll
+        self.clock = clock
         self.now = now
     }
 
@@ -190,12 +192,11 @@ public actor CrossingEngine {
     }
 
     private func waitForSeat(_ a: CrossingAgent) async throws(CrossingError) {
-        let clock = ContinuousClock()
-        let deadline = clock.now + seatTimeout
-        while clock.now < deadline {
+        let deadline = clock.now() + seatTimeout
+        while clock.now() < deadline {
             if await ops.seatBound(a) { return }
             if Task.isCancelled { throw .cancelled }
-            try? await Task.sleep(for: seatPoll)
+            await clock.sleep(seatPoll)
         }
         throw .failed(.waitForSeat, "o agente não voltou ao canal no Mac em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
     }

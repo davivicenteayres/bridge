@@ -129,6 +129,24 @@ import Testing
         #expect(!line.contains("/Users/"))
     }
 
+    @Test func thePendingReadCarriesWhatRunsTheBranchTheSubjectAndWhenItCame() async throws {
+        let talk = try await talk()
+        var full = BuildApprovalsTests.build()
+        full.run = "swift test"
+        full.branch = "t12-search"
+        full.subject = "Search: ignore accents"
+        full.asked = Date(timeIntervalSince1970: 1_797_000_000)
+        let builds = builds
+        let waiting = Task { await builds.answer(for: full) }
+        await BuildApprovalsTests.waitUntil(builds, has: 1)
+        defer { waiting.cancel() }
+        let line = try #require(await talk.receive(EloProtocolTests.request("build.pending", "{}")).lines.first)
+        #expect(
+            line
+                == #"{"elo":1,"id":"r-1","ok":true,"result":{"builds":[{"asked":"2026-12-11T14:40:00Z","branch":"t12-search","channel":"side-project","command":"test","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"merry-dolphin","repo":"side-project","request":"req-1","run":"swift test","subject":"Search: ignore accents","task":"T12","until":"2026-12-11T14:42:00Z"}]},"type":"response"}"#
+        )
+    }
+
     @Test func theChallengeShowsTheBuildAndSignsRepoCommitAndCommand() async throws {
         let talk = try await talk()
         let waiting = await waiting()

@@ -55,7 +55,47 @@ test("the chosen and the on controls take the accent, and the green stays for st
   expect(rule('.segmented button[aria-pressed="true"]')).toContain("background: var(--accent);");
   expect(rule('.segmented button[aria-pressed="true"]')).toContain("color: var(--on-accent);");
   expect(rule('.switch[aria-checked="true"]')).toContain("background: var(--accent);");
-  expect(rule('.preset-field input[type="range"]')).toContain("accent-color: var(--accent);");
+  expect(rule('.window-slider input[type="range"]')).toContain("accent-color: var(--accent);");
   expect(style).not.toContain("AccentColor");
   expect(rule(".dot.green")).toContain("var(--green)");
+});
+
+test("the switch has the Mac's size and a white thumb that shows on the dark off track", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const start = style.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return style.slice(start, style.indexOf("}", start));
+  };
+  expect(rule(".switch")).toContain("width: 52px;");
+  expect(rule(".switch")).not.toContain("var(--fill)");
+  expect(rule(".switch::after")).toContain("width: 30px;");
+  expect(rule(".switch::after")).toContain("background: var(--switch-thumb);");
+  const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  expect(tokens).toContain("--switch-thumb: #fff;");
+  expect(rule('.switch[aria-checked="true"]::after')).not.toContain("background");
+});
+
+test("the preset row rules reach only the rows, not a list inside a row like the tool chips", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).not.toMatch(/\.preset-rows li\b/);
+  expect(style).toContain("\n.preset-rows > li {");
+});
+
+test("the chosen preset and the chosen window mark are choices: they take the accent, not green", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const start = style.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return style.slice(start, style.indexOf("}", start));
+  };
+  const chosen = rule('.preset-card[aria-pressed="true"]');
+  expect(chosen).toContain("border-color: color-mix(in srgb, var(--accent) 70%, transparent);");
+  expect(chosen).toContain("background: color-mix(in srgb, var(--accent) 18%, var(--glass));");
+  expect(rule(".window-marks .chosen,\n.window-value")).toContain("color: var(--accent);");
+  expect(rule(".tool-chip")).toContain("color: var(--green);");
+  expect(rule(".preset-new")).toContain("border: 1px dashed var(--secondary);");
+  expect(rule(".preset-card:focus-visible,\n.preset-new:focus-visible")).toContain(
+    "outline: 2px solid var(--accent);",
+  );
 });

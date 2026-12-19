@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Character } from "../characters/Character.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { SymbolIcon } from "../shell/Icons.tsx";
 import { PresetEditor, outsideTexts } from "./PresetEditor.tsx";
 import {
   canSave,
@@ -77,16 +78,17 @@ function PresetList({
   create: () => void;
 }) {
   return (
-    <Glass className="preset-list" label="Presets">
+    <section className="preset-list" aria-label="Presets">
       <ul>
         {presets.map((preset) => (
           <li key={preset.id}>
             <button
               type="button"
+              className="preset-card"
               aria-pressed={preset.id === chosen}
               onClick={() => pick(preset.id)}
             >
-              <Character role={roleOf(preset)} mood="working" size={30} />
+              <Character role={roleOf(preset)} mood="working" size={34} />
               <span>
                 <b>{preset.name}</b>
                 <small className="secondary">{lineOf(preset, choices)}</small>
@@ -100,18 +102,23 @@ function PresetList({
                 </span>
               ) : null}
               {preset.skipPermissions ? (
-                <span className="pill orange" title="Age sem pedir confirmação">
-                  ⚡
+                <span
+                  className="bolt"
+                  role="img"
+                  title="Age sem pedir confirmação"
+                  aria-label="Age sem pedir confirmação"
+                >
+                  <SymbolIcon name="boltFill" />
                 </span>
               ) : null}
             </button>
           </li>
         ))}
       </ul>
-      <button type="button" className="capsule add" onClick={create}>
-        Novo preset
+      <button type="button" className="preset-new" onClick={create}>
+        <SymbolIcon name="plus" /> Novo preset
       </button>
-    </Glass>
+    </section>
   );
 }
 
