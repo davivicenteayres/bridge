@@ -4,11 +4,24 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 #[derive(Default)]
-pub struct SnapWatch(Arc<Mutex<Option<Channel<String>>>>);
+pub struct SnapWatch {
+    page: Arc<Mutex<Option<Channel<String>>>>,
+    #[cfg(windows)]
+    overlay: Arc<Mutex<Option<bridge_win_sys::SnapOverlay>>>,
+}
 
 #[tauri::command]
 pub fn window_snap_watch(watch: State<'_, SnapWatch>, on_event: Channel<String>) {
-    *watch.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(on_event);
+    *watch.page.lock().unwrap_or_else(PoisonError::into_inner) = Some(on_event);
+    #[cfg(windows)]
+    refit(&watch.overlay);
+}
+
+#[cfg(windows)]
+fn refit(overlay: &Mutex<Option<bridge_win_sys::SnapOverlay>>) {
+    if let Some(overlay) = *overlay.lock().unwrap_or_else(PoisonError::into_inner) {
+        let _ = overlay.fit();
+    }
 }
 
 #[cfg(windows)]
@@ -17,7 +30,7 @@ pub fn attach(window: &tauri::WebviewWindow, watch: &SnapWatch) -> Result<(), St
     use tauri::WindowEvent;
 
     let native = window.hwnd().map_err(|error| error.to_string())?;
-    let page = Arc::clone(&watch.0);
+    let page = Arc::clone(&watch.page);
     let target = window.clone();
     let overlay = attach_snap_overlay(native.0 as isize, MAXIMIZE_BUTTON, move |event| {
         let word = match event {
@@ -37,12 +50,16 @@ pub fn attach(window: &tauri::WebviewWindow, watch: &SnapWatch) -> Result<(), St
         }
     })
     .map_err(|error| error.to_string())?;
+    *watch.overlay.lock().unwrap_or_else(PoisonError::into_inner) = Some(overlay);
+    let kept = Arc::clone(&watch.overlay);
     window.on_window_event(move |event| {
         if matches!(
             event,
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+            WindowEvent::Resized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
+                | WindowEvent::Focused(true)
         ) {
-            let _ = overlay.fit();
+            refit(&kept);
         }
     });
     Ok(())

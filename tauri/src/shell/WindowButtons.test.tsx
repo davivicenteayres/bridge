@@ -6,6 +6,7 @@ import {
   drawsOwnFrame,
   oncePerFrame,
   snapHovering,
+  snapHub,
   windowTexts,
   type WindowSource,
 } from "./windowFrame.ts";
@@ -13,7 +14,7 @@ import {
 const still: WindowSource = {
   act: async () => false,
   maximized: async () => false,
-  watchSnap: () => {},
+  watchSnap: () => () => {},
 };
 
 test("the three window buttons have their own names, in the Tab order of Windows", () => {
@@ -91,4 +92,31 @@ test("over the maximize button, the app's native cover says when the mouse comes
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(css).toContain(".window-buttons button:hover,\n.window-buttons button.hover {");
   expect(renderToStaticMarkup(<WindowButtons source={still} />)).not.toContain('class="hover"');
+});
+
+test("the bar and the sheet's copy of the buttons share one watch on the app, and a copy that opens under the pointer starts lit", () => {
+  const heard: ((word: unknown) => void)[] = [];
+  const watch = snapHub((onWord) => {
+    heard.push(onWord);
+  });
+  const tell = (word: unknown) => heard[0]?.(word);
+  const bar: boolean[] = [];
+  const sheet: boolean[] = [];
+  const stopBar = watch((now) => bar.push(now));
+  const stopSheet = watch((now) => sheet.push(now));
+  expect(heard.length).toBe(1);
+  tell("entrar");
+  expect(bar).toEqual([true]);
+  expect(sheet).toEqual([true]);
+  stopSheet();
+  tell("sair");
+  tell("apertar");
+  expect(bar).toEqual([true, false]);
+  expect(sheet).toEqual([true]);
+  tell("entrar");
+  const late: boolean[] = [];
+  watch((now) => late.push(now));
+  expect(late).toEqual([true]);
+  expect(heard.length).toBe(1);
+  stopBar();
 });
