@@ -316,6 +316,7 @@ export type WindowsModeControl = {
   onCancelAsk: () => void;
   onWake: () => void;
   onCancelRun: () => void;
+  refresh: () => void;
 };
 
 export function useWindowsMode(
@@ -425,6 +426,7 @@ export function useWindowsMode(
     onCancelRun: () => {
       source.cancel().catch(() => false);
     },
+    refresh: () => read({ alive: true }),
   };
 }
 
