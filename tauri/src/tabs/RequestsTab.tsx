@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { BuildLine, MacView } from "../mac/macView.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
@@ -53,14 +54,88 @@ function taskLine(build: BuildLine): string | null {
   return line === "" ? null : line;
 }
 
-function BuildCard({ build, moves, marked }: { build: BuildLine; moves: Moves; marked: boolean }) {
+export const LEAVE_MS = 350;
+
+export type Shown = { build: BuildLine; leaving: boolean };
+
+export type Later = (then: () => void, ms: number) => () => void;
+
+export type Leaving = { later: Later; reduced: () => boolean };
+
+const realLeaving: Leaving = {
+  later: (then, ms) => {
+    const timer = setTimeout(then, ms);
+    return () => clearTimeout(timer);
+  },
+  reduced: () =>
+    typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
+};
+
+const NO_BUILDS: readonly BuildLine[] = [];
+
+export function nextShown(
+  shown: readonly Shown[],
+  builds: readonly BuildLine[],
+  reduced: boolean,
+): Shown[] {
+  const live = new Set(builds.map((build) => build.request));
+  const next: Shown[] = builds.map((build) => ({ build, leaving: false }));
+  if (reduced) return next;
+  for (const [at, each] of shown.entries()) {
+    if (!live.has(each.build.request))
+      next.splice(Math.min(at, next.length), 0, { build: each.build, leaving: true });
+  }
+  return next;
+}
+
+export function leaveLater(
+  shown: readonly Shown[],
+  later: Later,
+  drop: (requests: readonly string[]) => void,
+): (() => void) | undefined {
+  const going = shown.filter((each) => each.leaving).map((each) => each.build.request);
+  if (going.length === 0) return undefined;
+  return later(() => drop(going), LEAVE_MS);
+}
+
+function withoutGone(shown: readonly Shown[], going: readonly string[]): Shown[] {
+  return shown.filter((each) => !(each.leaving && going.includes(each.build.request)));
+}
+
+function useShown(builds: readonly BuildLine[], leaving: Leaving): Shown[] {
+  const [seen, setSeen] = useState(builds);
+  const [shown, setShown] = useState(() => nextShown([], builds, true));
+  if (seen !== builds) {
+    setSeen(builds);
+    setShown(nextShown(shown, builds, leaving.reduced()));
+  }
+  useEffect(
+    () => leaveLater(shown, leaving.later, (going) => setShown((now) => withoutGone(now, going))),
+    [shown, leaving],
+  );
+  return shown;
+}
+
+export function BuildCard({
+  build,
+  moves,
+  marked,
+  leaving = false,
+}: {
+  build: BuildLine;
+  moves: Moves;
+  marked: boolean;
+  leaving?: boolean;
+}) {
   const busy = moves.running;
   const task = taskLine(build);
+  const classes = ["card request-build", marked ? "marked" : null, leaving ? "leaving" : null];
   return (
     <Glass
-      className={marked ? "card request-build marked" : "card request-build"}
+      className={classes.filter(Boolean).join(" ")}
       tint="pink"
       label={`Pedido de build do @${build.from}`}
+      gone={leaving}
     >
       <div className="request-body">
         {marked ? <p className="marked-note">{requestTexts.fromAlert}</p> : null}
@@ -135,31 +210,38 @@ export function RequestsTab({
   mac,
   moves = noMoves,
   marked = null,
+  leaving = realLeaving,
 }: {
   mac: MacView | null;
   moves?: Moves;
   marked?: string | null;
+  leaving?: Leaving;
 }) {
   const lines = [{ text: requestTexts.lead }];
-  const builds = mac?.builds;
+  const linked = mac !== null && mac.link !== "notLinked";
+  const builds = linked ? mac.builds : null;
+  const shown = useShown(builds ?? NO_BUILDS, leaving);
+  const waiting = shown.some((each) => !each.leaving);
   return (
     <Page title="Pedidos" lines={lines}>
-      {mac === null || mac.link === "notLinked" ? (
-        <Empty text={mac?.problem ?? requestTexts.notLinked} />
-      ) : builds === null || builds === undefined ? (
-        <Empty text={requestTexts.notServed} />
-      ) : builds.length === 0 ? (
-        <Empty text={requestTexts.none} detail={requestTexts.noneDetail} />
-      ) : (
-        builds.map((build) => (
+      <div className="request-list">
+        {shown.map((each) => (
           <BuildCard
-            key={build.request}
-            build={build}
-            moves={moves}
-            marked={build.request === marked}
+            key={each.build.request}
+            build={each.build}
+            moves={each.leaving ? noMoves : moves}
+            marked={!each.leaving && each.build.request === marked}
+            leaving={each.leaving}
           />
-        ))
-      )}
+        ))}
+        {waiting ? null : !linked ? (
+          <Empty text={mac?.problem ?? requestTexts.notLinked} />
+        ) : builds === null || builds === undefined ? (
+          <Empty text={requestTexts.notServed} />
+        ) : (
+          <Empty text={requestTexts.none} detail={requestTexts.noneDetail} />
+        )}
+      </div>
       <MoveNoteLine moves={moves} />
     </Page>
   );
