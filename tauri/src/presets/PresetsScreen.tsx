@@ -77,16 +77,17 @@ function PresetList({
   create: () => void;
 }) {
   return (
-    <Glass className="preset-list" label="Presets">
+    <section className="preset-list" aria-label="Presets">
       <ul>
         {presets.map((preset) => (
           <li key={preset.id}>
             <button
               type="button"
+              className="preset-card"
               aria-pressed={preset.id === chosen}
               onClick={() => pick(preset.id)}
             >
-              <Character role={roleOf(preset)} mood="working" size={30} />
+              <Character role={roleOf(preset)} mood="working" size={34} />
               <span>
                 <b>{preset.name}</b>
                 <small className="secondary">{lineOf(preset, choices)}</small>
@@ -100,7 +101,11 @@ function PresetList({
                 </span>
               ) : null}
               {preset.skipPermissions ? (
-                <span className="pill orange" title="Age sem pedir confirmação">
+                <span
+                  className="bolt"
+                  title="Age sem pedir confirmação"
+                  aria-label="Age sem pedir confirmação"
+                >
                   ⚡
                 </span>
               ) : null}
@@ -108,10 +113,10 @@ function PresetList({
           </li>
         ))}
       </ul>
-      <button type="button" className="capsule add" onClick={create}>
-        Novo preset
+      <button type="button" className="preset-new" onClick={create}>
+        <span aria-hidden="true">＋</span> Novo preset
       </button>
-    </Glass>
+    </section>
   );
 }
 

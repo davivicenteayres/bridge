@@ -79,13 +79,12 @@ test("Salvar starts off, with nothing changed", () => {
   );
 });
 
-test("every action button is a capsule, like in the other tabs", () => {
+test("every action button of the editor is a capsule, like in the other tabs", () => {
   const page = render({ state: "seen", presets: [mine], choices });
-  for (const label of ["Novo preset", "Apagar", "Duplicar", "Salvar"]) {
+  for (const label of ["Apagar", "Duplicar", "Salvar"]) {
     expect(page).toMatch(new RegExp(`<button[^>]* class="capsule[ "][^>]*>${label}</button>`));
   }
   expect(page).toMatch(/class="capsule danger"[^>]*>Apagar</);
-  expect(page).toMatch(/class="capsule add"[^>]*>Novo preset</);
   expect(page).not.toContain("prominent");
 });
 
@@ -132,6 +131,26 @@ test("the tool chips are words, not code, and the ones left out are struck throu
     expect(full).toContain(`<li class="tool-chip">${tool}</li>`);
   }
   expect(full).not.toContain("tool-chip off");
+});
+
+test("the list is one card per preset, like the Mac, with a dashed button for a new one", () => {
+  const page = render({ state: "seen", presets: [preset(), mine], choices });
+  const list = page.slice(page.indexOf('<section class="preset-list"'), page.indexOf("</section>"));
+  expect(list).toContain('aria-label="Presets"');
+  expect(
+    list.match(/<button type="button" class="preset-card" aria-pressed="(true|false)"/g),
+  ).toEqual([
+    '<button type="button" class="preset-card" aria-pressed="true"',
+    '<button type="button" class="preset-card" aria-pressed="false"',
+  ]);
+  expect(list).not.toContain('class="glass');
+  expect(list).toContain(
+    '<button type="button" class="preset-new"><span aria-hidden="true">＋</span> Novo preset</button>',
+  );
+  expect(list).toContain(
+    '<span class="bolt" title="Age sem pedir confirmação" aria-label="Age sem pedir confirmação">⚡</span>',
+  );
+  expect(list).not.toContain("pill orange");
 });
 
 test("like the Mac, the page has no line under its title, and the sentence about presets sits under the list", () => {
