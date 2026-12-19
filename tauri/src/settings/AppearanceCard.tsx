@@ -6,12 +6,15 @@ import {
   coreAppearance,
   followChoice,
   modes,
+  motions,
+  textSizes,
   themeBook,
   themeItems,
   type AppearanceSource,
   type AppearanceState,
   type AppearanceView,
   type Mode,
+  type Motion,
   type ThemeItem,
 } from "./appearance.ts";
 
@@ -96,10 +99,14 @@ export function AppearanceCardView({
   state,
   onMode,
   onTheme,
+  onTextSize,
+  onMotion,
 }: {
   state: AppearanceState;
   onMode: (mode: Mode) => void;
   onTheme: (side: ThemeSide, id: string) => void;
+  onTextSize: (id: string) => void;
+  onMotion: (motion: Motion) => void;
 }) {
   const view = state.state === "read" ? state.view : null;
   const busy = state.state !== "read" || state.saving;
@@ -126,6 +133,43 @@ export function AppearanceCardView({
                     onClick={() => onMode(mode)}
                   >
                     {appearanceTexts.modes[mode]}
+                  </button>
+                ))}
+              </div>
+            </li>
+            <li>
+              <div>
+                <span>{appearanceTexts.textSize}</span>
+              </div>
+              <select
+                className="text-size"
+                aria-label={appearanceTexts.textSize}
+                value={view.size}
+                disabled={busy}
+                onChange={(event) => onTextSize(event.target.value)}
+              >
+                {textSizes.map((size) => (
+                  <option key={size.id} value={size.id}>
+                    {size.name}
+                  </option>
+                ))}
+              </select>
+            </li>
+            <li>
+              <div>
+                <span>{appearanceTexts.motion}</span>
+                <small className="secondary">{appearanceTexts.motionNote}</small>
+              </div>
+              <div className="segmented" role="group" aria-label={appearanceTexts.motion}>
+                {motions.map((motion) => (
+                  <button
+                    key={motion}
+                    type="button"
+                    aria-pressed={view.motion === motion}
+                    disabled={busy}
+                    onClick={() => onMotion(motion)}
+                  >
+                    {appearanceTexts.motions[motion]}
                   </button>
                 ))}
               </div>
@@ -192,6 +236,13 @@ export function AppearanceCard({
           state.state === "read" ? (side === "dark" ? state.view.dark : state.view.light) : null;
         if (state.state === "read" && (now ?? "bridge") !== id)
           save(() => source.chooseTheme(side, id));
+      }}
+      onTextSize={(id) => {
+        if (state.state === "read" && state.view.size !== id) save(() => source.chooseTextSize(id));
+      }}
+      onMotion={(motion) => {
+        if (state.state === "read" && state.view.motion !== motion)
+          save(() => source.chooseMotion(motion));
       }}
     />
   );

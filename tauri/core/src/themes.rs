@@ -252,6 +252,8 @@ pub struct AppearanceView {
     pub mode: AppearanceMode,
     pub dark: Option<String>,
     pub light: Option<String>,
+    pub size: TextSize,
+    pub motion: Motion,
 }
 
 impl AppearanceView {
@@ -264,6 +266,8 @@ impl AppearanceView {
             light: book
                 .on_side(settings.light_theme.as_deref(), ThemeSide::Light)
                 .map(|theme| theme.id.clone()),
+            size: settings.text_size.unwrap_or_default(),
+            motion: settings.motion.unwrap_or_default(),
         }
     }
 }

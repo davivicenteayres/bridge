@@ -993,7 +993,8 @@ small {
 .start-field input,
 .start-field select,
 .start-field textarea,
-.theme-side-head input {
+.theme-side-head input,
+.text-size {
   font: inherit;
   color: inherit;
   padding: 5px 9px;
@@ -1007,7 +1008,8 @@ small {
 .preset-field textarea:focus-visible,
 .start-field input:focus-visible,
 .start-field select:focus-visible,
-.start-field textarea:focus-visible {
+.start-field textarea:focus-visible,
+.text-size:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
   border-color: transparent;
