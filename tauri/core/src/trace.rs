@@ -6,9 +6,11 @@ use crate::glass::Glass;
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 10] = [
+pub const ROUTE: [&str; 12] = [
     "aba Ponte",
     "aba Pedidos",
+    "negar o pedido",
+    "confirmar no Windows Hello",
     "aba Agentes",
     "abrir a folha Nova sessão",
     "fechar a folha",
@@ -329,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
-        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":3}"#)
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":5}"#)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
@@ -344,9 +346,21 @@ mod tests {
     }
 
     #[test]
+    fn the_route_answers_the_build_request_so_its_card_leaves() {
+        assert_eq!(
+            ROUTE[1..4],
+            [
+                "aba Pedidos",
+                "negar o pedido",
+                "confirmar no Windows Hello"
+            ]
+        );
+    }
+
+    #[test]
     fn the_route_goes_through_presets_and_comes_back_to_agents() {
         assert_eq!(
-            ROUTE[7..],
+            ROUTE[9..],
             [
                 "aba Presets",
                 "escolher outro preset",
@@ -354,7 +368,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            stopped_line(TraceStop::Step { index: 8 }),
+            stopped_line(TraceStop::Step { index: 10 }),
             Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s.".to_owned())
         );
     }

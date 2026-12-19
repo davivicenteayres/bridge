@@ -1137,7 +1137,7 @@ async fn a_mac_that_does_not_announce_its_stuck_crossings_is_never_asked_and_sho
 
 #[test]
 fn a_mac_session_has_the_same_role_on_the_agents_tab_as_on_the_ponte() {
-    let read = crate::demo::DemoMac { stuck: false }.reading();
+    let read = crate::demo::DemoMac::default().reading();
     let view = super::view_of(&read, Link::Live, None, None, 0, Stamp::now());
     let line = view
         .background
