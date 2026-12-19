@@ -16,6 +16,7 @@ export type MacStatus = {
   onPower: boolean | null;
   lidOpen: boolean | null;
   parkWaitSeconds: number | null;
+  availableBytes: number | null;
 };
 
 export type MacAgent = {
@@ -25,6 +26,12 @@ export type MacAgent = {
   project: string;
   task: string | null;
   mood: Mood;
+};
+
+export type MacCardAgent = MacAgent & {
+  under: string;
+  inTerminal: boolean;
+  comes: boolean;
 };
 
 export type ProjectFolder = { project: string; folder: string };
@@ -66,10 +73,12 @@ export type MacView = {
   link: Link;
   seen: string | null;
   problem: string | null;
+  noAnswer: boolean;
   status: MacStatus | null;
   background: AgentLine[];
   inTerminal: AgentLine[];
   agents: MacAgent[];
+  card: MacCardAgent[];
   settings: MacSettings | null;
   builds: BuildLine[] | null;
   starts: MacStart[];
@@ -80,10 +89,12 @@ export const unlinked: MacView = {
   link: "notLinked",
   seen: null,
   problem: null,
+  noAnswer: false,
   status: null,
   background: [],
   inTerminal: [],
   agents: [],
+  card: [],
   settings: null,
   builds: null,
   starts: [],
@@ -128,10 +139,16 @@ function parseStatus(value: unknown): MacStatus | null | undefined {
   const onPower = optionalFlag(value["onPower"]);
   const lidOpen = optionalFlag(value["lidOpen"]);
   const parkWaitSeconds = optionalSeconds(value["parkWaitSeconds"]);
-  if (onPower === undefined || lidOpen === undefined || parkWaitSeconds === undefined) {
+  const availableBytes = optionalSeconds(value["availableBytes"]);
+  if (
+    onPower === undefined ||
+    lidOpen === undefined ||
+    parkWaitSeconds === undefined ||
+    availableBytes === undefined
+  ) {
     return undefined;
   }
-  return { onPower, lidOpen, parkWaitSeconds };
+  return { onPower, lidOpen, parkWaitSeconds, availableBytes };
 }
 
 function parseAgent(value: unknown): MacAgent | null {
@@ -145,6 +162,15 @@ function parseAgent(value: unknown): MacAgent | null {
   if (session === undefined || role === undefined || task === undefined || mood === null)
     return null;
   return { session, name, role, project, task, mood };
+}
+
+function parseCardAgent(value: unknown): MacCardAgent | null {
+  const agent = parseAgent(value);
+  if (agent === null || !isRecord(value)) return null;
+  const { under, inTerminal, comes } = value;
+  if (typeof under !== "string" || typeof inTerminal !== "boolean" || typeof comes !== "boolean")
+    return null;
+  return { ...agent, under, inTerminal, comes };
 }
 
 function texts(value: unknown): string[] | null {
@@ -252,10 +278,12 @@ export function parseMacView(value: unknown): MacView | null {
   const link = parseLink(value["link"]);
   const seen = optionalText(value["seen"]);
   const problem = optionalText(value["problem"]);
+  const noAnswer = value["noAnswer"];
   const status = parseStatus(value["status"]);
   const background = all(value["background"], parseLine);
   const inTerminal = all(value["inTerminal"], parseLine);
   const agents = all(value["agents"], parseAgent);
+  const card = all(value["card"], parseCardAgent);
   const settings = parseSettings(value["settings"]);
   const builds = parseBuilds(value["builds"]);
   const starts = all(value["starts"], parseStart);
@@ -264,15 +292,18 @@ export function parseMacView(value: unknown): MacView | null {
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (builds === undefined || starts === null || stuck === null) return null;
+  if (builds === undefined || starts === null || stuck === null || card === null) return null;
+  if (typeof noAnswer !== "boolean") return null;
   return {
     link,
     seen,
     problem,
+    noAnswer,
     status,
     background,
     inTerminal,
     agents,
+    card,
     settings,
     builds,
     starts,
@@ -295,15 +326,37 @@ export function seenLine(view: MacView): string | null {
   return [seen, view.problem].filter((part) => part !== null).join(" · ");
 }
 
+function cardAgent({
+  session,
+  name,
+  role,
+  project,
+  task,
+  mood,
+  under,
+  inTerminal,
+}: MacCardAgent): Agent {
+  return { session, name, role, project, task, under, mood, inTerminal };
+}
+
 export function placeAgents(view: MacView): Agent[] {
-  return view.agents.map(({ session, name, role, project, task, mood }) => ({
-    session,
-    name,
-    role,
-    project,
-    task,
-    mood,
-  }));
+  return view.card.map(cardAgent);
+}
+
+export function comingAgents(view: MacView): Agent[] {
+  return view.card.filter((agent) => agent.comes).map(cardAgent);
+}
+
+const gigabyte = 1_073_741_824;
+
+const oneDecimal = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+export function freeMemory(status: MacStatus | null): string | null {
+  if (status?.availableBytes === null || status?.availableBytes === undefined) return null;
+  return `${oneDecimal.format(status.availableBytes / gigabyte)} GB livres`;
 }
 
 export type MacSource = () => Promise<unknown>;

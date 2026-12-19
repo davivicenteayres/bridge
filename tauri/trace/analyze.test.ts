@@ -1,17 +1,35 @@
 import { expect, test } from "bun:test";
-import { LIMITS, judge, parseReport, reportFromLog, summary, type Report } from "./analyze.ts";
+import {
+  LIMITS,
+  judge,
+  parseGlass,
+  parseReport,
+  reportFromLog,
+  summary,
+  warmLine,
+  type Report,
+} from "./analyze.ts";
 
 const good: Report = {
   steps: [
-    { step: "aba Ponte", ms: 24 },
-    { step: "Cancelar", ms: 31 },
+    { step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 },
+    { step: "Cancelar", ms: 31, scriptMs: 10, settledMs: 300, droppedFrames: 0 },
   ],
+  slowFrames: [],
   longTasks: [],
   frames: 180,
   droppedFrames: 2,
   idleSeconds: 5,
   idleAnimationFrames: 0,
   idleAnimations: 0,
+  reducedMotion: false,
+  windowGlass: "nenhum",
+  warmUps: {
+    presets: { fromMs: 1210, toMs: 1245, step: null },
+    sheet: { fromMs: 1260, toMs: 1290, step: null },
+    routeFromMs: 1500,
+    routeToMs: 9800,
+  },
 };
 
 test("the report comes from the last Fluidez line of the log", () => {
@@ -27,8 +45,17 @@ test("the report comes from the last Fluidez line of the log", () => {
 
 test("a report with a missing, negative or fractional number is not read", () => {
   expect(parseReport({ ...good, frames: undefined })).toBeNull();
+  expect(parseReport({ ...good, reducedMotion: "não" })).toBeNull();
+  expect(parseReport({ ...good, windowGlass: "vidro" })).toBeNull();
   expect(parseReport({ ...good, droppedFrames: -1 })).toBeNull();
-  expect(parseReport({ ...good, steps: [{ step: "x", ms: 1.5 }] })).toBeNull();
+  expect(
+    parseReport({ ...good, steps: [{ step: "x", ms: 1.5, settledMs: 1.5, droppedFrames: 0 }] }),
+  ).toBeNull();
+  expect(parseReport({ ...good, steps: [{ step: "x", ms: 40 }] })).toBeNull();
+  expect(parseReport({ ...good, steps: [{ step: "x", ms: 40, settledMs: 90 }] })).toBeNull();
+  expect(
+    parseReport({ ...good, steps: [{ step: "x", ms: 40, settledMs: 30, droppedFrames: 0 }] }),
+  ).toBeNull();
   expect(parseReport({ ...good, longTasks: ["70"] })).toBeNull();
   expect(parseReport(good)).toEqual(good);
 });
@@ -36,19 +63,28 @@ test("a report with a missing, negative or fractional number is not read", () =>
 test("within the limits passes, and each number over says which and by how much", () => {
   expect(judge(good)).toEqual([]);
   expect(
-    judge({
-      ...good,
-      steps: [{ step: "aba Ponte", ms: 200 }],
-      longTasks: [60, 70],
-      droppedFrames: 17,
-      idleAnimationFrames: 3,
-      idleAnimations: 1,
-    }),
+    judge(
+      {
+        ...good,
+        steps: [{ step: "aba Ponte", ms: 200, scriptMs: 66, settledMs: 640, droppedFrames: 0 }],
+        longTasks: [60, 70],
+        droppedFrames: 17,
+        idleAnimationFrames: 3,
+        idleAnimations: 1,
+        reducedMotion: true,
+        windowGlass: "mica",
+      },
+      LIMITS,
+      { motion: "required", glass: "nenhum" },
+    ),
   ).toEqual([
     "aba Ponte levou 200 ms do clique ao quadro, o teto é 50 ms.",
+    "aba Ponte levou 640 ms do clique ao fim da animação, o teto é 500 ms.",
     "2 tarefas acima de 50 ms, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
+    "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+    "o trace rodou com o vidro da janela Mica, e o pedido era Nenhum.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
 });
@@ -66,8 +102,96 @@ test("the idle Bridge has no room for a single animation frame", () => {
 
 test("the summary says each number in words", () => {
   expect(summary({ ...good, longTasks: [70] })).toEqual([
-    "do clique ao quadro: aba Ponte 24 ms · Cancelar 31 ms.",
+    "do clique ao quadro: aba Ponte 24 ms (script 8) · Cancelar 31 ms (script 10).",
+    "do clique ao fim da animação: aba Ponte 300 ms · Cancelar 300 ms.",
+    "quadros perdidos em cada passo, até o fim da animação: aba Ponte 0 · Cancelar 0.",
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
+    "quadros acima de 50 ms: nenhum.",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
+    "as animações rodaram: o sistema não pediu menos movimento.",
+    "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
+    "aquecimento, em ms desde a abertura: a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+  ]);
+});
+
+test("the slow frames are read whole and said in words, split by where the time went", () => {
+  const frame = {
+    step: "aba Presets",
+    ms: 76,
+    blockingMs: 26,
+    beforeRenderMs: 28,
+    callbacksMs: 6,
+    layoutPaintMs: 42,
+  };
+  const withFrame = { ...good, slowFrames: [frame] };
+  expect(parseReport(withFrame)).toEqual(withFrame);
+  expect(parseReport({ ...good, slowFrames: [{ ...frame, ms: -1 }] })).toBeNull();
+  expect(parseReport({ ...good, slowFrames: undefined })).toBeNull();
+  expect(summary(withFrame)).toContain(
+    "quadros acima de 50 ms: aba Presets 76 ms (antes da pintura 28, callbacks 6, estilo, layout e pintura 42, bloqueando 26).",
+  );
+  expect(summary(good)).toContain("quadros acima de 50 ms: nenhum.");
+  expect(judge(withFrame)).toEqual([]);
+});
+
+test("a step without the script time is not a report", () => {
+  expect(parseReport({ ...good, steps: [{ step: "aba Ponte", ms: 24 }] })).toBeNull();
+});
+
+test("less motion fails only where the trace turned the animations on; elsewhere it is only noted", () => {
+  const still = { ...good, reducedMotion: true };
+  expect(judge(still)).toEqual([]);
+  expect(judge(still, LIMITS, { motion: "required", glass: null })).toHaveLength(1);
+  expect(summary(still)).toContain("o sistema pediu menos movimento: nenhuma animação rodou.");
+});
+
+test("each glass is judged against the glass the script asked for", () => {
+  const mica = { ...good, windowGlass: "mica" as const };
+  expect(judge(mica, LIMITS, { motion: "required", glass: "mica" })).toEqual([]);
+  expect(judge(good, LIMITS, { motion: "required", glass: "acrylic" })).toEqual([
+    "o trace rodou com o vidro da janela Nenhum, e o pedido era Acrylic.",
+  ]);
+  expect(parseGlass("acrylic")).toBe("acrylic");
+  expect(parseGlass("vidro")).toBeNull();
+  expect(parseGlass(undefined)).toBeNull();
+});
+
+test("the warm-ups are read whole and said in words, inside or outside the route", () => {
+  expect(summary(good)).toContain(
+    "aquecimento, em ms desde a abertura: a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+  );
+  const late = {
+    ...good.warmUps,
+    sheet: { fromMs: 1980, toMs: 2010, step: null },
+    routeFromMs: 1700,
+  };
+  expect(warmLine(late)).toContain(
+    "a folha Nova sessão de 1980 a 2010 ms (30 ms), dentro do roteiro, numa pausa entre passos",
+  );
+  expect(warmLine({ ...late, sheet: { fromMs: 1980, toMs: 2010, step: "aba Ponte" } })).toContain(
+    "dentro do roteiro, no passo aba Ponte",
+  );
+  expect(warmLine({ ...good.warmUps, presets: null })).toContain("a Presets não aqueceu");
+  expect(parseReport({ ...good, warmUps: undefined })).toBeNull();
+  expect(
+    parseReport({
+      ...good,
+      warmUps: { ...good.warmUps, sheet: { fromMs: 9, toMs: 3, step: null } },
+    }),
+  ).toBeNull();
+  expect(parseReport({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual({
+    ...good,
+    warmUps: { ...good.warmUps, presets: null },
+  });
+});
+
+test("the warm-ups must both be done within 3 s of opening, or the trace fails", () => {
+  expect(judge(good)).toEqual([]);
+  const slow = { ...good.warmUps, sheet: { fromMs: 2950, toMs: 3020, step: null } };
+  expect(judge({ ...good, warmUps: slow })).toEqual([
+    "a folha Nova sessão terminou de aquecer aos 3020 ms da abertura, o teto é 3000.",
+  ]);
+  expect(judge({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual([
+    "a Presets não aqueceu.",
   ]);
 });

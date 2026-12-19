@@ -58,10 +58,10 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
-  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.swift scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
-  Tests/shared/log-scrub.tsv Resources/demo-story.json; do
+  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json; do
   changed true "$file" "$file"$'\n'
 done
 changed false "outro recurso do app do Mac" $'Resources/menubar.png\n'
@@ -131,8 +131,49 @@ if [ "$(cat "$box/out/Bridge_0.1.0_x64-setup.exe.sha256" 2>/dev/null)" != "$want
   failed=$((failed + 1))
 fi
 
+waits() {
+  local want=$1 what=$2 smoke=$3 wait=${4:-scripts/page-wait.ps1}
+  local params=${5:-scripts/smoke-tauri.ps1} watch=${6:-tauri/core/src/window.rs}
+  local got=passa
+  scripts/check-page-waits.sh "$smoke" "$wait" "$params" "$watch" >/dev/null 2>&1 || got=falha
+  if [ "$got" != "$want" ]; then
+    echo "  - check-page-waits devia dar '$want' e deu '$got': $what"
+    failed=$((failed + 1))
+  fi
+}
+mkdir -p "$box/waits"
+printf '%s\n' '$page = Wait-Page $app { param($seen) $seen -contains "Agentes" } "na abertura"' \
+  'for ($i = 0; $i -lt 20 -and -not $back; $i++) {' '  Start-Sleep -Milliseconds 250' '  $back = $button.Current.IsEnabled' '}' >"$box/waits/good.ps1"
+printf '%s\n' 'for ($i = 0; $i -lt 20 -and $said -notcontains $title; $i++) {' '  $app.Refresh()' '  $said = Read-Window $app.MainWindowHandle' '}' >"$box/waits/for.ps1"
+printf '%s\n' 'for ($i = 0; $i -lt 30; $i++) { $texts = Read-Window $app.MainWindowHandle }' >"$box/waits/one-line.ps1"
+printf '%s\n' 'do {' '  Start-Sleep -Milliseconds 500' '  $texts = @(Read-Window $app.MainWindowHandle)' '} while ($texts -notcontains $wanted)' >"$box/waits/do.ps1"
+printf '%s\n' 'while ($null -eq $button) {' '  $button = $window.FindFirst($scope, $named)' '}' >"$box/waits/find.ps1"
+printf '%s\n' 'foreach ($x in @(1)) {' '  for ($i = 0; $i -lt 10; $i++) {' '    if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }' '  }' '}' >"$box/waits/nested.ps1"
+printf '%s\n' 'function Wait-Page($app) {' '  while ($true) {' '    if ($clock.Elapsed.TotalSeconds -ge 30) { break }' '  }' '}' >"$box/waits/bare-wait.ps1"
+printf '%s\n' 'function Wait-Page($app) {' '  for ($i = 0; $i -lt 60; $i++) { }' '  if ($clock.Elapsed.TotalSeconds -ge $LoadSeconds) { }' '}' >"$box/waits/counted-wait.ps1"
+printf '%s\n' 'function Open-Page($app) {' '}' >"$box/waits/no-wait.ps1"
+printf '%s\n' 'param([int]$Seconds = 10, [int]$LoadSeconds = 30)' >"$box/waits/short-load.ps1"
+printf '%s\n' 'param([int]$Seconds = 10, [int]$LoadSeconds = 50)' >"$box/waits/load-50.ps1"
+printf '%s\n' 'param([int]$Seconds = 10)' >"$box/waits/no-load.ps1"
+printf '%s\n' 'pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);' 'pub const PAGE_START_ASKS: u32 = 3;' >"$box/waits/watch.rs"
+printf '%s\n' 'pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);' 'pub const PAGE_START_ASKS: u32 = 4;' >"$box/waits/watch-more.rs"
+waits passa "o smoke de verdade" scripts/smoke-tauri.ps1
+waits passa "a espera de 50 s cobre 3 pedidos de 10 s e a carga" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/load-50.ps1" "$box/waits/watch.rs"
+waits falha "a espera de 30 s desiste antes do vigia" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/short-load.ps1" "$box/waits/watch.rs"
+waits falha "o vigia ganhou um pedido e a espera não cresceu" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/load-50.ps1" "$box/waits/watch-more.rs"
+waits falha "o smoke sem o \$LoadSeconds" "$box/waits/good.ps1" scripts/page-wait.ps1 "$box/waits/no-load.ps1" "$box/waits/watch.rs"
+waits passa "a espera pelo Wait-Page e um laço que espera o clique" "$box/waits/good.ps1"
+waits falha "um laço que lê a janela com número solto" "$box/waits/for.ps1"
+waits falha "um laço de uma linha que lê a janela" "$box/waits/one-line.ps1"
+waits falha "um do/while que lê a janela" "$box/waits/do.ps1"
+waits falha "um laço que procura um botão na janela" "$box/waits/find.ps1"
+waits falha "um laço dentro de um foreach que olha a janela" "$box/waits/nested.ps1"
+waits falha "o Wait-Page para em 30 s, e não no \$LoadSeconds" "$box/waits/good.ps1" "$box/waits/bare-wait.ps1"
+waits falha "o Wait-Page conta voltas com número solto" "$box/waits/good.ps1" "$box/waits/counted-wait.ps1"
+waits falha "não há Wait-Page" "$box/waits/good.ps1" "$box/waits/no-wait.ps1"
+
 if [ "$failed" -gt 0 ]; then
   echo "test-ci-rules: $failed regra(s) do CI não se comportam como o AGENTS.md diz." >&2
   exit 1
 fi
-echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri, a Tauri só no Windows e o pacote do instalador seguem a regra."
+echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri, a Tauri só no Windows, o pacote do instalador e a espera da página do smoke seguem a regra."

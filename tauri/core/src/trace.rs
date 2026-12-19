@@ -1,17 +1,22 @@
 use serde::{Deserialize, Serialize};
 
 use crate::demo::wants_demo;
+use crate::glass::Glass;
 
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 6] = [
+pub const ROUTE: [&str; 10] = [
     "aba Ponte",
+    "aba Pedidos",
     "aba Agentes",
     "abrir a folha Nova sessão",
     "fechar a folha",
     "apertar Parar",
     "Cancelar",
+    "aba Presets",
+    "escolher outro preset",
+    "voltar à aba Agentes",
 ];
 const MAX_MS: u32 = 60_000;
 const MAX_LONG_TASKS: usize = 64;
@@ -29,18 +34,53 @@ pub fn wants_demo_trace<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
 pub struct StepTime {
     pub step: String,
     pub ms: u32,
+    pub script_ms: u32,
+    pub settled_ms: u32,
+    pub dropped_frames: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlowFrame {
+    pub step: String,
+    pub ms: u32,
+    pub blocking_ms: u32,
+    pub before_render_ms: u32,
+    pub callbacks_ms: u32,
+    pub layout_paint_ms: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TraceReport {
     pub steps: Vec<StepTime>,
+    pub slow_frames: Vec<SlowFrame>,
     pub long_tasks: Vec<u32>,
     pub frames: u32,
     pub dropped_frames: u32,
     pub idle_seconds: u32,
     pub idle_animation_frames: u32,
     pub idle_animations: u32,
+    pub reduced_motion: bool,
+    pub window_glass: Glass,
+    pub warm_ups: WarmUps,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WarmMark {
+    pub from_ms: u32,
+    pub to_ms: u32,
+    pub step: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WarmUps {
+    pub presets: Option<WarmMark>,
+    pub sheet: Option<WarmMark>,
+    pub route_from_ms: u32,
+    pub route_to_ms: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -58,7 +98,7 @@ pub fn stopped_line(stop: TraceStop) -> Result<String, String> {
         }
         TraceStop::Step { index } => match ROUTE.get(index) {
             Some(step) => format!(
-                "o roteiro parou em \"{step}\": o botão não estava na tela ou a mudança não veio em 5 s."
+                "o roteiro parou em \"{step}\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s."
             ),
             None => return Err("o trace parou num passo que o roteiro não tem.".to_owned()),
         },
@@ -75,11 +115,56 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     if names != ROUTE {
         return Err("o roteiro do trace veio com outros passos.".to_owned());
     }
+    if report.steps.iter().any(|step| step.settled_ms < step.ms) {
+        return Err("um passo do trace terminou a animação antes do primeiro quadro.".to_owned());
+    }
+    if report.slow_frames.len() > MAX_LONG_TASKS
+        || report
+            .slow_frames
+            .iter()
+            .any(|frame| !ROUTE.contains(&frame.step.as_str()))
+    {
+        return Err("o trace trouxe um quadro lento fora do roteiro.".to_owned());
+    }
+    let warm = [&report.warm_ups.presets, &report.warm_ups.sheet];
+    if warm.iter().copied().flatten().any(|mark| {
+        mark.to_ms < mark.from_ms
+            || mark
+                .step
+                .as_deref()
+                .is_some_and(|step| !ROUTE.contains(&step))
+    }) || report.warm_ups.route_to_ms < report.warm_ups.route_from_ms
+    {
+        return Err("o trace trouxe um aquecimento fora da conta.".to_owned());
+    }
+    let warm_numbers = warm
+        .into_iter()
+        .flatten()
+        .flat_map(|mark| [mark.from_ms, mark.to_ms])
+        .chain([report.warm_ups.route_from_ms, report.warm_ups.route_to_ms]);
+    let frame_numbers = report.slow_frames.iter().flat_map(|frame| {
+        [
+            frame.ms,
+            frame.blocking_ms,
+            frame.before_render_ms,
+            frame.callbacks_ms,
+            frame.layout_paint_ms,
+        ]
+    });
     let numbers = report
         .steps
         .iter()
-        .map(|step| step.ms)
+        .flat_map(|step| {
+            [
+                step.ms,
+                step.script_ms,
+                step.settled_ms,
+                step.dropped_frames,
+            ]
+        })
         .chain(report.long_tasks.iter().copied())
+        .chain(frame_numbers)
+        .chain(warm_numbers)
         .chain([
             report.frames,
             report.dropped_frames,
@@ -106,14 +191,41 @@ mod tests {
                 .map(|step| StepTime {
                     step: (*step).to_owned(),
                     ms: 24,
+                    script_ms: 9,
+                    settled_ms: 310,
+                    dropped_frames: 2,
                 })
                 .collect(),
+            slow_frames: vec![SlowFrame {
+                step: "aba Presets".to_owned(),
+                ms: 76,
+                blocking_ms: 26,
+                before_render_ms: 28,
+                callbacks_ms: 6,
+                layout_paint_ms: 42,
+            }],
             long_tasks: vec![70],
             frames: 120,
             dropped_frames: 2,
             idle_seconds: 5,
             idle_animation_frames: 0,
             idle_animations: 0,
+            reduced_motion: false,
+            window_glass: Glass::Nenhum,
+            warm_ups: WarmUps {
+                presets: Some(WarmMark {
+                    from_ms: 1210,
+                    to_ms: 1245,
+                    step: None,
+                }),
+                sheet: Some(WarmMark {
+                    from_ms: 1260,
+                    to_ms: 1290,
+                    step: Some("aba Ponte".to_owned()),
+                }),
+                route_from_ms: 1250,
+                route_to_ms: 9800,
+            },
         }
     }
 
@@ -129,7 +241,10 @@ mod tests {
         let line = report_line(&report())?;
         assert!(line.starts_with(TRACE_PREFIX));
         assert!(line.contains(r#""longTasks":[70]"#));
+        assert!(line.contains(r#""slowFrames":[{"step":"aba Presets","ms":76,"blockingMs":26,"beforeRenderMs":28,"callbacksMs":6,"layoutPaintMs":42}]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
+        assert!(line.contains(r#""settledMs":310,"droppedFrames":2"#));
+        assert!(line.contains(r#""reducedMotion":false,"windowGlass":"nenhum""#));
         assert!(!line.contains('\n'));
         Ok(())
     }
@@ -145,18 +260,36 @@ mod tests {
         let mut huge = report();
         huge.frames = MAX_MS + 1;
         assert!(report_line(&huge).is_err());
+        let mut backwards = report();
+        backwards.steps[1].settled_ms = 10;
+        assert!(report_line(&backwards).is_err());
+        let mut slow = report();
+        slow.steps[1].settled_ms = MAX_MS + 1;
+        assert!(report_line(&slow).is_err());
+        let mut janky = report();
+        janky.steps[2].dropped_frames = MAX_MS + 1;
+        assert!(report_line(&janky).is_err());
         let mut many = report();
         many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
         assert!(report_line(&many).is_err());
+        let mut outside = report();
+        outside.slow_frames[0].step = "http://tauri.localhost/x.js".to_owned();
+        assert!(report_line(&outside).is_err());
+        let mut long = report();
+        long.slow_frames[0].layout_paint_ms = MAX_MS + 1;
+        assert!(report_line(&long).is_err());
+        let mut crowded = report();
+        crowded.slow_frames = vec![crowded.slow_frames[0].clone(); MAX_LONG_TASKS + 1];
+        assert!(report_line(&crowded).is_err());
     }
 
     #[test]
     fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
-        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":2}"#)
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":3}"#)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
-            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela ou a mudança não veio em 5 s."
+            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s."
         );
         assert!(stopped_line(TraceStop::Ready)?.starts_with(TRACE_STOPPED_PREFIX));
         assert!(stopped_line(TraceStop::Report)?.starts_with(TRACE_STOPPED_PREFIX));
@@ -167,8 +300,53 @@ mod tests {
     }
 
     #[test]
+    fn the_route_goes_through_presets_and_comes_back_to_agents() {
+        assert_eq!(
+            ROUTE[7..],
+            [
+                "aba Presets",
+                "escolher outro preset",
+                "voltar à aba Agentes"
+            ]
+        );
+        assert_eq!(
+            stopped_line(TraceStop::Step { index: 8 }),
+            Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s.".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_window_glass_is_one_of_the_three_words() {
+        let line = r#"{"steps":[],"slowFrames":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"warmUps":{"presets":null,"sheet":null,"routeFromMs":0,"routeToMs":0},"windowGlass":"#;
+        assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"mica"}}"#)).is_ok());
+        assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"vidro"}}"#)).is_err());
+    }
+
+    #[test]
+    fn a_warm_up_carries_numbers_and_at_most_a_step_of_the_route() {
+        assert!(report_line(&report()).is_ok());
+        let mut backwards = report();
+        if let Some(mark) = backwards.warm_ups.presets.as_mut() {
+            mark.to_ms = 1000;
+        }
+        assert!(report_line(&backwards).is_err());
+        let mut elsewhere = report();
+        if let Some(mark) = elsewhere.warm_ups.sheet.as_mut() {
+            mark.step = Some("C:\\Users".to_owned());
+        }
+        assert!(report_line(&elsewhere).is_err());
+        let mut late = report();
+        late.warm_ups.route_to_ms = MAX_MS + 1;
+        assert!(report_line(&late).is_err());
+        let mut none = report();
+        none.warm_ups.presets = None;
+        none.warm_ups.sheet = None;
+        assert!(report_line(&none).is_ok());
+    }
+
+    #[test]
     fn a_field_the_core_does_not_know_is_refused() {
-        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"path":"x"}"#;
+        let extra = r#"{"steps":[],"slowFrames":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"nenhum","warmUps":{"presets":null,"sheet":null,"routeFromMs":0,"routeToMs":0},"path":"x"}"#;
         assert!(serde_json::from_str::<TraceReport>(extra).is_err());
     }
 }

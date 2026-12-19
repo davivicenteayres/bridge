@@ -62,59 +62,61 @@ function BuildCard({ build, moves, marked }: { build: BuildLine; moves: Moves; m
       tint="pink"
       label={`Pedido de build do @${build.from}`}
     >
-      {marked ? <p className="marked-note">{requestTexts.fromAlert}</p> : null}
-      <div className="request-badge">
-        <HelloIcon />
-      </div>
-      <div className="request-heading">
-        <h2>{requestTexts.title}</h2>
-        <p className="secondary">{requestTexts.subtitle}</p>
-      </div>
-      <dl className="request-rows">
-        <dt>Comando</dt>
-        <dd>
-          <code className="request-command">{build.run ?? build.command}</code>
-        </dd>
-        <dt>Projeto</dt>
-        <dd>{project(build)}</dd>
-        {task === null ? null : (
-          <>
-            <dt>Tarefa</dt>
-            <dd>{task}</dd>
-          </>
-        )}
-        <dt>Commit</dt>
-        <dd>
-          <code>{build.commit}</code>
-          {build.subject === null ? null : <span> · {build.subject}</span>}
-        </dd>
-        <dt>Pedido por</dt>
-        <dd>
-          @{build.from} no Windows{build.asked === null ? "" : ` · ${build.asked}`}
-        </dd>
-        <dt>Roda como</dt>
-        <dd>{requestTexts.runsAs}</dd>
-      </dl>
-      <p className="secondary request-foot">
-        {build.waits}. {requestTexts.alsoMac}
-      </p>
-      <div className="buttons">
-        <button
-          type="button"
-          className="capsule"
-          disabled={busy || !moves.can("denyBuild")}
-          onClick={() => moves.run("denyBuild", [build.request])}
-        >
-          {requestTexts.deny}
-        </button>
-        <button
-          type="button"
-          className="capsule primary"
-          disabled={busy || !moves.can("approveBuild")}
-          onClick={() => moves.run("approveBuild", [build.request])}
-        >
-          {requestTexts.approve}
-        </button>
+      <div className="request-body">
+        {marked ? <p className="marked-note">{requestTexts.fromAlert}</p> : null}
+        <div className="request-badge">
+          <HelloIcon />
+        </div>
+        <div className="request-heading">
+          <h2>{requestTexts.title}</h2>
+          <p className="secondary">{requestTexts.subtitle}</p>
+        </div>
+        <dl className="request-rows">
+          <dt>Comando</dt>
+          <dd>
+            <code className="request-command">{build.run ?? build.command}</code>
+          </dd>
+          <dt>Projeto</dt>
+          <dd>{project(build)}</dd>
+          {task === null ? null : (
+            <>
+              <dt>Tarefa</dt>
+              <dd>{task}</dd>
+            </>
+          )}
+          <dt>Commit</dt>
+          <dd>
+            <code>{build.commit}</code>
+            {build.subject === null ? null : <span> · {build.subject}</span>}
+          </dd>
+          <dt>Pedido por</dt>
+          <dd>
+            @{build.from} no Windows{build.asked === null ? "" : ` · ${build.asked}`}
+          </dd>
+          <dt>Roda como</dt>
+          <dd>{requestTexts.runsAs}</dd>
+        </dl>
+        <p className="secondary request-foot">
+          {build.waits}. {requestTexts.alsoMac}
+        </p>
+        <div className="buttons">
+          <button
+            type="button"
+            className="capsule"
+            disabled={busy || !moves.can("denyBuild")}
+            onClick={() => moves.run("denyBuild", [build.request])}
+          >
+            {requestTexts.deny}
+          </button>
+          <button
+            type="button"
+            className="capsule primary"
+            disabled={busy || !moves.can("approveBuild")}
+            onClick={() => moves.run("approveBuild", [build.request])}
+          >
+            {requestTexts.approve}
+          </button>
+        </div>
       </div>
     </Glass>
   );

@@ -12,7 +12,15 @@ import {
   shortcutHint,
   summaryOf,
   windowStep,
+  afterFirstFrame,
+  coreCalls,
+  keepPresets,
+  keptPresets,
+  warmPresets,
+  toolChips,
+  windowMarks,
   windowText,
+  type PresetsState,
 } from "./presets.ts";
 import { choices, preset } from "./fixtures.ts";
 
@@ -100,4 +108,79 @@ test("the window slider snaps to 50 mil inside 200 mil and 1 milhão", () => {
   expect(windowStep(50_000)).toBe(200_000);
   expect(windowStep(424_000)).toBe(400_000);
   expect(windowStep(5_000_000_000)).toBe(1_000_000);
+});
+
+test("the chips follow the Mac: the lean list with context7, and what stays out", () => {
+  expect(toolChips("lean", ["Bash", "Read"])).toEqual([
+    { text: "Bash", on: true },
+    { text: "Read", on: true },
+    { text: "context7", on: true },
+    { text: "Skills", on: false },
+    { text: "Artifacts", on: false },
+    { text: "outros MCPs", on: false },
+  ]);
+  expect(toolChips("full", ["Bash"]).map((chip) => chip.text)).toEqual([
+    "todas as ferramentas",
+    "Skills",
+    "todos os MCPs",
+  ]);
+  expect(windowMarks.map(windowText)).toEqual([
+    "200 mil",
+    "400 mil",
+    "600 mil",
+    "800 mil",
+    "1 milhão",
+  ]);
+});
+
+test("the presets seen stay kept between visits to the tab, and an equal answer keeps the same object", () => {
+  const calls = { ...coreCalls };
+  expect(keptPresets(calls)).toEqual({ state: "looking" });
+  const seen: PresetsState = { state: "seen", presets: [preset()], choices };
+  expect(keepPresets(calls, seen)).toBe(seen);
+  expect(keptPresets(calls)).toBe(seen);
+  const again: PresetsState = { state: "seen", presets: [preset()], choices };
+  expect(keepPresets(calls, again)).toBe(seen);
+  const failed: PresetsState = { state: "failed", why: "não deu" };
+  expect(keepPresets(calls, failed)).toBe(failed);
+  expect(keptPresets(calls)).toBe(seen);
+  const changed: PresetsState = { state: "seen", presets: [preset({ name: "Outro" })], choices };
+  expect(keepPresets(calls, changed)).toBe(changed);
+  expect(keptPresets(calls)).toBe(changed);
+  expect(keptPresets({ ...coreCalls })).toEqual({ state: "looking" });
+});
+
+test("the presets are read once when the Bridge opens, so even the first visit to the tab starts from them", async () => {
+  let asked = 0;
+  const calls = {
+    ...coreCalls,
+    list: async () => {
+      asked += 1;
+      return [fromCore];
+    },
+    choices: async () => choices,
+  };
+  const warmed = await warmPresets(calls);
+  expect(warmed.state).toBe("seen");
+  expect(keptPresets(calls)).toBe(warmed);
+  expect(asked).toBe(1);
+  const broken = { ...calls, list: async () => Promise.reject("o núcleo recusou") };
+  expect(await warmPresets(broken)).toEqual({ state: "failed", why: "o núcleo recusou" });
+  expect(keptPresets(broken)).toEqual({ state: "looking" });
+});
+
+test("the read at start waits for the first frame to be painted, so it never delays the window", () => {
+  const order: string[] = [];
+  const frames: (() => void)[] = [];
+  const laters: (() => void)[] = [];
+  afterFirstFrame(
+    () => order.push("read"),
+    (next) => frames.push(next),
+    (next) => laters.push(next),
+  );
+  expect(order).toEqual([]);
+  frames.shift()?.();
+  expect(order).toEqual([]);
+  laters.shift()?.();
+  expect(order).toEqual(["read"]);
 });
