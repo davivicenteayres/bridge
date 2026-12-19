@@ -32,25 +32,26 @@ struct HistoryView: View {
 }
 
 struct GameModeCard: View {
+    @Environment(\.palette) private var palette
     let session: GameModeSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "gamecontroller.fill").foregroundStyle(.purple)
-                Text(title).font(.headline)
+                Text(title).scaledFont(.headline)
                 Spacer()
-                Text(summary).font(.callout.weight(.semibold)).foregroundStyle(summaryColor)
+                Text(summary).scaledFont(.callout) { $0.weight(.semibold) }.foregroundStyle(summaryColor)
             }
             if session.agents.isEmpty {
-                Text("Nenhum agente rodava").font(.callout).foregroundStyle(.secondary)
+                Text("Nenhum agente rodava").scaledFont(.callout).foregroundStyle(.secondary)
             } else {
                 FlowRow(items: session.agents)
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 
     private var title: String {
@@ -69,11 +70,12 @@ struct GameModeCard: View {
 
     private var summaryColor: Color {
         if session.isOpen { return .secondary }
-        return session.returnedCount == session.agents.count ? .green : .orange
+        return session.returnedCount == session.agents.count ? palette[.live] : palette[.decide]
     }
 }
 
 struct FlowRow: View {
+    @Environment(\.palette) private var palette
     let items: [GameModeAgent]
 
     var body: some View {
@@ -84,14 +86,14 @@ struct FlowRow: View {
                         Image(systemName: symbol(item.state)).foregroundStyle(color(item.state))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.agent.sessionName ?? item.agent.args).bold()
-                            Text(item.agent.project).font(.caption).foregroundStyle(.secondary)
+                            Text(item.agent.project).scaledFont(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
-                        Text(label(item.state)).font(.caption).foregroundStyle(color(item.state))
+                        Text(label(item.state)).scaledFont(.caption).foregroundStyle(color(item.state))
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .glassEffect(in: .rect(cornerRadius: 12))
+                    .cardGlass(in: .rect(cornerRadius: 12))
                     .help("claude --resume \(item.agent.claudeSessionID)")
                 }
             }
@@ -108,8 +110,8 @@ struct FlowRow: View {
 
     private func color(_ s: ReturnState) -> Color {
         switch s {
-        case .returned: .green
-        case .notSeen: .orange
+        case .returned: palette[.live]
+        case .notSeen: palette[.decide]
         case .pending: .secondary
         }
     }

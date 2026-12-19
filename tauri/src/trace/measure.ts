@@ -1,11 +1,43 @@
 import { invoke } from "@tauri-apps/api/core";
 import { motionIsReduced } from "../design/motion.ts";
+import type { WarmSpan } from "../presets/warmScreen.tsx";
 
-export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
+export type StepTime = {
+  step: string;
+  ms: number;
+  scriptMs: number;
+  settledMs: number;
+  droppedFrames: number;
+};
+
+export type SlowFrame = {
+  step: string;
+  ms: number;
+  blockingMs: number;
+  beforeRenderMs: number;
+  callbacksMs: number;
+  layoutPaintMs: number;
+};
+
+export type FrameTiming = {
+  startTime: number;
+  duration: number;
+  blockingDuration: number;
+  renderStart: number;
+  styleAndLayoutStart: number;
+  scriptsMs: number;
+};
+
+export type StepWindow = { step: string; from: number; to: number };
+
+export type LongTask = { ms: number; startMs: number; step: string | null };
+
+export type TaskEntry = { startTime: number; duration: number };
 
 export type TraceReport = {
   steps: StepTime[];
-  longTasks: number[];
+  slowFrames: SlowFrame[];
+  longTasks: LongTask[];
   frames: number;
   droppedFrames: number;
   idleSeconds: number;
@@ -13,7 +45,68 @@ export type TraceReport = {
   idleAnimations: number;
   reducedMotion: boolean;
   windowGlass: WindowGlass;
+  warmUps: WarmUps;
 };
+
+export type WarmMark = {
+  fromMs: number;
+  commitMs: number;
+  toMs: number;
+  step: string | null;
+};
+
+export type WarmUps = {
+  presets: WarmMark | null;
+  sheet: WarmMark | null;
+  routeFromMs: number;
+  routeToMs: number;
+  firstFrameMs: number | null;
+};
+
+export type WarmSpans = {
+  presets: WarmSpan | null;
+  sheet: WarmSpan | null;
+  firstFrameMs: number | null;
+};
+
+export const NO_WARM: WarmSpans = { presets: null, sheet: null, firstFrameMs: null };
+
+export const WARM_WAIT_MS = 5000;
+
+export function warmedOrNot(
+  warmed: Promise<WarmSpans>,
+  wait: (ms: number) => Promise<void>,
+): Promise<WarmSpans> {
+  return Promise.race([warmed, wait(WARM_WAIT_MS).then(() => NO_WARM)]);
+}
+
+export function longTask(entry: TaskEntry, windows: StepWindow[]): LongTask {
+  const end = entry.startTime + entry.duration;
+  const step = windows.find((each) => entry.startTime < each.to && end > each.from);
+  return {
+    ms: Math.round(entry.duration),
+    startMs: Math.round(entry.startTime),
+    step: step?.step ?? null,
+  };
+}
+
+export function warmMark(span: WarmSpan | null, windows: StepWindow[]): WarmMark | null {
+  if (span === null) return null;
+  const step = windows.find(
+    (each) => span.fromMs < Math.round(each.to) && span.toMs > Math.round(each.from),
+  );
+  return { ...span, step: step?.step ?? null };
+}
+
+export function warmUps(spans: WarmSpans, windows: StepWindow[]): WarmUps {
+  return {
+    presets: warmMark(spans.presets, windows),
+    sheet: warmMark(spans.sheet, windows),
+    routeFromMs: Math.round(windows[0]?.from ?? 0),
+    routeToMs: Math.round(windows.at(-1)?.to ?? 0),
+    firstFrameMs: spans.firstFrameMs,
+  };
+}
 
 export type WindowGlass = "mica" | "acrylic" | "nenhum";
 
@@ -30,6 +123,69 @@ export type TraceStop = { at: "ready" } | { at: "step"; index: number } | { at: 
 export const FRAME_GAP_MS = 25;
 export const IDLE_SECONDS = 5;
 export const STEP_SECONDS = 5;
+
+function numberIn(entry: PerformanceEntry, key: string): number | null {
+  const value: unknown = Reflect.get(entry, key);
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function scriptsMs(entry: PerformanceEntry): number {
+  const scripts: unknown = Reflect.get(entry, "scripts");
+  if (!Array.isArray(scripts)) return 0;
+  return scripts.reduce<number>((total, script: unknown) => {
+    if (typeof script !== "object" || script === null) return total;
+    const duration: unknown = Reflect.get(script, "duration");
+    return typeof duration === "number" && Number.isFinite(duration) ? total + duration : total;
+  }, 0);
+}
+
+export function frameTiming(entry: PerformanceEntry): FrameTiming | null {
+  const blockingDuration = numberIn(entry, "blockingDuration");
+  const renderStart = numberIn(entry, "renderStart");
+  const styleAndLayoutStart = numberIn(entry, "styleAndLayoutStart");
+  if (blockingDuration === null || renderStart === null || styleAndLayoutStart === null)
+    return null;
+  return {
+    startTime: entry.startTime,
+    duration: entry.duration,
+    blockingDuration,
+    renderStart,
+    styleAndLayoutStart,
+    scriptsMs: scriptsMs(entry),
+  };
+}
+
+const wholeMs = (value: number) => Math.max(0, Math.round(value));
+
+export async function timeClick(
+  click: () => void,
+  now: () => number = () => performance.now(),
+): Promise<number> {
+  const start = now();
+  click();
+  await Promise.resolve();
+  return wholeMs(now() - start);
+}
+
+export function slowFrame(frame: FrameTiming, windows: StepWindow[]): SlowFrame | null {
+  const end = frame.startTime + frame.duration;
+  const step = windows.find((each) => frame.startTime < each.to && end > each.from);
+  if (step === undefined) return null;
+  const render = frame.renderStart > 0 ? frame.renderStart : end;
+  const layout = frame.styleAndLayoutStart > 0 ? frame.styleAndLayoutStart : render;
+  const callbacksMs = wholeMs(layout - render);
+  const layoutPaintMs = wholeMs(end - layout);
+  const blockingMs = wholeMs(frame.blockingDuration);
+  if (blockingMs + wholeMs(frame.scriptsMs) + callbacksMs + layoutPaintMs === 0) return null;
+  return {
+    step: step.step,
+    ms: wholeMs(frame.duration),
+    blockingMs,
+    beforeRenderMs: wholeMs(render - frame.startTime),
+    callbacksMs,
+    layoutPaintMs,
+  };
+}
 
 export function clickToFrame(checks: FrameCheck[], clicked: number): number | null {
   const first = checks.find((each) => each.shown);
@@ -69,18 +225,49 @@ function byText(scope: ParentNode | null, selector: string, texts: string[]): HT
 
 const openDialog = () => document.querySelector("dialog[open]");
 
-function tab(id: string, title: string): Step {
+function tab(id: string, title: string, step = `aba ${title}`, shown = (): boolean => true): Step {
   const target = () => document.querySelector<HTMLElement>(`[role=tab][data-tab="${id}"]`);
   return {
-    step: `aba ${title}`,
+    step,
     target,
-    done: () => target()?.getAttribute("aria-selected") === "true",
+    done: () => target()?.getAttribute("aria-selected") === "true" && shown(),
   };
 }
+
+const cardName = (card: Element) => card.querySelector("b")?.textContent.trim() ?? "";
+
+function otherPreset(): Step {
+  let wanted = "";
+  return {
+    step: "escolher outro preset",
+    target: () => {
+      const card = document.querySelector<HTMLElement>('.preset-card[aria-pressed="false"]');
+      wanted = card ? cardName(card) : "";
+      return wanted === "" ? null : card;
+    },
+    done: () => {
+      const chosen = document.querySelector('.preset-card[aria-pressed="true"]');
+      return chosen !== null && cardName(chosen) === wanted;
+    },
+  };
+}
+
+const approvalCard = () => document.querySelector("section.approval");
+const waitingRequest = () => document.querySelector(".card.request-build:not(.leaving)");
 
 const ROUTE: Step[] = [
   tab("bridge", "Ponte"),
   tab("requests", "Pedidos"),
+  {
+    step: "negar o pedido",
+    target: () => byText(waitingRequest(), "button", ["Negar"]),
+    done: () => approvalCard() !== null,
+  },
+  {
+    step: "confirmar no Windows Hello",
+    target: () => byText(approvalCard(), "button", ["Aprovar com o Windows Hello"]),
+    done: () => approvalCard() === null && waitingRequest() === null,
+  },
   tab("agents", "Agentes"),
   {
     step: "abrir a folha Nova sessão",
@@ -102,7 +289,17 @@ const ROUTE: Step[] = [
     target: () => byText(openDialog(), "button", ["Cancelar"]),
     done: () => openDialog() === null,
   },
+  tab("presets", "Presets", "aba Presets", () => document.querySelector(".preset-card") !== null),
+  otherPreset(),
+  tab(
+    "agents",
+    "Agentes",
+    "voltar à aba Agentes",
+    () => document.querySelector(".session-row") !== null,
+  ),
 ];
+
+export const ROUTE_STEPS: readonly string[] = ROUTE.map((each) => each.step);
 
 function ready(): boolean {
   const selected = document.querySelector("[role=tab][aria-selected=true]");
@@ -163,7 +360,7 @@ class StepFailed extends Error {
   }
 }
 
-async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
+async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: StepWindow[] }> {
   const stamps: number[] = [];
   let running = true;
   const loop = (stamp: number) => {
@@ -172,24 +369,26 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
   };
   requestAnimationFrame(loop);
   const steps: StepTime[] = [];
+  const windows: StepWindow[] = [];
   try {
     for (const [index, each] of ROUTE.entries()) {
       const target = each.target();
       if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
-      target.click();
+      const scriptMs = await timeClick(() => target.click());
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
       const settledMs = await untilSettled(clicked);
       if (settledMs === null) throw new StepFailed({ at: "step", index });
       const dropped = droppedBetween(stamps, clicked, clicked + settledMs);
-      steps.push({ step: each.step, ms, settledMs, droppedFrames: dropped });
+      steps.push({ step: each.step, ms, scriptMs, settledMs, droppedFrames: dropped });
+      windows.push({ step: each.step, from: clicked, to: performance.now() });
       await sleep(300);
     }
   } finally {
     running = false;
   }
-  return { steps, stamps };
+  return { steps, stamps, windows };
 }
 
 async function idle(): Promise<{ frames: number; animations: number }> {
@@ -216,14 +415,17 @@ async function idle(): Promise<{ frames: number; animations: number }> {
 export function buildReport(
   steps: StepTime[],
   stamps: number[],
-  longTasks: number[],
+  longTasks: LongTask[],
   still: { frames: number; animations: number },
   reducedMotion: boolean,
   windowGlass: WindowGlass,
+  warm: WarmUps,
+  slowFrames: SlowFrame[] = [],
 ): TraceReport {
   return {
     steps,
-    longTasks: longTasks.map((ms) => Math.round(ms)),
+    slowFrames,
+    longTasks,
     frames: stamps.length,
     droppedFrames: droppedFrames(frameGaps(stamps)),
     idleSeconds: IDLE_SECONDS,
@@ -231,30 +433,46 @@ export function buildReport(
     idleAnimations: still.animations,
     reducedMotion,
     windowGlass,
+    warmUps: warm,
   };
 }
 
-export async function traceIfAsked(): Promise<void> {
+export async function traceIfAsked(
+  warmed: Promise<WarmSpans> = Promise.resolve(NO_WARM),
+): Promise<void> {
   const wanted: unknown = await invoke("trace_wanted").catch(() => false);
   if (wanted !== true) return;
-  const longTasks: number[] = [];
+  const tasks: TaskEntry[] = [];
   const watcher = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) longTasks.push(entry.duration);
+    for (const entry of list.getEntries())
+      tasks.push({ startTime: entry.startTime, duration: entry.duration });
   });
   watcher.observe({ type: "longtask" });
+  const frames: FrameTiming[] = [];
+  const frameWatcher = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      const timing = frameTiming(entry);
+      if (timing) frames.push(timing);
+    }
+  });
+  frameWatcher.observe({ type: "long-animation-frame" });
   try {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
-    const { steps, stamps } = await route();
+    const spans = await warmedOrNot(warmed, sleep);
+    const { steps, stamps, windows } = await route();
     const still = await idle();
+    const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
     const reduced = motionIsReduced(document.documentElement, (query) => window.matchMedia(query));
     await invoke("trace_report", {
       report: buildReport(
         steps,
         stamps,
-        longTasks,
+        tasks.map((entry) => longTask(entry, windows)),
         still,
         reduced,
         windowGlassOf(document.documentElement.dataset["glass"]),
+        warmUps(spans, windows),
+        slow,
       ),
     });
   } catch (error) {
@@ -262,5 +480,6 @@ export async function traceIfAsked(): Promise<void> {
     await invoke("trace_failed", { stop }).catch(() => false);
   } finally {
     watcher.disconnect();
+    frameWatcher.disconnect();
   }
 }

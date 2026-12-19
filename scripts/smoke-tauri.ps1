@@ -13,8 +13,10 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+$script:borderSaid = $false
 $settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
+. (Join-Path $PSScriptRoot "windows-clear.ps1")
 
 function Save-Screen([string]$path, $box = $null) {
   Start-Sleep -Milliseconds $settleMs
@@ -77,15 +79,43 @@ function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
   if ($null -eq $top -or $top.Current.NativeWindowHandle -ne $handle.ToInt32()) {
     throw "$what, a janela da Bridge devia estar com o foco, pra o Mica e o Acrylic aparecerem, e o foco está em '$(if ($top) { $top.Current.Name } else { 'nada' })'."
   }
+  $seen = Get-VisibleBox $window $box
   $behind = @()
   $aside = @()
   foreach ($other in @(Get-OtherWindows $process.Id)) {
     $said = "$($other.Said), em $($other.Box)"
-    if ($other.Box.IntersectsWith($box)) { $behind += $said } else { $aside += $said }
+    if ($other.Box.IntersectsWith($seen)) { $behind += $said } else { $aside += $said }
   }
-  if ($behind.Count -gt 0) { throw "$what, nenhuma janela devia ficar atrás da Bridge ($box), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ')." }
+  if ($behind.Count -gt 0) {
+    $hint = if ($env:GITHUB_ACTIONS -ne "true") { " Fora do CI, o smoke não mexe nas suas janelas: feche ou mova essa e rode de novo." } else { "" }
+    throw "$what, nenhuma janela devia ficar atrás da Bridge ($seen), porque o Acrylic desfoca o que está atrás, e estão: $($behind -join '; ').$hint"
+  }
   if ($aside.Count -gt 0) { Write-Host "$what, fora da janela da Bridge e fora do print: $($aside -join '; ')." }
-  return $box
+  return $seen
+}
+
+function Get-VisibleBox([System.Windows.Automation.AutomationElement]$window, $box) {
+  $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  $inner = $null
+  $from = "pela barra de título"
+  $child = $walker.GetFirstChild($window)
+  while ($null -ne $child -and $null -eq $inner) {
+    if ($child.Current.ControlType.Id -eq [System.Windows.Automation.ControlType]::TitleBar.Id) { $inner = $child.Current.BoundingRectangle }
+    $child = $walker.GetNextSibling($child)
+  }
+  if ($null -eq $inner) {
+    $from = "pela página da Bridge"
+    $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+    $page = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $kind)
+    if ($null -ne $page) { $inner = $page.Current.BoundingRectangle }
+  }
+  $side = if ($null -ne $inner) { [math]::Round($inner.Left - $box.Left) } else { -1 }
+  if ($side -le 0 -or $side -gt 16) {
+    if (-not $script:borderSaid) { Write-Host "o print usa a caixa inteira da janela: a borda invisível não deu pra medir (pela barra de título nem pela página, deu $side)."; $script:borderSaid = $true }
+    return $box
+  }
+  if (-not $script:borderSaid) { Write-Host "o print tira a borda invisível da janela: $side px à esquerda, à direita e embaixo, medida $from."; $script:borderSaid = $true }
+  return New-Object System.Windows.Rect ($box.Left + $side), $box.Top, ($box.Width - 2 * $side), ($box.Height - $side)
 }
 
 function Get-BridgeWindow([System.Diagnostics.Process]$process) {
@@ -105,64 +135,6 @@ function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
     $top = $parent
   }
   return $null
-}
-
-function Get-OtherWindows([int]$keep) {
-  $skip = @("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW")
-  $root = [System.Windows.Automation.AutomationElement]::RootElement
-  $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-  foreach ($other in $windows) {
-    try {
-      $about = $other.Current
-      $box = $about.BoundingRectangle
-      if ($about.ProcessId -eq $keep -or $skip -contains $about.ClassName -or $about.IsOffscreen -or $box.IsEmpty) { continue }
-      $pattern = $null
-      if ($other.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) { continue }
-      [pscustomobject]@{ Element = $other; ClassName = $about.ClassName; Box = $box; Said = "'$($about.Name)' ($($about.ClassName), pid $($about.ProcessId))" }
-    }
-    catch [System.Windows.Automation.ElementNotAvailableException] {
-      # A janela fechou enquanto era lida, então ela já não está à vista.
-    }
-  }
-}
-
-function Clear-OtherWindows([int]$keep) {
-  $passes = if ($env:GITHUB_ACTIONS -eq "true") { 3 } else { 1 }
-  for ($pass = 1; $pass -le $passes; $pass++) {
-    $left = @(Get-OtherWindows $keep)
-    if ($left.Count -eq 0) { return }
-    Clear-WindowsOnce $left
-    Start-Sleep -Milliseconds 500
-  }
-}
-
-function Clear-WindowsOnce($windows) {
-  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  foreach ($other in $windows) {
-    $done = "ficou onde estava"
-    try {
-      $state = $null
-      $move = $null
-      $hasState = $other.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$state)
-      if ($hasState -and $env:GITHUB_ACTIONS -eq "true" -and $other.ClassName -eq "#32770") {
-        $state.Close()
-        $done = "fechada, porque é um diálogo que a máquina do CI deixou aberto"
-      }
-      elseif ($hasState -and $state.Current.CanMinimize) {
-        $state.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Minimized)
-        $done = "minimizada"
-      }
-      elseif ($other.Element.TryGetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern, [ref]$move) -and $move.Current.CanMove) {
-        $move.Move($screen.Right + 100, $screen.Bottom + 100)
-        $done = "movida pra fora da tela"
-      }
-    }
-    catch {
-      # Uma janela que não deixa mexer fica onde está; a checagem do fim diz se ela ficou atrás da Bridge.
-      $done = "ficou onde estava ($($_.Exception.Message))"
-    }
-    Write-Host "antes do print, a janela $($other.Said), em $($other.Box): $done."
-  }
 }
 
 function Read-Window([IntPtr]$handle, [switch]$Visible) {
@@ -289,15 +261,40 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
+function Find-Kind([System.Diagnostics.Process]$app, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $window = Get-BridgeWindow $app
+  if ($null -eq $window) { return $null }
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  $typed = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+  return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($named, $typed))
+}
+
 function Show-Named($page, [string]$name, [System.Windows.Automation.ControlType]$kind) {
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($page.App.MainWindowHandle)
-  $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
-  $typed = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), $kind
-  $both = New-Object System.Windows.Automation.AndCondition $named, $typed
-  $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $both)
-  if ($null -eq $element) { Fail-Page $page "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele. O que ela diz: $($page.Texts -join ' | ')" }
+  $found = @{ Element = $null }
+  $app = $page.App
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Element = Find-Kind $app $name $kind)) }
+  $showing = Wait-Page $app $ready "antes de rolar até '$name'"
+  if (-not $showing.Ready) { Fail-Page $showing "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele em $LoadSeconds s. O que ela diz: $($showing.Texts -join ' | ')" }
   $scroll = $null
-  if ($element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $element.SetFocus() }
+  if ($found.Element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $found.Element.SetFocus() }
+}
+
+function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+  $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
+  $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+  if ($null -eq $button) { return $null }
+  if (-not (Test-OnScreen $button.Current.IsOffscreen $button.Current.BoundingRectangle $window.Current.BoundingRectangle)) { return $null }
+  return $button
+}
+
+function Invoke-Named($page, [string]$name) {
+  $found = @{ Button = $null }
+  $app = $page.App
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Named $app $name)) }
+  $pressing = Wait-Page $app $ready "antes de apertar '$name'" -Visible
+  if (-not $pressing.Ready) { Fail-Page $pressing "a janela dizia '$name', mas a acessibilidade não achou esse botão à vista em $LoadSeconds s. O que ela diz: $($pressing.Texts -join ' | ')" }
+  $found.Button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
 function Get-WebViewCount {
@@ -359,8 +356,16 @@ try {
   if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
   $left = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   if ($Demo -and -not (Test-Path -LiteralPath $left)) { throw "na demonstração, a pasta $left devia existir com o app aberto." }
+  $closeLog = Get-AppLog $app $Demo.IsPresent
+  $closeAsked = Get-Date
+  $closing = [System.Diagnostics.Stopwatch]::StartNew()
   if (-not $app.CloseMainWindow()) { throw "o app não recebeu o pedido de fechar." }
-  if (-not $app.WaitForExit(5000)) { throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido." }
+  if (-not $app.WaitForExit(5000)) {
+    $said = @(Get-LinesSince $closeLog $closeAsked | Select-Object -Last 25)
+    $story = if ($said.Count -gt 0) { $said -join "`n" } else { "nenhuma linha depois do pedido ($closeLog)." }
+    throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido. O bridge.log desde o pedido:`n$story"
+  }
+  Write-Output "o fechar: o app saiu $([math]::Round($closing.Elapsed.TotalSeconds, 2)) s depois do pedido."
   if ($Demo -and (Test-Path -LiteralPath $left)) { throw "a demonstração fechou e deixou a pasta $left pra trás." }
   Write-Output "a Bridge em Tauri abriu, ficou de pé $Seconds s, disse '$wanted' e fechou (pid $($app.Id))."
 }
@@ -375,10 +380,12 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
-        $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "na demonstração, na aba '$section' ($theme)"
+        $title = "Seus agentes est$([char]0xE3)o no Mac"
+        $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "bridge" -or $seen -contains $title) } "na demonstração, na aba '$section' ($theme)"
         $box = if ($page.Ready) { Set-ShotFrame $tab "na aba '$section' ($theme)" } else { $null }
         Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png") $box
-        if (-not $page.Ready) { Fail-Page $page "na demonstração, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+        if ($page.Texts -notcontains "Agentes" -or $page.Texts -notcontains "Ajustes") { Fail-Page $page "na demonstração, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+        if (-not $page.Ready) { Fail-Page $page "na demonstração, a Ponte ($theme) devia ter o título '$title', que diz onde estão os agentes. O que ela diz: $($page.Texts -join ' | ')" }
       }
       finally {
         if (-not $tab.HasExited) { & taskkill /PID $tab.Id /T /F | Out-Null }
@@ -440,24 +447,48 @@ if ($Demo) {
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
   }
-  $palette = "channels-dark"
-  $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-dark", "--demo-palette", $palette)
-  try {
-    $page = Wait-Page $themed { param($seen) $seen -contains "Agentes" } "com --demo-palette $palette"
-    $said = "Tema na primeira pintura: $palette."
-    $lines = @()
-    $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    while ($clock.Elapsed.TotalSeconds -lt 10) {
-      $lines = @(Get-LinesSince $page.Log $themed.StartTime | Where-Object { $_.EndsWith($said) })
-      if ($lines.Count -gt 0) { break }
-      Start-Sleep -Milliseconds 500
+  foreach ($sample in @(@("nocturne-rose", "dark", "Nocturne Rose", "Tema escuro"), @("sunlit-parchment", "light", "Sunlit Parchment", "Tema claro"))) {
+    $palette = $sample[0]
+    $side = $sample[1]
+    $themeName = $sample[2]
+    $grid = $sample[3]
+    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette)
+    try {
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), antes de rolar até a grade"
+      if (-not $page.Ready) { Fail-Page $page "a Ajustes com --demo-palette $palette ($side) devia ter o cartão Aparência com '$grid' e '$themeName'. O que ela diz: $($page.Texts -join ' | ')" }
+      Show-Named $page $themeName ([System.Windows.Automation.ControlType]::Button)
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), depois de rolar até a grade" -Visible
+      $box = if ($page.Ready) { Set-ShotFrame $themed "na grade '$grid' ($palette)" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-settings-$side-$palette-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "depois de rolar, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
     }
-    Save-Screen (Join-Path $shots "bridge-windows-theme-$palette-$sha.png")
-    if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette, a aba Agentes devia aparecer. O que ela diz: $($page.Texts -join ' | ')" }
-    if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette, o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
+    finally {
+      if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+    }
   }
-  finally {
-    if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+  foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"))) {
+    $palette = $sample[0]
+    $side = $sample[1]
+    $here = "Windows: voc$([char]0xEA) est$([char]0xE1) aqui"
+    $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-$side", "--demo-palette", $palette)
+    try {
+      $page = Wait-Page $themed { param($seen) $seen -contains $here } "com --demo-palette $palette ($side)"
+      $said = "Tema na primeira pintura: $palette."
+      $lines = @()
+      $clock = [System.Diagnostics.Stopwatch]::StartNew()
+      while ($clock.Elapsed.TotalSeconds -lt 10) {
+        $lines = @(Get-LinesSince $page.Log $themed.StartTime | Where-Object { $_.EndsWith($said) })
+        if ($lines.Count -gt 0) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      $box = if ($page.Ready) { Set-ShotFrame $themed "com --demo-palette $palette ($side)" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-agents-$side-$palette-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'. O que ela diz: $($page.Texts -join ' | ')" }
+      if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette ($side), o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
+    }
+    finally {
+      if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+    }
   }
   $said = "Texto na primeira pintura: maximo, movimento reduzido."
   foreach ($theme in @("light", "dark")) {
@@ -615,6 +646,50 @@ if ($Demo) {
   finally {
     if (-not $alerted.HasExited) { & taskkill /PID $alerted.Id /T /F | Out-Null }
   }
+  $ending = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    $isStop = { param($name) $name -like "Parar a sess$([char]0xE3)o *" -and $name -notlike "* no Mac" -and $name -notlike "*[?]" }
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { & $isStop $_ }).Count -gt 0 } "antes do Parar"
+    if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar a sessão …' numa sessão do Windows. O que ela diz: $($page.Texts -join ' | ')" }
+    $stop = @($page.Texts | Where-Object { & $isStop $_ })[0]
+    Invoke-Named $page $stop
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar a sess$([char]0xE3)o *[?]" }).Count -gt 0 } "depois do Parar" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-end-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "o 'Parar' devia abrir o cartão vermelho 'Parar a sessão …?'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $ending.HasExited) { & taskkill /PID $ending.Id /T /F | Out-Null }
+  }
+  $removing = Open-Bridge @("--demo", "--section", "presets")
+  try {
+    $page = Wait-Page $removing { param($seen) $seen -contains "Duplicar" } "antes do Duplicar"
+    if (-not $page.Ready) { Fail-Page $page "a aba Presets devia ter o botão 'Duplicar'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Duplicar"
+    $page = Wait-Page $removing { param($seen) $seen -contains "Apagar" } "depois do Duplicar"
+    if (-not $page.Ready) { Fail-Page $page "a cópia do preset devia ter o botão 'Apagar'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Apagar"
+    $page = Wait-Page $removing { param($seen) @($seen | Where-Object { $_ -like "Apagar o preset *[?]" }).Count -gt 0 } "depois do Apagar" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-preset-remove-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "o 'Apagar' devia abrir o cartão 'Apagar o preset …?'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $removing.HasExited) { & taskkill /PID $removing.Id /T /F | Out-Null }
+  }
+  $closing = Open-Bridge @("--demo", "--section", "bridge")
+  try {
+    $page = Wait-Page $closing { param($seen) $seen -contains "Seus agentes est$([char]0xE3)o no Mac" -and $seen -contains "Desligar tudo" } "antes do Desligar tudo"
+    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o título 'Seus agentes estão no Mac' e o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page "Desligar tudo"
+    $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "depois do Desligar tudo" -Visible
+    if (-not $page.Ready) { Fail-Page $page "o 'Desligar tudo' devia abrir a confirmação 'Desligar todos os agentes?'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Seconds 2
+    $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "2 s depois do Desligar tudo" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-day-end-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "a confirmação 'Desligar todos os agentes?' sumiu 2 s depois de abrir. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $closing.HasExited) { & taskkill /PID $closing.Id /T /F | Out-Null }
+  }
   $freeing = Open-Bridge @("--demo", "--demo-free", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
@@ -639,7 +714,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build, do cartão do Parar e do Apagar um preset em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {

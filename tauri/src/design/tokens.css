@@ -18,6 +18,7 @@
   --text-caption2: calc(10.5px * var(--text-scale));
   --text-pair-code: calc(28px * var(--text-scale));
 
+  --corner-hero: 32px;
   --corner-card: 20px;
   --corner-computer: 18px;
   --corner-panel: 16px;
@@ -37,14 +38,18 @@
     var(--windows-accent-on-dark, #60cdff)
   );
   --on-accent: light-dark(#fff, #000);
+  --switch-thumb: #fff;
+  --switch-thumb-shadow: rgb(0 0 0 / 0.25);
   --green: light-dark(#1f8f3a, #30d158);
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
   --purple: light-dark(#af52de, #bf5af2);
+  --pink: light-dark(#ff2d55, #ff375f);
   --badge-red: light-dark(#ff3b30, #ff453a);
   --on-badge: #fff;
   --on-green: light-dark(#fff, #07140a);
   --on-red: light-dark(#fff, #1a0505);
+  --on-pink: #fff;
   --channels: light-dark(#6d4fc9, #c4b5fd);
 
   --role-lead: light-dark(#9a7400, #ffd43b);
@@ -71,11 +76,24 @@
   --backdrop-purple: light-dark(#af52de, #bf5af2);
   --backdrop-pink: light-dark(#ff2d55, #ff375f);
   --backdrop-green: light-dark(#34c759, #30d158);
+  --thumb-bridge-light-base: rgb(247 247 247);
+  --thumb-bridge-light-card: rgb(255 255 255 / 0.7);
+  --thumb-bridge-light-blue: rgb(0 122 255 / 0.3);
+  --thumb-bridge-light-purple: rgb(175 82 222 / 0.3);
+  --thumb-bridge-light-pink: rgb(255 45 85 / 0.25);
+  --thumb-bridge-dark-base: rgb(31 31 31);
+  --thumb-bridge-dark-card: rgb(51 51 51 / 0.7);
+  --thumb-bridge-dark-blue: rgb(10 132 255 / 0.3);
+  --thumb-bridge-dark-purple: rgb(191 90 242 / 0.3);
+  --thumb-bridge-dark-pink: rgb(255 55 95 / 0.25);
   --scrim: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
+  --inset: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35));
   --menu-surface: light-dark(rgb(250 250 252), rgb(38 38 44));
   --edge-fade: #000;
 
-  --glass: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.07));
+  --glass: light-dark(rgb(255 255 255 / 0.97), rgb(18 16 20 / 0.86));
+  --card-border: light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.4));
+  --divider: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.085));
   --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
   --glass-shadow: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
   --glass-blur: blur(24px) saturate(170%);
@@ -147,7 +165,10 @@
   --backdrop-green: var(--theme-c-green);
   --scrim: var(--theme-scrim);
   --menu-surface: var(--theme-bg-3);
-  --glass: rgb(from var(--theme-bg-2) r g b / 0.86);
+  --glass: light-dark(
+    rgb(from var(--theme-bg-2) r g b / 0.97),
+    rgb(from var(--theme-bg-2) r g b / 0.86)
+  );
   --glass-edge: var(--theme-line-2);
 }
 

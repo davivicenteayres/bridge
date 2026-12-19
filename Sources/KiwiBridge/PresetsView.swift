@@ -58,7 +58,7 @@ struct PresetsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Presets").font(.largeTitle.bold()).padding(.bottom, 6)
+            Text("Presets").scaledFont(.largeTitle) { $0.bold() }.padding(.bottom, 6)
             ForEach(editor.presets) { preset in
                 PresetCard(
                     preset: preset.id == editor.selectedID ? editor.draft : preset,
@@ -80,7 +80,7 @@ struct PresetsView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             Text("Um preset diz como o agente nasce. Vale em todos os seus computadores.")
-                .font(.callout).foregroundStyle(.secondary)
+                .scaledFont(.callout).foregroundStyle(.secondary)
                 .padding(.top, 12)
         }
     }
@@ -97,8 +97,8 @@ struct PresetsView: View {
                         .textFieldStyle(.roundedBorder).frame(width: 220)
                     TextField("atalho", text: $editor.draft.shortcut)
                         .textFieldStyle(.roundedBorder).frame(width: 80)
-                        .font(.body.monospaced())
-                    Text(shortcutHint).font(.callout).foregroundStyle(.secondary)
+                        .scaledFont(.body) { $0.monospaced() }
+                    Text(shortcutHint).scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
             row("Programa", "quem roda o agente") {
@@ -107,7 +107,7 @@ struct PresetsView: View {
                         Text("Claude Code").tag("claude")
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    Text("os outros entram depois").font(.callout).foregroundStyle(.secondary)
+                    Text("os outros entram depois").scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
             row("Modelo") {
@@ -151,8 +151,8 @@ struct PresetsView: View {
                                 ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
                                 : "O agente pergunta antes de rodar comandos e mudar arquivos."
                         )
-                        .font(.callout)
-                        .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .scaledFont(.callout)
+                        .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
                     }
                 }
             }
@@ -163,14 +163,14 @@ struct PresetsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(EloSessionTexts.presetSwitch).bold()
                         Text(editor.draft.openFromOutside ? EloSessionTexts.presetOn : EloSessionTexts.presetOff)
-                            .font(.callout)
+                            .scaledFont(.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             row("Instruções extras", "o que ele ouve ao nascer") {
                 TextEditor(text: $editor.draft.extraInstructions)
-                    .font(.body)
+                    .scaledFont(.body)
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .frame(minHeight: 70, maxHeight: 120)
@@ -185,22 +185,22 @@ struct PresetsView: View {
                         ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                     }
                     .labelsHidden().frame(width: 220)
-                    Text("a personalidade com que ele entra nos canais").font(.callout).foregroundStyle(.secondary)
+                    Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
                 Label(why, systemImage: "exclamationmark.circle.fill")
-                    .foregroundStyle(.orange).font(.callout).padding(.top, 10)
+                    .foregroundStyle(.decide).scaledFont(.callout).padding(.top, 10)
             }
             Label(
                 "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
                 systemImage: "lock.fill"
             )
-            .font(.callout).foregroundStyle(.secondary)
+            .scaledFont(.callout).foregroundStyle(.secondary)
             .padding(.top, 22)
         }
         .padding(24)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 
     private var header: some View {
@@ -208,11 +208,11 @@ struct PresetsView: View {
             AgentAvatar(role: editor.draft.role, size: 52)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).font(.title.bold())
+                    Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).scaledFont(.title) { $0.bold() }
                     if editor.hasChanges {
-                        Text("não salvo").font(.caption.bold()).foregroundStyle(.orange)
+                        Text("não salvo").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
                             .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(.orange.opacity(0.15), in: .capsule)
+                            .background(.decide.opacity(0.15), in: .capsule)
                     }
                 }
                 Text(editor.saved.summary).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct PresetsView: View {
                 .help(editor.hasChanges ? "Salve antes de duplicar" : "Uma cópia, que nasce pedindo confirmação")
             Button("Salvar") { save() }
                 .buttonStyle(.glassProminent)
-                .tint(.green)
+                .tint(Tone.live)
                 .disabled(!editor.canSave)
                 .keyboardShortcut("s", modifiers: .command)
         }
@@ -251,9 +251,9 @@ struct PresetsView: View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
+                    Text(title).scaledFont(.headline)
                     if let hint {
-                        Text(hint).font(.caption).foregroundStyle(.secondary)
+                        Text(hint).scaledFont(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -261,7 +261,7 @@ struct PresetsView: View {
                 content().frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 12)
-            if divider { Divider() }
+            if divider { ThemeLine() }
         }
     }
 
@@ -325,6 +325,7 @@ struct PresetsView: View {
 }
 
 struct PresetCard: View {
+    @Environment(\.palette) private var palette
     let preset: Preset
     let selected: Bool
     let edited: Bool
@@ -336,20 +337,20 @@ struct PresetCard: View {
                 AgentAvatar(role: preset.role, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preset.name.isEmpty ? "Sem nome" : preset.name).bold()
-                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(preset.contextWindow / 1000)k")
-                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
+                        .scaledFont(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer(minLength: 4)
                 if edited {
-                    Circle().fill(.orange).frame(width: 7, height: 7).accessibilityLabel("não salvo")
+                    Circle().fill(.decide).frame(width: 7, height: 7).accessibilityLabel("não salvo")
                 }
                 if preset.openFromOutside {
-                    Image(systemName: "pc").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "pc").scaledFont(.caption).foregroundStyle(.secondary)
                         .help(EloSessionTexts.presetSwitch)
                         .accessibilityLabel(EloSessionTexts.presetSwitch)
                 }
                 if preset.skipPermissions {
-                    Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.orange)
+                    Image(systemName: "bolt.fill").scaledFont(.caption).foregroundStyle(.decide)
                         .help("Age sem pedir confirmação")
                         .accessibilityLabel("Age sem pedir confirmação")
                 }
@@ -360,13 +361,15 @@ struct PresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
-        .glassEffect(selected ? .regular.tint(.green.opacity(0.18)) : .regular, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.green.opacity(0.7) : .clear, lineWidth: 1.5))
+        .glassEffect(selected ? .regular.tint(accent.opacity(0.18)) : palette.glass, in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? accent.opacity(0.7) : .clear, lineWidth: 1.5))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 extension PresetCard {
+    var accent: Color { palette.accent ?? .accentColor }
+
     var accessibilityText: String {
         var parts = [
             preset.name.isEmpty ? "Sem nome" : preset.name, preset.model.label,
@@ -380,8 +383,11 @@ extension PresetCard {
 }
 
 struct WindowSlider: View {
+    @Environment(\.palette) private var palette
     @Binding var tokens: Int
     private static let marks = [200_000, 400_000, 600_000, 800_000, 1_000_000]
+
+    private var accent: Color { palette.accent ?? .accentColor }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -396,13 +402,13 @@ struct WindowSlider: View {
             HStack(spacing: 0) {
                 ForEach(Self.marks, id: \.self) { mark in
                     Text(Self.text(mark))
-                        .font(.caption.weight(mark == tokens ? .bold : .regular))
-                        .foregroundStyle(mark == tokens ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                        .scaledFont(.caption) { [bold = mark == tokens] in $0.weight(bold ? .bold : .regular) }
+                        .foregroundStyle(mark == tokens ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                 }
             }
             if !Self.marks.contains(tokens) {
-                Text(Self.text(tokens)).font(.caption.bold()).foregroundStyle(.green).monospacedDigit()
+                Text(Self.text(tokens)).scaledFont(.caption) { $0.bold() }.foregroundStyle(accent).monospacedDigit()
             }
         }
         .frame(minWidth: 300, maxWidth: 440)
@@ -430,12 +436,12 @@ struct ToolChips: View {
 
     private func chip(_ text: String, on: Bool) -> some View {
         Text(text)
-            .font(.callout.weight(.medium))
+            .scaledFont(.callout) { $0.weight(.medium) }
             .strikethrough(!on)
-            .foregroundStyle(on ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(on ? AnyShapeStyle(.live) : AnyShapeStyle(.tertiary))
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
-            .background((on ? Color.green : Color.secondary).opacity(0.12), in: .capsule)
+            .background(on ? AnyShapeStyle(.live.opacity(0.12)) : AnyShapeStyle(Color.secondary.opacity(0.12)), in: .capsule)
             .accessibilityLabel(on ? text : "\(text), fora")
     }
 }

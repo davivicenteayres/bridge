@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bridge_core::autostart::{FIRST_REPORT_LIMIT, NO_REPORT_LINE, PageWaiter, starts_in_the_tray};
+use bridge_core::demo::DemoAnswered;
 use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
     KeyState, MacMover, demo_ask,
@@ -19,16 +20,23 @@ pub struct Elo {
     approvals: Arc<Approvals>,
     screen: Arc<Mutex<Option<CardChannel>>>,
     demo: bool,
+    answered: DemoAnswered,
 }
 
 impl Elo {
     pub fn mover(&self) -> Option<Arc<dyn MacMover>> {
         if self.demo {
-            return Some(Arc::new(DemoMover));
+            return Some(Arc::new(DemoMover {
+                answered: self.answered.clone(),
+            }));
         }
         self.link
             .client()
             .map(|client| Arc::new(client) as Arc<dyn MacMover>)
+    }
+
+    pub fn answered(&self) -> DemoAnswered {
+        self.answered.clone()
     }
 
     pub fn link(&self) -> Arc<EloLink> {
@@ -45,6 +53,7 @@ impl Elo {
             approvals: Arc::new(Approvals::new(Arc::new(hello::Hello))),
             screen: Arc::default(),
             demo: false,
+            answered: DemoAnswered::default(),
         }
     }
 
@@ -54,6 +63,7 @@ impl Elo {
             approvals: Arc::new(Approvals::new(Arc::new(DemoHello))),
             screen: Arc::default(),
             demo: true,
+            answered: DemoAnswered::default(),
         }
     }
 }

@@ -1,21 +1,28 @@
 import type { ReactNode } from "react";
 
-export type Tint = "orange" | "red";
+export type Tint = "orange" | "red" | "pink";
 
 export function Glass({
   children,
   className,
   tint,
   label,
+  gone = false,
 }: {
   children: ReactNode;
   className?: string | undefined;
   tint?: Tint | undefined;
   label?: string;
+  gone?: boolean;
 }) {
   const classes = ["glass", className, tint ? `tint-${tint}` : undefined].filter(Boolean).join(" ");
   return (
-    <section className={classes} aria-label={label}>
+    <section
+      className={classes}
+      aria-label={label}
+      inert={gone || undefined}
+      aria-hidden={gone || undefined}
+    >
       {children}
     </section>
   );

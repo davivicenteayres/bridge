@@ -20,9 +20,9 @@ struct EloPairSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(SettingsTexts.eloPairTitle, systemImage: "touchid")
-                .font(.title2.bold())
+                .scaledFont(.title2) { $0.bold() }
             Text(SettingsTexts.eloPair)
-                .font(.callout)
+                .scaledFont(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 6) {
@@ -32,28 +32,28 @@ struct EloPairSheet: View {
                     .textSelection(.enabled)
                     .accessibilityLabel("Código \(request.code.map(String.init).joined(separator: " "))")
                 Text("chave \"\(request.key)\"")
-                    .font(.caption)
+                    .scaledFont(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 16))
+            .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 16))
             if let replaces = request.replaces {
                 Text(
                     "Substitui a chave \"\(request.key)\" registrada em \(replaces.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Format.locale)))."
                 )
-                .font(.callout)
+                .scaledFont(.callout)
                 .foregroundStyle(.secondary)
             }
             Label(SettingsTexts.eloPairCheck, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(.orange)
+                .scaledFont(.callout)
+                .foregroundStyle(.decide)
                 .fixedSize(horizontal: false, vertical: true)
             if let notice = model.eloNotice {
-                Text(notice).font(.callout).foregroundStyle(.secondary)
+                Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
             }
             HStack {
-                Text("Vale por 5 minutos.").font(.caption).foregroundStyle(.tertiary)
+                Text("Vale por 5 minutos.").scaledFont(.caption).foregroundStyle(.tertiary)
                 Spacer()
                 Button("Recusar") {
                     Task { await model.declinePairing(request) }
@@ -85,10 +85,10 @@ struct EloPairClashSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(SettingsTexts.eloPairTitle, systemImage: "exclamationmark.triangle.fill")
-                .font(.title2.bold())
-                .foregroundStyle(.orange)
+                .scaledFont(.title2) { $0.bold() }
+                .foregroundStyle(.decide)
             Text(SettingsTexts.eloPairClash)
-                .font(.callout)
+                .scaledFont(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()

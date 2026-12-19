@@ -46,7 +46,7 @@ struct NewSessionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Nova sessão no \(computer.name)").font(.title2.bold())
+                Text("Nova sessão no \(computer.name)").scaledFont(.title2) { $0.bold() }
                 Text("Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.").foregroundStyle(.secondary)
             }
 
@@ -64,8 +64,8 @@ struct NewSessionSheet: View {
                     if preset.skipPermissions {
                         LabeledContent("") {
                             Label("Age sem pedir confirmação", systemImage: "bolt.fill")
-                                .font(.callout)
-                                .foregroundStyle(.orange)
+                                .scaledFont(.callout)
+                                .foregroundStyle(.decide)
                         }
                     }
                 }
@@ -73,7 +73,7 @@ struct NewSessionSheet: View {
                     HStack {
                         TextField("", text: $folder, prompt: Text(computer == .mac ? "/caminho/do/projeto" : #"C:\caminho\do\projeto"#))
                             .textFieldStyle(.roundedBorder)
-                            .font(.callout.monospaced())
+                            .scaledFont(.callout) { $0.monospaced() }
                         if computer == .mac {
                             Button("Escolher…", action: chooseFolder)
                         }
@@ -87,11 +87,11 @@ struct NewSessionSheet: View {
                 LabeledContent("Convite do canal") {
                     VStack(alignment: .leading, spacing: 4) {
                         TextEditor(text: $invite)
-                            .font(.callout)
+                            .scaledFont(.callout)
                             .frame(height: 84)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
                         Text("É a primeira coisa que a sessão lê. A Bridge não guarda o convite.")
-                            .font(.caption)
+                            .scaledFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -101,7 +101,7 @@ struct NewSessionSheet: View {
             if let step, !triedHere {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(step.acceptWhy(on: device), systemImage: "hand.raised.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.decide)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.acceptButton) {
                         switch step {
@@ -116,19 +116,19 @@ struct NewSessionSheet: View {
             } else if let step {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("\(step.acceptFailed(on: device)) \(step.why(on: device))", systemImage: "hand.raised.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.decide)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.button(on: device)) {
                         stepNote = model.open(step, folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
                     }
                     .buttonStyle(.glass)
                     if let stepNote {
-                        Text(stepNote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(stepNote).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else if let shown = presetProblem ?? problem {
                 Label(shown, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.decide)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

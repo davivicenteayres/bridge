@@ -10,6 +10,7 @@ use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
 use super::command::{Command, NoArgs, Park, Request, Session, Sessions, Start};
+use crate::demo::DemoAnswered;
 use crate::log::Level;
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
@@ -149,7 +150,10 @@ impl Drop for MoveTurn<'_> {
 
 pub const MOVING: &str = "Já tem uma ação no Mac em andamento. Espere ela terminar.";
 
-pub struct DemoMover;
+#[derive(Default)]
+pub struct DemoMover {
+    pub answered: DemoAnswered,
+}
 
 impl MacMover for DemoMover {
     fn announced(&self) -> Vec<String> {
@@ -206,6 +210,9 @@ impl MacMover for DemoMover {
         _signature: &'a [u8],
         on_event: &'a mut (dyn FnMut(Progress) + Send),
     ) -> MoverFuture<'a, Box<RawValue>> {
+        if matches!(command, Command::BuildApprove(_) | Command::BuildDeny(_)) {
+            self.answered.answer();
+        }
         let sessions = match command {
             Command::CrossingToWindowsBatch(batch) => batch.sessions.as_slice(),
             _ => &[],

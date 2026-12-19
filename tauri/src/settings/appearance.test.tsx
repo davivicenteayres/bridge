@@ -164,6 +164,27 @@ test("the card says the agreed words, marks the choices and shows the Bridge loo
   expect(page.indexOf("Bridge</span>")).toBeLessThan(page.indexOf("Channels Dark"));
 });
 
+test("each thumbnail draws like the Mac one: the theme's ground, a card and four dots, and the Bridge look on its own side", () => {
+  const page = renderToStaticMarkup(
+    <AppearanceCardView
+      state={{ state: "read", view, saving: false, problem: null }}
+      onMode={() => {}}
+      onTheme={() => {}}
+      onTextSize={() => {}}
+      onMotion={() => {}}
+    />,
+  );
+  const rose = themeBook.themes.find((theme) => theme.id === "nocturne-rose");
+  expect(rose).toBeDefined();
+  for (const token of ["bg", "bg-2", "accent", "live", "decide", "alert"]) {
+    expect(page).toContain(`background:${rose?.colors[token] ?? "missing"}`);
+  }
+  expect(page.match(/data-token=/g)?.length).toBe(4 * enabledThemes.length);
+  expect(page).toContain('class="theme-thumb bridge-thumb" data-side="dark"');
+  expect(page).toContain('class="theme-thumb bridge-thumb" data-side="light"');
+  expect(page).not.toContain("<svg");
+});
+
 test("the sizes are the five of the shared file, with the Mac's names, smallest first", () => {
   expect(textSizes.map((size) => [size.id, size.name, size.scale])).toEqual([
     ["pequeno", "Pequeno", 0.91],

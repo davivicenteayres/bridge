@@ -2,6 +2,7 @@ import BridgeCore
 import SwiftUI
 
 struct MenuBarPanel: View {
+    @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
     @Environment(\.openWindow) private var openWindow
@@ -10,8 +11,8 @@ struct MenuBarPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Circle().fill(model.mode == .code ? .green : model.mode == .game ? .purple : .gray).frame(width: 10, height: 10)
-                Text(modeTitle).font(.headline)
+                Circle().fill(model.mode == .code ? palette[.live] : model.mode == .game ? .purple : .gray).frame(width: 10, height: 10)
+                Text(modeTitle).scaledFont(.headline)
                 Spacer()
                 if model.isRefreshing || model.isSwitching { ProgressView().controlSize(.mini) }
             }
@@ -31,16 +32,16 @@ struct MenuBarPanel: View {
                         PhaseBadge(phase: request.phase, size: 24)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(request.commandLine) · \(request.request?.repo ?? request.channel)").bold().lineLimit(1)
-                            Text("@\(request.from) · \(RequestStyle.short(request))").font(.caption).foregroundStyle(.secondary)
+                            Text("@\(request.from) · \(RequestStyle.short(request))").scaledFont(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").scaledFont(.caption).foregroundStyle(.tertiary)
                     }
                     .padding(10)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.tint(RequestStyle.color(request.phase).opacity(0.15)), in: .rect(cornerRadius: 14))
+                .glassEffect(.regular.tint(RequestStyle.color(request.phase, palette).opacity(0.15)), in: .rect(cornerRadius: 14))
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
 
@@ -49,20 +50,20 @@ struct MenuBarPanel: View {
             } else if let confirm = confirmGame {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(confirmText(confirm))
-                        .font(.callout)
+                        .scaledFont(.callout)
                     HStack {
                         Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
                         Button("Confirmar") {
                             model.switchMode(to: confirm); confirmGame = nil
                         }
-                        .buttonStyle(.glassProminent).tint(.red)
+                        .buttonStyle(.glassProminent).tint(Tone.alert)
                     }
                 }
             } else {
                 ModeButtons(confirmGame: $confirmGame, compact: true)
             }
 
-            Divider()
+            ThemeLine()
             HStack {
                 Button("Abrir a Bridge") {
                     openWindow(id: "main")
@@ -75,7 +76,7 @@ struct MenuBarPanel: View {
         }
         .padding(16)
         .frame(width: 320)
-        .animation(.smooth, value: gate.current)
+        .moving(.smooth, value: gate.current)
     }
 
     private func confirmText(_ target: ModeTarget) -> String {

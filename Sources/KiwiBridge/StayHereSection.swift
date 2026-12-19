@@ -18,7 +18,7 @@ struct StayHereSection: View {
         SettingsCard("Nunca sai daqui", note: SettingsTexts.stayHere) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.decide)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if list.entries.isEmpty, problem == nil {
@@ -27,11 +27,11 @@ struct StayHereSection: View {
             }
             ForEach(list.entries) { entry in
                 HStack(spacing: 10) {
-                    Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                    Image(systemName: "lock.fill").foregroundStyle(.decide).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(StayHereList.displayPath(entry.path)).font(.body.monospaced())
+                        Text(StayHereList.displayPath(entry.path)).scaledFont(.body) { $0.monospaced() }
                         Text("marcado \(entry.addedAt.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .scaledFont(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Tirar a marca") { removing = entry }
@@ -41,7 +41,7 @@ struct StayHereSection: View {
             }
             HStack {
                 Button("Marcar pasta…", action: choose).buttonStyle(.glass).disabled(problem != nil)
-                if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+                if let note { Text(note).scaledFont(.callout).foregroundStyle(.secondary) }
             }
         }
         .task { load() }

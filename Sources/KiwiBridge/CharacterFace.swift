@@ -56,7 +56,7 @@ struct AgentAvatar: View {
                 if alert {
                     Text("!")
                         .font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.decide)
                         .offset(x: size * 0.16, y: -size * 0.14)
                 }
             }

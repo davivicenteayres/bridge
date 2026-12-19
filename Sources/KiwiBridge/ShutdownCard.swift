@@ -82,9 +82,9 @@ struct ShutdownCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("FIM DO DIA").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(headline).font(.title3.bold())
-                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                    Text("FIM DO DIA").scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.secondary)
+                    Text(headline).scaledFont(.title3) { $0.bold() }
+                    Text(detail).scaledFont(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if canResume {
@@ -94,7 +94,7 @@ struct ShutdownCard: View {
                         Label("Retomar", systemImage: "play.fill")
                     }
                     .buttonStyle(.glassProminent)
-                    .tint(.green)
+                    .tint(Tone.live)
                 }
                 Button {
                     confirming = true
@@ -102,14 +102,14 @@ struct ShutdownCard: View {
                     Label("Desligar tudo", systemImage: "moon.zzz.fill")
                 }
                 .buttonStyle(.glassProminent)
-                .tint(.red)
+                .tint(Tone.alert)
                 .disabled(macCount + windowsCount == 0)
             }
             .controlSize(.large)
             .disabled(!model.busy.canPark)
 
             if let problem = model.parkedProblem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
             }
             if let run = model.parkRun {
                 ParkRunPanel(run: run)
@@ -117,7 +117,7 @@ struct ShutdownCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
         .confirmationDialog("Desligar todos os agentes?", isPresented: $confirming) {
             Button("Desligar tudo", role: .destructive) { model.shutdownAll(now: false) }
             Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true) }
@@ -187,8 +187,8 @@ struct ParkRunPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
-                    Text(row.project).font(.callout.monospaced()).foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).font(.callout).foregroundStyle(row.isProblem ? .orange : .secondary)
+                    Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -201,8 +201,8 @@ struct ParkRunPanel: View {
         case .waiting: Image(systemName: "hourglass").foregroundStyle(.yellow)
         case .working: ProgressView().controlSize(.mini)
         case .parked: Image(systemName: "parkingsign.circle.fill").foregroundStyle(.blue)
-        case .resumed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        case .problem: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .resumed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
+        case .problem: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
         }
     }
 

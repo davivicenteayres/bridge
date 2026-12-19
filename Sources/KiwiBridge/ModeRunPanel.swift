@@ -9,7 +9,7 @@ struct ModeRunPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(run.target == .code ? "Religando o Windows" : "Liberando o Windows").font(.headline)
+                Text(run.target == .code ? "Religando o Windows" : "Liberando o Windows").scaledFont(.headline)
                 Spacer()
                 if run.isRunning {
                     ProgressView().controlSize(.small)
@@ -29,23 +29,23 @@ struct ModeRunPanel: View {
 
             ForEach(run.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .scaledFont(.callout) { $0.weight(.semibold) }
+                    .foregroundStyle(.decide)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular.tint(.orange.opacity(0.3)), in: .rect(cornerRadius: 10))
+                    .toneGlass(.decide, 0.3, in: .rect(cornerRadius: 10))
             }
 
             if let result = run.result {
                 let total = (run.finishedAt ?? Date()).timeIntervalSince(run.began)
                 Label("\(result.message) · \(Self.seconds(total))", systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(result.ok ? .green : .red)
+                    .scaledFont(.callout) { $0.weight(.semibold) }
+                    .foregroundStyle(result.ok ? .live : .alert)
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 }
 
@@ -68,11 +68,11 @@ struct StepLine: View {
                 Text(step.title).foregroundStyle(state == nil ? .secondary : .primary)
                 if let detail { Text("· \(detail)").foregroundStyle(.secondary) }
                 Spacer(minLength: 8)
-                if let seconds { Text(ModeRunPanel.seconds(seconds)).font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+                if let seconds { Text(ModeRunPanel.seconds(seconds)).scaledFont(.callout) { $0.monospacedDigit() }.foregroundStyle(.secondary) }
             }
             if !output.isEmpty {
                 Text(output.suffix(6).joined(separator: "\n"))
-                    .font(.caption.monospaced())
+                    .scaledFont(.caption) { $0.monospaced() }
                     .foregroundStyle(.secondary)
                     .padding(.leading, 26)
                     .textSelection(.enabled)
@@ -84,10 +84,10 @@ struct StepLine: View {
         switch state {
         case nil: Image(systemName: "circle").foregroundStyle(.tertiary)
         case .running: ProgressView().controlSize(.mini)
-        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
         case .skipped: Image(systemName: "minus.circle").foregroundStyle(.secondary)
-        case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
+        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.alert)
         }
     }
 

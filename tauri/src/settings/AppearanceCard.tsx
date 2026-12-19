@@ -22,17 +22,26 @@ function problemOf(error: unknown): string {
   return error instanceof Error ? error.message : "erro sem texto";
 }
 
-function Thumbnail({ item }: { item: ThemeItem }) {
-  if (item.theme === null) return <span className="theme-thumb bridge-thumb" aria-hidden="true" />;
-  const color = (token: string) => item.theme?.colors[token] ?? "none";
+const thumbDots = ["accent", "live", "decide", "alert"];
+
+function Thumbnail({ item, side }: { item: ThemeItem; side: ThemeSide }) {
+  if (item.theme === null) {
+    return (
+      <span className="theme-thumb bridge-thumb" data-side={side} aria-hidden="true">
+        <span className="theme-thumb-card" />
+      </span>
+    );
+  }
+  const color = (token: string) => item.theme?.colors[token] ?? "transparent";
   return (
-    <svg className="theme-thumb" viewBox="0 0 48 32" aria-hidden="true">
-      <rect width="48" height="32" fill={color("bg")} />
-      <rect x="6" y="7" width="36" height="18" rx="4" fill={color("bg-2")} />
-      <rect x="11" y="12" width="18" height="3" rx="1.5" fill={color("ink")} />
-      <rect x="11" y="18" width="12" height="2.5" rx="1.25" fill={color("ink-3")} />
-      <circle cx="35" cy="16" r="3.5" fill={color("accent")} />
-    </svg>
+    <span className="theme-thumb" style={{ background: color("bg") }} aria-hidden="true">
+      <span className="theme-thumb-card" style={{ background: color("bg-2") }} />
+      <span className="theme-thumb-dots">
+        {thumbDots.map((token) => (
+          <span key={token} data-token={token} style={{ background: color(token) }} />
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -73,7 +82,7 @@ function ThemeGrid({
             disabled={busy}
             onClick={() => onChoose(side, item.id)}
           >
-            <Thumbnail item={item} />
+            <Thumbnail item={item} side={side} />
             <span>{item.name}</span>
             {item.theme === null ? (
               <small className="secondary">{appearanceTexts.bridgeSays}</small>
