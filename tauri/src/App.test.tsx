@@ -118,6 +118,7 @@ test("Ajustes has one card per group, in order, and the connection names the oth
     "Conexão com o Mac",
     "No terminal",
     "Log",
+    "Aparência",
   ]);
   expect(page).toContain('role="switch"');
 });
