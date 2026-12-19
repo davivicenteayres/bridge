@@ -81,6 +81,7 @@ final class WindowsSim: CommandRunner {
         config.parkedStore = store
         config.turnPollInterval = .milliseconds(5)
         config.turnWaitTimeout = .seconds(5)
+        config.waitClock = .stepped
         tweak(&config)
         return WindowsBridge(config: config, runner: self)
     }
@@ -273,7 +274,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let old = ParkedSession(sessionID: "old-session", name: "web-server-b2", cwd: sleepy.cwd)
         try store.save(ParkedSessions(sessions: [old]))
         let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)], seats: ["aa11bb22": "b1"])
-        let run = ModeRun(bridge: sim.bridge(store: store) { $0.turnWaitTimeout = .seconds(300) }, emit: { _ in })
+        let run = ModeRun(bridge: sim.bridge(store: store) { $0.waitClock = .stopped }, emit: { _ in })
         let task = Task { await run.toGame(now: false) }
         while !sim.log.contains("claude agents --json --all") { await Task.yield() }
         task.cancel()
@@ -315,6 +316,21 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(finalStates(events)[.waitTurns] == .warning("1 ainda trabalhando depois de 0 min: parando assim mesmo"))
         #expect(sim.log.contains("claude stop aa11bb22"))
         guard case .finished(true, _)? = events.last else { Issue.record("should finish ok"); return }
+    }
+
+    @Test func theTurnWaitCountsTheClockNotTheRunnerSpeed() async throws {
+        let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)])
+        let time = SteppedClock()
+        let b = sim.bridge(store: try tempParkedStore()) {
+            $0.turnWaitTimeout = .seconds(180)
+            $0.turnPollInterval = .seconds(5)
+            $0.waitClock = time.clock
+        }
+        let events = await collect(b.switchMode(to: .game(now: false)))
+        #expect(finalStates(events)[.waitTurns] == .warning("1 ainda trabalhando depois de 3 min: parando assim mesmo"))
+        #expect(time.passed == .seconds(180))
+        #expect(time.slept == 36)
+        #expect(events.filter { $0 == .output(.waitTurns, "ainda trabalhando: side-project-b1") }.count == 36)
     }
 
     @Test func theTurnWaitInMinutesFollowsTheConfig() {

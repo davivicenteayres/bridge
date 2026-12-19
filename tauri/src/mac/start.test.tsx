@@ -136,11 +136,12 @@ const starting = (over: Partial<MacStarting> = {}): MacStarting => ({
   ...over,
 });
 
-test("the Mac card has ＋ Sessão only when the Mac can open one", () => {
-  const button = /<button[^>]*class="capsule add"[^>]*>＋ Sessão<\/button>/;
-  expect(renderToStaticMarkup(<AwayCard computer="mac" mac={live} start={starting()} />)).toMatch(
-    button,
-  );
+test("the Mac card has + Sessão only when the Mac can open one", () => {
+  const button =
+    /<button[^>]*class="capsule add"[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Sessão<\/button>/;
+  const open = renderToStaticMarkup(<AwayCard computer="mac" mac={live} start={starting()} />);
+  expect(open).toMatch(button);
+  expect(open).not.toMatch(/[⚡🔒＋]/u);
   expect(renderToStaticMarkup(<AwayCard computer="mac" mac={live} />)).not.toMatch(button);
   expect(
     renderToStaticMarkup(
@@ -156,7 +157,9 @@ test("the Mac card has ＋ Sessão only when the Mac can open one", () => {
     renderToStaticMarkup(
       <AwayCard computer="mac" mac={live} start={starting({ opening: true })} />,
     ),
-  ).toMatch(/<button[^>]*disabled=""[^>]*>＋ Sessão<\/button>/);
+  ).toMatch(
+    /<button[^>]*disabled=""[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Sessão<\/button>/,
+  );
 });
 
 test("after it opens, the card says so in the Mac's words", () => {

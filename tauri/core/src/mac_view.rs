@@ -190,6 +190,14 @@ pub struct MacBuild {
     #[serde(default)]
     pub task: Option<String>,
     pub until: Stamp,
+    #[serde(default)]
+    pub run: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub asked: Option<Stamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -208,6 +216,10 @@ pub struct BuildLine {
     pub channel: String,
     pub task: Option<String>,
     pub waits: String,
+    pub run: Option<String>,
+    pub branch: Option<String>,
+    pub subject: Option<String>,
+    pub asked: Option<String>,
 }
 
 impl BuildLine {
@@ -231,7 +243,61 @@ fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
         } else {
             format!("Espera mais {} min", left / 60)
         },
+        run: build.run.as_deref().and_then(outside_line),
+        branch: build.branch.as_deref().and_then(outside_line),
+        subject: build.subject.as_deref().and_then(outside_line),
+        asked: build
+            .asked
+            .map(|asked| ago((now.unix() - asked.unix()).max(0))),
     })
+}
+
+pub const OUTSIDE_LINE_MAX: usize = 120;
+
+fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{600}'..='\u{605}'
+                | '\u{61c}'
+                | '\u{6dd}'
+                | '\u{70f}'
+                | '\u{890}'..='\u{891}'
+                | '\u{8e2}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{e000}'..='\u{f8ff}'
+                | '\u{feff}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{fffe}'..='\u{ffff}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{323b0}'..='\u{dffff}'
+                | '\u{e0000}'..='\u{e00ff}'
+                | '\u{e01f0}'..='\u{10ffff}'
+        )
+}
+
+pub fn outside_line(text: &str) -> Option<String> {
+    let clean: String = text
+        .chars()
+        .map(|c| if hidden(c) { ' ' } else { c })
+        .collect();
+    let clean = clean.trim();
+    if clean.is_empty() {
+        return None;
+    }
+    if clean.chars().count() <= OUTSIDE_LINE_MAX {
+        return Some(clean.to_owned());
+    }
+    let cut: String = clean.chars().take(OUTSIDE_LINE_MAX).collect();
+    Some(format!("{}…", cut.trim_end()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -335,16 +401,28 @@ pub struct MacAgent {
     pub mood: Mood,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacCardAgent {
+    #[serde(flatten)]
+    pub agent: MacAgent,
+    pub under: String,
+    pub in_terminal: bool,
+    pub comes: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacView {
     pub link: Link,
     pub seen: Option<String>,
     pub problem: Option<String>,
+    pub no_answer: bool,
     pub status: Option<MacStatus>,
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
+    pub card: Vec<MacCardAgent>,
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
@@ -357,10 +435,12 @@ impl MacView {
             link: Link::NotLinked,
             seen: None,
             problem,
+            no_answer: false,
             status: None,
             background: Vec::new(),
             in_terminal: Vec::new(),
             agents: Vec::new(),
+            card: Vec::new(),
             settings: None,
             builds: None,
             starts: Vec::new(),
@@ -501,6 +581,31 @@ fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
     }
 }
 
+fn card_agent(session: &MacSession, seats: &[MacSeat]) -> MacCardAgent {
+    let agent = agent(session, seats);
+    let under = seat_of(session, seats)
+        .and_then(|seat| {
+            let state = seat.state.as_deref()?;
+            Some(seat.task.as_ref().map_or_else(
+                || {
+                    if state == "idle" {
+                        "descansando".to_owned()
+                    } else {
+                        "sem tarefa".to_owned()
+                    }
+                },
+                |task| task.title.clone(),
+            ))
+        })
+        .unwrap_or_else(|| agent.project.clone());
+    MacCardAgent {
+        under,
+        in_terminal: session.kind == "terminal",
+        comes: is_on_the_ponte(session),
+        agent,
+    }
+}
+
 fn is_on_the_ponte(session: &MacSession) -> bool {
     session.kind == "background"
         && matches!(session.state.as_str(), "working" | "waiting" | "needsYou")
@@ -530,14 +635,24 @@ fn view_of(
         .filter(|session| is_on_the_ponte(session))
         .map(|session| agent(session, &reading.seats.seats))
         .collect();
+    let (terminal, away): (Vec<&MacSession>, Vec<&MacSession>) = sessions
+        .iter()
+        .partition(|session| session.kind == "terminal");
+    let card = away
+        .into_iter()
+        .chain(terminal)
+        .map(|session| card_agent(session, &reading.seats.seats))
+        .collect();
     MacView {
         link,
         seen,
         problem: problem.or_else(|| reading.sessions.problem.clone()),
+        no_answer: false,
         status: Some(reading.status.clone()),
         background,
         in_terminal,
         agents,
+        card,
         settings: reading.settings.as_ref().map(MacSettings::names_only),
         builds: reading.builds.as_ref().map(|builds| {
             builds
@@ -746,12 +861,16 @@ impl MacWatch {
             MacProblem::NoAnswer => NO_ANSWER.to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
+        let no_answer = matches!(watched.problem, Some(MacProblem::NoAnswer));
         let Some((reading, read_at)) = &watched.last else {
-            return MacView::not_linked(match &watched.problem {
-                Some(MacProblem::Failed(why)) => Some(why.clone()),
-                Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
-                Some(MacProblem::NotLinked) | None => None,
-            });
+            return MacView {
+                no_answer,
+                ..MacView::not_linked(match &watched.problem {
+                    Some(MacProblem::Failed(why)) => Some(why.clone()),
+                    Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
+                    Some(MacProblem::NotLinked) | None => None,
+                })
+            };
         };
         let age = age(*read_at, now);
         let elapsed = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
@@ -760,7 +879,10 @@ impl MacWatch {
             _ => Link::Stale,
         };
         let seen = (link == Link::Stale).then(|| ago(elapsed));
-        view_of(reading, link, seen, problem, elapsed, now.wall)
+        MacView {
+            no_answer,
+            ..view_of(reading, link, seen, problem, elapsed, now.wall)
+        }
     }
 }
 

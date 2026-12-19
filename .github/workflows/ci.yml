@@ -181,6 +181,11 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-page-wait.ps1
+      - name: the window cleanup only touches windows inside CI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-windows-clear.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests

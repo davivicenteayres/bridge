@@ -301,7 +301,9 @@ struct NativeWorld {
 
     func engine() throws -> (CrossingEngine, URL) {
         let (store, dir) = try tempCrossingStore()
-        return (CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), stayHere: { StayHereList() }), dir)
+        return (
+            CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() }), dir
+        )
     }
 
     var macConversation: String { "\(mac.home)/.claude/projects/\(MacCrossingSide.claudeProjectFolder(agent.macFolder))/\(agent.sessionID).jsonl" }
