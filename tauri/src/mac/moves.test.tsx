@@ -240,6 +240,7 @@ function modeControl(mode: ModeView): WindowsModeControl {
     onCancelAsk: ignore,
     onWake: ignore,
     onCancelRun: ignore,
+    refresh: () => {},
   };
 }
 

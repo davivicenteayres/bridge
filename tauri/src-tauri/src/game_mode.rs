@@ -4,14 +4,19 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bridge_core::agents::ParkedRead;
 use bridge_core::demo;
+use bridge_core::elo::{LINK_DOWN, MOVING, MacMover, MoveStep};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
-    ClaudeHost, CommandRunner, Computer, GameMode, HistoryStore, ModeEvent, ModeTarget,
-    ParkedStore, ProcessRunner, SeatKeeper, WindowsMode, find_kiwi,
+    ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndStep, GameMode, HistoryStore,
+    MacSide, ModeEvent, ModeTarget, ParkedStore, ProcessRunner, SeatKeeper, WindowsMode,
+    end_the_day, find_kiwi,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
+
+use crate::elo::Elo;
+use crate::mac_moves::Moves;
 
 pub struct WindowsGameMode {
     mode: GameMode,
@@ -133,4 +138,62 @@ pub fn cancel_windows_mode(game: State<'_, WindowsGameMode>) -> bool {
             cancel.store(true, Ordering::SeqCst);
             true
         })
+}
+
+fn untouched(why: &str) -> DayEnd {
+    DayEnd {
+        mac: MacSide::Failed {
+            why: why.to_owned(),
+        },
+        windows: None,
+        message: format!("{why} Nada mudou no Mac nem no Windows."),
+    }
+}
+
+#[tauri::command]
+pub async fn end_the_day_on_both(
+    app: AppHandle,
+    game: State<'_, WindowsGameMode>,
+    elo: State<'_, Elo>,
+    moves: State<'_, Moves>,
+    ask: DayEndAsk,
+    with_mac: bool,
+    on_step: Channel<DayEndStep>,
+) -> Result<DayEnd, String> {
+    only_windows()?;
+    let running = game.start()?;
+    let Some(_turn) = moves.try_start() else {
+        return Ok(untouched(MOVING));
+    };
+    let mover: Option<Arc<dyn MacMover>> = if with_mac {
+        let Some(mover) = elo.mover() else {
+            return Ok(untouched(LINK_DOWN));
+        };
+        Some(mover)
+    } else {
+        None
+    };
+    let approver = elo.approver();
+    let end = end_the_day(
+        mover.as_deref().map(|mover| (mover, &*approver as _)),
+        &game.mode,
+        ask,
+        &running.cancel,
+        |event| {
+            if let Err(error) = on_step.send(DayEndStep::Mac(MoveStep::of_agent(0, 1, event))) {
+                // The window that asked may have closed; the Mac goes on and its own Bridge keeps the truth.
+                drop(error);
+            }
+        },
+        &|event| {
+            if let Err(error) = on_step.send(DayEndStep::Windows(event)) {
+                // The window that asked may have closed; the switch goes on and the journal keeps the truth.
+                drop(error);
+            }
+        },
+    )
+    .await;
+    drop(running);
+    crate::tray::refresh_mode(&app);
+    Ok(end)
 }
