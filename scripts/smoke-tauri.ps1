@@ -450,7 +450,7 @@ if ($Demo) {
   }
   $said = "Texto na primeira pintura: maximo, movimento reduzido."
   foreach ($theme in @("light", "dark")) {
-    foreach ($section in @("agents", "bridge", "presets")) {
+    foreach ($section in @("agents", "bridge", "presets", "settings")) {
       $large = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-text-size", "maximo", "--demo-motion", "reduzido")
       try {
         $page = Wait-Page $large { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-text-size maximo, na aba '$section' ($theme)"

@@ -347,8 +347,30 @@ fn the_appearance_view_shows_only_themes_that_count_and_the_mode_defaults_to_the
         AppearanceView {
             mode: AppearanceMode::Sistema,
             dark: None,
-            light: Some("sunlit-parchment".to_owned())
+            light: Some("sunlit-parchment".to_owned()),
+            size: TextSize::Padrao,
+            motion: Motion::Completo,
         }
+    );
+    let larger = crate::Settings {
+        text_size: Some(TextSize::Maximo),
+        motion: Some(Motion::Reduzido),
+        ..crate::Settings::default()
+    };
+    let view = AppearanceView::of(&book, &larger);
+    assert_eq!(
+        (view.size, view.motion),
+        (TextSize::Maximo, Motion::Reduzido)
+    );
+    assert_eq!(
+        serde_json::to_value(&view).ok(),
+        Some(serde_json::json!({
+            "mode": "sistema",
+            "dark": null,
+            "light": null,
+            "size": "maximo",
+            "motion": "reduzido"
+        }))
     );
 }
 

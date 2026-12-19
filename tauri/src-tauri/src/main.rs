@@ -366,6 +366,8 @@ fn main() -> ExitCode {
             appearance::appearance,
             appearance::choose_mode,
             appearance::choose_theme,
+            appearance::choose_text_size,
+            appearance::choose_motion,
             log_place::page_text,
             log_place::open_log,
             elo::elo_state,
