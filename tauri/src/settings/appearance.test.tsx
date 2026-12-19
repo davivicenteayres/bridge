@@ -61,8 +61,8 @@ test("the Mac offers the same themes: it filters the same Resources/themes.json 
     new URL("../../../Sources/BridgeCore/ThemeChoice.swift", import.meta.url),
     "utf8",
   );
-  expect(swift).toContain(
-    "public static func offered(in book: ThemeBook, side: ThemeSide) -> [ColorTheme] {\n        book.themes.filter { $0.appearance == side }\n    }",
+  expect(swift).toMatch(
+    /public static func offered\(in book: ThemeBook, side: ThemeSide\) -> \[ColorTheme\] \{\s*book\.themes\.filter \{ \$0\.appearance == side \}\s*\}/,
   );
   for (const theme of themeBook.themes) expect(swift).not.toContain(`"${theme.id}"`);
 });
