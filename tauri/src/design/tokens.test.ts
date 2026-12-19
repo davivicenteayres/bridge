@@ -117,5 +117,5 @@ test("rows inside a card are split by the Mac's thin divider, never by the fill"
     "margin-inline: calc(-1 * var(--card-inline));",
   );
   expect(rule(".rows li + li")).toContain("var(--divider)");
-  expect(rule(".preset-rows li + li")).toContain("var(--divider)");
+  expect(rule(".preset-rows > li + li")).toContain("var(--divider)");
 });

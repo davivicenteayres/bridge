@@ -1,3 +1,4 @@
+pub mod accent;
 pub mod agents;
 pub mod autostart;
 mod claude;
@@ -24,6 +25,7 @@ mod settings;
 mod stamp;
 pub mod terminal;
 pub mod terminal_window;
+pub mod themes;
 pub mod trace;
 pub mod tray_menu;
 pub mod window;
@@ -35,8 +37,8 @@ pub use command::{
 pub use computer::Computer;
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
-    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, NO_KIWI, RESUME_OPENING, SeatKeeper,
-    StepState, WindowsMode, is_token,
+    DayEnd, DayEndAsk, DayEndStep, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming,
+    NO_KIWI, RESUME_OPENING, SeatKeeper, StepState, WindowsMode, end_the_day, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,

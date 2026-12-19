@@ -1,5 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { SymbolIcon } from "../shell/Icons.tsx";
+import type { ReactNode } from "react";
 import type { Computer } from "../computer.ts";
+import { Modal } from "../shell/Modal.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import {
   acceptButton,
@@ -109,7 +111,9 @@ export function NewSessionCard({
           <Field title={sheetTexts.startsWith}>
             <span className="secondary">{startsWith(preset, read.choices)}</span>
             {preset.skipPermissions ? (
-              <span className="warning">⚡ {sheetTexts.noConfirmation}</span>
+              <span className="warning">
+                <SymbolIcon name="boltFill" /> {sheetTexts.noConfirmation}
+              </span>
             ) : null}
           </Field>
         ) : null}
@@ -168,22 +172,9 @@ export function NewSessionDialog({
   onCancel: () => void;
 }) {
   const { sheet, actions } = useNewSession(onOpened);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const open = dialog.current;
-    if (open && !open.open) open.showModal();
-    return () => open?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog sheet-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
+    <Modal className="ask-dialog sheet-dialog" onCancel={() => onCancel()}>
       <NewSessionCard computer={computer} sheet={sheet} actions={actions} onCancel={onCancel} />
-    </dialog>
+    </Modal>
   );
 }

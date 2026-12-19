@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { moodOf, useAgents, type AgentLine, type AgentsState } from "../agents.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
-import { ModeButtons } from "../bridge/ModeButtons.tsx";
+import {
+  isFree,
+  ModeButtons,
+  ModeControls,
+  useWindowsMode,
+  type WindowsModeControl,
+} from "../bridge/ModeButtons.tsx";
 import type { AgentCount } from "../bridge/windowsMode.ts";
 import { Character } from "../characters/Character.tsx";
 import { computerName, type Computer } from "../computer.ts";
@@ -10,14 +16,26 @@ import { StatusPills } from "../mac/StatusPills.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
-import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
+import {
+  comingAgents,
+  freeMemory,
+  notLinked,
+  placeAgents,
+  seenLine,
+  statusWords,
+  type MacView,
+} from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { HereBadge } from "../shell/HereBadge.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
+import { ponteHeading, quickLine } from "./ponteHeading.ts";
+import { DayEndCard } from "./DayEndCard.tsx";
+import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
 import {
-  agentCount,
   bringButton,
   other,
+  placeCount,
   stayLine,
   type Agent,
   type Demo,
@@ -29,18 +47,17 @@ export type PlaceNote = {
   line: string | null;
   stale: boolean;
   empty: string | null;
+  memory: string | null;
 };
 
 function PlaceCard({
   place,
   here,
   note = null,
-  children,
 }: {
   place: Place;
   here: boolean;
   note?: PlaceNote | null;
-  children?: ReactNode;
 }) {
   return (
     <Glass className={here ? "place here" : "place"} label={computerName(place.computer)}>
@@ -48,9 +65,12 @@ function PlaceCard({
         <ComputerIcon kind={place.kind} />
         <div className="computer-title">
           <b className="computer-name">{computerName(place.computer)}</b>
-          <span className="secondary"> · {agentCount(place.agents.length)}</span>
+          <span className="secondary">
+            {" · "}
+            {[placeCount(place.agents), note?.memory].filter(Boolean).join(" · ")}
+          </span>
         </div>
-        {here ? <span className="pill here">você está aqui</span> : null}
+        {here ? <HereBadge computer={place.computer} /> : null}
         <StatusPills words={note?.words ?? []} />
       </div>
       {note?.line ? (
@@ -63,15 +83,17 @@ function PlaceCard({
             <Character role={agent.role} mood={agent.mood} size={56} />
             <b title={agent.name}>{agent.name}</b>
             <small className="secondary">{agent.under ?? agent.task ?? "sem tarefa"}</small>
+            {agent.inTerminal ? <span className="pill gray">no terminal</span> : null}
           </li>
         ))}
       </ul>
-      {children}
     </Glass>
   );
 }
 
-export function macPlace(mac: MacView): { place: Place; note: PlaceNote } {
+export type MacPlace = { place: Place; note: PlaceNote; coming: Agent[] };
+
+export function macPlace(mac: MacView): MacPlace {
   const linked = mac.link !== "notLinked";
   return {
     place: { computer: "mac", kind: "notebook", agents: linked ? placeAgents(mac) : [] },
@@ -80,7 +102,9 @@ export function macPlace(mac: MacView): { place: Place; note: PlaceNote } {
       line: linked ? seenLine(mac) : null,
       stale: mac.link === "stale",
       empty: linked ? null : (mac.problem ?? notLinked),
+      memory: linked ? freeMemory(mac.status) : null,
     },
+    coming: linked ? comingAgents(mac) : [],
   };
 }
 
@@ -88,9 +112,10 @@ export const looking = "Olhando as sessões…";
 
 const notSeen: AgentsState = { state: "looking" };
 
-const macNotSeen: { place: Place; note: PlaceNote } = {
+const macNotSeen: MacPlace = {
   place: { computer: "mac", kind: "notebook", agents: [] },
-  note: { words: [], line: null, stale: false, empty: looking },
+  note: { words: [], line: null, stale: false, empty: looking, memory: null },
+  coming: [],
 };
 
 export function isOnThePonte(line: AgentLine): boolean {
@@ -128,7 +153,7 @@ export function herePlace(
   sessions: AgentsState,
 ): { place: Place; note: PlaceNote | null } {
   const kind = computer === "mac" ? "notebook" : "torre";
-  const quiet = { words: [], line: null, stale: false, empty: null };
+  const quiet = { words: [], line: null, stale: false, empty: null, memory: null };
   if (sessions.state === "looking") {
     return { place: { computer, kind, agents: [] }, note: { ...quiet, empty: looking } };
   }
@@ -151,6 +176,23 @@ export function countOf(sessions: AgentsState, place: Place): AgentCount {
   return sessions.state === "failed" ? "unseen" : place.agents.length;
 }
 
+export function dayEndFacts(
+  here: Place,
+  mac: Place | undefined,
+  mode: WindowsModeControl | null,
+  macParks: boolean,
+): DayEndFacts {
+  const macAgents = mac?.agents ?? [];
+  return {
+    mac: macAgents.filter((agent) => !agent.inTerminal).map((agent) => agent.name),
+    macTerminal: macAgents.filter((agent) => agent.inTerminal).map((agent) => agent.name),
+    windows: here.agents.map((agent) => agent.name),
+    windowsFree: mode !== null && isFree(mode.view),
+    windowsParked: mode?.view.state === "known" ? mode.view.mode.parked : 0,
+    withMac: mac !== undefined && macParks,
+  };
+}
+
 export function BridgeTab({
   here,
   demo,
@@ -158,7 +200,9 @@ export function BridgeTab({
   mac = null,
   moves = noMoves,
   modeButtons,
+  mode = null,
   asks = noTrayAsks,
+  dayEnd = null,
 }: {
   here: Here;
   demo: Demo;
@@ -166,14 +210,16 @@ export function BridgeTab({
   mac?: MacView | null;
   moves?: Moves;
   modeButtons?: (agents: AgentCount, prominent: boolean) => ReactNode;
+  mode?: WindowsModeControl | null;
   asks?: TrayAsks;
+  dayEnd?: DayEnd | null;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
   const mine = herePlace(computer, sessions);
   const fromMac = computer === "windows" ? (mac ? macPlace(mac) : macNotSeen) : null;
   const therePlace = fromMac?.place ?? demo.places.find((place) => place.computer === there);
-  const coming = therePlace?.agents.filter((agent) => !agent.stays) ?? [];
+  const coming = fromMac?.coming ?? therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
   const button = bringButton(coming);
   const comingIds = coming.flatMap((agent) => (agent.session ? [agent.session] : []));
@@ -182,23 +228,31 @@ export function BridgeTab({
     comingIds.length === coming.length &&
     moves.can("toWindows") &&
     !moves.running;
-  const windowsButtons = (agents: AgentCount) =>
-    (
-      modeButtons ??
-      ((count, prominent) => <ModeButtons agents={count} prominent={prominent} asks={asks} />)
-    )(agents, button === null);
+  const windowsButtons = (agents: AgentCount) => {
+    const prominent = button === null;
+    if (modeButtons) return modeButtons(agents, prominent);
+    if (mode) return <ModeControls {...mode} agents={agents} prominent={prominent} />;
+    return <ModeButtons agents={agents} prominent={prominent} asks={asks} />;
+  };
+  const heading =
+    computer === "windows"
+      ? ponteHeading({
+          mac: fromMac === null ? null : mac,
+          free: mode !== null && isFree(mode.view),
+          bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
+          coming: coming.length,
+          here: mine.place.agents.length,
+          there: therePlace?.agents.length ?? 0,
+        })
+      : {
+          title: "Ponte",
+          line: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.`,
+        };
   return (
-    <Page
-      title="Ponte"
-      lines={[
-        { text: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.` },
-      ]}
-    >
+    <Page title={heading.title} lines={[{ text: heading.line }]}>
       {computer === "windows" && mac ? <StuckCards cards={mac.stuck} /> : null}
       <div className="stage">
-        <PlaceCard place={mine.place} here note={mine.note}>
-          {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
-        </PlaceCard>
+        <PlaceCard place={mine.place} here note={mine.note} />
         <div className="crossing">
           {button ? (
             <button
@@ -209,20 +263,27 @@ export function BridgeTab({
             >
               {button}
             </button>
-          ) : (
-            <p className="secondary">Nenhum agente pra trazer.</p>
-          )}
+          ) : null}
           <MoveNoteLine moves={moves} />
+          {button && !moves.running ? <p className="secondary small">{quickLine}</p> : null}
           {staying.map((agent) => (
             <p key={agent.name} className="secondary small">
               {stayLine(agent, there)}
             </p>
           ))}
+          {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
         </div>
         {therePlace ? (
           <PlaceCard place={therePlace} here={false} note={fromMac?.note ?? null} />
         ) : null}
       </div>
+      {computer === "windows" && dayEnd ? (
+        <DayEndCard
+          facts={dayEndFacts(mine.place, fromMac ? therePlace : undefined, mode, moves.can("park"))}
+          dayEnd={dayEnd}
+          busy={moves.running || (mode?.running ?? false)}
+        />
+      ) : null}
     </Page>
   );
 }
@@ -239,7 +300,17 @@ export function LiveBridgeTab({
   const mac = useSharedMacView();
   const { agents } = useAgents();
   const moves = useMacMoves(mac?.link ?? null);
+  const mode = useWindowsMode(undefined, asks);
+  const dayEnd = useDayEnd(coreDayEnd, mode.refresh);
   return (
-    <BridgeTab here={here} demo={demo} sessions={agents} mac={mac} moves={moves} asks={asks} />
+    <BridgeTab
+      here={here}
+      demo={demo}
+      sessions={agents}
+      mac={mac}
+      moves={moves}
+      mode={mode}
+      dayEnd={dayEnd}
+    />
   );
 }

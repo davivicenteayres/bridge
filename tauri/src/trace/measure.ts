@@ -1,16 +1,51 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type StepTime = { step: string; ms: number };
+export type StepTime = {
+  step: string;
+  ms: number;
+  scriptMs: number;
+  settledMs: number;
+  droppedFrames: number;
+};
+
+export type SlowFrame = {
+  step: string;
+  ms: number;
+  blockingMs: number;
+  beforeRenderMs: number;
+  callbacksMs: number;
+  layoutPaintMs: number;
+};
+
+export type FrameTiming = {
+  startTime: number;
+  duration: number;
+  blockingDuration: number;
+  renderStart: number;
+  styleAndLayoutStart: number;
+  scriptsMs: number;
+};
+
+export type StepWindow = { step: string; from: number; to: number };
 
 export type TraceReport = {
   steps: StepTime[];
+  slowFrames: SlowFrame[];
   longTasks: number[];
   frames: number;
   droppedFrames: number;
   idleSeconds: number;
   idleAnimationFrames: number;
   idleAnimations: number;
+  reducedMotion: boolean;
+  windowGlass: WindowGlass;
 };
+
+export type WindowGlass = "mica" | "acrylic" | "nenhum";
+
+export function windowGlassOf(marked: string | undefined): WindowGlass {
+  return marked === "mica" || marked === "acrylic" ? marked : "nenhum";
+}
 
 type Step = { step: string; target: () => HTMLElement | null; done: () => boolean };
 
@@ -21,6 +56,69 @@ export type TraceStop = { at: "ready" } | { at: "step"; index: number } | { at: 
 export const FRAME_GAP_MS = 25;
 export const IDLE_SECONDS = 5;
 export const STEP_SECONDS = 5;
+
+function numberIn(entry: PerformanceEntry, key: string): number | null {
+  const value: unknown = Reflect.get(entry, key);
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function scriptsMs(entry: PerformanceEntry): number {
+  const scripts: unknown = Reflect.get(entry, "scripts");
+  if (!Array.isArray(scripts)) return 0;
+  return scripts.reduce<number>((total, script: unknown) => {
+    if (typeof script !== "object" || script === null) return total;
+    const duration: unknown = Reflect.get(script, "duration");
+    return typeof duration === "number" && Number.isFinite(duration) ? total + duration : total;
+  }, 0);
+}
+
+export function frameTiming(entry: PerformanceEntry): FrameTiming | null {
+  const blockingDuration = numberIn(entry, "blockingDuration");
+  const renderStart = numberIn(entry, "renderStart");
+  const styleAndLayoutStart = numberIn(entry, "styleAndLayoutStart");
+  if (blockingDuration === null || renderStart === null || styleAndLayoutStart === null)
+    return null;
+  return {
+    startTime: entry.startTime,
+    duration: entry.duration,
+    blockingDuration,
+    renderStart,
+    styleAndLayoutStart,
+    scriptsMs: scriptsMs(entry),
+  };
+}
+
+const wholeMs = (value: number) => Math.max(0, Math.round(value));
+
+export async function timeClick(
+  click: () => void,
+  now: () => number = () => performance.now(),
+): Promise<number> {
+  const start = now();
+  click();
+  await Promise.resolve();
+  return wholeMs(now() - start);
+}
+
+export function slowFrame(frame: FrameTiming, windows: StepWindow[]): SlowFrame | null {
+  const end = frame.startTime + frame.duration;
+  const step = windows.find((each) => frame.startTime < each.to && end > each.from);
+  if (step === undefined) return null;
+  const render = frame.renderStart > 0 ? frame.renderStart : end;
+  const layout = frame.styleAndLayoutStart > 0 ? frame.styleAndLayoutStart : render;
+  const callbacksMs = wholeMs(layout - render);
+  const layoutPaintMs = wholeMs(end - layout);
+  const blockingMs = wholeMs(frame.blockingDuration);
+  if (blockingMs + wholeMs(frame.scriptsMs) + callbacksMs + layoutPaintMs === 0) return null;
+  return {
+    step: step.step,
+    ms: wholeMs(frame.duration),
+    blockingMs,
+    beforeRenderMs: wholeMs(render - frame.startTime),
+    callbacksMs,
+    layoutPaintMs,
+  };
+}
 
 export function clickToFrame(checks: FrameCheck[], clicked: number): number | null {
   const first = checks.find((each) => each.shown);
@@ -35,31 +133,62 @@ export function frameGaps(stamps: number[]): number[] {
   return stamps.slice(1).map((stamp, index) => stamp - (stamps[index] ?? stamp));
 }
 
+export function droppedBetween(stamps: number[], from: number, to: number): number {
+  return droppedFrames(frameGaps(stamps.filter((stamp) => stamp >= from && stamp <= to)));
+}
+
 function usable(each: Element): each is HTMLElement {
   return each instanceof HTMLElement && !(each instanceof HTMLButtonElement && each.disabled);
 }
 
+type Nameable = { textContent: string | null; getAttribute: (name: string) => string | null };
+
+export function named(each: Nameable, names: string[]): boolean {
+  const text = (each.textContent ?? "").trim();
+  const label = each.getAttribute("aria-label") ?? "";
+  return names.some((name) => text === name || label.startsWith(`${name} `));
+}
+
 function byText(scope: ParentNode | null, selector: string, texts: string[]): HTMLElement | null {
   const found = [...(scope?.querySelectorAll(selector) ?? [])].find(
-    (each) => texts.includes(each.textContent.trim()) && usable(each),
+    (each) => named(each, texts) && usable(each),
   );
   return found instanceof HTMLElement ? found : null;
 }
 
 const openDialog = () => document.querySelector("dialog[open]");
 
-function tab(title: string): Step {
-  const target = () => byText(document, "[role=tab]", [title]);
+function tab(id: string, title: string, step = `aba ${title}`, shown = (): boolean => true): Step {
+  const target = () => document.querySelector<HTMLElement>(`[role=tab][data-tab="${id}"]`);
   return {
-    step: `aba ${title}`,
+    step,
     target,
-    done: () => target()?.getAttribute("aria-selected") === "true",
+    done: () => target()?.getAttribute("aria-selected") === "true" && shown(),
+  };
+}
+
+const cardName = (card: Element) => card.querySelector("b")?.textContent.trim() ?? "";
+
+function otherPreset(): Step {
+  let wanted = "";
+  return {
+    step: "escolher outro preset",
+    target: () => {
+      const card = document.querySelector<HTMLElement>('.preset-card[aria-pressed="false"]');
+      wanted = card ? cardName(card) : "";
+      return wanted === "" ? null : card;
+    },
+    done: () => {
+      const chosen = document.querySelector('.preset-card[aria-pressed="true"]');
+      return chosen !== null && cardName(chosen) === wanted;
+    },
   };
 }
 
 const ROUTE: Step[] = [
-  tab("Ponte"),
-  tab("Agentes"),
+  tab("bridge", "Ponte"),
+  tab("requests", "Pedidos"),
+  tab("agents", "Agentes"),
   {
     step: "abrir a folha Nova sessão",
     target: () => document.querySelector<HTMLElement>("button.capsule.add:not(:disabled)"),
@@ -80,7 +209,17 @@ const ROUTE: Step[] = [
     target: () => byText(openDialog(), "button", ["Cancelar"]),
     done: () => openDialog() === null,
   },
+  tab("presets", "Presets", "aba Presets", () => document.querySelector(".preset-card") !== null),
+  otherPreset(),
+  tab(
+    "agents",
+    "Agentes",
+    "voltar à aba Agentes",
+    () => document.querySelector(".session-row") !== null,
+  ),
 ];
+
+export const ROUTE_STEPS: readonly string[] = ROUTE.map((each) => each.step);
 
 function ready(): boolean {
   const selected = document.querySelector("[role=tab][aria-selected=true]");
@@ -112,6 +251,20 @@ async function untilShown(shown: () => boolean, clicked: number): Promise<number
   return clickToFrame(checks, clicked);
 }
 
+export function settled(animations: { playState: string }[]): boolean {
+  return animations.every((each) => each.playState !== "running");
+}
+
+async function untilSettled(clicked: number): Promise<number | null> {
+  const checks: FrameCheck[] = [];
+  while (performance.now() - clicked < STEP_SECONDS * 1000) {
+    const check = await frameCheck(() => settled(document.getAnimations()));
+    checks.push(check);
+    if (check.shown) break;
+  }
+  return clickToFrame(checks, clicked);
+}
+
 async function waitFor(done: () => boolean, seconds: number): Promise<boolean> {
   const deadline = performance.now() + seconds * 1000;
   while (performance.now() < deadline) {
@@ -127,7 +280,7 @@ class StepFailed extends Error {
   }
 }
 
-async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
+async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: StepWindow[] }> {
   const stamps: number[] = [];
   let running = true;
   const loop = (stamp: number) => {
@@ -136,21 +289,26 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
   };
   requestAnimationFrame(loop);
   const steps: StepTime[] = [];
+  const windows: StepWindow[] = [];
   try {
     for (const [index, each] of ROUTE.entries()) {
       const target = each.target();
       if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
-      target.click();
+      const scriptMs = await timeClick(() => target.click());
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
-      steps.push({ step: each.step, ms });
+      const settledMs = await untilSettled(clicked);
+      if (settledMs === null) throw new StepFailed({ at: "step", index });
+      const dropped = droppedBetween(stamps, clicked, clicked + settledMs);
+      steps.push({ step: each.step, ms, scriptMs, settledMs, droppedFrames: dropped });
+      windows.push({ step: each.step, from: clicked, to: performance.now() });
       await sleep(300);
     }
   } finally {
     running = false;
   }
-  return { steps, stamps };
+  return { steps, stamps, windows };
 }
 
 async function idle(): Promise<{ frames: number; animations: number }> {
@@ -179,15 +337,21 @@ export function buildReport(
   stamps: number[],
   longTasks: number[],
   still: { frames: number; animations: number },
+  reducedMotion: boolean,
+  windowGlass: WindowGlass,
+  slowFrames: SlowFrame[] = [],
 ): TraceReport {
   return {
     steps,
+    slowFrames,
     longTasks: longTasks.map((ms) => Math.round(ms)),
     frames: stamps.length,
     droppedFrames: droppedFrames(frameGaps(stamps)),
     idleSeconds: IDLE_SECONDS,
     idleAnimationFrames: still.frames,
     idleAnimations: still.animations,
+    reducedMotion,
+    windowGlass,
   };
 }
 
@@ -199,15 +363,36 @@ export async function traceIfAsked(): Promise<void> {
     for (const entry of list.getEntries()) longTasks.push(entry.duration);
   });
   watcher.observe({ type: "longtask" });
+  const frames: FrameTiming[] = [];
+  const frameWatcher = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      const timing = frameTiming(entry);
+      if (timing) frames.push(timing);
+    }
+  });
+  frameWatcher.observe({ type: "long-animation-frame" });
   try {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
-    const { steps, stamps } = await route();
+    const { steps, stamps, windows } = await route();
     const still = await idle();
-    await invoke("trace_report", { report: buildReport(steps, stamps, longTasks, still) });
+    const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await invoke("trace_report", {
+      report: buildReport(
+        steps,
+        stamps,
+        longTasks,
+        still,
+        reduced,
+        windowGlassOf(document.documentElement.dataset["glass"]),
+        slow,
+      ),
+    });
   } catch (error) {
     const stop: TraceStop = error instanceof StepFailed ? error.stop : { at: "report" };
     await invoke("trace_failed", { stop }).catch(() => false);
   } finally {
     watcher.disconnect();
+    frameWatcher.disconnect();
   }
 }

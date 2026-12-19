@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accent;
 mod agents;
 mod build_alert;
 mod elo;
@@ -273,7 +274,7 @@ fn main() -> ExitCode {
         .on_page_load(|webview, payload| {
             let finished = matches!(payload.event(), PageLoadEvent::Finished);
             if !finished && let Some(started) = webview.try_state::<window::PageStarted>() {
-                started.heard();
+                started.heard(webview.app_handle(), payload.url().as_str());
             }
             bridge_core::log::write(
                 Level::Info,
@@ -287,9 +288,11 @@ fn main() -> ExitCode {
         .manage(elo)
         .manage(mac_moves::Moves::default())
         .manage(log_place::FontSaid::default())
+        .manage(accent::AccentSaid::default())
         .manage(trace::TraceMode::from_args())
         .manage(window::PageStarted::default())
         .invoke_handler(tauri::generate_handler![
+            accent::accent_colors,
             glass::glass_in_use,
             glass::glass_choices,
             glass::choose_glass,
@@ -313,6 +316,7 @@ fn main() -> ExitCode {
             mac_view::mac_view,
             mac_view::look_at_mac,
             game_mode::switch_windows_mode,
+            game_mode::end_the_day_on_both,
             game_mode::cancel_windows_mode,
             history::game_history,
             agents::end_confirmation,
