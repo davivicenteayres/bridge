@@ -43,7 +43,7 @@ struct AgentsView: View {
             if let notice = model.sessionNotice {
                 HStack(spacing: 10) {
                     Image(systemName: "info.circle").foregroundStyle(.secondary)
-                    Text(notice).font(.callout)
+                    Text(notice).scaledFont(.callout)
                     Spacer(minLength: 0)
                     Button("Fechar") { model.dismissSessionNotice() }
                         .buttonStyle(.glass)
@@ -131,14 +131,14 @@ struct ComputerSection: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: computer.symbol)
-                    .font(.title2)
+                    .scaledFont(.title2)
                     .foregroundStyle(computer.tint)
                     .frame(width: 32)
-                Text(computer.name).font(.title3.bold())
+                Text(computer.name).scaledFont(.title3) { $0.bold() }
                 Text("· \(subtitle)").foregroundStyle(.secondary)
                 if isHere {
                     Label("você está aqui", systemImage: "mappin")
-                        .font(.caption.bold())
+                        .scaledFont(.caption) { $0.bold() }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
                         .foregroundStyle(.live)
@@ -169,7 +169,7 @@ struct ComputerSection: View {
             if !inTerminal.isEmpty {
                 ThemeLine()
                 Text("Abertas num terminal")
-                    .font(.caption.bold())
+                    .scaledFont(.caption) { $0.bold() }
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -183,9 +183,9 @@ struct ComputerSection: View {
             if !background.isEmpty || sessions?.problem != nil {
                 ThemeLine()
                 HStack(spacing: 8) {
-                    Text(agents.isEmpty ? "Em segundo plano" : "Outras sessões").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(agents.isEmpty ? "Em segundo plano" : "Outras sessões").scaledFont(.caption) { $0.bold() }.foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
-                        Text(problem).font(.caption).foregroundStyle(.decide).lineLimit(2)
+                        Text(problem).scaledFont(.caption).foregroundStyle(.decide).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -213,6 +213,7 @@ struct ComputerSection: View {
 
 struct AgentRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.textScale) private var scale
     let agent: Agent
     let computer: Computer
     let presets: [Preset]
@@ -229,7 +230,7 @@ struct AgentRow: View {
             line
             if let notice = model.terminalNotices[agent.id] {
                 Label(notice, systemImage: "info.circle")
-                    .font(.caption)
+                    .scaledFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -248,12 +249,12 @@ struct AgentRow: View {
         HStack(spacing: 14) {
             AgentAvatar(role: role, asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
             Text(agent.name).bold().lineLimit(1)
-                .frame(width: 90, alignment: .leading)
+                .frame(width: 90 * scale, alignment: .leading)
                 .help(seat.map { "@\($0.handle) no canal \($0.channel)" } ?? "")
             Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 100, alignment: .leading)
-            Text(agent.project).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                .frame(maxWidth: showsTask ? 170 : .infinity, alignment: .leading)
+                .frame(width: 100 * scale, alignment: .leading)
+            Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+                .frame(maxWidth: showsTask ? 170 * scale : .infinity, alignment: .leading)
                 .help(agent.displayCwd)
             if showsTask {
                 taskText
@@ -270,7 +271,8 @@ struct AgentRow: View {
                     SessionStateBadge(shown: shown)
                 }
                 Label(Format.running(agent.runningSeconds), systemImage: "clock")
-                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
                     .help("Há quanto tempo este agente está rodando")
             }
             if let link = seat?.opens {
@@ -363,7 +365,7 @@ struct AgentStateBadge: View {
 
     private var badge: some View {
         Label(title, systemImage: symbol)
-            .font(.caption.bold())
+            .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
             .foregroundStyle(color)
@@ -408,6 +410,7 @@ struct AgentStateBadge: View {
 
 struct SessionRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.textScale) private var scale
     let session: BackgroundSession
     let computer: Computer
 
@@ -418,9 +421,9 @@ struct SessionRow: View {
                 .frame(width: 34)
                 .accessibilityHidden(true)
             Text(session.label).bold().lineLimit(1)
-                .frame(width: 204, alignment: .leading)
+                .frame(width: 204 * scale, alignment: .leading)
                 .help(session.shortID.map { "Sessão \($0)" } ?? "")
-            Text(session.folderName).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+            Text(session.folderName).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(session.cwd)
             SessionStateBadge(shown: session.shown)
@@ -510,7 +513,7 @@ struct SessionStateBadge: View {
 
     var body: some View {
         Label(shown.title, systemImage: symbol)
-            .font(.caption.bold())
+            .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
             .foregroundStyle(color)
