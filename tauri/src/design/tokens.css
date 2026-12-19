@@ -25,6 +25,7 @@
   --corner-item: 12px;
   --corner-field: 6px;
   --corner-capsule: 999px;
+  --corner-window-button: 0;
   --corner-circle: 50%;
   --corner-character: 25%;
   --corner-menu: 12px;
@@ -68,6 +69,11 @@
   --tertiary: color-mix(in srgb, CanvasText 40%, transparent);
   --fill: color-mix(in srgb, CanvasText 10%, transparent);
   --selected-fill: color-mix(in srgb, CanvasText 12%, transparent);
+  /* The window buttons of Windows 11 (T11306): a light gray behind on hover, and the close one red
+     with a white glyph, as the system's own caption buttons. */
+  --window-button-hover: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 8%));
+  --window-close: #c42b1c;
+  --window-close-ink: #fff;
 
   --backdrop-tint: 0.3;
   --backdrop-base: Canvas;

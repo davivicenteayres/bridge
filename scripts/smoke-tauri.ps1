@@ -429,6 +429,31 @@ if ($Demo) {
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
   }
+  # T11306: sem a barra do sistema, a janela maximiza pelo botão nosso, não passa da área de trabalho
+  # (nem da tela nem da barra de tarefas) e volta pelo "Restaurar a janela".
+  $big = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    $grow = "Maximizar a janela"
+    $shrink = "Restaurar a janela"
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "antes de maximizar pela barra nossa" -Visible
+    if (-not $page.Ready) { Fail-Page $page "sem a barra do sistema, a janela devia ter o botão '$grow' no canto (T11306). O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $grow
+    $page = Wait-Page $big { param($seen) $seen -contains $shrink } "depois do '$grow'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$grow', o botão devia virar '$shrink'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Milliseconds 500
+    Save-Screen (Join-Path $shots "bridge-windows-maximized-$sha.png")
+    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $box = (Get-BridgeWindow $big).Current.BoundingRectangle
+    $past = $box.Left -lt $work.Left - 1 -or $box.Top -lt $work.Top - 1 -or $box.Right -gt $work.Right + 1 -or $box.Bottom -gt $work.Bottom + 1
+    if ($past) { throw "maximizada, a janela ($box) passa da área de trabalho ($work): sai da tela ou fica sob a barra de tarefas." }
+    Write-Output "maximizada pela barra nossa, a janela ocupa $box, dentro da área de trabalho $work."
+    Invoke-Named $page $shrink
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $big.HasExited) { & taskkill /PID $big.Id /T /F | Out-Null }
+  }
   $palette = "channels-dark"
   $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-dark", "--demo-palette", $palette)
   try {

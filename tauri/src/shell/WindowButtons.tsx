@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { appWindow, windowTexts, type WindowSource, type WindowWord } from "./windowFrame.ts";
+
+const glyphs: Record<"minimize" | "maximize" | "restore" | "close", string> = {
+  minimize: "M0.5 5h9",
+  maximize: "M0.5 0.5h9v9h-9z",
+  restore: "M2.5 0.5h7v7M0.5 2.5h7v7h-7z",
+  close: "M0.5 0.5l9 9M9.5 0.5l-9 9",
+};
+
+function Glyph({ shape }: { shape: keyof typeof glyphs }) {
+  return (
+    <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true">
+      <path d={glyphs[shape]} />
+    </svg>
+  );
+}
+
+export function WindowButtons({ source = appWindow }: { source?: WindowSource }) {
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const read = () => {
+      source.maximized().then(
+        (now) => alive && setMaximized(now),
+        () => {},
+      );
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", read);
+    };
+  }, [source]);
+  const press = (word: WindowWord) => {
+    source.act(word).then(setMaximized, () => {});
+  };
+  const sizeName = maximized ? windowTexts.restore : windowTexts.maximize;
+  return (
+    <div className="window-buttons">
+      <button
+        type="button"
+        aria-label={windowTexts.minimize}
+        title={windowTexts.minimize}
+        onClick={() => press("minimizar")}
+      >
+        <Glyph shape="minimize" />
+      </button>
+      <button
+        type="button"
+        aria-label={sizeName}
+        title={sizeName}
+        onClick={() => press("maximizar")}
+      >
+        <Glyph shape={maximized ? "restore" : "maximize"} />
+      </button>
+      <button
+        type="button"
+        className="close"
+        aria-label={windowTexts.close}
+        title={windowTexts.close}
+        onClick={() => press("fechar")}
+      >
+        <Glyph shape="close" />
+      </button>
+    </div>
+  );
+}
