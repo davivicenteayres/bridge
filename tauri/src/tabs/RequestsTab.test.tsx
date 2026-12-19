@@ -15,6 +15,10 @@ const build: BuildLine = {
   channel: "web-server",
   task: "T12",
   waits: "Espera mais 1 min",
+  run: null,
+  branch: null,
+  subject: null,
+  asked: null,
 };
 
 function view(builds: BuildLine[] | null): MacView {
@@ -59,6 +63,27 @@ test("the project names the channel only when it is not the project's own, like 
   );
   expect(plain(html)).toContain("Projeto web-server · canal work");
   expect(plain(html)).not.toContain("Canal");
+});
+
+test("a newer Mac's build shows what runs, the branch, the subject and when, like the Mac's table", () => {
+  const full = {
+    ...build,
+    run: "swift test",
+    branch: "t12-search",
+    subject: "Search: ignore accents",
+    asked: "há 1 min",
+  };
+  const html = renderToStaticMarkup(<RequestsTab mac={view([full])} moves={moves(both)} />);
+  expect(plain(html)).toContain(
+    "Comando swift test Projeto web-server Tarefa T12 · branch t12-search Commit 3f2a9c1e0b · Search: ignore accents Pedido por @b1 no Windows · há 1 min",
+  );
+});
+
+test("a branch without a task still gets the task row", () => {
+  const html = renderToStaticMarkup(
+    <RequestsTab mac={view([{ ...build, task: null, branch: "fix" }])} moves={moves(both)} />,
+  );
+  expect(plain(html)).toContain("Tarefa branch fix Commit");
 });
 
 test("a build without a task has no task row", () => {
