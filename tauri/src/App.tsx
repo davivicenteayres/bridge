@@ -127,6 +127,8 @@ export function Shell({
           <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
             {over}
           </div>
+          {/* The frame under the cover is inert, its window buttons too (T11306). */}
+          {ownFrame ? <WindowButtons /> : null}
         </div>
       ) : null}
     </div>
