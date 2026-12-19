@@ -47,7 +47,12 @@ export type TraceReport = {
   warmUps: WarmUps;
 };
 
-export type WarmMark = { fromMs: number; toMs: number; step: string | null };
+export type WarmMark = {
+  fromMs: number;
+  commitMs: number;
+  toMs: number;
+  step: string | null;
+};
 
 export type WarmUps = {
   presets: WarmMark | null;

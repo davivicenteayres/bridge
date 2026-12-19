@@ -22,22 +22,28 @@ function fakeTimers() {
 
 const seen: PresetsState = { state: "seen", presets: [preset()], choices };
 
-test("the hidden Presets screen mounts only when the page is idle, and leaves after two frames", async () => {
-  const { timers, idle, runFrame } = fakeTimers();
+test("the hidden Presets screen mounts when the page is idle, and leaves two frames after React commits it", async () => {
+  const { timers, idle, frames, runFrame } = fakeTimers();
   const said: string[] = [];
-  const mount: Mount = (presets, onMac) => {
+  const commits: (() => void)[] = [];
+  const mount: Mount = (presets, onMac, committed) => {
     said.push(`montou ${presets.state} ${onMac ? "mac" : "windows"}`);
+    commits.push(committed);
     return () => said.push("desmontou");
   };
   const warmed = warmPresetsScreen(seen, false, timers, mount);
   expect(said).toEqual([]);
   idle.shift()?.();
   expect(said).toEqual(["montou seen windows"]);
+  expect(frames).toHaveLength(0);
+  commits[0]?.();
+  commits[0]?.();
+  expect(frames).toHaveLength(1);
   runFrame();
   expect(said).toEqual(["montou seen windows"]);
   runFrame();
   expect(said).toEqual(["montou seen windows", "desmontou"]);
-  expect(await warmed).toEqual({ fromMs: 1016, toMs: 1033 });
+  expect(await warmed).toEqual({ fromMs: 1016, commitMs: 1033, toMs: 1049 });
 });
 
 test("without a list already seen there is nothing to warm, and nothing is mounted", async () => {
@@ -71,4 +77,10 @@ test("the warm screen is laid out but never seen: fixed, hidden, without clicks"
   ])
     expect(body).toContain(line);
   expect(body).not.toContain("display: none");
+});
+
+test("the warm-up renders in a Transition, never in one synchronous flushSync", () => {
+  const source = readFileSync(new URL("./warmScreen.tsx", import.meta.url), "utf8");
+  expect(source).toContain("startTransition(");
+  expect(source).not.toContain("flushSync");
 });

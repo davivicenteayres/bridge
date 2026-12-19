@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { startTransition, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { PresetsScreen } from "./PresetsScreen.tsx";
 import type { PresetActions, PresetsState } from "./presets.ts";
@@ -21,7 +20,7 @@ export type WarmTimers = {
   now: () => number;
 };
 
-export type WarmSpan = { fromMs: number; toMs: number };
+export type WarmSpan = { fromMs: number; commitMs: number; toMs: number };
 
 export const browserTimers: WarmTimers = {
   idle: (run) => {
@@ -33,17 +32,24 @@ export const browserTimers: WarmTimers = {
   now: () => performance.now(),
 };
 
-export type Mount = (presets: PresetsState, onMac: boolean) => () => void;
+export type Mount = (presets: PresetsState, onMac: boolean, committed: () => void) => () => void;
 
-export function hiddenRender(screen: ReactNode): () => void {
+function Committed({ children, onCommit }: { children: ReactNode; onCommit: () => void }) {
+  useLayoutEffect(() => {
+    onCommit();
+  }, [onCommit]);
+  return <>{children}</>;
+}
+
+export function hiddenRender(screen: ReactNode, committed: () => void): () => void {
   const box = document.createElement("div");
   box.className = "warm-screen";
   box.inert = true;
   box.setAttribute("aria-hidden", "true");
   document.body.append(box);
   const root = createRoot(box);
-  flushSync(() => {
-    root.render(screen);
+  startTransition(() => {
+    root.render(<Committed onCommit={committed}>{screen}</Committed>);
   });
   return () => {
     root.unmount();
@@ -51,20 +57,31 @@ export function hiddenRender(screen: ReactNode): () => void {
   };
 }
 
-export const hiddenMount: Mount = (presets, onMac) =>
-  hiddenRender(<PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />);
+export const hiddenMount: Mount = (presets, onMac, committed) =>
+  hiddenRender(
+    <PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />,
+    committed,
+  );
 
-export function warmOnce(mount: () => () => void, timers: WarmTimers): Promise<WarmSpan> {
+export function warmOnce(
+  mount: (committed: () => void) => () => void,
+  timers: WarmTimers,
+): Promise<WarmSpan> {
   return new Promise((done) => {
     timers.idle(() => {
       const fromMs = Math.round(timers.now());
-      const unmount = mount();
-      timers.frame(() =>
-        timers.frame(() => {
-          unmount();
-          done({ fromMs, toMs: Math.round(timers.now()) });
-        }),
-      );
+      const mounted = { unmount: (): void => undefined, committed: false };
+      mounted.unmount = mount(() => {
+        if (mounted.committed) return;
+        mounted.committed = true;
+        const commitMs = Math.round(timers.now());
+        timers.frame(() =>
+          timers.frame(() => {
+            mounted.unmount();
+            done({ fromMs, commitMs, toMs: Math.round(timers.now()) });
+          }),
+        );
+      });
     });
   });
 }
@@ -76,5 +93,5 @@ export function warmPresetsScreen(
   mount: Mount = hiddenMount,
 ): Promise<WarmSpan | null> {
   if (presets.state !== "seen") return Promise.resolve(null);
-  return warmOnce(() => mount(presets, onMac), timers);
+  return warmOnce((committed) => mount(presets, onMac, committed), timers);
 }

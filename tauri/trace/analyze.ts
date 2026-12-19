@@ -17,7 +17,12 @@ export type SlowFrame = {
 
 export type LongTask = { ms: number; startMs: number; step: string | null };
 
-export type WarmMark = { fromMs: number; toMs: number; step: string | null };
+export type WarmMark = {
+  fromMs: number;
+  commitMs: number;
+  toMs: number;
+  step: string | null;
+};
 
 export type WarmUps = {
   presets: WarmMark | null;
@@ -127,11 +132,13 @@ function warmMark(value: unknown): WarmMark | null | undefined {
   if (value === null) return null;
   if (!isRecord(value)) return undefined;
   const fromMs = count(value["fromMs"]);
+  const commitMs = count(value["commitMs"]);
   const toMs = count(value["toMs"]);
   const during = value["step"];
-  if (fromMs === null || toMs === null || toMs < fromMs) return undefined;
+  if (fromMs === null || commitMs === null || toMs === null) return undefined;
+  if (commitMs < fromMs || toMs < commitMs) return undefined;
   if (during !== null && typeof during !== "string") return undefined;
-  return { fromMs, toMs, step: during };
+  return { fromMs, commitMs, toMs, step: during };
 }
 
 function warmUps(value: unknown): WarmUps | null {
@@ -227,7 +234,7 @@ function warmWords(name: keyof typeof WARM_NAMES, mark: WarmMark | null, warm: W
       : inside
         ? "dentro do roteiro, numa pausa entre passos"
         : "fora do roteiro";
-  return `${WARM_NAMES[name]} de ${mark.fromMs} a ${mark.toMs} ms (${mark.toMs - mark.fromMs} ms), ${where}`;
+  return `${WARM_NAMES[name]} de ${mark.fromMs} a ${mark.toMs} ms (${mark.toMs - mark.fromMs} ms: ${mark.commitMs - mark.fromMs} até o commit e ${mark.toMs - mark.commitMs} dele aos 2 quadros), ${where}`;
 }
 
 export function warmLine(warm: WarmUps): string {
