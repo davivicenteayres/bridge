@@ -103,6 +103,37 @@ test("no machine words on the page", () => {
   }
 });
 
+test("the context window shows the marks under the bar, with the chosen one, like the Mac", () => {
+  const page = render({ state: "seen", presets: [preset({ contextWindow: 600_000 })], choices });
+  expect(page).toContain('aria-valuetext="600 mil"');
+  const marks = page.slice(page.indexOf('class="window-marks"'));
+  for (const mark of ["200 mil", "400 mil", "800 mil", "1 milhão"])
+    expect(marks).toContain(`<span>${mark}</span>`);
+  expect(marks).toContain('<span class="chosen">600 mil</span>');
+  expect(page).not.toContain('class="window-value"');
+  const between = render({ state: "seen", presets: [preset({ contextWindow: 650_000 })], choices });
+  expect(between).toContain('<span class="window-value">650 mil</span>');
+  expect(between).not.toContain('class="chosen"');
+});
+
+test("the tool chips are words, not code, and the ones left out are struck through, like the Mac", () => {
+  const lean = render({ state: "seen", presets: [preset({ tools: "lean" })], choices });
+  expect(lean).not.toContain("tool-chip mono");
+  for (const tool of [...choices.leanTools, "context7"]) {
+    expect(lean).toContain(`<li class="tool-chip">${tool}</li>`);
+  }
+  for (const off of ["Skills", "Artifacts", "outros MCPs"]) {
+    expect(lean).toContain(
+      `<li class="tool-chip off">${off}<span class="hidden-text">, fora</span></li>`,
+    );
+  }
+  const full = render({ state: "seen", presets: [preset({ tools: "full" })], choices });
+  for (const tool of ["todas as ferramentas", "Skills", "todos os MCPs"]) {
+    expect(full).toContain(`<li class="tool-chip">${tool}</li>`);
+  }
+  expect(full).not.toContain("tool-chip off");
+});
+
 test("like the Mac, the page has no line under its title, and the sentence about presets sits under the list", () => {
   const page = render({ state: "seen", presets: [preset(), mine], choices });
   expect(page).toMatch(/<header class="page-head"><h1>Presets<\/h1><\/header>/);

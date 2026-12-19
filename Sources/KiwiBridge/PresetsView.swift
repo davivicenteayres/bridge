@@ -336,7 +336,7 @@ struct PresetCard: View {
                 AgentAvatar(role: preset.role, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preset.name.isEmpty ? "Sem nome" : preset.name).bold()
-                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(preset.contextWindow / 1000)k")
+                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
                         .font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer(minLength: 4)
