@@ -54,6 +54,20 @@ pub struct Settings {
         deserialize_with = "crate::themes::lenient_theme_id"
     )]
     pub light_theme: Option<String>,
+    #[serde(
+        rename = "tamanhoDoTexto",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::text_size::lenient_text_size"
+    )]
+    pub text_size: Option<crate::text_size::TextSize>,
+    #[serde(
+        rename = "movimento",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::text_size::lenient_motion"
+    )]
+    pub motion: Option<crate::text_size::Motion>,
 }
 
 impl Settings {
@@ -159,6 +173,23 @@ impl SettingsStore {
         Ok(settings)
     }
 
+    pub fn set_text_size(
+        &self,
+        size: crate::text_size::TextSize,
+    ) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.text_size = Some(size);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
+    pub fn set_motion(&self, motion: crate::text_size::Motion) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.motion = Some(motion);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
     fn write(&self, settings: &Settings) -> Result<(), SettingsError> {
         let unwritable = |error: io::Error| SettingsError::Unwritable(error.to_string());
         if let Some(folder) = self.path.parent() {
@@ -256,6 +287,29 @@ mod tests {
     }
 
     #[test]
+    fn the_text_size_and_the_motion_are_kept_and_an_odd_one_means_the_default()
+    -> Result<(), serde_json::Error> {
+        let text = r#"{"vidroDaJanela":"mica","tamanhoDoTexto":"maior","movimento":"reduzido"}"#;
+        let chosen: Settings = serde_json::from_str(text)?;
+        assert_eq!(chosen.text_size, Some(crate::text_size::TextSize::Maior));
+        assert_eq!(chosen.motion, Some(crate::text_size::Motion::Reduzido));
+        assert_eq!(serde_json::to_string(&chosen)?, text);
+        for odd in [
+            r#"{"tamanhoDoTexto":"Maior","movimento":"reduced"}"#,
+            r#"{"tamanhoDoTexto":1.27,"movimento":true}"#,
+            r#"{"tamanhoDoTexto":null,"movimento":{"a":1}}"#,
+            r#"{"tamanhoDoTexto":"padrão","movimento":""}"#,
+        ] {
+            let odd: Settings = serde_json::from_str(odd)?;
+            assert_eq!(odd.text_size, None);
+            assert_eq!(odd.motion, None);
+        }
+        assert_eq!(Settings::default().text_size, None);
+        assert_eq!(Settings::default().motion, None);
+        Ok(())
+    }
+
+    #[test]
     fn a_theme_is_saved_on_its_side_and_an_odd_id_clears_it() -> Result<(), SettingsError> {
         let folder = Folder::new("themes");
         let store = folder.store();
@@ -269,6 +323,22 @@ mod tests {
         let cleared = store.set_theme(crate::themes::ThemeSide::Dark, Some("../x".to_owned()))?;
         assert_eq!(cleared.dark_theme, None);
         assert_eq!(store.load()?.dark_theme, None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_text_size_and_the_motion_are_saved_without_touching_the_rest()
+    -> Result<(), SettingsError> {
+        let folder = Folder::new("text-size");
+        let store = folder.store();
+        store.set_window_glass(crate::glass::Glass::Acrylic)?;
+        store.set_text_size(crate::text_size::TextSize::Grande)?;
+        let saved = store.set_motion(crate::text_size::Motion::Reduzido)?;
+        assert_eq!(saved.text_size, Some(crate::text_size::TextSize::Grande));
+        assert_eq!(saved.motion, Some(crate::text_size::Motion::Reduzido));
+        assert_eq!(saved.window_glass, Some(crate::glass::Glass::Acrylic));
+        let loaded = store.load()?;
+        assert_eq!(loaded, saved);
         Ok(())
     }
 

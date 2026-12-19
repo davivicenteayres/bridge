@@ -75,7 +75,7 @@ test("within the limits passes, and each number over says which and by how much"
     "2 tarefas acima de 50 ms, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
-    "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+    "o sistema ou o Movimento da Bridge pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
     "o trace rodou com o vidro da janela Mica, e o pedido era Nenhum.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
@@ -99,7 +99,7 @@ test("the summary says each number in words", () => {
     "quadros perdidos em cada passo, até o fim da animação: aba Ponte 0 · Cancelar 0.",
     "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
-    "as animações rodaram: o sistema não pediu menos movimento.",
+    "as animações rodaram: nem o sistema nem o Movimento da Bridge pediram menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
   ]);
 });
@@ -108,7 +108,9 @@ test("less motion fails only where the trace turned the animations on; elsewhere
   const still = { ...good, reducedMotion: true };
   expect(judge(still)).toEqual([]);
   expect(judge(still, LIMITS, { motion: "required", glass: null })).toHaveLength(1);
-  expect(summary(still)).toContain("o sistema pediu menos movimento: nenhuma animação rodou.");
+  expect(summary(still)).toContain(
+    "o sistema ou o Movimento da Bridge pediu menos movimento: nenhuma animação rodou.",
+  );
 });
 
 test("each glass is judged against the glass the script asked for", () => {
