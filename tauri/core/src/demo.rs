@@ -203,7 +203,7 @@ pub fn demo_data_dir() -> PathBuf {
 pub enum LeftFolder {
     Fresh,
     Cleared,
-    Kept(String),
+    Kept(ErrorKind),
 }
 
 /// A demo keeps its files in `%TEMP%\bridge-demo-<pid>`. That folder exists before this process
@@ -220,20 +220,23 @@ fn clear_left_demo_data_at(folder: &Path) -> LeftFolder {
     }
     match forget_demo_data(folder) {
         Ok(()) => LeftFolder::Cleared,
-        Err(why) => LeftFolder::Kept(why.to_string()),
+        Err(why) => LeftFolder::Kept(why.kind()),
     }
 }
 
+/// The log only names the folder, never its full path (it carries the person's user name), and
+/// says the kind of error in a fixed word, never the system's message.
 pub fn left_folder_line(left: &LeftFolder, folder: &Path) -> Option<String> {
+    let name = folder
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     match left {
         LeftFolder::Fresh => None,
         LeftFolder::Cleared => Some(format!(
-            "A pasta da demonstração {} já existia, de um processo morto com o mesmo PID; apaguei antes de abrir.",
-            folder.display()
+            "A pasta da demonstração {name} já existia, de um processo morto com o mesmo PID; apaguei antes de abrir."
         )),
-        LeftFolder::Kept(why) => Some(format!(
-            "A pasta da demonstração {} já existia, de um processo morto com o mesmo PID, e não consegui apagar ({why}); a demonstração abre com o que ficou nela.",
-            folder.display()
+        LeftFolder::Kept(kind) => Some(format!(
+            "A pasta da demonstração {name} já existia, de um processo morto com o mesmo PID, e não consegui apagar (erro {kind:?}); a demonstração abre com o que ficou nela."
         )),
     }
 }
@@ -1256,14 +1259,17 @@ mod tests {
     }
 
     #[test]
-    fn the_log_says_when_it_cleared_or_kept_a_left_folder() {
-        let folder = Path::new("bridge-demo-7");
-        assert_eq!(left_folder_line(&LeftFolder::Fresh, folder), None);
-        let cleared = left_folder_line(&LeftFolder::Cleared, folder).unwrap_or_default();
+    fn the_log_says_when_it_cleared_or_kept_a_left_folder_without_the_path() {
+        let folder = std::env::temp_dir().join("bridge-demo-7");
+        assert_eq!(left_folder_line(&LeftFolder::Fresh, &folder), None);
+        let cleared = left_folder_line(&LeftFolder::Cleared, &folder).unwrap_or_default();
         assert!(cleared.contains("bridge-demo-7 já existia") && cleared.contains("apaguei"));
-        let kept =
-            left_folder_line(&LeftFolder::Kept("em uso".to_owned()), folder).unwrap_or_default();
-        assert!(kept.contains("não consegui apagar (em uso)"));
+        let kept = left_folder_line(&LeftFolder::Kept(ErrorKind::PermissionDenied), &folder)
+            .unwrap_or_default();
+        assert!(kept.contains("não consegui apagar (erro PermissionDenied)"));
+        for line in [cleared, kept] {
+            assert!(!line.contains(['\\', ':', '/']), "{line}");
+        }
     }
 
     #[test]
