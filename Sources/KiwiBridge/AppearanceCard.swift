@@ -67,7 +67,6 @@ struct AppearanceCard: View {
             ThemeGrid(title: "Tema escuro", side: .dark, selection: demo.map { .constant($0.dark) } ?? $dark)
             ThemeGrid(title: "Tema claro", side: .light, selection: demo.map { .constant($0.light) } ?? $light)
         }
-        .disabled(demo != nil)
         .onChange(of: mode) {
             NSApplication.shared.appearance = KiwiBridgeApp.appearance(ThemeMode(rawValue: mode) ?? .system)
         }

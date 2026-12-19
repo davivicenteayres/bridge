@@ -1,0 +1,177 @@
+import { invoke } from "@tauri-apps/api/core";
+import bundled from "../../../Resources/themes.json";
+import {
+  BRIDGE_THEME,
+  derivedOf,
+  parseThemeBook,
+  type ColorTheme,
+  type ThemeBook,
+  type ThemeSide,
+} from "../design/themes.ts";
+
+export type Mode = "sistema" | "escuro" | "claro";
+
+export type AppearanceView = { mode: Mode; dark: string | null; light: string | null };
+
+export type AppearanceState =
+  | { state: "reading" }
+  | { state: "read"; view: AppearanceView; saving: boolean; problem: string | null }
+  | { state: "unreadable"; problem: string };
+
+export type AppearanceSource = {
+  read: () => Promise<AppearanceView>;
+  chooseMode: (mode: Mode) => Promise<AppearanceView>;
+  chooseTheme: (side: ThemeSide, id: string) => Promise<AppearanceView>;
+};
+
+export const appearanceTexts = {
+  title: "Aparência",
+  says: "Como a Bridge fica neste Windows.",
+  mode: "Modo",
+  modes: { sistema: "Sistema", escuro: "Escuro", claro: "Claro" },
+  dark: "Tema escuro",
+  light: "Tema claro",
+  search: "Buscar tema",
+  bridge: "Bridge",
+  bridgeSays: "o visual de sempre",
+  nothingFound: "Nenhum tema com esse nome.",
+  reading: "Lendo a aparência…",
+  keeps: "Cada computador guarda a sua escolha.",
+} as const;
+
+export const modes: readonly Mode[] = ["sistema", "escuro", "claro"];
+
+export const enabledThemes = [
+  "channels-dark",
+  "channels-light",
+  "nocturne-rose",
+  "sunlit-parchment",
+] as const;
+
+export const themeBook: ThemeBook = parseThemeBook(bundled) ?? { tokens: [], themes: [], left: [] };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseMode(value: unknown): Mode | null {
+  return modes.find((mode) => mode === value) ?? null;
+}
+
+function themeId(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === "string" ? value : undefined;
+}
+
+export function parseAppearance(value: unknown): AppearanceView | null {
+  if (!isRecord(value)) return null;
+  const mode = parseMode(value["mode"]);
+  const dark = themeId(value["dark"] ?? null);
+  const light = themeId(value["light"] ?? null);
+  if (mode === null || dark === undefined || light === undefined) return null;
+  return { mode, dark, light };
+}
+
+function said(error: unknown): string {
+  return typeof error === "string"
+    ? error
+    : error instanceof Error
+      ? error.message
+      : "erro sem texto";
+}
+
+async function checked(answer: Promise<unknown>): Promise<AppearanceView> {
+  let value: unknown;
+  try {
+    value = await answer;
+  } catch (error) {
+    throw new Error(said(error), { cause: error });
+  }
+  const view = parseAppearance(value);
+  if (!view) throw new Error("O núcleo mandou a aparência numa forma que a tela não conhece.");
+  return view;
+}
+
+export const coreAppearance: AppearanceSource = {
+  read: () => checked(invoke("appearance")),
+  chooseMode: (mode) => checked(invoke("choose_mode", { word: mode })),
+  chooseTheme: (side, id) => checked(invoke("choose_theme", { side, id })),
+};
+
+export type ThemeItem = { id: string; name: string; theme: ColorTheme | null };
+
+function plain(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function themeItems(book: ThemeBook, side: ThemeSide, query: string): ThemeItem[] {
+  const enabled: readonly string[] = enabledThemes;
+  const items: ThemeItem[] = [
+    { id: BRIDGE_THEME, name: appearanceTexts.bridge, theme: null },
+    ...book.themes
+      .filter((theme) => theme.appearance === side && enabled.includes(theme.id))
+      .map((theme) => ({ id: theme.id, name: theme.name, theme })),
+  ];
+  const wanted = plain(query);
+  return wanted === "" ? items : items.filter((item) => plain(item.name).includes(wanted));
+}
+
+export function paintedColors(theme: ColorTheme): [string, string][] {
+  const derived = derivedOf(theme);
+  return [...Object.entries(theme.colors), ...Object.entries(derived ?? {})].map(
+    ([token, color]) => [`--theme-${token}`, color],
+  );
+}
+
+export type ThemedRoot = {
+  dataset: DOMStringMap;
+  style: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty" | "length" | "item">;
+};
+
+export function paintTheme(root: ThemedRoot, theme: ColorTheme | null): void {
+  const old: string[] = [];
+  for (let index = 0; index < root.style.length; index += 1) {
+    const name = root.style.item(index);
+    if (name.startsWith("--theme-")) old.push(name);
+  }
+  for (const name of old) root.style.removeProperty(name);
+  if (theme === null) {
+    delete root.dataset["theme"];
+    return;
+  }
+  for (const [name, color] of paintedColors(theme)) root.style.setProperty(name, color);
+  root.dataset["theme"] = theme.id;
+}
+
+export function themeNow(
+  book: ThemeBook,
+  view: AppearanceView,
+  systemDark: boolean,
+): ColorTheme | null {
+  const dark = view.mode === "escuro" || (view.mode === "sistema" && systemDark);
+  const id = dark ? view.dark : view.light;
+  const theme = book.themes.find((item) => item.id === id) ?? null;
+  return theme !== null && theme.appearance === (dark ? "dark" : "light") ? theme : null;
+}
+
+let chosen: AppearanceView | null = null;
+
+export function followChoice(
+  root: ThemedRoot,
+  view: AppearanceView,
+  systemDark: () => boolean,
+): void {
+  chosen = view;
+  paintTheme(root, themeNow(themeBook, view, systemDark()));
+}
+
+export function startFollowing(root: ThemedRoot): void {
+  const dark = window.matchMedia("(prefers-color-scheme: dark)");
+  dark.addEventListener("change", () => {
+    if (chosen !== null) paintTheme(root, themeNow(themeBook, chosen, dark.matches));
+  });
+}

@@ -325,6 +325,7 @@ struct PresetsView: View {
 }
 
 struct PresetCard: View {
+    @Environment(\.palette) private var palette
     let preset: Preset
     let selected: Bool
     let edited: Bool
@@ -336,7 +337,7 @@ struct PresetCard: View {
                 AgentAvatar(role: preset.role, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preset.name.isEmpty ? "Sem nome" : preset.name).bold()
-                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(preset.contextWindow / 1000)k")
+                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
                         .scaledFont(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer(minLength: 4)
@@ -360,13 +361,15 @@ struct PresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
-        .toneGlass(selected ? .live : nil, 0.18, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? AnyShapeStyle(.live.opacity(0.7)) : AnyShapeStyle(.clear), lineWidth: 1.5))
+        .glassEffect(selected ? .regular.tint(accent.opacity(0.18)) : palette.glass, in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? accent.opacity(0.7) : .clear, lineWidth: 1.5))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 extension PresetCard {
+    var accent: Color { palette.accent ?? .accentColor }
+
     var accessibilityText: String {
         var parts = [
             preset.name.isEmpty ? "Sem nome" : preset.name, preset.model.label,
@@ -380,8 +383,11 @@ extension PresetCard {
 }
 
 struct WindowSlider: View {
+    @Environment(\.palette) private var palette
     @Binding var tokens: Int
     private static let marks = [200_000, 400_000, 600_000, 800_000, 1_000_000]
+
+    private var accent: Color { palette.accent ?? .accentColor }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -397,12 +403,12 @@ struct WindowSlider: View {
                 ForEach(Self.marks, id: \.self) { mark in
                     Text(Self.text(mark))
                         .scaledFont(.caption) { [bold = mark == tokens] in $0.weight(bold ? .bold : .regular) }
-                        .foregroundStyle(mark == tokens ? AnyShapeStyle(.live) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(mark == tokens ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                 }
             }
             if !Self.marks.contains(tokens) {
-                Text(Self.text(tokens)).scaledFont(.caption) { $0.bold() }.foregroundStyle(.live).monospacedDigit()
+                Text(Self.text(tokens)).scaledFont(.caption) { $0.bold() }.foregroundStyle(accent).monospacedDigit()
             }
         }
         .frame(minWidth: 300, maxWidth: 440)

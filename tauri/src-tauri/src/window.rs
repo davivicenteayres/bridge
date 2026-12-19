@@ -2,12 +2,15 @@ use bridge_core::Computer;
 use bridge_core::autostart::{PageReport, starts_in_the_tray, wants_tray};
 use bridge_core::glass::Glass;
 use bridge_core::log::{self, Area, Level};
+use bridge_core::themes::ThemeSide;
 use bridge_core::window::{
     PAGE_START_ASKS, PAGE_START_LIMIT, PageStart, app_url, hear_load, kicked_line,
     not_opened_script, open_window, retried_line, start_or_kick,
 };
 use tauri::window::{Effect, EffectsBuilder};
 use tauri::{App, AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
+
+use crate::settings::FirstLook;
 
 pub const MAIN: &str = "main";
 
@@ -16,7 +19,13 @@ pub fn starts_hidden(demo: bool) -> bool {
     in_tray && wants_tray(Computer::current(), demo, in_tray)
 }
 
-pub fn open_main(app: &App, demo: bool, glass: Option<Glass>) -> Result<WebviewWindow, String> {
+pub fn open_main(
+    app: &App,
+    demo: bool,
+    glass: Option<Glass>,
+    look: &FirstLook,
+) -> Result<WebviewWindow, String> {
+    let first_paint = look.sides.first_paint_script()?;
     let Some(config) = app
         .config()
         .app
@@ -34,7 +43,12 @@ pub fn open_main(app: &App, demo: bool, glass: Option<Glass>) -> Result<WebviewW
         || {
             let mut builder = WebviewWindowBuilder::from_config(app.handle(), &config)
                 .map_err(|error| error.to_string())?
-                .visible(!hidden);
+                .visible(!hidden)
+                .initialization_script(first_paint.as_str())
+                .theme(look.side.map(|side| match side {
+                    ThemeSide::Dark => tauri::Theme::Dark,
+                    ThemeSide::Light => tauri::Theme::Light,
+                }));
             if demo {
                 builder = builder.data_directory(bridge_core::demo::demo_webview_dir());
             }

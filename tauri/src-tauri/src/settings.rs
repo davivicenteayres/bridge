@@ -5,10 +5,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bridge_core::autostart::Autostart;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::PersonStep;
+use bridge_core::themes::{AppearanceMode, PaintedSides, ThemeBook, ThemeSide};
 use bridge_core::{CommandRunner, Computer, ProcessRunner, Settings, SettingsStore};
 use tauri::State;
 
 pub struct SettingsFile(Mutex<SettingsStore>);
+
+pub struct FirstLook {
+    pub side: Option<ThemeSide>,
+    pub sides: PaintedSides,
+}
 
 impl SettingsFile {
     pub fn at(data_dir: PathBuf) -> Self {
@@ -41,6 +47,36 @@ impl SettingsFile {
         self.store()
             .set_window_glass(glass)
             .map_err(|e| e.to_string())
+    }
+
+    pub fn first_look(&self, book: &ThemeBook) -> FirstLook {
+        let settings = self.store().load().unwrap_or_default();
+        FirstLook {
+            side: settings
+                .appearance_mode
+                .and_then(AppearanceMode::forced_side),
+            sides: PaintedSides::chosen(
+                book,
+                settings.dark_theme.as_deref(),
+                settings.light_theme.as_deref(),
+            ),
+        }
+    }
+
+    pub fn set_theme(&self, side: ThemeSide, id: String) -> Result<Settings, String> {
+        self.choose_theme(side, Some(id))
+    }
+
+    pub fn choose_theme(&self, side: ThemeSide, id: Option<String>) -> Result<Settings, String> {
+        self.store().set_theme(side, id).map_err(|e| e.to_string())
+    }
+
+    pub fn set_mode(&self, mode: AppearanceMode) -> Result<Settings, String> {
+        self.store().set_mode(mode).map_err(|e| e.to_string())
+    }
+
+    pub fn load(&self) -> Result<Settings, String> {
+        self.store().load().map_err(|e| e.to_string())
     }
 
     pub fn accepted_steps(&self) -> HashSet<PersonStep> {

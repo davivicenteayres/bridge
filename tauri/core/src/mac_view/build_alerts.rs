@@ -136,6 +136,10 @@ mod tests {
             channel: "web-server".to_owned(),
             task: None,
             until: Stamp::from_unix(NOW + left),
+            run: None,
+            branch: None,
+            subject: None,
+            asked: None,
         }
     }
 

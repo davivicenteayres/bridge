@@ -231,9 +231,12 @@ let parkedRev = ParkedSession(
         sim.set { $0.sessions[0].busyPolls = Int.max }
         let parked = try tempParkedStore()
         let history = tempStore()
-        let bridge = sim.bridge(store: parked) { $0.historyStore = history }
+        let bridge = sim.bridge(store: parked) {
+            $0.historyStore = history
+            $0.waitClock = .stopped
+        }
         let task = Task { await collect(bridge.switchMode(to: .game(now: false))) }
-        try await Task.sleep(for: .milliseconds(100))
+        while !sim.log.contains("claude agents --json --all") { await Task.yield() }
         task.cancel()
         _ = await task.value
         #expect(history.load().isEmpty)
