@@ -5,7 +5,9 @@ import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { AwayCard } from "../tabs/AgentsTab.tsx";
 import { BridgeTab } from "../tabs/BridgeTab.tsx";
+import { placeCount } from "../shell/places.ts";
 import {
+  freeMemory,
   notLinked,
   parseMacView,
   seenLine,
@@ -73,6 +75,30 @@ const fromCore = {
       mood: "resting",
     },
   ],
+  card: [
+    {
+      session: "ee55ff66-0000-4000-8000-00000000b003",
+      name: "@exp",
+      role: "explorer",
+      project: "web-server",
+      task: null,
+      mood: "resting",
+      under: "sem tarefa",
+      inTerminal: false,
+      comes: true,
+    },
+    {
+      session: "9c8d7e6f-0000-4000-8000-00000000a002",
+      name: "notas",
+      role: null,
+      project: "side-project",
+      task: null,
+      mood: "working",
+      under: "side-project",
+      inTerminal: true,
+      comes: false,
+    },
+  ],
   starts: [],
   stuck: [],
 };
@@ -106,7 +132,12 @@ test("the presets the Mac opens from outside are read, and a wrong one is refuse
 
 test("the Mac view from the core is read, and anything else is refused", () => {
   const view = live();
-  expect(view.status).toEqual({ onPower: true, lidOpen: true, parkWaitSeconds: 180 });
+  expect(view.status).toEqual({
+    onPower: true,
+    lidOpen: true,
+    parkWaitSeconds: 180,
+    availableBytes: 7_516_192_768,
+  });
   expect(view.agents).toEqual([
     {
       session: "ee55ff66-0000-4000-8000-00000000b003",
@@ -145,15 +176,15 @@ test("the Mac view from the core is read, and anything else is refused", () => {
 });
 
 test("the card says power and lid in words, and only what the Mac told", () => {
-  expect(statusWords({ onPower: true, lidOpen: true, parkWaitSeconds: 180 })).toEqual([
-    "na tomada",
-    "tampa aberta",
-  ]);
-  expect(statusWords({ onPower: false, lidOpen: false, parkWaitSeconds: 180 })).toEqual([
-    "na bateria",
-    "tampa fechada",
-  ]);
-  expect(statusWords({ onPower: null, lidOpen: null, parkWaitSeconds: null })).toEqual([]);
+  expect(
+    statusWords({ onPower: true, lidOpen: true, parkWaitSeconds: 180, availableBytes: null }),
+  ).toEqual(["na tomada", "tampa aberta"]);
+  expect(
+    statusWords({ onPower: false, lidOpen: false, parkWaitSeconds: 180, availableBytes: null }),
+  ).toEqual(["na bateria", "tampa fechada"]);
+  expect(
+    statusWords({ onPower: null, lidOpen: null, parkWaitSeconds: null, availableBytes: null }),
+  ).toEqual([]);
   expect(statusWords(null)).toEqual([]);
 });
 
@@ -228,7 +259,7 @@ test("the Ponte's Mac header keeps the name and count whole, and the pills drop 
   const title = /<div class="computer-title">(.*?)<\/div>/.exec(
     html.slice(html.indexOf('aria-label="Mac"')),
   );
-  expect(plain(title?.[1] ?? "").trim()).toBe("Mac · 1 agente");
+  expect(plain(title?.[1] ?? "").trim()).toBe("Mac · 1 agente · 1 no terminal · 7,0 GB livres");
   expect(html).toContain(
     '<div class="status-pills"><span class="pill gray">na tomada</span><span class="pill gray">tampa aberta</span></div>',
   );
@@ -275,4 +306,75 @@ test("the stuck crossings the core read come as cards, and a broken one drops th
   expect(parseMacView({ ...fromCore, stuck: [card] })?.stuck).toEqual([card]);
   expect(parseMacView({ ...fromCore, stuck: [{ ...card, since: 600 }] })).toBeNull();
   expect(parseMacView({ ...fromCore, stuck: undefined })).toBeNull();
+});
+
+test("the Mac's sessions on the card are read whole, and a wrong one is refused", () => {
+  const view = live();
+  expect(
+    view.card.map((agent) => [agent.name, agent.under, agent.inTerminal, agent.comes]),
+  ).toEqual([
+    ["@exp", "sem tarefa", false, true],
+    ["notas", "side-project", true, false],
+  ]);
+  const [first] = fromCore.card;
+  expect(parseMacView({ ...fromCore, card: [{ ...first, comes: "yes" }] })).toBeNull();
+  expect(parseMacView({ ...fromCore, card: [{ ...first, under: null }] })).toBeNull();
+  expect(parseMacView({ ...fromCore, card: [{ ...first, inTerminal: undefined }] })).toBeNull();
+  expect(parseMacView({ ...fromCore, card: undefined })).toBeNull();
+});
+
+test("the Mac's free memory reads like the Mac's own card, and only when it came", () => {
+  expect(freeMemory(live().status)).toBe("7,0 GB livres");
+  expect(freeMemory({ ...unlinked, status: null }.status)).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, status: { ...fromCore.status, availableBytes: -1 } }),
+  ).toBeNull();
+  expect(
+    parseMacView({ ...fromCore, status: { ...fromCore.status, availableBytes: undefined } })?.status
+      ?.availableBytes,
+  ).toBeNull();
+});
+
+test("the count says the terminal ones apart, like the Mac's header", () => {
+  const away = { name: "b1", role: null, project: "p", task: null, mood: "working" } as const;
+  expect(placeCount([])).toBe("nenhum agente");
+  expect(placeCount([away])).toBe("1 agente");
+  expect(placeCount([{ ...away, inTerminal: true }])).toBe("1 no terminal");
+  expect(placeCount([away, away, { ...away, inTerminal: true }])).toBe("2 agentes · 1 no terminal");
+});
+
+test("the Ponte's Mac card shows every session by name, and only the ones that can come are brought", () => {
+  const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
+  const card = html.slice(html.indexOf('aria-label="Mac"'));
+  const text = plain(card);
+  expect(text).toContain("@exp sem tarefa");
+  expect(text).toContain("notas side-project no terminal");
+  expect(card.split('<span class="pill gray">no terminal</span>').length).toBe(2);
+  expect(plain(html)).toContain("Trazer o @exp pra cá");
+});
+
+test("with sessions on the Mac and none that can come, the title does not say there is nobody", () => {
+  const onlyTerminal = {
+    ...live(),
+    agents: [],
+    card: live().card.filter((agent) => agent.inTerminal),
+  };
+  const text = plain(
+    renderToStaticMarkup(
+      <BridgeTab
+        here={windows}
+        demo={demo}
+        sessions={{
+          state: "seen",
+          view: { computer: "windows", background: [], inTerminal: [], problem: null },
+          now: 0,
+        }}
+        mac={onlyTerminal}
+      />,
+    ),
+  );
+  expect(text).toContain("Seus agentes estão no Mac");
+  expect(text).toContain("Nenhum deles pode vir agora: estão num terminal ou parados.");
+  expect(text).not.toContain("Nenhum agente no Mac");
+  expect(text).not.toContain("Trazer");
 });

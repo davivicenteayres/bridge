@@ -582,7 +582,9 @@ export function AwayCard({
         {moves.can(whole) ? (
           <button
             type="button"
-            className="capsule small head-move"
+            className={
+              whole === "park" ? "capsule small head-move danger" : "capsule small head-move"
+            }
             disabled={moves.running}
             onClick={() => (whole === "park" ? setChoosing(true) : moves.run(whole, []))}
           >

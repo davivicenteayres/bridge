@@ -131,5 +131,8 @@ A mesma tela, no Windows e no Mac, em React (T2974). O que muda por não ser Swi
   - sem elo, ou com o elo caído: "O Mac não responde" / "Os agentes de lá continuam de onde pararam quando o elo voltar.";
   - com agentes do Mac pra trazer: "Seus agentes estão no Mac" / "Voltou pro Windows? Traga o trabalho pra cá.";
   - sem ninguém pra trazer e com agentes aqui: "Seus agentes estão aqui, no Windows" / "Quando for jogar, libere o Windows: quem está aqui fica estacionado.";
+  - sessões no Mac, nenhuma que possa vir e ninguém aqui (T8631): "Seus agentes estão no Mac" / "Nenhum deles pode vir agora: estão num terminal ou parados.";
   - ninguém dos dois lados: "Nenhum agente no Mac" / "Ligue um agente pela aba Agentes, ou libere o Windows.".
+- **O cartão do Mac na Ponte do Windows** (T8631), como o do Mac: todas as sessões do Mac pelo nome, primeiro as em segundo plano e depois as de um terminal, que levam o selo cinza "no terminal". Embaixo do nome, a tarefa do assento ("sem tarefa" quando não tem, "descansando" quando o assento descansa) ou, sem assento, o projeto. O "Trazer…" conta só quem pode vir (em segundo plano e no meio do trabalho). O cabeçalho diz "2 agentes · 1 no terminal · 7,9 GB livres", a memória livre que o Mac manda no `mac.status`.
+- **Botão vermelho** (T8631): o que desliga ou apaga ("Desligar tudo" no cabeçalho do cartão do Mac na aba Agentes, "Parar" e "Tirar da lista" no cartão de confirmação, "Apagar" de um preset) é uma cápsula vermelha cheia, com o texto na cor de cima do vermelho (`--on-red`), nunca texto vermelho no vermelho.
 - **Enquanto as abas não têm o núcleo**, mostram dados de demonstração, e o rodapé diz "Demonstração". Os botões que ainda não fazem nada ficam desligados.

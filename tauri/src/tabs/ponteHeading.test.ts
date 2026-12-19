@@ -4,7 +4,7 @@ import { ponteHeading, type PonteState } from "./ponteHeading.ts";
 
 const live: MacView = { ...unlinked, link: "live", seen: "agora" };
 
-const calm: PonteState = { mac: live, free: false, bringing: null, coming: 0, here: 0 };
+const calm: PonteState = { mac: live, free: false, bringing: null, coming: 0, here: 0, there: 0 };
 
 function title(over: Partial<PonteState>): string {
   return ponteHeading({ ...calm, ...over }).title;
@@ -47,6 +47,16 @@ test("each state of the Ponte has its own title and line, as the Mac's does", ()
       { here: 2 },
       "Seus agentes estão aqui, no Windows",
       "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+    ],
+    [
+      { here: 2, there: 3 },
+      "Seus agentes estão aqui, no Windows",
+      "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+    ],
+    [
+      { there: 2 },
+      "Seus agentes estão no Mac",
+      "Nenhum deles pode vir agora: estão num terminal ou parados.",
     ],
     [{}, "Nenhum agente no Mac", "Ligue um agente pela aba Agentes, ou libere o Windows."],
     [

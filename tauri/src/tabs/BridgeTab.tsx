@@ -16,16 +16,24 @@ import { StatusPills } from "../mac/StatusPills.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
-import { notLinked, placeAgents, seenLine, statusWords, type MacView } from "../mac/macView.ts";
+import {
+  comingAgents,
+  freeMemory,
+  notLinked,
+  placeAgents,
+  seenLine,
+  statusWords,
+  type MacView,
+} from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { ponteHeading, quickLine } from "./ponteHeading.ts";
 import {
-  agentCount,
   bringButton,
   other,
+  placeCount,
   stayLine,
   type Agent,
   type Demo,
@@ -37,6 +45,7 @@ export type PlaceNote = {
   line: string | null;
   stale: boolean;
   empty: string | null;
+  memory: string | null;
 };
 
 function PlaceCard({
@@ -54,7 +63,10 @@ function PlaceCard({
         <ComputerIcon kind={place.kind} />
         <div className="computer-title">
           <b className="computer-name">{computerName(place.computer)}</b>
-          <span className="secondary"> · {agentCount(place.agents.length)}</span>
+          <span className="secondary">
+            {" · "}
+            {[placeCount(place.agents), note?.memory].filter(Boolean).join(" · ")}
+          </span>
         </div>
         {here ? <HereBadge computer={place.computer} /> : null}
         <StatusPills words={note?.words ?? []} />
@@ -69,6 +81,7 @@ function PlaceCard({
             <Character role={agent.role} mood={agent.mood} size={56} />
             <b title={agent.name}>{agent.name}</b>
             <small className="secondary">{agent.under ?? agent.task ?? "sem tarefa"}</small>
+            {agent.inTerminal ? <span className="pill gray">no terminal</span> : null}
           </li>
         ))}
       </ul>
@@ -76,7 +89,9 @@ function PlaceCard({
   );
 }
 
-export function macPlace(mac: MacView): { place: Place; note: PlaceNote } {
+export type MacPlace = { place: Place; note: PlaceNote; coming: Agent[] };
+
+export function macPlace(mac: MacView): MacPlace {
   const linked = mac.link !== "notLinked";
   return {
     place: { computer: "mac", kind: "notebook", agents: linked ? placeAgents(mac) : [] },
@@ -85,7 +100,9 @@ export function macPlace(mac: MacView): { place: Place; note: PlaceNote } {
       line: linked ? seenLine(mac) : null,
       stale: mac.link === "stale",
       empty: linked ? null : (mac.problem ?? notLinked),
+      memory: linked ? freeMemory(mac.status) : null,
     },
+    coming: linked ? comingAgents(mac) : [],
   };
 }
 
@@ -93,9 +110,10 @@ export const looking = "Olhando as sessões…";
 
 const notSeen: AgentsState = { state: "looking" };
 
-const macNotSeen: { place: Place; note: PlaceNote } = {
+const macNotSeen: MacPlace = {
   place: { computer: "mac", kind: "notebook", agents: [] },
-  note: { words: [], line: null, stale: false, empty: looking },
+  note: { words: [], line: null, stale: false, empty: looking, memory: null },
+  coming: [],
 };
 
 export function isOnThePonte(line: AgentLine): boolean {
@@ -133,7 +151,7 @@ export function herePlace(
   sessions: AgentsState,
 ): { place: Place; note: PlaceNote | null } {
   const kind = computer === "mac" ? "notebook" : "torre";
-  const quiet = { words: [], line: null, stale: false, empty: null };
+  const quiet = { words: [], line: null, stale: false, empty: null, memory: null };
   if (sessions.state === "looking") {
     return { place: { computer, kind, agents: [] }, note: { ...quiet, empty: looking } };
   }
@@ -180,7 +198,7 @@ export function BridgeTab({
   const mine = herePlace(computer, sessions);
   const fromMac = computer === "windows" ? (mac ? macPlace(mac) : macNotSeen) : null;
   const therePlace = fromMac?.place ?? demo.places.find((place) => place.computer === there);
-  const coming = therePlace?.agents.filter((agent) => !agent.stays) ?? [];
+  const coming = fromMac?.coming ?? therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
   const button = bringButton(coming);
   const comingIds = coming.flatMap((agent) => (agent.session ? [agent.session] : []));
@@ -203,6 +221,7 @@ export function BridgeTab({
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
           here: mine.place.agents.length,
+          there: therePlace?.agents.length ?? 0,
         })
       : {
           title: "Ponte",
