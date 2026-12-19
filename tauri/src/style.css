@@ -1458,17 +1458,50 @@ small {
 }
 
 .theme-thumb {
+  position: relative;
+  display: block;
   width: 100%;
-  height: 52px;
+  height: 46px;
+  overflow: hidden;
   border-radius: var(--corner-control);
 }
 
+.theme-thumb-card {
+  position: absolute;
+  inset: 6px 30px 6px 6px;
+  border-radius: var(--corner-field);
+}
+
+.theme-thumb-dots {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  gap: 4px;
+}
+
+.theme-thumb-dots > span {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--corner-circle);
+}
+
 .bridge-thumb {
-  display: block;
-  background: linear-gradient(
-    135deg,
-    var(--backdrop-blue),
-    var(--backdrop-purple) 55%,
-    var(--backdrop-pink)
-  );
+  color-scheme: light;
+  background:
+    linear-gradient(
+      135deg,
+      var(--thumb-bridge-blue),
+      var(--thumb-bridge-purple),
+      var(--thumb-bridge-pink)
+    ),
+    var(--thumb-bridge-base);
+}
+
+.bridge-thumb[data-side="dark"] {
+  color-scheme: dark;
+}
+
+.bridge-thumb > .theme-thumb-card {
+  background: var(--thumb-bridge-card);
 }
