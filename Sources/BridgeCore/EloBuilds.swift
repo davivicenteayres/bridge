@@ -10,8 +10,15 @@ public struct PendingBuild: Sendable, Equatable {
     public var channel: String
     public var task: String?
     public var until: Date
+    public var run: String?
+    public var branch: String?
+    public var subject: String?
+    public var asked: Date?
 
-    public init(id: String, repo: String, commit: String, command: String, from: String, channel: String, task: String?, until: Date) {
+    public init(
+        id: String, repo: String, commit: String, command: String, from: String, channel: String, task: String?, until: Date,
+        run: String? = nil, branch: String? = nil, subject: String? = nil, asked: Date? = nil
+    ) {
         self.id = id
         self.repo = repo
         self.commit = commit
@@ -20,6 +27,10 @@ public struct PendingBuild: Sendable, Equatable {
         self.channel = channel
         self.task = task
         self.until = until
+        self.run = run
+        self.branch = branch
+        self.subject = subject
+        self.asked = asked
     }
 }
 
@@ -99,6 +110,10 @@ extension EloOut {
         var channel: String
         var task: String?
         var until: Date
+        var run: String?
+        var branch: String?
+        var subject: String?
+        var asked: Date?
 
         init(_ build: PendingBuild) {
             request = build.id
@@ -109,6 +124,10 @@ extension EloOut {
             channel = build.channel
             task = build.task
             until = build.until
+            run = build.run
+            branch = build.branch
+            subject = build.subject
+            asked = build.asked
         }
     }
 

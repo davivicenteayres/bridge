@@ -41,6 +41,10 @@ struct RootView: View {
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
     var body: some View {
+        page.themed(demo: KiwiBridgeApp.demoColors)
+    }
+
+    private var page: some View {
         ScrollView {
             Group {
                 switch tab {
@@ -140,7 +144,7 @@ struct TabStrip: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
-                                .background(.red, in: .capsule)
+                                .background(.alert, in: .capsule)
                         }
                     }
                     .font(.callout)
@@ -182,7 +186,7 @@ struct StatusFooter: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.isDemo {
-                Label("Demonstração", systemImage: "theatermasks").font(.caption.bold()).foregroundStyle(.orange)
+                Label("Demonstração", systemImage: "theatermasks").font(.caption.bold()).foregroundStyle(.decide)
             }
             Text(line).font(.caption).foregroundStyle(.secondary)
             if let status = model.status {
@@ -230,15 +234,17 @@ struct EdgeFade: View {
 
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.palette) private var palette
 
     var body: some View {
         let o = scheme == .dark ? 0.22 : 0.30
+        let colors = palette.backdrop
         ZStack {
-            Rectangle().fill(.background)
+            Rectangle().fill(palette.base)
             LinearGradient(
-                colors: [.blue.opacity(o), .purple.opacity(o), .pink.opacity(o * 0.8)],
+                colors: [colors[0].opacity(o), colors[1].opacity(o), colors[2].opacity(o * 0.8)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [.green.opacity(o * 0.7), .clear], center: .bottomTrailing, startRadius: 40, endRadius: 520)
+            RadialGradient(colors: [palette.glow.opacity(o * 0.7), .clear], center: .bottomTrailing, startRadius: 40, endRadius: 520)
         }
         .ignoresSafeArea()
     }

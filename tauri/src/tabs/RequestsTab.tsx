@@ -47,8 +47,15 @@ function project(build: BuildLine): string {
   return build.repo === build.channel ? build.repo : `${build.repo} · canal ${build.channel}`;
 }
 
+function taskLine(build: BuildLine): string | null {
+  const parts = [build.task, build.branch === null ? null : `branch ${build.branch}`];
+  const line = parts.filter((part) => part !== null).join(" · ");
+  return line === "" ? null : line;
+}
+
 function BuildCard({ build, moves, marked }: { build: BuildLine; moves: Moves; marked: boolean }) {
   const busy = moves.running;
+  const task = taskLine(build);
   return (
     <Glass
       className={marked ? "card request-build marked" : "card request-build"}
@@ -67,22 +74,25 @@ function BuildCard({ build, moves, marked }: { build: BuildLine; moves: Moves; m
         <dl className="request-rows">
           <dt>Comando</dt>
           <dd>
-            <code className="request-command">{build.command}</code>
+            <code className="request-command">{build.run ?? build.command}</code>
           </dd>
           <dt>Projeto</dt>
           <dd>{project(build)}</dd>
-          {build.task ? (
+          {task === null ? null : (
             <>
               <dt>Tarefa</dt>
-              <dd>{build.task}</dd>
+              <dd>{task}</dd>
             </>
-          ) : null}
+          )}
           <dt>Commit</dt>
           <dd>
             <code>{build.commit}</code>
+            {build.subject === null ? null : <span> · {build.subject}</span>}
           </dd>
           <dt>Pedido por</dt>
-          <dd>@{build.from} no Windows</dd>
+          <dd>
+            @{build.from} no Windows{build.asked === null ? "" : ` · ${build.asked}`}
+          </dd>
           <dt>Roda como</dt>
           <dd>{requestTexts.runsAs}</dd>
         </dl>
