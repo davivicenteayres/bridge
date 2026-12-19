@@ -2,7 +2,17 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { canMove, noMoves, type MoveKind, type Moves } from "../mac/moves.ts";
 import { parseMacView, unlinked, type BuildLine, type MacView } from "../mac/macView.ts";
-import { RequestsTab, requestTexts, waitingBuilds } from "./RequestsTab.tsx";
+import { readFileSync } from "node:fs";
+import {
+  BuildCard,
+  LEAVE_MS,
+  leaveLater,
+  nextShown,
+  RequestsTab,
+  requestTexts,
+  waitingBuilds,
+  type Later,
+} from "./RequestsTab.tsx";
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -172,4 +182,69 @@ test("the card the alert opened is marked, and only that one", () => {
   expect(plain(cards[1] ?? "")).toContain(requestTexts.fromAlert);
   expect(plain(html).split(requestTexts.fromAlert)).toHaveLength(2);
   expect(say(view([build]))).not.toContain(requestTexts.fromAlert);
+});
+
+const second: BuildLine = { ...build, request: "req-2", from: "b2" };
+const shownOf = (shown: ReturnType<typeof nextShown>) =>
+  shown.map((each) => `${each.build.request}${each.leaving ? " sai" : ""}`);
+
+test("a build that leaves stays in its place, fading, while the next one is already there to click", () => {
+  const pair = nextShown([], [build, second], true);
+  expect(shownOf(pair)).toEqual(["req-1", "req-2"]);
+  expect(shownOf(nextShown(pair, [second], false))).toEqual(["req-1 sai", "req-2"]);
+  expect(shownOf(nextShown(nextShown(pair, [build], false), [build], false))).toEqual([
+    "req-1",
+    "req-2 sai",
+  ]);
+  expect(shownOf(nextShown(pair, [], false))).toEqual(["req-1 sai", "req-2 sai"]);
+  expect(shownOf(nextShown(nextShown(pair, [second], false), [build, second], false))).toEqual([
+    "req-1",
+    "req-2",
+  ]);
+});
+
+test("with less motion asked for, the card goes at once", () => {
+  const pair = nextShown([], [build, second], true);
+  expect(shownOf(nextShown(pair, [second], true))).toEqual(["req-2"]);
+});
+
+test("the leaving card goes when its fade ends, on the CSS's own clock", () => {
+  const tokens = readFileSync(new URL("../design/tokens.css", import.meta.url), "utf8");
+  expect(tokens).toContain(`--smooth-state: ${LEAVE_MS / 1000}s;`);
+  const timers: { ms: number; fire: () => void }[] = [];
+  let cancelled = 0;
+  const later: Later = (then, ms) => {
+    timers.push({ ms, fire: then });
+    return () => {
+      cancelled += 1;
+    };
+  };
+  const dropped: (readonly string[])[] = [];
+  const leaving = nextShown(nextShown([], [build, second], true), [second], false);
+  const stop = leaveLater(leaving, later, (going) => dropped.push(going));
+  expect(timers.map((timer) => timer.ms)).toEqual([LEAVE_MS]);
+  expect(dropped).toEqual([]);
+  timers[0]?.fire();
+  expect(dropped).toEqual([["req-1"]]);
+  stop?.();
+  expect(cancelled).toBe(1);
+  expect(leaveLater(nextShown([], [second], true), later, () => undefined)).toBeUndefined();
+  expect(timers.length).toBe(1);
+});
+
+test("the leaving card is inert and hidden from screen readers, and the next state shows under it", () => {
+  const html = renderToStaticMarkup(
+    <BuildCard build={build} moves={moves(both)} marked={false} leaving />,
+  );
+  expect(html).toStartWith(
+    '<section class="glass card request-build leaving tint-pink" aria-label="Pedido de build do @b1" inert="" aria-hidden="true">',
+  );
+  const live = renderToStaticMarkup(<BuildCard build={build} moves={moves(both)} marked />);
+  expect(live).toContain('class="glass card request-build marked tint-pink"');
+  expect(live).toStartWith(
+    '<section class="glass card request-build marked tint-pink" aria-label="Pedido de build do @b1">',
+  );
+  expect(renderToStaticMarkup(<RequestsTab mac={view([])} />)).toContain(
+    '<div class="request-list"><section class="glass card">',
+  );
 });
