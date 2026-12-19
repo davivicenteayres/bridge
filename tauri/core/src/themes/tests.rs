@@ -194,6 +194,14 @@ fn a_file_out_of_shape_is_refused_with_the_reason() {
             one_theme(|b| b["tokens"] = serde_json::json!(["bg"])),
             "falta o token",
         ),
+        (
+            one_theme(|b| {
+                if let Some(tokens) = b["tokens"].as_array_mut() {
+                    tokens.push(serde_json::json!("x;y"));
+                }
+            }),
+            "sai da forma",
+        ),
     ];
     for (text, reason) in cases {
         let read = ThemeBook::read(&text);
@@ -203,4 +211,77 @@ fn a_file_out_of_shape_is_refused_with_the_reason() {
         );
     }
     assert!(ThemeBook::read(&one_theme(|_| {})).is_ok());
+}
+
+#[test]
+fn a_theme_counts_only_on_its_own_side() {
+    let book = ThemeBook::bundled();
+    assert!(
+        book.on_side(Some("channels-dark"), ThemeSide::Dark)
+            .is_some()
+    );
+    assert!(
+        book.on_side(Some("channels-dark"), ThemeSide::Light)
+            .is_none()
+    );
+    assert!(
+        book.on_side(Some("alpine-milk"), ThemeSide::Light)
+            .is_some()
+    );
+    assert!(book.on_side(None, ThemeSide::Light).is_none());
+}
+
+#[test]
+fn the_first_paint_carries_each_side_as_css_variables_and_nothing_for_the_bridge_look()
+-> Result<(), String> {
+    let book = ThemeBook::bundled();
+    let sides = PaintedSides::chosen(&book, Some("channels-dark"), Some(BRIDGE_THEME));
+    assert!(sides.light.is_none());
+    let dark = sides.dark.as_ref().ok_or("sem o escuro")?;
+    assert_eq!(dark.id, "channels-dark");
+    assert_eq!(dark.colors.len(), 33 + 4);
+    assert_eq!(
+        dark.colors.get("--theme-bg").map(String::as_str),
+        Some("#111113")
+    );
+    assert_eq!(
+        dark.colors.get("--theme-on-accent").map(String::as_str),
+        Some("#000000")
+    );
+    let script = sides.first_paint_script()?;
+    assert!(!script.contains(THEMES_SLOT));
+    assert!(script.contains(r##""--theme-bg":"#111113""##));
+    assert!(script.contains(r#""light":null"#));
+    let none = PaintedSides::chosen(&book, Some("alpine-milk"), Some("gone-theme"));
+    assert_eq!(
+        none,
+        PaintedSides {
+            dark: None,
+            light: None
+        }
+    );
+    assert!(
+        none.first_paint_script()?
+            .contains(r#"{"dark":null,"light":null}"#)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_first_paint_line_names_only_a_known_theme() {
+    let book = ThemeBook::bundled();
+    assert_eq!(
+        first_paint_line(&book, Some("channels-dark")),
+        "Tema na primeira pintura: channels-dark."
+    );
+    assert_eq!(
+        first_paint_line(&book, None),
+        "Tema na primeira pintura: nenhum (o visual da Bridge)."
+    );
+    for odd in ["gone-theme", "C:\\Users\\x", "a;b"] {
+        assert_eq!(
+            first_paint_line(&book, Some(odd)),
+            "Tema na primeira pintura: um tema que esta Bridge não conhece."
+        );
+    }
 }

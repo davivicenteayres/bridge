@@ -63,7 +63,7 @@ struct MenuBarPanel: View {
                 ModeButtons(confirmGame: $confirmGame, compact: true)
             }
 
-            Divider()
+            ThemeLine()
             HStack {
                 Button("Abrir a Bridge") {
                     openWindow(id: "main")

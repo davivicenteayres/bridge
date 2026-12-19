@@ -14,6 +14,7 @@ struct Palette: Equatable {
     var tones: ThemeTones?
 
     var accent: Color? { tones.map { Color($0.accent) } }
+    var line: Color? { tones.map { Color($0.line) } }
     var base: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.bg)) } ?? AnyShapeStyle(.background) }
     var backdrop: [Color] { tones.map { $0.backdrop.map { Color($0) } } ?? [.blue, .purple, .pink] }
     var glow: Color { tones.map { Color($0.glow) } ?? .green }
@@ -122,5 +123,35 @@ extension View {
 
     func toneGlass(_ tone: Tone.Name?, _ opacity: Double, in shape: some Shape) -> some View {
         modifier(ToneGlass(tone: tone, opacity: opacity, shape: shape))
+    }
+}
+
+struct ThemeAccent: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        if let accent = palette.accent {
+            content.tint(accent)
+        } else {
+            content
+        }
+    }
+}
+
+struct ThemeLine: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let line = palette.line {
+            Divider().overlay(line)
+        } else {
+            Divider()
+        }
+    }
+}
+
+extension View {
+    func themeAccent() -> some View {
+        modifier(ThemeAccent())
     }
 }
