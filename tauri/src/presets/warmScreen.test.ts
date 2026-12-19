@@ -7,9 +7,14 @@ import { restingActions, warmPresetsScreen, type Mount, type WarmTimers } from "
 function fakeTimers() {
   const idle: (() => void)[] = [];
   const frames: (() => void)[] = [];
+  let clock = 1000;
   const timers: WarmTimers = {
     idle: (run) => idle.push(run),
     frame: (run) => frames.push(run),
+    now: () => {
+      clock += 16.4;
+      return clock;
+    },
   };
   const runFrame = () => frames.shift()?.();
   return { timers, idle, frames, runFrame };
@@ -32,7 +37,7 @@ test("the hidden Presets screen mounts only when the page is idle, and leaves af
   expect(said).toEqual(["montou seen windows"]);
   runFrame();
   expect(said).toEqual(["montou seen windows", "desmontou"]);
-  expect(await warmed).toBe(true);
+  expect(await warmed).toEqual({ fromMs: 1016, toMs: 1033 });
 });
 
 test("without a list already seen there is nothing to warm, and nothing is mounted", async () => {
@@ -42,8 +47,8 @@ test("without a list already seen there is nothing to warm, and nothing is mount
     mounted = true;
     return () => undefined;
   };
-  expect(await warmPresetsScreen({ state: "looking" }, false, timers, mount)).toBe(false);
-  expect(await warmPresetsScreen({ state: "failed", why: "x" }, false, timers, mount)).toBe(false);
+  expect(await warmPresetsScreen({ state: "looking" }, false, timers, mount)).toBeNull();
+  expect(await warmPresetsScreen({ state: "failed", why: "x" }, false, timers, mount)).toBeNull();
   expect(idle).toEqual([]);
   expect(mounted).toBe(false);
 });

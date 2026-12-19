@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { PresetsScreen } from "./PresetsScreen.tsx";
@@ -17,7 +18,10 @@ export const restingActions: PresetActions = {
 export type WarmTimers = {
   idle: (run: () => void) => void;
   frame: (run: () => void) => void;
+  now: () => number;
 };
+
+export type WarmSpan = { fromMs: number; toMs: number };
 
 export const browserTimers: WarmTimers = {
   idle: (run) => {
@@ -26,11 +30,12 @@ export const browserTimers: WarmTimers = {
   frame: (run) => {
     window.requestAnimationFrame(() => run());
   },
+  now: () => performance.now(),
 };
 
 export type Mount = (presets: PresetsState, onMac: boolean) => () => void;
 
-export const hiddenMount: Mount = (presets, onMac) => {
+export function hiddenRender(screen: ReactNode): () => void {
   const box = document.createElement("div");
   box.className = "warm-screen";
   box.inert = true;
@@ -38,33 +43,38 @@ export const hiddenMount: Mount = (presets, onMac) => {
   document.body.append(box);
   const root = createRoot(box);
   flushSync(() => {
-    root.render(<PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />);
+    root.render(screen);
   });
   return () => {
     root.unmount();
     box.remove();
   };
-};
+}
+
+export const hiddenMount: Mount = (presets, onMac) =>
+  hiddenRender(<PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />);
+
+export function warmOnce(mount: () => () => void, timers: WarmTimers): Promise<WarmSpan> {
+  return new Promise((done) => {
+    timers.idle(() => {
+      const fromMs = Math.round(timers.now());
+      const unmount = mount();
+      timers.frame(() =>
+        timers.frame(() => {
+          unmount();
+          done({ fromMs, toMs: Math.round(timers.now()) });
+        }),
+      );
+    });
+  });
+}
 
 export function warmPresetsScreen(
   presets: PresetsState,
   onMac: boolean,
   timers: WarmTimers = browserTimers,
   mount: Mount = hiddenMount,
-): Promise<boolean> {
-  return new Promise((done) => {
-    if (presets.state !== "seen") {
-      done(false);
-      return;
-    }
-    timers.idle(() => {
-      const unmount = mount(presets, onMac);
-      timers.frame(() =>
-        timers.frame(() => {
-          unmount();
-          done(true);
-        }),
-      );
-    });
-  });
+): Promise<WarmSpan | null> {
+  if (presets.state !== "seen") return Promise.resolve(null);
+  return warmOnce(() => mount(presets, onMac), timers);
 }
