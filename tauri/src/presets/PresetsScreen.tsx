@@ -240,14 +240,17 @@ export function PresetsBoard({
 
   return (
     <div className="presets">
-      <PresetList
-        presets={presets}
-        choices={choices}
-        chosen={saved.id}
-        edited={edited}
-        pick={(id) => leaveThen(() => open(id))}
-        create={() => leaveThen(() => void actions.create().then(made))}
-      />
+      <div className="preset-column">
+        <PresetList
+          presets={presets}
+          choices={choices}
+          chosen={saved.id}
+          edited={edited}
+          pick={(id) => leaveThen(() => open(id))}
+          create={() => leaveThen(() => void actions.create().then(made))}
+        />
+        <p className="secondary preset-note">{pageLine}</p>
+      </div>
       <div className="preset-side">
         {ask ? <AskCard ask={ask} cancel={() => setAsk(null)} /> : null}
         <PresetEditor
@@ -289,19 +292,19 @@ export function PresetsScreen({
   switch (presets.state) {
     case "looking":
       return (
-        <Page title="Presets" lines={[{ text: pageLine }]}>
+        <Page title="Presets" lines={[]}>
           <p className="secondary">Lendo os presets…</p>
         </Page>
       );
     case "failed":
       return (
-        <Page title="Presets" lines={[{ text: pageLine }, { text: presets.why, problem: true }]}>
+        <Page title="Presets" lines={[{ text: presets.why, problem: true }]}>
           {null}
         </Page>
       );
     case "seen":
       return (
-        <Page title="Presets" lines={[{ text: pageLine }]}>
+        <Page title="Presets" lines={[]}>
           <PresetsBoard
             presets={presets.presets}
             choices={presets.choices}

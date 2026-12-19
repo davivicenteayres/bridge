@@ -68,15 +68,31 @@ function controls(
 }
 
 function buttons(html: string): string[] {
-  return [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((match) => match[1] ?? "");
+  return [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) =>
+    (match[1] ?? "").replaceAll(/<[^>]+>/g, ""),
+  );
+}
+
+function disabledButton(html: string, text: string): boolean {
+  return [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].some(
+    (match) =>
+      (match[1] ?? "").includes('disabled=""') &&
+      (match[2] ?? "").replaceAll(/<[^>]+>/g, "") === text,
+  );
 }
 
 test("with the Windows working, there is one way to free it, big when nobody comes over", () => {
-  expect(buttons(controls(known(working)))).toEqual(["Liberar o Windows"]);
-  expect(controls(known(working))).toContain('class="capsule primary big"');
+  const big = controls(known(working));
+  expect(buttons(big)).toEqual(["Liberar o Windows"]);
+  expect(big).toContain('class="capsule big free-menu"');
   const small = controls(known(working), { prominent: false });
   expect(buttons(small)).toEqual(["Só liberar o Windows"]);
-  expect(small).toContain('class="capsule small"');
+  expect(small).toContain('class="capsule small free-menu"');
+  for (const button of [big, small]) {
+    expect(button).toContain('<svg class="button-icon"');
+    expect(button).toContain('<svg class="menu-arrow"');
+    expect(button).not.toContain("capsule primary");
+  }
   expect(small).not.toContain("Religar");
 });
 
@@ -182,10 +198,10 @@ function running(name: string): AgentLine {
 
 test("while the agents here are being counted, freeing is off and religar is not", () => {
   const notCounted = controls(known(working), { agents: "counting" });
-  expect(notCounted).toMatch(/<button[^>]*disabled=""[^>]*>Liberar o Windows<\/button>/);
+  expect(disabledButton(notCounted, "Liberar o Windows")).toBe(true);
   expect(notCounted).toContain(`title="${countingAgents}"`);
   const small = controls(known(working), { agents: "counting", prominent: false });
-  expect(small).toMatch(/<button[^>]*disabled=""[^>]*>Só liberar o Windows<\/button>/);
+  expect(disabledButton(small, "Só liberar o Windows")).toBe(true);
   const counted = controls(known(working), { agents: 0 });
   expect(counted).not.toContain('disabled=""');
   expect(counted).not.toContain(countingAgents);
@@ -360,4 +376,14 @@ test("the two ways close on a click outside them or on Esc, hand the focus back 
 test("closing the menu leaves an open confirmation alone", () => {
   const asking = { menuOpen: false, asking: "free" as const };
   expect(decide(asking, { kind: "closeMenu" })).toEqual({ ui: asking, run: null });
+});
+
+test("choosing in the Liberar menu closes the menu before asking, because the confirmation opens in a portal in the body and a menu left open would close on the first click inside it", () => {
+  const open = decide(closedUi, { kind: "open" }).ui;
+  expect(open.menuOpen).toBe(true);
+  for (const target of ["free", "freeNow"] as const) {
+    const asked = decide(open, { kind: "choose", target });
+    expect(asked.ui).toEqual({ menuOpen: false, asking: target });
+    expect(asked.run).toBeNull();
+  }
 });

@@ -80,7 +80,10 @@ test("the sessions of this computer show with their state and buttons", () => {
   const text = plain(page);
   expect(text).toContain("Em segundo plano");
   expect(text).toContain("Abertas num terminal");
-  expect(text).toContain("2 sessões em segundo plano · 1 no terminal.");
+  expect(text).toContain("2 agentes no Windows.");
+  expect(text).toMatch(/Windows\s+· 2 sessões · 1 num terminal/);
+  expect(text).not.toContain("torre");
+  expect(text).toMatch(/Mac\s+As sessões do Mac aparecem aqui/);
   expect(text).toContain("trabalhando");
   expect(text).toContain("dormindo");
   expect(text).toContain("no terminal");
