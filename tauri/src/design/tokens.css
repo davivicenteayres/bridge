@@ -146,7 +146,10 @@
   --backdrop-green: var(--theme-c-green);
   --scrim: var(--theme-scrim);
   --menu-surface: var(--theme-bg-3);
-  --glass: rgb(from var(--theme-bg-2) r g b / 0.86);
+  --glass: light-dark(
+    rgb(from var(--theme-bg-2) r g b / 0.97),
+    rgb(from var(--theme-bg-2) r g b / 0.86)
+  );
   --glass-edge: var(--theme-line-2);
 }
 
