@@ -289,22 +289,20 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
+function Find-Kind([System.Diagnostics.Process]$app, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $window = Get-BridgeWindow $app
+  if ($null -eq $window) { return $null }
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  $typed = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+  return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($named, $typed))
+}
+
 function Show-Named($page, [string]$name, [System.Windows.Automation.ControlType]$kind) {
   $found = @{ Element = $null }
   $app = $page.App
-  $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
-  $typed = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), $kind
-  $both = New-Object System.Windows.Automation.AndCondition $named, $typed
-  $ready = {
-    param($seen)
-    if ($seen -notcontains $name) { return $false }
-    $window = Get-BridgeWindow $app
-    if ($null -eq $window) { return $false }
-    $found.Element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $both)
-    return $null -ne $found.Element
-  }
-  $finding = Wait-Page $app $ready "antes de rolar até '$name'"
-  if (-not $finding.Ready) { Fail-Page $finding "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele em $LoadSeconds s. O que ela diz: $($finding.Texts -join ' | ')" }
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Element = Find-Kind $app $name $kind)) }
+  $showing = Wait-Page $app $ready "antes de rolar até '$name'"
+  if (-not $showing.Ready) { Fail-Page $showing "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele em $LoadSeconds s. O que ela diz: $($showing.Texts -join ' | ')" }
   $scroll = $null
   if ($found.Element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $found.Element.SetFocus() }
 }
