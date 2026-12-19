@@ -1664,6 +1664,14 @@ small {
   }
 }
 
+:root[data-motion="reduzido"] *,
+:root[data-motion="reduzido"] *::before,
+:root[data-motion="reduzido"] *::after,
+:root[data-motion="reduzido"] ::backdrop {
+  animation: none !important;
+  transition: none !important;
+}
+
 .theme-side {
   display: grid;
   gap: 8px;

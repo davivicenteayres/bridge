@@ -91,7 +91,7 @@ test("within the limits passes, and each number over says which and by how much"
     "2 tarefas acima de 50 ms fora dos aquecimentos, o teto é 1.",
     "17 quadros perdidos, o teto é 16.",
     "parada, a página pediu 3 requestAnimationFrame, o teto é 0.",
-    "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+    "o sistema ou o Movimento da Bridge pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
     "o trace rodou com o vidro da janela Mica, e o pedido era Nenhum.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
@@ -117,7 +117,7 @@ test("the summary says each number in words", () => {
     "tarefas acima de 50 ms, da abertura ao fim da parada: 1 (70 ms aos 9900 ms, depois do roteiro, na parada).",
     "quadros acima de 50 ms: nenhum.",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
-    "as animações rodaram: o sistema não pediu menos movimento.",
+    "as animações rodaram: nem o sistema nem o Movimento da Bridge pediram menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
     "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   ]);
@@ -151,7 +151,9 @@ test("less motion fails only where the trace turned the animations on; elsewhere
   const still = { ...good, reducedMotion: true };
   expect(judge(still)).toEqual([]);
   expect(judge(still, LIMITS, { motion: "required", glass: null })).toHaveLength(1);
-  expect(summary(still)).toContain("o sistema pediu menos movimento: nenhuma animação rodou.");
+  expect(summary(still)).toContain(
+    "o sistema ou o Movimento da Bridge pediu menos movimento: nenhuma animação rodou.",
+  );
 });
 
 test("each glass is judged against the glass the script asked for", () => {

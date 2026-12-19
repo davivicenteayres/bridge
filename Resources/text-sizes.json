@@ -1,0 +1,10 @@
+{
+  "default": "padrao",
+  "sizes": [
+    { "id": "pequeno", "name": "Pequeno", "scale": 0.91 },
+    { "id": "padrao", "name": "Padrão", "scale": 1 },
+    { "id": "grande", "name": "Grande", "scale": 1.14 },
+    { "id": "maior", "name": "Maior", "scale": 1.27 },
+    { "id": "maximo", "name": "Máximo", "scale": 1.45 }
+  ]
+}
