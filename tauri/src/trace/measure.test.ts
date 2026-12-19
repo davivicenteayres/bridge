@@ -97,6 +97,7 @@ test("a slow frame becomes numbers only, split before the render, in the frame c
     blockingDuration: 26.2,
     renderStart: 1030,
     styleAndLayoutStart: 1036,
+    scriptsMs: 20,
   };
   expect(slowFrame(frame, windows)).toEqual({
     step: "aba Presets",
@@ -112,6 +113,24 @@ test("a slow frame becomes numbers only, split before the render, in the frame c
   expect(noRender?.layoutPaintMs).toBe(0);
 });
 
+test("a frame with no work at all leaves the slow list, where the time goes, but still counts as a dropped frame", () => {
+  const windows = [{ step: "abrir a folha Nova sessão", from: 1000, to: 1040 }];
+  const waiting = {
+    startTime: 1031,
+    duration: 55,
+    blockingDuration: 0,
+    renderStart: 1086,
+    styleAndLayoutStart: 1086,
+    scriptsMs: 0,
+  };
+  expect(slowFrame(waiting, windows)).toBeNull();
+  expect(slowFrame({ ...waiting, renderStart: 0, styleAndLayoutStart: 0 }, windows)).toBeNull();
+  expect(slowFrame({ ...waiting, scriptsMs: 3 }, windows)?.ms).toBe(55);
+  expect(slowFrame({ ...waiting, blockingDuration: 2 }, windows)?.ms).toBe(55);
+  expect(slowFrame({ ...waiting, styleAndLayoutStart: 1080 }, windows)?.layoutPaintMs).toBe(6);
+  expect(droppedFrames(frameGaps([1000, 1016, 1031, 1086, 1102]))).toBe(1);
+});
+
 test("only an entry with the frame numbers is read, and nothing but numbers comes out of it", () => {
   const entry = Object.assign(Object.create(PerformanceEntry.prototype) as PerformanceEntry, {});
   Object.defineProperties(entry, {
@@ -120,7 +139,13 @@ test("only an entry with the frame numbers is read, and nothing but numbers come
     blockingDuration: { value: 12 },
     renderStart: { value: 40 },
     styleAndLayoutStart: { value: 45 },
-    scripts: { value: [{ sourceURL: "http://tauri.localhost/x.js" }] },
+    scripts: {
+      value: [
+        { sourceURL: "http://tauri.localhost/x.js", duration: 7 },
+        { sourceURL: "http://tauri.localhost/y.js", duration: 4.5 },
+        { sourceURL: "http://tauri.localhost/z.js" },
+      ],
+    },
   });
   expect(frameTiming(entry)).toEqual({
     startTime: 10,
@@ -128,6 +153,7 @@ test("only an entry with the frame numbers is read, and nothing but numbers come
     blockingDuration: 12,
     renderStart: 40,
     styleAndLayoutStart: 45,
+    scriptsMs: 11.5,
   });
   const plain = Object.create(PerformanceEntry.prototype) as PerformanceEntry;
   Object.defineProperties(plain, { startTime: { value: 1 }, duration: { value: 2 } });
