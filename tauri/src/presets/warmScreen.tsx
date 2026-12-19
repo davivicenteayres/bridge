@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { PresetsScreen } from "./PresetsScreen.tsx";
@@ -30,7 +31,7 @@ export const browserTimers: WarmTimers = {
 
 export type Mount = (presets: PresetsState, onMac: boolean) => () => void;
 
-export const hiddenMount: Mount = (presets, onMac) => {
+export function hiddenRender(screen: ReactNode): () => void {
   const box = document.createElement("div");
   box.className = "warm-screen";
   box.inert = true;
@@ -38,27 +39,21 @@ export const hiddenMount: Mount = (presets, onMac) => {
   document.body.append(box);
   const root = createRoot(box);
   flushSync(() => {
-    root.render(<PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />);
+    root.render(screen);
   });
   return () => {
     root.unmount();
     box.remove();
   };
-};
+}
 
-export function warmPresetsScreen(
-  presets: PresetsState,
-  onMac: boolean,
-  timers: WarmTimers = browserTimers,
-  mount: Mount = hiddenMount,
-): Promise<boolean> {
+export const hiddenMount: Mount = (presets, onMac) =>
+  hiddenRender(<PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />);
+
+export function warmOnce(mount: () => () => void, timers: WarmTimers): Promise<boolean> {
   return new Promise((done) => {
-    if (presets.state !== "seen") {
-      done(false);
-      return;
-    }
     timers.idle(() => {
-      const unmount = mount(presets, onMac);
+      const unmount = mount();
       timers.frame(() =>
         timers.frame(() => {
           unmount();
@@ -67,4 +62,14 @@ export function warmPresetsScreen(
       );
     });
   });
+}
+
+export function warmPresetsScreen(
+  presets: PresetsState,
+  onMac: boolean,
+  timers: WarmTimers = browserTimers,
+  mount: Mount = hiddenMount,
+): Promise<boolean> {
+  if (presets.state !== "seen") return Promise.resolve(false);
+  return warmOnce(() => mount(presets, onMac), timers);
 }
