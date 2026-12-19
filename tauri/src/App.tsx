@@ -12,6 +12,8 @@ import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
 import { arrived, chose, opening } from "./shell/opening.ts";
+import { WindowButtons } from "./shell/WindowButtons.tsx";
+import { drawsOwnFrame } from "./shell/windowFrame.ts";
 import { RefreshButton } from "./shell/RefreshButton.tsx";
 import { RefreshContext, refresher } from "./shell/refresh.ts";
 import { noTrayAsks, trayAsks, useTrayAsks, type TrayAsks } from "./shell/trayAsk.ts";
@@ -106,12 +108,14 @@ export function Shell({
   }, [mac, covered, setTab]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
+  const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
   return (
     <div className="shell">
       <div className="frame" inert={covered}>
         <nav className="top">
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
           <RefreshButton />
+          {ownFrame ? <WindowButtons /> : null}
         </nav>
         <main className="scroll" role="tabpanel" aria-label={title}>
           <Content tab={tab} here={here} link={link} marked={focus?.request ?? null} asks={asks} />

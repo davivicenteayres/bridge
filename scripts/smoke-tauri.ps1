@@ -429,6 +429,31 @@ if ($Demo) {
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
   }
+  # T11306: sem a barra do sistema, a janela maximiza pelo botão nosso, não passa da área de trabalho
+  # (nem da tela nem da barra de tarefas) e volta pelo "Restaurar a janela".
+  $big = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    $grow = "Maximizar a janela"
+    $shrink = "Restaurar a janela"
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "antes de maximizar pela barra nossa" -Visible
+    if (-not $page.Ready) { Fail-Page $page "sem a barra do sistema, a janela devia ter o botão '$grow' no canto (T11306). O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $grow
+    $page = Wait-Page $big { param($seen) $seen -contains $shrink } "depois do '$grow'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$grow', o botão devia virar '$shrink'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Milliseconds 500
+    Save-Screen (Join-Path $shots "bridge-windows-maximized-$sha.png")
+    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $box = (Get-BridgeWindow $big).Current.BoundingRectangle
+    $past = $box.Left -lt $work.Left - 1 -or $box.Top -lt $work.Top - 1 -or $box.Right -gt $work.Right + 1 -or $box.Bottom -gt $work.Bottom + 1
+    if ($past) { throw "maximizada, a janela ($box) passa da área de trabalho ($work): sai da tela ou fica sob a barra de tarefas." }
+    Write-Output "maximizada pela barra nossa, a janela ocupa $box, dentro da área de trabalho $work."
+    Invoke-Named $page $shrink
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $big.HasExited) { & taskkill /PID $big.Id /T /F | Out-Null }
+  }
   $palette = "channels-dark"
   $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-dark", "--demo-palette", $palette)
   try {
@@ -705,6 +730,16 @@ if ($Tray) {
     if ($open.HasExited) { Stop-Exited $open "abrir de novo fechou a Bridge que estava na bandeja" }
     if (-not [Smoke.Win32]::IsWindowVisible($window)) { throw "abrir de novo devia trazer a janela da Bridge de volta, e ela segue escondida." }
     Wait-Log "voltou: a janela" $back "com a janela de volta, a página devia saber que está à vista."
+    # T11306: o "Fechar a janela" da barra nossa pede o mesmo close do X do sistema, que passa pelo
+    # CloseRequested e leva pra bandeja: a janela some e a Bridge segue de pé.
+    $closeName = "Fechar a janela"
+    $page = Wait-Page $open { param($seen) $seen -contains $closeName } "antes do '$closeName' da barra nossa" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "a Bridge de verdade devia ter o botão '$closeName' no canto (T11306). O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $closeName
+    for ($i = 0; $i -lt 10 -and [Smoke.Win32]::IsWindowVisible($window); $i++) { Start-Sleep -Milliseconds 500 }
+    $open.Refresh()
+    if ($open.HasExited) { Stop-Exited $open "o '$closeName' da barra nossa fechou a Bridge, e ela devia seguir na bandeja como com o X do sistema" }
+    if ([Smoke.Win32]::IsWindowVisible($window)) { throw "o '$closeName' da barra nossa devia esconder a janela, como o X do sistema, e ela segue à vista." }
   }
   finally {
     if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
@@ -745,6 +780,6 @@ if ($Tray) {
     $asked.WaitForExit(10000) | Out-Null
     if (Test-Path -LiteralPath $askedFolder) { Remove-Item -LiteralPath $askedFolder -Recurse -Force -ErrorAction SilentlyContinue }
   }
-  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, com --na-bandeja ela começa sem janela e parada, e um pedido do Windows Hello traz a janela da bandeja com o cartão."
+  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé (pelo X do sistema e pelo "Fechar a janela" da barra nossa), abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, com --na-bandeja ela começa sem janela e parada, e um pedido do Windows Hello traz a janela da bandeja com o cartão."
 }
 

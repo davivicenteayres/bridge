@@ -52,6 +52,12 @@ pub fn open_main(
             if demo {
                 builder = builder.data_directory(bridge_core::demo::demo_webview_dir());
             }
+            if bridge_core::frame::draws_own_frame(Computer::current()) {
+                builder = builder
+                    .decorations(false)
+                    .shadow(true)
+                    .initialization_script(bridge_core::frame::OWN_FRAME_SCRIPT);
+            }
             if let Some(effect) = glass.and_then(effect_of) {
                 builder = builder
                     .transparent(true)
