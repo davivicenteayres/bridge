@@ -228,3 +228,8 @@ test("a theme's cards are its bg-2 at the Mac's opacity: 97% on the light side a
     );
   expect(bridge?.slice(1)).toEqual(["0.97", "0.86"]);
 });
+
+test("the page never paints with the system's Canvas or CanvasText directly, so a theme reaches every color", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).not.toMatch(/\bCanvas(Text)?\b/);
+});

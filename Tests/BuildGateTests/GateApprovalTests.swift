@@ -41,6 +41,8 @@ final class WaitingFinger: Authenticator {
         #expect(build.repo == "kiwinotes" && build.commit == sha && build.command == "test")
         #expect(build.from == "merry-dolphin" && build.channel == "kiwinotes" && build.task == "T12")
         #expect(build.until == now.addingTimeInterval(120))
+        #expect(build.run == "swift test" && build.branch == nil && build.asked == now)
+        #expect(build.subject == "Fix sync evil", "the subject goes out clean, without the bidi override")
         #expect(builds.answer(build.id, .approved))
         #expect(await handled.value == .built(passed: true))
         #expect(finger.asked == 1 && finger.closed)

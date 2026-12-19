@@ -78,6 +78,7 @@ public actor BuildGateService {
         guard age <= Self.maxAge, age > -300 else {
             return await refuse(message, channel, "expired", "Pedido vencido (mais de 30 min). Mande de novo se ainda precisar.")
         }
+        let receivedAt = now()
         onEvent?(.received(channel: channel.alias, seq: message.seq, from: message.from, request: request))
 
         let catalog: CommandCatalog
@@ -123,7 +124,9 @@ public actor BuildGateService {
         onEvent?(.waitingForFinger(channel: channel.alias, seq: message.seq, reason: reason))
         let pending = PendingBuild(
             id: UUID().uuidString, repo: request.repo, commit: request.commit, command: request.command, from: message.from,
-            channel: channel.alias, task: request.task, until: now().addingTimeInterval(TimeInterval(Self.fingerTimeout.components.seconds)))
+            channel: channel.alias, task: request.task, until: now().addingTimeInterval(TimeInterval(Self.fingerTimeout.components.seconds)),
+            run: Self.oneLine(argv.joined(separator: " "), max: 120), branch: request.branch.map { Self.oneLine($0, max: 120) },
+            subject: Self.oneLine(info.subject, max: 120), asked: receivedAt)
         let authenticator = self.authenticator
         let windows: (@Sendable () async -> BuildApprovals.Answer?)?
         if let builds { windows = { await builds.answer(for: pending) } } else { windows = nil }

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bridge_core::elo::{
-    Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, Progress,
-    StartAnswer, StartAsked, answer_of, plan_start, run_move, run_moves,
+    Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, MoveTurn,
+    Progress, StartAnswer, StartAsked, answer_of, plan_start, run_move, run_moves,
 };
 use bridge_core::mac_view::MacLink;
 use tauri::State;
@@ -16,6 +16,12 @@ pub const NOT_A_MOVE: &str = "A tela pediu uma ação que o Mac não tem.";
 #[derive(Default)]
 pub struct Moves {
     gate: MoveGate,
+}
+
+impl Moves {
+    pub fn try_start(&self) -> Option<MoveTurn<'_>> {
+        self.gate.try_start()
+    }
 }
 
 #[tauri::command]

@@ -1,3 +1,4 @@
+import { SymbolIcon } from "../shell/Icons.tsx";
 import type { ReactNode } from "react";
 import type { Computer } from "../computer.ts";
 import { Modal } from "../shell/Modal.tsx";
@@ -110,7 +111,9 @@ export function NewSessionCard({
           <Field title={sheetTexts.startsWith}>
             <span className="secondary">{startsWith(preset, read.choices)}</span>
             {preset.skipPermissions ? (
-              <span className="warning">⚡ {sheetTexts.noConfirmation}</span>
+              <span className="warning">
+                <SymbolIcon name="boltFill" /> {sheetTexts.noConfirmation}
+              </span>
             ) : null}
           </Field>
         ) : null}

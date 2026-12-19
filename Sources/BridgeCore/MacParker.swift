@@ -17,18 +17,21 @@ public struct MacParker: Sendable {
     public var store: ParkedSessionsStore
     public var waitLimit: Duration
     public var pollEvery: Duration
+    public var clock: WaitClock
     let sessions: BackgroundSessions
 
     public init(
         store: ParkedSessionsStore = ParkedSessionsStore(url: ParkedSessionsStore.macURL),
         waitLimit: Duration = MacParker.defaultWaitLimit,
         pollEvery: Duration = .seconds(2),
+        clock: WaitClock = .real,
         config: BackgroundSessionsConfig = BackgroundSessionsConfig(),
         runner: any CommandRunner = ProcessRunner()
     ) {
         self.store = store
         self.waitLimit = waitLimit
         self.pollEvery = pollEvery
+        self.clock = clock
         self.sessions = BackgroundSessions(device: .mac, config: config, runner: runner)
     }
 
@@ -145,10 +148,9 @@ public struct MacParker: Sendable {
     func waitTurns(of open: [Open], onEvent: @Sendable (ParkEvent) -> Void) async -> [Open] {
         var busy = open.filter { $0.session.status == .busy }
         for item in busy { onEvent(.waiting(item.agent)) }
-        let clock = ContinuousClock()
-        let deadline = clock.now + waitLimit
-        while !busy.isEmpty, !Task.isCancelled, clock.now < deadline {
-            try? await Task.sleep(for: pollEvery)
+        let deadline = clock.now() + waitLimit
+        while !busy.isEmpty, !Task.isCancelled, clock.now() < deadline {
+            await clock.sleep(pollEvery)
             let fresh = await sessions.list()
             guard fresh.problem == nil else { continue }
             let still = busy.filter { item in fresh.sessions.first { $0.sessionID == item.parked.sessionID }?.status == .busy }
