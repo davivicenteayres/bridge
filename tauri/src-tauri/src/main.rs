@@ -155,9 +155,15 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let left = demo.then(bridge_core::demo::clear_left_demo_data);
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
+    if let Some(line) = left.as_ref().and_then(|left| {
+        bridge_core::demo::left_folder_line(left, &bridge_core::demo::demo_data_dir())
+    }) {
+        bridge_core::log::write(Level::Info, Area::App, &line);
+    }
     let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
@@ -316,6 +322,7 @@ fn main() -> ExitCode {
             mac_view::mac_view,
             mac_view::look_at_mac,
             game_mode::switch_windows_mode,
+            game_mode::end_the_day_on_both,
             game_mode::cancel_windows_mode,
             history::game_history,
             agents::end_confirmation,

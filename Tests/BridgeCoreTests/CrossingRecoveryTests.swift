@@ -154,7 +154,7 @@ import Testing
         let ops = FakeCrossingOps()
         ops.state.withLock { $0.relation = .diverged }
         let leftovers = dir.appending(path: "sobras")
-        let crossing = CrossingEngine(ops: ops, store: store, seatPoll: .milliseconds(5), leftovers: leftovers)
+        let crossing = CrossingEngine(ops: ops, store: store, seatPoll: .milliseconds(5), clock: .stepped, leftovers: leftovers)
         let left = await crossing.leaveOnWindows(crossingAgent.sessionID)
 
         #expect(left.problems.isEmpty)

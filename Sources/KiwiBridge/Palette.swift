@@ -13,6 +13,7 @@ struct Palette: Equatable {
 
     var tones: ThemeTones?
 
+    var accent: Color? { tones.map { Color($0.accent) } }
     var base: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.bg)) } ?? AnyShapeStyle(.background) }
     var backdrop: [Color] { tones.map { $0.backdrop.map { Color($0) } } ?? [.blue, .purple, .pink] }
     var glow: Color { tones.map { Color($0.glow) } ?? .green }

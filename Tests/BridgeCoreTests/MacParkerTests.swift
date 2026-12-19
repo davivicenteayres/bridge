@@ -49,7 +49,7 @@ final class MacSim: CommandRunner {
     }
 
     func parker(store: ParkedSessionsStore, wait: Duration = .seconds(5)) -> MacParker {
-        MacParker(store: store, waitLimit: wait, pollEvery: .milliseconds(5), runner: self)
+        MacParker(store: store, waitLimit: wait, pollEvery: .milliseconds(5), clock: .stepped, runner: self)
     }
 
     func agents() async -> [Agent] {
