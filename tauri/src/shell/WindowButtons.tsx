@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { appWindow, windowTexts, type WindowSource, type WindowWord } from "./windowFrame.ts";
+import {
+  appWindow,
+  oncePerFrame,
+  windowTexts,
+  type WindowSource,
+  type WindowWord,
+} from "./windowFrame.ts";
 
 const glyphs: Record<"minimize" | "maximize" | "restore" | "close", string> = {
   minimize: "M0.5 5h9",
@@ -27,10 +33,11 @@ export function WindowButtons({ source = appWindow }: { source?: WindowSource })
       );
     };
     read();
-    window.addEventListener("resize", read);
+    const onResize = oncePerFrame(read);
+    window.addEventListener("resize", onResize);
     return () => {
       alive = false;
-      window.removeEventListener("resize", read);
+      window.removeEventListener("resize", onResize);
     };
   }, [source]);
   const press = (word: WindowWord) => {

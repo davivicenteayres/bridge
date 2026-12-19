@@ -24,6 +24,23 @@ export const appWindow: WindowSource = {
   maximized: async () => yesNo(await invoke("window_maximized")),
 };
 
+/** Dragging a border fires dozens of resize events a second: this lets at most one through per
+ * frame, so the window size never costs more than one call to the app per frame (#11410). */
+export function oncePerFrame(
+  run: () => void,
+  schedule: (step: () => void) => unknown = (step) => requestAnimationFrame(step),
+): () => void {
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    waiting = true;
+    schedule(() => {
+      waiting = false;
+      run();
+    });
+  };
+}
+
 export function drawsOwnFrame(root: { dataset: DOMStringMap }): boolean {
   return root.dataset.frame === "own";
 }

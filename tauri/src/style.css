@@ -114,7 +114,11 @@ small {
 
 :root[data-frame="own"] .top > .tabs,
 :root[data-frame="own"] .top > .refresh,
-.window-buttons {
+.window-buttons,
+:root[data-frame="own"] .over,
+:root[data-frame="own"] dialog {
+  /* The drag region comes from each element's own CSS, not from what lies on top: a cover or a
+     sheet over the tabs row must say no-drag, or the row under it eats its clicks. */
   app-region: no-drag;
 }
 
