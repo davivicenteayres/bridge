@@ -14,6 +14,8 @@ import {
   timeClick,
   settled,
   windowGlassOf,
+  warmMark,
+  warmUps,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -34,6 +36,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     },
     false,
     "nenhum",
+    { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0 },
   );
   expect(report).toEqual({
     steps: [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
@@ -46,6 +49,28 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     idleAnimations: 0,
     reducedMotion: false,
     windowGlass: "nenhum",
+    warmUps: { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0 },
+  });
+});
+
+test("a warm-up is marked with the step it overlapped, and the route runs from the first click to the last step", () => {
+  const windows = [
+    { step: "aba Ponte", from: 1500.4, to: 1810 },
+    { step: "aba Pedidos", from: 2110, to: 2480.6 },
+  ];
+  expect(warmMark({ fromMs: 1200, toMs: 1240 }, windows)).toEqual({
+    fromMs: 1200,
+    toMs: 1240,
+    step: null,
+  });
+  expect(warmMark({ fromMs: 1790, toMs: 1830 }, windows)?.step).toBe("aba Ponte");
+  expect(warmMark({ fromMs: 1900, toMs: 1940 }, windows)?.step).toBeNull();
+  expect(warmMark(null, windows)).toBeNull();
+  expect(warmUps({ presets: null, sheet: { fromMs: 2200, toMs: 2230 } }, windows)).toEqual({
+    presets: null,
+    sheet: { fromMs: 2200, toMs: 2230, step: "aba Pedidos" },
+    routeFromMs: 1500,
+    routeToMs: 2481,
   });
 });
 

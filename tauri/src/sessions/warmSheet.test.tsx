@@ -19,9 +19,14 @@ const seen: PresetsState = { state: "seen", presets: [plain, bolt], choices };
 function fakeTimers() {
   const idle: (() => void)[] = [];
   const frames: (() => void)[] = [];
+  let clock = 1000;
   const timers: WarmTimers = {
     idle: (run) => idle.push(run),
     frame: (run) => frames.push(run),
+    now: () => {
+      clock += 16.4;
+      return clock;
+    },
   };
   return { timers, idle, runFrame: () => frames.shift()?.() };
 }
@@ -62,7 +67,7 @@ test("the hidden sheet mounts only when the page is idle and leaves after two fr
   expect(said).toEqual(["montou builder"]);
   runFrame();
   expect(said).toEqual(["montou builder", "desmontou"]);
-  expect(await warmed).toBe(true);
+  expect(await warmed).toEqual({ fromMs: 1016, toMs: 1033 });
 });
 
 test("without a list already seen the sheet is not warmed, and nothing is mounted", async () => {
@@ -72,7 +77,7 @@ test("without a list already seen the sheet is not warmed, and nothing is mounte
     mounted = true;
     return () => undefined;
   };
-  expect(await warmNewSessionSheet({ state: "looking" }, timers, mount)).toBe(false);
+  expect(await warmNewSessionSheet({ state: "looking" }, timers, mount)).toBeNull();
   expect(idle).toEqual([]);
   expect(mounted).toBe(false);
 });

@@ -1,5 +1,11 @@
 import type { PresetsState } from "../presets/presets.ts";
-import { browserTimers, hiddenRender, warmOnce, type WarmTimers } from "../presets/warmScreen.tsx";
+import {
+  browserTimers,
+  hiddenRender,
+  warmOnce,
+  type WarmSpan,
+  type WarmTimers,
+} from "../presets/warmScreen.tsx";
 import { emptySheet, type Sheet, type SheetActions } from "./newSession.ts";
 import { NewSessionCard } from "./NewSessionSheet.tsx";
 
@@ -46,8 +52,8 @@ export function warmNewSessionSheet(
   presets: PresetsState,
   timers: WarmTimers = browserTimers,
   mount: SheetMount = hiddenSheetMount,
-): Promise<boolean> {
+): Promise<WarmSpan | null> {
   const sheet = warmSheetState(presets);
-  if (sheet === null) return Promise.resolve(false);
+  if (sheet === null) return Promise.resolve(null);
   return warmOnce(() => mount(sheet), timers);
 }

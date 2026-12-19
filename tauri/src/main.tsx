@@ -7,7 +7,7 @@ import { warmPresetsScreen } from "./presets/warmScreen.tsx";
 import { warmNewSessionSheet } from "./sessions/warmSheet.tsx";
 import "./design/tokens.css";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
-import { traceIfAsked } from "./trace/measure.ts";
+import { NO_WARM, traceIfAsked, type WarmSpans } from "./trace/measure.ts";
 import "./style.css";
 
 coreGlass.inUse().then(
@@ -34,12 +34,16 @@ if (root) {
       <App />
     </StrictMode>,
   );
-  void traceIfAsked();
-  afterFirstFrame(
-    () =>
-      void warmPresets().then(async (presets) => {
-        await warmPresetsScreen(presets, false);
-        await warmNewSessionSheet(presets);
-      }),
-  );
+  const warmed = new Promise<WarmSpans>((done) => {
+    afterFirstFrame(() => {
+      warmPresets()
+        .then(async (presets) => {
+          const presetsSpan = await warmPresetsScreen(presets, false);
+          const sheetSpan = await warmNewSessionSheet(presets);
+          done({ presets: presetsSpan, sheet: sheetSpan });
+        })
+        .catch(() => done(NO_WARM));
+    });
+  });
+  void traceIfAsked(warmed);
 }

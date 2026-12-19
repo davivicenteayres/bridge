@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { WarmSpan } from "../presets/warmScreen.tsx";
 
 export type StepTime = {
   step: string;
@@ -39,7 +40,36 @@ export type TraceReport = {
   idleAnimations: number;
   reducedMotion: boolean;
   windowGlass: WindowGlass;
+  warmUps: WarmUps;
 };
+
+export type WarmMark = { fromMs: number; toMs: number; step: string | null };
+
+export type WarmUps = {
+  presets: WarmMark | null;
+  sheet: WarmMark | null;
+  routeFromMs: number;
+  routeToMs: number;
+};
+
+export type WarmSpans = { presets: WarmSpan | null; sheet: WarmSpan | null };
+
+export const NO_WARM: WarmSpans = { presets: null, sheet: null };
+
+export function warmMark(span: WarmSpan | null, windows: StepWindow[]): WarmMark | null {
+  if (span === null) return null;
+  const step = windows.find((each) => span.fromMs < each.to && span.toMs > each.from);
+  return { ...span, step: step?.step ?? null };
+}
+
+export function warmUps(spans: WarmSpans, windows: StepWindow[]): WarmUps {
+  return {
+    presets: warmMark(spans.presets, windows),
+    sheet: warmMark(spans.sheet, windows),
+    routeFromMs: Math.round(windows[0]?.from ?? 0),
+    routeToMs: Math.round(windows.at(-1)?.to ?? 0),
+  };
+}
 
 export type WindowGlass = "mica" | "acrylic" | "nenhum";
 
@@ -339,6 +369,7 @@ export function buildReport(
   still: { frames: number; animations: number },
   reducedMotion: boolean,
   windowGlass: WindowGlass,
+  warm: WarmUps,
   slowFrames: SlowFrame[] = [],
 ): TraceReport {
   return {
@@ -352,10 +383,13 @@ export function buildReport(
     idleAnimations: still.animations,
     reducedMotion,
     windowGlass,
+    warmUps: warm,
   };
 }
 
-export async function traceIfAsked(): Promise<void> {
+export async function traceIfAsked(
+  warmed: Promise<WarmSpans> = Promise.resolve(NO_WARM),
+): Promise<void> {
   const wanted: unknown = await invoke("trace_wanted").catch(() => false);
   if (wanted !== true) return;
   const longTasks: number[] = [];
@@ -377,6 +411,7 @@ export async function traceIfAsked(): Promise<void> {
     const still = await idle();
     const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const spans = await Promise.race([warmed, sleep(0).then(() => NO_WARM)]);
     await invoke("trace_report", {
       report: buildReport(
         steps,
@@ -385,6 +420,7 @@ export async function traceIfAsked(): Promise<void> {
         still,
         reduced,
         windowGlassOf(document.documentElement.dataset["glass"]),
+        warmUps(spans, windows),
         slow,
       ),
     });

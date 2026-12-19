@@ -6,6 +6,7 @@ import {
   parseReport,
   reportFromLog,
   summary,
+  warmLine,
   type Report,
 } from "./analyze.ts";
 
@@ -23,6 +24,12 @@ const good: Report = {
   idleAnimations: 0,
   reducedMotion: false,
   windowGlass: "nenhum",
+  warmUps: {
+    presets: { fromMs: 1210, toMs: 1245, step: null },
+    sheet: { fromMs: 1260, toMs: 1290, step: null },
+    routeFromMs: 1500,
+    routeToMs: 9800,
+  },
 };
 
 test("the report comes from the last Fluidez line of the log", () => {
@@ -103,6 +110,7 @@ test("the summary says each number in words", () => {
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: o sistema não pediu menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
+    "aquecimento, em ms desde a abertura: a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   ]);
 });
 
@@ -146,4 +154,44 @@ test("each glass is judged against the glass the script asked for", () => {
   expect(parseGlass("acrylic")).toBe("acrylic");
   expect(parseGlass("vidro")).toBeNull();
   expect(parseGlass(undefined)).toBeNull();
+});
+
+test("the warm-ups are read whole and said in words, inside or outside the route", () => {
+  expect(summary(good)).toContain(
+    "aquecimento, em ms desde a abertura: a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+  );
+  const late = {
+    ...good.warmUps,
+    sheet: { fromMs: 1980, toMs: 2010, step: null },
+    routeFromMs: 1700,
+  };
+  expect(warmLine(late)).toContain(
+    "a folha Nova sessão de 1980 a 2010 ms (30 ms), dentro do roteiro, numa pausa entre passos",
+  );
+  expect(warmLine({ ...late, sheet: { fromMs: 1980, toMs: 2010, step: "aba Ponte" } })).toContain(
+    "dentro do roteiro, no passo aba Ponte",
+  );
+  expect(warmLine({ ...good.warmUps, presets: null })).toContain("a Presets não aqueceu");
+  expect(parseReport({ ...good, warmUps: undefined })).toBeNull();
+  expect(
+    parseReport({
+      ...good,
+      warmUps: { ...good.warmUps, sheet: { fromMs: 9, toMs: 3, step: null } },
+    }),
+  ).toBeNull();
+  expect(parseReport({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual({
+    ...good,
+    warmUps: { ...good.warmUps, presets: null },
+  });
+});
+
+test("the warm-ups must both be done within 3 s of opening, or the trace fails", () => {
+  expect(judge(good)).toEqual([]);
+  const slow = { ...good.warmUps, sheet: { fromMs: 2950, toMs: 3020, step: null } };
+  expect(judge({ ...good, warmUps: slow })).toEqual([
+    "a folha Nova sessão terminou de aquecer aos 3020 ms da abertura, o teto é 3000.",
+  ]);
+  expect(judge({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual([
+    "a Presets não aqueceu.",
+  ]);
 });

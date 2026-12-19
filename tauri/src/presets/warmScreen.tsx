@@ -18,7 +18,10 @@ export const restingActions: PresetActions = {
 export type WarmTimers = {
   idle: (run: () => void) => void;
   frame: (run: () => void) => void;
+  now: () => number;
 };
+
+export type WarmSpan = { fromMs: number; toMs: number };
 
 export const browserTimers: WarmTimers = {
   idle: (run) => {
@@ -27,6 +30,7 @@ export const browserTimers: WarmTimers = {
   frame: (run) => {
     window.requestAnimationFrame(() => run());
   },
+  now: () => performance.now(),
 };
 
 export type Mount = (presets: PresetsState, onMac: boolean) => () => void;
@@ -50,14 +54,15 @@ export function hiddenRender(screen: ReactNode): () => void {
 export const hiddenMount: Mount = (presets, onMac) =>
   hiddenRender(<PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />);
 
-export function warmOnce(mount: () => () => void, timers: WarmTimers): Promise<boolean> {
+export function warmOnce(mount: () => () => void, timers: WarmTimers): Promise<WarmSpan> {
   return new Promise((done) => {
     timers.idle(() => {
+      const fromMs = Math.round(timers.now());
       const unmount = mount();
       timers.frame(() =>
         timers.frame(() => {
           unmount();
-          done(true);
+          done({ fromMs, toMs: Math.round(timers.now()) });
         }),
       );
     });
@@ -69,7 +74,7 @@ export function warmPresetsScreen(
   onMac: boolean,
   timers: WarmTimers = browserTimers,
   mount: Mount = hiddenMount,
-): Promise<boolean> {
-  if (presets.state !== "seen") return Promise.resolve(false);
+): Promise<WarmSpan | null> {
+  if (presets.state !== "seen") return Promise.resolve(null);
   return warmOnce(() => mount(presets, onMac), timers);
 }
