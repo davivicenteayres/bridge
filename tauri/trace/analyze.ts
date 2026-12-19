@@ -15,6 +15,15 @@ export type SlowFrame = {
   layoutPaintMs: number;
 };
 
+export type WarmMark = { fromMs: number; toMs: number; step: string | null };
+
+export type WarmUps = {
+  presets: WarmMark | null;
+  sheet: WarmMark | null;
+  routeFromMs: number;
+  routeToMs: number;
+};
+
 export type Report = {
   steps: StepTime[];
   slowFrames: SlowFrame[];
@@ -26,6 +35,7 @@ export type Report = {
   idleAnimations: number;
   reducedMotion: boolean;
   windowGlass: "mica" | "acrylic" | "nenhum";
+  warmUps: WarmUps;
 };
 
 export type Limits = {
@@ -35,6 +45,7 @@ export type Limits = {
   droppedFrames: number;
   idleAnimationFrames: number;
   idleAnimations: number;
+  warmReadyMs: number;
 };
 
 export const PREFIX = "Fluidez: ";
@@ -46,6 +57,7 @@ export const LIMITS: Limits = {
   droppedFrames: 16,
   idleAnimationFrames: 0,
   idleAnimations: 0,
+  warmReadyMs: 3000,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -98,6 +110,28 @@ function slowFrame(value: unknown): SlowFrame | null {
   return { step: value["step"], ms, blockingMs, beforeRenderMs, callbacksMs, layoutPaintMs };
 }
 
+function warmMark(value: unknown): WarmMark | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const fromMs = count(value["fromMs"]);
+  const toMs = count(value["toMs"]);
+  const during = value["step"];
+  if (fromMs === null || toMs === null || toMs < fromMs) return undefined;
+  if (during !== null && typeof during !== "string") return undefined;
+  return { fromMs, toMs, step: during };
+}
+
+function warmUps(value: unknown): WarmUps | null {
+  if (!isRecord(value)) return null;
+  const presets = warmMark(value["presets"]);
+  const sheet = warmMark(value["sheet"]);
+  const routeFromMs = count(value["routeFromMs"]);
+  const routeToMs = count(value["routeToMs"]);
+  if (presets === undefined || sheet === undefined) return null;
+  if (routeFromMs === null || routeToMs === null || routeToMs < routeFromMs) return null;
+  return { presets, sheet, routeFromMs, routeToMs };
+}
+
 export function parseReport(value: unknown): Report | null {
   if (!isRecord(value)) return null;
   const { steps, longTasks, slowFrames, reducedMotion, windowGlass } = value;
@@ -111,6 +145,8 @@ export function parseReport(value: unknown): Report | null {
   if (windowGlass !== "mica" && windowGlass !== "acrylic" && windowGlass !== "nenhum") return null;
   const slow = slowFrames.map(slowFrame);
   if (slow.some((each) => each === null)) return null;
+  const warm = warmUps(value["warmUps"]);
+  if (warm === null) return null;
   const read = steps.map(step);
   const long = longTasks.map(count);
   const numbers = [
@@ -146,6 +182,7 @@ export function parseReport(value: unknown): Report | null {
     idleAnimations,
     reducedMotion,
     windowGlass,
+    warmUps: warm,
   };
 }
 
@@ -161,6 +198,24 @@ export function reportFromLog(text: string): Report | null {
     // Uma linha que não é JSON não é um relatório: o judge diz que não achou nenhum.
     return null;
   }
+}
+
+const WARM_NAMES = { presets: "a Presets", sheet: "a folha Nova sessão" } as const;
+
+function warmWords(name: keyof typeof WARM_NAMES, mark: WarmMark | null, warm: WarmUps): string {
+  if (mark === null) return `${WARM_NAMES[name]} não aqueceu`;
+  const inside = mark.fromMs < warm.routeToMs && mark.toMs > warm.routeFromMs;
+  const where =
+    mark.step !== null
+      ? `dentro do roteiro, no passo ${mark.step}`
+      : inside
+        ? "dentro do roteiro, numa pausa entre passos"
+        : "fora do roteiro";
+  return `${WARM_NAMES[name]} de ${mark.fromMs} a ${mark.toMs} ms (${mark.toMs - mark.fromMs} ms), ${where}`;
+}
+
+export function warmLine(warm: WarmUps): string {
+  return `aquecimento, em ms desde a abertura: ${warmWords("presets", warm.presets, warm)}; ${warmWords("sheet", warm.sheet, warm)}; o roteiro foi de ${warm.routeFromMs} a ${warm.routeToMs} ms.`;
 }
 
 export function summary(report: Report): string[] {
@@ -190,6 +245,7 @@ export function summary(report: Report): string[] {
     report.windowGlass === "nenhum"
       ? "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro)."
       : `vidro da janela: ${GLASS_NAMES[report.windowGlass]}, sem o desfoque dos cartões em CSS.`,
+    warmLine(report.warmUps),
   ];
 }
 
@@ -247,5 +303,13 @@ export function judge(
     problems.push(
       `parada, ${report.idleAnimations} animações seguiam rodando, o teto é ${limits.idleAnimations}.`,
     );
+  for (const name of ["presets", "sheet"] as const) {
+    const mark = report.warmUps[name];
+    if (mark === null) problems.push(`${WARM_NAMES[name]} não aqueceu.`);
+    else if (mark.toMs > limits.warmReadyMs)
+      problems.push(
+        `${WARM_NAMES[name]} terminou de aquecer aos ${mark.toMs} ms da abertura, o teto é ${limits.warmReadyMs}.`,
+      );
+  }
   return problems;
 }

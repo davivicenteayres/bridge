@@ -42,13 +42,23 @@ const say = (mac: MacView | null) => plain(renderToStaticMarkup(<RequestsTab mac
 test("a build waiting on the Mac shows who asked, what runs and both answers", () => {
   const html = renderToStaticMarkup(<RequestsTab mac={view([build])} moves={moves(both)} />);
   const text = plain(html);
-  expect(text).toContain("@b1 pede pra rodar test no web-server.");
-  expect(text).toContain("Commit 3f2a9c1e0b");
-  expect(text).toContain("Canal web-server");
-  expect(text).toContain("Tarefa T12");
+  expect(text).toContain(`${requestTexts.title} ${requestTexts.subtitle}`);
+  expect(text).toContain(
+    `Comando test Projeto web-server Tarefa T12 Commit 3f2a9c1e0b Pedido por @b1 no Windows Roda como ${requestTexts.runsAs}`,
+  );
+  expect(html).toContain('class="request-badge"');
+  expect(html).toContain("glass card request-build tint-pink");
   expect(text).toContain(`Espera mais 1 min. ${requestTexts.alsoMac}`);
   expect(button(html, "Aprovar")).not.toContain("disabled");
   expect(button(html, "Negar")).not.toContain("disabled");
+});
+
+test("the project names the channel only when it is not the project's own, like the Mac", () => {
+  const html = renderToStaticMarkup(
+    <RequestsTab mac={view([{ ...build, channel: "work" }])} moves={moves(both)} />,
+  );
+  expect(plain(html)).toContain("Projeto web-server · canal work");
+  expect(plain(html)).not.toContain("Canal");
 });
 
 test("a build without a task has no task row", () => {
