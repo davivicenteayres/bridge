@@ -68,12 +68,30 @@ function byText(scope: ParentNode | null, selector: string, texts: string[]): HT
 
 const openDialog = () => document.querySelector("dialog[open]");
 
-function tab(id: string, title: string): Step {
+function tab(id: string, title: string, step = `aba ${title}`, shown = (): boolean => true): Step {
   const target = () => document.querySelector<HTMLElement>(`[role=tab][data-tab="${id}"]`);
   return {
-    step: `aba ${title}`,
+    step,
     target,
-    done: () => target()?.getAttribute("aria-selected") === "true",
+    done: () => target()?.getAttribute("aria-selected") === "true" && shown(),
+  };
+}
+
+const cardName = (card: Element) => card.querySelector("b")?.textContent.trim() ?? "";
+
+function otherPreset(): Step {
+  let wanted = "";
+  return {
+    step: "escolher outro preset",
+    target: () => {
+      const card = document.querySelector<HTMLElement>('.preset-card[aria-pressed="false"]');
+      wanted = card ? cardName(card) : "";
+      return wanted === "" ? null : card;
+    },
+    done: () => {
+      const chosen = document.querySelector('.preset-card[aria-pressed="true"]');
+      return chosen !== null && cardName(chosen) === wanted;
+    },
   };
 }
 
@@ -101,7 +119,17 @@ const ROUTE: Step[] = [
     target: () => byText(openDialog(), "button", ["Cancelar"]),
     done: () => openDialog() === null,
   },
+  tab("presets", "Presets", "aba Presets", () => document.querySelector(".preset-card") !== null),
+  otherPreset(),
+  tab(
+    "agents",
+    "Agentes",
+    "voltar à aba Agentes",
+    () => document.querySelector(".session-row") !== null,
+  ),
 ];
+
+export const ROUTE_STEPS: readonly string[] = ROUTE.map((each) => each.step);
 
 function ready(): boolean {
   const selected = document.querySelector("[role=tab][aria-selected=true]");
