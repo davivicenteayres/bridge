@@ -71,21 +71,39 @@ extension ShapeStyle where Self == Tone {
 }
 
 struct Themed: ViewModifier {
+    static let sizes = TextSizeBook.load(Bundle.main.url(forResource: TextSizeBook.fileName, withExtension: "json"))
+
     @AppStorage(ThemeChoice.modeKey) private var mode: String?
     @AppStorage(ThemeChoice.darkKey) private var dark: String?
     @AppStorage(ThemeChoice.lightKey) private var light: String?
+    @AppStorage(TextChoice.sizeKey) private var size: String?
+    @AppStorage(TextChoice.motionKey) private var motion: String?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
 
     let demo: ThemeChoice?
 
     func body(content: Content) -> some View {
         let palette = Palette(choice: demo ?? ThemeChoice(mode: mode, dark: dark, light: light), scheme: scheme)
-        if let tones = palette.tones {
+        let text = demo == nil ? TextChoice(size: size, motion: motion, book: Self.sizes) : KiwiBridgeApp.demoText
+        let still = text.reducesMotion(system: systemReducesMotion)
+        let scale = Self.sizes.scale(text.size)
+        let themed =
             content
-                .environment(\.palette, palette)
-                .foregroundStyle(Color(tones.ink), Color(tones.ink2), Color(tones.ink3))
+            .modifier(DefaultFont(scale: scale))
+            .environment(\.palette, palette)
+            .environment(\.textScale, scale)
+            .environment(\.stillMotion, still)
+            .transaction {
+                if still {
+                    $0.animation = nil
+                    $0.disablesAnimations = true
+                }
+            }
+        if let tones = palette.tones {
+            themed.foregroundStyle(Color(tones.ink), Color(tones.ink2), Color(tones.ink3))
         } else {
-            content.environment(\.palette, palette)
+            themed
         }
     }
 }

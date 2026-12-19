@@ -152,7 +152,7 @@ struct TabStrip: View {
                             }
                         if badge(tab) > 0 {
                             Text("\(badge(tab))")
-                                .font(.caption2.bold())
+                                .scaledFont(.caption2) { $0.bold() }
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
@@ -160,7 +160,7 @@ struct TabStrip: View {
                                 .background(.alert, in: .capsule)
                         }
                     }
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .lineLimit(1)
                     .foregroundStyle(selection == tab ? .primary : .secondary)
                     .padding(.horizontal, 14)
@@ -187,7 +187,7 @@ struct PageHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.largeTitle.bold())
+            Text(title).scaledFont(.largeTitle) { $0.bold() }
             Text(subtitle).foregroundStyle(.secondary)
         }
     }
@@ -199,16 +199,16 @@ struct StatusFooter: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.isDemo {
-                Label("Demonstração", systemImage: "theatermasks").font(.caption.bold()).foregroundStyle(.decide)
+                Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
             }
-            Text(line).font(.caption).foregroundStyle(.secondary)
+            Text(line).scaledFont(.caption).foregroundStyle(.secondary)
             if let status = model.status {
-                Text("· visto \(Format.ago(status.checkedAt))").font(.caption).foregroundStyle(.tertiary)
+                Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
             if model.channelsConnected {
                 Label("Channels conectado", systemImage: "circle.fill")
-                    .font(.caption.bold())
+                    .scaledFont(.caption) { $0.bold() }
                     .imageScale(.small)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)

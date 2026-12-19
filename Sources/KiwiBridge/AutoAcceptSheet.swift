@@ -7,13 +7,13 @@ struct AutoAcceptSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(AutoAccept.question, systemImage: "hand.raised.fill")
-                .font(.title2.bold())
+                .scaledFont(.title2) { $0.bold() }
             ForEach(AutoAccept.explanation, id: \.self) { paragraph in
                 Text(paragraph)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(AutoAccept.changeLater)
-                .font(.callout)
+                .scaledFont(.callout)
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()

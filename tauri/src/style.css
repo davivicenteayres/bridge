@@ -316,8 +316,8 @@ small {
 }
 
 .capsule {
-  height: 30px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 4px 14px;
   border: 0;
   border-radius: var(--corner-capsule);
   background: var(--glass);
@@ -332,8 +332,8 @@ small {
 }
 
 .capsule.big {
-  height: 46px;
-  padding: 0 24px;
+  min-height: 46px;
+  padding: 4px 24px;
   font-size: var(--text-title3);
 }
 
@@ -1379,7 +1379,7 @@ small {
 }
 
 .capsule.small {
-  height: 26px;
+  min-height: 26px;
   font-size: var(--text-callout);
 }
 
@@ -1662,6 +1662,14 @@ small {
     animation: none !important;
     transition: none !important;
   }
+}
+
+:root[data-motion="reduzido"] *,
+:root[data-motion="reduzido"] *::before,
+:root[data-motion="reduzido"] *::after,
+:root[data-motion="reduzido"] ::backdrop {
+  animation: none !important;
+  transition: none !important;
 }
 
 .theme-side {

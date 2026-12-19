@@ -4,6 +4,10 @@
   const apply = () => {
     const root = document.documentElement;
     if (root === null) return false;
+    if (themes.scale === 1) root.style.removeProperty("--text-scale");
+    else root.style.setProperty("--text-scale", String(themes.scale));
+    if (themes.motion === "reduzido") root.dataset.motion = "reduzido";
+    else delete root.dataset.motion;
     const now = dark.matches ? themes.dark : themes.light;
     for (const name of Array.from(root.style)) {
       if (name.startsWith("--theme-")) root.style.removeProperty(name);
