@@ -20,10 +20,16 @@ test("the app opens in Agentes, with the six tabs in order", () => {
   expect(page).toContain("<h1>Agentes</h1>");
 });
 
-test("the line under Agentes says where the person is, alone, as the smoke tests read it", () => {
-  expect(renderToStaticMarkup(<Shell here={windows} />)).toContain("<p>Você está no Windows.</p>");
-  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("<p>Você está no Mac.</p>");
-  expect(renderToStaticMarkup(<Shell here={{ state: "asking" }} />)).not.toContain("Você está");
+test("the pin says which computer the person is on by its name, as the smoke tests read it", () => {
+  expect(renderToStaticMarkup(<Shell here={windows} />)).toContain(
+    'aria-label="Windows: você está aqui"',
+  );
+  expect(renderToStaticMarkup(<Shell here={mac} />)).toContain('aria-label="Mac: você está aqui"');
+  expect(renderToStaticMarkup(<Shell here={windows} />)).not.toContain("Mac: você está aqui");
+  expect(renderToStaticMarkup(<Shell here={{ state: "asking" }} />)).not.toContain(
+    "você está aqui",
+  );
+  expect(renderToStaticMarkup(<Shell here={windows} />)).not.toContain("Você está no");
 });
 
 test("a computer the screen can't tell is said in plain words", () => {
@@ -93,7 +99,7 @@ test("no tab uses a machine word or calls the Windows a PC", () => {
 
 test("the bridge button names the one who comes, or says how many, as the Mac's does", () => {
   const fromWindows = text(renderToStaticMarkup(<Shell here={windows} start="bridge" />));
-  expect(fromWindows).toContain("Nenhum agente pra trazer.");
+  expect(fromWindows).toContain("Procurando o Mac…");
   expect(fromWindows).not.toContain("Trazer o exp pra cá");
   const fromMac = text(renderToStaticMarkup(<Shell here={mac} start="bridge" />));
   expect(fromMac).toContain("Trazer 2 pra cá");

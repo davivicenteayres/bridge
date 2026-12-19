@@ -303,17 +303,17 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
   }
 }
 
-export function sessionsLine(view: AgentsView): string {
-  const background = view.background.length;
-  const terminal = view.inTerminal.length;
-  if (background === 0 && terminal === 0) return "Nenhuma sessão aqui.";
-  const parts = [];
-  if (background > 0)
-    parts.push(
-      background === 1 ? "1 sessão em segundo plano" : `${background} sessões em segundo plano`,
-    );
-  if (terminal > 0) parts.push(`${terminal} no terminal`);
-  return `${parts.join(" · ")}.`;
+export function sessionCount(background: number, terminal: number): string {
+  const sessions = background === 1 ? "1 sessão" : `${background} sessões`;
+  if (terminal > 0) return `${sessions} · ${terminal} num terminal`;
+  return background === 0 ? "nenhuma sessão" : sessions;
+}
+
+export type Tally = { name: string; agents: number };
+
+export function agentsLine(here: Tally, away: Tally | null): string {
+  const first = `${here.agents} ${here.agents === 1 ? "agente" : "agentes"} no ${here.name}`;
+  return away ? `${first}, ${away.agents} no ${away.name}.` : `${first}.`;
 }
 
 function why(error: unknown): string {
