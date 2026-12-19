@@ -242,12 +242,14 @@ small {
 
 .glass {
   border-radius: var(--corner-card);
+  border: 1px solid var(--card-border);
   background: var(--glass);
   backdrop-filter: var(--glass-blur);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 10px 30px var(--glass-shadow);
-  padding: 14px 18px;
+  --card-inline: 18px;
+  padding: 14px var(--card-inline);
 }
 
 .glass.tint-orange {
@@ -343,6 +345,12 @@ small {
   background: var(--glass);
   color: var(--secondary);
   opacity: 1;
+}
+
+.glass .capsule:not(.primary, .danger) {
+  box-shadow:
+    inset 0 0 0 1px var(--card-border),
+    inset 0 1px 0 var(--glass-edge);
 }
 
 .footer {
@@ -669,7 +677,7 @@ small {
 }
 
 .rows li + li {
-  border-top: 1px solid var(--fill);
+  border-top: 1px solid var(--divider);
 }
 
 .rows li > div {
@@ -878,7 +886,7 @@ small {
 }
 
 .preset-rows > li + li {
-  border-top: 1px solid var(--fill);
+  border-top: 1px solid var(--divider);
 }
 
 .preset-rows > li > div:first-child {
@@ -1047,6 +1055,21 @@ small {
   padding: 6px 4px;
 }
 
+.computer .session-block {
+  margin-inline: calc(-1 * var(--card-inline));
+  padding-inline: var(--card-inline);
+  border-top: 1px solid var(--divider);
+}
+
+.computer .session-block .session-row {
+  margin-inline: calc(-1 * var(--card-inline));
+  padding-inline: calc(var(--card-inline) + 4px);
+}
+
+.computer .session-row + .session-row {
+  border-top: 1px solid var(--divider);
+}
+
 .session-line {
   display: flex;
   align-items: center;
@@ -1184,10 +1207,6 @@ small {
 .session-note {
   margin: 4px 0 0 40px;
   font-size: var(--text-caption);
-}
-
-.computer.away {
-  opacity: 0.8;
 }
 
 .ask-dialog {
@@ -1330,7 +1349,7 @@ small {
   gap: 6px;
   margin-top: 8px;
   padding-top: 10px;
-  border-top: 1px solid var(--fill);
+  border-top: 1px solid var(--divider);
 }
 
 .pair h3 {
