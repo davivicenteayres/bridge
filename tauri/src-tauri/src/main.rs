@@ -2,6 +2,7 @@
 
 mod accent;
 mod agents;
+mod appearance;
 mod build_alert;
 mod elo;
 mod game_mode;
@@ -155,9 +156,15 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let left = demo.then(bridge_core::demo::clear_left_demo_data);
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
+    if let Some(line) = left.as_ref().and_then(|left| {
+        bridge_core::demo::left_folder_line(left, &bridge_core::demo::demo_data_dir())
+    }) {
+        bridge_core::log::write(Level::Info, Area::App, &line);
+    }
     let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
@@ -200,9 +207,23 @@ fn main() -> ExitCode {
             {
                 eprintln!("a demonstração não gravou o vidro da janela: {why}");
             }
+            let book = bridge_core::themes::ThemeBook::bundled();
+            if let Some(id) = bridge_core::demo::demo_palette(std::env::args())
+                && let Some(side) = book.theme(&id).map(|theme| theme.appearance)
+                && let Err(why) = settings_file.set_theme(side, id)
+            {
+                eprintln!("a demonstração não gravou o tema: {why}");
+            }
             let chosen = settings_file.window_glass();
             let glass = glass::GlassNow::at_opening(Computer::current(), chosen);
-            match window::open_main(app, demo, glass.in_use()) {
+            let mut look = settings_file.first_look(&book);
+            if let Some(theme) = bridge_core::demo::demo_theme(std::env::args()) {
+                look.side = Some(match theme {
+                    bridge_core::demo::DemoTheme::Light => bridge_core::themes::ThemeSide::Light,
+                    bridge_core::demo::DemoTheme::Dark => bridge_core::themes::ThemeSide::Dark,
+                });
+            }
+            match window::open_main(app, demo, glass.in_use(), &look) {
                 Ok(opened) => window::watch_page_start(app, opened),
                 Err(why) => {
                     in_setup.closing(&why, Level::Error);
@@ -220,6 +241,7 @@ fn main() -> ExitCode {
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
             app.manage(settings_file);
+            app.manage(appearance::Themes(book));
             app.manage(glass);
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
@@ -246,6 +268,7 @@ fn main() -> ExitCode {
             let mac = mac_view::link(
                 demo,
                 bridge_core::demo::wants_demo_stuck(std::env::args()),
+                link.answered(),
                 link.link(),
             );
             app.manage(Arc::clone(&mac));
@@ -288,6 +311,7 @@ fn main() -> ExitCode {
         .manage(elo)
         .manage(mac_moves::Moves::default())
         .manage(log_place::FontSaid::default())
+        .manage(log_place::ThemeSaid::default())
         .manage(accent::AccentSaid::default())
         .manage(trace::TraceMode::from_args())
         .manage(window::PageStarted::default())
@@ -316,6 +340,7 @@ fn main() -> ExitCode {
             mac_view::mac_view,
             mac_view::look_at_mac,
             game_mode::switch_windows_mode,
+            game_mode::end_the_day_on_both,
             game_mode::cancel_windows_mode,
             history::game_history,
             agents::end_confirmation,
@@ -334,6 +359,10 @@ fn main() -> ExitCode {
             tray::tray_asks,
             log_place::log_folder,
             log_place::page_font,
+            log_place::page_theme,
+            appearance::appearance,
+            appearance::choose_mode,
+            appearance::choose_theme,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,

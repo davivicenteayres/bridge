@@ -632,7 +632,7 @@ async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
     let approver = FakeApprover::answering(signed());
     let mut steps = Vec::new();
     let outcome = run_move(
-        &DemoMover,
+        &DemoMover::default(),
         &approver,
         "Desligar tudo no Mac".to_owned(),
         &MacMove::Park,
@@ -648,8 +648,34 @@ async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
             .any(|line| line.contains("Demonstração"))
     );
     for kind in [bring(), MacMove::Park, MacMove::Resume] {
-        assert!(kind.offered(&DemoMover.announced()));
+        assert!(kind.offered(&DemoMover::default().announced()));
     }
+}
+
+#[tokio::test]
+async fn an_answered_demo_build_leaves_the_demo_mac_and_other_moves_keep_it() {
+    let approver = FakeApprover::answering(signed());
+    let mac = crate::demo::DemoMac::default();
+    let mover = DemoMover {
+        answered: mac.answered.clone(),
+    };
+    let waiting = |mac: &crate::demo::DemoMac| mac.reading().builds.map(|builds| builds.len());
+    assert_eq!(waiting(&mac), Some(1));
+    run_move(
+        &mover,
+        &approver,
+        "Desligar tudo no Mac".to_owned(),
+        &MacMove::Park,
+        |_| {},
+    )
+    .await;
+    assert_eq!(waiting(&mac), Some(1));
+    let deny = MacMove::Deny {
+        request: crate::demo::DEMO_BUILD.to_owned(),
+    };
+    let outcome = run_move(&mover, &approver, "Negar o build".to_owned(), &deny, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::Done("{}".to_owned()));
+    assert_eq!(waiting(&mac), Some(0));
 }
 
 #[test]
@@ -950,7 +976,7 @@ async fn sending_agents_to_the_mac_never_uses_the_batch() {
 async fn the_demo_brings_a_batch_with_a_step_for_each_agent() {
     let approver = FakeApprover::answering(signed());
     let mut agents = Vec::new();
-    let outcomes = run_moves(&DemoMover, &approver, &three(), |agent, _| {
+    let outcomes = run_moves(&DemoMover::default(), &approver, &three(), |agent, _| {
         agents.push(agent)
     })
     .await;

@@ -65,7 +65,7 @@ struct NewSessionSheet: View {
                         LabeledContent("") {
                             Label("Age sem pedir confirmação", systemImage: "bolt.fill")
                                 .font(.callout)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.decide)
                         }
                     }
                 }
@@ -101,7 +101,7 @@ struct NewSessionSheet: View {
             if let step, !triedHere {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(step.acceptWhy(on: device), systemImage: "hand.raised.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.decide)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.acceptButton) {
                         switch step {
@@ -116,7 +116,7 @@ struct NewSessionSheet: View {
             } else if let step {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("\(step.acceptFailed(on: device)) \(step.why(on: device))", systemImage: "hand.raised.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.decide)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.button(on: device)) {
                         stepNote = model.open(step, folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
@@ -128,7 +128,7 @@ struct NewSessionSheet: View {
                 }
             } else if let shown = presetProblem ?? problem {
                 Label(shown, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.decide)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

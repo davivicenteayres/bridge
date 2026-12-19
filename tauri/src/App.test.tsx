@@ -99,7 +99,7 @@ test("no tab uses a machine word or calls the Windows a PC", () => {
 
 test("the bridge button names the one who comes, or says how many, as the Mac's does", () => {
   const fromWindows = text(renderToStaticMarkup(<Shell here={windows} start="bridge" />));
-  expect(fromWindows).toContain("Nenhum agente pra trazer.");
+  expect(fromWindows).toContain("Procurando o Mac…");
   expect(fromWindows).not.toContain("Trazer o exp pra cá");
   const fromMac = text(renderToStaticMarkup(<Shell here={mac} start="bridge" />));
   expect(fromMac).toContain("Trazer 2 pra cá");
@@ -118,6 +118,7 @@ test("Ajustes has one card per group, in order, and the connection names the oth
     "Conexão com o Mac",
     "No terminal",
     "Log",
+    "Aparência",
   ]);
   expect(page).toContain('role="switch"');
 });

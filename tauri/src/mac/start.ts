@@ -11,7 +11,7 @@ export type StartForm = {
 };
 
 export const startTexts = {
-  button: "＋ Sessão",
+  button: "Sessão",
   title: "Nova sessão no Mac",
   lead: "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora.",
   preset: "Preset",

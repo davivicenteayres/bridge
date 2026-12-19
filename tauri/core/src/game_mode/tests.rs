@@ -984,3 +984,5 @@ fn the_wait_says_how_long_in_seconds_then_minutes() {
         "ainda trabalhando: b1, b2 · esperando há 2 min 5 s"
     );
 }
+
+mod day_end;

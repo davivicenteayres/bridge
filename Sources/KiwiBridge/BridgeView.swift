@@ -31,7 +31,7 @@ struct BridgeView: View {
                         .controlSize(.small)
                 }
                 .padding(14)
-                .glassEffect(in: .rect(cornerRadius: 14))
+                .cardGlass(in: .rect(cornerRadius: 14))
             }
 
             HStack(alignment: .top, spacing: 16) {
@@ -264,8 +264,8 @@ struct PlaceCard: View {
                                 .font(.caption.bold())
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 2)
-                                .foregroundStyle(.green)
-                                .background(.green.opacity(0.14), in: .capsule)
+                                .foregroundStyle(.live)
+                                .background(.live.opacity(0.14), in: .capsule)
                         } else {
                             Text("o outro computador").font(.caption).foregroundStyle(.secondary)
                         }
@@ -291,7 +291,7 @@ struct PlaceCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 312, alignment: .topLeading)
-        .glassEffect(in: .rect(cornerRadius: 18))
+        .cardGlass(in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(computer.name), \(status)")
     }
@@ -407,7 +407,7 @@ struct BridgeColumn: View {
                 Label(title, systemImage: "arrow.left").frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
-            .tint(.green)
+            .tint(Tone.live)
             .controlSize(.extraLarge)
             .disabled(model.liveRefusal != nil || !model.busy.canCross)
             .help("Pede o Touch ID uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
@@ -419,13 +419,13 @@ struct BridgeColumn: View {
         } else if let blocked = plan.blocked {
             Label(blocked, systemImage: "bolt.slash")
                 .font(.callout.bold())
-                .foregroundStyle(.orange)
+                .foregroundStyle(.decide)
                 .multilineTextAlignment(.center)
         }
         if let notice = model.bringNotice, model.bringAsk == nil {
             Label(notice, systemImage: "touchid")
                 .font(.callout.bold())
-                .foregroundStyle(.orange)
+                .foregroundStyle(.decide)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -457,7 +457,7 @@ struct BridgeColumn: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        .glassEffect(.regular.tint(Color.green.opacity(0.12)), in: .rect(cornerRadius: 14))
+        .toneGlass(.live, 0.12, in: .rect(cornerRadius: 14))
     }
 
     @ViewBuilder private func crossing(_ run: CrossingRun) -> some View {
@@ -472,7 +472,7 @@ struct BridgeColumn: View {
             }
         }
         ProgressView(value: Double(run.arrived.count), total: Double(max(1, run.agents.count)))
-            .tint(.green)
+            .tint(Tone.live)
         Text("\(run.arrived.count) de \(run.agents.count) já \(run.arrived.count == 1 ? "chegou" : "chegaram")")
             .font(.callout.bold())
             .monospacedDigit()
@@ -530,7 +530,7 @@ struct BridgeColumn: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity)
-        .glassEffect(.regular.tint((run.failure == nil ? Color.green : Color.orange).opacity(0.12)), in: .rect(cornerRadius: 14))
+        .toneGlass(run.failure == nil ? .live : .decide, 0.12, in: .rect(cornerRadius: 14))
     }
 
     static func words(_ state: AgentCrossing?, origin: String) -> String {
@@ -554,7 +554,7 @@ struct BridgeColumn: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
-        .tint(.green)
+        .tint(Tone.live)
         .controlSize(.extraLarge)
         .disabled(model.liveRefusal != nil || !model.busy.canCross || came.isEmpty)
         .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
@@ -571,7 +571,7 @@ struct BridgeColumn: View {
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.decide)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
@@ -580,7 +580,7 @@ struct BridgeColumn: View {
     private func switchedOff(_ refusal: String) -> some View {
         Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
             .font(.caption)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.decide)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -614,7 +614,7 @@ struct BridgeColumn: View {
             Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
-        .tint(.green)
+        .tint(Tone.live)
         .controlSize(.large)
         .help("Põe o Windows de volta ao trabalho: os agentes estacionados lá retomam de onde pararam")
     }
@@ -652,7 +652,7 @@ struct ModeButtons: View {
                     Label("Liberar o Windows", systemImage: "gamecontroller.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(.red)
+                .tint(Tone.alert)
                 Button {
                     confirmGame = .game(now: true)
                 } label: {
@@ -667,7 +667,7 @@ struct ModeButtons: View {
                     Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(.green)
+                .tint(Tone.live)
             case .offline, .unknown, nil:
                 Text(model.mode == .offline ? "Ligue o Windows na rede de casa" : "Esperando o Windows responder")
                     .font(.callout)
@@ -713,7 +713,7 @@ struct StuckCrossingCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 14))
+        .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 14))
         .confirmationDialog("Devolver o \(stuck.record.agent.handle) ao Windows?", isPresented: $confirm) {
             Button("Devolver ao Windows") { model.leaveOnWindows(stuck) }
             Button("Cancelar", role: .cancel) {}
@@ -736,6 +736,6 @@ struct ProblemsBox: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(0.25)), in: .rect(cornerRadius: 14))
+        .toneGlass(.decide, 0.25, in: .rect(cornerRadius: 14))
     }
 }

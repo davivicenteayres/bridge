@@ -40,6 +40,21 @@ pub fn page_font(said: State<'_, FontSaid>, font: PageFont) {
     }
 }
 
+#[derive(Default)]
+pub struct ThemeSaid(AtomicBool);
+
+#[tauri::command]
+pub fn page_theme(said: State<'_, ThemeSaid>, theme: Option<String>) {
+    if !said.0.swap(true, Ordering::Relaxed) {
+        let book = bridge_core::themes::ThemeBook::bundled();
+        log::write(
+            Level::Info,
+            Area::App,
+            &bridge_core::themes::first_paint_line(&book, theme.as_deref()),
+        );
+    }
+}
+
 #[tauri::command]
 pub fn log_folder(place: State<'_, LogPlace>) -> Option<String> {
     place.shown.clone()
