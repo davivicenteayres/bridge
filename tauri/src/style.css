@@ -664,8 +664,26 @@ dialog > .window-buttons {
   align-items: center;
 }
 
+.request-list {
+  display: flow-root;
+  position: relative;
+  margin-top: -14px;
+}
+
+.request-list > * {
+  margin-top: 14px;
+}
+
+.request-list > .leaving {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
 .request-build {
   align-self: center;
+  margin-inline: auto;
   width: 100%;
   max-width: 680px;
   padding: 24px;
@@ -1689,6 +1707,16 @@ dialog > .window-buttons {
   from {
     opacity: 0;
     transform: scale(0.94);
+  }
+}
+
+.card.request-build.leaving {
+  animation: card-out var(--smooth-state) var(--smooth) forwards;
+}
+
+@keyframes card-out {
+  to {
+    opacity: 0;
   }
 }
 

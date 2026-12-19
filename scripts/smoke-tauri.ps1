@@ -482,8 +482,8 @@ if ($Demo) {
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
     if ($texts -notcontains $title) { Fail-Page $page "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O que ela diz: $($texts -join ' | ')" }
-    # T11310: com a folha aberta, o maximizar é a cópia dentro do dialog (#11501), no mesmo canto, e a
-    # janela dos snap layouts continua por cima dele.
+    # T11310: com a folha aberta, os botões vão pro dialog (#11526), no mesmo canto, e a
+    # janela dos snap layouts continua por cima do maximizar.
     [void](Test-SnapOverlay $sheet "com a folha '$title' aberta" "bridge-windows-snap-hover-sheet-$sha.png")
   }
   finally {
