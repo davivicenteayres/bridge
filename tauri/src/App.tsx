@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
@@ -11,6 +11,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
+import { arrived, chose, opening } from "./shell/opening.ts";
 import { RefreshButton } from "./shell/RefreshButton.tsx";
 import { RefreshContext, refresher } from "./shell/refresh.ts";
 import { noTrayAsks, trayAsks, useTrayAsks, type TrayAsks } from "./shell/trayAsk.ts";
@@ -72,14 +73,17 @@ export function Shell({
   focus?: BuildFocus | null;
   asks?: TrayAsks;
 }) {
-  const [tab, setTab] = useState<TabId>(focus ? "requests" : start);
+  const [open, setOpen] = useState(() => opening(start, focus !== null));
+  if (start !== open.start) setOpen(arrived(open, start));
+  const tab = open.tab;
+  const setTab = useCallback((next: TabId) => setOpen((now) => chose(now, next)), []);
   const [followed, setFollowed] = useState(focus?.at ?? 0);
   if (focus && focus.at !== followed) {
     setFollowed(focus.at);
     setTab("requests");
   }
 
-  useEffect(() => asks.subscribe(() => setTab("bridge")), [asks]);
+  useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
@@ -99,7 +103,7 @@ export function Shell({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, covered]);
+  }, [mac, covered, setTab]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
   return (
@@ -199,7 +203,6 @@ export function App() {
     <RefreshContext value={refresh}>
       <MacViewProvider>
         <Shell
-          key={start}
           here={here}
           link={link}
           status={status}

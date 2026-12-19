@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::demo::wants_demo;
+use crate::glass::Glass;
 
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 9] = [
+pub const ROUTE: [&str; 10] = [
     "aba Ponte",
+    "aba Pedidos",
     "aba Agentes",
     "abrir a folha Nova sessão",
     "fechar a folha",
@@ -32,6 +34,8 @@ pub fn wants_demo_trace<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -
 pub struct StepTime {
     pub step: String,
     pub ms: u32,
+    pub settled_ms: u32,
+    pub dropped_frames: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +48,8 @@ pub struct TraceReport {
     pub idle_seconds: u32,
     pub idle_animation_frames: u32,
     pub idle_animations: u32,
+    pub reduced_motion: bool,
+    pub window_glass: Glass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -61,7 +67,7 @@ pub fn stopped_line(stop: TraceStop) -> Result<String, String> {
         }
         TraceStop::Step { index } => match ROUTE.get(index) {
             Some(step) => format!(
-                "o roteiro parou em \"{step}\": o botão não estava na tela ou a mudança não veio em 5 s."
+                "o roteiro parou em \"{step}\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s."
             ),
             None => return Err("o trace parou num passo que o roteiro não tem.".to_owned()),
         },
@@ -78,10 +84,13 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     if names != ROUTE {
         return Err("o roteiro do trace veio com outros passos.".to_owned());
     }
+    if report.steps.iter().any(|step| step.settled_ms < step.ms) {
+        return Err("um passo do trace terminou a animação antes do primeiro quadro.".to_owned());
+    }
     let numbers = report
         .steps
         .iter()
-        .map(|step| step.ms)
+        .flat_map(|step| [step.ms, step.settled_ms, step.dropped_frames])
         .chain(report.long_tasks.iter().copied())
         .chain([
             report.frames,
@@ -109,6 +118,8 @@ mod tests {
                 .map(|step| StepTime {
                     step: (*step).to_owned(),
                     ms: 24,
+                    settled_ms: 310,
+                    dropped_frames: 2,
                 })
                 .collect(),
             long_tasks: vec![70],
@@ -117,6 +128,8 @@ mod tests {
             idle_seconds: 5,
             idle_animation_frames: 0,
             idle_animations: 0,
+            reduced_motion: false,
+            window_glass: Glass::Nenhum,
         }
     }
 
@@ -133,6 +146,8 @@ mod tests {
         assert!(line.starts_with(TRACE_PREFIX));
         assert!(line.contains(r#""longTasks":[70]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
+        assert!(line.contains(r#""settledMs":310,"droppedFrames":2"#));
+        assert!(line.contains(r#""reducedMotion":false,"windowGlass":"nenhum""#));
         assert!(!line.contains('\n'));
         Ok(())
     }
@@ -148,6 +163,15 @@ mod tests {
         let mut huge = report();
         huge.frames = MAX_MS + 1;
         assert!(report_line(&huge).is_err());
+        let mut backwards = report();
+        backwards.steps[1].settled_ms = 10;
+        assert!(report_line(&backwards).is_err());
+        let mut slow = report();
+        slow.steps[1].settled_ms = MAX_MS + 1;
+        assert!(report_line(&slow).is_err());
+        let mut janky = report();
+        janky.steps[2].dropped_frames = MAX_MS + 1;
+        assert!(report_line(&janky).is_err());
         let mut many = report();
         many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
         assert!(report_line(&many).is_err());
@@ -155,11 +179,11 @@ mod tests {
 
     #[test]
     fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
-        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":2}"#)
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":3}"#)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
-            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela ou a mudança não veio em 5 s."
+            "Fluidez parou: o roteiro parou em \"abrir a folha Nova sessão\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s."
         );
         assert!(stopped_line(TraceStop::Ready)?.starts_with(TRACE_STOPPED_PREFIX));
         assert!(stopped_line(TraceStop::Report)?.starts_with(TRACE_STOPPED_PREFIX));
@@ -172,7 +196,7 @@ mod tests {
     #[test]
     fn the_route_goes_through_presets_and_comes_back_to_agents() {
         assert_eq!(
-            ROUTE[6..],
+            ROUTE[7..],
             [
                 "aba Presets",
                 "escolher outro preset",
@@ -180,14 +204,21 @@ mod tests {
             ]
         );
         assert_eq!(
-            stopped_line(TraceStop::Step { index: 7 }),
-            Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela ou a mudança não veio em 5 s.".to_owned())
+            stopped_line(TraceStop::Step { index: 8 }),
+            Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s.".to_owned())
         );
     }
 
     #[test]
+    fn the_window_glass_is_one_of_the_three_words() {
+        let line = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"#;
+        assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"mica"}}"#)).is_ok());
+        assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"vidro"}}"#)).is_err());
+    }
+
+    #[test]
     fn a_field_the_core_does_not_know_is_refused() {
-        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"path":"x"}"#;
+        let extra = r#"{"steps":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"nenhum","path":"x"}"#;
         assert!(serde_json::from_str::<TraceReport>(extra).is_err());
     }
 }

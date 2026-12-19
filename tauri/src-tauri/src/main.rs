@@ -274,7 +274,7 @@ fn main() -> ExitCode {
         .on_page_load(|webview, payload| {
             let finished = matches!(payload.event(), PageLoadEvent::Finished);
             if !finished && let Some(started) = webview.try_state::<window::PageStarted>() {
-                started.heard();
+                started.heard(webview.app_handle(), payload.url().as_str());
             }
             bridge_core::log::write(
                 Level::Info,
@@ -316,6 +316,7 @@ fn main() -> ExitCode {
             mac_view::mac_view,
             mac_view::look_at_mac,
             game_mode::switch_windows_mode,
+            game_mode::end_the_day_on_both,
             game_mode::cancel_windows_mode,
             history::game_history,
             agents::end_confirmation,

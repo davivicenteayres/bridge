@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-bin="build/Bridge.app/Contents/MacOS/KiwiBridge"
+app="build/Bridge.app"
+bin="$app/Contents/MacOS/KiwiBridge"
 shots="build/prints"
 sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
 if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
@@ -16,16 +17,37 @@ fi
 rm -rf "$shots"
 mkdir -p "$shots"
 log=$(mktemp -t kiwibridge-prints)
+tools=$(mktemp -d -t kiwibridge-prints-tools)
 pid=
-trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"' EXIT
+trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
+swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
 for theme in light dark; do
   for section in agents bridge presets requests history settings; do
-    "$bin" --demo --section "$section" "--demo-$theme" >"$log" 2>&1 &
-    pid=$!
+    open -n --stdout "$log" --stderr "$log" "$app" --args --demo --section "$section" "--demo-$theme"
+    pid=
+    for ((i = 0; i < 50; i++)); do
+      pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --demo --section $section --demo-$theme" || true)
+      [ -n "$pid" ] && break
+      sleep 0.1
+    done
+    if [ -z "$pid" ]; then
+      echo "prints-app: o app não abriu na aba $section ($theme) em 5 s. O que ele escreveu:" >&2
+      cat "$log" >&2
+      exit 1
+    fi
     sleep 5
     if ! kill -0 "$pid" 2>/dev/null; then
       echo "prints-app: o app fechou sozinho na aba $section ($theme). O que ele escreveu:" >&2
       cat "$log" >&2
+      exit 1
+    fi
+    front=$(lsappinfo info -only pid "$(lsappinfo front)" | tr -dc '0-9')
+    if [ "$front" != "$pid" ]; then
+      echo "prints-app: na aba $section ($theme), a Bridge (pid $pid) devia ser o app da frente, e é o pid ${front:-nenhum}. Atrás, o macOS apaga os controles da janela." >&2
+      exit 1
+    fi
+    if ! fits=$("$tools/window-fits" "$pid" 2>&1); then
+      echo "prints-app: na aba $section ($theme), $fits O print sairia cortado." >&2
       exit 1
     fi
     shot="$shots/bridge-mac-$section-$theme-$sha.png"

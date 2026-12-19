@@ -5,9 +5,12 @@ import {
   ROUTE_STEPS,
   buildReport,
   clickToFrame,
+  droppedBetween,
   droppedFrames,
   frameGaps,
   named,
+  settled,
+  windowGlassOf,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -18,18 +21,27 @@ test("the gaps between frames come from their stamps, and only a gap over 25 ms 
 });
 
 test("the report carries numbers only, rounded, with the idle count apart", () => {
-  const report = buildReport([{ step: "aba Ponte", ms: 24 }], [0, 16, 60], [51.6, 80.2], {
-    frames: 0,
-    animations: 0,
-  });
+  const report = buildReport(
+    [{ step: "aba Ponte", ms: 24, settledMs: 300, droppedFrames: 0 }],
+    [0, 16, 60],
+    [51.6, 80.2],
+    {
+      frames: 0,
+      animations: 0,
+    },
+    false,
+    "nenhum",
+  );
   expect(report).toEqual({
-    steps: [{ step: "aba Ponte", ms: 24 }],
+    steps: [{ step: "aba Ponte", ms: 24, settledMs: 300, droppedFrames: 0 }],
     longTasks: [52, 80],
     frames: 3,
     droppedFrames: 1,
     idleSeconds: IDLE_SECONDS,
     idleAnimationFrames: 0,
     idleAnimations: 0,
+    reducedMotion: false,
+    windowGlass: "nenhum",
   });
 });
 
@@ -59,6 +71,26 @@ test("the page walks the same route the core accepts, through Presets and back t
     "escolher outro preset",
     "voltar à aba Agentes",
   ]);
+});
+
+test("a step settles only when no animation is still running", () => {
+  expect(settled([])).toBe(true);
+  expect(settled([{ playState: "finished" }, { playState: "idle" }])).toBe(true);
+  expect(settled([{ playState: "finished" }, { playState: "running" }])).toBe(false);
+});
+
+test("a step counts only the frames dropped between its click and the end of its animation", () => {
+  const stamps = [0, 16, 32, 80, 96, 112, 200, 216];
+  expect(droppedBetween(stamps, 10, 120)).toBe(1);
+  expect(droppedBetween(stamps, 90, 220)).toBe(1);
+  expect(droppedBetween(stamps, 0, 40)).toBe(0);
+});
+
+test("the window glass comes from the mark on the page root, and no mark is Nenhum", () => {
+  expect(windowGlassOf(undefined)).toBe("nenhum");
+  expect(windowGlassOf("mica")).toBe("mica");
+  expect(windowGlassOf("acrylic")).toBe("acrylic");
+  expect(windowGlassOf("C:\\Users")).toBe("nenhum");
 });
 
 function button(text: string, label: string | null) {
