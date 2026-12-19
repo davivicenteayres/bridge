@@ -133,6 +133,7 @@ export function AppearanceCardView({
                 <span>{appearanceTexts.textSize}</span>
               </div>
               <select
+                className="text-size"
                 aria-label={appearanceTexts.textSize}
                 value={view.size}
                 disabled={busy}

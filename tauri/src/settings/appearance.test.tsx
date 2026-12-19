@@ -160,6 +160,7 @@ test("the card says the agreed words, marks the choices and shows the Bridge loo
   }
   expect(page.match(/aria-pressed="true"/g)?.length).toBe(4);
   expect(page).toContain('<option value="padrao" selected="">Padrão</option>');
+  expect(page).toContain('<select class="text-size" aria-label="Tamanho do texto"');
   expect(page.indexOf("Bridge</span>")).toBeLessThan(page.indexOf("Channels Dark"));
 });
 
