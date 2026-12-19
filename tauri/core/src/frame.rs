@@ -5,8 +5,10 @@
 
 use crate::computer::Computer;
 
-/// Marks the page before it paints, so it knows to draw the three window buttons.
-pub const OWN_FRAME_SCRIPT: &str = "document.documentElement.dataset.frame = \"own\";";
+/// Marks the page before it paints, so it knows to draw the three window buttons. It runs before
+/// the HTML is parsed, when `document.documentElement` may not exist yet: then it marks the root
+/// as soon as the document has one, like `first-paint.js`.
+pub const OWN_FRAME_SCRIPT: &str = include_str!("frame/own-frame.js");
 
 pub const fn draws_own_frame(computer: Computer) -> bool {
     matches!(computer, Computer::Windows)
@@ -99,7 +101,8 @@ mod tests {
     fn only_windows_draws_its_own_title_bar() {
         assert!(draws_own_frame(Computer::Windows));
         assert!(!draws_own_frame(Computer::Mac));
-        assert!(OWN_FRAME_SCRIPT.contains("dataset.frame = \"own\""));
+        assert!(OWN_FRAME_SCRIPT.contains("root.dataset.frame = \"own\""));
+        assert!(OWN_FRAME_SCRIPT.contains("readystatechange"));
     }
 
     #[test]
