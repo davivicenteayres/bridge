@@ -15,6 +15,10 @@ const build: BuildLine = {
   channel: "web-server",
   task: "T12",
   waits: "Espera mais 1 min",
+  run: null,
+  branch: null,
+  subject: null,
+  asked: null,
 };
 
 function view(builds: BuildLine[] | null): MacView {
@@ -42,13 +46,44 @@ const say = (mac: MacView | null) => plain(renderToStaticMarkup(<RequestsTab mac
 test("a build waiting on the Mac shows who asked, what runs and both answers", () => {
   const html = renderToStaticMarkup(<RequestsTab mac={view([build])} moves={moves(both)} />);
   const text = plain(html);
-  expect(text).toContain("@b1 pede pra rodar test no web-server.");
-  expect(text).toContain("Commit 3f2a9c1e0b");
-  expect(text).toContain("Canal web-server");
-  expect(text).toContain("Tarefa T12");
+  expect(text).toContain(`${requestTexts.title} ${requestTexts.subtitle}`);
+  expect(text).toContain(
+    `Comando test Projeto web-server Tarefa T12 Commit 3f2a9c1e0b Pedido por @b1 no Windows Roda como ${requestTexts.runsAs}`,
+  );
+  expect(html).toContain('class="request-badge"');
+  expect(html).toContain("glass card request-build tint-pink");
   expect(text).toContain(`Espera mais 1 min. ${requestTexts.alsoMac}`);
   expect(button(html, "Aprovar")).not.toContain("disabled");
   expect(button(html, "Negar")).not.toContain("disabled");
+});
+
+test("the project names the channel only when it is not the project's own, like the Mac", () => {
+  const html = renderToStaticMarkup(
+    <RequestsTab mac={view([{ ...build, channel: "work" }])} moves={moves(both)} />,
+  );
+  expect(plain(html)).toContain("Projeto web-server · canal work");
+  expect(plain(html)).not.toContain("Canal");
+});
+
+test("a newer Mac's build shows what runs, the branch, the subject and when, like the Mac's table", () => {
+  const full = {
+    ...build,
+    run: "swift test",
+    branch: "t12-search",
+    subject: "Search: ignore accents",
+    asked: "há 1 min",
+  };
+  const html = renderToStaticMarkup(<RequestsTab mac={view([full])} moves={moves(both)} />);
+  expect(plain(html)).toContain(
+    "Comando swift test Projeto web-server Tarefa T12 · branch t12-search Commit 3f2a9c1e0b · Search: ignore accents Pedido por @b1 no Windows · há 1 min",
+  );
+});
+
+test("a branch without a task still gets the task row", () => {
+  const html = renderToStaticMarkup(
+    <RequestsTab mac={view([{ ...build, task: null, branch: "fix" }])} moves={moves(both)} />,
+  );
+  expect(plain(html)).toContain("Tarefa branch fix Commit");
 });
 
 test("a build without a task has no task row", () => {
@@ -93,10 +128,12 @@ test("only whole builds from the core are read", () => {
     link: "live",
     seen: "agora",
     problem: null,
+    noAnswer: false,
     status: null,
     background: [],
     inTerminal: [],
     agents: [],
+    card: [],
     settings: null,
     starts: [],
     stuck: [],

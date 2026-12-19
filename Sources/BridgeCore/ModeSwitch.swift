@@ -211,15 +211,15 @@ struct ModeRun: Sendable {
             return
         }
         emit(.step(.waitTurns, .running))
-        let clock = ContinuousClock()
-        let deadline = clock.now + config.turnWaitTimeout
+        let clock = config.waitClock
+        let deadline = clock.now() + config.turnWaitTimeout
         var busy: [BackgroundSession] = []
         repeat {
             busy = await sessions.list().sessions.filter { $0.status == .busy && $0.sessionID.map(watched.contains) == true }
             if busy.isEmpty || Task.isCancelled { break }
             emit(.output(.waitTurns, "ainda trabalhando: " + busy.map { $0.name ?? $0.shortID ?? "?" }.joined(separator: ", ")))
-            try? await Task.sleep(for: config.turnPollInterval)
-        } while clock.now < deadline
+            await clock.sleep(config.turnPollInterval)
+        } while clock.now() < deadline
         if busy.isEmpty {
             emit(.step(.waitTurns, .done(nil)))
         } else {

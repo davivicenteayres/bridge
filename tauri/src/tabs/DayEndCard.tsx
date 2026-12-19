@@ -1,0 +1,127 @@
+import { useState } from "react";
+import { ProgressList } from "../bridge/ModeButtons.tsx";
+import { Glass } from "../shell/Glass.tsx";
+import { Modal } from "../shell/Modal.tsx";
+import {
+  canTurnOff,
+  confirmMessage,
+  confirmTitle,
+  dayEndDetail,
+  dayEndHeadline,
+  dayEndLabel,
+  offButton,
+  offNowButton,
+  runningLine,
+  type DayEnd,
+  type DayEndAsk,
+  type DayEndFacts,
+} from "./dayEnd.ts";
+
+export function ConfirmDayEnd({
+  facts,
+  onPick,
+  onCancel,
+}: {
+  facts: DayEndFacts;
+  onPick: (ask: DayEndAsk) => void;
+  onCancel: () => void;
+}) {
+  const title = confirmTitle(facts);
+  return (
+    <Modal onCancel={() => onCancel()}>
+      <Glass className="ask" tint="red" label={title}>
+        <h2 className="ask-title">{title}</h2>
+        {confirmMessage(facts)
+          .split("\n\n")
+          .map((part) => (
+            <p key={part} className="ask-message">
+              {part}
+            </p>
+          ))}
+        <div className="ask-buttons">
+          <button type="button" className="capsule" autoFocus onClick={onCancel}>
+            Cancelar
+          </button>
+          <button type="button" className="capsule danger" onClick={() => onPick("park")}>
+            {offButton(facts)}
+          </button>
+          <button type="button" className="capsule danger" onClick={() => onPick("parkNow")}>
+            {offNowButton(facts)}
+          </button>
+        </div>
+      </Glass>
+    </Modal>
+  );
+}
+
+export function DayEndCard({
+  facts,
+  dayEnd,
+  busy,
+}: {
+  facts: DayEndFacts;
+  dayEnd: DayEnd;
+  busy: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const blocked = busy || dayEnd.running !== null;
+  return (
+    <>
+      <Glass className="day-end" label={dayEndLabel}>
+        <div className="day-end-head">
+          <div>
+            <p className="secondary small">{dayEndLabel}</p>
+            <h2 className="day-end-title">{dayEndHeadline(facts)}</h2>
+            <p className="secondary">{dayEndDetail(facts)}</p>
+          </div>
+          <div className="day-end-buttons">
+            {facts.windowsFree ? (
+              <button
+                type="button"
+                className="capsule primary"
+                disabled={blocked}
+                onClick={() => dayEnd.run("resume", facts.withMac)}
+              >
+                Retomar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="capsule danger"
+              disabled={blocked || !canTurnOff(facts)}
+              onClick={() => setConfirming(true)}
+            >
+              {offButton(facts)}
+            </button>
+          </div>
+        </div>
+        {dayEnd.running ? (
+          <p className="secondary small" role="status">
+            {runningLine(dayEnd.running)}
+          </p>
+        ) : null}
+        {dayEnd.progress?.mac ? (
+          <p className="secondary small">Mac: {dayEnd.progress.mac}</p>
+        ) : null}
+        {dayEnd.progress && dayEnd.progress.windows.lines.length > 0 ? (
+          <ProgressList progress={dayEnd.progress.windows} />
+        ) : null}
+        {dayEnd.message ? (
+          <p className={dayEnd.ok ? "done-line small" : "problem small"} role="status">
+            {dayEnd.message}
+          </p>
+        ) : null}
+      </Glass>
+      {confirming ? (
+        <ConfirmDayEnd
+          facts={facts}
+          onPick={(ask) => {
+            setConfirming(false);
+            dayEnd.run(ask, facts.withMac);
+          }}
+          onCancel={() => setConfirming(false)}
+        />
+      ) : null}
+    </>
+  );
+}

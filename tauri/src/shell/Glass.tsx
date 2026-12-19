@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type Tint = "orange" | "red";
+export type Tint = "orange" | "red" | "pink";
 
 export function Glass({
   children,

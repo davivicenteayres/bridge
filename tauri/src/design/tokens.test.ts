@@ -92,6 +92,47 @@ test("with the window glass on, the page lets the material through and never blu
   expect(glass).toContain("--glass-blur: none;");
   expect(token("--backdrop-base")).toBe("Canvas");
   expect(rule("body")).toContain("var(--backdrop-base)");
-  expect(rule(".glass")).toContain("backdrop-filter: var(--glass-blur)");
-  expect(rule(".tabs")).toContain("backdrop-filter: var(--glass-blur)");
+});
+
+test("the cards in the page never blur what is behind them, and only what floats over the page does", () => {
+  for (const selector of [".glass", ".tabs", ".refresh", ".preset-card"])
+    expect(rule(selector)).not.toContain("backdrop-filter");
+  expect(rule(".over .glass,\n.ask-dialog .glass")).toContain("backdrop-filter: var(--glass-blur)");
+  expect(style.match(/var\(--glass-blur\)/g)).toHaveLength(1);
+});
+
+test("the build request is the Mac's hero card: 32 corners, the system pink at the request tint, and the inset table", () => {
+  expect(token("--corner-hero")).toBe("32px");
+  expect(token("--pink")).toBe("light-dark(#ff2d55, #ff375f)");
+  expect(token("--inset")).toBe("light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35))");
+  expect(rule(".glass.tint-pink")).toContain("var(--pink) var(--glass-tint-request)");
+  expect(rule(".request-build")).toContain("border-radius: var(--corner-hero);");
+  expect(rule(".request-build")).toContain("max-width: 680px;");
+  expect(rule(".request-build .request-rows")).toContain("background: var(--inset);");
+  expect(rule(".card.request-build > .request-body")).toContain("animation: card-in");
+  expect(style).not.toContain(".card.request-build > * {");
+});
+
+test("the cards are the Mac's: almost opaque, white in light and almost black in dark, with a 1 px edge", () => {
+  expect(token("--glass")).toBe("light-dark(rgb(255 255 255 / 0.97), rgb(18 16 20 / 0.86))");
+  expect(token("--card-border")).toBe("light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.4))");
+  expect(rule(".glass")).toContain("border: 1px solid var(--card-border);");
+  expect(rule(".glass .capsule:not(.primary, .danger)")).toContain("0 0 0 1px var(--card-border)");
+  expect(style).not.toContain(".computer.away {");
+});
+
+test("rows inside a card are split by the Mac's thin divider, never by the fill", () => {
+  expect(token("--divider")).toBe("light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.085))");
+  expect(style).not.toMatch(/border-top: 1px solid var\(--fill\)/);
+  expect(rule(".computer .session-row + .session-row")).toContain("var(--divider)");
+  expect(rule(".computer .session-block")).toContain("var(--divider)");
+  expect(rule(".glass")).toContain("padding: 14px var(--card-inline);");
+  expect(rule(".computer .session-block")).toContain(
+    "margin-inline: calc(-1 * var(--card-inline));",
+  );
+  expect(rule(".computer .session-block .session-row")).toContain(
+    "margin-inline: calc(-1 * var(--card-inline));",
+  );
+  expect(rule(".rows li + li")).toContain("var(--divider)");
+  expect(rule(".preset-rows > li + li")).toContain("var(--divider)");
 });
