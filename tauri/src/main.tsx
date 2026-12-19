@@ -36,13 +36,14 @@ if (root) {
   );
   const warmed = new Promise<WarmSpans>((done) => {
     afterFirstFrame(() => {
+      const firstFrameMs = Math.round(performance.now());
       warmPresets()
         .then(async (presets) => {
           const presetsSpan = await warmPresetsScreen(presets, false);
           const sheetSpan = await warmNewSessionSheet(presets);
-          done({ presets: presetsSpan, sheet: sheetSpan });
+          done({ presets: presetsSpan, sheet: sheetSpan, firstFrameMs });
         })
-        .catch(() => done(NO_WARM));
+        .catch(() => done({ ...NO_WARM, firstFrameMs }));
     });
   });
   void traceIfAsked(warmed);

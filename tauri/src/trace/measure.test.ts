@@ -39,7 +39,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     },
     false,
     "nenhum",
-    { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0 },
+    { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0, firstFrameMs: null },
   );
   expect(report).toEqual({
     steps: [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
@@ -52,7 +52,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     idleAnimations: 0,
     reducedMotion: false,
     windowGlass: "nenhum",
-    warmUps: { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0 },
+    warmUps: { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0, firstFrameMs: null },
   });
 });
 
@@ -71,11 +71,14 @@ test("a warm-up is marked with the step it overlapped, and the route runs from t
   expect(warmMark(null, windows)).toBeNull();
   expect(warmMark({ fromMs: 1470, toMs: 1500 }, windows)?.step).toBeNull();
   expect(warmMark({ fromMs: 1470, toMs: 1501 }, windows)?.step).toBe("aba Ponte");
-  expect(warmUps({ presets: null, sheet: { fromMs: 2200, toMs: 2230 } }, windows)).toEqual({
+  expect(
+    warmUps({ presets: null, sheet: { fromMs: 2200, toMs: 2230 }, firstFrameMs: 900 }, windows),
+  ).toEqual({
     presets: null,
     sheet: { fromMs: 2200, toMs: 2230, step: "aba Pedidos" },
     routeFromMs: 1500,
     routeToMs: 2481,
+    firstFrameMs: 900,
   });
 });
 
@@ -234,7 +237,11 @@ test("the script time of a click waits for the work React leaves in a microtask,
 const waitNoTime = () => Promise.resolve();
 
 test("the route waits for the warm-ups, at most 5 s, and a warm-up that never ends counts as not warmed", async () => {
-  const spans = { presets: { fromMs: 300, toMs: 360 }, sheet: { fromMs: 360, toMs: 400 } };
+  const spans = {
+    presets: { fromMs: 300, toMs: 360 },
+    sheet: { fromMs: 360, toMs: 400 },
+    firstFrameMs: 250,
+  };
   const waited: number[] = [];
   const never = (ms: number) => {
     waited.push(ms);
