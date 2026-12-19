@@ -338,8 +338,16 @@ try {
   if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
   $left = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   if ($Demo -and -not (Test-Path -LiteralPath $left)) { throw "na demonstração, a pasta $left devia existir com o app aberto." }
+  $closeLog = Get-AppLog $app $Demo.IsPresent
+  $closeAsked = Get-Date
+  $closing = [System.Diagnostics.Stopwatch]::StartNew()
   if (-not $app.CloseMainWindow()) { throw "o app não recebeu o pedido de fechar." }
-  if (-not $app.WaitForExit(5000)) { throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido." }
+  if (-not $app.WaitForExit(5000)) {
+    $said = @(Get-LinesSince $closeLog $closeAsked | Select-Object -Last 25)
+    $story = if ($said.Count -gt 0) { $said -join "`n" } else { "nenhuma linha depois do pedido ($closeLog)." }
+    throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido. O bridge.log desde o pedido:`n$story"
+  }
+  Write-Output "o fechar: o app saiu $([math]::Round($closing.Elapsed.TotalSeconds, 2)) s depois do pedido."
   if ($Demo -and (Test-Path -LiteralPath $left)) { throw "a demonstração fechou e deixou a pasta $left pra trás." }
   Write-Output "a Bridge em Tauri abriu, ficou de pé $Seconds s, disse '$wanted' e fechou (pid $($app.Id))."
 }

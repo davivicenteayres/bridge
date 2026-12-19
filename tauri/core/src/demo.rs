@@ -198,6 +198,49 @@ pub fn demo_data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("bridge-demo-{}", std::process::id()))
 }
 
+/// What the demo found in its folder before it opened.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LeftFolder {
+    Fresh,
+    Cleared,
+    Kept(ErrorKind),
+}
+
+/// A demo keeps its files in `%TEMP%\bridge-demo-<pid>`. That folder exists before this process
+/// writes anything only when a dead process had the same PID and was killed before it could clear
+/// it (Windows reuses PIDs). Its settings would make this demo skip the first-open question, so it
+/// goes. Only this process's own path, never a name pattern.
+pub fn clear_left_demo_data() -> LeftFolder {
+    clear_left_demo_data_at(&demo_data_dir())
+}
+
+fn clear_left_demo_data_at(folder: &Path) -> LeftFolder {
+    if !folder.exists() {
+        return LeftFolder::Fresh;
+    }
+    match forget_demo_data(folder) {
+        Ok(()) => LeftFolder::Cleared,
+        Err(why) => LeftFolder::Kept(why.kind()),
+    }
+}
+
+/// The log only names the folder, never its full path (it carries the person's user name), and
+/// says the kind of error in a fixed word, never the system's message.
+pub fn left_folder_line(left: &LeftFolder, folder: &Path) -> Option<String> {
+    let name = folder
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    match left {
+        LeftFolder::Fresh => None,
+        LeftFolder::Cleared => Some(format!(
+            "A pasta da demonstração {name} já existia, de um processo morto com o mesmo PID; apaguei antes de abrir."
+        )),
+        LeftFolder::Kept(kind) => Some(format!(
+            "A pasta da demonstração {name} já existia, de um processo morto com o mesmo PID, e não consegui apagar (erro {kind:?}); a demonstração abre com o que ficou nela."
+        )),
+    }
+}
+
 pub fn demo_webview_dir() -> PathBuf {
     demo_data_dir().join("WebView2")
 }
@@ -1187,6 +1230,50 @@ mod tests {
         let folder = demo_data_dir();
         assert!(folder.starts_with(std::env::temp_dir()));
         assert!(folder.ends_with(format!("bridge-demo-{}", std::process::id())));
+    }
+
+    #[test]
+    fn a_folder_left_by_a_dead_process_with_the_same_pid_goes_and_only_it() -> std::io::Result<()> {
+        let base =
+            std::env::temp_dir().join(format!("bridge-demo-test-{}-left", std::process::id()));
+        let folder = base.join(format!("bridge-demo-{}", std::process::id()));
+        let longer = base.join(format!("bridge-demo-{}0", std::process::id()));
+        let suffixed = base.join(format!("bridge-demo-{}-x", std::process::id()));
+        for kept in [&longer, &suffixed] {
+            std::fs::create_dir_all(kept)?;
+        }
+        assert_eq!(clear_left_demo_data_at(&folder), LeftFolder::Fresh);
+        std::fs::create_dir_all(folder.join("Logs"))?;
+        std::fs::write(folder.join("settings.json"), "{}")?;
+        assert_eq!(clear_left_demo_data_at(&folder), LeftFolder::Cleared);
+        assert!(!folder.exists());
+        assert!(longer.exists() && suffixed.exists());
+        std::fs::remove_dir_all(&base)?;
+        Ok(())
+    }
+
+    #[test]
+    fn the_demo_clears_only_its_own_folder_in_the_temp() {
+        let folder = demo_data_dir();
+        assert_eq!(folder.parent(), Some(std::env::temp_dir().as_path()));
+        assert_eq!(
+            folder.file_name().and_then(|name| name.to_str()),
+            Some(format!("bridge-demo-{}", std::process::id()).as_str())
+        );
+    }
+
+    #[test]
+    fn the_log_says_when_it_cleared_or_kept_a_left_folder_without_the_path() {
+        let folder = std::env::temp_dir().join("bridge-demo-7");
+        assert_eq!(left_folder_line(&LeftFolder::Fresh, &folder), None);
+        let cleared = left_folder_line(&LeftFolder::Cleared, &folder).unwrap_or_default();
+        assert!(cleared.contains("bridge-demo-7 já existia") && cleared.contains("apaguei"));
+        let kept = left_folder_line(&LeftFolder::Kept(ErrorKind::PermissionDenied), &folder)
+            .unwrap_or_default();
+        assert!(kept.contains("não consegui apagar (erro PermissionDenied)"));
+        for line in [cleared, kept] {
+            assert!(!line.contains(['\\', ':', '/']), "{line}");
+        }
     }
 
     #[test]
