@@ -1,7 +1,8 @@
 param(
   [int]$WaitSeconds = 120,
   [ValidateSet("", "mica", "acrylic")]
-  [string]$Glass = ""
+  [string]$Glass = "",
+  [switch]$TurnOnMotion
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "glass-line.ps1")
@@ -14,17 +15,40 @@ if (-not (Test-Path -LiteralPath $exe)) {
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-$arguments = @("--demo", "--demo-trace")
-if ($Glass) { $arguments += @("--demo-glass", $Glass) }
-$app = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
-$folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
-$log = Join-Path $folder "Logs\bridge.log"
+$motionWas = $null
+if ($TurnOnMotion -and $env:GITHUB_ACTIONS -ne "true") {
+  throw "o -TurnOnMotion muda as animações do Windows e só roda no CI (GITHUB_ACTIONS). Rode sem ele: com menos movimento, o trace só anota."
+}
+$app = $null
+$log = $null
 function Get-Tail {
-  if (Test-Path -LiteralPath $log) { return (Get-Content -LiteralPath $log -Encoding UTF8 -Tail 25) -join "`n" }
+  if ($log -and (Test-Path -LiteralPath $log)) { return (Get-Content -LiteralPath $log -Encoding UTF8 -Tail 25) -join "`n" }
   return "nem o log ($log) existe."
 }
 
 try {
+  if ($TurnOnMotion) {
+    Add-Type -Namespace Trace -Name Motion -MemberDefinition @'
+[DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+public static extern bool Read(uint action, uint param, ref int value, uint flags);
+[DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+public static extern bool Write(uint action, uint param, IntPtr value, uint flags);
+'@
+    $was = 0
+    if (-not [Trace.Motion]::Read(0x1042, 0, [ref]$was, 0)) { throw "não consegui ler se as animações do Windows estão ligadas." }
+    $motionWas = $was
+    if (-not [Trace.Motion]::Write(0x1043, 0, [IntPtr]1, 3)) { throw "não consegui ligar as animações do Windows pro trace." }
+    $now = 0
+    [void][Trace.Motion]::Read(0x1042, 0, [ref]$now, 0)
+    if ($now -eq 0) { throw "pedi pra ligar as animações do Windows e elas continuam desligadas." }
+    Write-Output "as animações do Windows estavam $(if ($was -ne 0) { 'ligadas' } else { 'desligadas' }); ficam ligadas durante o trace."
+  }
+
+  $arguments = @("--demo", "--demo-trace")
+  if ($Glass) { $arguments += @("--demo-glass", $Glass) }
+  $app = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
+  $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
+  $log = Join-Path $folder "Logs\bridge.log"
   if ($Glass) { Write-Output "vidro $($Glass): $(Assert-Glass $app $Glass)" }
   $found = $false
   for ($i = 0; $i -lt $WaitSeconds * 2 -and -not $found; $i++) {
@@ -40,7 +64,10 @@ try {
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")
   Push-Location (Join-Path $root "tauri")
   try {
-    & bun trace/judge.ts (Join-Path $out "bridge.log") (Join-Path $out "numeros.json")
+    $judgeArgs = @((Join-Path $out "bridge.log"), (Join-Path $out "numeros.json"))
+    if ($TurnOnMotion) { $judgeArgs += "--needs-motion" }
+    $judgeArgs += @("--glass", $(if ($Glass) { $Glass } else { "nenhum" }))
+    & bun trace/judge.ts @judgeArgs
     $code = $LASTEXITCODE
   } finally {
     Pop-Location
@@ -49,8 +76,11 @@ try {
   $which = if ($Glass) { " com o vidro $Glass" } else { "" }
   Write-Output "o trace de fluidez passou$($which): a página mediu a si mesma na demonstração e escreveu os números no log. O numeros.json está em $out."
 } finally {
-  if (-not $app.HasExited) {
+  if ($null -ne $app -and -not $app.HasExited) {
     & taskkill /PID $app.Id /T /F | Out-Null
     if (-not $app.WaitForExit(10000)) { throw "a demonstração $($app.Id) não fechou depois do taskkill." }
+  }
+  if ($null -ne $motionWas -and $motionWas -eq 0) {
+    [void][Trace.Motion]::Write(0x1043, 0, [IntPtr]0, 3)
   }
 }

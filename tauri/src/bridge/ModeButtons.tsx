@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Modal } from "../shell/Modal.tsx";
 import { Glass } from "../shell/Glass.tsx";
+import { Controller, MenuArrow } from "../shell/Icons.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
 import {
@@ -136,21 +138,8 @@ export function ConfirmFree({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const shown = dialog.current;
-    if (shown && !shown.open) shown.showModal();
-    return () => shown?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="ask-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
+    <Modal onCancel={() => onCancel()}>
       <Glass className="ask" tint="red" label="Liberar o Windows?">
         <h2 className="ask-title">Liberar o Windows?</h2>
         <p className="ask-message">{freeMessage(target, agents, minutes)}</p>
@@ -163,7 +152,7 @@ export function ConfirmFree({
           </button>
         </div>
       </Glass>
-    </dialog>
+    </Modal>
   );
 }
 
@@ -212,14 +201,16 @@ function FreeMenu({
       <button
         ref={button}
         type="button"
-        className={prominent ? "capsule primary big" : "capsule small"}
+        className={prominent ? "capsule big free-menu" : "capsule small free-menu"}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={counting}
         title={counting ? countingAgents : undefined}
         onClick={onMenu}
       >
+        <Controller className="button-icon" />
         {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
+        <MenuArrow />
       </button>
       {open ? (
         <ul role="menu">
@@ -312,17 +303,25 @@ export function ModeControls({
   );
 }
 
-export function ModeButtons({
-  agents,
-  prominent,
-  source = coreMode,
-  asks = noTrayAsks,
-}: {
-  agents: AgentCount;
-  prominent: boolean;
-  source?: ModeSource;
-  asks?: TrayAsks;
-}) {
+export type WindowsModeControl = {
+  view: ModeView;
+  progress: Progress | null;
+  running: boolean;
+  asking: FreeTarget | null;
+  menuOpen: boolean;
+  onMenu: () => void;
+  onCloseMenu: () => void;
+  onAsk: (target: FreeTarget) => void;
+  onConfirm: () => void;
+  onCancelAsk: () => void;
+  onWake: () => void;
+  onCancelRun: () => void;
+};
+
+export function useWindowsMode(
+  source: ModeSource = coreMode,
+  asks: TrayAsks = noTrayAsks,
+): WindowsModeControl {
   const [view, setView] = useState<ModeView>({ state: "reading" });
   const [progress, setProgress] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
@@ -411,24 +410,39 @@ export function ModeButtons({
     [],
   );
 
-  return (
-    <ModeControls
-      view={view}
-      agents={agents}
-      prominent={prominent}
-      progress={progress}
-      running={running}
-      asking={ui.asking}
-      menuOpen={ui.menuOpen}
-      onMenu={() => dispatch({ kind: "menu" })}
-      onCloseMenu={closeMenu}
-      onAsk={(target) => dispatch({ kind: "choose", target })}
-      onConfirm={() => dispatch({ kind: "confirm" })}
-      onCancelAsk={() => dispatch({ kind: "dismiss" })}
-      onWake={() => dispatch({ kind: "wake" })}
-      onCancelRun={() => {
-        source.cancel().catch(() => false);
-      }}
-    />
-  );
+  return {
+    view,
+    progress,
+    running,
+    asking: ui.asking,
+    menuOpen: ui.menuOpen,
+    onMenu: () => dispatch({ kind: "menu" }),
+    onCloseMenu: closeMenu,
+    onAsk: (target) => dispatch({ kind: "choose", target }),
+    onConfirm: () => dispatch({ kind: "confirm" }),
+    onCancelAsk: () => dispatch({ kind: "dismiss" }),
+    onWake: () => dispatch({ kind: "wake" }),
+    onCancelRun: () => {
+      source.cancel().catch(() => false);
+    },
+  };
+}
+
+export function ModeButtons({
+  agents,
+  prominent,
+  source = coreMode,
+  asks = noTrayAsks,
+}: {
+  agents: AgentCount;
+  prominent: boolean;
+  source?: ModeSource;
+  asks?: TrayAsks;
+}) {
+  const control = useWindowsMode(source, asks);
+  return <ModeControls {...control} agents={agents} prominent={prominent} />;
+}
+
+export function isFree(view: ModeView): boolean {
+  return view.state === "known" && view.mode.free;
 }

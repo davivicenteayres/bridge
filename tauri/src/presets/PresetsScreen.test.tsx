@@ -133,3 +133,18 @@ test("the tool chips are words, not code, and the ones left out are struck throu
   }
   expect(full).not.toContain("tool-chip off");
 });
+
+test("like the Mac, the page has no line under its title, and the sentence about presets sits under the list", () => {
+  const page = render({ state: "seen", presets: [preset(), mine], choices });
+  expect(page).toMatch(/<header class="page-head"><h1>Presets<\/h1><\/header>/);
+  const column = page.slice(page.indexOf('<div class="preset-column">'));
+  expect(column.indexOf("Novo preset")).toBeLessThan(
+    column.indexOf("Um preset diz como o agente nasce."),
+  );
+  expect(column.indexOf("Um preset diz como o agente nasce.")).toBeLessThan(
+    column.indexOf('class="preset-side"'),
+  );
+  const failed = render({ state: "failed", why: "O arquivo dos presets não abriu." });
+  expect(failed).toContain('<p class="problem">O arquivo dos presets não abriu.</p>');
+  expect(failed).not.toContain("Um preset diz");
+});
