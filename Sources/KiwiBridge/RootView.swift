@@ -45,29 +45,36 @@ struct RootView: View {
     }
 
     private var page: some View {
-        ScrollView {
-            Group {
-                switch tab {
-                case .agents: AgentsView()
-                case .bridge: BridgeView()
-                case .presets: PresetsView()
-                case .requests: RequestsView()
-                case .history: HistoryView()
-                case .settings: SettingsView()
+        ScrollViewReader { proxy in
+            ScrollView {
+                Group {
+                    switch tab {
+                    case .agents: AgentsView()
+                    case .bridge: BridgeView()
+                    case .presets: PresetsView()
+                    case .requests: RequestsView()
+                    case .history: HistoryView()
+                    case .settings: SettingsView()
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollPosition($scroll)
+            .task {
+                guard model.isDemo else { return }
+                if let target = Self.demoScrollTarget {
+                    try? await Task.sleep(for: .seconds(1))
+                    proxy.scrollTo(target, anchor: .center)
+                } else if let y = Self.demoScroll {
+                    try? await Task.sleep(for: .seconds(1))
+                    scroll.scrollTo(y: y)
                 }
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollEdgeEffectHidden()
+            .mask { EdgeFade() }
         }
-        .scrollPosition($scroll)
-        .task {
-            guard model.isDemo, let y = Self.demoScroll else { return }
-            try? await Task.sleep(for: .seconds(1))
-            scroll.scrollTo(y: y)
-        }
-        .scrollEdgeEffectHidden()
-        .mask { EdgeFade() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatusFooter()
                 .padding(.horizontal, 32)
@@ -107,6 +114,12 @@ struct RootView: View {
                 .help("Olhar os computadores agora")
             }
         }
+    }
+
+    private static var demoScrollTarget: String? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--demo-scroll-to"), i + 1 < args.count else { return nil }
+        return args[i + 1]
     }
 
     private static var demoScroll: CGFloat? {
