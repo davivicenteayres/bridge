@@ -4,8 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppearanceCardView } from "./AppearanceCard.tsx";
 import {
   appearanceTexts,
+  followChoice,
+  paintText,
   paintTheme,
   parseAppearance,
+  textSizes,
   themeBook,
   themeItems,
   themeNow,
@@ -35,11 +38,37 @@ function fakeRoot(): ThemedRoot & { values: Map<string, string> } {
   };
 }
 
-const view: AppearanceView = { mode: "sistema", dark: "nocturne-rose", light: null };
+const view: AppearanceView = {
+  mode: "sistema",
+  dark: "nocturne-rose",
+  light: null,
+  size: "padrao",
+  motion: "completo",
+};
+
+const plain = { size: "padrao", motion: "completo" } as const;
 
 test("only a known mode and a theme id or nothing come in as the appearance", () => {
   expect(parseAppearance(view)).toEqual(view);
-  expect(parseAppearance({ mode: "claro" })).toEqual({ mode: "claro", dark: null, light: null });
+  expect(parseAppearance({ mode: "claro", ...plain })).toEqual({
+    mode: "claro",
+    dark: null,
+    light: null,
+    ...plain,
+  });
+  expect(parseAppearance({ ...view, size: "maximo", motion: "reduzido" })).toEqual({
+    ...view,
+    size: "maximo",
+    motion: "reduzido",
+  });
+  for (const odd of [
+    { size: "Maximo" },
+    { size: 1.45 },
+    { size: undefined },
+    { motion: "reduced" },
+    { motion: true },
+  ])
+    expect(parseAppearance({ ...view, ...odd })).toBeNull();
   expect(parseAppearance({ mode: "auto", dark: null, light: null })).toBeNull();
   expect(parseAppearance({ mode: "escuro", dark: 3, light: null })).toBeNull();
   expect(parseAppearance(null)).toBeNull();
@@ -88,7 +117,7 @@ test("the theme on screen follows the mode and the side of the system", () => {
   expect(themeNow(themeBook, { ...view, mode: "escuro" }, false)?.id).toBe("nocturne-rose");
   expect(themeNow(themeBook, { ...view, mode: "claro" }, true)).toBeNull();
   expect(
-    themeNow(themeBook, { mode: "escuro", dark: "sunlit-parchment", light: null }, true),
+    themeNow(themeBook, { ...plain, mode: "escuro", dark: "sunlit-parchment", light: null }, true),
   ).toBeNull();
 });
 
@@ -111,6 +140,8 @@ test("the card says the agreed words, marks the choices and shows the Bridge loo
       state={{ state: "read", view, saving: false, problem: null }}
       onMode={() => {}}
       onTheme={() => {}}
+      onTextSize={() => {}}
+      onMotion={() => {}}
     />,
   );
   for (const words of [
@@ -127,10 +158,18 @@ test("the card says the agreed words, marks the choices and shows the Bridge loo
     "Claro",
     "Nocturne Rose",
     "Sunlit Parchment",
+    appearanceTexts.textSize,
+    appearanceTexts.motion,
+    appearanceTexts.motionNote,
+    "Completo",
+    "Reduzido",
+    ...textSizes.map((size) => size.name),
   ]) {
     expect(page).toContain(words);
   }
-  expect(page.match(/aria-pressed="true"/g)?.length).toBe(3);
+  expect(page.match(/aria-pressed="true"/g)?.length).toBe(4);
+  expect(page).toContain('<option value="padrao" selected="">Padrão</option>');
+  expect(page).toContain('<select class="text-size" aria-label="Tamanho do texto"');
   expect(page.indexOf("Bridge</span>")).toBeLessThan(page.indexOf("Channels Dark"));
 });
 
@@ -140,6 +179,8 @@ test("each thumbnail draws like the Mac one: the theme's ground, a card and four
       state={{ state: "read", view, saving: false, problem: null }}
       onMode={() => {}}
       onTheme={() => {}}
+      onTextSize={() => {}}
+      onMotion={() => {}}
     />,
   );
   const rose = themeBook.themes.find((theme) => theme.id === "nocturne-rose");
@@ -151,4 +192,29 @@ test("each thumbnail draws like the Mac one: the theme's ground, a card and four
   expect(page).toContain('class="theme-thumb bridge-thumb" data-side="dark"');
   expect(page).toContain('class="theme-thumb bridge-thumb" data-side="light"');
   expect(page).not.toContain("<svg");
+});
+
+test("the sizes are the five of the shared file, with the Mac's names, smallest first", () => {
+  expect(textSizes.map((size) => [size.id, size.name, size.scale])).toEqual([
+    ["pequeno", "Pequeno", 0.91],
+    ["padrao", "Padrão", 1],
+    ["grande", "Grande", 1.14],
+    ["maior", "Maior", 1.27],
+    ["maximo", "Máximo", 1.45],
+  ]);
+  expect(appearanceTexts.textSize).toBe("Tamanho do texto");
+  expect(appearanceTexts.motion).toBe("Movimento");
+});
+
+test("a chosen size and motion go on the page at once, and the default takes them off", () => {
+  const root = fakeRoot();
+  paintText(root, { ...view, size: "maximo", motion: "reduzido" });
+  expect(root.values.get("--text-scale")).toBe("1.45");
+  expect(root.dataset["motion"]).toBe("reduzido");
+  paintText(root, view);
+  expect(root.values.has("--text-scale")).toBe(false);
+  expect(root.dataset["motion"]).toBeUndefined();
+  followChoice(root, { ...view, size: "grande" }, () => false);
+  expect(root.values.get("--text-scale")).toBe("1.14");
+  expect([...root.values.keys()]).toEqual(["--windows-accent-on-light", "--text-scale"]);
 });

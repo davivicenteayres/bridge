@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import bundled from "../../../Resources/themes.json";
+import bundledSizes from "../../../Resources/text-sizes.json";
 import {
   BRIDGE_THEME,
   derivedOf,
@@ -11,7 +12,17 @@ import {
 
 export type Mode = "sistema" | "escuro" | "claro";
 
-export type AppearanceView = { mode: Mode; dark: string | null; light: string | null };
+export type Motion = "completo" | "reduzido";
+
+export type TextSize = { id: string; name: string; scale: number };
+
+export type AppearanceView = {
+  mode: Mode;
+  dark: string | null;
+  light: string | null;
+  size: string;
+  motion: Motion;
+};
 
 export type AppearanceState =
   | { state: "reading" }
@@ -22,6 +33,8 @@ export type AppearanceSource = {
   read: () => Promise<AppearanceView>;
   chooseMode: (mode: Mode) => Promise<AppearanceView>;
   chooseTheme: (side: ThemeSide, id: string) => Promise<AppearanceView>;
+  chooseTextSize: (id: string) => Promise<AppearanceView>;
+  chooseMotion: (motion: Motion) => Promise<AppearanceView>;
 };
 
 export const appearanceTexts = {
@@ -37,9 +50,17 @@ export const appearanceTexts = {
   nothingFound: "Nenhum tema com esse nome.",
   reading: "Lendo a aparência…",
   keeps: "Cada computador guarda a sua escolha.",
+  textSize: "Tamanho do texto",
+  motion: "Movimento",
+  motions: { completo: "Completo", reduzido: "Reduzido" },
+  motionNote: "Os Efeitos de animação desligados no Windows valem sempre.",
 } as const;
 
 export const modes: readonly Mode[] = ["sistema", "escuro", "claro"];
+
+export const motions: readonly Motion[] = ["completo", "reduzido"];
+
+export const textSizes: readonly TextSize[] = bundledSizes.sizes;
 
 export const themeBook: ThemeBook = parseThemeBook(bundled) ?? { tokens: [], themes: [], left: [] };
 
@@ -61,8 +82,11 @@ export function parseAppearance(value: unknown): AppearanceView | null {
   const mode = parseMode(value["mode"]);
   const dark = themeId(value["dark"] ?? null);
   const light = themeId(value["light"] ?? null);
+  const size = textSizes.find((item) => item.id === value["size"])?.id;
+  const motion = motions.find((item) => item === value["motion"]);
   if (mode === null || dark === undefined || light === undefined) return null;
-  return { mode, dark, light };
+  if (size === undefined || motion === undefined) return null;
+  return { mode, dark, light, size, motion };
 }
 
 function said(error: unknown): string {
@@ -89,6 +113,8 @@ export const coreAppearance: AppearanceSource = {
   read: () => checked(invoke("appearance")),
   chooseMode: (mode) => checked(invoke("choose_mode", { word: mode })),
   chooseTheme: (side, id) => checked(invoke("choose_theme", { side, id })),
+  chooseTextSize: (id) => checked(invoke("choose_text_size", { word: id })),
+  chooseMotion: (motion) => checked(invoke("choose_motion", { word: motion })),
 };
 
 export type ThemeItem = { id: string; name: string; theme: ColorTheme | null };
@@ -150,6 +176,14 @@ export function themeNow(
   return theme !== null && theme.appearance === (dark ? "dark" : "light") ? theme : null;
 }
 
+export function paintText(root: ThemedRoot, view: AppearanceView): void {
+  const scale = textSizes.find((item) => item.id === view.size)?.scale ?? 1;
+  if (scale === 1) root.style.removeProperty("--text-scale");
+  else root.style.setProperty("--text-scale", String(scale));
+  if (view.motion === "reduzido") root.dataset["motion"] = "reduzido";
+  else delete root.dataset["motion"];
+}
+
 let chosen: AppearanceView | null = null;
 
 export function followChoice(
@@ -159,6 +193,7 @@ export function followChoice(
 ): void {
   chosen = view;
   paintTheme(root, themeNow(themeBook, view, systemDark()));
+  paintText(root, view);
 }
 
 export function startFollowing(root: ThemedRoot): void {
