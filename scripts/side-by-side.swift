@@ -138,6 +138,9 @@ for theme in themes {
             section: section, theme: theme, windows: "bridge-windows-\(section)-\(theme)-\(sha).png", label: "Windows",
             name: "pair-\(section)-\(theme)-\(sha).png", title: "\(section) · \(themeWord)")
     }
+    makePair(
+        section: "appearance", theme: theme, windows: "bridge-windows-appearance-\(theme)-\(sha).png", label: "Windows",
+        name: "pair-appearance-\(theme)-\(sha).png", title: "aparência, os temas \(theme == "dark" ? "escuros" : "claros")")
     for glass in glasses {
         for section in glassSections {
             makePair(

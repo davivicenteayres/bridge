@@ -466,6 +466,29 @@ if ($Demo) {
       if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
     }
   }
+  $book = Get-Content -Raw -Encoding UTF8 (Join-Path $root "Resources\themes.json") | ConvertFrom-Json
+  foreach ($sample in @(@("dark", "Tema escuro"), @("light", "Tema claro"))) {
+    $side = $sample[0]
+    $grid = $sample[1]
+    $names = @($book.themes | Where-Object { $_.appearance -eq $side } | ForEach-Object { $_.name })
+    if ($names.Count -eq 0) { throw "o Resources/themes.json não tem nenhum tema do lado $side." }
+    $first = $names[0]
+    $last = $names[-1]
+    $search = "Buscar tema: $grid"
+    $plain = Open-Bridge @("--demo", "--section", "settings", "--demo-$side")
+    try {
+      $page = Wait-Page $plain { param($seen) $seen -contains $grid -and $seen -contains $first -and $seen -contains $last } "na Ajustes ($side), antes de rolar até a grade '$grid'"
+      if (-not $page.Ready) { Fail-Page $page "a Ajustes ($side) devia ter a grade '$grid' com os $($names.Count) temas do arquivo, de '$first' a '$last'. O que ela diz: $($page.Texts -join ' | ')" }
+      Show-Named $page $search ([System.Windows.Automation.ControlType]::Edit)
+      $page = Wait-Page $plain { param($seen) $seen -contains $first -and $seen -contains $last } "na Ajustes ($side), depois de rolar até a grade '$grid'" -Visible
+      $box = if ($page.Ready) { Set-ShotFrame $plain "na grade '$grid' com os $($names.Count) temas" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-appearance-$side-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "depois de rolar, a grade '$grid' devia estar inteira à vista, de '$first' a '$last'. O que se vê: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
+    }
+  }
   foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"))) {
     $palette = $sample[0]
     $side = $sample[1]
