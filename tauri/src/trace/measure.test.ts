@@ -16,6 +16,9 @@ import {
   windowGlassOf,
   warmMark,
   warmUps,
+  warmedOrNot,
+  NO_WARM,
+  WARM_WAIT_MS,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -224,4 +227,19 @@ test("the script time of a click waits for the work React leaves in a microtask,
   expect(handlerOnly).toBeGreaterThanOrEqual(5);
   const withRender = await timeClick(() => queueMicrotask(() => busy(30)));
   expect(withRender).toBeGreaterThanOrEqual(30);
+});
+
+const waitNoTime = () => Promise.resolve();
+
+test("the route waits for the warm-ups, at most 5 s, and a warm-up that never ends counts as not warmed", async () => {
+  const spans = { presets: { fromMs: 300, toMs: 360 }, sheet: { fromMs: 360, toMs: 400 } };
+  const waited: number[] = [];
+  const never = (ms: number) => {
+    waited.push(ms);
+    return new Promise<void>(() => undefined);
+  };
+  expect(await warmedOrNot(Promise.resolve(spans), never)).toEqual(spans);
+  expect(waited).toEqual([WARM_WAIT_MS]);
+  expect(WARM_WAIT_MS).toBe(5000);
+  expect(await warmedOrNot(new Promise(() => undefined), waitNoTime)).toEqual(NO_WARM);
 });

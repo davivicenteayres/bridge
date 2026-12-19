@@ -56,6 +56,15 @@ export type WarmSpans = { presets: WarmSpan | null; sheet: WarmSpan | null };
 
 export const NO_WARM: WarmSpans = { presets: null, sheet: null };
 
+export const WARM_WAIT_MS = 5000;
+
+export function warmedOrNot(
+  warmed: Promise<WarmSpans>,
+  wait: (ms: number) => Promise<void>,
+): Promise<WarmSpans> {
+  return Promise.race([warmed, wait(WARM_WAIT_MS).then(() => NO_WARM)]);
+}
+
 export function warmMark(span: WarmSpan | null, windows: StepWindow[]): WarmMark | null {
   if (span === null) return null;
   const step = windows.find((each) => span.fromMs < each.to && span.toMs > each.from);
@@ -407,11 +416,11 @@ export async function traceIfAsked(
   frameWatcher.observe({ type: "long-animation-frame" });
   try {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
+    const spans = await warmedOrNot(warmed, sleep);
     const { steps, stamps, windows } = await route();
     const still = await idle();
     const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const spans = await Promise.race([warmed, sleep(0).then(() => NO_WARM)]);
     await invoke("trace_report", {
       report: buildReport(
         steps,
