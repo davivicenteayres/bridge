@@ -81,6 +81,7 @@ pub struct WarmUps {
     pub sheet: Option<WarmMark>,
     pub route_from_ms: u32,
     pub route_to_ms: u32,
+    pub first_frame_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -134,6 +135,12 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
                 .as_deref()
                 .is_some_and(|step| !ROUTE.contains(&step))
     }) || report.warm_ups.route_to_ms < report.warm_ups.route_from_ms
+        || report.warm_ups.first_frame_ms.is_some_and(|first| {
+            warm.iter()
+                .copied()
+                .flatten()
+                .any(|mark| mark.from_ms < first)
+        })
     {
         return Err("o trace trouxe um aquecimento fora da conta.".to_owned());
     }
@@ -141,7 +148,8 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
         .into_iter()
         .flatten()
         .flat_map(|mark| [mark.from_ms, mark.to_ms])
-        .chain([report.warm_ups.route_from_ms, report.warm_ups.route_to_ms]);
+        .chain([report.warm_ups.route_from_ms, report.warm_ups.route_to_ms])
+        .chain(report.warm_ups.first_frame_ms);
     let frame_numbers = report.slow_frames.iter().flat_map(|frame| {
         [
             frame.ms,
@@ -225,6 +233,7 @@ mod tests {
                 }),
                 route_from_ms: 1250,
                 route_to_ms: 9800,
+                first_frame_ms: Some(1100),
             },
         }
     }
@@ -317,7 +326,7 @@ mod tests {
 
     #[test]
     fn the_window_glass_is_one_of_the_three_words() {
-        let line = r#"{"steps":[],"slowFrames":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"warmUps":{"presets":null,"sheet":null,"routeFromMs":0,"routeToMs":0},"windowGlass":"#;
+        let line = r#"{"steps":[],"slowFrames":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"warmUps":{"presets":null,"sheet":null,"routeFromMs":0,"routeToMs":0,"firstFrameMs":null},"windowGlass":"#;
         assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"mica"}}"#)).is_ok());
         assert!(serde_json::from_str::<TraceReport>(&format!(r#"{line}"vidro"}}"#)).is_err());
     }
@@ -338,6 +347,12 @@ mod tests {
         let mut late = report();
         late.warm_ups.route_to_ms = MAX_MS + 1;
         assert!(report_line(&late).is_err());
+        let mut before = report();
+        before.warm_ups.first_frame_ms = Some(1300);
+        assert!(report_line(&before).is_err());
+        let mut far = report();
+        far.warm_ups.first_frame_ms = Some(MAX_MS + 1);
+        assert!(report_line(&far).is_err());
         let mut none = report();
         none.warm_ups.presets = None;
         none.warm_ups.sheet = None;
@@ -346,7 +361,7 @@ mod tests {
 
     #[test]
     fn a_field_the_core_does_not_know_is_refused() {
-        let extra = r#"{"steps":[],"slowFrames":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"nenhum","warmUps":{"presets":null,"sheet":null,"routeFromMs":0,"routeToMs":0},"path":"x"}"#;
+        let extra = r#"{"steps":[],"slowFrames":[],"longTasks":[],"frames":0,"droppedFrames":0,"idleSeconds":5,"idleAnimationFrames":0,"idleAnimations":0,"reducedMotion":false,"windowGlass":"nenhum","warmUps":{"presets":null,"sheet":null,"routeFromMs":0,"routeToMs":0,"firstFrameMs":null},"path":"x"}"#;
         assert!(serde_json::from_str::<TraceReport>(extra).is_err());
     }
 }
