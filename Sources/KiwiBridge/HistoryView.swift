@@ -32,6 +32,7 @@ struct HistoryView: View {
 }
 
 struct GameModeCard: View {
+    @Environment(\.palette) private var palette
     let session: GameModeSession
 
     var body: some View {
@@ -50,7 +51,7 @@ struct GameModeCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 
     private var title: String {
@@ -69,11 +70,12 @@ struct GameModeCard: View {
 
     private var summaryColor: Color {
         if session.isOpen { return .secondary }
-        return session.returnedCount == session.agents.count ? .green : .orange
+        return session.returnedCount == session.agents.count ? palette[.live] : palette[.decide]
     }
 }
 
 struct FlowRow: View {
+    @Environment(\.palette) private var palette
     let items: [GameModeAgent]
 
     var body: some View {
@@ -91,7 +93,7 @@ struct FlowRow: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .glassEffect(in: .rect(cornerRadius: 12))
+                    .cardGlass(in: .rect(cornerRadius: 12))
                     .help("claude --resume \(item.agent.claudeSessionID)")
                 }
             }
@@ -108,8 +110,8 @@ struct FlowRow: View {
 
     private func color(_ s: ReturnState) -> Color {
         switch s {
-        case .returned: .green
-        case .notSeen: .orange
+        case .returned: palette[.live]
+        case .notSeen: palette[.decide]
         case .pending: .secondary
         }
     }

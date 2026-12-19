@@ -11,6 +11,7 @@ export type Agent = {
   mood: Mood;
   stays?: string;
   session?: string | null;
+  inTerminal?: boolean;
 };
 
 export type Place = {
@@ -36,6 +37,13 @@ export function placesFrom(demo: Demo, here: Computer | null): Place[] {
 export function agentCount(n: number): string {
   if (n === 0) return "nenhum agente";
   return n === 1 ? "1 agente" : `${n} agentes`;
+}
+
+export function placeCount(agents: Agent[]): string {
+  const terminal = agents.filter((agent) => agent.inTerminal).length;
+  const away = agents.length - terminal;
+  if (terminal === 0) return agentCount(away);
+  return away === 0 ? `${terminal} no terminal` : `${agentCount(away)} · ${terminal} no terminal`;
 }
 
 export function countsLine(places: Place[], here: Computer | null): string {

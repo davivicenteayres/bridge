@@ -1,3 +1,4 @@
+import { SymbolIcon } from "../shell/Icons.tsx";
 import { Character } from "../characters/Character.tsx";
 import { hereComputer, type Here } from "../here.ts";
 import { PresetsScreen } from "../presets/PresetsScreen.tsx";
@@ -25,8 +26,13 @@ export function PresetsTab({ demo }: { demo: Demo }) {
               <small className="secondary">{preset.model}</small>
             </div>
             {preset.noConfirm ? (
-              <span className="pill orange" title="Age sem pedir confirmação">
-                ⚡
+              <span
+                className="pill orange"
+                role="img"
+                title="Age sem pedir confirmação"
+                aria-label="Age sem pedir confirmação"
+              >
+                <SymbolIcon name="boltFill" />
               </span>
             ) : null}
           </Glass>

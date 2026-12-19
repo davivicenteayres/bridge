@@ -1,3 +1,4 @@
+import { SymbolIcon } from "../shell/Icons.tsx";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
@@ -390,7 +391,7 @@ function HereCard({
           disabled={onNew === null}
           onClick={onNew ?? undefined}
         >
-          ＋ Sessão
+          <SymbolIcon name="plus" /> Sessão
         </button>
       </div>
       {notice ? (
@@ -576,13 +577,15 @@ export function AwayCard({
             disabled={moves.running || start.opening}
             onClick={start.open}
           >
-            {startTexts.button}
+            <SymbolIcon name="plus" /> {startTexts.button}
           </button>
         ) : null}
         {moves.can(whole) ? (
           <button
             type="button"
-            className="capsule small head-move"
+            className={
+              whole === "park" ? "capsule small head-move danger" : "capsule small head-move"
+            }
             disabled={moves.running}
             onClick={() => (whole === "park" ? setChoosing(true) : moves.run(whole, []))}
           >

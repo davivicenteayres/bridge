@@ -12,10 +12,12 @@ fn view() -> MacView {
         link: Link::Live,
         seen: Some("agora".to_owned()),
         problem: None,
+        no_answer: false,
         status: None,
         background: Vec::new(),
         in_terminal: Vec::new(),
         agents: Vec::new(),
+        card: Vec::new(),
         settings: Some(MacSettings {
             live_crossing: true,
             stay_here: None,

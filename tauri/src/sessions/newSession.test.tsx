@@ -162,6 +162,17 @@ test("each answer moves the sheet: opened, refused or a step for the person", ()
   ]);
 });
 
+test("the sheet draws the bolt as a symbol, and keeps ⚡ only in the preset list, like the Mac", () => {
+  const page = renderToStaticMarkup(
+    <NewSessionCard computer="windows" sheet={read()} actions={nothing} onCancel={() => {}} />,
+  );
+  expect(page).toMatch(
+    /<span class="warning"><svg class="symbol-icon boltFill"[^>]*>.*?<\/svg> Age sem pedir confirmação<\/span>/,
+  );
+  expect(page).toMatch(/<option[^>]*>Builder {2}⚡<\/option>/);
+  expect(page.replace(/<option[^>]*>.*?<\/option>/g, "")).not.toMatch(/[⚡🔒＋]/u);
+});
+
 test("the sheet shows the fields, the chosen preset and the suggested name", () => {
   const page = card(read({ suggested: "b-side-project", folder: "C:\\code\\side-project" }));
   for (const text of [
@@ -172,7 +183,7 @@ test("the sheet shows the fields, the chosen preset and the suggested name", () 
     "Reviewer",
     "Começa com",
     "Opus 5.5 · esforço médio · janela 200 mil",
-    "⚡ Age sem pedir confirmação",
+    "Age sem pedir confirmação",
     "Pasta",
     "Nome",
     "Convite do canal",
