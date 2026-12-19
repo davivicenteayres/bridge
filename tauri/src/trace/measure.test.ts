@@ -17,6 +17,7 @@ import {
   warmMark,
   warmUps,
   warmedOrNot,
+  longTask,
   NO_WARM,
   WARM_WAIT_MS,
 } from "./measure.ts";
@@ -32,7 +33,10 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
   const report = buildReport(
     [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
     [0, 16, 60],
-    [51.6, 80.2],
+    [
+      { ms: 52, startMs: 900, step: null },
+      { ms: 80, startMs: 1600, step: "aba Ponte" },
+    ],
     {
       frames: 0,
       animations: 0,
@@ -44,7 +48,10 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
   expect(report).toEqual({
     steps: [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
     slowFrames: [],
-    longTasks: [52, 80],
+    longTasks: [
+      { ms: 52, startMs: 900, step: null },
+      { ms: 80, startMs: 1600, step: "aba Ponte" },
+    ],
     frames: 3,
     droppedFrames: 1,
     idleSeconds: IDLE_SECONDS,
@@ -251,4 +258,19 @@ test("the route waits for the warm-ups, at most 5 s, and a warm-up that never en
   expect(waited).toEqual([WARM_WAIT_MS]);
   expect(WARM_WAIT_MS).toBe(5000);
   expect(await warmedOrNot(new Promise(() => undefined), waitNoTime)).toEqual(NO_WARM);
+});
+
+test("a long task keeps when it started and the step it overlapped, rounded", () => {
+  const windows = [
+    { step: "aba Ponte", from: 1500, to: 1810 },
+    { step: "aba Pedidos", from: 2110, to: 2480 },
+  ];
+  expect(longTask({ startTime: 912.4, duration: 78.6 }, windows)).toEqual({
+    ms: 79,
+    startMs: 912,
+    step: null,
+  });
+  expect(longTask({ startTime: 1790, duration: 60 }, windows).step).toBe("aba Ponte");
+  expect(longTask({ startTime: 1900, duration: 60 }, windows).step).toBeNull();
+  expect(longTask({ startTime: 2060, duration: 60 }, windows).step).toBe("aba Pedidos");
 });

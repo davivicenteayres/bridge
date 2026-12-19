@@ -29,10 +29,14 @@ export type FrameTiming = {
 
 export type StepWindow = { step: string; from: number; to: number };
 
+export type LongTask = { ms: number; startMs: number; step: string | null };
+
+export type TaskEntry = { startTime: number; duration: number };
+
 export type TraceReport = {
   steps: StepTime[];
   slowFrames: SlowFrame[];
-  longTasks: number[];
+  longTasks: LongTask[];
   frames: number;
   droppedFrames: number;
   idleSeconds: number;
@@ -68,6 +72,16 @@ export function warmedOrNot(
   wait: (ms: number) => Promise<void>,
 ): Promise<WarmSpans> {
   return Promise.race([warmed, wait(WARM_WAIT_MS).then(() => NO_WARM)]);
+}
+
+export function longTask(entry: TaskEntry, windows: StepWindow[]): LongTask {
+  const end = entry.startTime + entry.duration;
+  const step = windows.find((each) => entry.startTime < each.to && end > each.from);
+  return {
+    ms: Math.round(entry.duration),
+    startMs: Math.round(entry.startTime),
+    step: step?.step ?? null,
+  };
 }
 
 export function warmMark(span: WarmSpan | null, windows: StepWindow[]): WarmMark | null {
@@ -382,7 +396,7 @@ async function idle(): Promise<{ frames: number; animations: number }> {
 export function buildReport(
   steps: StepTime[],
   stamps: number[],
-  longTasks: number[],
+  longTasks: LongTask[],
   still: { frames: number; animations: number },
   reducedMotion: boolean,
   windowGlass: WindowGlass,
@@ -392,7 +406,7 @@ export function buildReport(
   return {
     steps,
     slowFrames,
-    longTasks: longTasks.map((ms) => Math.round(ms)),
+    longTasks,
     frames: stamps.length,
     droppedFrames: droppedFrames(frameGaps(stamps)),
     idleSeconds: IDLE_SECONDS,
@@ -409,9 +423,10 @@ export async function traceIfAsked(
 ): Promise<void> {
   const wanted: unknown = await invoke("trace_wanted").catch(() => false);
   if (wanted !== true) return;
-  const longTasks: number[] = [];
+  const tasks: TaskEntry[] = [];
   const watcher = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) longTasks.push(entry.duration);
+    for (const entry of list.getEntries())
+      tasks.push({ startTime: entry.startTime, duration: entry.duration });
   });
   watcher.observe({ type: "longtask" });
   const frames: FrameTiming[] = [];
@@ -433,7 +448,7 @@ export async function traceIfAsked(
       report: buildReport(
         steps,
         stamps,
-        longTasks,
+        tasks.map((entry) => longTask(entry, windows)),
         still,
         reduced,
         windowGlassOf(document.documentElement.dataset["glass"]),

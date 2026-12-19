@@ -33,6 +33,27 @@ pub struct Settings {
         deserialize_with = "crate::glass::lenient_glass"
     )]
     pub window_glass: Option<crate::glass::Glass>,
+    #[serde(
+        rename = "modoDaAparencia",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::themes::lenient_mode"
+    )]
+    pub appearance_mode: Option<crate::themes::AppearanceMode>,
+    #[serde(
+        rename = "temaEscuro",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::themes::lenient_theme_id"
+    )]
+    pub dark_theme: Option<String>,
+    #[serde(
+        rename = "temaClaro",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::themes::lenient_theme_id"
+    )]
+    pub light_theme: Option<String>,
 }
 
 impl Settings {
@@ -123,6 +144,21 @@ impl SettingsStore {
         Ok(settings)
     }
 
+    pub fn set_theme(
+        &self,
+        side: crate::themes::ThemeSide,
+        id: Option<String>,
+    ) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        let id = id.filter(|id| crate::themes::is_theme_id(id));
+        match side {
+            crate::themes::ThemeSide::Dark => settings.dark_theme = id,
+            crate::themes::ThemeSide::Light => settings.light_theme = id,
+        }
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
     fn write(&self, settings: &Settings) -> Result<(), SettingsError> {
         let unwritable = |error: io::Error| SettingsError::Unwritable(error.to_string());
         if let Some(folder) = self.path.parent() {
@@ -192,6 +228,47 @@ mod tests {
             assert_eq!(odd.window_glass, None);
         }
         assert_eq!(Settings::default().window_glass, None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_themes_are_kept_and_an_odd_one_means_the_bridge_look() -> Result<(), serde_json::Error> {
+        let text = r#"{"modoDaAparencia":"escuro","temaEscuro":"channels-dark","temaClaro":"alpine-milk"}"#;
+        let chosen: Settings = serde_json::from_str(text)?;
+        assert_eq!(
+            chosen.appearance_mode,
+            Some(crate::themes::AppearanceMode::Escuro)
+        );
+        assert_eq!(chosen.dark_theme.as_deref(), Some("channels-dark"));
+        assert_eq!(chosen.light_theme.as_deref(), Some("alpine-milk"));
+        assert_eq!(serde_json::to_string(&chosen)?, text);
+        for odd in [
+            r#"{"modoDaAparencia":"auto","temaEscuro":"Channels-Dark"}"#,
+            r#"{"modoDaAparencia":1,"temaEscuro":"../x","temaClaro":null}"#,
+            r#"{"temaEscuro":"dark;color:red","temaClaro":{"a":1}}"#,
+        ] {
+            let odd: Settings = serde_json::from_str(odd)?;
+            assert_eq!(odd.appearance_mode, None);
+            assert_eq!(odd.dark_theme, None);
+            assert_eq!(odd.light_theme, None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_theme_is_saved_on_its_side_and_an_odd_id_clears_it() -> Result<(), SettingsError> {
+        let folder = Folder::new("themes");
+        let store = folder.store();
+        store.set_window_glass(crate::glass::Glass::Mica)?;
+        let saved = store.set_theme(
+            crate::themes::ThemeSide::Dark,
+            Some("channels-dark".to_owned()),
+        )?;
+        assert_eq!(saved.dark_theme.as_deref(), Some("channels-dark"));
+        assert_eq!(saved.window_glass, Some(crate::glass::Glass::Mica));
+        let cleared = store.set_theme(crate::themes::ThemeSide::Dark, Some("../x".to_owned()))?;
+        assert_eq!(cleared.dark_theme, None);
+        assert_eq!(store.load()?.dark_theme, None);
         Ok(())
     }
 

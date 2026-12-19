@@ -124,6 +124,21 @@ pub fn demo_glass<S: AsRef<str>>(
         .and_then(|word| crate::glass::Glass::from_word(word.as_ref()))
 }
 
+pub const DEMO_PALETTE_FLAG: &str = "--demo-palette";
+
+pub fn demo_palette<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    words
+        .iter()
+        .position(|word| word.as_ref() == DEMO_PALETTE_FLAG)
+        .and_then(|at| words.get(at + 1))
+        .map(|word| word.as_ref().to_owned())
+        .filter(|id| crate::themes::is_theme_id(id))
+}
+
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
 
 pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -1104,6 +1119,19 @@ mod tests {
             None
         );
         assert_eq!(demo_glass(["bridge", "--demo", "--demo-glass"]), None);
+        assert_eq!(
+            demo_palette(["bridge", "--demo", "--demo-palette", "channels-dark"]).as_deref(),
+            Some("channels-dark")
+        );
+        assert_eq!(
+            demo_palette(["bridge", "--demo-palette", "channels-dark"]),
+            None
+        );
+        assert_eq!(
+            demo_palette(["bridge", "--demo", "--demo-palette", "../x"]),
+            None
+        );
+        assert_eq!(demo_palette(["bridge", "--demo", "--demo-palette"]), None);
         assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
         assert!(wants_demo_build_alert([
             "bridge",
