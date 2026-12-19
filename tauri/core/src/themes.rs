@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::text_size::{Motion, TextSize};
+
 pub const BRIDGE_THEME: &str = "bridge";
 pub const THEME_ID_MAX: usize = 64;
 
@@ -211,6 +213,13 @@ impl PaintedTheme {
 pub struct PaintedSides {
     pub dark: Option<PaintedTheme>,
     pub light: Option<PaintedTheme>,
+    #[serde(rename = "scale", serialize_with = "scale_of")]
+    pub text: TextSize,
+    pub motion: Motion,
+}
+
+fn scale_of<S: serde::Serializer>(text: &TextSize, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_f64(text.scale())
 }
 
 impl PaintedSides {
@@ -218,6 +227,16 @@ impl PaintedSides {
         Self {
             dark: book.on_side(dark, ThemeSide::Dark).map(PaintedTheme::of),
             light: book.on_side(light, ThemeSide::Light).map(PaintedTheme::of),
+            text: TextSize::default(),
+            motion: Motion::default(),
+        }
+    }
+
+    pub fn with_text(self, text: Option<TextSize>, motion: Option<Motion>) -> Self {
+        Self {
+            text: text.unwrap_or_default(),
+            motion: motion.unwrap_or_default(),
+            ..self
         }
     }
 
@@ -268,6 +287,22 @@ pub fn first_paint_line(book: &ThemeBook, id: Option<&str>) -> String {
             None => format!("{FIRST_PAINT_LINE}: um tema que esta Bridge não conhece."),
         },
     }
+}
+
+pub const FIRST_TEXT_LINE: &str = "Texto na primeira pintura";
+
+pub fn first_text_line(scale: f64, motion: Option<&str>) -> String {
+    let size = TextSize::ALL
+        .into_iter()
+        .find(|size| (size.scale() - scale).abs() < 1e-6)
+        .map_or("um tamanho que esta Bridge não conhece", TextSize::word);
+    let motion = match motion.map(Motion::from_word) {
+        None => "o movimento do sistema",
+        Some(Some(Motion::Reduzido)) => "movimento reduzido",
+        Some(Some(Motion::Completo)) => "movimento completo",
+        Some(None) => "um movimento que esta Bridge não conhece",
+    };
+    format!("{FIRST_TEXT_LINE}: {size}, {motion}.")
 }
 
 pub fn is_theme_id(id: &str) -> bool {
