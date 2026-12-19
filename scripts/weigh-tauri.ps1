@@ -182,7 +182,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 if ($Glass.Count -gt 0) {
   $capGlass = Get-MemoryCap "0" $MaxMB
-  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 sessões e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre."
+  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 sessões e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre, que pede --demo-glass nenhum porque o padrão da Bridge é o Acrylic (T11254)."
   foreach ($look in $Glass) {
     $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", $look -PassThru
     try {
@@ -205,7 +205,7 @@ $cap5 = Format-Number (Get-MemoryCap "5" $MaxMB)
 $capTray = Format-Number (Get-MemoryCap "bandeja" $TrayMaxMB)
 Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 sessões, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
 foreach ($sessions in 0, 5) {
-  $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions -PassThru
+  $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions, "--demo-glass", "nenhum" -PassThru
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
@@ -216,7 +216,7 @@ foreach ($sessions in 0, 5) {
     $app.WaitForExit(10000) | Out-Null
   }
 }
-$tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja" -PassThru
+$tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja", "--demo-glass", "nenhum" -PassThru
 $tuckedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($tucked.Id)"
 $tuckedLog = Join-Path $tuckedFolder "Logs\bridge.log"
 try {

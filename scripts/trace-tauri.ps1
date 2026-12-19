@@ -45,7 +45,8 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   }
 
   $arguments = @("--demo", "--demo-trace")
-  if ($Glass) { $arguments += @("--demo-glass", $Glass) }
+  # Sem -Glass, o trace mede a janela sem vidro: o padrão da Bridge é o Acrylic (T11254), então o "nenhum" vai dito.
+  $arguments += @("--demo-glass", $(if ($Glass) { $Glass } else { "nenhum" }))
   $app = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
   $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   $log = Join-Path $folder "Logs\bridge.log"
