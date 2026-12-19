@@ -78,7 +78,6 @@ struct ThemeGrid: View {
     let side: ThemeSide
     @Binding var selection: String
     @State private var search = ""
-    @FocusState private var searching: Bool
 
     private var themes: [ColorTheme] {
         let all = ThemeChoice.offered(in: Palette.book, side: side)
@@ -95,7 +94,6 @@ struct ThemeGrid: View {
                 TextField(AppearanceTexts.search, text: $search)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 180)
-                    .focused($searching)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], alignment: .leading, spacing: 10) {
                 if search.isEmpty {
@@ -111,7 +109,6 @@ struct ThemeGrid: View {
                 }
             }
         }
-        .defaultFocus($searching, false)
     }
 }
 

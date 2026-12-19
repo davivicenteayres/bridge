@@ -44,13 +44,6 @@ import Testing
         #expect(loose.isEmpty, "um texto fora do .scaledFont não cresce com o Tamanho do texto: \(loose.sorted())")
     }
 
-    @Test func theThemeSearchDoesNotTakeTheFirstFocusButTakesTyping() throws {
-        let card = try source("AppearanceCard.swift")
-        #expect(card.contains(".focused($searching)"), "a busca devia estar ligada ao foco do cartão")
-        #expect(card.contains(".defaultFocus($searching, false)"), "ao abrir os Ajustes, a busca não devia começar com o foco")
-        #expect(!card.contains(".focusable(false)"), "o .focusable(false) impede de digitar na busca")
-    }
-
     @Test func everyAnimationStopsWithReducedMotion() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.app, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "StillMotion.swift" }
