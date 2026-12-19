@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -630,8 +631,23 @@ impl DemoSession {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct DemoAnswered(Arc<AtomicBool>);
+
+impl DemoAnswered {
+    pub fn answer(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn answered(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+#[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
+    pub answered: DemoAnswered,
 }
 
 impl DemoMac {
@@ -725,6 +741,9 @@ impl DemoMac {
             }),
             builds: story.requests.map(|requests| {
                 let pending = requests.pending;
+                if self.answered.answered() {
+                    return Vec::new();
+                }
                 vec![MacBuild {
                     request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
                     channel: pending.repo.clone(),
@@ -1253,7 +1272,7 @@ mod tests {
         let told = demo_story()
             .mac_settings
             .expect("the story tells the Mac settings");
-        let settings = DemoMac { stuck: false }
+        let settings = DemoMac::default()
             .reading()
             .settings
             .expect("the demo Mac sends its settings");
@@ -1745,7 +1764,7 @@ mod tests {
     async fn the_demo_mac_shows_the_explorer_that_the_mac_card_always_showed() {
         let watch = crate::mac_view::MacWatch::default();
         let now = crate::mac_view::Moment::now();
-        watch.refresh(&DemoMac { stuck: false }, now).await;
+        watch.refresh(&DemoMac::default(), now).await;
         let view = watch.view(now);
         assert_eq!(view.link, crate::mac_view::Link::Live);
         assert_eq!(view.background.len(), 1);

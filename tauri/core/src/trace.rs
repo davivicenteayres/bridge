@@ -6,9 +6,11 @@ use crate::glass::Glass;
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 10] = [
+pub const ROUTE: [&str; 12] = [
     "aba Ponte",
     "aba Pedidos",
+    "negar o pedido",
+    "confirmar no Windows Hello",
     "aba Agentes",
     "abrir a folha Nova sessão",
     "fechar a folha",
@@ -78,6 +80,7 @@ pub struct TraceReport {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WarmMark {
     pub from_ms: u32,
+    pub commit_ms: u32,
     pub to_ms: u32,
     pub step: Option<String>,
 }
@@ -144,7 +147,8 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     }
     let warm = [&report.warm_ups.presets, &report.warm_ups.sheet];
     if warm.iter().copied().flatten().any(|mark| {
-        mark.to_ms < mark.from_ms
+        mark.commit_ms < mark.from_ms
+            || mark.to_ms < mark.commit_ms
             || mark
                 .step
                 .as_deref()
@@ -162,7 +166,7 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     let warm_numbers = warm
         .into_iter()
         .flatten()
-        .flat_map(|mark| [mark.from_ms, mark.to_ms])
+        .flat_map(|mark| [mark.from_ms, mark.commit_ms, mark.to_ms])
         .chain([report.warm_ups.route_from_ms, report.warm_ups.route_to_ms])
         .chain(report.warm_ups.first_frame_ms);
     let frame_numbers = report.slow_frames.iter().flat_map(|frame| {
@@ -247,11 +251,13 @@ mod tests {
             warm_ups: WarmUps {
                 presets: Some(WarmMark {
                     from_ms: 1210,
+                    commit_ms: 1225,
                     to_ms: 1245,
                     step: None,
                 }),
                 sheet: Some(WarmMark {
                     from_ms: 1260,
+                    commit_ms: 1270,
                     to_ms: 1290,
                     step: Some("aba Ponte".to_owned()),
                 }),
@@ -325,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
-        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":3}"#)
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":5}"#)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
@@ -340,9 +346,21 @@ mod tests {
     }
 
     #[test]
+    fn the_route_answers_the_build_request_so_its_card_leaves() {
+        assert_eq!(
+            ROUTE[1..4],
+            [
+                "aba Pedidos",
+                "negar o pedido",
+                "confirmar no Windows Hello"
+            ]
+        );
+    }
+
+    #[test]
     fn the_route_goes_through_presets_and_comes_back_to_agents() {
         assert_eq!(
-            ROUTE[7..],
+            ROUTE[9..],
             [
                 "aba Presets",
                 "escolher outro preset",
@@ -350,7 +368,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            stopped_line(TraceStop::Step { index: 8 }),
+            stopped_line(TraceStop::Step { index: 10 }),
             Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s.".to_owned())
         );
     }
@@ -370,6 +388,16 @@ mod tests {
             mark.to_ms = 1000;
         }
         assert!(report_line(&backwards).is_err());
+        let mut early_commit = report();
+        if let Some(mark) = early_commit.warm_ups.presets.as_mut() {
+            mark.commit_ms = 1200;
+        }
+        assert!(report_line(&early_commit).is_err());
+        let mut late_commit = report();
+        if let Some(mark) = late_commit.warm_ups.presets.as_mut() {
+            mark.commit_ms = 1300;
+        }
+        assert!(report_line(&late_commit).is_err());
         let mut elsewhere = report();
         if let Some(mark) = elsewhere.warm_ups.sheet.as_mut() {
             mark.step = Some("C:\\Users".to_owned());

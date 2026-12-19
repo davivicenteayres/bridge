@@ -261,7 +261,7 @@ struct PresetsView: View {
                 content().frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 12)
-            if divider { Divider() }
+            if divider { ThemeLine() }
         }
     }
 

@@ -148,11 +148,26 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
     const inside =
       selector.endsWith("> *") ||
       selector === ".card.request-build > .request-body" ||
+      selector === ".card.request-build.leaving" ||
       selector === ".tab::before" ||
       selector === ".capsule" ||
       selector === ".switch::after";
     expect({ selector, inside }).toEqual({ selector, inside: true });
   }
+});
+
+test("the build card that leaves fades whole, by opacity only, like the Mac: no card in the page has a blur to redo", () => {
+  const leaving = rules().filter((rule) => rule.selectors.includes(".card.request-build.leaving"));
+  expect(leaving.map((rule) => rule.body.trim())).toEqual([
+    "animation: card-out var(--smooth-state) var(--smooth) forwards;",
+  ]);
+  const out = /@keyframes card-out \{([\s\S]*?)\n\}/.exec(style)?.[1] ?? "";
+  expect(out.replaceAll(/\s+/g, " ").trim()).toBe("to { opacity: 0; }");
+  const blurred = rules()
+    .filter((rule) => rule.body.includes("backdrop-filter"))
+    .flatMap((rule) => rule.selectors);
+  expect(blurred.filter((selector) => !/^(\.over|\.ask-dialog)/.test(selector))).toEqual([]);
+  expect(style).toContain(".request-list > .leaving {\n  position: absolute;");
 });
 
 test("sheets, confirmations and the card on top open at once: animating them dropped 9 or 10 frames each on a weak machine", () => {

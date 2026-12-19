@@ -2,6 +2,7 @@
 
 mod accent;
 mod agents;
+mod appearance;
 mod build_alert;
 mod elo;
 mod game_mode;
@@ -250,6 +251,7 @@ fn main() -> ExitCode {
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
             app.manage(settings_file);
+            app.manage(appearance::Themes(book));
             app.manage(glass);
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
@@ -276,6 +278,7 @@ fn main() -> ExitCode {
             let mac = mac_view::link(
                 demo,
                 bridge_core::demo::wants_demo_stuck(std::env::args()),
+                link.answered(),
                 link.link(),
             );
             app.manage(Arc::clone(&mac));
@@ -368,6 +371,9 @@ fn main() -> ExitCode {
             log_place::log_folder,
             log_place::page_font,
             log_place::page_theme,
+            appearance::appearance,
+            appearance::choose_mode,
+            appearance::choose_theme,
             log_place::page_text,
             log_place::open_log,
             elo::elo_state,

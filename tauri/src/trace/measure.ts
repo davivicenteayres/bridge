@@ -48,7 +48,12 @@ export type TraceReport = {
   warmUps: WarmUps;
 };
 
-export type WarmMark = { fromMs: number; toMs: number; step: string | null };
+export type WarmMark = {
+  fromMs: number;
+  commitMs: number;
+  toMs: number;
+  step: string | null;
+};
 
 export type WarmUps = {
   presets: WarmMark | null;
@@ -247,9 +252,22 @@ function otherPreset(): Step {
   };
 }
 
+const approvalCard = () => document.querySelector("section.approval");
+const waitingRequest = () => document.querySelector(".card.request-build:not(.leaving)");
+
 const ROUTE: Step[] = [
   tab("bridge", "Ponte"),
   tab("requests", "Pedidos"),
+  {
+    step: "negar o pedido",
+    target: () => byText(waitingRequest(), "button", ["Negar"]),
+    done: () => approvalCard() !== null,
+  },
+  {
+    step: "confirmar no Windows Hello",
+    target: () => byText(approvalCard(), "button", ["Aprovar com o Windows Hello"]),
+    done: () => approvalCard() === null && waitingRequest() === null,
+  },
   tab("agents", "Agentes"),
   {
     step: "abrir a folha Nova sessão",

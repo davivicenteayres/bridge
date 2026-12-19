@@ -246,6 +246,37 @@ impl PaintedSides {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearanceView {
+    pub mode: AppearanceMode,
+    pub dark: Option<String>,
+    pub light: Option<String>,
+}
+
+impl AppearanceView {
+    pub fn of(book: &ThemeBook, settings: &crate::Settings) -> Self {
+        Self {
+            mode: settings.appearance_mode.unwrap_or(AppearanceMode::Sistema),
+            dark: book
+                .on_side(settings.dark_theme.as_deref(), ThemeSide::Dark)
+                .map(|theme| theme.id.clone()),
+            light: book
+                .on_side(settings.light_theme.as_deref(), ThemeSide::Light)
+                .map(|theme| theme.id.clone()),
+        }
+    }
+}
+
+pub fn theme_choice(book: &ThemeBook, side: ThemeSide, id: &str) -> Result<Option<String>, String> {
+    if id == BRIDGE_THEME {
+        return Ok(None);
+    }
+    book.on_side(Some(id), side)
+        .map(|theme| Some(theme.id.clone()))
+        .ok_or_else(|| "Esse tema não existe deste lado.".to_owned())
+}
+
 pub const FIRST_PAINT_LINE: &str = "Tema na primeira pintura";
 
 pub fn first_paint_line(book: &ThemeBook, id: Option<&str>) -> String {
