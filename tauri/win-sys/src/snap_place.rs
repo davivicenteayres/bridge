@@ -41,6 +41,105 @@ pub fn place_button(client_width: i32, dpi: u32, place: ButtonPlace) -> Spot {
 mod tests {
     use super::*;
 
+    const STYLE: &str = include_str!("../../src/style.css");
+    const BUTTONS: &str = include_str!("../../src/shell/WindowButtons.tsx");
+    const SIZING: [&str; 7] = [
+        "width",
+        "height",
+        "margin",
+        "padding",
+        "gap",
+        "flex",
+        "border-width",
+    ];
+
+    fn without_comments(css: &str) -> String {
+        let mut kept = String::new();
+        let mut rest = css;
+        while let Some(start) = rest.find("/*") {
+            kept.push_str(&rest[..start]);
+            rest = rest[start..]
+                .find("*/")
+                .map_or("", |end| &rest[start + end + 2..]);
+        }
+        kept.push_str(rest);
+        kept
+    }
+
+    fn rules(css: &str) -> Vec<(String, Vec<(String, String)>)> {
+        without_comments(css)
+            .split('}')
+            .filter_map(|chunk| chunk.split_once('{'))
+            .map(|(selector, body)| {
+                let declared = body
+                    .split(';')
+                    .filter_map(|line| line.split_once(':'))
+                    .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
+                    .collect();
+                (selector.trim().to_owned(), declared)
+            })
+            .collect()
+    }
+
+    fn declared<'a>(rule: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        rule.iter()
+            .find(|(each, _)| each == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    #[test]
+    fn the_transparent_window_has_the_size_and_place_the_page_gives_the_maximize_button() {
+        let all = rules(STYLE);
+        let button = all
+            .iter()
+            .find(|(selector, _)| selector == ".window-buttons button")
+            .map(|(_, rule)| rule.as_slice())
+            .unwrap_or_default();
+        assert_eq!(
+            declared(button, "width"),
+            Some(format!("{}px", MAXIMIZE_BUTTON.width).as_str())
+        );
+        assert_eq!(
+            declared(button, "height"),
+            Some(format!("{}px", MAXIMIZE_BUTTON.height).as_str())
+        );
+        let strip = all
+            .iter()
+            .find(|(selector, _)| selector == ".window-buttons")
+            .map(|(_, rule)| rule.as_slice())
+            .unwrap_or_default();
+        assert_eq!(declared(strip, "top"), Some("0"));
+        assert_eq!(declared(strip, "right"), Some("0"));
+        for (selector, rule) in &all {
+            if !selector.contains(".window-buttons") || selector.ends_with("svg") {
+                continue;
+            }
+            for (name, value) in rule {
+                let sizes = SIZING.iter().any(|size| name.contains(size));
+                let base = selector == ".window-buttons button";
+                let allowed = base && (name == "width" || name == "height" || value == "0");
+                assert!(
+                    !sizes || allowed,
+                    "{selector} muda o tamanho ou o espaço dos botões da janela ({name}: {value}), \
+                     e a janela dos snap layouts não acompanha"
+                );
+            }
+        }
+        let after_maximize = BUTTONS
+            .split_once("aria-label={sizeName}")
+            .map_or("", |(_, rest)| rest);
+        let to_the_right = after_maximize
+            .split_once("</div>")
+            .map_or("", |(inside, _)| inside)
+            .matches("<button")
+            .count();
+        assert_eq!(to_the_right, 1);
+        assert_eq!(
+            MAXIMIZE_BUTTON.from_right,
+            MAXIMIZE_BUTTON.width * u32::try_from(to_the_right).unwrap_or(u32::MAX)
+        );
+    }
+
     #[test]
     fn the_maximize_button_is_the_middle_one_of_three_46_by_32_at_the_top_right() {
         assert_eq!(
