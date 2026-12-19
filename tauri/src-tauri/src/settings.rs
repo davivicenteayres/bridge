@@ -64,9 +64,19 @@ impl SettingsFile {
     }
 
     pub fn set_theme(&self, side: ThemeSide, id: String) -> Result<Settings, String> {
-        self.store()
-            .set_theme(side, Some(id))
-            .map_err(|e| e.to_string())
+        self.choose_theme(side, Some(id))
+    }
+
+    pub fn choose_theme(&self, side: ThemeSide, id: Option<String>) -> Result<Settings, String> {
+        self.store().set_theme(side, id).map_err(|e| e.to_string())
+    }
+
+    pub fn set_mode(&self, mode: AppearanceMode) -> Result<Settings, String> {
+        self.store().set_mode(mode).map_err(|e| e.to_string())
+    }
+
+    pub fn load(&self) -> Result<Settings, String> {
+        self.store().load().map_err(|e| e.to_string())
     }
 
     pub fn accepted_steps(&self) -> HashSet<PersonStep> {

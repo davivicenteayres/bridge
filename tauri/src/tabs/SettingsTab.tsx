@@ -16,6 +16,8 @@ import {
   type SettingsSource,
   type SettingsView,
 } from "../settings/settings.ts";
+import { AppearanceCard } from "../settings/AppearanceCard.tsx";
+import { coreAppearance, type AppearanceSource } from "../settings/appearance.ts";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -121,6 +123,7 @@ export function SettingsScreen({
   mac = null,
   pair,
   look,
+  appearance,
 }: {
   here: Here;
   view: SettingsView;
@@ -132,6 +135,7 @@ export function SettingsScreen({
   mac?: MacView | null;
   pair?: ReactNode;
   look?: ReactNode;
+  appearance?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -168,6 +172,7 @@ export function SettingsScreen({
           {group.id === "connection" ? pair : null}
         </Glass>
       ))}
+      {appearance}
     </Page>
   );
 }
@@ -177,11 +182,13 @@ export function SettingsTab({
   link = null,
   source = coreSettings,
   glass = coreGlass,
+  appearanceSource = coreAppearance,
 }: {
   here: Here;
   link?: EloLinkState | null;
   source?: SettingsSource;
   glass?: GlassSource;
+  appearanceSource?: AppearanceSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
   const mac = useSharedMacView();
@@ -257,6 +264,7 @@ export function SettingsTab({
     <LivePairCard link={link} onMac={mac?.settings?.windowsHello ?? null} />
   ) : undefined;
   const look = onWindows ? <GlassRow source={glass} /> : undefined;
+  const appearance = onWindows ? <AppearanceCard source={appearanceSource} /> : undefined;
   return (
     <SettingsScreen
       here={here}
@@ -268,6 +276,7 @@ export function SettingsTab({
       mac={mac}
       pair={pair}
       look={look}
+      appearance={appearance}
     />
   );
 }
