@@ -442,11 +442,18 @@ if ($Demo) {
     if (-not $page.Ready) { Fail-Page $page "depois do '$grow', o botão devia virar '$shrink'. O que ela diz: $($page.Texts -join ' | ')" }
     Start-Sleep -Milliseconds 500
     Save-Screen (Join-Path $shots "bridge-windows-maximized-$sha.png")
+    # Maximizada, a moldura de fora passa uns pixels da tela, como em toda janela do Windows (a borda
+    # invisível de redimensionar). O que conta é o que se vê: a página, o "Bridge - Web content".
     $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $box = (Get-BridgeWindow $big).Current.BoundingRectangle
-    $past = $box.Left -lt $work.Left - 1 -or $box.Top -lt $work.Top - 1 -or $box.Right -gt $work.Right + 1 -or $box.Bottom -gt $work.Bottom + 1
-    if ($past) { throw "maximizada, a janela ($box) passa da área de trabalho ($work): sai da tela ou fica sob a barra de tarefas." }
-    Write-Output "maximizada pela barra nossa, a janela ocupa $box, dentro da área de trabalho $work."
+    $frame = Get-BridgeWindow $big
+    $outer = $frame.Current.BoundingRectangle
+    $contentName = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), "Bridge - Web content"
+    $content = $frame.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $contentName)
+    if ($null -eq $content) { throw "maximizada, a janela ($outer) não mostrou o 'Bridge - Web content' na acessibilidade, e não dá pra medir o que se vê." }
+    $box = $content.Current.BoundingRectangle
+    $past = $box.Left -lt $work.Left -or $box.Top -lt $work.Top -or $box.Right -gt $work.Right -or $box.Bottom -gt $work.Bottom
+    if ($past) { throw "maximizada, a página ($box) passa da área de trabalho ($work): sai da tela ou fica sob a barra de tarefas (a moldura de fora: $outer)." }
+    Write-Output "maximizada pela barra nossa, a página ocupa $box, dentro da área de trabalho $work (a moldura de fora, com a borda invisível: $outer)."
     Invoke-Named $page $shrink
     $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink'" -Visible
     if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
