@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use bridge_core::demo::DemoMac;
+use bridge_core::demo::{DemoAnswered, DemoMac};
 use bridge_core::elo::EloLink;
 use bridge_core::mac_view::{MacLink, MacView, mac_source};
 use tauri::State;
 
-pub fn link(demo: bool, stuck: bool, elo: Arc<EloLink>) -> Arc<MacLink> {
+pub fn link(demo: bool, stuck: bool, answered: DemoAnswered, elo: Arc<EloLink>) -> Arc<MacLink> {
     Arc::new(MacLink::new(mac_source(
-        demo.then_some(DemoMac { stuck }),
+        demo.then_some(DemoMac { stuck, answered }),
         elo,
     )))
 }
