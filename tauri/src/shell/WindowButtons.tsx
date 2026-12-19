@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTopLayer } from "./windowLayer.ts";
 import {
   appWindow,
   oncePerFrame,
@@ -73,4 +75,13 @@ export function WindowButtons({ source = appWindow }: { source?: WindowSource })
       </button>
     </div>
   );
+}
+
+/** The one place that puts the window buttons on the page: in the tabs row, or in the newest
+ * layer that makes the rest inert (an open sheet, the app's cover), so the window minimizes,
+ * maximizes and closes whatever is open, as with the system bar (T11306). */
+export function WindowCorner({ source = appWindow }: { source?: WindowSource }) {
+  const layer = useTopLayer();
+  const buttons = <WindowButtons source={source} />;
+  return layer === null ? buttons : createPortal(buttons, layer);
 }

@@ -71,13 +71,3 @@ test("resizing goes through the once-per-frame gate", () => {
   expect(source).toContain("const onResize = oncePerFrame(read);");
   expect(source).toContain('window.addEventListener("resize", onResize);');
 });
-
-test("the app's cover (the first-open question) carries the window buttons too, since the frame under it is inert", () => {
-  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  const cover = app.slice(app.indexOf('<div className="over">'));
-  expect(cover.indexOf("{over}")).toBeGreaterThan(0);
-  expect(cover.indexOf("{ownFrame ? <WindowButtons /> : null}")).toBeGreaterThan(
-    cover.indexOf("{over}"),
-  );
-  expect(app).toContain('<div className="frame" inert={covered}>');
-});
