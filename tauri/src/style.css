@@ -1548,3 +1548,11 @@ small {
     transition: none !important;
   }
 }
+
+.warm-screen {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict;
+}
