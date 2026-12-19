@@ -115,7 +115,6 @@ small {
   border: 0;
   border-radius: var(--corner-capsule);
   background: var(--glass);
-  backdrop-filter: var(--glass-blur);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 6px 20px var(--glass-shadow);
@@ -159,7 +158,6 @@ small {
   padding: 4px;
   border-radius: var(--corner-capsule);
   background: var(--glass);
-  backdrop-filter: var(--glass-blur);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 6px 20px var(--glass-shadow);
@@ -244,12 +242,16 @@ small {
   border-radius: var(--corner-card);
   border: 1px solid var(--card-border);
   background: var(--glass);
-  backdrop-filter: var(--glass-blur);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 10px 30px var(--glass-shadow);
   --card-inline: 18px;
   padding: 14px var(--card-inline);
+}
+
+.over .glass,
+.ask-dialog .glass {
+  backdrop-filter: var(--glass-blur);
 }
 
 .glass.tint-orange {
@@ -860,7 +862,6 @@ small {
   border: 1.5px solid transparent;
   border-radius: var(--corner-row);
   background: var(--glass);
-  backdrop-filter: var(--glass-blur);
   box-shadow:
     inset 0 1px 0 var(--glass-edge),
     0 6px 18px var(--glass-shadow);
