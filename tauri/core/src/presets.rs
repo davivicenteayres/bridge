@@ -3,6 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -309,20 +310,72 @@ fn sorted(value: &mut Value) {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stamp {
+    Missing,
+    File {
+        modified: Option<SystemTime>,
+        len: u64,
+    },
+}
+
+struct Seen {
+    stamp: Stamp,
+    presets: Vec<Preset>,
+}
+
 pub struct PresetStore {
     path: PathBuf,
+    seen: Mutex<Option<Seen>>,
 }
 
 impl PresetStore {
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into() }
+        Self {
+            path: path.into(),
+            seen: Mutex::new(None),
+        }
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    fn stamp(&self) -> Result<Stamp, StoreError> {
+        match fs::metadata(&self.path) {
+            Ok(meta) => Ok(Stamp::File {
+                modified: meta.modified().ok(),
+                len: meta.len(),
+            }),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Stamp::Missing),
+            Err(error) => Err(StoreError::Unreadable(error.to_string())),
+        }
+    }
+
+    fn remember(&self, stamp: Stamp, presets: &[Preset]) {
+        *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(Seen {
+            stamp,
+            presets: presets.to_vec(),
+        });
+    }
+
     pub fn load(&self) -> Result<Vec<Preset>, StoreError> {
+        let stamp = self.stamp()?;
+        if let Some(seen) = self
+            .seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .filter(|seen| seen.stamp == stamp)
+        {
+            return Ok(seen.presets.clone());
+        }
+        let all = self.read()?;
+        self.remember(stamp, &all);
+        Ok(all)
+    }
+
+    fn read(&self) -> Result<Vec<Preset>, StoreError> {
         let text = match fs::read_to_string(&self.path) {
             Ok(text) => text,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Preset::built_ins()),
@@ -455,7 +508,15 @@ impl PresetStore {
         let mut temporary = self.path.clone().into_os_string();
         temporary.push(format!(".{}.{}.tmp", std::process::id(), new_id()));
         fs::write(&temporary, text).map_err(unwritable)?;
-        fs::rename(&temporary, &self.path).map_err(unwritable)
+        fs::rename(&temporary, &self.path).map_err(unwritable)?;
+        match self.stamp() {
+            Ok(stamp) => self.remember(stamp, presets),
+            Err(_) => {
+                // Sem a marca do arquivo não dá pra saber se ele mudou depois: esquece o guardado e a próxima leitura vai ao disco.
+                *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -528,6 +589,55 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.folder);
         }
+    }
+
+    fn set_modified(path: &Path, when: SystemTime) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+    }
+
+    #[test]
+    fn the_store_reads_the_file_once_and_again_only_when_it_changes() {
+        let temp = TempStore::new();
+        let mut mine = built_in("builder");
+        mine.name = "Builder rápido".to_owned();
+        temp.store.save(&mine).unwrap();
+        let path = temp.store.path().to_path_buf();
+        let written = fs::metadata(&path).unwrap();
+        let when = written.modified().unwrap();
+        let first = temp.store.load().unwrap();
+        assert!(first.iter().any(|p| p.name == "Builder rápido"));
+
+        let garbage = "x".repeat(usize::try_from(written.len()).unwrap());
+        fs::write(&path, &garbage).unwrap();
+        set_modified(&path, when);
+        assert_eq!(
+            temp.store.load().unwrap(),
+            first,
+            "same size and time: the store answers from what it kept, without reading"
+        );
+
+        set_modified(&path, when + std::time::Duration::from_secs(5));
+        assert!(
+            matches!(temp.store.load(), Err(StoreError::Unreadable(_))),
+            "a new time means the file changed: the store reads it again"
+        );
+
+        let fresh = PresetStore::new(&path);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(fresh.load().unwrap(), Preset::built_ins());
+        temp.store.save(&mine).unwrap();
+        assert!(
+            fresh
+                .load()
+                .unwrap()
+                .iter()
+                .any(|p| p.name == "Builder rápido")
+        );
     }
 
     #[test]

@@ -30,22 +30,22 @@ struct ModeRunPanel: View {
             ForEach(run.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.decide)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular.tint(.orange.opacity(0.3)), in: .rect(cornerRadius: 10))
+                    .toneGlass(.decide, 0.3, in: .rect(cornerRadius: 10))
             }
 
             if let result = run.result {
                 let total = (run.finishedAt ?? Date()).timeIntervalSince(run.began)
                 Label("\(result.message) · \(Self.seconds(total))", systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(result.ok ? .green : .red)
+                    .foregroundStyle(result.ok ? .live : .alert)
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(in: .rect(cornerRadius: 20))
+        .cardGlass(in: .rect(cornerRadius: 20))
     }
 }
 
@@ -84,10 +84,10 @@ struct StepLine: View {
         switch state {
         case nil: Image(systemName: "circle").foregroundStyle(.tertiary)
         case .running: ProgressView().controlSize(.mini)
-        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
         case .skipped: Image(systemName: "minus.circle").foregroundStyle(.secondary)
-        case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
+        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.alert)
         }
     }
 

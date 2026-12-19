@@ -6,14 +6,17 @@ import {
   parseReport,
   reportFromLog,
   summary,
+  taskPlace,
+  warmLine,
   type Report,
 } from "./analyze.ts";
 
 const good: Report = {
   steps: [
-    { step: "aba Ponte", ms: 24, settledMs: 300, droppedFrames: 0 },
-    { step: "Cancelar", ms: 31, settledMs: 300, droppedFrames: 0 },
+    { step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 },
+    { step: "Cancelar", ms: 31, scriptMs: 10, settledMs: 300, droppedFrames: 0 },
   ],
+  slowFrames: [],
   longTasks: [],
   frames: 180,
   droppedFrames: 2,
@@ -22,6 +25,13 @@ const good: Report = {
   idleAnimations: 0,
   reducedMotion: false,
   windowGlass: "nenhum",
+  warmUps: {
+    presets: { fromMs: 1210, toMs: 1245, step: null },
+    sheet: { fromMs: 1260, toMs: 1290, step: null },
+    routeFromMs: 1500,
+    routeToMs: 9800,
+    firstFrameMs: 1100,
+  },
 };
 
 test("the report comes from the last Fluidez line of the log", () => {
@@ -49,6 +59,9 @@ test("a report with a missing, negative or fractional number is not read", () =>
     parseReport({ ...good, steps: [{ step: "x", ms: 40, settledMs: 30, droppedFrames: 0 }] }),
   ).toBeNull();
   expect(parseReport({ ...good, longTasks: ["70"] })).toBeNull();
+  expect(parseReport({ ...good, longTasks: [70] })).toBeNull();
+  expect(parseReport({ ...good, longTasks: [{ ms: 70, startMs: -1, step: null }] })).toBeNull();
+  expect(parseReport({ ...good, longTasks: [{ ms: 70, startMs: 900, step: 3 }] })).toBeNull();
   expect(parseReport(good)).toEqual(good);
 });
 
@@ -58,8 +71,11 @@ test("within the limits passes, and each number over says which and by how much"
     judge(
       {
         ...good,
-        steps: [{ step: "aba Ponte", ms: 200, settledMs: 640, droppedFrames: 0 }],
-        longTasks: [60, 70],
+        steps: [{ step: "aba Ponte", ms: 200, scriptMs: 66, settledMs: 640, droppedFrames: 0 }],
+        longTasks: [
+          { ms: 60, startMs: 900, step: null },
+          { ms: 70, startMs: 1600, step: "aba Ponte" },
+        ],
         droppedFrames: 17,
         idleAnimationFrames: 3,
         idleAnimations: 1,
@@ -93,15 +109,42 @@ test("the idle Bridge has no room for a single animation frame", () => {
 });
 
 test("the summary says each number in words", () => {
-  expect(summary({ ...good, longTasks: [70] })).toEqual([
-    "do clique ao quadro: aba Ponte 24 ms · Cancelar 31 ms.",
+  expect(summary({ ...good, longTasks: [{ ms: 70, startMs: 9900, step: null }] })).toEqual([
+    "do clique ao quadro: aba Ponte 24 ms (script 8) · Cancelar 31 ms (script 10).",
     "do clique ao fim da animação: aba Ponte 300 ms · Cancelar 300 ms.",
     "quadros perdidos em cada passo, até o fim da animação: aba Ponte 0 · Cancelar 0.",
-    "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
+    "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo.",
+    "tarefas acima de 50 ms, da abertura ao fim da parada: 1 (70 ms aos 9900 ms, depois do roteiro, na parada).",
+    "quadros acima de 50 ms: nenhum.",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: nem o sistema nem o Movimento da Bridge pediram menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   ]);
+});
+
+test("the slow frames are read whole and said in words, split by where the time went", () => {
+  const frame = {
+    step: "aba Presets",
+    ms: 76,
+    blockingMs: 26,
+    beforeRenderMs: 28,
+    callbacksMs: 6,
+    layoutPaintMs: 42,
+  };
+  const withFrame = { ...good, slowFrames: [frame] };
+  expect(parseReport(withFrame)).toEqual(withFrame);
+  expect(parseReport({ ...good, slowFrames: [{ ...frame, ms: -1 }] })).toBeNull();
+  expect(parseReport({ ...good, slowFrames: undefined })).toBeNull();
+  expect(summary(withFrame)).toContain(
+    "quadros acima de 50 ms: aba Presets 76 ms (antes da pintura 28, callbacks 6, estilo, layout e pintura 42, bloqueando 26).",
+  );
+  expect(summary(good)).toContain("quadros acima de 50 ms: nenhum.");
+  expect(judge(withFrame)).toEqual([]);
+});
+
+test("a step without the script time is not a report", () => {
+  expect(parseReport({ ...good, steps: [{ step: "aba Ponte", ms: 24 }] })).toBeNull();
 });
 
 test("less motion fails only where the trace turned the animations on; elsewhere it is only noted", () => {
@@ -122,4 +165,78 @@ test("each glass is judged against the glass the script asked for", () => {
   expect(parseGlass("acrylic")).toBe("acrylic");
   expect(parseGlass("vidro")).toBeNull();
   expect(parseGlass(undefined)).toBeNull();
+});
+
+test("the warm-ups are read whole and said in words, inside or outside the route", () => {
+  expect(summary(good)).toContain(
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+  );
+  const late = {
+    ...good.warmUps,
+    sheet: { fromMs: 1980, toMs: 2010, step: null },
+    routeFromMs: 1700,
+  };
+  expect(warmLine(late)).toContain(
+    "a folha Nova sessão de 1980 a 2010 ms (30 ms), dentro do roteiro, numa pausa entre passos",
+  );
+  expect(warmLine({ ...late, sheet: { fromMs: 1980, toMs: 2010, step: "aba Ponte" } })).toContain(
+    "dentro do roteiro, no passo aba Ponte",
+  );
+  expect(warmLine({ ...good.warmUps, presets: null })).toContain("a Presets não aqueceu");
+  expect(parseReport({ ...good, warmUps: undefined })).toBeNull();
+  expect(
+    parseReport({
+      ...good,
+      warmUps: { ...good.warmUps, sheet: { fromMs: 9, toMs: 3, step: null } },
+    }),
+  ).toBeNull();
+  expect(parseReport({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual({
+    ...good,
+    warmUps: { ...good.warmUps, presets: null },
+  });
+});
+
+test("the warm-ups must both be done within 3 s of the page's first frame, or the trace fails", () => {
+  expect(judge(good)).toEqual([]);
+  const lateButQuick = {
+    presets: { fromMs: 3122, toMs: 3164, step: null },
+    sheet: { fromMs: 3222, toMs: 3279, step: null },
+    routeFromMs: 3279,
+    routeToMs: 7452,
+    firstFrameMs: 3000,
+  };
+  expect(judge({ ...good, warmUps: lateButQuick })).toEqual([]);
+  const slow = { ...good.warmUps, sheet: { fromMs: 4050, toMs: 4120, step: null } };
+  expect(judge({ ...good, warmUps: slow })).toEqual([
+    "a folha Nova sessão terminou de aquecer 3020 ms depois do 1º quadro da página (aos 4120 ms da abertura), o teto é 3000.",
+  ]);
+  const unknown = {
+    ...good.warmUps,
+    firstFrameMs: null,
+    sheet: { fromMs: 2950, toMs: 3020, step: null },
+  };
+  expect(judge({ ...good, warmUps: unknown })).toEqual([
+    "a folha Nova sessão terminou de aquecer 3020 ms depois do 1º quadro da página (aos 3020 ms da abertura), o teto é 3000.",
+  ]);
+  expect(warmLine(unknown)).toContain("a página não disse quando fez o 1º quadro");
+  expect(parseReport({ ...good, warmUps: { ...good.warmUps, firstFrameMs: -1 } })).toBeNull();
+  expect(judge({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual([
+    "a Presets não aqueceu.",
+  ]);
+});
+
+test("a long task is placed where it fell: a step, a warm-up, before the route, between steps or in the idle check", () => {
+  const warm = good.warmUps;
+  const at = (startMs: number, step: string | null = null) =>
+    taskPlace({ ms: 60, startMs, step }, warm);
+  expect(at(1600, "aba Ponte")).toBe("no passo aba Ponte");
+  expect(at(1200)).toBe("no aquecimento da Presets");
+  expect(at(1250)).toBe("no aquecimento da folha Nova sessão");
+  expect(at(800)).toBe("antes do 1º quadro da página");
+  expect(at(1350)).toBe("antes do roteiro");
+  expect(at(5000)).toBe("no roteiro, entre passos");
+  expect(at(9800)).toBe("depois do roteiro, na parada");
+  expect(taskPlace({ ms: 60, startMs: 800, step: null }, { ...warm, firstFrameMs: null })).toBe(
+    "antes do roteiro",
+  );
 });

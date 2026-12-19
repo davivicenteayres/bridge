@@ -20,7 +20,7 @@ struct ProjectFoldersSection: View {
     var body: some View {
         SettingsCard("Pastas dos projetos", note: SettingsTexts.projectFolders) {
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
             }
             if projects.isEmpty {
                 Text(SettingsTexts.projectFoldersEmpty)

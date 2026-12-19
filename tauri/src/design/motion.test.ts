@@ -131,7 +131,14 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
   const blurred = rules()
     .filter((rule) => rule.body.includes("backdrop-filter"))
     .flatMap((rule) => rule.selectors);
-  expect(blurred).toEqual(expect.arrayContaining([".glass", ".over", ".ask-dialog::backdrop"]));
+  expect(blurred).toEqual(
+    expect.arrayContaining([
+      ".over .glass",
+      ".ask-dialog .glass",
+      ".over",
+      ".ask-dialog::backdrop",
+    ]),
+  );
   const moving = rules()
     .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
     .flatMap((rule) => rule.selectors);
@@ -139,7 +146,11 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
   for (const selector of moving) {
     expect(blurred).not.toContain(selector);
     const inside =
-      selector.endsWith("> *") || selector === ".tab::before" || selector === ".capsule";
+      selector.endsWith("> *") ||
+      selector === ".card.request-build > .request-body" ||
+      selector === ".tab::before" ||
+      selector === ".capsule" ||
+      selector === ".switch::after";
     expect({ selector, inside }).toEqual({ selector, inside: true });
   }
 });

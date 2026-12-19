@@ -139,8 +139,8 @@ func tempCrossingStore() throws -> (CrossingStore, URL) {
     return (CrossingStore(folder: dir.appending(path: "crossings")), dir)
 }
 
-func engine(_ ops: FakeCrossingOps, _ store: CrossingStore, seatTimeout: Duration = .seconds(5)) -> CrossingEngine {
-    CrossingEngine(ops: ops, store: store, seatTimeout: seatTimeout, seatPoll: .milliseconds(5))
+func engine(_ ops: FakeCrossingOps, _ store: CrossingStore, seatTimeout: Duration = .seconds(5), clock: WaitClock = .stepped) -> CrossingEngine {
+    CrossingEngine(ops: ops, store: store, seatTimeout: seatTimeout, seatPoll: .milliseconds(5), clock: clock)
 }
 
 let forward = [
@@ -222,7 +222,7 @@ let forward = [
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let ops = FakeCrossingOps(seatAfter: .max)
-        let e = engine(ops, store, seatTimeout: .seconds(30))
+        let e = engine(ops, store, clock: .stopped)
         let task = Task { await e.cross(crossingAgent) }
         while !ops.calls.contains("seat?") { try await Task.sleep(for: .milliseconds(5)) }
         task.cancel()

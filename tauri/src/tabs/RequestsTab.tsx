@@ -16,54 +16,107 @@ export const requestTexts = {
   deny: "Negar",
   alsoMac: "O Touch ID do Mac também pode responder: vale o primeiro.",
   fromAlert: "Veio do aviso",
+  title: "Um agente pede um build no Mac",
+  subtitle: "Confira e aprove com o Windows Hello",
+  runsAs: "usuário kiwibuild (sem acesso aos teus arquivos)",
 };
+
+function HelloIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+      <path d="M20 16v2a2 2 0 0 1-2 2h-2" />
+      <path d="M8 20H6a2 2 0 0 1-2-2v-2" />
+      <path d="M9 9.5v1" />
+      <path d="M15 9.5v1" />
+      <path d="M8.5 14.5a5 5 0 0 0 7 0" />
+    </svg>
+  );
+}
+
+function project(build: BuildLine): string {
+  return build.repo === build.channel ? build.repo : `${build.repo} · canal ${build.channel}`;
+}
+
+function taskLine(build: BuildLine): string | null {
+  const parts = [build.task, build.branch === null ? null : `branch ${build.branch}`];
+  const line = parts.filter((part) => part !== null).join(" · ");
+  return line === "" ? null : line;
+}
 
 function BuildCard({ build, moves, marked }: { build: BuildLine; moves: Moves; marked: boolean }) {
   const busy = moves.running;
+  const task = taskLine(build);
   return (
     <Glass
       className={marked ? "card request-build marked" : "card request-build"}
-      tint="orange"
+      tint="pink"
       label={`Pedido de build do @${build.from}`}
     >
-      {marked ? <p className="marked-note">{requestTexts.fromAlert}</p> : null}
-      <p>
-        <b>@{build.from}</b> pede pra rodar <code>{build.command}</code> no {build.repo}.
-      </p>
-      <dl className="request-rows">
-        <dt>Commit</dt>
-        <dd>
-          <code>{build.commit}</code>
-        </dd>
-        <dt>Canal</dt>
-        <dd>{build.channel}</dd>
-        {build.task ? (
-          <>
-            <dt>Tarefa</dt>
-            <dd>{build.task}</dd>
-          </>
-        ) : null}
-      </dl>
-      <p className="secondary">
-        {build.waits}. {requestTexts.alsoMac}
-      </p>
-      <div className="buttons">
-        <button
-          type="button"
-          className="capsule"
-          disabled={busy || !moves.can("denyBuild")}
-          onClick={() => moves.run("denyBuild", [build.request])}
-        >
-          {requestTexts.deny}
-        </button>
-        <button
-          type="button"
-          className="capsule primary"
-          disabled={busy || !moves.can("approveBuild")}
-          onClick={() => moves.run("approveBuild", [build.request])}
-        >
-          {requestTexts.approve}
-        </button>
+      <div className="request-body">
+        {marked ? <p className="marked-note">{requestTexts.fromAlert}</p> : null}
+        <div className="request-badge">
+          <HelloIcon />
+        </div>
+        <div className="request-heading">
+          <h2>{requestTexts.title}</h2>
+          <p className="secondary">{requestTexts.subtitle}</p>
+        </div>
+        <dl className="request-rows">
+          <dt>Comando</dt>
+          <dd>
+            <code className="request-command">{build.run ?? build.command}</code>
+          </dd>
+          <dt>Projeto</dt>
+          <dd>{project(build)}</dd>
+          {task === null ? null : (
+            <>
+              <dt>Tarefa</dt>
+              <dd>{task}</dd>
+            </>
+          )}
+          <dt>Commit</dt>
+          <dd>
+            <code>{build.commit}</code>
+            {build.subject === null ? null : <span> · {build.subject}</span>}
+          </dd>
+          <dt>Pedido por</dt>
+          <dd>
+            @{build.from} no Windows{build.asked === null ? "" : ` · ${build.asked}`}
+          </dd>
+          <dt>Roda como</dt>
+          <dd>{requestTexts.runsAs}</dd>
+        </dl>
+        <p className="secondary request-foot">
+          {build.waits}. {requestTexts.alsoMac}
+        </p>
+        <div className="buttons">
+          <button
+            type="button"
+            className="capsule"
+            disabled={busy || !moves.can("denyBuild")}
+            onClick={() => moves.run("denyBuild", [build.request])}
+          >
+            {requestTexts.deny}
+          </button>
+          <button
+            type="button"
+            className="capsule primary"
+            disabled={busy || !moves.can("approveBuild")}
+            onClick={() => moves.run("approveBuild", [build.request])}
+          >
+            {requestTexts.approve}
+          </button>
+        </div>
       </div>
     </Glass>
   );
