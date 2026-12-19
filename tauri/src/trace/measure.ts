@@ -23,6 +23,7 @@ export type FrameTiming = {
   blockingDuration: number;
   renderStart: number;
   styleAndLayoutStart: number;
+  scriptsMs: number;
 };
 
 export type StepWindow = { step: string; from: number; to: number };
@@ -61,6 +62,16 @@ function numberIn(entry: PerformanceEntry, key: string): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function scriptsMs(entry: PerformanceEntry): number {
+  const scripts: unknown = Reflect.get(entry, "scripts");
+  if (!Array.isArray(scripts)) return 0;
+  return scripts.reduce<number>((total, script: unknown) => {
+    if (typeof script !== "object" || script === null) return total;
+    const duration: unknown = Reflect.get(script, "duration");
+    return typeof duration === "number" && Number.isFinite(duration) ? total + duration : total;
+  }, 0);
+}
+
 export function frameTiming(entry: PerformanceEntry): FrameTiming | null {
   const blockingDuration = numberIn(entry, "blockingDuration");
   const renderStart = numberIn(entry, "renderStart");
@@ -73,6 +84,7 @@ export function frameTiming(entry: PerformanceEntry): FrameTiming | null {
     blockingDuration,
     renderStart,
     styleAndLayoutStart,
+    scriptsMs: scriptsMs(entry),
   };
 }
 
@@ -94,13 +106,17 @@ export function slowFrame(frame: FrameTiming, windows: StepWindow[]): SlowFrame 
   if (step === undefined) return null;
   const render = frame.renderStart > 0 ? frame.renderStart : end;
   const layout = frame.styleAndLayoutStart > 0 ? frame.styleAndLayoutStart : render;
+  const callbacksMs = wholeMs(layout - render);
+  const layoutPaintMs = wholeMs(end - layout);
+  const blockingMs = wholeMs(frame.blockingDuration);
+  if (blockingMs + wholeMs(frame.scriptsMs) + callbacksMs + layoutPaintMs === 0) return null;
   return {
     step: step.step,
     ms: wholeMs(frame.duration),
-    blockingMs: wholeMs(frame.blockingDuration),
+    blockingMs,
     beforeRenderMs: wholeMs(render - frame.startTime),
-    callbacksMs: wholeMs(layout - render),
-    layoutPaintMs: wholeMs(end - layout),
+    callbacksMs,
+    layoutPaintMs,
   };
 }
 
