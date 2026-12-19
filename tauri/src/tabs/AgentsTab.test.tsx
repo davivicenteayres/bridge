@@ -110,7 +110,8 @@ test("the sessions of this computer show with their state and buttons", () => {
   expect(page).not.toContain('role="menu"');
   expect(text.indexOf("Windows")).toBeLessThan(text.indexOf("Mac"));
   expect(text).toContain("você está aqui");
-  expect(page).toContain("＋ Sessão");
+  expect(page).toMatch(/<svg class="symbol-icon plus"[^>]*>.*?<\/svg> Sessão</);
+  expect(page).not.toMatch(/[⚡🔒＋]/u);
 });
 
 test("a button for a session being changed waits, and a note says how it went", () => {
@@ -282,11 +283,13 @@ test("a session with a channels seat shows its character, @name, task and when i
   expect(page.match(/session-role/g)?.length).toBe(3);
 });
 
-test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => {
+test("+ Sessão opens the sheet when the tab has somewhere to open it", () => {
   const off = renderToStaticMarkup(
     <AgentsTab here={windows} agents={seen([])} actions={nothing} />,
   );
-  expect(off).toMatch(/<button type="button" class="capsule add" disabled="">＋ Sessão<\/button>/);
+  expect(off).toMatch(
+    /<button type="button" class="capsule add" disabled=""><svg class="symbol-icon plus"[^>]*>.*?<\/svg> Sessão<\/button>/,
+  );
   const on = renderToStaticMarkup(
     <AgentsTab
       here={windows}
@@ -296,7 +299,9 @@ test("＋ Sessão opens the sheet when the tab has somewhere to open it", () => 
       sheet={<p>folha aberta</p>}
     />,
   );
-  expect(on).toContain('<button type="button" class="capsule add">＋ Sessão</button>');
+  expect(on).toMatch(
+    /<button type="button" class="capsule add"><svg class="symbol-icon plus"[^>]*>.*?<\/svg> Sessão<\/button>/,
+  );
   expect(on).toContain("folha aberta");
   expect(on).not.toContain("Chega na próxima versão");
 });

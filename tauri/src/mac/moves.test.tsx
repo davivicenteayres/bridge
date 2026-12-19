@@ -357,7 +357,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
   expect(onTheMac).not.toContain("pro Mac");
 });
 
-test("the Mac header's button sits on the right, like ＋ Sessão on the Windows", () => {
+test("the Mac header's button sits on the right, like + Sessão on the Windows", () => {
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
   expect(html).toMatch(
     /<button[^>]*class="capsule small head-move danger"[^>]*>Desligar tudo<\/button>/,
