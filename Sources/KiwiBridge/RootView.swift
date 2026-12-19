@@ -66,7 +66,7 @@ struct RootView: View {
                 guard model.isDemo else { return }
                 if let target = Self.demoScrollTarget {
                     try? await Task.sleep(for: .seconds(1))
-                    proxy.scrollTo(target, anchor: .center)
+                    proxy.scrollTo(target, anchor: .top)
                 } else if let y = Self.demoScroll {
                     try? await Task.sleep(for: .seconds(1))
                     scroll.scrollTo(y: y)
