@@ -45,7 +45,7 @@ extension NativeWorld {
     func recoveryEngine() throws -> (CrossingEngine, CrossingStore, URL) {
         let (store, dir) = try tempCrossingStore()
         let engine = CrossingEngine(
-            ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), stayHere: { StayHereList() },
+            ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() },
             leftovers: dir.appending(path: "sobras"))
         return (engine, store, dir)
     }

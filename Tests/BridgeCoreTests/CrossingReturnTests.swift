@@ -38,7 +38,9 @@ func backEngine(
     _ ops: FakeCrossingOps, _ store: CrossingStore, sleep: FakeSleep = FakeSleep(),
     stayHere: @escaping @Sendable () throws -> StayHereList = { StayHereList() }
 ) -> CrossingEngine {
-    CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(5), seatPoll: .milliseconds(5), sleepGuard: SleepGuard(assertions: sleep), stayHere: stayHere)
+    CrossingEngine(
+        ops: ops, store: store, seatTimeout: .seconds(5), seatPoll: .milliseconds(5), clock: .stepped, sleepGuard: SleepGuard(assertions: sleep),
+        stayHere: stayHere)
 }
 
 func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: CrossingAgent = returningAgent) async throws -> CrossingRecord {
