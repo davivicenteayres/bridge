@@ -206,9 +206,23 @@ fn main() -> ExitCode {
             {
                 eprintln!("a demonstração não gravou o vidro da janela: {why}");
             }
+            let book = bridge_core::themes::ThemeBook::bundled();
+            if let Some(id) = bridge_core::demo::demo_palette(std::env::args())
+                && let Some(side) = book.theme(&id).map(|theme| theme.appearance)
+                && let Err(why) = settings_file.set_theme(side, id)
+            {
+                eprintln!("a demonstração não gravou o tema: {why}");
+            }
             let chosen = settings_file.window_glass();
             let glass = glass::GlassNow::at_opening(Computer::current(), chosen);
-            match window::open_main(app, demo, glass.in_use()) {
+            let mut look = settings_file.first_look(&book);
+            if let Some(theme) = bridge_core::demo::demo_theme(std::env::args()) {
+                look.side = Some(match theme {
+                    bridge_core::demo::DemoTheme::Light => bridge_core::themes::ThemeSide::Light,
+                    bridge_core::demo::DemoTheme::Dark => bridge_core::themes::ThemeSide::Dark,
+                });
+            }
+            match window::open_main(app, demo, glass.in_use(), &look) {
                 Ok(opened) => window::watch_page_start(app, opened),
                 Err(why) => {
                     in_setup.closing(&why, Level::Error);
@@ -294,6 +308,7 @@ fn main() -> ExitCode {
         .manage(elo)
         .manage(mac_moves::Moves::default())
         .manage(log_place::FontSaid::default())
+        .manage(log_place::ThemeSaid::default())
         .manage(accent::AccentSaid::default())
         .manage(trace::TraceMode::from_args())
         .manage(window::PageStarted::default())
@@ -341,6 +356,7 @@ fn main() -> ExitCode {
             tray::tray_asks,
             log_place::log_folder,
             log_place::page_font,
+            log_place::page_theme,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,

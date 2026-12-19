@@ -2,7 +2,7 @@
   color-scheme: light dark;
   font-family: var(--font-text);
   font-size: var(--text-body);
-  color: CanvasText;
+  color: var(--ink);
 }
 
 * {
@@ -128,7 +128,7 @@ small {
 }
 
 .refresh:hover:not(:disabled) {
-  color: CanvasText;
+  color: var(--ink);
 }
 
 .refresh:disabled {
@@ -194,7 +194,7 @@ small {
 }
 
 .tab.on {
-  color: CanvasText;
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -289,7 +289,7 @@ small {
 
 .pill.green,
 .pill.here {
-  color: var(--green);
+  color: var(--green-text);
   background: color-mix(in srgb, var(--green) 15%, transparent);
 }
 
@@ -300,7 +300,7 @@ small {
 }
 
 .pill.orange {
-  color: var(--orange);
+  color: var(--orange-text);
   background: color-mix(in srgb, var(--orange) 15%, transparent);
 }
 
@@ -676,7 +676,7 @@ small {
   border-radius: var(--corner-capsule);
   font-size: var(--text-callout);
   font-weight: 600;
-  color: var(--orange);
+  color: var(--orange-text);
   background: color-mix(in srgb, var(--orange) 15%, transparent);
 }
 
@@ -770,7 +770,7 @@ small {
   position: relative;
   border: 0;
   border-radius: var(--corner-capsule);
-  background: color-mix(in srgb, CanvasText 16%, transparent);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
 .switch::after {
@@ -980,7 +980,7 @@ small {
   padding: 5px 9px;
   border: 1px solid var(--fill);
   border-radius: var(--corner-field);
-  background: color-mix(in srgb, Canvas 35%, transparent);
+  background: color-mix(in srgb, var(--canvas) 35%, transparent);
 }
 
 .preset-field input:not([type]):focus-visible,
@@ -1074,7 +1074,7 @@ small {
 }
 
 .tool-chip.off {
-  background: color-mix(in srgb, CanvasText 12%, transparent);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--tertiary);
   text-decoration: line-through;
 }

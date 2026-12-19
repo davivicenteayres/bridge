@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   BRIDGE_THEME,
   chosenTheme,
@@ -178,5 +179,57 @@ test("a book with a broken theme, a repeated id or a missing token reads as noth
     }),
   ).toBeNull();
   expect(parseThemeBook({ tokens: ["bg"], themes: [] })).toBeNull();
+  expect(parseThemeBook({ tokens: [...tokens, "x;y"], themes: [] })).toBeNull();
+  expect(parseThemeBook({ tokens: [...tokens, "bg"], themes: [] })).toBeNull();
+  expect(parseThemeBook({ tokens, themes: [{ ...good, name: "  " }] })).toBeNull();
   expect(parseThemeBook(null)).toBeNull();
+});
+
+test("every theme variable the tokens read comes in the first paint of every theme", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const read = new Set(
+    [...css.matchAll(/var\(--theme-([a-z0-9-]+)\)/g)].map((match) => match[1] ?? ""),
+  );
+  expect(read.size).toBeGreaterThanOrEqual(15);
+  const painted = new Set([
+    ...(book?.tokens ?? []),
+    "on-accent",
+    "live-text",
+    "decide-text",
+    "alert-text",
+  ]);
+  expect([...read].filter((name) => !painted.has(name))).toEqual([]);
+});
+
+test("a chosen theme changes the tokens only through the data-theme mark", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).not.toContain("--theme-");
+  const start = css.indexOf(":root[data-theme] {");
+  expect(start).toBeGreaterThan(0);
+  const block = css.slice(start, css.indexOf("}", start));
+  expect(css.replace(block, "")).not.toContain("--theme-");
+  expect(css.indexOf(":root[data-theme] {")).toBeLessThan(css.indexOf(":root[data-glass] {"));
+});
+
+function flatCss(css: string): string {
+  return css.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/,? \)/g, ")");
+}
+
+test("a theme's cards are its bg-2 at the Mac's opacity: 97% on the light side and 86% on the dark side, like the Bridge look", () => {
+  const flat = flatCss(readFileSync(new URL("./tokens.css", import.meta.url), "utf8"));
+  const themed = flat.slice(flat.indexOf(":root[data-theme] {"));
+  expect(themed.slice(0, themed.indexOf("}"))).toContain(
+    "--glass: light-dark(rgb(from var(--theme-bg-2) r g b / 0.97), rgb(from var(--theme-bg-2) r g b / 0.86));",
+  );
+  const bridge =
+    / --glass: light-dark\(rgb\(255 255 255 \/ ([0-9.]+)\), rgb\(18 16 20 \/ ([0-9.]+)\)\);/.exec(
+      flat,
+    );
+  expect(bridge?.slice(1)).toEqual(["0.97", "0.86"]);
+});
+
+test("the page never paints with the system's Canvas or CanvasText directly, so a theme reaches every color", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).not.toMatch(/\bCanvas(Text)?\b/);
 });
