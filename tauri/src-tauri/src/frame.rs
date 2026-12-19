@@ -31,6 +31,11 @@ pub fn window_action(window: WebviewWindow, word: String) -> Result<bool, String
     act(&Live(window), action)
 }
 
+#[cfg(windows)]
+pub fn toggle_maximize(window: &WebviewWindow) -> Result<bool, String> {
+    act(&Live(window.clone()), WindowAction::Maximize)
+}
+
 #[tauri::command]
 pub fn window_maximized(window: WebviewWindow) -> Result<bool, String> {
     Live(window).is_maximized()

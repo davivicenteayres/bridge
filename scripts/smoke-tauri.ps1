@@ -13,6 +13,13 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Pt { public int X; public int Y; }
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt point);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+'@
 $script:borderSaid = $false
 $settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
@@ -270,6 +277,16 @@ function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
   return $button
 }
 
+function Get-WindowAt([int]$x, [int]$y) {
+  $point = New-Object 'Smoke.Snap+Pt'
+  $point.X = $x
+  $point.Y = $y
+  $handle = [Smoke.Snap]::WindowFromPoint($point)
+  $class = New-Object System.Text.StringBuilder 128
+  [void][Smoke.Snap]::GetClassName($handle, $class, 128)
+  return @{ Handle = $handle; Class = $class.ToString() }
+}
+
 function Invoke-Named($page, [string]$name) {
   $found = @{ Button = $null }
   $app = $page.App
@@ -456,6 +473,31 @@ if ($Demo) {
     Write-Output "maximizada pela barra nossa, a página ocupa $box, dentro da área de trabalho $work (a moldura de fora, com a borda invisível: $outer)."
     Invoke-Named $page $shrink
     $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+    # T11310: por cima do botão de maximizar fica a janela nativa dos snap layouts do Windows 11, que
+    # responde HTMAXBUTTON. O ponteiro em cima acende o botão, e o clique de verdade maximiza por ela.
+    $maxButton = Find-Named $big $grow
+    if ($null -eq $maxButton) { throw "restaurada, a acessibilidade não achou o '$grow' à vista." }
+    $spot = $maxButton.Current.BoundingRectangle
+    $cx = [int]($spot.X + $spot.Width / 2)
+    $cy = [int]($spot.Y + $spot.Height / 2)
+    $over = Get-WindowAt $cx $cy
+    if ($over.Class -ne "BridgeSnapOverlay") { throw "no meio do '$grow' ($cx, $cy), a janela por cima devia ser a BridgeSnapOverlay (os snap layouts), e é '$($over.Class)'." }
+    $where = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
+    $hit = [Smoke.Snap]::SendMessage($over.Handle, 0x0084, [IntPtr]::Zero, $where).ToInt64()
+    if ($hit -ne 9) { throw "no meio do '$grow', o WM_NCHITTEST devia dar HTMAXBUTTON (9), e deu $hit." }
+    $beside = Get-WindowAt ([int]($cx - $spot.Width)) $cy
+    if ($beside.Class -eq "BridgeSnapOverlay") { throw "no botão de minimizar, ao lado, a BridgeSnapOverlay não devia estar por cima." }
+    Write-Output "no '$grow' ($cx, $cy) fica a BridgeSnapOverlay, que responde HTMAXBUTTON; ao lado, '$($beside.Class)'."
+    [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $cx, $cy
+    Start-Sleep -Milliseconds 1500
+    Save-Screen (Join-Path $shots "bridge-windows-snap-hover-$sha.png") (Get-BridgeWindow $big).Current.BoundingRectangle
+    [Smoke.Snap]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+    [Smoke.Snap]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    $page = Wait-Page $big { param($seen) $seen -contains $shrink } "depois do clique de verdade no '$grow'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "o clique de verdade no '$grow', pela janela dos snap layouts, devia maximizar a janela. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $shrink
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink', pela 2ª vez" -Visible
     if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
   }
   finally {

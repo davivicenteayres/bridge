@@ -43,6 +43,12 @@ pub trait WindowControl {
 }
 
 /// Does what the button asked and says whether the window is maximized now.
+pub fn snap_missing_line(why: &str) -> String {
+    format!(
+        "O botão de maximizar ficou sem os snap layouts do Windows 11 (o resto da barra segue igual): {why}"
+    )
+}
+
 pub fn act(window: &impl WindowControl, action: WindowAction) -> Result<bool, String> {
     match action {
         WindowAction::Minimize => window.minimize()?,
@@ -63,6 +69,14 @@ pub fn act(window: &impl WindowControl, action: WindowAction) -> Result<bool, St
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_missing_snap_overlay_says_what_is_lost_and_what_still_works() {
+        assert_eq!(
+            snap_missing_line("Acesso negado. (os error 5)"),
+            "O botão de maximizar ficou sem os snap layouts do Windows 11 (o resto da barra segue igual): Acesso negado. (os error 5)"
+        );
+    }
     use std::cell::{Cell, RefCell};
 
     use super::*;

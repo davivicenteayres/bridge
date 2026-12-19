@@ -24,6 +24,10 @@ function Glyph({ shape }: { shape: keyof typeof glyphs }) {
 
 export function WindowButtons({ source = appWindow }: { source?: WindowSource }) {
   const [maximized, setMaximized] = useState(false);
+  const [snapHover, setSnapHover] = useState(false);
+  useEffect(() => {
+    source.watchSnap(setSnapHover);
+  }, [source]);
   useEffect(() => {
     let alive = true;
     const read = () => {
@@ -56,6 +60,7 @@ export function WindowButtons({ source = appWindow }: { source?: WindowSource })
       </button>
       <button
         type="button"
+        className={snapHover ? "hover" : undefined}
         aria-label={sizeName}
         title={sizeName}
         onClick={() => press("maximizar")}
