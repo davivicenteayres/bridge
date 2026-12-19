@@ -289,6 +289,17 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
+function Show-Named($page, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($page.App.MainWindowHandle)
+  $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
+  $typed = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), $kind
+  $both = New-Object System.Windows.Automation.AndCondition $named, $typed
+  $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $both)
+  if ($null -eq $element) { Fail-Page $page "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele. O que ela diz: $($page.Texts -join ' | ')" }
+  $scroll = $null
+  if ($element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $element.SetFocus() }
+}
+
 function Get-WebViewCount {
   return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
 }
@@ -468,6 +479,23 @@ if ($Demo) {
       }
       finally {
         if (-not $large.HasExited) { & taskkill /PID $large.Id /T /F | Out-Null }
+      }
+    }
+  }
+  foreach ($theme in @("light", "dark")) {
+    foreach ($size in @("padrao", "maximo")) {
+      $card = Open-Bridge @("--demo", "--section", "settings", "--demo-$theme", "--demo-text-size", $size)
+      try {
+        $page = Wait-Page $card { param($seen) $seen -contains "Tamanho do texto" -and $seen -contains "Movimento" } "na Ajustes ($theme, $size), antes de rolar até a Aparência"
+        if (-not $page.Ready) { Fail-Page $page "a Ajustes ($theme, $size) devia ter o cartão Aparência com 'Tamanho do texto' e 'Movimento'. O que ela diz: $($page.Texts -join ' | ')" }
+        Show-Named $page "Movimento" ([System.Windows.Automation.ControlType]::Group)
+        $page = Wait-Page $card { param($seen) $seen -contains "Tamanho do texto" -and $seen -contains "Completo" -and $seen -contains "Reduzido" } "na Ajustes ($theme, $size), depois de rolar até a Aparência" -Visible
+        $box = if ($page.Ready) { Set-ShotFrame $card "no cartão Aparência ($theme, $size)" } else { $null }
+        Save-Screen (Join-Path $shots "bridge-windows-settings-appearance-$theme-$size-$sha.png") $box
+        if (-not $page.Ready) { Fail-Page $page "depois de rolar, o 'Tamanho do texto' e o 'Movimento' (Completo e Reduzido) do cartão Aparência ($theme, $size) deviam estar à vista. O que se vê: $($page.Texts -join ' | ')" }
+      }
+      finally {
+        if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
       }
     }
   }
