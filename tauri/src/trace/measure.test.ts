@@ -8,7 +8,10 @@ import {
   droppedBetween,
   droppedFrames,
   frameGaps,
+  frameTiming,
   named,
+  slowFrame,
+  timeClick,
   settled,
   windowGlassOf,
 } from "./measure.ts";
@@ -22,7 +25,7 @@ test("the gaps between frames come from their stamps, and only a gap over 25 ms 
 
 test("the report carries numbers only, rounded, with the idle count apart", () => {
   const report = buildReport(
-    [{ step: "aba Ponte", ms: 24, settledMs: 300, droppedFrames: 0 }],
+    [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
     [0, 16, 60],
     [51.6, 80.2],
     {
@@ -33,7 +36,8 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     "nenhum",
   );
   expect(report).toEqual({
-    steps: [{ step: "aba Ponte", ms: 24, settledMs: 300, droppedFrames: 0 }],
+    steps: [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
+    slowFrames: [],
     longTasks: [52, 80],
     frames: 3,
     droppedFrames: 1,
@@ -107,4 +111,66 @@ test("the trace finds a button by its text or, when it shows only an icon, by th
   expect(named(button("Cancelar", null), ["Cancelar"])).toBe(true);
   expect(named(button("", "Retomar a sessão x"), names)).toBe(false);
   expect(named(button("", "Parar tudo"), ["Parar a"])).toBe(false);
+});
+
+test("a slow frame becomes numbers only, split before the render, in the frame callbacks and in style, layout and paint, and lands on its step", () => {
+  const windows = [
+    { step: "aba Ponte", from: 0, to: 40 },
+    { step: "aba Presets", from: 1000, to: 1050 },
+  ];
+  const frame = {
+    startTime: 1002,
+    duration: 76.4,
+    blockingDuration: 26.2,
+    renderStart: 1030,
+    styleAndLayoutStart: 1036,
+  };
+  expect(slowFrame(frame, windows)).toEqual({
+    step: "aba Presets",
+    ms: 76,
+    blockingMs: 26,
+    beforeRenderMs: 28,
+    callbacksMs: 6,
+    layoutPaintMs: 42,
+  });
+  expect(slowFrame({ ...frame, startTime: 500 }, windows)).toBeNull();
+  const noRender = slowFrame({ ...frame, renderStart: 0, styleAndLayoutStart: 0 }, windows);
+  expect(noRender?.beforeRenderMs).toBe(76);
+  expect(noRender?.layoutPaintMs).toBe(0);
+});
+
+test("only an entry with the frame numbers is read, and nothing but numbers comes out of it", () => {
+  const entry = Object.assign(Object.create(PerformanceEntry.prototype) as PerformanceEntry, {});
+  Object.defineProperties(entry, {
+    startTime: { value: 10 },
+    duration: { value: 60 },
+    blockingDuration: { value: 12 },
+    renderStart: { value: 40 },
+    styleAndLayoutStart: { value: 45 },
+    scripts: { value: [{ sourceURL: "http://tauri.localhost/x.js" }] },
+  });
+  expect(frameTiming(entry)).toEqual({
+    startTime: 10,
+    duration: 60,
+    blockingDuration: 12,
+    renderStart: 40,
+    styleAndLayoutStart: 45,
+  });
+  const plain = Object.create(PerformanceEntry.prototype) as PerformanceEntry;
+  Object.defineProperties(plain, { startTime: { value: 1 }, duration: { value: 2 } });
+  expect(frameTiming(plain)).toBeNull();
+});
+
+function busy(ms: number): void {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    continue;
+  }
+}
+
+test("the script time of a click waits for the work React leaves in a microtask, like a render of 30 ms", async () => {
+  const handlerOnly = await timeClick(() => busy(5));
+  expect(handlerOnly).toBeGreaterThanOrEqual(5);
+  const withRender = await timeClick(() => queueMicrotask(() => busy(30)));
+  expect(withRender).toBeGreaterThanOrEqual(30);
 });

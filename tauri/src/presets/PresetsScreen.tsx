@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Character } from "../characters/Character.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { SymbolIcon } from "../shell/Icons.tsx";
 import { PresetEditor, outsideTexts } from "./PresetEditor.tsx";
 import {
   canSave,
@@ -103,10 +104,11 @@ function PresetList({
               {preset.skipPermissions ? (
                 <span
                   className="bolt"
+                  role="img"
                   title="Age sem pedir confirmação"
                   aria-label="Age sem pedir confirmação"
                 >
-                  ⚡
+                  <SymbolIcon name="boltFill" />
                 </span>
               ) : null}
             </button>
@@ -114,7 +116,7 @@ function PresetList({
         ))}
       </ul>
       <button type="button" className="preset-new" onClick={create}>
-        <span aria-hidden="true">＋</span> Novo preset
+        <SymbolIcon name="plus" /> Novo preset
       </button>
     </section>
   );

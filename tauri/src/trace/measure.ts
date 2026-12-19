@@ -1,9 +1,35 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
+export type StepTime = {
+  step: string;
+  ms: number;
+  scriptMs: number;
+  settledMs: number;
+  droppedFrames: number;
+};
+
+export type SlowFrame = {
+  step: string;
+  ms: number;
+  blockingMs: number;
+  beforeRenderMs: number;
+  callbacksMs: number;
+  layoutPaintMs: number;
+};
+
+export type FrameTiming = {
+  startTime: number;
+  duration: number;
+  blockingDuration: number;
+  renderStart: number;
+  styleAndLayoutStart: number;
+};
+
+export type StepWindow = { step: string; from: number; to: number };
 
 export type TraceReport = {
   steps: StepTime[];
+  slowFrames: SlowFrame[];
   longTasks: number[];
   frames: number;
   droppedFrames: number;
@@ -29,6 +55,54 @@ export type TraceStop = { at: "ready" } | { at: "step"; index: number } | { at: 
 export const FRAME_GAP_MS = 25;
 export const IDLE_SECONDS = 5;
 export const STEP_SECONDS = 5;
+
+function numberIn(entry: PerformanceEntry, key: string): number | null {
+  const value: unknown = Reflect.get(entry, key);
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export function frameTiming(entry: PerformanceEntry): FrameTiming | null {
+  const blockingDuration = numberIn(entry, "blockingDuration");
+  const renderStart = numberIn(entry, "renderStart");
+  const styleAndLayoutStart = numberIn(entry, "styleAndLayoutStart");
+  if (blockingDuration === null || renderStart === null || styleAndLayoutStart === null)
+    return null;
+  return {
+    startTime: entry.startTime,
+    duration: entry.duration,
+    blockingDuration,
+    renderStart,
+    styleAndLayoutStart,
+  };
+}
+
+const wholeMs = (value: number) => Math.max(0, Math.round(value));
+
+export async function timeClick(
+  click: () => void,
+  now: () => number = () => performance.now(),
+): Promise<number> {
+  const start = now();
+  click();
+  await Promise.resolve();
+  return wholeMs(now() - start);
+}
+
+export function slowFrame(frame: FrameTiming, windows: StepWindow[]): SlowFrame | null {
+  const end = frame.startTime + frame.duration;
+  const step = windows.find((each) => frame.startTime < each.to && end > each.from);
+  if (step === undefined) return null;
+  const render = frame.renderStart > 0 ? frame.renderStart : end;
+  const layout = frame.styleAndLayoutStart > 0 ? frame.styleAndLayoutStart : render;
+  return {
+    step: step.step,
+    ms: wholeMs(frame.duration),
+    blockingMs: wholeMs(frame.blockingDuration),
+    beforeRenderMs: wholeMs(render - frame.startTime),
+    callbacksMs: wholeMs(layout - render),
+    layoutPaintMs: wholeMs(end - layout),
+  };
+}
 
 export function clickToFrame(checks: FrameCheck[], clicked: number): number | null {
   const first = checks.find((each) => each.shown);
@@ -190,7 +264,7 @@ class StepFailed extends Error {
   }
 }
 
-async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
+async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: StepWindow[] }> {
   const stamps: number[] = [];
   let running = true;
   const loop = (stamp: number) => {
@@ -199,24 +273,26 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[] }> {
   };
   requestAnimationFrame(loop);
   const steps: StepTime[] = [];
+  const windows: StepWindow[] = [];
   try {
     for (const [index, each] of ROUTE.entries()) {
       const target = each.target();
       if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
-      target.click();
+      const scriptMs = await timeClick(() => target.click());
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
       const settledMs = await untilSettled(clicked);
       if (settledMs === null) throw new StepFailed({ at: "step", index });
       const dropped = droppedBetween(stamps, clicked, clicked + settledMs);
-      steps.push({ step: each.step, ms, settledMs, droppedFrames: dropped });
+      steps.push({ step: each.step, ms, scriptMs, settledMs, droppedFrames: dropped });
+      windows.push({ step: each.step, from: clicked, to: performance.now() });
       await sleep(300);
     }
   } finally {
     running = false;
   }
-  return { steps, stamps };
+  return { steps, stamps, windows };
 }
 
 async function idle(): Promise<{ frames: number; animations: number }> {
@@ -247,9 +323,11 @@ export function buildReport(
   still: { frames: number; animations: number },
   reducedMotion: boolean,
   windowGlass: WindowGlass,
+  slowFrames: SlowFrame[] = [],
 ): TraceReport {
   return {
     steps,
+    slowFrames,
     longTasks: longTasks.map((ms) => Math.round(ms)),
     frames: stamps.length,
     droppedFrames: droppedFrames(frameGaps(stamps)),
@@ -269,10 +347,19 @@ export async function traceIfAsked(): Promise<void> {
     for (const entry of list.getEntries()) longTasks.push(entry.duration);
   });
   watcher.observe({ type: "longtask" });
+  const frames: FrameTiming[] = [];
+  const frameWatcher = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      const timing = frameTiming(entry);
+      if (timing) frames.push(timing);
+    }
+  });
+  frameWatcher.observe({ type: "long-animation-frame" });
   try {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
-    const { steps, stamps } = await route();
+    const { steps, stamps, windows } = await route();
     const still = await idle();
+    const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     await invoke("trace_report", {
       report: buildReport(
@@ -282,6 +369,7 @@ export async function traceIfAsked(): Promise<void> {
         still,
         reduced,
         windowGlassOf(document.documentElement.dataset["glass"]),
+        slow,
       ),
     });
   } catch (error) {
@@ -289,5 +377,6 @@ export async function traceIfAsked(): Promise<void> {
     await invoke("trace_failed", { stop }).catch(() => false);
   } finally {
     watcher.disconnect();
+    frameWatcher.disconnect();
   }
 }

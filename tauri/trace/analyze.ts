@@ -1,7 +1,23 @@
-export type StepTime = { step: string; ms: number; settledMs: number; droppedFrames: number };
+export type StepTime = {
+  step: string;
+  ms: number;
+  scriptMs: number;
+  settledMs: number;
+  droppedFrames: number;
+};
+
+export type SlowFrame = {
+  step: string;
+  ms: number;
+  blockingMs: number;
+  beforeRenderMs: number;
+  callbacksMs: number;
+  layoutPaintMs: number;
+};
 
 export type Report = {
   steps: StepTime[];
+  slowFrames: SlowFrame[];
   longTasks: number[];
   frames: number;
   droppedFrames: number;
@@ -43,24 +59,58 @@ function count(value: unknown): number | null {
 function step(value: unknown): StepTime | null {
   if (!isRecord(value)) return null;
   const ms = count(value["ms"]);
+  const scriptMs = count(value["scriptMs"]);
   const settledMs = count(value["settledMs"]);
   const droppedFrames = count(value["droppedFrames"]);
   const name = value["step"];
   return typeof name === "string" &&
     ms !== null &&
+    scriptMs !== null &&
     settledMs !== null &&
     droppedFrames !== null &&
     settledMs >= ms
-    ? { step: name, ms, settledMs, droppedFrames }
+    ? { step: name, ms, scriptMs, settledMs, droppedFrames }
     : null;
+}
+
+function slowFrame(value: unknown): SlowFrame | null {
+  if (!isRecord(value) || typeof value["step"] !== "string") return null;
+  const [ms, blockingMs, beforeRenderMs, callbacksMs, layoutPaintMs] = [
+    "ms",
+    "blockingMs",
+    "beforeRenderMs",
+    "callbacksMs",
+    "layoutPaintMs",
+  ].map((key) => count(value[key]));
+  if (
+    ms === null ||
+    ms === undefined ||
+    blockingMs === null ||
+    blockingMs === undefined ||
+    beforeRenderMs === null ||
+    beforeRenderMs === undefined ||
+    callbacksMs === null ||
+    callbacksMs === undefined ||
+    layoutPaintMs === null ||
+    layoutPaintMs === undefined
+  )
+    return null;
+  return { step: value["step"], ms, blockingMs, beforeRenderMs, callbacksMs, layoutPaintMs };
 }
 
 export function parseReport(value: unknown): Report | null {
   if (!isRecord(value)) return null;
-  const { steps, longTasks, reducedMotion, windowGlass } = value;
-  if (!Array.isArray(steps) || !Array.isArray(longTasks) || typeof reducedMotion !== "boolean")
+  const { steps, longTasks, slowFrames, reducedMotion, windowGlass } = value;
+  if (
+    !Array.isArray(steps) ||
+    !Array.isArray(longTasks) ||
+    !Array.isArray(slowFrames) ||
+    typeof reducedMotion !== "boolean"
+  )
     return null;
   if (windowGlass !== "mica" && windowGlass !== "acrylic" && windowGlass !== "nenhum") return null;
+  const slow = slowFrames.map(slowFrame);
+  if (slow.some((each) => each === null)) return null;
   const read = steps.map(step);
   const long = longTasks.map(count);
   const numbers = [
@@ -87,6 +137,7 @@ export function parseReport(value: unknown): Report | null {
     return null;
   return {
     steps: read.filter((each) => each !== null),
+    slowFrames: slow.filter((each) => each !== null),
     longTasks: long.filter((each) => each !== null),
     frames,
     droppedFrames,
@@ -118,10 +169,20 @@ export function summary(report: Report): string[] {
       ? "nenhuma"
       : `${report.longTasks.length} (${report.longTasks.join(", ")} ms)`;
   return [
-    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms`).join(" · ")}.`,
+    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms (script ${each.scriptMs})`).join(" · ")}.`,
     `do clique ao fim da animação: ${report.steps.map((each) => `${each.step} ${each.settledMs} ms`).join(" · ")}.`,
     `quadros perdidos em cada passo, até o fim da animação: ${report.steps.map((each) => `${each.step} ${each.droppedFrames}`).join(" · ")}.`,
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
+    `quadros acima de 50 ms: ${
+      report.slowFrames.length === 0
+        ? "nenhum"
+        : report.slowFrames
+            .map(
+              (each) =>
+                `${each.step} ${each.ms} ms (antes da pintura ${each.beforeRenderMs}, callbacks ${each.callbacksMs}, estilo, layout e pintura ${each.layoutPaintMs}, bloqueando ${each.blockingMs})`,
+            )
+            .join(" · ")
+    }.`,
     `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
     report.reducedMotion
       ? "o sistema pediu menos movimento: nenhuma animação rodou."
