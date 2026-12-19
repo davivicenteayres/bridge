@@ -6,16 +6,17 @@
     sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 
-  --text-large-title: 26px;
-  --text-title: 22px;
-  --text-title2: 17px;
-  --text-title3: 15px;
-  --text-headline: 13px;
-  --text-body: 13px;
-  --text-callout: 12px;
-  --text-caption: 11.5px;
-  --text-caption2: 10.5px;
-  --text-pair-code: 28px;
+  --text-scale: 1;
+  --text-large-title: calc(26px * var(--text-scale));
+  --text-title: calc(22px * var(--text-scale));
+  --text-title2: calc(17px * var(--text-scale));
+  --text-title3: calc(15px * var(--text-scale));
+  --text-headline: calc(13px * var(--text-scale));
+  --text-body: calc(13px * var(--text-scale));
+  --text-callout: calc(12px * var(--text-scale));
+  --text-caption: calc(11.5px * var(--text-scale));
+  --text-caption2: calc(10.5px * var(--text-scale));
+  --text-pair-code: calc(28px * var(--text-scale));
 
   --corner-card: 20px;
   --corner-computer: 18px;

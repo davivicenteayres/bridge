@@ -55,6 +55,20 @@ pub fn page_theme(said: State<'_, ThemeSaid>, theme: Option<String>) {
     }
 }
 
+#[derive(Default)]
+pub struct TextSaid(AtomicBool);
+
+#[tauri::command]
+pub fn page_text(said: State<'_, TextSaid>, scale: f64, motion: Option<String>) {
+    if !said.0.swap(true, Ordering::Relaxed) {
+        log::write(
+            Level::Info,
+            Area::App,
+            &bridge_core::themes::first_text_line(scale, motion.as_deref()),
+        );
+    }
+}
+
 #[tauri::command]
 pub fn log_folder(place: State<'_, LogPlace>) -> Option<String> {
     place.shown.clone()

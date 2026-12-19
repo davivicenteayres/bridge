@@ -448,6 +448,29 @@ if ($Demo) {
   finally {
     if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
   }
+  $said = "Texto na primeira pintura: maximo, movimento reduzido."
+  foreach ($theme in @("light", "dark")) {
+    foreach ($section in @("agents", "bridge", "presets")) {
+      $large = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-text-size", "maximo", "--demo-motion", "reduzido")
+      try {
+        $page = Wait-Page $large { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-text-size maximo, na aba '$section' ($theme)"
+        $lines = @()
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($clock.Elapsed.TotalSeconds -lt 10) {
+          $lines = @(Get-LinesSince $page.Log $large.StartTime | Where-Object { $_.EndsWith($said) })
+          if ($lines.Count -gt 0) { break }
+          Start-Sleep -Milliseconds 500
+        }
+        $box = if ($page.Ready) { Set-ShotFrame $large "no texto Máximo, na aba '$section' ($theme)" } else { $null }
+        Save-Screen (Join-Path $shots "bridge-windows-text-maximo-$section-$theme-$sha.png") $box
+        if (-not $page.Ready) { Fail-Page $page "com --demo-text-size maximo, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+        if ($lines.Count -eq 0) { Fail-Page $page "com --demo-text-size maximo e --demo-motion reduzido, o bridge.log devia dizer '$said': a escala e o movimento têm de estar na página antes do React." }
+      }
+      finally {
+        if (-not $large.HasExited) { & taskkill /PID $large.Id /T /F | Out-Null }
+      }
+    }
+  }
   $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
   try {
     $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"
