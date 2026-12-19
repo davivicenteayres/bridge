@@ -207,6 +207,16 @@ fn main() -> ExitCode {
             {
                 eprintln!("a demonstração não gravou o tema: {why}");
             }
+            if let Some(size) = bridge_core::demo::demo_text_size(std::env::args())
+                && let Err(why) = settings_file.set_text_size(size)
+            {
+                eprintln!("a demonstração não gravou o tamanho do texto: {why}");
+            }
+            if let Some(motion) = bridge_core::demo::demo_motion(std::env::args())
+                && let Err(why) = settings_file.set_motion(motion)
+            {
+                eprintln!("a demonstração não gravou o movimento: {why}");
+            }
             let chosen = settings_file.window_glass();
             let glass = glass::GlassNow::at_opening(Computer::current(), chosen);
             let mut look = settings_file.first_look(&book);
@@ -303,6 +313,7 @@ fn main() -> ExitCode {
         .manage(mac_moves::Moves::default())
         .manage(log_place::FontSaid::default())
         .manage(log_place::ThemeSaid::default())
+        .manage(log_place::TextSaid::default())
         .manage(accent::AccentSaid::default())
         .manage(trace::TraceMode::from_args())
         .manage(window::PageStarted::default())
@@ -350,6 +361,7 @@ fn main() -> ExitCode {
             log_place::log_folder,
             log_place::page_font,
             log_place::page_theme,
+            log_place::page_text,
             log_place::open_log,
             elo::elo_state,
             elo::elo_key_state,

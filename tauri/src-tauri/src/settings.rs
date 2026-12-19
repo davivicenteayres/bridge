@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bridge_core::autostart::Autostart;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::PersonStep;
+use bridge_core::text_size::{Motion, TextSize};
 use bridge_core::themes::{AppearanceMode, PaintedSides, ThemeBook, ThemeSide};
 use bridge_core::{CommandRunner, Computer, ProcessRunner, Settings, SettingsStore};
 use tauri::State;
@@ -59,8 +60,17 @@ impl SettingsFile {
                 book,
                 settings.dark_theme.as_deref(),
                 settings.light_theme.as_deref(),
-            ),
+            )
+            .with_text(settings.text_size, settings.motion),
         }
+    }
+
+    pub fn set_text_size(&self, size: TextSize) -> Result<Settings, String> {
+        self.store().set_text_size(size).map_err(|e| e.to_string())
+    }
+
+    pub fn set_motion(&self, motion: Motion) -> Result<Settings, String> {
+        self.store().set_motion(motion).map_err(|e| e.to_string())
     }
 
     pub fn set_theme(&self, side: ThemeSide, id: String) -> Result<Settings, String> {
