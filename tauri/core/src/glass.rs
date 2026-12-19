@@ -20,6 +20,13 @@ pub enum Glass {
 
 impl Glass {
     pub const ALL: [Self; 3] = [Self::Mica, Self::Acrylic, Self::Nenhum];
+    /// What the window uses when the person never chose (no settings file, or an unknown word):
+    /// Acrylic, the owner's choice (#11252).
+    pub const DEFAULT: Self = Self::Acrylic;
+
+    pub fn wanted(chosen: Option<Self>) -> Self {
+        chosen.unwrap_or(Self::DEFAULT)
+    }
 
     pub fn from_word(word: &str) -> Option<Self> {
         match word {
@@ -107,7 +114,8 @@ impl WindowsLooks {
     }
 
     pub fn effect(self, chosen: Option<Glass>) -> Option<Glass> {
-        chosen.filter(|glass| *glass != Glass::Nenhum && self.why_not(*glass).is_none())
+        Some(Glass::wanted(chosen))
+            .filter(|glass| *glass != Glass::Nenhum && self.why_not(*glass).is_none())
     }
 }
 
@@ -121,7 +129,7 @@ pub struct GlassChoice {
 }
 
 pub fn choices(looks: WindowsLooks, chosen: Option<Glass>) -> Vec<GlassChoice> {
-    let chosen = chosen.unwrap_or(Glass::Nenhum);
+    let chosen = Glass::wanted(chosen);
     Glass::ALL
         .iter()
         .map(|glass| GlassChoice {

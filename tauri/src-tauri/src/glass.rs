@@ -26,8 +26,8 @@ fn read_looks() -> WindowsLooks {
 
 impl GlassNow {
     pub fn at_opening(computer: Computer, chosen: Option<Glass>) -> Self {
-        let wants = chosen.filter(|glass| *glass != Glass::Nenhum && computer == Computer::Windows);
-        let in_use = wants.and_then(|_| read_looks().effect(chosen));
+        let wants = Glass::wanted(chosen) != Glass::Nenhum && computer == Computer::Windows;
+        let in_use = wants.then(|| read_looks().effect(chosen)).flatten();
         Self { computer, in_use }
     }
 

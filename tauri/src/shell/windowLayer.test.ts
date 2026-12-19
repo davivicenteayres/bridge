@@ -36,7 +36,16 @@ test("every layer that makes the rest of the page inert gives the window buttons
     return code.includes("showModal(") || code.includes("inert={");
   });
   expect(inerting.length).toBeGreaterThanOrEqual(2);
-  const forgetful = inerting.filter((path) => !readFileSync(path, "utf8").includes("coverLayer("));
+  // Elements that make only themselves inert, covering nothing: they need no window buttons.
+  const selfOnly: Record<string, string> = {
+    [join("shell", "Glass.tsx")]: "the request card that leaves goes inert while it fades (T11183)",
+  };
+  for (const file of Object.keys(selfOnly)) {
+    expect(readFileSync(join(source, file), "utf8")).toContain("inert={gone || undefined}");
+  }
+  const forgetful = inerting
+    .filter((path) => !(path.slice(source.length) in selfOnly))
+    .filter((path) => !readFileSync(path, "utf8").includes("coverLayer("));
   expect(forgetful).toEqual([]);
 });
 
