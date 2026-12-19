@@ -208,18 +208,24 @@ mod tests {
     async fn the_demo_reads_its_own_mac_and_never_the_elo() {
         let link = Arc::new(Link::default());
         link.linked(true);
-        let source = mac_source(Some(DemoMac { stuck: false }), Arc::clone(&link));
-        assert_eq!(source.read().await, Ok(DemoMac { stuck: false }.reading()));
+        let source = mac_source(Some(DemoMac::default()), Arc::clone(&link));
+        assert_eq!(source.read().await, Ok(DemoMac::default().reading()));
         assert_eq!(link.asked.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
     async fn the_demo_stuck_crossing_reaches_the_reading_through_the_source() {
         let link = Arc::new(Link::default());
-        let stuck = mac_source(Some(DemoMac { stuck: true }), Arc::clone(&link));
+        let stuck = mac_source(
+            Some(DemoMac {
+                stuck: true,
+                ..DemoMac::default()
+            }),
+            Arc::clone(&link),
+        );
         let read = stuck.read().await.map(|reading| reading.stuck);
         assert_eq!(read, Ok(Some(vec![DemoMac::stuck_crossing()])));
-        let calm = mac_source(Some(DemoMac { stuck: false }), Arc::clone(&link));
+        let calm = mac_source(Some(DemoMac::default()), Arc::clone(&link));
         assert_eq!(
             calm.read().await.map(|reading| reading.stuck),
             Ok(Some(Vec::new()))

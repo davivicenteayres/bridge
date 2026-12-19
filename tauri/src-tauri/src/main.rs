@@ -266,6 +266,7 @@ fn main() -> ExitCode {
             let mac = mac_view::link(
                 demo,
                 bridge_core::demo::wants_demo_stuck(std::env::args()),
+                link.answered(),
                 link.link(),
             );
             app.manage(Arc::clone(&mac));
