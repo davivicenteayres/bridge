@@ -1,0 +1,126 @@
+import BridgeCore
+import SwiftUI
+
+extension Color {
+    init(_ rgba: ThemeRGBA) {
+        self.init(.sRGB, red: rgba.red, green: rgba.green, blue: rgba.blue, opacity: rgba.alpha)
+    }
+}
+
+struct Palette: Equatable {
+    static let book = ThemeBook.load(Bundle.main.url(forResource: ThemeBook.fileName, withExtension: "json"))
+    static let cardTint = 0.55
+
+    var tones: ThemeTones?
+
+    var accent: Color? { tones.map { Color($0.accent) } }
+    var base: AnyShapeStyle { tones.map { AnyShapeStyle(Color($0.bg)) } ?? AnyShapeStyle(.background) }
+    var backdrop: [Color] { tones.map { $0.backdrop.map { Color($0) } } ?? [.blue, .purple, .pink] }
+    var glow: Color { tones.map { Color($0.glow) } ?? .green }
+
+    var glass: Glass {
+        guard let tones else { return .regular }
+        return .regular.tint(Color(tones.card).opacity(Self.cardTint))
+    }
+
+    subscript(_ tone: Tone.Name) -> Color {
+        switch tone {
+        case .live: tones.map { Color($0.live) } ?? .green
+        case .decide: tones.map { Color($0.decide) } ?? .orange
+        case .alert: tones.map { Color($0.alert) } ?? .red
+        case .liveText: tones.map { Color($0.liveText) } ?? .green
+        case .decideText: tones.map { Color($0.decideText) } ?? .orange
+        case .alertText: tones.map { Color($0.alertText) } ?? .red
+        }
+    }
+
+    init(tones: ThemeTones? = nil) {
+        self.tones = tones
+    }
+
+    init(choice: ThemeChoice, scheme: ColorScheme, book: ThemeBook = Palette.book) {
+        let side = choice.side(system: scheme == .dark ? .dark : .light)
+        self.init(tones: choice.theme(in: book, side: side).flatMap(ThemeTones.init))
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var palette = Palette()
+}
+
+struct Tone: ShapeStyle {
+    enum Name: Sendable {
+        case live, decide, alert, liveText, decideText, alertText
+    }
+
+    let name: Name
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.palette[name]
+    }
+}
+
+extension ShapeStyle where Self == Tone {
+    static var live: Tone { Tone(name: .live) }
+    static var decide: Tone { Tone(name: .decide) }
+    static var alert: Tone { Tone(name: .alert) }
+    static var liveText: Tone { Tone(name: .liveText) }
+    static var decideText: Tone { Tone(name: .decideText) }
+    static var alertText: Tone { Tone(name: .alertText) }
+}
+
+struct Themed: ViewModifier {
+    @AppStorage(ThemeChoice.modeKey) private var mode: String?
+    @AppStorage(ThemeChoice.darkKey) private var dark: String?
+    @AppStorage(ThemeChoice.lightKey) private var light: String?
+    @Environment(\.colorScheme) private var scheme
+
+    let demo: ThemeChoice?
+
+    func body(content: Content) -> some View {
+        let palette = Palette(choice: demo ?? ThemeChoice(mode: mode, dark: dark, light: light), scheme: scheme)
+        if let tones = palette.tones {
+            content
+                .environment(\.palette, palette)
+                .foregroundStyle(Color(tones.ink), Color(tones.ink2), Color(tones.ink3))
+        } else {
+            content.environment(\.palette, palette)
+        }
+    }
+}
+
+struct CardGlass<S: Shape>: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content.glassEffect(palette.glass, in: shape)
+    }
+}
+
+struct ToneGlass<S: Shape>: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    let tone: Tone.Name?
+    let opacity: Double
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content.glassEffect(tone.map { .regular.tint(palette[$0].opacity(opacity)) } ?? palette.glass, in: shape)
+    }
+}
+
+extension View {
+    func themed(demo: ThemeChoice?) -> some View {
+        modifier(Themed(demo: demo))
+    }
+
+    func cardGlass(in shape: some Shape) -> some View {
+        modifier(CardGlass(shape: shape))
+    }
+
+    func toneGlass(_ tone: Tone.Name?, _ opacity: Double, in shape: some Shape) -> some View {
+        modifier(ToneGlass(tone: tone, opacity: opacity, shape: shape))
+    }
+}

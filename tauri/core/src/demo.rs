@@ -690,6 +690,10 @@ impl DemoMac {
                     from: pending.from,
                     task: Some(pending.task),
                     until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
+                    run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
+                    branch: pending.branch,
+                    subject: pending.subject,
+                    asked: Some(Stamp::from_unix(now - 60)),
                 }]
             }),
             presets: Some(vec![
