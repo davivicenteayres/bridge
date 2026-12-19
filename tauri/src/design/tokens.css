@@ -17,6 +17,7 @@
   --text-caption2: 10.5px;
   --text-pair-code: 28px;
 
+  --corner-hero: 32px;
   --corner-card: 20px;
   --corner-computer: 18px;
   --corner-panel: 16px;
@@ -42,10 +43,12 @@
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
   --purple: light-dark(#af52de, #bf5af2);
+  --pink: light-dark(#ff2d55, #ff375f);
   --badge-red: light-dark(#ff3b30, #ff453a);
   --on-badge: #fff;
   --on-green: light-dark(#fff, #07140a);
   --on-red: light-dark(#fff, #1a0505);
+  --on-pink: #fff;
   --channels: light-dark(#6d4fc9, #c4b5fd);
 
   --role-lead: light-dark(#9a7400, #ffd43b);
@@ -68,6 +71,7 @@
   --backdrop-pink: light-dark(#ff2d55, #ff375f);
   --backdrop-green: light-dark(#34c759, #30d158);
   --scrim: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
+  --inset: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35));
   --menu-surface: light-dark(rgb(250 250 252), rgb(38 38 44));
   --edge-fade: #000;
 
