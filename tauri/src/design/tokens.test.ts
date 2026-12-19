@@ -104,6 +104,8 @@ test("the build request is the Mac's hero card: 32 corners, the system pink at t
   expect(rule(".request-build")).toContain("border-radius: var(--corner-hero);");
   expect(rule(".request-build")).toContain("max-width: 680px;");
   expect(rule(".request-build .request-rows")).toContain("background: var(--inset);");
+  expect(rule(".card.request-build > .request-body")).toContain("animation: card-in");
+  expect(style).not.toContain(".card.request-build > * {");
 });
 
 test("the cards are the Mac's: almost opaque, white in light and almost black in dark, with a 1 px edge", () => {
