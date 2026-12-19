@@ -15,6 +15,8 @@ export type SlowFrame = {
   layoutPaintMs: number;
 };
 
+export type LongTask = { ms: number; startMs: number; step: string | null };
+
 export type WarmMark = { fromMs: number; toMs: number; step: string | null };
 
 export type WarmUps = {
@@ -28,7 +30,7 @@ export type WarmUps = {
 export type Report = {
   steps: StepTime[];
   slowFrames: SlowFrame[];
-  longTasks: number[];
+  longTasks: LongTask[];
   frames: number;
   droppedFrames: number;
   idleSeconds: number;
@@ -111,6 +113,16 @@ function slowFrame(value: unknown): SlowFrame | null {
   return { step: value["step"], ms, blockingMs, beforeRenderMs, callbacksMs, layoutPaintMs };
 }
 
+function longTask(value: unknown): LongTask | null {
+  if (!isRecord(value)) return null;
+  const ms = count(value["ms"]);
+  const startMs = count(value["startMs"]);
+  const during = value["step"];
+  if (ms === null || startMs === null) return null;
+  if (during !== null && typeof during !== "string") return null;
+  return { ms, startMs, step: during };
+}
+
 function warmMark(value: unknown): WarmMark | null | undefined {
   if (value === null) return null;
   if (!isRecord(value)) return undefined;
@@ -152,7 +164,7 @@ export function parseReport(value: unknown): Report | null {
   const warm = warmUps(value["warmUps"]);
   if (warm === null) return null;
   const read = steps.map(step);
-  const long = longTasks.map(count);
+  const long = longTasks.map(longTask);
   const numbers = [
     "frames",
     "droppedFrames",
@@ -226,16 +238,34 @@ export function warmLine(warm: WarmUps): string {
   return `aquecimento, em ms desde a abertura: ${firstFrame}; ${warmWords("presets", warm.presets, warm)}; ${warmWords("sheet", warm.sheet, warm)}; o roteiro foi de ${warm.routeFromMs} a ${warm.routeToMs} ms.`;
 }
 
+function within(task: LongTask, mark: WarmMark | null): boolean {
+  return mark !== null && task.startMs < mark.toMs && task.startMs + task.ms > mark.fromMs;
+}
+
+export function taskPlace(task: LongTask, warm: WarmUps): string {
+  if (task.step !== null) return `no passo ${task.step}`;
+  if (within(task, warm.presets)) return "no aquecimento da Presets";
+  if (within(task, warm.sheet)) return "no aquecimento da folha Nova sessão";
+  if (warm.firstFrameMs !== null && task.startMs < warm.firstFrameMs)
+    return "antes do 1º quadro da página";
+  if (task.startMs < warm.routeFromMs) return "antes do roteiro";
+  if (task.startMs >= warm.routeToMs) return "depois do roteiro, na parada";
+  return "no roteiro, entre passos";
+}
+
 export function summary(report: Report): string[] {
   const long =
     report.longTasks.length === 0
       ? "nenhuma"
-      : `${report.longTasks.length} (${report.longTasks.join(", ")} ms)`;
+      : `${report.longTasks.length} (${report.longTasks
+          .map((task) => `${task.ms} ms aos ${task.startMs} ms, ${taskPlace(task, report.warmUps)}`)
+          .join("; ")})`;
   return [
     `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms (script ${each.scriptMs})`).join(" · ")}.`,
     `do clique ao fim da animação: ${report.steps.map((each) => `${each.step} ${each.settledMs} ms`).join(" · ")}.`,
     `quadros perdidos em cada passo, até o fim da animação: ${report.steps.map((each) => `${each.step} ${each.droppedFrames}`).join(" · ")}.`,
-    `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
+    `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo.`,
+    `tarefas acima de 50 ms, da abertura ao fim da parada: ${long}.`,
     `quadros acima de 50 ms: ${
       report.slowFrames.length === 0
         ? "nenhum"

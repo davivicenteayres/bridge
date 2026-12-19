@@ -6,6 +6,7 @@ import {
   parseReport,
   reportFromLog,
   summary,
+  taskPlace,
   warmLine,
   type Report,
 } from "./analyze.ts";
@@ -58,6 +59,9 @@ test("a report with a missing, negative or fractional number is not read", () =>
     parseReport({ ...good, steps: [{ step: "x", ms: 40, settledMs: 30, droppedFrames: 0 }] }),
   ).toBeNull();
   expect(parseReport({ ...good, longTasks: ["70"] })).toBeNull();
+  expect(parseReport({ ...good, longTasks: [70] })).toBeNull();
+  expect(parseReport({ ...good, longTasks: [{ ms: 70, startMs: -1, step: null }] })).toBeNull();
+  expect(parseReport({ ...good, longTasks: [{ ms: 70, startMs: 900, step: 3 }] })).toBeNull();
   expect(parseReport(good)).toEqual(good);
 });
 
@@ -68,7 +72,10 @@ test("within the limits passes, and each number over says which and by how much"
       {
         ...good,
         steps: [{ step: "aba Ponte", ms: 200, scriptMs: 66, settledMs: 640, droppedFrames: 0 }],
-        longTasks: [60, 70],
+        longTasks: [
+          { ms: 60, startMs: 900, step: null },
+          { ms: 70, startMs: 1600, step: "aba Ponte" },
+        ],
         droppedFrames: 17,
         idleAnimationFrames: 3,
         idleAnimations: 1,
@@ -102,11 +109,12 @@ test("the idle Bridge has no room for a single animation frame", () => {
 });
 
 test("the summary says each number in words", () => {
-  expect(summary({ ...good, longTasks: [70] })).toEqual([
+  expect(summary({ ...good, longTasks: [{ ms: 70, startMs: 9900, step: null }] })).toEqual([
     "do clique ao quadro: aba Ponte 24 ms (script 8) · Cancelar 31 ms (script 10).",
     "do clique ao fim da animação: aba Ponte 300 ms · Cancelar 300 ms.",
     "quadros perdidos em cada passo, até o fim da animação: aba Ponte 0 · Cancelar 0.",
-    "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo; tarefas acima de 50 ms: 1 (70 ms).",
+    "no roteiro: 180 quadros, 2 com mais de 25 ms de intervalo.",
+    "tarefas acima de 50 ms, da abertura ao fim da parada: 1 (70 ms aos 9900 ms, depois do roteiro, na parada).",
     "quadros acima de 50 ms: nenhum.",
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: o sistema não pediu menos movimento.",
@@ -213,4 +221,20 @@ test("the warm-ups must both be done within 3 s of the page's first frame, or th
   expect(judge({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual([
     "a Presets não aqueceu.",
   ]);
+});
+
+test("a long task is placed where it fell: a step, a warm-up, before the route, between steps or in the idle check", () => {
+  const warm = good.warmUps;
+  const at = (startMs: number, step: string | null = null) =>
+    taskPlace({ ms: 60, startMs, step }, warm);
+  expect(at(1600, "aba Ponte")).toBe("no passo aba Ponte");
+  expect(at(1200)).toBe("no aquecimento da Presets");
+  expect(at(1250)).toBe("no aquecimento da folha Nova sessão");
+  expect(at(800)).toBe("antes do 1º quadro da página");
+  expect(at(1350)).toBe("antes do roteiro");
+  expect(at(5000)).toBe("no roteiro, entre passos");
+  expect(at(9800)).toBe("depois do roteiro, na parada");
+  expect(taskPlace({ ms: 60, startMs: 800, step: null }, { ...warm, firstFrameMs: null })).toBe(
+    "antes do roteiro",
+  );
 });
