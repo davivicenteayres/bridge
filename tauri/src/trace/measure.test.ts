@@ -69,6 +69,8 @@ test("a warm-up is marked with the step it overlapped, and the route runs from t
   expect(warmMark({ fromMs: 1790, toMs: 1830 }, windows)?.step).toBe("aba Ponte");
   expect(warmMark({ fromMs: 1900, toMs: 1940 }, windows)?.step).toBeNull();
   expect(warmMark(null, windows)).toBeNull();
+  expect(warmMark({ fromMs: 1470, toMs: 1500 }, windows)?.step).toBeNull();
+  expect(warmMark({ fromMs: 1470, toMs: 1501 }, windows)?.step).toBe("aba Ponte");
   expect(warmUps({ presets: null, sheet: { fromMs: 2200, toMs: 2230 } }, windows)).toEqual({
     presets: null,
     sheet: { fromMs: 2200, toMs: 2230, step: "aba Pedidos" },

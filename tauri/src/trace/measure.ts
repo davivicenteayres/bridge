@@ -67,7 +67,9 @@ export function warmedOrNot(
 
 export function warmMark(span: WarmSpan | null, windows: StepWindow[]): WarmMark | null {
   if (span === null) return null;
-  const step = windows.find((each) => span.fromMs < each.to && span.toMs > each.from);
+  const step = windows.find(
+    (each) => span.fromMs < Math.round(each.to) && span.toMs > Math.round(each.from),
+  );
   return { ...span, step: step?.step ?? null };
 }
 
