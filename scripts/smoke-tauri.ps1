@@ -261,6 +261,24 @@ function Stop-Exited([System.Diagnostics.Process]$process, [string]$what) {
   throw "$what (saída $(Get-ExitWords $process.ExitCode)).`n$(Get-Stderr $process)`n$(Get-RunLog $process)"
 }
 
+function Find-Kind([System.Diagnostics.Process]$app, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $window = Get-BridgeWindow $app
+  if ($null -eq $window) { return $null }
+  $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  $typed = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+  return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($named, $typed))
+}
+
+function Show-Named($page, [string]$name, [System.Windows.Automation.ControlType]$kind) {
+  $found = @{ Element = $null }
+  $app = $page.App
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Element = Find-Kind $app $name $kind)) }
+  $showing = Wait-Page $app $ready "antes de rolar até '$name'"
+  if (-not $showing.Ready) { Fail-Page $showing "a página diz '$name', mas a acessibilidade não achou esse controle pra rolar até ele em $LoadSeconds s. O que ela diz: $($showing.Texts -join ' | ')" }
+  $scroll = $null
+  if ($found.Element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() } else { $found.Element.SetFocus() }
+}
+
 function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
   $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name
@@ -429,24 +447,48 @@ if ($Demo) {
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
   }
-  $palette = "channels-dark"
-  $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-dark", "--demo-palette", $palette)
-  try {
-    $page = Wait-Page $themed { param($seen) $seen -contains "Agentes" } "com --demo-palette $palette"
-    $said = "Tema na primeira pintura: $palette."
-    $lines = @()
-    $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    while ($clock.Elapsed.TotalSeconds -lt 10) {
-      $lines = @(Get-LinesSince $page.Log $themed.StartTime | Where-Object { $_.EndsWith($said) })
-      if ($lines.Count -gt 0) { break }
-      Start-Sleep -Milliseconds 500
+  foreach ($sample in @(@("nocturne-rose", "dark", "Nocturne Rose", "Tema escuro"), @("sunlit-parchment", "light", "Sunlit Parchment", "Tema claro"))) {
+    $palette = $sample[0]
+    $side = $sample[1]
+    $themeName = $sample[2]
+    $grid = $sample[3]
+    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette)
+    try {
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), antes de rolar até a grade"
+      if (-not $page.Ready) { Fail-Page $page "a Ajustes com --demo-palette $palette ($side) devia ter o cartão Aparência com '$grid' e '$themeName'. O que ela diz: $($page.Texts -join ' | ')" }
+      Show-Named $page $themeName ([System.Windows.Automation.ControlType]::Button)
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), depois de rolar até a grade" -Visible
+      $box = if ($page.Ready) { Set-ShotFrame $themed "na grade '$grid' ($palette)" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-settings-$side-$palette-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "depois de rolar, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
     }
-    Save-Screen (Join-Path $shots "bridge-windows-theme-$palette-$sha.png")
-    if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette, a aba Agentes devia aparecer. O que ela diz: $($page.Texts -join ' | ')" }
-    if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette, o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
+    finally {
+      if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+    }
   }
-  finally {
-    if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+  foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"))) {
+    $palette = $sample[0]
+    $side = $sample[1]
+    $here = "Windows: voc$([char]0xEA) est$([char]0xE1) aqui"
+    $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-$side", "--demo-palette", $palette)
+    try {
+      $page = Wait-Page $themed { param($seen) $seen -contains $here } "com --demo-palette $palette ($side)"
+      $said = "Tema na primeira pintura: $palette."
+      $lines = @()
+      $clock = [System.Diagnostics.Stopwatch]::StartNew()
+      while ($clock.Elapsed.TotalSeconds -lt 10) {
+        $lines = @(Get-LinesSince $page.Log $themed.StartTime | Where-Object { $_.EndsWith($said) })
+        if ($lines.Count -gt 0) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      $box = if ($page.Ready) { Set-ShotFrame $themed "com --demo-palette $palette ($side)" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-agents-$side-$palette-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'. O que ela diz: $($page.Texts -join ' | ')" }
+      if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette ($side), o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
+    }
+    finally {
+      if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+    }
   }
   $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
   try {

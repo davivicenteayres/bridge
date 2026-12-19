@@ -1674,19 +1674,55 @@ small {
 }
 
 .theme-thumb {
+  position: relative;
+  display: block;
   width: 100%;
-  height: 52px;
+  height: 46px;
+  overflow: hidden;
   border-radius: var(--corner-control);
 }
 
+.theme-thumb-card {
+  position: absolute;
+  inset: 6px 30px 6px 6px;
+  border-radius: var(--corner-field);
+}
+
+.theme-thumb-dots {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  gap: 4px;
+}
+
+.theme-thumb-dots > span {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--corner-circle);
+}
+
 .bridge-thumb {
-  display: block;
-  background: linear-gradient(
-    135deg,
-    var(--backdrop-blue),
-    var(--backdrop-purple) 55%,
-    var(--backdrop-pink)
-  );
+  --side-base: var(--thumb-bridge-light-base);
+  --side-card: var(--thumb-bridge-light-card);
+  --side-blue: var(--thumb-bridge-light-blue);
+  --side-purple: var(--thumb-bridge-light-purple);
+  --side-pink: var(--thumb-bridge-light-pink);
+  background:
+    linear-gradient(135deg, var(--side-blue), var(--side-purple), var(--side-pink)),
+    var(--side-base);
+}
+
+.bridge-thumb[data-side="dark"] {
+  --side-base: var(--thumb-bridge-dark-base);
+  --side-card: var(--thumb-bridge-dark-card);
+  --side-blue: var(--thumb-bridge-dark-blue);
+  --side-purple: var(--thumb-bridge-dark-purple);
+  --side-pink: var(--thumb-bridge-dark-pink);
+}
+
+.bridge-thumb > .theme-thumb-card {
+  background: var(--side-card);
 }
 
 .warm-screen {
