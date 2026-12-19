@@ -287,6 +287,22 @@ function Get-WindowAt([int]$x, [int]$y) {
   return @{ Handle = $handle; Class = $class.ToString() }
 }
 
+function Get-ScreenColor([int]$x, [int]$y) {
+  $bitmap = New-Object System.Drawing.Bitmap 1, 1
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  $graphics.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size 1, 1))
+  $color = $bitmap.GetPixel(0, 0)
+  $graphics.Dispose()
+  $bitmap.Dispose()
+  return $color
+}
+
+function Get-ButtonLight($spot) {
+  $inside = Get-ScreenColor ([int]$spot.X + 6) ([int]$spot.Y + 6)
+  $outside = Get-ScreenColor ([int]($spot.X - $spot.Width - 8)) ([int]$spot.Y + 6)
+  return [Math]::Abs($inside.R - $outside.R) + [Math]::Abs($inside.G - $outside.G) + [Math]::Abs($inside.B - $outside.B)
+}
+
 function Test-SnapOverlay([System.Diagnostics.Process]$app, [string]$what, [string]$shot) {
   $grow = "Maximizar a janela"
   $shrink = "Restaurar a janela"
@@ -303,8 +319,17 @@ function Test-SnapOverlay([System.Diagnostics.Process]$app, [string]$what, [stri
   $beside = Get-WindowAt ([int]($cx - $spot.Width)) $cy
   if ($beside.Class -eq "BridgeSnapOverlay") { throw "$what, no botão de minimizar, ao lado, a BridgeSnapOverlay não devia estar por cima." }
   Write-Host "$what, no '$grow' ($cx, $cy) fica a BridgeSnapOverlay, que responde HTMAXBUTTON; ao lado, '$($beside.Class)'."
+  # O ponteiro sai de perto antes: pôr o ponteiro onde ele já está não move nada, e a janela dos snap
+  # layouts só ouve a entrada quando ele se mexe.
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($spot.X - 300)), ([int]($spot.Y + 300))
+  Start-Sleep -Milliseconds 800
+  $away = Get-ButtonLight $spot
+  if ($away -gt 12) { throw "$what, com o ponteiro longe, o '$grow' devia estar apagado, e está aceso (diferença de cor $away)." }
   [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $cx, $cy
   Start-Sleep -Milliseconds 1500
+  $lit = Get-ButtonLight $spot
+  if ($lit -le 12) { throw "$what, com o ponteiro parado em cima, o '$grow' devia acender, como no :hover, e segue apagado (diferença de cor $lit; longe, $away)." }
+  Write-Host "$what, o '$grow' acende com o ponteiro em cima (diferença de cor $lit; longe, $away)."
   Save-Screen (Join-Path $shots $shot) (Get-BridgeWindow $app).Current.BoundingRectangle
   [Smoke.Snap]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
   [Smoke.Snap]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
