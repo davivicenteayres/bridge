@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   BRIDGE_THEME,
   chosenTheme,
@@ -178,5 +179,35 @@ test("a book with a broken theme, a repeated id or a missing token reads as noth
     }),
   ).toBeNull();
   expect(parseThemeBook({ tokens: ["bg"], themes: [] })).toBeNull();
+  expect(parseThemeBook({ tokens: [...tokens, "x;y"], themes: [] })).toBeNull();
+  expect(parseThemeBook({ tokens: [...tokens, "bg"], themes: [] })).toBeNull();
+  expect(parseThemeBook({ tokens, themes: [{ ...good, name: "  " }] })).toBeNull();
   expect(parseThemeBook(null)).toBeNull();
+});
+
+test("every theme variable the tokens read comes in the first paint of every theme", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const read = new Set(
+    [...css.matchAll(/var\(--theme-([a-z0-9-]+)\)/g)].map((match) => match[1] ?? ""),
+  );
+  expect(read.size).toBeGreaterThanOrEqual(15);
+  const painted = new Set([
+    ...(book?.tokens ?? []),
+    "on-accent",
+    "live-text",
+    "decide-text",
+    "alert-text",
+  ]);
+  expect([...read].filter((name) => !painted.has(name))).toEqual([]);
+});
+
+test("a chosen theme changes the tokens only through the data-theme mark", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).not.toContain("--theme-");
+  const start = css.indexOf(":root[data-theme] {");
+  expect(start).toBeGreaterThan(0);
+  const block = css.slice(start, css.indexOf("}", start));
+  expect(css.replace(block, "")).not.toContain("--theme-");
+  expect(css.indexOf(":root[data-theme] {")).toBeLessThan(css.indexOf(":root[data-glass] {"));
 });

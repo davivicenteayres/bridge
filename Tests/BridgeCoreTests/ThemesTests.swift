@@ -96,6 +96,7 @@ import Testing
             (try edited { $0.themes[0].derived["live-text"] = "#FFF" }, "derived não é"),
             (try edited { $0.themes += $0.themes }, "se repete"),
             (try edited { $0.tokens = ["bg"] }, "falta o token"),
+            (try edited { $0.tokens.append("x;y") }, "sai da forma"),
         ]
         for (data, reason) in cases {
             let decoded = try JSONDecoder().decode(ThemeBook.self, from: data)

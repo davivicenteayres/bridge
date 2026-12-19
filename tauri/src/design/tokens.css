@@ -55,6 +55,11 @@
   --role-releaser: light-dark(#0f8a78, #38d9a9);
   --role-none: light-dark(#6b7280, #a6adbb);
 
+  --green-text: var(--green);
+  --orange-text: var(--orange);
+
+  --ink: CanvasText;
+  --canvas: Canvas;
   --secondary: color-mix(in srgb, CanvasText 62%, transparent);
   --tertiary: color-mix(in srgb, CanvasText 40%, transparent);
   --fill: color-mix(in srgb, CanvasText 10%, transparent);
@@ -118,6 +123,32 @@
   :root {
     --backdrop-tint: 0.22;
   }
+}
+
+:root[data-theme] {
+  --accent: var(--theme-accent);
+  --on-accent: var(--theme-on-accent);
+  --green: var(--theme-live);
+  --orange: var(--theme-decide);
+  --red: var(--theme-alert);
+  --badge-red: var(--theme-alert);
+  --green-text: var(--theme-live-text);
+  --orange-text: var(--theme-decide-text);
+  --ink: var(--theme-ink);
+  --canvas: var(--theme-bg);
+  --secondary: var(--theme-ink-2);
+  --tertiary: var(--theme-ink-3);
+  --fill: var(--theme-wash-2);
+  --selected-fill: var(--theme-line-2);
+  --backdrop-base: var(--theme-bg);
+  --backdrop-blue: var(--theme-c-blue);
+  --backdrop-purple: var(--theme-c-violet);
+  --backdrop-pink: var(--theme-c-pink);
+  --backdrop-green: var(--theme-c-green);
+  --scrim: var(--theme-scrim);
+  --menu-surface: var(--theme-bg-3);
+  --glass: rgb(from var(--theme-bg-2) r g b / 0.86);
+  --glass-edge: var(--theme-line-2);
 }
 
 :root[data-glass] {

@@ -124,6 +124,50 @@ pub fn demo_glass<S: AsRef<str>>(
         .and_then(|word| crate::glass::Glass::from_word(word.as_ref()))
 }
 
+pub const DEMO_PALETTE_FLAG: &str = "--demo-palette";
+
+pub fn demo_palette<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    words
+        .iter()
+        .position(|word| word.as_ref() == DEMO_PALETTE_FLAG)
+        .and_then(|at| words.get(at + 1))
+        .map(|word| word.as_ref().to_owned())
+        .filter(|id| crate::themes::is_theme_id(id))
+}
+
+pub const DEMO_TEXT_SIZE_FLAG: &str = "--demo-text-size";
+pub const DEMO_MOTION_FLAG: &str = "--demo-motion";
+
+fn demo_word<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>, flag: &str) -> Option<String> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    if !wants_demo(words.iter().map(AsRef::as_ref)) {
+        return None;
+    }
+    words
+        .iter()
+        .position(|word| word.as_ref() == flag)
+        .and_then(|at| words.get(at + 1))
+        .map(|word| word.as_ref().to_owned())
+}
+
+pub fn demo_text_size<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Option<crate::text_size::TextSize> {
+    demo_word(arguments, DEMO_TEXT_SIZE_FLAG)
+        .and_then(|word| crate::text_size::TextSize::from_word(&word))
+}
+
+pub fn demo_motion<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Option<crate::text_size::Motion> {
+    demo_word(arguments, DEMO_MOTION_FLAG)
+        .and_then(|word| crate::text_size::Motion::from_word(&word))
+}
+
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
 
 pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -1057,6 +1101,46 @@ mod tests {
             None
         );
         assert_eq!(demo_glass(["bridge", "--demo", "--demo-glass"]), None);
+        assert_eq!(
+            demo_palette(["bridge", "--demo", "--demo-palette", "channels-dark"]).as_deref(),
+            Some("channels-dark")
+        );
+        assert_eq!(
+            demo_palette(["bridge", "--demo-palette", "channels-dark"]),
+            None
+        );
+        assert_eq!(
+            demo_palette(["bridge", "--demo", "--demo-palette", "../x"]),
+            None
+        );
+        assert_eq!(demo_palette(["bridge", "--demo", "--demo-palette"]), None);
+        assert_eq!(
+            demo_text_size(["bridge", "--demo", "--demo-text-size", "maximo"]),
+            Some(crate::text_size::TextSize::Maximo)
+        );
+        assert_eq!(
+            demo_text_size(["bridge", "--demo-text-size", "maximo"]),
+            None
+        );
+        for odd in ["Maximo", "1.45", "máximo", ""] {
+            assert_eq!(
+                demo_text_size(["bridge", "--demo", "--demo-text-size", odd]),
+                None
+            );
+        }
+        assert_eq!(
+            demo_text_size(["bridge", "--demo", "--demo-text-size"]),
+            None
+        );
+        assert_eq!(
+            demo_motion(["bridge", "--demo", "--demo-motion", "reduzido"]),
+            Some(crate::text_size::Motion::Reduzido)
+        );
+        assert_eq!(demo_motion(["bridge", "--demo-motion", "reduzido"]), None);
+        assert_eq!(
+            demo_motion(["bridge", "--demo", "--demo-motion", "reduced"]),
+            None
+        );
         assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
         assert!(wants_demo_build_alert([
             "bridge",

@@ -2,7 +2,7 @@
   color-scheme: light dark;
   font-family: var(--font-text);
   font-size: var(--text-body);
-  color: CanvasText;
+  color: var(--ink);
 }
 
 * {
@@ -129,7 +129,7 @@ small {
 }
 
 .refresh:hover:not(:disabled) {
-  color: CanvasText;
+  color: var(--ink);
 }
 
 .refresh:disabled {
@@ -196,7 +196,7 @@ small {
 }
 
 .tab.on {
-  color: CanvasText;
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -281,7 +281,7 @@ small {
 
 .pill.green,
 .pill.here {
-  color: var(--green);
+  color: var(--green-text);
   background: color-mix(in srgb, var(--green) 15%, transparent);
 }
 
@@ -292,7 +292,7 @@ small {
 }
 
 .pill.orange {
-  color: var(--orange);
+  color: var(--orange-text);
   background: color-mix(in srgb, var(--orange) 15%, transparent);
 }
 
@@ -308,8 +308,8 @@ small {
 }
 
 .capsule {
-  height: 30px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 4px 14px;
   border: 0;
   border-radius: var(--corner-capsule);
   background: var(--glass);
@@ -324,8 +324,8 @@ small {
 }
 
 .capsule.big {
-  height: 46px;
-  padding: 0 24px;
+  min-height: 46px;
+  padding: 4px 24px;
   font-size: var(--text-title3);
 }
 
@@ -603,7 +603,7 @@ small {
   border-radius: var(--corner-capsule);
   font-size: var(--text-callout);
   font-weight: 600;
-  color: var(--orange);
+  color: var(--orange-text);
   background: color-mix(in srgb, var(--orange) 15%, transparent);
 }
 
@@ -708,7 +708,7 @@ small {
   width: 16px;
   height: 16px;
   border-radius: var(--corner-circle);
-  background: Canvas;
+  background: var(--canvas);
   box-shadow: 0 1px 2px var(--glass-shadow);
 }
 
@@ -875,7 +875,7 @@ small {
   padding: 5px 9px;
   border: 1px solid var(--fill);
   border-radius: var(--corner-field);
-  background: color-mix(in srgb, Canvas 35%, transparent);
+  background: color-mix(in srgb, var(--canvas) 35%, transparent);
 }
 
 .preset-field input:not([type]):focus-visible,
@@ -1199,7 +1199,7 @@ small {
 }
 
 .capsule.small {
-  height: 26px;
+  min-height: 26px;
   font-size: var(--text-callout);
 }
 

@@ -25,6 +25,7 @@ export type LeftOut = { id: string; name: string; why: string };
 export type ThemeBook = { tokens: string[]; themes: ColorTheme[]; left: LeftOut[] };
 
 const themeId = /^[a-z0-9-]{1,64}$/;
+const tokenName = /^[a-z0-9-]{1,32}$/;
 const hex = /^#[0-9a-f]{6}$/;
 const rgba = /^rgb\((\d{1,3}) (\d{1,3}) (\d{1,3}) \/ (0|1|0?\.\d{1,4})\)$/;
 
@@ -69,7 +70,7 @@ function readTheme(value: unknown, tokens: string[]): ColorTheme | null {
   if (!isRecord(value)) return null;
   const { id, name, appearance, colors } = value;
   if (typeof id !== "string" || !isThemeId(id) || id === BRIDGE_THEME) return null;
-  if (typeof name !== "string" || name.length === 0) return null;
+  if (typeof name !== "string" || name.trim().length === 0) return null;
   const side: ThemeSide | null =
     appearance === "dark" || appearance === "light" ? appearance : null;
   if (side === null) return null;
@@ -108,6 +109,9 @@ export function parseThemeBook(value: unknown): ThemeBook | null {
   const left = value["left"] ?? [];
   if (tokens === null || !Array.isArray(themes) || !Array.isArray(left)) return null;
   if (!measuredTokens.every((token) => tokens.includes(token))) return null;
+  if (!tokens.every((token) => tokenName.test(token)) || new Set(tokens).size !== tokens.length) {
+    return null;
+  }
   const read = themes.map((theme) => readTheme(theme, tokens));
   const kept = read.filter((theme): theme is ColorTheme => theme !== null);
   const ids = new Set(kept.map((theme) => theme.id));
