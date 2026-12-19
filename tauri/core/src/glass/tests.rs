@@ -21,7 +21,30 @@ fn windows_11_with_transparency_has_both_effects() {
     assert_eq!(WIN11.effect(Some(Glass::Mica)), Some(Glass::Mica));
     assert_eq!(WIN11.effect(Some(Glass::Acrylic)), Some(Glass::Acrylic));
     assert_eq!(WIN11.effect(Some(Glass::Nenhum)), None);
-    assert_eq!(WIN11.effect(None), None);
+}
+
+#[test]
+fn who_never_chose_gets_acrylic_and_a_saved_choice_stays() {
+    assert_eq!(Glass::DEFAULT, Glass::Acrylic);
+    assert_eq!(WIN11.effect(None), Some(Glass::Acrylic));
+    assert_eq!(WIN11.effect(Some(Glass::Mica)), Some(Glass::Mica));
+    assert_eq!(WIN11.effect(Some(Glass::Nenhum)), None);
+}
+
+#[test]
+fn without_acrylic_in_windows_the_default_falls_back_like_a_chosen_acrylic() {
+    let old = WindowsLooks {
+        build: Some(16_299),
+        transparency: Some(true),
+    };
+    let off = WindowsLooks {
+        build: Some(26_100),
+        transparency: Some(false),
+    };
+    for looks in [old, off, WindowsLooks::default()] {
+        assert_eq!(looks.effect(None), looks.effect(Some(Glass::Acrylic)));
+        assert_eq!(looks.effect(None), None);
+    }
 }
 
 #[test]
@@ -79,7 +102,8 @@ fn the_choices_are_the_three_with_the_chosen_one_and_the_reason() {
             (Glass::Nenhum, false, false)
         ]
     );
-    assert!(choices(WIN11, None)[2].chosen);
+    let never = choices(WIN11, None);
+    assert!(never[1].chosen && !never[0].chosen && !never[2].chosen);
 }
 
 #[test]
@@ -135,7 +159,8 @@ fn a_change_waits_for_the_next_opening() {
         transparency: Some(false),
     };
     assert!(!glass_view(off, Some(Glass::Mica), None).next_opening);
-    assert!(!glass_view(WIN11, None, None).next_opening);
+    assert!(!glass_view(WIN11, None, Some(Glass::Acrylic)).next_opening);
+    assert!(glass_view(WIN11, None, None).next_opening);
 }
 
 #[test]
