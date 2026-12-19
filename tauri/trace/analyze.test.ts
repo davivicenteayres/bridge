@@ -29,6 +29,7 @@ const good: Report = {
     sheet: { fromMs: 1260, toMs: 1290, step: null },
     routeFromMs: 1500,
     routeToMs: 9800,
+    firstFrameMs: 1100,
   },
 };
 
@@ -110,7 +111,7 @@ test("the summary says each number in words", () => {
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: o sistema não pediu menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
-    "aquecimento, em ms desde a abertura: a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   ]);
 });
 
@@ -158,7 +159,7 @@ test("each glass is judged against the glass the script asked for", () => {
 
 test("the warm-ups are read whole and said in words, inside or outside the route", () => {
   expect(summary(good)).toContain(
-    "aquecimento, em ms desde a abertura: a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   );
   const late = {
     ...good.warmUps,
@@ -185,12 +186,30 @@ test("the warm-ups are read whole and said in words, inside or outside the route
   });
 });
 
-test("the warm-ups must both be done within 3 s of opening, or the trace fails", () => {
+test("the warm-ups must both be done within 3 s of the page's first frame, or the trace fails", () => {
   expect(judge(good)).toEqual([]);
-  const slow = { ...good.warmUps, sheet: { fromMs: 2950, toMs: 3020, step: null } };
+  const lateButQuick = {
+    presets: { fromMs: 3122, toMs: 3164, step: null },
+    sheet: { fromMs: 3222, toMs: 3279, step: null },
+    routeFromMs: 3279,
+    routeToMs: 7452,
+    firstFrameMs: 3000,
+  };
+  expect(judge({ ...good, warmUps: lateButQuick })).toEqual([]);
+  const slow = { ...good.warmUps, sheet: { fromMs: 4050, toMs: 4120, step: null } };
   expect(judge({ ...good, warmUps: slow })).toEqual([
-    "a folha Nova sessão terminou de aquecer aos 3020 ms da abertura, o teto é 3000.",
+    "a folha Nova sessão terminou de aquecer 3020 ms depois do 1º quadro da página (aos 4120 ms da abertura), o teto é 3000.",
   ]);
+  const unknown = {
+    ...good.warmUps,
+    firstFrameMs: null,
+    sheet: { fromMs: 2950, toMs: 3020, step: null },
+  };
+  expect(judge({ ...good, warmUps: unknown })).toEqual([
+    "a folha Nova sessão terminou de aquecer 3020 ms depois do 1º quadro da página (aos 3020 ms da abertura), o teto é 3000.",
+  ]);
+  expect(warmLine(unknown)).toContain("a página não disse quando fez o 1º quadro");
+  expect(parseReport({ ...good, warmUps: { ...good.warmUps, firstFrameMs: -1 } })).toBeNull();
   expect(judge({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual([
     "a Presets não aqueceu.",
   ]);

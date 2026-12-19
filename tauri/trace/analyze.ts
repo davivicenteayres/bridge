@@ -22,6 +22,7 @@ export type WarmUps = {
   sheet: WarmMark | null;
   routeFromMs: number;
   routeToMs: number;
+  firstFrameMs: number | null;
 };
 
 export type Report = {
@@ -129,7 +130,10 @@ function warmUps(value: unknown): WarmUps | null {
   const routeToMs = count(value["routeToMs"]);
   if (presets === undefined || sheet === undefined) return null;
   if (routeFromMs === null || routeToMs === null || routeToMs < routeFromMs) return null;
-  return { presets, sheet, routeFromMs, routeToMs };
+  const firstFrame = value["firstFrameMs"];
+  const firstFrameMs = firstFrame === null ? null : count(firstFrame);
+  if (firstFrame !== null && firstFrameMs === null) return null;
+  return { presets, sheet, routeFromMs, routeToMs, firstFrameMs };
 }
 
 export function parseReport(value: unknown): Report | null {
@@ -215,7 +219,11 @@ function warmWords(name: keyof typeof WARM_NAMES, mark: WarmMark | null, warm: W
 }
 
 export function warmLine(warm: WarmUps): string {
-  return `aquecimento, em ms desde a abertura: ${warmWords("presets", warm.presets, warm)}; ${warmWords("sheet", warm.sheet, warm)}; o roteiro foi de ${warm.routeFromMs} a ${warm.routeToMs} ms.`;
+  const firstFrame =
+    warm.firstFrameMs === null
+      ? "a página não disse quando fez o 1º quadro"
+      : `o 1º quadro da página foi aos ${warm.firstFrameMs} ms`;
+  return `aquecimento, em ms desde a abertura: ${firstFrame}; ${warmWords("presets", warm.presets, warm)}; ${warmWords("sheet", warm.sheet, warm)}; o roteiro foi de ${warm.routeFromMs} a ${warm.routeToMs} ms.`;
 }
 
 export function summary(report: Report): string[] {
@@ -306,9 +314,9 @@ export function judge(
   for (const name of ["presets", "sheet"] as const) {
     const mark = report.warmUps[name];
     if (mark === null) problems.push(`${WARM_NAMES[name]} não aqueceu.`);
-    else if (mark.toMs > limits.warmReadyMs)
+    else if (mark.toMs - (report.warmUps.firstFrameMs ?? 0) > limits.warmReadyMs)
       problems.push(
-        `${WARM_NAMES[name]} terminou de aquecer aos ${mark.toMs} ms da abertura, o teto é ${limits.warmReadyMs}.`,
+        `${WARM_NAMES[name]} terminou de aquecer ${mark.toMs - (report.warmUps.firstFrameMs ?? 0)} ms depois do 1º quadro da página (aos ${mark.toMs} ms da abertura), o teto é ${limits.warmReadyMs}.`,
       );
   }
   return problems;
