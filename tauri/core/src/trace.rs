@@ -78,6 +78,7 @@ pub struct TraceReport {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WarmMark {
     pub from_ms: u32,
+    pub commit_ms: u32,
     pub to_ms: u32,
     pub step: Option<String>,
 }
@@ -144,7 +145,8 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     }
     let warm = [&report.warm_ups.presets, &report.warm_ups.sheet];
     if warm.iter().copied().flatten().any(|mark| {
-        mark.to_ms < mark.from_ms
+        mark.commit_ms < mark.from_ms
+            || mark.to_ms < mark.commit_ms
             || mark
                 .step
                 .as_deref()
@@ -162,7 +164,7 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     let warm_numbers = warm
         .into_iter()
         .flatten()
-        .flat_map(|mark| [mark.from_ms, mark.to_ms])
+        .flat_map(|mark| [mark.from_ms, mark.commit_ms, mark.to_ms])
         .chain([report.warm_ups.route_from_ms, report.warm_ups.route_to_ms])
         .chain(report.warm_ups.first_frame_ms);
     let frame_numbers = report.slow_frames.iter().flat_map(|frame| {
@@ -247,11 +249,13 @@ mod tests {
             warm_ups: WarmUps {
                 presets: Some(WarmMark {
                     from_ms: 1210,
+                    commit_ms: 1225,
                     to_ms: 1245,
                     step: None,
                 }),
                 sheet: Some(WarmMark {
                     from_ms: 1260,
+                    commit_ms: 1270,
                     to_ms: 1290,
                     step: Some("aba Ponte".to_owned()),
                 }),
@@ -370,6 +374,16 @@ mod tests {
             mark.to_ms = 1000;
         }
         assert!(report_line(&backwards).is_err());
+        let mut early_commit = report();
+        if let Some(mark) = early_commit.warm_ups.presets.as_mut() {
+            mark.commit_ms = 1200;
+        }
+        assert!(report_line(&early_commit).is_err());
+        let mut late_commit = report();
+        if let Some(mark) = late_commit.warm_ups.presets.as_mut() {
+            mark.commit_ms = 1300;
+        }
+        assert!(report_line(&late_commit).is_err());
         let mut elsewhere = report();
         if let Some(mark) = elsewhere.warm_ups.sheet.as_mut() {
             mark.step = Some("C:\\Users".to_owned());

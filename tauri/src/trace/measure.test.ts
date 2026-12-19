@@ -68,21 +68,25 @@ test("a warm-up is marked with the step it overlapped, and the route runs from t
     { step: "aba Ponte", from: 1500.4, to: 1810 },
     { step: "aba Pedidos", from: 2110, to: 2480.6 },
   ];
-  expect(warmMark({ fromMs: 1200, toMs: 1240 }, windows)).toEqual({
+  expect(warmMark({ fromMs: 1200, commitMs: 1220, toMs: 1240 }, windows)).toEqual({
     fromMs: 1200,
+    commitMs: 1220,
     toMs: 1240,
     step: null,
   });
-  expect(warmMark({ fromMs: 1790, toMs: 1830 }, windows)?.step).toBe("aba Ponte");
-  expect(warmMark({ fromMs: 1900, toMs: 1940 }, windows)?.step).toBeNull();
+  expect(warmMark({ fromMs: 1790, commitMs: 1810, toMs: 1830 }, windows)?.step).toBe("aba Ponte");
+  expect(warmMark({ fromMs: 1900, commitMs: 1920, toMs: 1940 }, windows)?.step).toBeNull();
   expect(warmMark(null, windows)).toBeNull();
-  expect(warmMark({ fromMs: 1470, toMs: 1500 }, windows)?.step).toBeNull();
-  expect(warmMark({ fromMs: 1470, toMs: 1501 }, windows)?.step).toBe("aba Ponte");
+  expect(warmMark({ fromMs: 1470, commitMs: 1485, toMs: 1500 }, windows)?.step).toBeNull();
+  expect(warmMark({ fromMs: 1470, commitMs: 1485, toMs: 1501 }, windows)?.step).toBe("aba Ponte");
   expect(
-    warmUps({ presets: null, sheet: { fromMs: 2200, toMs: 2230 }, firstFrameMs: 900 }, windows),
+    warmUps(
+      { presets: null, sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230 }, firstFrameMs: 900 },
+      windows,
+    ),
   ).toEqual({
     presets: null,
-    sheet: { fromMs: 2200, toMs: 2230, step: "aba Pedidos" },
+    sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230, step: "aba Pedidos" },
     routeFromMs: 1500,
     routeToMs: 2481,
     firstFrameMs: 900,
@@ -245,8 +249,8 @@ const waitNoTime = () => Promise.resolve();
 
 test("the route waits for the warm-ups, at most 5 s, and a warm-up that never ends counts as not warmed", async () => {
   const spans = {
-    presets: { fromMs: 300, toMs: 360 },
-    sheet: { fromMs: 360, toMs: 400 },
+    presets: { fromMs: 300, commitMs: 330, toMs: 360 },
+    sheet: { fromMs: 360, commitMs: 380, toMs: 400 },
     firstFrameMs: 250,
   };
   const waited: number[] = [];

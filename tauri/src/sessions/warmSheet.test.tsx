@@ -55,19 +55,22 @@ test("the warm sheet is the real card with the dialog's classes but no dialog, w
 test("the hidden sheet mounts only when the page is idle and leaves after two frames", async () => {
   const { timers, idle, runFrame } = fakeTimers();
   const said: string[] = [];
-  const mount: SheetMount = (sheet) => {
+  const commits: (() => void)[] = [];
+  const mount: SheetMount = (sheet, committed) => {
     said.push(`montou ${sheet.presetId}`);
+    commits.push(committed);
     return () => said.push("desmontou");
   };
   const warmed = warmNewSessionSheet(seen, timers, mount);
   expect(said).toEqual([]);
   idle.shift()?.();
   expect(said).toEqual(["montou builder"]);
+  commits[0]?.();
   runFrame();
   expect(said).toEqual(["montou builder"]);
   runFrame();
   expect(said).toEqual(["montou builder", "desmontou"]);
-  expect(await warmed).toEqual({ fromMs: 1016, toMs: 1033 });
+  expect(await warmed).toEqual({ fromMs: 1016, commitMs: 1033, toMs: 1049 });
 });
 
 test("without a list already seen the sheet is not warmed, and nothing is mounted", async () => {

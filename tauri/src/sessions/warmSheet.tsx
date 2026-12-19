@@ -31,7 +31,7 @@ export function warmSheetState(presets: PresetsState): Sheet | null {
   };
 }
 
-export type SheetMount = (sheet: Sheet) => () => void;
+export type SheetMount = (sheet: Sheet, committed: () => void) => () => void;
 
 export function warmSheetScreen(sheet: Sheet) {
   return (
@@ -46,7 +46,8 @@ export function warmSheetScreen(sheet: Sheet) {
   );
 }
 
-export const hiddenSheetMount: SheetMount = (sheet) => hiddenRender(warmSheetScreen(sheet));
+export const hiddenSheetMount: SheetMount = (sheet, committed) =>
+  hiddenRender(warmSheetScreen(sheet), committed);
 
 export function warmNewSessionSheet(
   presets: PresetsState,
@@ -55,5 +56,5 @@ export function warmNewSessionSheet(
 ): Promise<WarmSpan | null> {
   const sheet = warmSheetState(presets);
   if (sheet === null) return Promise.resolve(null);
-  return warmOnce(() => mount(sheet), timers);
+  return warmOnce((committed) => mount(sheet, committed), timers);
 }
