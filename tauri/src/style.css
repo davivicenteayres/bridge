@@ -309,7 +309,7 @@ small {
 
 .capsule {
   min-height: 30px;
-  padding: 0 14px;
+  padding: 4px 14px;
   border: 0;
   border-radius: var(--corner-capsule);
   background: var(--glass);
@@ -325,7 +325,7 @@ small {
 
 .capsule.big {
   min-height: 46px;
-  padding: 0 24px;
+  padding: 4px 24px;
   font-size: var(--text-title3);
 }
 
