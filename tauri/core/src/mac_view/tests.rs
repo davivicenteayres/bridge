@@ -9,10 +9,10 @@ use tokio::sync::Semaphore;
 
 use super::{
     BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
-    MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat, MacSeats,
-    MacSessions, MacSettings, MacSource, MacStatus, MacStuck, MacStuckCrossing, MacWatch, Moment,
-    Mood, NO_ANSWER, NO_ANSWER_YET, ProjectFolder, STUCK_NOTE, StuckCard, WindowsHello, ago,
-    read_over_elo,
+    MacCardAgent, MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat,
+    MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacStuck, MacStuckCrossing, MacWatch,
+    Moment, Mood, NO_ANSWER, NO_ANSWER_YET, ProjectFolder, STUCK_NOTE, StuckCard, WindowsHello,
+    ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -260,6 +260,31 @@ async fn a_linked_mac_that_never_answers_says_so_instead_of_asking_to_link_the_b
     assert_eq!(stopped.problem.as_deref(), Some(NO_ANSWER));
 }
 
+#[tokio::test]
+async fn only_a_linked_mac_that_does_not_answer_is_marked_as_not_answering() {
+    let (quiet, at) = watching([Err(MacProblem::NoAnswer)]).await;
+    assert!(quiet.view(at(0)).no_answer);
+    let (dropped, at) = watching([Err(MacProblem::NotLinked)]).await;
+    assert!(!dropped.view(at(0)).no_answer);
+    let (refused, at) = watching([Err(MacProblem::Failed(
+        "O Mac recusou a leitura.".to_owned(),
+    ))])
+    .await;
+    assert!(!refused.view(at(0)).no_answer);
+
+    let watch = MacWatch::default();
+    let at = clock();
+    let mac = QueuedMac::new([Ok(reading()), Err(MacProblem::NoAnswer), Ok(reading())]);
+    watch.refresh(&mac, at(0)).await;
+    assert!(!watch.view(at(1)).no_answer);
+    watch.refresh(&mac, at(15)).await;
+    let stopped = watch.view(at(16));
+    assert_eq!(stopped.link, Link::Stale);
+    assert!(stopped.no_answer);
+    watch.refresh(&mac, at(30)).await;
+    assert!(!watch.view(at(31)).no_answer);
+}
+
 #[test]
 fn a_read_that_times_out_is_a_mac_that_did_not_answer_not_a_dropped_link() {
     assert_eq!(super::problem_of(EloError::TimedOut), MacProblem::NoAnswer);
@@ -360,6 +385,75 @@ async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
             task: Some("Exportar em PDF".to_owned()),
             mood: Mood::NeedsYou,
         }]
+    );
+}
+
+#[tokio::test]
+async fn the_mac_card_shows_every_session_by_name_and_only_the_ones_on_the_ponte_come() {
+    let (watch, at) = watching([Ok(reading())]).await;
+    let card = watch.view(at(0)).card;
+    let names: Vec<(&str, &str, bool, bool)> = card
+        .iter()
+        .map(|shown| {
+            (
+                shown.agent.name.as_str(),
+                shown.under.as_str(),
+                shown.comes,
+                shown.in_terminal,
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("@b2", "sem tarefa", true, false),
+            ("@b1", "Busca nas notas", true, false),
+            ("web-server-rev", "web-server", false, false),
+            ("web-server-exp", "web-server", false, true),
+        ]
+    );
+    assert_eq!(
+        card[1],
+        MacCardAgent {
+            agent: MacAgent {
+                session: Some("aa11bb22-0000-4000-8000-00000000b001".to_owned()),
+                name: "@b1".to_owned(),
+                role: Some(AgentRole::Builder),
+                project: "side-project".to_owned(),
+                task: Some("Busca nas notas".to_owned()),
+                mood: Mood::Working,
+            },
+            under: "Busca nas notas".to_owned(),
+            in_terminal: false,
+            comes: true,
+        }
+    );
+    let shown = serde_json::to_value(&card[3]).expect("the card agent serializes");
+    assert_eq!(shown["name"], "web-server-exp");
+    assert_eq!(shown["inTerminal"], true);
+    assert_eq!(shown["comes"], false);
+}
+
+#[tokio::test]
+async fn a_resting_seat_says_so_and_a_seat_without_a_state_shows_the_project() {
+    let seats = r#"{"channels":true,"seats":[
+{"channel":"side-project","handle":"b1","needsPerson":false,"running":true,"session":"aa11bb22-0000-4000-8000-00000000b001","state":"idle"},
+{"channel":"side-project","handle":"b2","needsPerson":false,"running":true,"session":"cc33dd44-0000-4000-8000-00000000b002"}
+]}"#;
+    let read = MacReading {
+        seats: serde_json::from_str::<MacSeats>(seats).expect("the seats read"),
+        ..reading()
+    };
+    let (watch, at) = watching([Ok(read)]).await;
+    let under: Vec<String> = watch
+        .view(at(0))
+        .card
+        .into_iter()
+        .map(|shown| shown.under)
+        .collect();
+    assert_eq!(
+        under,
+        ["side-project", "descansando", "web-server", "web-server"]
     );
 }
 

@@ -7,9 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --deny-warnings src trace vite.config.ts",
-    "format": "oxfmt src trace vite.config.ts index.html",
-    "format:check": "oxfmt --check src trace vite.config.ts index.html",
+    "lint": "oxlint --deny-warnings src trace tools vite.config.ts",
+    "format": "oxfmt src trace tools vite.config.ts index.html",
+    "format:check": "oxfmt --check src trace tools vite.config.ts index.html",
     "test": "bun test",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun test",
     "tauri": "tauri"
