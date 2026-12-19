@@ -57,9 +57,14 @@ import Testing
         #expect(ThemeChoice.demo(["--demo", ThemeChoice.demoFlag, "x/../y"]) == ThemeChoice())
     }
 
-    @Test func theFourOfferedThemesAreInTheFileOnTheirSide() {
-        #expect(ThemeChoice.offered(in: book, side: .dark).map(\.id) == ["channels-dark", "nocturne-rose"])
-        #expect(ThemeChoice.offered(in: book, side: .light).map(\.id) == ["channels-light", "sunlit-parchment"])
+    @Test func eachSideOffersEveryThemeInTheFileOnItsSideAllOnceLikeWindows() {
+        let dark = ThemeChoice.offered(in: book, side: .dark)
+        let light = ThemeChoice.offered(in: book, side: .light)
+        #expect(book.themes.count == 44)
+        #expect(dark.allSatisfy { $0.appearance == .dark })
+        #expect(light.allSatisfy { $0.appearance == .light })
+        #expect((dark + light).map(\.id).sorted() == book.ids.sorted())
+        #expect(dark.map(\.id) == book.themes.filter { $0.appearance == .dark }.map(\.id))
     }
 
     @Test func aSavedChoiceReadsBackTheSame() {

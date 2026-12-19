@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppearanceCardView } from "./AppearanceCard.tsx";
 import {
   appearanceTexts,
-  enabledThemes,
   paintTheme,
   parseAppearance,
   themeBook,
@@ -45,32 +45,41 @@ test("only a known mode and a theme id or nothing come in as the appearance", ()
   expect(parseAppearance(null)).toBeNull();
 });
 
-test("the four themes on until the sample is approved are the lead's, and all are in the file", () => {
-  expect([...enabledThemes]).toEqual([
-    "channels-dark",
-    "channels-light",
-    "nocturne-rose",
-    "sunlit-parchment",
-  ]);
-  for (const id of enabledThemes)
-    expect(themeBook.themes.some((theme) => theme.id === id)).toBe(true);
+test("each picker offers every theme in the file on its own side, all 44 once, as the Mac does", () => {
+  const dark = themeItems(themeBook, "dark", "").slice(1);
+  const light = themeItems(themeBook, "light", "").slice(1);
+  expect(themeBook.themes).toHaveLength(44);
+  expect(dark.every((item) => item.theme?.appearance === "dark")).toBe(true);
+  expect(light.every((item) => item.theme?.appearance === "light")).toBe(true);
+  expect([...dark, ...light].map((item) => item.id).toSorted()).toEqual(
+    themeBook.themes.map((theme) => theme.id).toSorted(),
+  );
 });
 
-test("each side lists the Bridge look first, then only its own turned-on themes, and the search finds by name", () => {
-  expect(themeItems(themeBook, "dark", "").map((item) => item.id)).toEqual([
-    "bridge",
-    "channels-dark",
-    "nocturne-rose",
-  ]);
-  expect(themeItems(themeBook, "light", "").map((item) => item.id)).toEqual([
-    "bridge",
-    "channels-light",
-    "sunlit-parchment",
-  ]);
+test("the Mac offers the same themes: it filters the same Resources/themes.json by side, with no list of its own", () => {
+  const swift = readFileSync(
+    new URL("../../../Sources/BridgeCore/ThemeChoice.swift", import.meta.url),
+    "utf8",
+  );
+  expect(swift).toContain(
+    "public static func offered(in book: ThemeBook, side: ThemeSide) -> [ColorTheme] {\n        book.themes.filter { $0.appearance == side }\n    }",
+  );
+  for (const theme of themeBook.themes) expect(swift).not.toContain(`"${theme.id}"`);
+});
+
+test("each side lists the Bridge look first, then its themes in the file's order, and the search finds by name", () => {
+  const dark = themeBook.themes
+    .filter((theme) => theme.appearance === "dark")
+    .map((theme) => theme.id);
+  expect(themeItems(themeBook, "dark", "").map((item) => item.id)).toEqual(["bridge", ...dark]);
   expect(themeItems(themeBook, "dark", " NOCTÚRNE ").map((item) => item.id)).toEqual([
     "nocturne-rose",
   ]);
-  expect(themeItems(themeBook, "dark", "abyssal")).toEqual([]);
+  expect(themeItems(themeBook, "dark", "abyssal").map((item) => item.id)).toEqual([
+    "abyssal-trench",
+  ]);
+  expect(themeItems(themeBook, "light", "abyssal")).toEqual([]);
+  expect(themeItems(themeBook, "dark", "zzz")).toEqual([]);
 });
 
 test("the theme on screen follows the mode and the side of the system", () => {
