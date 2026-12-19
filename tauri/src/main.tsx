@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { markAccent, readAccent } from "./design/accent.ts";
+import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
+import { warmPresetsScreen } from "./presets/warmScreen.tsx";
 import "./design/tokens.css";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
 import { traceIfAsked } from "./trace/measure.ts";
@@ -32,4 +34,5 @@ if (root) {
     </StrictMode>,
   );
   void traceIfAsked();
+  afterFirstFrame(() => void warmPresets().then((presets) => warmPresetsScreen(presets, false)));
 }

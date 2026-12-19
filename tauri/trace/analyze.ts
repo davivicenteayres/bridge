@@ -1,17 +1,36 @@
-export type StepTime = { step: string; ms: number };
+export type StepTime = {
+  step: string;
+  ms: number;
+  scriptMs: number;
+  settledMs: number;
+  droppedFrames: number;
+};
+
+export type SlowFrame = {
+  step: string;
+  ms: number;
+  blockingMs: number;
+  beforeRenderMs: number;
+  callbacksMs: number;
+  layoutPaintMs: number;
+};
 
 export type Report = {
   steps: StepTime[];
+  slowFrames: SlowFrame[];
   longTasks: number[];
   frames: number;
   droppedFrames: number;
   idleSeconds: number;
   idleAnimationFrames: number;
   idleAnimations: number;
+  reducedMotion: boolean;
+  windowGlass: "mica" | "acrylic" | "nenhum";
 };
 
 export type Limits = {
   clickToFrameMs: number;
+  settledMs: number;
   longTasks: number;
   droppedFrames: number;
   idleAnimationFrames: number;
@@ -22,6 +41,7 @@ export const PREFIX = "Fluidez: ";
 
 export const LIMITS: Limits = {
   clickToFrameMs: 50,
+  settledMs: 500,
   longTasks: 1,
   droppedFrames: 16,
   idleAnimationFrames: 0,
@@ -39,14 +59,58 @@ function count(value: unknown): number | null {
 function step(value: unknown): StepTime | null {
   if (!isRecord(value)) return null;
   const ms = count(value["ms"]);
+  const scriptMs = count(value["scriptMs"]);
+  const settledMs = count(value["settledMs"]);
+  const droppedFrames = count(value["droppedFrames"]);
   const name = value["step"];
-  return typeof name === "string" && ms !== null ? { step: name, ms } : null;
+  return typeof name === "string" &&
+    ms !== null &&
+    scriptMs !== null &&
+    settledMs !== null &&
+    droppedFrames !== null &&
+    settledMs >= ms
+    ? { step: name, ms, scriptMs, settledMs, droppedFrames }
+    : null;
+}
+
+function slowFrame(value: unknown): SlowFrame | null {
+  if (!isRecord(value) || typeof value["step"] !== "string") return null;
+  const [ms, blockingMs, beforeRenderMs, callbacksMs, layoutPaintMs] = [
+    "ms",
+    "blockingMs",
+    "beforeRenderMs",
+    "callbacksMs",
+    "layoutPaintMs",
+  ].map((key) => count(value[key]));
+  if (
+    ms === null ||
+    ms === undefined ||
+    blockingMs === null ||
+    blockingMs === undefined ||
+    beforeRenderMs === null ||
+    beforeRenderMs === undefined ||
+    callbacksMs === null ||
+    callbacksMs === undefined ||
+    layoutPaintMs === null ||
+    layoutPaintMs === undefined
+  )
+    return null;
+  return { step: value["step"], ms, blockingMs, beforeRenderMs, callbacksMs, layoutPaintMs };
 }
 
 export function parseReport(value: unknown): Report | null {
   if (!isRecord(value)) return null;
-  const { steps, longTasks } = value;
-  if (!Array.isArray(steps) || !Array.isArray(longTasks)) return null;
+  const { steps, longTasks, slowFrames, reducedMotion, windowGlass } = value;
+  if (
+    !Array.isArray(steps) ||
+    !Array.isArray(longTasks) ||
+    !Array.isArray(slowFrames) ||
+    typeof reducedMotion !== "boolean"
+  )
+    return null;
+  if (windowGlass !== "mica" && windowGlass !== "acrylic" && windowGlass !== "nenhum") return null;
+  const slow = slowFrames.map(slowFrame);
+  if (slow.some((each) => each === null)) return null;
   const read = steps.map(step);
   const long = longTasks.map(count);
   const numbers = [
@@ -73,12 +137,15 @@ export function parseReport(value: unknown): Report | null {
     return null;
   return {
     steps: read.filter((each) => each !== null),
+    slowFrames: slow.filter((each) => each !== null),
     longTasks: long.filter((each) => each !== null),
     frames,
     droppedFrames,
     idleSeconds,
     idleAnimationFrames,
     idleAnimations,
+    reducedMotion,
+    windowGlass,
   };
 }
 
@@ -102,13 +169,49 @@ export function summary(report: Report): string[] {
       ? "nenhuma"
       : `${report.longTasks.length} (${report.longTasks.join(", ")} ms)`;
   return [
-    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms`).join(" · ")}.`,
+    `do clique ao quadro: ${report.steps.map((each) => `${each.step} ${each.ms} ms (script ${each.scriptMs})`).join(" · ")}.`,
+    `do clique ao fim da animação: ${report.steps.map((each) => `${each.step} ${each.settledMs} ms`).join(" · ")}.`,
+    `quadros perdidos em cada passo, até o fim da animação: ${report.steps.map((each) => `${each.step} ${each.droppedFrames}`).join(" · ")}.`,
     `no roteiro: ${report.frames} quadros, ${report.droppedFrames} com mais de 25 ms de intervalo; tarefas acima de 50 ms: ${long}.`,
+    `quadros acima de 50 ms: ${
+      report.slowFrames.length === 0
+        ? "nenhum"
+        : report.slowFrames
+            .map(
+              (each) =>
+                `${each.step} ${each.ms} ms (antes da pintura ${each.beforeRenderMs}, callbacks ${each.callbacksMs}, estilo, layout e pintura ${each.layoutPaintMs}, bloqueando ${each.blockingMs})`,
+            )
+            .join(" · ")
+    }.`,
     `parada por ${report.idleSeconds} s: ${report.idleAnimationFrames} requestAnimationFrame e ${report.idleAnimations} animações rodando.`,
+    report.reducedMotion
+      ? "o sistema pediu menos movimento: nenhuma animação rodou."
+      : "as animações rodaram: o sistema não pediu menos movimento.",
+    report.windowGlass === "nenhum"
+      ? "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro)."
+      : `vidro da janela: ${GLASS_NAMES[report.windowGlass]}, sem o desfoque dos cartões em CSS.`,
   ];
 }
 
-export function judge(report: Report, limits: Limits = LIMITS): string[] {
+export type Expected = { motion: "required" | "noted"; glass: Report["windowGlass"] | null };
+
+export const NOTHING_EXPECTED: Expected = { motion: "noted", glass: null };
+
+const GLASS_NAMES: Record<Report["windowGlass"], string> = {
+  mica: "Mica",
+  acrylic: "Acrylic",
+  nenhum: "Nenhum",
+};
+
+export function parseGlass(word: string | undefined): Report["windowGlass"] | null {
+  return word === "mica" || word === "acrylic" || word === "nenhum" ? word : null;
+}
+
+export function judge(
+  report: Report,
+  limits: Limits = LIMITS,
+  expected: Expected = NOTHING_EXPECTED,
+): string[] {
   const problems: string[] = [];
   if (report.steps.length === 0 || report.frames === 0)
     problems.push("o roteiro não trouxe nenhum passo ou nenhum quadro.");
@@ -116,6 +219,10 @@ export function judge(report: Report, limits: Limits = LIMITS): string[] {
     if (each.ms > limits.clickToFrameMs)
       problems.push(
         `${each.step} levou ${each.ms} ms do clique ao quadro, o teto é ${limits.clickToFrameMs} ms.`,
+      );
+    if (each.settledMs > limits.settledMs)
+      problems.push(
+        `${each.step} levou ${each.settledMs} ms do clique ao fim da animação, o teto é ${limits.settledMs} ms.`,
       );
   }
   if (report.longTasks.length > limits.longTasks)
@@ -127,6 +234,14 @@ export function judge(report: Report, limits: Limits = LIMITS): string[] {
   if (report.idleAnimationFrames > limits.idleAnimationFrames)
     problems.push(
       `parada, a página pediu ${report.idleAnimationFrames} requestAnimationFrame, o teto é ${limits.idleAnimationFrames}.`,
+    );
+  if (report.reducedMotion && expected.motion === "required")
+    problems.push(
+      "o sistema pediu menos movimento, então o trace não mediu as animações, e o -TurnOnMotion devia tê-las ligado.",
+    );
+  if (expected.glass !== null && report.windowGlass !== expected.glass)
+    problems.push(
+      `o trace rodou com o vidro da janela ${GLASS_NAMES[report.windowGlass]}, e o pedido era ${GLASS_NAMES[expected.glass]}.`,
     );
   if (report.idleAnimations > limits.idleAnimations)
     problems.push(

@@ -1,0 +1,182 @@
+import { expect, test } from "bun:test";
+import {
+  BRIDGE_THEME,
+  chosenTheme,
+  contrast,
+  contrastProblems,
+  derivedOf,
+  isColor,
+  isThemeId,
+  onAccent,
+  parseThemeBook,
+  pillText,
+  type ColorTheme,
+} from "./themes.ts";
+
+const bundledIds = [
+  "channels-oled",
+  "channels-dark",
+  "channels-light",
+  "abyssal-trench",
+  "alpine-milk",
+  "basalt-shore",
+  "buttercream-diner",
+  "cathode-amber",
+  "charcoal-atelier",
+  "cinder-peak",
+  "coastal-linen",
+  "cobalt-foundry",
+  "ember-hollow",
+  "glacier-mint",
+  "heliotrope-haze",
+  "ink-meridian",
+  "ivory-gallery",
+  "juniper-smoke",
+  "lavender-postcard",
+  "merino-dark",
+  "merino-light",
+  "midnight-tundra",
+  "misty-forest",
+  "moss-cathedral",
+  "neon-arcade",
+  "newsprint-fog",
+  "nocturne-rose",
+  "orchard-breeze",
+  "oxblood-library",
+  "peach-veranda",
+  "petrol-lagoon",
+  "phosphor-archive",
+  "polar-aurora",
+  "porcelain-morning",
+  "roasted-umber",
+  "saffron-nightfall",
+  "silver-point-dark",
+  "silver-point-light",
+  "sonoran-dusk",
+  "static-noir",
+  "sunlit-parchment",
+  "terracotta-noon",
+  "velvet-dusk",
+  "whitby-bay",
+];
+
+const file: unknown = await Bun.file(
+  new URL("../../../Resources/themes.json", import.meta.url),
+).json();
+const book = parseThemeBook(file);
+
+function theme(id: string): ColorTheme {
+  const found = book?.themes.find((item) => item.id === id);
+  if (found === undefined) throw new Error(`sem o tema ${id}`);
+  return found;
+}
+
+test("the bundled file reads whole, with the same ids the Swift and the Rust read", () => {
+  expect(book).not.toBeNull();
+  expect(book?.tokens).toHaveLength(33);
+  expect(book?.themes.map((item) => item.id)).toEqual(bundledIds);
+  expect(book?.left).toEqual([]);
+});
+
+test("every bundled theme passes the contrast floors and carries what follows from its colors", () => {
+  for (const item of book?.themes ?? [])
+    expect([item.id, contrastProblems(item)]).toEqual([item.id, []]);
+  const raw = (file as { themes: { id: string; derived: unknown }[] }).themes;
+  for (const item of book?.themes ?? []) {
+    expect(raw.find((entry) => entry.id === item.id)?.derived).toEqual(derivedOf(item));
+  }
+});
+
+test("a pill text keeps the state color when it reads, and leans to the ink only as far as 3:1", () => {
+  expect(pillText(theme("channels-dark"), "live")).toBe("#32d074");
+  expect(pillText(theme("channels-light"), "live")).toBe("#1f9352");
+  expect(pillText(theme("silver-point-light"), "live")).toBe("#1f8d4f");
+  const light = theme("channels-light");
+  const pill = "#d7e9e0";
+  expect(contrast("#1f9352", pill)).toBeGreaterThanOrEqual(3);
+  expect(contrast(light.colors["live"] ?? "", pill)).toBeLessThan(3);
+});
+
+test("a file whose derived colors disagree with its own colors reads as nothing", () => {
+  const good = theme("channels-dark");
+  const derived = derivedOf(good);
+  const tokens = book?.tokens ?? [];
+  expect(parseThemeBook({ tokens, themes: [{ ...good, derived }] })?.themes).toHaveLength(1);
+  const off = { ...derived, "live-text": "#000000" };
+  expect(parseThemeBook({ tokens, themes: [{ ...good, derived: off }] })).toBeNull();
+});
+
+test("the contrast is the WCAG ratio", () => {
+  expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+  expect(contrast("#ffffff", "#ffffff")).toBe(1);
+  expect(contrast("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
+  expect(contrast("#ffffff", "#767676")).toBe(contrast("#767676", "#ffffff"));
+});
+
+test("the text on the accent is black or white, whichever reads better", () => {
+  expect(onAccent("#8ab4ff")).toBe("#000000");
+  expect(onAccent("#1a56db")).toBe("#ffffff");
+  expect(onAccent("#ffb642")).toBe("#000000");
+});
+
+test("a theme under a floor is left out with each reason", () => {
+  const dark = theme("channels-dark");
+  const dim = { ...dark, colors: { ...dark.colors, "ink-3": "#303035" } };
+  expect(contrastProblems(dim)).toEqual(["ink-3 sobre bg-2: 1,35:1, abaixo de 3,00:1"]);
+  const murky = {
+    ...dark,
+    colors: { ...dark.colors, ink: "#2a2a2e", "ink-2": "#2a2a2e", alert: "#2a2a2e" },
+  };
+  expect(contrastProblems(murky)).toEqual([
+    "ink sobre bg: 1,32:1, abaixo de 4,50:1",
+    "ink sobre bg-2: 1,24:1, abaixo de 4,50:1",
+    "ink-2 sobre bg-2: 1,24:1, abaixo de 4,50:1",
+    "selo alert: nem o ink chega a 3,00:1",
+  ]);
+  expect(derivedOf(murky)).toBeNull();
+});
+
+test("only a plain id names a theme; the rest falls back to the Bridge look", () => {
+  expect(isThemeId("channels-dark")).toBe(true);
+  expect(isThemeId("a".repeat(64))).toBe(true);
+  expect(isThemeId("a".repeat(65))).toBe(false);
+  expect(isThemeId("")).toBe(false);
+  expect(isThemeId("Channels-Dark")).toBe(false);
+  expect(isThemeId("dark;color:red")).toBe(false);
+  if (book === null) throw new Error("sem o arquivo");
+  expect(chosenTheme(book, "channels-dark")?.name).toBe("Channels Dark");
+  expect(chosenTheme(book, BRIDGE_THEME)).toBeNull();
+  expect(chosenTheme(book, "gone-theme")).toBeNull();
+  expect(chosenTheme(book, "../x")).toBeNull();
+  expect(chosenTheme(book, null)).toBeNull();
+});
+
+test("a color is six hex digits or rgb with an alpha, nothing a style could break on", () => {
+  expect(isColor("#18181b")).toBe(true);
+  expect(isColor("rgb(255 255 255 / 0.06)")).toBe(true);
+  expect(isColor("rgb(0 0 0 / 1)")).toBe(true);
+  expect(isColor("#18181B")).toBe(false);
+  expect(isColor("rgb(256 0 0 / 0.1)")).toBe(false);
+  expect(isColor("red")).toBe(false);
+  expect(isColor("#000000;background:url(x)")).toBe(false);
+  expect(isColor("rgb(0 0 0 / 0.1)}")).toBe(false);
+});
+
+test("a book with a broken theme, a repeated id or a missing token reads as nothing", () => {
+  const good = theme("channels-dark");
+  const tokens = book?.tokens ?? [];
+  expect(parseThemeBook({ tokens, themes: [good] })?.themes).toHaveLength(1);
+  expect(parseThemeBook({ tokens, themes: [good, good] })).toBeNull();
+  expect(parseThemeBook({ tokens, themes: [{ ...good, id: BRIDGE_THEME }] })).toBeNull();
+  expect(parseThemeBook({ tokens, themes: [{ ...good, appearance: "dim" }] })).toBeNull();
+  const { bg: _gone, ...withoutBg } = good.colors;
+  expect(parseThemeBook({ tokens, themes: [{ ...good, colors: withoutBg }] })).toBeNull();
+  expect(
+    parseThemeBook({
+      tokens,
+      themes: [{ ...good, colors: { ...good.colors, ink: "rgb(0 0 0 / 1)" } }],
+    }),
+  ).toBeNull();
+  expect(parseThemeBook({ tokens: ["bg"], themes: [] })).toBeNull();
+  expect(parseThemeBook(null)).toBeNull();
+});

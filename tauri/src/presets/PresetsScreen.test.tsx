@@ -33,7 +33,9 @@ test("the list shows every preset with its line and marks, and the first one ope
   expect(text).toContain("Builder");
   expect(text).toContain("Docs");
   expect(text).toContain("Opus 5.5 · médio · 200 mil");
-  expect(text).toContain("⚡");
+  expect(page).toContain('<svg class="symbol-icon boltFill"');
+  expect(page).toContain('<svg class="symbol-icon lockFill"');
+  expect(page).not.toMatch(/[⚡🔒＋]/u);
   expect(page).toContain('title="Pode abrir pelo Windows"');
   expect(text).toContain("Escreve código e roda testes");
   expect(text).toContain("os agentes viram b1, b2, b3…");
@@ -79,13 +81,12 @@ test("Salvar starts off, with nothing changed", () => {
   );
 });
 
-test("every action button is a capsule, like in the other tabs", () => {
+test("every action button of the editor is a capsule, like in the other tabs", () => {
   const page = render({ state: "seen", presets: [mine], choices });
-  for (const label of ["Novo preset", "Apagar", "Duplicar", "Salvar"]) {
+  for (const label of ["Apagar", "Duplicar", "Salvar"]) {
     expect(page).toMatch(new RegExp(`<button[^>]* class="capsule[ "][^>]*>${label}</button>`));
   }
   expect(page).toMatch(/class="capsule danger"[^>]*>Apagar</);
-  expect(page).toMatch(/class="capsule add"[^>]*>Novo preset</);
   expect(page).not.toContain("prominent");
 });
 
@@ -101,4 +102,69 @@ test("no machine words on the page", () => {
   for (const word of ["PC", "WSL", "ssh", "modo jogo", "modo código"]) {
     expect(text).not.toContain(word);
   }
+});
+
+test("the context window shows the marks under the bar, with the chosen one, like the Mac", () => {
+  const page = render({ state: "seen", presets: [preset({ contextWindow: 600_000 })], choices });
+  expect(page).toContain('aria-valuetext="600 mil"');
+  const marks = page.slice(page.indexOf('class="window-marks"'));
+  for (const mark of ["200 mil", "400 mil", "800 mil", "1 milhão"])
+    expect(marks).toContain(`<span>${mark}</span>`);
+  expect(marks).toContain('<span class="chosen">600 mil</span>');
+  expect(page).not.toContain('class="window-value"');
+  const between = render({ state: "seen", presets: [preset({ contextWindow: 650_000 })], choices });
+  expect(between).toContain('<span class="window-value">650 mil</span>');
+  expect(between).not.toContain('class="chosen"');
+});
+
+test("the tool chips are words, not code, and the ones left out are struck through, like the Mac", () => {
+  const lean = render({ state: "seen", presets: [preset({ tools: "lean" })], choices });
+  expect(lean).not.toContain("tool-chip mono");
+  for (const tool of [...choices.leanTools, "context7"]) {
+    expect(lean).toContain(`<li class="tool-chip">${tool}</li>`);
+  }
+  for (const off of ["Skills", "Artifacts", "outros MCPs"]) {
+    expect(lean).toContain(
+      `<li class="tool-chip off">${off}<span class="hidden-text">, fora</span></li>`,
+    );
+  }
+  const full = render({ state: "seen", presets: [preset({ tools: "full" })], choices });
+  for (const tool of ["todas as ferramentas", "Skills", "todos os MCPs"]) {
+    expect(full).toContain(`<li class="tool-chip">${tool}</li>`);
+  }
+  expect(full).not.toContain("tool-chip off");
+});
+
+test("the list is one card per preset, like the Mac, with a dashed button for a new one", () => {
+  const page = render({ state: "seen", presets: [preset(), mine], choices });
+  const list = page.slice(page.indexOf('<section class="preset-list"'), page.indexOf("</section>"));
+  expect(list).toContain('aria-label="Presets"');
+  expect(
+    list.match(/<button type="button" class="preset-card" aria-pressed="(true|false)"/g),
+  ).toEqual([
+    '<button type="button" class="preset-card" aria-pressed="true"',
+    '<button type="button" class="preset-card" aria-pressed="false"',
+  ]);
+  expect(list).not.toContain('class="glass');
+  expect(list).toContain('<button type="button" class="preset-new"><svg class="symbol-icon plus"');
+  expect(list).toContain("</svg> Novo preset</button>");
+  expect(list).toContain(
+    '<span class="bolt" role="img" title="Age sem pedir confirmação" aria-label="Age sem pedir confirmação"><svg class="symbol-icon boltFill"',
+  );
+  expect(list).not.toContain("pill orange");
+});
+
+test("like the Mac, the page has no line under its title, and the sentence about presets sits under the list", () => {
+  const page = render({ state: "seen", presets: [preset(), mine], choices });
+  expect(page).toMatch(/<header class="page-head"><h1>Presets<\/h1><\/header>/);
+  const column = page.slice(page.indexOf('<div class="preset-column">'));
+  expect(column.indexOf("Novo preset")).toBeLessThan(
+    column.indexOf("Um preset diz como o agente nasce."),
+  );
+  expect(column.indexOf("Um preset diz como o agente nasce.")).toBeLessThan(
+    column.indexOf('class="preset-side"'),
+  );
+  const failed = render({ state: "failed", why: "O arquivo dos presets não abriu." });
+  expect(failed).toContain('<p class="problem">O arquivo dos presets não abriu.</p>');
+  expect(failed).not.toContain("Um preset diz");
 });

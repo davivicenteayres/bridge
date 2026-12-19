@@ -335,16 +335,28 @@ pub struct MacAgent {
     pub mood: Mood,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacCardAgent {
+    #[serde(flatten)]
+    pub agent: MacAgent,
+    pub under: String,
+    pub in_terminal: bool,
+    pub comes: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacView {
     pub link: Link,
     pub seen: Option<String>,
     pub problem: Option<String>,
+    pub no_answer: bool,
     pub status: Option<MacStatus>,
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub agents: Vec<MacAgent>,
+    pub card: Vec<MacCardAgent>,
     pub settings: Option<MacSettings>,
     pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
@@ -357,10 +369,12 @@ impl MacView {
             link: Link::NotLinked,
             seen: None,
             problem,
+            no_answer: false,
             status: None,
             background: Vec::new(),
             in_terminal: Vec::new(),
             agents: Vec::new(),
+            card: Vec::new(),
             settings: None,
             builds: None,
             starts: Vec::new(),
@@ -434,7 +448,22 @@ fn label(session: &MacSession) -> String {
         .unwrap_or_else(|| "sessão".to_owned())
 }
 
-fn line(session: &MacSession) -> AgentLine {
+fn seat_of<'a>(session: &MacSession, seats: &'a [MacSeat]) -> Option<&'a MacSeat> {
+    session.session.as_deref().and_then(|id| {
+        seats
+            .iter()
+            .find(|seat| seat.session.as_deref() == Some(id))
+    })
+}
+
+fn mac_role(session: &MacSession, seat: Option<&MacSeat>) -> Option<AgentRole> {
+    seat.and_then(|seat| seat.role.as_deref())
+        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
+        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
+        .or_else(|| session.name.as_deref().and_then(AgentRole::from_word))
+}
+
+fn line(session: &MacSession, seats: &[MacSeat]) -> AgentLine {
     let label = label(session);
     let id = session
         .session
@@ -458,23 +487,15 @@ fn line(session: &MacSession) -> AgentLine {
         goes_to_terminal: false,
         parked: None,
         running_since_ms: None,
-        role: None,
+        role: mac_role(session, seat_of(session, seats)),
         seat: None,
     }
 }
 
 fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
-    let seat = session.session.as_deref().and_then(|id| {
-        seats
-            .iter()
-            .find(|seat| seat.session.as_deref() == Some(id))
-    });
+    let seat = seat_of(session, seats);
     let name = seat.map_or_else(|| label(session), |seat| format!("@{}", seat.handle));
-    let role = seat
-        .and_then(|seat| seat.role.as_deref())
-        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
-        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
-        .or_else(|| session.name.as_deref().and_then(AgentRole::from_word));
+    let role = mac_role(session, seat);
     let mood = if seat.is_some_and(|seat| seat.needs_person) || session.state == "needsYou" {
         Mood::NeedsYou
     } else if session.state == "working" {
@@ -491,6 +512,31 @@ fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
             .and_then(|seat| seat.task.as_ref())
             .map(|task| task.title.clone()),
         mood,
+    }
+}
+
+fn card_agent(session: &MacSession, seats: &[MacSeat]) -> MacCardAgent {
+    let agent = agent(session, seats);
+    let under = seat_of(session, seats)
+        .and_then(|seat| {
+            let state = seat.state.as_deref()?;
+            Some(seat.task.as_ref().map_or_else(
+                || {
+                    if state == "idle" {
+                        "descansando".to_owned()
+                    } else {
+                        "sem tarefa".to_owned()
+                    }
+                },
+                |task| task.title.clone(),
+            ))
+        })
+        .unwrap_or_else(|| agent.project.clone());
+    MacCardAgent {
+        under,
+        in_terminal: session.kind == "terminal",
+        comes: is_on_the_ponte(session),
+        agent,
     }
 }
 
@@ -516,21 +562,31 @@ fn view_of(
     sessions.sort_by_key(|session| std::cmp::Reverse(session.started_at));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .iter()
-        .map(|session| line(session))
+        .map(|session| line(session, &reading.seats.seats))
         .partition(|line| line.in_terminal);
     let agents = sessions
         .iter()
         .filter(|session| is_on_the_ponte(session))
         .map(|session| agent(session, &reading.seats.seats))
         .collect();
+    let (terminal, away): (Vec<&MacSession>, Vec<&MacSession>) = sessions
+        .iter()
+        .partition(|session| session.kind == "terminal");
+    let card = away
+        .into_iter()
+        .chain(terminal)
+        .map(|session| card_agent(session, &reading.seats.seats))
+        .collect();
     MacView {
         link,
         seen,
         problem: problem.or_else(|| reading.sessions.problem.clone()),
+        no_answer: false,
         status: Some(reading.status.clone()),
         background,
         in_terminal,
         agents,
+        card,
         settings: reading.settings.as_ref().map(MacSettings::names_only),
         builds: reading.builds.as_ref().map(|builds| {
             builds
@@ -739,12 +795,16 @@ impl MacWatch {
             MacProblem::NoAnswer => NO_ANSWER.to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
+        let no_answer = matches!(watched.problem, Some(MacProblem::NoAnswer));
         let Some((reading, read_at)) = &watched.last else {
-            return MacView::not_linked(match &watched.problem {
-                Some(MacProblem::Failed(why)) => Some(why.clone()),
-                Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
-                Some(MacProblem::NotLinked) | None => None,
-            });
+            return MacView {
+                no_answer,
+                ..MacView::not_linked(match &watched.problem {
+                    Some(MacProblem::Failed(why)) => Some(why.clone()),
+                    Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
+                    Some(MacProblem::NotLinked) | None => None,
+                })
+            };
         };
         let age = age(*read_at, now);
         let elapsed = age.map_or(0, |age| i64::try_from(age.as_secs()).unwrap_or(i64::MAX));
@@ -753,7 +813,10 @@ impl MacWatch {
             _ => Link::Stale,
         };
         let seen = (link == Link::Stale).then(|| ago(elapsed));
-        view_of(reading, link, seen, problem, elapsed, now.wall)
+        MacView {
+            no_answer,
+            ..view_of(reading, link, seen, problem, elapsed, now.wall)
+        }
     }
 }
 

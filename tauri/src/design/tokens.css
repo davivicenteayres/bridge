@@ -37,6 +37,8 @@
     var(--windows-accent-on-dark, #60cdff)
   );
   --on-accent: light-dark(#fff, #000);
+  --switch-thumb: #fff;
+  --switch-thumb-shadow: rgb(0 0 0 / 0.25);
   --green: light-dark(#1f8f3a, #30d158);
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
@@ -73,7 +75,9 @@
   --menu-surface: light-dark(rgb(250 250 252), rgb(38 38 44));
   --edge-fade: #000;
 
-  --glass: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.07));
+  --glass: light-dark(rgb(255 255 255 / 0.97), rgb(18 16 20 / 0.86));
+  --card-border: light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.4));
+  --divider: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.085));
   --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
   --glass-shadow: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
   --glass-blur: blur(24px) saturate(170%);
@@ -82,7 +86,33 @@
   --glass-tint-danger: 12%;
   --glass-tint-ask: 12%;
 
-  --smooth: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --smooth: linear(
+    0,
+    0.029,
+    0.097,
+    0.186,
+    0.282,
+    0.376,
+    0.466,
+    0.547,
+    0.619,
+    0.682,
+    0.736,
+    0.782,
+    0.821,
+    0.854,
+    0.881,
+    0.903,
+    0.921,
+    0.936,
+    0.949,
+    0.959,
+    0.967,
+    0.973,
+    0.979,
+    0.983,
+    1
+  );
   --smooth-default: 0.5s;
   --smooth-quick: 0.2s;
   --smooth-switch: 0.3s;

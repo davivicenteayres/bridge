@@ -38,6 +38,10 @@ pub struct PageWaiter(watch::Receiver<bool>);
 
 impl PageWaiter {
     pub async fn heard_within(mut self, limit: Duration) -> bool {
+        self.heard_by(limit).await
+    }
+
+    pub async fn heard_by(&mut self, limit: Duration) -> bool {
         matches!(
             tokio::time::timeout(limit, self.0.wait_for(|heard| *heard)).await,
             Ok(Ok(_))
