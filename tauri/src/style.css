@@ -1487,21 +1487,24 @@ small {
 }
 
 .bridge-thumb {
-  color-scheme: light;
+  --side-base: var(--thumb-bridge-light-base);
+  --side-card: var(--thumb-bridge-light-card);
+  --side-blue: var(--thumb-bridge-light-blue);
+  --side-purple: var(--thumb-bridge-light-purple);
+  --side-pink: var(--thumb-bridge-light-pink);
   background:
-    linear-gradient(
-      135deg,
-      var(--thumb-bridge-blue),
-      var(--thumb-bridge-purple),
-      var(--thumb-bridge-pink)
-    ),
-    var(--thumb-bridge-base);
+    linear-gradient(135deg, var(--side-blue), var(--side-purple), var(--side-pink)),
+    var(--side-base);
 }
 
 .bridge-thumb[data-side="dark"] {
-  color-scheme: dark;
+  --side-base: var(--thumb-bridge-dark-base);
+  --side-card: var(--thumb-bridge-dark-card);
+  --side-blue: var(--thumb-bridge-dark-blue);
+  --side-purple: var(--thumb-bridge-dark-purple);
+  --side-pink: var(--thumb-bridge-dark-pink);
 }
 
 .bridge-thumb > .theme-thumb-card {
-  background: var(--thumb-bridge-card);
+  background: var(--side-card);
 }
