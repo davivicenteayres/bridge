@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRefresh, type Refresh } from "../shell/refresh.ts";
 import type { Link } from "./macView.ts";
 
 export type MoveKind =
@@ -218,6 +219,48 @@ function textList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
 }
 
+export type MoveShow = {
+  running: (running: boolean) => void;
+  step: (step: MoveStep | null) => void;
+  note: (note: MoveNote | null) => void;
+};
+
+export async function lookAgain(refresh: Pick<Refresh, "now" | "looking">): Promise<void> {
+  const stale = refresh.looking();
+  await refresh.now();
+  if (stale) await refresh.now();
+}
+
+export function moveRunner(
+  source: MoveSource,
+  look: () => Promise<void>,
+  show: MoveShow,
+): (kind: MoveKind, sessions: string[]) => Promise<void> {
+  let busy = false;
+  return async (kind, sessions) => {
+    if (busy) return;
+    busy = true;
+    show.running(true);
+    show.step(null);
+    show.note(null);
+    const asked = Math.max(sessions.length, 1);
+    const answered = await source.run(kind, sessions, show.step).then(
+      (answer) => {
+        show.note(noteOf(kind, asked, answer));
+        return true;
+      },
+      (error: unknown) => {
+        show.note({ text: problemOf(error), problem: true });
+        return false;
+      },
+    );
+    show.step(null);
+    if (answered) await look().catch(() => undefined);
+    busy = false;
+    show.running(false);
+  };
+}
+
 export function useMacMoves(link: Link | null, source: MoveSource = coreMoves): Moves {
   const [offered, setOffered] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
@@ -240,25 +283,19 @@ export function useMacMoves(link: Link | null, source: MoveSource = coreMoves): 
     };
   }, [link, source]);
 
+  const refresh = useRefresh();
+  const runner = useMemo(
+    () =>
+      moveRunner(source, () => lookAgain(refresh), {
+        running: setRunning,
+        step: setStep,
+        note: setNote,
+      }),
+    [source, refresh],
+  );
   const run = useCallback(
-    (kind: MoveKind, sessions: string[]) => {
-      if (running) return;
-      setRunning(true);
-      setStep(null);
-      setNote(null);
-      const asked = Math.max(sessions.length, 1);
-      source
-        .run(kind, sessions, setStep)
-        .then(
-          (answer) => setNote(noteOf(kind, asked, answer)),
-          (error: unknown) => setNote({ text: problemOf(error), problem: true }),
-        )
-        .finally(() => {
-          setRunning(false);
-          setStep(null);
-        });
-    },
-    [running, source],
+    (kind: MoveKind, sessions: string[]) => void runner(kind, sessions),
+    [runner],
   );
 
   const can = useCallback((kind: MoveKind) => canMove(link, offered, kind), [link, offered]);
