@@ -41,6 +41,14 @@ pub struct StepTime {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LongTask {
+    pub ms: u32,
+    pub start_ms: u32,
+    pub step: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SlowFrame {
     pub step: String,
     pub ms: u32,
@@ -55,7 +63,7 @@ pub struct SlowFrame {
 pub struct TraceReport {
     pub steps: Vec<StepTime>,
     pub slow_frames: Vec<SlowFrame>,
-    pub long_tasks: Vec<u32>,
+    pub long_tasks: Vec<LongTask>,
     pub frames: u32,
     pub dropped_frames: u32,
     pub idle_seconds: u32,
@@ -127,6 +135,13 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
     {
         return Err("o trace trouxe um quadro lento fora do roteiro.".to_owned());
     }
+    if report.long_tasks.iter().any(|task| {
+        task.step
+            .as_deref()
+            .is_some_and(|step| !ROUTE.contains(&step))
+    }) {
+        return Err("o trace trouxe uma tarefa longa num passo fora do roteiro.".to_owned());
+    }
     let warm = [&report.warm_ups.presets, &report.warm_ups.sheet];
     if warm.iter().copied().flatten().any(|mark| {
         mark.to_ms < mark.from_ms
@@ -170,7 +185,12 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
                 step.dropped_frames,
             ]
         })
-        .chain(report.long_tasks.iter().copied())
+        .chain(
+            report
+                .long_tasks
+                .iter()
+                .flat_map(|task| [task.ms, task.start_ms]),
+        )
         .chain(frame_numbers)
         .chain(warm_numbers)
         .chain([
@@ -212,7 +232,11 @@ mod tests {
                 callbacks_ms: 6,
                 layout_paint_ms: 42,
             }],
-            long_tasks: vec![70],
+            long_tasks: vec![LongTask {
+                ms: 70,
+                start_ms: 1180,
+                step: None,
+            }],
             frames: 120,
             dropped_frames: 2,
             idle_seconds: 5,
@@ -249,7 +273,7 @@ mod tests {
     fn the_report_becomes_one_line_of_numbers() -> Result<(), String> {
         let line = report_line(&report())?;
         assert!(line.starts_with(TRACE_PREFIX));
-        assert!(line.contains(r#""longTasks":[70]"#));
+        assert!(line.contains(r#""longTasks":[{"ms":70,"startMs":1180,"step":null}]"#));
         assert!(line.contains(r#""slowFrames":[{"step":"aba Presets","ms":76,"blockingMs":26,"beforeRenderMs":28,"callbacksMs":6,"layoutPaintMs":42}]"#));
         assert!(line.contains(r#""idleAnimationFrames":0"#));
         assert!(line.contains(r#""settledMs":310,"droppedFrames":2"#));
@@ -279,7 +303,14 @@ mod tests {
         janky.steps[2].dropped_frames = MAX_MS + 1;
         assert!(report_line(&janky).is_err());
         let mut many = report();
-        many.long_tasks = vec![60; MAX_LONG_TASKS + 1];
+        many.long_tasks = vec![
+            LongTask {
+                ms: 60,
+                start_ms: 2000,
+                step: None,
+            };
+            MAX_LONG_TASKS + 1
+        ];
         assert!(report_line(&many).is_err());
         let mut outside = report();
         outside.slow_frames[0].step = "http://tauri.localhost/x.js".to_owned();
@@ -357,6 +388,19 @@ mod tests {
         none.warm_ups.presets = None;
         none.warm_ups.sheet = None;
         assert!(report_line(&none).is_ok());
+    }
+
+    #[test]
+    fn a_long_task_says_when_it_started_and_at_most_a_step_of_the_route() {
+        let mut in_step = report();
+        in_step.long_tasks[0].step = Some("aba Ponte".to_owned());
+        assert!(report_line(&in_step).is_ok());
+        let mut elsewhere = report();
+        elsewhere.long_tasks[0].step = Some("C:\\Users".to_owned());
+        assert!(report_line(&elsewhere).is_err());
+        let mut late = report();
+        late.long_tasks[0].start_ms = MAX_MS + 1;
+        assert!(report_line(&late).is_err());
     }
 
     #[test]
