@@ -92,8 +92,13 @@ test("with the window glass on, the page lets the material through and never blu
   expect(glass).toContain("--glass-blur: none;");
   expect(token("--backdrop-base")).toBe("Canvas");
   expect(rule("body")).toContain("var(--backdrop-base)");
-  expect(rule(".glass")).toContain("backdrop-filter: var(--glass-blur)");
-  expect(rule(".tabs")).toContain("backdrop-filter: var(--glass-blur)");
+});
+
+test("the cards in the page never blur what is behind them, and only what floats over the page does", () => {
+  for (const selector of [".glass", ".tabs", ".refresh", ".preset-card"])
+    expect(rule(selector)).not.toContain("backdrop-filter");
+  expect(rule(".over .glass,\n.ask-dialog .glass")).toContain("backdrop-filter: var(--glass-blur)");
+  expect(style.match(/var\(--glass-blur\)/g)).toHaveLength(1);
 });
 
 test("the build request is the Mac's hero card: 32 corners, the system pink at the request tint, and the inset table", () => {
