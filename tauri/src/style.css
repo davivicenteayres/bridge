@@ -133,6 +133,11 @@ small {
   display: flex;
 }
 
+dialog > .window-buttons {
+  /* The dialog has no transform, so this is the window's corner, over the backdrop. */
+  position: fixed;
+}
+
 .window-buttons button {
   display: grid;
   place-items: center;

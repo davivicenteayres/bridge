@@ -38,3 +38,25 @@ test("with no page around, the Modal draws the dialog in place, with the class i
     '<dialog class="ask-dialog">x</dialog>',
   );
 });
+
+test("on Windows a sheet carries the window buttons, after its content, since the page under it is inert", () => {
+  const html = renderToStaticMarkup(
+    <Modal onCancel={() => undefined} ownFrame>
+      <button type="button">Cancelar</button>
+    </Modal>,
+  );
+  const names = [...html.matchAll(/aria-label="([^"]+)"|>([^<]+)<\/button>/g)].map(
+    (found) => found[1] ?? found[2],
+  );
+  expect(names).toEqual([
+    "Cancelar",
+    "Minimizar a janela",
+    "Maximizar a janela",
+    "Fechar a janela",
+  ]);
+  expect(renderToStaticMarkup(<Modal onCancel={() => undefined}>x</Modal>)).not.toContain(
+    "window-buttons",
+  );
+  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(css).toMatch(/dialog > \.window-buttons \{[^}]*position: fixed;/);
+});
