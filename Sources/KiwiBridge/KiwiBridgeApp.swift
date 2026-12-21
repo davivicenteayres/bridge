@@ -14,6 +14,8 @@ struct KiwiBridgeApp: App {
 
     static let demoColors: ThemeChoice? = isDemo ? ThemeChoice.demo(CommandLine.arguments) : nil
 
+    static let demoText = TextChoice.demo(CommandLine.arguments, book: Themed.sizes)
+
     init() {
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)

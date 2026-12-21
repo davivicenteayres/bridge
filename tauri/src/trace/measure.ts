@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { motionIsReduced } from "../design/motion.ts";
 import type { WarmSpan } from "../presets/warmScreen.tsx";
 
 export type StepTime = {
@@ -461,7 +462,7 @@ export async function traceIfAsked(
     const { steps, stamps, windows } = await route();
     const still = await idle();
     const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = motionIsReduced(document.documentElement, (query) => window.matchMedia(query));
     await invoke("trace_report", {
       report: buildReport(
         steps,

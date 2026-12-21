@@ -1,3 +1,4 @@
+use bridge_core::text_size::{Motion, TextSize};
 use bridge_core::themes::{AppearanceMode, AppearanceView, ThemeBook, ThemeSide, theme_choice};
 use tauri::{AppHandle, Manager, State};
 
@@ -60,5 +61,35 @@ pub fn choose_theme(
     let side = side_of(&side)?;
     let chosen = theme_choice(&themes.0, side, &id)?;
     let saved = settings.choose_theme(side, chosen)?;
+    Ok(AppearanceView::of(&themes.0, &saved))
+}
+
+#[tauri::command]
+pub fn choose_text_size(
+    themes: State<'_, Themes>,
+    settings: State<'_, SettingsFile>,
+    word: String,
+) -> Result<AppearanceView, String> {
+    let Some(size) = TextSize::from_word(&word) else {
+        return Err(format!(
+            "\"{word}\" não é um tamanho: só Pequeno, Padrão, Grande, Maior ou Máximo."
+        ));
+    };
+    let saved = settings.set_text_size(size)?;
+    Ok(AppearanceView::of(&themes.0, &saved))
+}
+
+#[tauri::command]
+pub fn choose_motion(
+    themes: State<'_, Themes>,
+    settings: State<'_, SettingsFile>,
+    word: String,
+) -> Result<AppearanceView, String> {
+    let Some(motion) = Motion::from_word(&word) else {
+        return Err(format!(
+            "\"{word}\" não é um movimento: só Completo ou Reduzido."
+        ));
+    };
+    let saved = settings.set_motion(motion)?;
     Ok(AppearanceView::of(&themes.0, &saved))
 }

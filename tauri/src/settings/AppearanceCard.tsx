@@ -6,12 +6,15 @@ import {
   coreAppearance,
   followChoice,
   modes,
+  motions,
+  textSizes,
   themeBook,
   themeItems,
   type AppearanceSource,
   type AppearanceState,
   type AppearanceView,
   type Mode,
+  type Motion,
   type ThemeItem,
 } from "./appearance.ts";
 
@@ -19,17 +22,26 @@ function problemOf(error: unknown): string {
   return error instanceof Error ? error.message : "erro sem texto";
 }
 
-function Thumbnail({ item }: { item: ThemeItem }) {
-  if (item.theme === null) return <span className="theme-thumb bridge-thumb" aria-hidden="true" />;
-  const color = (token: string) => item.theme?.colors[token] ?? "none";
+const thumbDots = ["accent", "live", "decide", "alert"];
+
+function Thumbnail({ item, side }: { item: ThemeItem; side: ThemeSide }) {
+  if (item.theme === null) {
+    return (
+      <span className="theme-thumb bridge-thumb" data-side={side} aria-hidden="true">
+        <span className="theme-thumb-card" />
+      </span>
+    );
+  }
+  const color = (token: string) => item.theme?.colors[token] ?? "transparent";
   return (
-    <svg className="theme-thumb" viewBox="0 0 48 32" aria-hidden="true">
-      <rect width="48" height="32" fill={color("bg")} />
-      <rect x="6" y="7" width="36" height="18" rx="4" fill={color("bg-2")} />
-      <rect x="11" y="12" width="18" height="3" rx="1.5" fill={color("ink")} />
-      <rect x="11" y="18" width="12" height="2.5" rx="1.25" fill={color("ink-3")} />
-      <circle cx="35" cy="16" r="3.5" fill={color("accent")} />
-    </svg>
+    <span className="theme-thumb" style={{ background: color("bg") }} aria-hidden="true">
+      <span className="theme-thumb-card" style={{ background: color("bg-2") }} />
+      <span className="theme-thumb-dots">
+        {thumbDots.map((token) => (
+          <span key={token} data-token={token} style={{ background: color(token) }} />
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -70,7 +82,7 @@ function ThemeGrid({
             disabled={busy}
             onClick={() => onChoose(side, item.id)}
           >
-            <Thumbnail item={item} />
+            <Thumbnail item={item} side={side} />
             <span>{item.name}</span>
             {item.theme === null ? (
               <small className="secondary">{appearanceTexts.bridgeSays}</small>
@@ -87,10 +99,14 @@ export function AppearanceCardView({
   state,
   onMode,
   onTheme,
+  onTextSize,
+  onMotion,
 }: {
   state: AppearanceState;
   onMode: (mode: Mode) => void;
   onTheme: (side: ThemeSide, id: string) => void;
+  onTextSize: (id: string) => void;
+  onMotion: (motion: Motion) => void;
 }) {
   const view = state.state === "read" ? state.view : null;
   const busy = state.state !== "read" || state.saving;
@@ -117,6 +133,43 @@ export function AppearanceCardView({
                     onClick={() => onMode(mode)}
                   >
                     {appearanceTexts.modes[mode]}
+                  </button>
+                ))}
+              </div>
+            </li>
+            <li>
+              <div>
+                <span>{appearanceTexts.textSize}</span>
+              </div>
+              <select
+                className="text-size"
+                aria-label={appearanceTexts.textSize}
+                value={view.size}
+                disabled={busy}
+                onChange={(event) => onTextSize(event.target.value)}
+              >
+                {textSizes.map((size) => (
+                  <option key={size.id} value={size.id}>
+                    {size.name}
+                  </option>
+                ))}
+              </select>
+            </li>
+            <li>
+              <div>
+                <span>{appearanceTexts.motion}</span>
+                <small className="secondary">{appearanceTexts.motionNote}</small>
+              </div>
+              <div className="segmented" role="group" aria-label={appearanceTexts.motion}>
+                {motions.map((motion) => (
+                  <button
+                    key={motion}
+                    type="button"
+                    aria-pressed={view.motion === motion}
+                    disabled={busy}
+                    onClick={() => onMotion(motion)}
+                  >
+                    {appearanceTexts.motions[motion]}
                   </button>
                 ))}
               </div>
@@ -183,6 +236,13 @@ export function AppearanceCard({
           state.state === "read" ? (side === "dark" ? state.view.dark : state.view.light) : null;
         if (state.state === "read" && (now ?? "bridge") !== id)
           save(() => source.chooseTheme(side, id));
+      }}
+      onTextSize={(id) => {
+        if (state.state === "read" && state.view.size !== id) save(() => source.chooseTextSize(id));
+      }}
+      onMotion={(motion) => {
+        if (state.state === "read" && state.view.motion !== motion)
+          save(() => source.chooseMotion(motion));
       }}
     />
   );

@@ -61,7 +61,7 @@ for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.swift scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
-  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json; do
+  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json; do
   changed true "$file" "$file"$'\n'
 done
 changed false "outro recurso do app do Mac" $'Resources/menubar.png\n'
