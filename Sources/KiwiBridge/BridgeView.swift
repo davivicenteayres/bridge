@@ -51,10 +51,10 @@ struct BridgeView: View {
             }
 
             Text("Automático: desligado. Fica pra uma fase seguinte.")
-                .font(.caption)
+                .scaledFont(.caption)
                 .foregroundStyle(.tertiary)
         }
-        .animation(.smooth(duration: 0.3), value: scene.kind)
+        .moving(.smooth(duration: 0.3), value: scene.kind)
         .task { await model.refreshPonte(force: true) }
     }
 }
@@ -258,26 +258,26 @@ struct PlaceCard: View {
                     .frame(width: 44, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(computer.name).font(.title2.bold())
+                        Text(computer.name).scaledFont(.title2) { $0.bold() }
                         if isHere {
                             Label("você está aqui", systemImage: "mappin")
-                                .font(.caption.bold())
+                                .scaledFont(.caption) { $0.bold() }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 2)
                                 .foregroundStyle(.live)
                                 .background(.live.opacity(0.14), in: .capsule)
                         } else {
-                            Text("o outro computador").font(.caption).foregroundStyle(.secondary)
+                            Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Text(status).font(.callout).foregroundStyle(.secondary)
+                    Text(status).scaledFont(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
 
             if tokens.isEmpty {
                 Text(empty)
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -311,9 +311,9 @@ struct AgentToken: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            Text(token.name).font(.callout.bold()).lineLimit(1)
+            Text(token.name).scaledFont(.callout) { $0.bold() }.lineLimit(1)
             Text(token.caption)
-                .font(.caption)
+                .scaledFont(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -329,7 +329,7 @@ struct AgentToken: View {
 struct InTerminalBadge: View {
     var body: some View {
         Label("no terminal", systemImage: "terminal")
-            .font(.caption2.bold())
+            .scaledFont(.caption2) { $0.bold() }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
@@ -418,13 +418,13 @@ struct BridgeColumn: View {
             }
         } else if let blocked = plan.blocked {
             Label(blocked, systemImage: "bolt.slash")
-                .font(.callout.bold())
+                .scaledFont(.callout) { $0.bold() }
                 .foregroundStyle(.decide)
                 .multilineTextAlignment(.center)
         }
         if let notice = model.bringNotice, model.bringAsk == nil {
             Label(notice, systemImage: "touchid")
-                .font(.callout.bold())
+                .scaledFont(.callout) { $0.bold() }
                 .foregroundStyle(.decide)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -441,14 +441,14 @@ struct BridgeColumn: View {
     private func asking(_ ask: BringConsent) -> some View {
         VStack(spacing: 10) {
             Label(ask.title, systemImage: "touchid")
-                .font(.headline)
+                .scaledFont(.headline)
                 .symbolRenderingMode(.multicolor)
-            Text(ask.lead).font(.callout).foregroundStyle(.secondary)
+            Text(ask.lead).scaledFont(.callout).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(ask.agents) { agent in
                     HStack(spacing: 8) {
                         AgentAvatar(role: agent.role, asleep: agent.isIdle, alert: agent.seat?.needsPerson == true, size: 26)
-                        Text(agent.name).font(.callout.bold())
+                        Text(agent.name).scaledFont(.callout) { $0.bold() }
                         Spacer(minLength: 0)
                     }
                 }
@@ -464,17 +464,17 @@ struct BridgeColumn: View {
         if let traveller = run.traveller {
             let returning = run.states[traveller.id] == .returning
             AgentAvatar(role: traveller.role, asleep: traveller.isIdle, alert: traveller.seat?.needsPerson == true, size: 58)
-            Text(traveller.name).font(.callout.bold())
+            Text(traveller.name).scaledFont(.callout) { $0.bold() }
             if case .crossing(let step)? = run.states[traveller.id] {
-                Text(step + "…").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(step + "…").scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else if returning {
-                Text("Voltando pro \(run.origin)…").font(.caption).foregroundStyle(.secondary)
+                Text("Voltando pro \(run.origin)…").scaledFont(.caption).foregroundStyle(.secondary)
             }
         }
         ProgressView(value: Double(run.arrived.count), total: Double(max(1, run.agents.count)))
             .tint(Tone.live)
         Text("\(run.arrived.count) de \(run.agents.count) já \(run.arrived.count == 1 ? "chegou" : "chegaram")")
-            .font(.callout.bold())
+            .scaledFont(.callout) { $0.bold() }
             .monospacedDigit()
         Button("Cancelar") { model.cancelCrossing() }
             .buttonStyle(.glass)
@@ -483,7 +483,7 @@ struct BridgeColumn: View {
         note("Se cancelar: quem chegou fica no \(run.destination), quem está na ponte volta.")
         Button(details ? "Esconder detalhes" : "Ver detalhes") { details.toggle() }
             .buttonStyle(.link)
-            .font(.caption)
+            .scaledFont(.caption)
         if details {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(run.agents) { agent in
@@ -492,7 +492,7 @@ struct BridgeColumn: View {
                         Text(Self.words(run.states[agent.id], origin: run.origin)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
-                    .font(.caption)
+                    .scaledFont(.caption)
                 }
             }
         }
@@ -507,9 +507,9 @@ struct BridgeColumn: View {
                     systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill"
                 )
                 .symbolRenderingMode(.multicolor)
-                .font(.callout.bold())
+                .scaledFont(.callout) { $0.bold() }
                 if !run.cancelling {
-                    Text(failure.why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(failure.why).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 let freed = run.direction == .toMac ? " O Windows não foi liberado." : ""
                 note(
@@ -521,7 +521,7 @@ struct BridgeColumn: View {
                     "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill"
                 )
                 .symbolRenderingMode(.multicolor)
-                .font(.callout.bold())
+                .scaledFont(.callout) { $0.bold() }
                 if run.freedWindows { note("Liberando o Windows: quem ficou lá é estacionado.") }
             }
             Button("Ok") { model.dismissCrossing() }
@@ -570,7 +570,7 @@ struct BridgeColumn: View {
         }
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
-                .font(.caption)
+                .scaledFont(.caption)
                 .foregroundStyle(.decide)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -579,7 +579,7 @@ struct BridgeColumn: View {
 
     private func switchedOff(_ refusal: String) -> some View {
         Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
-            .font(.caption)
+            .scaledFont(.caption)
             .foregroundStyle(.decide)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -587,7 +587,7 @@ struct BridgeColumn: View {
 
     private func eloWorking(_ line: String) -> some View {
         Label(line, systemImage: "arrow.triangle.2.circlepath")
-            .font(.caption)
+            .scaledFont(.caption)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -630,7 +630,7 @@ struct BridgeColumn: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.caption)
+            .scaledFont(.caption)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -670,7 +670,7 @@ struct ModeButtons: View {
                 .tint(Tone.live)
             case .offline, .unknown, nil:
                 Text(model.mode == .offline ? "Ligue o Windows na rede de casa" : "Esperando o Windows responder")
-                    .font(.callout)
+                    .scaledFont(.callout)
                     .foregroundStyle(.secondary)
             }
         }
@@ -690,13 +690,13 @@ struct StuckCrossingCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(stuck.title, systemImage: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)
-                .font(.headline)
-            Text(stuck.reached).font(.callout).foregroundStyle(.secondary)
+                .scaledFont(.headline)
+            Text(stuck.reached).scaledFont(.callout).foregroundStyle(.secondary)
             ForEach(stuck.problems, id: \.self) { problem in
-                Text(problem).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Text(problem).scaledFont(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Text(note)
-                .font(.caption)
+                .scaledFont(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

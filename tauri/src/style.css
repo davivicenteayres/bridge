@@ -381,8 +381,8 @@ dialog > .window-buttons {
 }
 
 .capsule {
-  height: 30px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 4px 14px;
   border: 0;
   border-radius: var(--corner-capsule);
   background: var(--glass);
@@ -397,8 +397,8 @@ dialog > .window-buttons {
 }
 
 .capsule.big {
-  height: 46px;
-  padding: 0 24px;
+  min-height: 46px;
+  padding: 4px 24px;
   font-size: var(--text-title3);
 }
 
@@ -1058,7 +1058,8 @@ dialog > .window-buttons {
 .start-field input,
 .start-field select,
 .start-field textarea,
-.theme-side-head input {
+.theme-side-head input,
+.text-size {
   font: inherit;
   color: inherit;
   padding: 5px 9px;
@@ -1072,7 +1073,8 @@ dialog > .window-buttons {
 .preset-field textarea:focus-visible,
 .start-field input:focus-visible,
 .start-field select:focus-visible,
-.start-field textarea:focus-visible {
+.start-field textarea:focus-visible,
+.text-size:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
   border-color: transparent;
@@ -1444,7 +1446,7 @@ dialog > .window-buttons {
 }
 
 .capsule.small {
-  height: 26px;
+  min-height: 26px;
   font-size: var(--text-callout);
 }
 
@@ -1727,6 +1729,14 @@ dialog > .window-buttons {
     animation: none !important;
     transition: none !important;
   }
+}
+
+:root[data-motion="reduzido"] *,
+:root[data-motion="reduzido"] *::before,
+:root[data-motion="reduzido"] *::after,
+:root[data-motion="reduzido"] ::backdrop {
+  animation: none !important;
+  transition: none !important;
 }
 
 .theme-side {

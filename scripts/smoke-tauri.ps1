@@ -522,6 +522,46 @@ if ($Demo) {
       if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
     }
   }
+  $said = "Texto na primeira pintura: maximo, movimento reduzido."
+  foreach ($theme in @("light", "dark")) {
+    foreach ($section in @("agents", "bridge", "presets", "settings")) {
+      $large = Open-Bridge @("--demo", "--section", $section, "--demo-$theme", "--demo-text-size", "maximo", "--demo-motion", "reduzido")
+      try {
+        $page = Wait-Page $large { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-text-size maximo, na aba '$section' ($theme)"
+        $lines = @()
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($clock.Elapsed.TotalSeconds -lt 10) {
+          $lines = @(Get-LinesSince $page.Log $large.StartTime | Where-Object { $_.EndsWith($said) })
+          if ($lines.Count -gt 0) { break }
+          Start-Sleep -Milliseconds 500
+        }
+        $box = if ($page.Ready) { Set-ShotFrame $large "no texto Máximo, na aba '$section' ($theme)" } else { $null }
+        Save-Screen (Join-Path $shots "bridge-windows-text-maximo-$section-$theme-$sha.png") $box
+        if (-not $page.Ready) { Fail-Page $page "com --demo-text-size maximo, a aba '$section' ($theme) não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+        if ($lines.Count -eq 0) { Fail-Page $page "com --demo-text-size maximo e --demo-motion reduzido, o bridge.log devia dizer '$said': a escala e o movimento têm de estar na página antes do React." }
+      }
+      finally {
+        if (-not $large.HasExited) { & taskkill /PID $large.Id /T /F | Out-Null }
+      }
+    }
+  }
+  foreach ($theme in @("light", "dark")) {
+    foreach ($size in @("padrao", "maximo")) {
+      $card = Open-Bridge @("--demo", "--section", "settings", "--demo-$theme", "--demo-text-size", $size)
+      try {
+        $page = Wait-Page $card { param($seen) $seen -contains "Tamanho do texto" -and $seen -contains "Movimento" } "na Ajustes ($theme, $size), antes de rolar até a Aparência"
+        if (-not $page.Ready) { Fail-Page $page "a Ajustes ($theme, $size) devia ter o cartão Aparência com 'Tamanho do texto' e 'Movimento'. O que ela diz: $($page.Texts -join ' | ')" }
+        Show-Named $page "Movimento" ([System.Windows.Automation.ControlType]::Group)
+        $page = Wait-Page $card { param($seen) $seen -contains "Tamanho do texto" -and $seen -contains "Completo" -and $seen -contains "Reduzido" } "na Ajustes ($theme, $size), depois de rolar até a Aparência" -Visible
+        $box = if ($page.Ready) { Set-ShotFrame $card "no cartão Aparência ($theme, $size)" } else { $null }
+        Save-Screen (Join-Path $shots "bridge-windows-settings-appearance-$theme-$size-$sha.png") $box
+        if (-not $page.Ready) { Fail-Page $page "depois de rolar, o 'Tamanho do texto' e o 'Movimento' (Completo e Reduzido) do cartão Aparência ($theme, $size) deviam estar à vista. O que se vê: $($page.Texts -join ' | ')" }
+      }
+      finally {
+        if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
+      }
+    }
+  }
   $trayAsk = Open-Bridge @("--demo", "--demo-tray-ask")
   try {
     $choice = "Estacionar quem est$([char]0xE1) l$([char]0xE1) e liberar"

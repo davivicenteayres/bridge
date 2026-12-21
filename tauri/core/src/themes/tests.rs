@@ -257,14 +257,62 @@ fn the_first_paint_carries_each_side_as_css_variables_and_nothing_for_the_bridge
         none,
         PaintedSides {
             dark: None,
-            light: None
+            light: None,
+            text: TextSize::Padrao,
+            motion: Motion::Completo,
         }
     );
     assert!(
         none.first_paint_script()?
-            .contains(r#"{"dark":null,"light":null}"#)
+            .contains(r#"{"dark":null,"light":null,"scale":1.0,"motion":"completo"}"#)
     );
     Ok(())
+}
+
+#[test]
+fn the_first_paint_carries_the_text_scale_and_the_motion_and_nothing_saved_means_the_default()
+-> Result<(), String> {
+    let book = ThemeBook::bundled();
+    let chosen = PaintedSides::chosen(&book, None, None)
+        .with_text(Some(TextSize::Maximo), Some(Motion::Reduzido));
+    assert_eq!(chosen.text, TextSize::Maximo);
+    assert!(
+        chosen
+            .first_paint_script()?
+            .contains(r#""scale":1.45,"motion":"reduzido""#)
+    );
+    for size in TextSize::ALL {
+        let script = PaintedSides::chosen(&book, None, None)
+            .with_text(Some(size), None)
+            .first_paint_script()?;
+        assert!(script.contains(&format!(r#""scale":{:?}"#, size.scale())));
+    }
+    let unsaved = PaintedSides::chosen(&book, None, None).with_text(None, None);
+    assert_eq!(unsaved, PaintedSides::chosen(&book, None, None));
+    Ok(())
+}
+
+#[test]
+fn the_first_text_line_names_only_a_known_size_and_motion() {
+    assert_eq!(
+        first_text_line(1.45, Some("reduzido")),
+        "Texto na primeira pintura: maximo, movimento reduzido."
+    );
+    assert_eq!(
+        first_text_line(1.0, None),
+        "Texto na primeira pintura: padrao, o movimento do sistema."
+    );
+    assert_eq!(
+        first_text_line(0.91, Some("completo")),
+        "Texto na primeira pintura: pequeno, movimento completo."
+    );
+    for (scale, motion) in [(1.3, Some("reduzido")), (f64::NAN, None), (-1.0, None)] {
+        assert!(first_text_line(scale, motion).contains("um tamanho que esta Bridge não conhece"));
+    }
+    assert_eq!(
+        first_text_line(1.27, Some("C:\\Users\\x")),
+        "Texto na primeira pintura: maior, um movimento que esta Bridge não conhece."
+    );
 }
 
 #[test]
@@ -299,8 +347,30 @@ fn the_appearance_view_shows_only_themes_that_count_and_the_mode_defaults_to_the
         AppearanceView {
             mode: AppearanceMode::Sistema,
             dark: None,
-            light: Some("sunlit-parchment".to_owned())
+            light: Some("sunlit-parchment".to_owned()),
+            size: TextSize::Padrao,
+            motion: Motion::Completo,
         }
+    );
+    let larger = crate::Settings {
+        text_size: Some(TextSize::Maximo),
+        motion: Some(Motion::Reduzido),
+        ..crate::Settings::default()
+    };
+    let view = AppearanceView::of(&book, &larger);
+    assert_eq!(
+        (view.size, view.motion),
+        (TextSize::Maximo, Motion::Reduzido)
+    );
+    assert_eq!(
+        serde_json::to_value(&view).ok(),
+        Some(serde_json::json!({
+            "mode": "sistema",
+            "dark": null,
+            "light": null,
+            "size": "maximo",
+            "motion": "reduzido"
+        }))
     );
 }
 

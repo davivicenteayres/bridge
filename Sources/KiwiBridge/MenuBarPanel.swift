@@ -12,7 +12,7 @@ struct MenuBarPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Circle().fill(model.mode == .code ? palette[.live] : model.mode == .game ? .purple : .gray).frame(width: 10, height: 10)
-                Text(modeTitle).font(.headline)
+                Text(modeTitle).scaledFont(.headline)
                 Spacer()
                 if model.isRefreshing || model.isSwitching { ProgressView().controlSize(.mini) }
             }
@@ -32,10 +32,10 @@ struct MenuBarPanel: View {
                         PhaseBadge(phase: request.phase, size: 24)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(request.commandLine) · \(request.request?.repo ?? request.channel)").bold().lineLimit(1)
-                            Text("@\(request.from) · \(RequestStyle.short(request))").font(.caption).foregroundStyle(.secondary)
+                            Text("@\(request.from) · \(RequestStyle.short(request))").scaledFont(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").scaledFont(.caption).foregroundStyle(.tertiary)
                     }
                     .padding(10)
                     .contentShape(.rect)
@@ -50,7 +50,7 @@ struct MenuBarPanel: View {
             } else if let confirm = confirmGame {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(confirmText(confirm))
-                        .font(.callout)
+                        .scaledFont(.callout)
                     HStack {
                         Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
                         Button("Confirmar") {
@@ -76,7 +76,7 @@ struct MenuBarPanel: View {
         }
         .padding(16)
         .frame(width: 320)
-        .animation(.smooth, value: gate.current)
+        .moving(.smooth, value: gate.current)
     }
 
     private func confirmText(_ target: ModeTarget) -> String {

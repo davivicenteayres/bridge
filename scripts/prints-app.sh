@@ -79,4 +79,9 @@ shoot agents light "bridge-mac-agents-light-channels-light-$sha.png" --demo-colo
 shoot agents dark "bridge-mac-agents-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose
 shoot agents light "bridge-mac-agents-light-sunlit-parchment-$sha.png" --demo-color-theme sunlit-parchment
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose
-echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas oferecidos e os Ajustes com o Nocturne Rose."
+for section in agents bridge presets; do
+  for theme in light dark; do
+    shoot "$section" "$theme" "bridge-mac-$section-$theme-maximo-$sha.png" --demo-text-size maximo
+  done
+done
+echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas oferecidos os Ajustes com o Nocturne Rose, e Agentes, Ponte e Presets no Máximo."

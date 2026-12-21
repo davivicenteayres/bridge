@@ -26,6 +26,7 @@ mod settings;
 mod stamp;
 pub mod terminal;
 pub mod terminal_window;
+pub mod text_size;
 pub mod themes;
 pub mod trace;
 pub mod tray_menu;
