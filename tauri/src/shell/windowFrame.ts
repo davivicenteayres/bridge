@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type WindowWord = "minimizar" | "maximizar" | "fechar";
 
@@ -12,16 +12,51 @@ export const windowTexts = {
 export type WindowSource = {
   act: (word: WindowWord) => Promise<boolean>;
   maximized: () => Promise<boolean>;
+  watchSnap: (heard: (hovering: boolean) => void) => () => void;
 };
+
+export function snapHovering(word: unknown): boolean | null {
+  if (word === "entrar") return true;
+  if (word === "sair") return false;
+  return null;
+}
 
 function yesNo(value: unknown): boolean {
   if (typeof value !== "boolean") throw new Error("o app não disse se a janela está maximizada");
   return value;
 }
 
+export function snapHub(
+  register: (onWord: (word: unknown) => void) => void,
+): WindowSource["watchSnap"] {
+  const listening = new Set<(hovering: boolean) => void>();
+  let joined = false;
+  let hovering = false;
+  return (heard) => {
+    listening.add(heard);
+    if (hovering) heard(true);
+    if (!joined) {
+      joined = true;
+      register((word) => {
+        const now = snapHovering(word);
+        if (now === null) return;
+        hovering = now;
+        for (const each of listening) each(now);
+      });
+    }
+    return () => {
+      listening.delete(heard);
+    };
+  };
+}
+
 export const appWindow: WindowSource = {
   act: async (word) => yesNo(await invoke("window_action", { word })),
   maximized: async () => yesNo(await invoke("window_maximized")),
+  watchSnap: snapHub((onWord) => {
+    const onEvent = new Channel<unknown>(onWord);
+    invoke("window_snap_watch", { onEvent }).catch(() => {});
+  }),
 };
 
 /** Dragging a border fires dozens of resize events a second: this lets at most one through per

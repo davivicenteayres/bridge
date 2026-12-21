@@ -15,6 +15,9 @@ mod pipe;
 #[cfg(windows)]
 mod registry;
 mod sddl;
+#[cfg(windows)]
+mod snap;
+mod snap_place;
 
 #[cfg(windows)]
 pub use accent::{AccentRead, accent_tones};
@@ -38,3 +41,6 @@ pub use pipe::{
 #[cfg(windows)]
 pub use registry::{Hive, read_dword, read_text};
 pub use sddl::{is_sid, owner_only_sddl};
+#[cfg(windows)]
+pub use snap::{SnapEvent, SnapOverlay, attach_snap_overlay};
+pub use snap_place::{ButtonPlace, MAXIMIZE_BUTTON, Spot, place_button};

@@ -155,7 +155,8 @@ dialog > .window-buttons {
   height: 10px;
 }
 
-.window-buttons button:hover {
+.window-buttons button:hover,
+.window-buttons button.hover {
   background: var(--window-button-hover);
 }
 

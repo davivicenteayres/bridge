@@ -13,6 +13,13 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Pt { public int X; public int Y; }
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt point);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+'@
 $script:borderSaid = $false
 $settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
@@ -288,6 +295,67 @@ function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
   return $button
 }
 
+function Get-WindowAt([int]$x, [int]$y) {
+  $point = New-Object 'Smoke.Snap+Pt'
+  $point.X = $x
+  $point.Y = $y
+  $handle = [Smoke.Snap]::WindowFromPoint($point)
+  $class = New-Object System.Text.StringBuilder 128
+  [void][Smoke.Snap]::GetClassName($handle, $class, 128)
+  return @{ Handle = $handle; Class = $class.ToString() }
+}
+
+function Get-ScreenColor([int]$x, [int]$y) {
+  $bitmap = New-Object System.Drawing.Bitmap 1, 1
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  $graphics.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size 1, 1))
+  $color = $bitmap.GetPixel(0, 0)
+  $graphics.Dispose()
+  $bitmap.Dispose()
+  return $color
+}
+
+function Get-ButtonLight($spot) {
+  $inside = Get-ScreenColor ([int]$spot.X + 6) ([int]$spot.Y + 6)
+  $outside = Get-ScreenColor ([int]($spot.X - $spot.Width - 8)) ([int]$spot.Y + 6)
+  return [Math]::Abs($inside.R - $outside.R) + [Math]::Abs($inside.G - $outside.G) + [Math]::Abs($inside.B - $outside.B)
+}
+
+function Test-SnapOverlay([System.Diagnostics.Process]$app, [string]$what, [string]$shot) {
+  $grow = "Maximizar a janela"
+  $shrink = "Restaurar a janela"
+  $maxButton = Find-Named $app $grow
+  if ($null -eq $maxButton) { throw "$what, a acessibilidade não achou o '$grow' à vista." }
+  $spot = $maxButton.Current.BoundingRectangle
+  $cx = [int]($spot.X + $spot.Width / 2)
+  $cy = [int]($spot.Y + $spot.Height / 2)
+  $over = Get-WindowAt $cx $cy
+  if ($over.Class -ne "BridgeSnapOverlay") { throw "$what, no meio do '$grow' ($cx, $cy), a janela por cima devia ser a BridgeSnapOverlay (os snap layouts), e é '$($over.Class)'." }
+  $where = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
+  $hit = [Smoke.Snap]::SendMessage($over.Handle, 0x0084, [IntPtr]::Zero, $where).ToInt64()
+  if ($hit -ne 9) { throw "$what, no meio do '$grow', o WM_NCHITTEST devia dar HTMAXBUTTON (9), e deu $hit." }
+  $beside = Get-WindowAt ([int]($cx - $spot.Width)) $cy
+  if ($beside.Class -eq "BridgeSnapOverlay") { throw "$what, no botão de minimizar, ao lado, a BridgeSnapOverlay não devia estar por cima." }
+  Write-Host "$what, no '$grow' ($cx, $cy) fica a BridgeSnapOverlay, que responde HTMAXBUTTON; ao lado, '$($beside.Class)'."
+  # O ponteiro sai de perto antes: pôr o ponteiro onde ele já está não move nada, e a janela dos snap
+  # layouts só ouve a entrada quando ele se mexe.
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($spot.X - 300)), ([int]($spot.Y + 300))
+  Start-Sleep -Milliseconds 800
+  $away = Get-ButtonLight $spot
+  if ($away -gt 12) { throw "$what, com o ponteiro longe, o '$grow' devia estar apagado, e está aceso (diferença de cor $away)." }
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $cx, $cy
+  Start-Sleep -Milliseconds 1500
+  $lit = Get-ButtonLight $spot
+  if ($lit -le 12) { throw "$what, com o ponteiro parado em cima, o '$grow' devia acender, como no :hover, e segue apagado (diferença de cor $lit; longe, $away)." }
+  Write-Host "$what, o '$grow' acende com o ponteiro em cima (diferença de cor $lit; longe, $away)."
+  Save-Screen (Join-Path $shots $shot) (Get-BridgeWindow $app).Current.BoundingRectangle
+  [Smoke.Snap]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+  [Smoke.Snap]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+  $page = Wait-Page $app { param($seen) $seen -contains $shrink } "$what, depois do clique de verdade no '$grow'" -Visible
+  if (-not $page.Ready) { Fail-Page $page "$what, o clique de verdade no '$grow', pela janela dos snap layouts, devia maximizar a janela. O que ela diz: $($page.Texts -join ' | ')" }
+  return $page
+}
+
 function Invoke-Named($page, [string]$name) {
   $found = @{ Button = $null }
   $app = $page.App
@@ -432,6 +500,9 @@ if ($Demo) {
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
     if ($texts -notcontains $title) { Fail-Page $page "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O que ela diz: $($texts -join ' | ')" }
+    # T11310: com a folha aberta, os botões vão pro dialog (#11526), no mesmo canto, e a
+    # janela dos snap layouts continua por cima do maximizar.
+    [void](Test-SnapOverlay $sheet "com a folha '$title' aberta" "bridge-windows-snap-hover-sheet-$sha.png")
   }
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
@@ -474,6 +545,12 @@ if ($Demo) {
     Write-Output "maximizada pela barra nossa, a página ocupa $box, dentro da área de trabalho $work (a moldura de fora, com a borda invisível: $outer)."
     Invoke-Named $page $shrink
     $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+    # T11310: por cima do botão de maximizar fica a janela nativa dos snap layouts do Windows 11, que
+    # responde HTMAXBUTTON, mesmo depois de a página carregar e de maximizar e restaurar.
+    $page = Test-SnapOverlay $big "na barra, restaurada" "bridge-windows-snap-hover-$sha.png"
+    Invoke-Named $page $shrink
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink', pela 2ª vez" -Visible
     if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
   }
   finally {
