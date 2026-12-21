@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { coverLayer } from "./windowLayer.ts";
 
 export function Modal({
   className = "ask-dialog",
@@ -15,7 +16,11 @@ export function Modal({
     const opener = document.activeElement;
     const shown = dialog.current;
     if (shown && !shown.open) shown.showModal();
+    // The dialog makes the rest inert: the window buttons move into it (WindowCorner, T11306),
+    // after its content, so the first focus stays in the sheet.
+    const uncover = shown ? coverLayer(shown) : () => undefined;
     return () => {
+      uncover();
       shown?.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };

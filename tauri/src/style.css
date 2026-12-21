@@ -104,6 +104,71 @@ small {
   grid-column: 2;
 }
 
+/* T11306: on Windows the Bridge draws its own title bar. The empty parts of the tabs row drag the
+   window (the system's own drag: double click maximizes, the edges snap), and the three window
+   buttons sit in the corner, in the size and shapes of Windows 11. */
+:root[data-frame="own"] .top {
+  position: relative;
+  app-region: drag;
+}
+
+:root[data-frame="own"] .top > .tabs,
+:root[data-frame="own"] .top > .refresh,
+.window-buttons,
+:root[data-frame="own"] .over,
+:root[data-frame="own"] dialog {
+  /* The drag region comes from each element's own CSS, not from what lies on top: a cover or a
+     sheet over the tabs row must say no-drag, or the row under it eats its clicks. */
+  app-region: no-drag;
+}
+
+:root[data-frame="own"] .top > .refresh {
+  margin-right: 138px;
+}
+
+.window-buttons {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+}
+
+dialog > .window-buttons {
+  /* The dialog has no transform, so this is the window's corner, over the backdrop. */
+  position: fixed;
+}
+
+.window-buttons button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner-window-button);
+  background: transparent;
+  color: var(--ink);
+}
+
+.window-buttons svg {
+  width: 10px;
+  height: 10px;
+}
+
+.window-buttons button:hover {
+  background: var(--window-button-hover);
+}
+
+.window-buttons button.close:hover {
+  background: var(--window-close);
+  color: var(--window-close-ink);
+}
+
+.window-buttons button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .refresh {
   grid-column: 3;
   justify-self: end;

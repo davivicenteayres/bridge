@@ -7,6 +7,7 @@ mod computer;
 pub mod demo;
 pub mod elo;
 mod fake;
+pub mod frame;
 mod game_mode;
 pub mod glass;
 mod history;

@@ -5,6 +5,7 @@ mod agents;
 mod appearance;
 mod build_alert;
 mod elo;
+mod frame;
 mod game_mode;
 mod glass;
 mod history;
@@ -329,6 +330,8 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             accent::accent_colors,
             glass::glass_in_use,
+            frame::window_action,
+            frame::window_maximized,
             glass::glass_choices,
             glass::choose_glass,
             this_computer,
