@@ -490,9 +490,12 @@ if ($Demo) {
     $palette = $sample[0]
     $side = $sample[1]
     $here = "Windows: voc$([char]0xEA) est$([char]0xE1) aqui"
-    $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-$side", "--demo-palette", $palette)
+    $close = @("cathode-amber", "ember-hollow", "silver-point-light") -contains $palette
+    $options = @("--demo", "--section", "agents", "--demo-$side", "--demo-palette", $palette)
+    if ($close) { $options += "--demo-failed" }
+    $themed = Open-Bridge $options
     try {
-      $page = Wait-Page $themed { param($seen) $seen -contains $here } "com --demo-palette $palette ($side)"
+      $page = Wait-Page $themed { param($seen) $seen -contains $here -and (-not $close -or @($seen | Where-Object { $_ -like "*falhou*" }).Count -gt 0) } "com --demo-palette $palette ($side)"
       $said = "Tema na primeira pintura: $palette."
       $lines = @()
       $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -503,7 +506,7 @@ if ($Demo) {
       }
       $box = if ($page.Ready) { Set-ShotFrame $themed "com --demo-palette $palette ($side)" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-agents-$side-$palette-$sha.png") $box
-      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'. O que ela diz: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'$(if ($close) { " e uma sess$([char]0xE3)o 'falhou'" }). O que ela diz: $($page.Texts -join ' | ')" }
       if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette ($side), o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
     }
     finally {

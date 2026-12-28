@@ -170,7 +170,13 @@ fn main() -> ExitCode {
     }) {
         bridge_core::log::write(Level::Info, Area::App, &line);
     }
-    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
+    let demo_runner = demo.then(|| {
+        bridge_core::demo::demo_runner(
+            Computer::current(),
+            demo_count,
+            bridge_core::demo::wants_demo_failed(std::env::args()),
+        )
+    });
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::logging_to(log.log()),

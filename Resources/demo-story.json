@@ -74,7 +74,7 @@
       "name": "web-server-rev",
       "project": "web-server",
       "kind": "background",
-      "state": "failed",
+      "state": "done",
       "minutes": 320,
       "seat": {
         "handle": "rev"

@@ -245,6 +245,7 @@ final class DemoService: BridgeService {
     }
 
     static let story = DemoStory.load(Bundle.main.url(forResource: DemoStory.fileName, withExtension: "json"))
+        .told(by: CommandLine.arguments)
 
     static let sampleAgents: [Agent] = story.agents(on: .windows, now: Date())
 }
