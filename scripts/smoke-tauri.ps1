@@ -19,6 +19,8 @@ Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
 [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, IntPtr title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
 '@
 $script:borderSaid = $false
 $settleMs = 600
@@ -356,6 +358,96 @@ function Test-SnapOverlay([System.Diagnostics.Process]$app, [string]$what, [stri
   return $page
 }
 
+function Send-Mouse([uint32]$flags) {
+  [Smoke.Snap]::mouse_event($flags, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+function Set-Pointer([int]$x, [int]$y) {
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $x, $y
+}
+
+function Move-Pressed([int]$fromX, [int]$fromY, [int]$byX, [int]$byY) {
+  Set-Pointer $fromX $fromY
+  Start-Sleep -Milliseconds 300
+  Send-Mouse 0x0002
+  Start-Sleep -Milliseconds 400
+  for ($step = 1; $step -le 10; $step++) {
+    Set-Pointer ([int]($fromX + $byX * $step / 10)) ([int]($fromY + $byY * $step / 10))
+    Start-Sleep -Milliseconds 30
+  }
+  Start-Sleep -Milliseconds 200
+  Send-Mouse 0x0004
+  Start-Sleep -Milliseconds 500
+}
+
+function Test-WindowMenu {
+  $menu = [Smoke.Snap]::FindWindow("#32768", [IntPtr]::Zero)
+  return $menu -ne [IntPtr]::Zero -and [Smoke.Snap]::IsWindowVisible($menu)
+}
+
+function Wait-WindowMenu([bool]$open) {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt 5) {
+    if ((Test-WindowMenu) -eq $open) { return $true }
+    Start-Sleep -Milliseconds 100
+  }
+  return $false
+}
+
+function Test-RowDrag([System.Diagnostics.Process]$app) {
+  $grow = "Maximizar a janela"
+  $shrink = "Restaurar a janela"
+  $before = (Get-BridgeWindow $app).Current.BoundingRectangle
+  $tab = (Find-Kind $app "Presets" ([System.Windows.Automation.ControlType]::TabItem)).Current.BoundingRectangle
+  $first = (Find-Kind $app "Agentes" ([System.Windows.Automation.ControlType]::TabItem)).Current.BoundingRectangle
+  $y = [int]($tab.Y + $tab.Height / 2)
+  $x = [int](($before.X + $first.X) / 2)
+
+  Move-Pressed $x $y 60 40
+  $after = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if ([Math]::Abs($after.X - $before.X - 60) -gt 8 -or [Math]::Abs($after.Y - $before.Y - 40) -gt 8) { throw "arrastada 60 x 40 pela parte vazia da linha das abas, a janela devia ir junto, e foi de $before pra $after." }
+  Move-Pressed ($x + 60) ($y + 40) -60 -40
+  $back = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if ([Math]::Abs($back.X - $before.X) -gt 8 -or [Math]::Abs($back.Y - $before.Y) -gt 8) { throw "arrastada de volta, a janela devia estar em $before, e está em $back." }
+  Write-Host "a parte vazia da linha das abas arrasta a janela: $before, $after e de volta $back."
+
+  Move-Pressed ([int]($tab.X + $tab.Width / 2)) $y 60 40
+  $still = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if ($still.X -ne $back.X -or $still.Y -ne $back.Y) { throw "apertar e puxar uma aba não devia mover a janela, e ela foi de $back pra $still." }
+
+  Set-Pointer $x $y
+  Start-Sleep -Milliseconds 700
+  Send-Mouse 0x0008
+  Send-Mouse 0x0010
+  if (-not (Wait-WindowMenu $true)) { throw "o clique direito na parte vazia da linha das abas devia abrir o menu da janela." }
+  Save-Screen (Join-Path $shots "bridge-windows-system-menu-$sha.png") (Get-BridgeWindow $app).Current.BoundingRectangle
+  [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+  if (-not (Wait-WindowMenu $false)) { throw "o Esc devia fechar o menu da janela." }
+  Write-Host "o clique direito na linha das abas abre o menu da janela, e o Esc fecha."
+
+  Start-Sleep -Milliseconds 700
+  foreach ($click in 1..2) {
+    Send-Mouse 0x0002
+    Start-Sleep -Milliseconds 60
+    Send-Mouse 0x0004
+    Start-Sleep -Milliseconds 90
+  }
+  $page = Wait-Page $app { param($seen) $seen -contains $shrink } "depois do duplo clique na linha das abas" -Visible
+  if (-not $page.Ready) { Fail-Page $page "o duplo clique na parte vazia da linha das abas devia maximizar a janela. O que ela diz: $($page.Texts -join ' | ')" }
+
+  Start-Sleep -Milliseconds 700
+  $big = (Get-BridgeWindow $app).Current.BoundingRectangle
+  $bigX = [int]($big.X + 120)
+  $bigTab = (Find-Kind $app "Presets" ([System.Windows.Automation.ControlType]::TabItem)).Current.BoundingRectangle
+  $bigY = [int]($bigTab.Y + $bigTab.Height / 2)
+  Move-Pressed $bigX $bigY 200 150
+  $page = Wait-Page $app { param($seen) $seen -contains $grow } "depois de arrastar a janela maximizada" -Visible
+  if (-not $page.Ready) { Fail-Page $page "arrastar a janela maximizada devia restaurar. O que ela diz: $($page.Texts -join ' | ')" }
+  $loose = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if (-not $loose.Contains($bigX + 200, $bigY + 150)) { throw "arrastada da maximizada, a janela devia ficar sob o ponteiro ($($bigX + 200), $($bigY + 150)), e está em $loose." }
+  Write-Host "o duplo clique maximiza, e arrastar a maximizada restaura e segue o ponteiro: $loose."
+}
+
 function Invoke-Named($page, [string]$name) {
   $found = @{ Button = $null }
   $app = $page.App
@@ -552,6 +644,7 @@ if ($Demo) {
     Invoke-Named $page $shrink
     $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink', pela 2ª vez" -Visible
     if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+    Test-RowDrag $big
   }
   finally {
     if (-not $big.HasExited) { & taskkill /PID $big.Id /T /F | Out-Null }

@@ -13,6 +13,7 @@ import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/set
 import { Footer } from "./shell/Footer.tsx";
 import { arrived, chose, opening } from "./shell/opening.ts";
 import { WindowCorner } from "./shell/WindowButtons.tsx";
+import { WindowRow } from "./shell/WindowRow.tsx";
 import { drawsOwnFrame } from "./shell/windowFrame.ts";
 import { coverLayer } from "./shell/windowLayer.ts";
 import { RefreshButton } from "./shell/RefreshButton.tsx";
@@ -116,11 +117,11 @@ export function Shell({
   return (
     <div className="shell">
       <div className="frame" inert={covered}>
-        <nav className="top">
+        <WindowRow own={ownFrame}>
           <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
           <RefreshButton />
           {ownFrame ? <WindowCorner /> : null}
-        </nav>
+        </WindowRow>
         <main className="scroll" role="tabpanel" aria-label={title}>
           <Content tab={tab} here={here} link={link} marked={focus?.request ?? null} asks={asks} />
         </main>

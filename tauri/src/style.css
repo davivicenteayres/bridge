@@ -105,21 +105,11 @@ small {
 }
 
 /* T11306: on Windows the Bridge draws its own title bar. The empty parts of the tabs row drag the
-   window (the system's own drag: double click maximizes, the edges snap), and the three window
-   buttons sit in the corner, in the size and shapes of Windows 11. */
+   window (WindowRow asks the app for the system's own drag), and the three window buttons sit in
+   the corner, in the size and shapes of Windows 11. No `app-region` here: with it, each sheet that
+   opened or closed changed the drag areas and held a frame (T11793). */
 :root[data-frame="own"] .top {
   position: relative;
-  app-region: drag;
-}
-
-:root[data-frame="own"] .top > .tabs,
-:root[data-frame="own"] .top > .refresh,
-.window-buttons,
-:root[data-frame="own"] .over,
-:root[data-frame="own"] dialog {
-  /* The drag region comes from each element's own CSS, not from what lies on top: a cover or a
-     sheet over the tabs row must say no-drag, or the row under it eats its clicks. */
-  app-region: no-drag;
 }
 
 :root[data-frame="own"] .top > .refresh {
