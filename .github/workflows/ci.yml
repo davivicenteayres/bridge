@@ -13,9 +13,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-
 jobs:
   changes:
     name: repo / changes
@@ -46,17 +43,13 @@ jobs:
 
   static:
     name: repo / static
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: toolchain
-        run: scripts/ci-toolchain.sh
-      - name: format
-        run: swift format lint --strict -r Sources Tests
       - name: action pins
         run: scripts/check-action-pins.sh
       - name: forbidden
@@ -80,12 +73,16 @@ jobs:
     name: test / unit
     runs-on: xcode-27
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: toolchain
         run: scripts/ci-toolchain.sh
+      - name: format
+        run: swift format lint --strict -r Sources Tests
       - name: build
         run: swift build
       - name: test
@@ -96,6 +93,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 25
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -284,7 +282,7 @@ jobs:
   prints:
     name: prints / pairs
     needs: [app, tauri]
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 10
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
