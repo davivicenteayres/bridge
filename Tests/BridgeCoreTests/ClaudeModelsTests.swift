@@ -102,6 +102,22 @@ import Testing
         #expect(broken.recorded.count == 2)
     }
 
+    @Test func afterAFailureTheLinkWaitsAndThePersonDoesNot() async {
+        let models = ClaudeModels(url: Self.folder().appending(path: "models.json"))
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let broken = Self.answering("", exit: 1)
+        for second in stride(from: 0.0, to: 600, by: 15) {
+            await models.refresh(from: Self.sessions(broken), for: .link, now: start + second)
+        }
+        #expect(broken.recorded.count == 1)
+        await models.refresh(from: Self.sessions(broken), for: .link, now: start + 600)
+        #expect(broken.recorded.count == 2)
+        await models.refresh(from: Self.sessions(broken), for: .person, now: start + 601)
+        #expect(broken.recorded.count == 3)
+        await models.refresh(from: Self.sessions(broken), for: .link, now: start + 1200)
+        #expect(broken.recorded.count == 3)
+    }
+
     @Test func theSavedListComesBackWithoutGoingBelowTheCode() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -99,7 +99,7 @@ final class AppModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
-        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels() })
+        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels(for: .link) })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
@@ -261,9 +261,9 @@ final class AppModel {
         }
     }
 
-    func refreshModels() async {
+    func refreshModels(for asker: ClaudeModels.Asker = .person) async {
         guard !isDemo else { return }
-        models = await ClaudeModels.shared.refresh(from: BackgroundSessions(device: .mac))
+        models = await ClaudeModels.shared.refresh(from: BackgroundSessions(device: .mac), for: asker)
     }
 
     func loadPresets() -> (presets: [Preset], problem: String?) {

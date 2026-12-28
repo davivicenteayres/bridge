@@ -110,11 +110,16 @@ public final class ClaudeModels: Sendable {
     private struct State {
         var list = ModelList.inCode
         var answered: Date?
+        var failed: Date?
         var asking = false
     }
 
     public static let shared = ClaudeModels()
     public static let freshFor: TimeInterval = 3600
+    public static let restAfterFailure: TimeInterval = 600
+
+    public enum Asker: Sendable { case person, link }
+
     static let timeout: Duration = .seconds(15)
 
     public static var defaultURL: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge/models.json") }
@@ -135,10 +140,11 @@ public final class ClaudeModels: Sendable {
     }
 
     @discardableResult
-    public func refresh(from sessions: BackgroundSessions, now: Date = Date()) async -> ModelList {
+    public func refresh(from sessions: BackgroundSessions, for asker: Asker = .person, now: Date = Date()) async -> ModelList {
         let mayAsk = state.withLock { s in
             if s.asking { return false }
             if let answered = s.answered, now.timeIntervalSince(answered) < Self.freshFor { return false }
+            if asker == .link, let failed = s.failed, now.timeIntervalSince(failed) < Self.restAfterFailure { return false }
             s.asking = true
             return true
         }
@@ -146,6 +152,7 @@ public final class ClaudeModels: Sendable {
         let answer = await sessions.models(timeout: Self.timeout)
         state.withLock { s in
             s.asking = false
+            s.failed = answer == nil ? now : nil
             guard let answer else { return }
             s.list = answer
             s.answered = now
