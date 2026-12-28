@@ -1,18 +1,30 @@
 import Foundation
 
 public enum PresetModel: String, Sendable, Codable, CaseIterable {
-    case opus = "claude-opus-5-5"
-    case sonnet = "claude-sonnet-5-5"
+    case opus = "claude-opus-5-6"
+    case sonnet = "claude-sonnet-5-6"
     case haiku = "claude-haiku-5-5"
     case fable = "claude-fable-5-2"
 
     public var label: String {
-        switch self {
-        case .opus: "Opus 5.5"
-        case .sonnet: "Sonnet 5.5"
-        case .haiku: "Haiku 5.5"
-        case .fable: "Fable 5.2"
+        guard let (family, version) = Self.parts(of: rawValue) else { return rawValue }
+        return "\(family.capitalized) \(version.replacing("-", with: "."))"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let id = try container.decode(String.self)
+        guard let family = Self.parts(of: id)?.family,
+            let model = Self.allCases.first(where: { Self.parts(of: $0.rawValue)?.family == family })
+        else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "modelo desconhecido: \(id)")
         }
+        self = model
+    }
+
+    private static func parts(of id: String) -> (family: Substring, version: Substring)? {
+        guard let match = id.wholeMatch(of: /claude-([a-z]+)-([0-9].*)/) else { return nil }
+        return (match.output.1, match.output.2)
     }
 }
 

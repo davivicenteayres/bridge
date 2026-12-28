@@ -1056,7 +1056,7 @@ fn a_lean_preset_without_the_mcp_file_opens_without_it_and_with_it_points_at_it(
     assert!(without.contains(&"--dangerously-skip-permissions".to_owned()));
     assert_eq!(
         without[without.len() - 4..],
-        strings(&["--model", "claude-opus-5-5", "--effort", "high"])
+        strings(&["--model", "claude-opus-5-6", "--effort", "high"])
     );
 }
 
