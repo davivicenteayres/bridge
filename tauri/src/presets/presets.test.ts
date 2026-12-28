@@ -14,6 +14,10 @@ import {
   windowStep,
   afterFirstFrame,
   coreCalls,
+  effortsFor,
+  modelGone,
+  modelLabel,
+  renewedChoices,
   keepPresets,
   keptPresets,
   warmPresets,
@@ -30,7 +34,7 @@ const fromCore = {
   effort: "xhigh",
   extraInstructions: "",
   id: "docs",
-  model: "claude-sonnet-5-6",
+  model: "sonnet",
   name: "Docs",
   openFromOutside: true,
   program: "claude",
@@ -183,4 +187,38 @@ test("the read at start waits for the first frame to be painted, so it never del
   expect(order).toEqual([]);
   laters.shift()?.();
   expect(order).toEqual(["read"]);
+});
+
+test("a version and a family the code does not know show up, and a family that left warns without a swap", async () => {
+  const newer = {
+    ...choices,
+    models: [
+      { id: "opus", label: "Opus 6", efforts: ["medium"] },
+      { id: "saga", label: "Saga 1", efforts: [] },
+    ],
+  };
+  const renewed = await renewedChoices(async () => newer);
+  expect(renewed).toEqual(newer);
+  if (renewed === null) return;
+  expect(lineOf(preset(), renewed)).toBe("Opus 6 · médio · 200 mil");
+  expect(lineOf(preset({ model: "saga" }), renewed)).toBe("Saga 1 · médio · 200 mil");
+  expect(modelGone(renewed, "saga")).toBeNull();
+  expect(modelLabel(renewed, "sonnet")).toBe("Sonnet");
+  expect(modelGone(renewed, "sonnet")).toContain("O modelo Sonnet não está na lista");
+});
+
+const ids = (model: string, chosen: string) =>
+  effortsFor(choices, model, chosen).map((effort) => effort.id);
+
+test("a model shows only the efforts it takes, plus the one already chosen", () => {
+  expect(ids("sonnet", "medium")).toEqual(["medium"]);
+  expect(ids("sonnet", "xhigh")).toEqual(["medium", "xhigh"]);
+  expect(ids("saga", "medium")).toEqual(["medium", "xhigh"]);
+});
+
+test("a question that fails or comes back strange leaves the list as it was", async () => {
+  expect(await renewedChoices(async () => Promise.reject("sem resposta"))).toBeNull();
+  expect(await renewedChoices(async () => ({ models: 3 }))).toBeNull();
+  const noEfforts = { ...choices, models: [{ id: "opus", label: "Opus 6" }] };
+  expect(parseChoices(noEfforts)).toBeNull();
 });

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use super::checks::{parse_list, parse_started};
 use super::{
@@ -13,7 +13,10 @@ use crate::claude::{CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING};
 use crate::command::CommandResult;
 use crate::computer::Computer;
 use crate::fake::{Call, FakeRunner};
-use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
+use crate::models::ModelList;
+use crate::presets::{MCP_CONFIG_PATH, Preset, PresetModel, PresetTools};
+
+static MODELS: LazyLock<ModelList> = LazyLock::new(ModelList::in_code);
 
 const MAC_WORKING: &str = r#"{"pid":60552,"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338669,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","status":"busy","state":"working"}"#;
 const MAC_STOPPED: &str = r#"{"id":"5af853de","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338014,"sessionId":"5af853de-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1","state":"done"}"#;
@@ -1022,11 +1025,44 @@ fn builder() -> Preset {
         .unwrap()
 }
 
+#[tokio::test]
+async fn a_model_out_of_the_list_is_refused_with_a_reason_and_nothing_runs() {
+    let runner = Arc::new(FakeRunner::new(|_| CommandResult::success("[]")));
+    let sessions = Sessions::new(
+        ClaudeHost::new(Computer::Mac, Some("/bin/claude".to_owned())),
+        runner.clone(),
+    );
+    let preset = Preset {
+        model: PresetModel::of_family("saga").unwrap(),
+        ..Preset::blank("x", "X")
+    };
+    let outcome = open(
+        &sessions,
+        OpenAsk {
+            preset: &preset,
+            models: &ModelList::in_code(),
+            mcp_config: None,
+            folder: "/Users/dev/code/side-project",
+            name: "x",
+            invite: "convite",
+            accepts: HashSet::new(),
+        },
+    )
+    .await;
+    assert!(matches!(outcome, OpenOutcome::Refused { why } if why.contains("Saga")));
+    assert!(runner.calls().is_empty());
+    assert!(
+        options(&preset, None, &ModelList::in_code())
+            .iter()
+            .all(|word| !word.contains("opus"))
+    );
+}
+
 #[test]
 fn a_lean_preset_without_the_mcp_file_opens_without_it_and_with_it_points_at_it() {
     let lean = builder();
     let tools = PresetTools::LEAN_LIST.join(",");
-    let without = options(&lean, None);
+    let without = options(&lean, None, &ModelList::in_code());
     assert_eq!(
         without[..4],
         strings(&["--tools", &tools, "--strict-mcp-config", "--settings"])
@@ -1037,7 +1073,7 @@ fn a_lean_preset_without_the_mcp_file_opens_without_it_and_with_it_points_at_it(
             .any(|word| word == "--mcp-config" || word == MCP_CONFIG_PATH)
     );
     let file = "C:\\Users\\dev\\.claude\\ccd-mcp.json";
-    let with = options(&lean, Some(file));
+    let with = options(&lean, Some(file), &ModelList::in_code());
     assert_eq!(
         with[..5],
         strings(&[
@@ -1051,8 +1087,14 @@ fn a_lean_preset_without_the_mcp_file_opens_without_it_and_with_it_points_at_it(
     assert_eq!(with[5..], without[3..]);
     let mut full = builder();
     full.tools = PresetTools::Full;
-    assert_eq!(options(&full, None), full.claude_args(MCP_CONFIG_PATH, &[]));
-    assert_eq!(options(&full, Some(file)), options(&full, None));
+    assert_eq!(
+        options(&full, None, &ModelList::in_code()),
+        full.claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[])
+    );
+    assert_eq!(
+        options(&full, Some(file), &ModelList::in_code()),
+        options(&full, None, &ModelList::in_code())
+    );
     assert!(without.contains(&"--dangerously-skip-permissions".to_owned()));
     assert_eq!(
         without[without.len() - 4..],
@@ -1107,6 +1149,7 @@ fn opening(start: CommandResult) -> (Sessions, Arc<FakeRunner>) {
 
 fn ask<'a>(preset: &'a Preset, name: &'a str, invite: &'a str) -> OpenAsk<'a> {
     OpenAsk {
+        models: &MODELS,
         preset,
         mcp_config: None,
         folder: " C:\\Users\\dev\\code\\side-project ",
@@ -1138,7 +1181,7 @@ async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_
     );
     let calls = started_args(&runner);
     let mut want = strings(&["--bg", "--name", "b1"]);
-    want.extend(options(&preset, None));
+    want.extend(options(&preset, None, &ModelList::in_code()));
     want.push("kiwi join abc".to_owned());
     assert_eq!(calls, [want]);
     let folders: Vec<Option<String>> = runner

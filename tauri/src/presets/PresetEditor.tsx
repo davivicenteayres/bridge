@@ -3,7 +3,9 @@ import { Character } from "../characters/Character.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import { SymbolIcon } from "../shell/Icons.tsx";
 import {
+  effortsFor,
   hasChanges,
+  modelGone,
   roleOf,
   shortcutHint,
   summaryOf,
@@ -127,6 +129,7 @@ export function PresetEditor({
   onMac: boolean;
 }) {
   const edited = hasChanges(draft, saved);
+  const gone = modelGone(choices, draft.model);
   return (
     <Glass className="preset-editor" label={`Preset ${saved.name}`}>
       <header className="preset-head">
@@ -173,11 +176,12 @@ export function PresetEditor({
             chosen={draft.model}
             pick={(model) => change({ model })}
           />
+          {gone ? <small className="orange-text">{gone}</small> : null}
         </Row>
         <Row title="Esforço" hint="o quanto ele pensa">
           <Segmented
             name="Esforço"
-            options={choices.efforts}
+            options={effortsFor(choices, draft.model, draft.effort)}
             chosen={draft.effort}
             pick={(effort) => change({ effort })}
           />

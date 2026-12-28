@@ -22,11 +22,13 @@ export type Preset = {
 
 export type Choice = { id: string; label: string };
 
+export type ModelChoice = Choice & { efforts: string[] };
+
 export type RoleChoice = Choice & { summary: string };
 
 export type Choices = {
   builtIns: Preset[];
-  models: Choice[];
+  models: ModelChoice[];
   efforts: Choice[];
   roles: RoleChoice[];
   leanTools: string[];
@@ -86,6 +88,13 @@ function parseChoice(value: unknown): Choice | null {
   return typeof id === "string" && typeof label === "string" ? { id, label } : null;
 }
 
+function parseModelChoice(value: unknown): ModelChoice | null {
+  const choice = parseChoice(value);
+  if (choice === null || !isRecord(value)) return null;
+  const efforts = all(value["efforts"], (item) => (typeof item === "string" ? item : null));
+  return efforts === null ? null : { ...choice, efforts };
+}
+
 function parseRoleChoice(value: unknown): RoleChoice | null {
   const choice = parseChoice(value);
   if (choice === null || !isRecord(value) || typeof value["summary"] !== "string") return null;
@@ -95,7 +104,7 @@ function parseRoleChoice(value: unknown): RoleChoice | null {
 export function parseChoices(value: unknown): Choices | null {
   if (!isRecord(value)) return null;
   const builtIns = parsePresets(value["builtIns"]);
-  const models = all(value["models"], parseChoice);
+  const models = all(value["models"], parseModelChoice);
   const efforts = all(value["efforts"], parseChoice);
   const roleChoices = all(value["roles"], parseRoleChoice);
   const leanTools = all(value["leanTools"], (item) => (typeof item === "string" ? item : null));
@@ -201,8 +210,24 @@ export function labelOf(list: Choice[], id: string): string {
   return list.find((choice) => choice.id === id)?.label ?? id;
 }
 
+export function modelLabel(choices: Choices, model: string): string {
+  const known = choices.models.find((choice) => choice.id === model);
+  return known?.label ?? model.charAt(0).toUpperCase() + model.slice(1);
+}
+
+export function modelGone(choices: Choices, model: string): string | null {
+  if (choices.models.some((choice) => choice.id === model)) return null;
+  return `O modelo ${modelLabel(choices, model)} não está na lista do Claude Code deste computador. Escolha outro modelo no preset.`;
+}
+
+export function effortsFor(choices: Choices, model: string, chosen: string): Choice[] {
+  const known = choices.models.find((choice) => choice.id === model)?.efforts ?? [];
+  if (known.length === 0) return choices.efforts;
+  return choices.efforts.filter((effort) => known.includes(effort.id) || effort.id === chosen);
+}
+
 export function lineOf(preset: Preset, choices: Choices): string {
-  return `${labelOf(choices.models, preset.model)} · ${labelOf(choices.efforts, preset.effort)} · ${windowText(preset.contextWindow)}`;
+  return `${modelLabel(choices, preset.model)} · ${labelOf(choices.efforts, preset.effort)} · ${windowText(preset.contextWindow)}`;
 }
 
 export type PresetsState =
@@ -213,6 +238,7 @@ export type PresetsState =
 export type PresetCalls = {
   list: () => Promise<unknown>;
   choices: () => Promise<unknown>;
+  renew: () => Promise<unknown>;
   save: (preset: Preset) => Promise<unknown>;
   create: (name: string) => Promise<unknown>;
   duplicate: (id: string) => Promise<unknown>;
@@ -223,6 +249,7 @@ export type PresetCalls = {
 export const coreCalls: PresetCalls = {
   list: () => invoke("list_presets"),
   choices: () => invoke("preset_choices"),
+  renew: () => invoke("renew_models"),
   save: (preset) => invoke("save_preset", { preset }),
   create: (name) => invoke("create_preset", { name }),
   duplicate: (id) => invoke("duplicate_preset", { id }),
@@ -272,6 +299,15 @@ export async function readPresets(calls: PresetCalls): Promise<PresetsState> {
   }
 }
 
+export async function renewedChoices(renew: () => Promise<unknown>): Promise<Choices | null> {
+  try {
+    return parseChoices(await renew());
+  } catch {
+    // Sem a lista nova, a tela segue com a que já mostra.
+    return null;
+  }
+}
+
 export async function warmPresets(calls: PresetCalls = coreCalls): Promise<PresetsState> {
   return keepPresets(calls, await readPresets(calls));
 }
@@ -300,9 +336,20 @@ export function usePresets(calls: PresetCalls = coreCalls): {
   }, [calls, setPresets]);
 
   useEffect(() => {
-    const first = window.setTimeout(() => void look(), 0);
-    return () => window.clearTimeout(first);
-  }, [look]);
+    let live = true;
+    const first = window.setTimeout(() => {
+      void look()
+        .then(() => renewedChoices(calls.renew))
+        .then((choices) => {
+          if (!live || choices === null) return;
+          setPresets((now) => (now.state === "seen" ? { ...now, choices } : now));
+        });
+    }, 0);
+    return () => {
+      live = false;
+      window.clearTimeout(first);
+    };
+  }, [calls, look, setPresets]);
 
   const changeList = useCallback(
     async (run: () => Promise<unknown>): Promise<string | null> => {

@@ -1,8 +1,11 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
-use bridge_core::{Preset, PresetChoices, PresetStore};
+use bridge_core::{ClaudeModels, Preset, PresetChoices, PresetStore};
 use tauri::State;
+
+use crate::agents::Agents;
 
 pub struct Presets(Mutex<PresetStore>);
 
@@ -28,8 +31,17 @@ impl Presets {
 }
 
 #[tauri::command]
-pub fn preset_choices() -> PresetChoices {
-    PresetChoices::get()
+pub fn preset_choices(models: State<'_, ClaudeModels>) -> PresetChoices {
+    PresetChoices::with(&models.list())
+}
+
+#[tauri::command]
+pub async fn renew_models(
+    agents: State<'_, Agents>,
+    models: State<'_, ClaudeModels>,
+) -> Result<PresetChoices, String> {
+    let list = models.refresh(agents.sessions(), Instant::now()).await;
+    Ok(PresetChoices::with(&list))
 }
 
 #[tauri::command]
