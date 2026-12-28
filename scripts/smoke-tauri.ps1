@@ -452,15 +452,14 @@ if ($Demo) {
     $side = $sample[1]
     $themeName = $sample[2]
     $grid = $sample[3]
-    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette)
+    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette, "--demo-scroll-to", "appearance-$side")
     try {
-      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), antes de rolar até a grade"
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), com --demo-scroll-to appearance-$side"
       if (-not $page.Ready) { Fail-Page $page "a Ajustes com --demo-palette $palette ($side) devia ter o cartão Aparência com '$grid' e '$themeName'. O que ela diz: $($page.Texts -join ' | ')" }
-      Show-Named $page $themeName ([System.Windows.Automation.ControlType]::Button)
-      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), depois de rolar até a grade" -Visible
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), com a grade no alto da tela" -Visible
       $box = if ($page.Ready) { Set-ShotFrame $themed "na grade '$grid' ($palette)" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-settings-$side-$palette-$sha.png") $box
-      if (-not $page.Ready) { Fail-Page $page "depois de rolar, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "com --demo-scroll-to appearance-$side, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
     }
     finally {
       if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }

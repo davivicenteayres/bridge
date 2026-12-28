@@ -304,6 +304,11 @@ small {
   background: color-mix(in srgb, var(--orange) 15%, transparent);
 }
 
+.pill.red {
+  color: var(--red-text);
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+}
+
 .pill.gray {
   color: var(--secondary);
   background: var(--fill);
