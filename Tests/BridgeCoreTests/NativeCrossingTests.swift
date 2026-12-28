@@ -342,7 +342,8 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         let resumed = world.mac.state.withLock { $0.resumedWith }
         #expect(Array(resumed.prefix(5)) == ["--resume", world.agent.sessionID, "--bg", "--name", world.agent.tab], "a ida mantém o nome")
-        #expect(resumed.contains("--model") && resumed.last == world.agent.arrivalPrompt)
+        let model = try #require(resumed.firstIndex(of: "--model"))
+        #expect(resumed[model + 1].hasPrefix("claude-") && resumed.last == world.agent.arrivalPrompt)
 
         #expect(try await world.git("git symbolic-ref --short HEAD") == "t12-fix")
         #expect(try await world.git("cat a.txt") == "one\ntwo\nthree")

@@ -68,6 +68,7 @@ public enum SessionLaunch {
         guard !invite.isEmpty else { return .failure(.noInvite) }
         if let problem = list.problem { return .failure(.listUnread(problem)) }
         if liveNames(in: sessions).contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(.nameTaken(name)) }
+        let models = models.opening(on: new.device)
         if let problem = models.problem(new.preset.model) { return .failure(.modelGone(problem)) }
         let options = options(for: new.preset, mcpConfig: mcpConfig, models: models)
         return .success(SessionStart(name: name, folder: folder, prompt: invite, options: options))

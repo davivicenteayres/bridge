@@ -25,6 +25,8 @@ struct NewSessionSheet: View {
     private var preset: Preset? { presets.first { $0.id == presetID } }
     private var device: SessionDevice { computer == .mac ? .mac : .windows }
 
+    private func modelLabel(_ preset: Preset) -> String { model.models.opening(on: device).label(preset.model) }
+
     private var path: String {
         let typed = folder.trimmingCharacters(in: .whitespaces)
         return computer == .mac ? (typed as NSString).expandingTildeInPath : typed
@@ -58,7 +60,7 @@ struct NewSessionSheet: View {
                 }
                 if let preset {
                     LabeledContent("Começa com") {
-                        Text("\(model.models.label(preset.model)) · esforço \(preset.effort.label) · janela \(Format.tokens(preset.contextWindow))")
+                        Text("\(modelLabel(preset)) · esforço \(preset.effort.label) · janela \(Format.tokens(preset.contextWindow))")
                             .foregroundStyle(.secondary)
                     }
                     if preset.skipPermissions {

@@ -24,8 +24,16 @@ public struct ClaudeModel: Sendable, Codable, Equatable, Identifiable {
 
 public struct ModelList: Sendable, Equatable {
     public let models: [ClaudeModel]
+    private let byFamily: Bool
 
-    init(_ models: [ClaudeModel]) { self.models = models }
+    init(_ models: [ClaudeModel], byFamily: Bool = false) {
+        self.models = models
+        self.byFamily = byFamily
+    }
+
+    static let namedByFamily = ModelList([], byFamily: true)
+
+    public func opening(on device: SessionDevice) -> ModelList { device == .mac ? self : .namedByFamily }
 
     public static let inCode = ModelList([
         ClaudeModel(family: .opus, id: "claude-opus-5-6", label: "Opus 5.6"),
@@ -46,7 +54,7 @@ public struct ModelList: Sendable, Equatable {
     }
 
     public func problem(_ family: PresetModel) -> String? {
-        guard current(family) == nil else { return nil }
+        guard !byFamily, current(family) == nil else { return nil }
         return "O modelo \(label(family)) não está na lista do Claude Code deste computador. Escolha outro modelo no preset."
     }
 

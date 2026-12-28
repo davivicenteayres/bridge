@@ -70,6 +70,27 @@ import Testing
         #expect(BackgroundSessions.optionsProblem(options) == nil)
     }
 
+    @Test(arguments: [(SessionDevice.windows, "opus"), (.mac, "claude-opus-6-0")])
+    func theClaudeOfWhereTheSessionOpensPicksTheVersion(device: SessionDevice, model: String) throws {
+        let list = try #require(ModelList.answer(in: Self.newer))
+        var preset = Preset.blank()
+        preset.contextWindow = 300_000
+        let new = NewSession(device: device, preset: preset, folder: "C:\\code", name: "x", invite: "convite")
+        let start = try SessionLaunch.request(new, among: BackgroundSessionList(device: device), mcpConfig: nil, models: list).get()
+        let flag = try #require(start.options.firstIndex(of: "--model"))
+        #expect(start.options[flag + 1] == model)
+        #expect(start.options.contains(#"{"autoCompactWindow":300000,"modelSettings":{"\#(model)":{"autoCompactWindow":300000}}}"#))
+        #expect(BackgroundSessions.optionsProblem(start.options) == nil)
+    }
+
+    @Test func theMacListDoesNotRefuseWhatOnlyTheWindowsMayKnow() throws {
+        let list = try #require(ModelList.answer(in: Self.newer))
+        #expect(list.problem(.sonnet) != nil)
+        #expect(list.opening(on: .windows).problem(.sonnet) == nil)
+        #expect(list.opening(on: .windows).label(.opus) == "Opus")
+        #expect(list.opening(on: .mac) == list)
+    }
+
     @Test func readingThePresetsOverTheLinkRenewsTheList() async {
         let (renewed, renew) = AsyncStream.makeStream(of: Void.self)
         let sessions = LiveEloSessions(
