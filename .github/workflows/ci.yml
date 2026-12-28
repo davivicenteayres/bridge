@@ -67,33 +67,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/check-agent-trailer.sh "$BASE" "$HEAD_SHA"
 
-  unit:
-    name: test / unit
+  mac:
+    name: mac / tests and app
     runs-on: xcode-27
-    timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: toolchain
-        run: scripts/ci-toolchain.sh
-      - name: format
-        run: swift format lint --strict -r Sources Tests
-      - name: the format step refuses a crooked file
-        run: scripts/test-format-rule.sh
-      - name: privileged deps
-        run: scripts/check-privileged-deps.sh
-      - name: build
-        run: swift build
-      - name: test
-        run: swift test
-
-  app:
-    name: build / app
-    runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 45
+    outputs:
+      prints: ${{ steps.prints_mac.outcome }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -102,11 +81,31 @@ jobs:
         with:
           persist-credentials: false
       - name: toolchain
+        id: toolchain
         run: scripts/ci-toolchain.sh
-      - name: build the app and keep it open in the demo
+      - name: format
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: swift format lint --strict -r Sources Tests
+      - name: the format step refuses a crooked file
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: scripts/test-format-rule.sh
+      - name: privileged deps
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: scripts/check-privileged-deps.sh
+      - name: test / build
+        id: build
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: swift build
+      - name: test / unit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: swift test
+      - name: app / build it and keep it open in the demo
+        id: app
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: scripts/smoke-app.sh 10
-      - name: a print of every tab of the Mac app, light and dark
+      - name: app / a print of every tab, light and dark
         id: prints_mac
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: scripts/prints-app.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
@@ -283,7 +282,8 @@ jobs:
 
   prints:
     name: prints / pairs
-    needs: [app, tauri]
+    needs: [mac, tauri]
+    if: ${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 10
     env:
@@ -324,7 +324,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, static, unit, app, tauri, prints]
+    needs: [changes, static, mac, tauri, prints]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
