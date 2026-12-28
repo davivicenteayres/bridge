@@ -43,7 +43,7 @@ jobs:
 
   static:
     name: repo / static
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,8 +60,6 @@ jobs:
         run: scripts/test-ci-rules.sh
       - name: page waits
         run: scripts/check-page-waits.sh
-      - name: privileged deps
-        run: scripts/check-privileged-deps.sh
       - name: agent trailer
         if: github.event_name == 'pull_request'
         env:
@@ -83,6 +81,10 @@ jobs:
         run: scripts/ci-toolchain.sh
       - name: format
         run: swift format lint --strict -r Sources Tests
+      - name: the format step refuses a crooked file
+        run: scripts/test-format-rule.sh
+      - name: privileged deps
+        run: scripts/check-privileged-deps.sh
       - name: build
         run: swift build
       - name: test

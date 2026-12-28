@@ -93,9 +93,9 @@ grep -q 'prints-app.sh' <<<"$(job app)" || broken "o build / app grava os prints
 
 on_xcode=$(awk '/^  [a-z-]+:$/ { name = $1; sub(":", "", name) } /^    runs-on: xcode-27$/ { print name }' "$yml" | sort | tr '\n' ' ')
 [ "$on_xcode" = "app unit " ] || broken "só o test / unit e o build / app usam o xcode-27, que quase não tem vaga (T12023): $on_xcode"
-for name in static prints; do
-  grep -q '^    runs-on: macos-26$' <<<"$(job "$name")" || broken "o job $name roda no macos-26 (T12023)"
-done
+grep -q '^    runs-on: ubuntu-latest$' <<<"$(job static)" || broken "o repo / static roda num Linux, que tem vaga (T12023)"
+grep -q 'swift' <<<"$(job static)" && broken "o repo / static não usa Swift: o que precisa dele fica no test / unit (T12023)"
+grep -q '^    runs-on: macos-26$' <<<"$(job prints)" || broken "o prints / pairs roda no macos-26, porque usa o CoreGraphics (T12023)"
 for name in unit app; do
   grep -qE '^      DEVELOPER_DIR: /Applications/Xcode_[0-9.]+\.app/Contents/Developer$' <<<"$(job "$name")" || broken "o job $name fixa o Xcode no DEVELOPER_DIR"
 done
@@ -104,6 +104,9 @@ xcodes=$(grep 'DEVELOPER_DIR:' "$yml" | sort -u | wc -l | tr -d ' ')
 unit_job=$(job unit)
 format=$(sed -n 's/^        run: \(swift format lint .*\)$/\1/p' <<<"$unit_job")
 [ "$format" = "swift format lint --strict -r Sources Tests" ] || broken "o test / unit confere o formato com o swift format do Xcode fixo: '$format'"
+for check in scripts/test-format-rule.sh scripts/check-privileged-deps.sh; do
+  grep -q "^        run: $check\$" <<<"$unit_job" || broken "o $check roda no test / unit, com o Swift do Xcode fixo"
+done
 [ "$(grep -E '^      - name: (format|build)$' <<<"$unit_job" | head -1)" = "      - name: format" ] || broken "o formato vem antes do build no test / unit"
 
 pack() {
@@ -156,12 +159,6 @@ waits() {
     failed=$((failed + 1))
   fi
 }
-mkdir -p "$box/tidy/Sources" "$box/tidy/Tests" "$box/messy/Sources" "$box/messy/Tests"
-cp .swift-format "$box/tidy/" && cp .swift-format "$box/messy/"
-printf 'let one = 1\n' | tee "$box/tidy/Sources/One.swift" "$box/tidy/Tests/One.swift" "$box/messy/Sources/One.swift" >"$box/messy/Tests/One.swift"
-printf 'let  two=2\n' >"$box/messy/Tests/Two.swift"
-(cd "$box/tidy" && eval "$format") >/dev/null 2>&1 || broken "o passo format devia aceitar um arquivo bem formatado"
-(cd "$box/messy" && eval "$format") >/dev/null 2>&1 && broken "o passo format devia recusar um arquivo mal formatado"
 mkdir -p "$box/waits"
 printf '%s\n' '$page = Wait-Page $app { param($seen) $seen -contains "Agentes" } "na abertura"' \
   'for ($i = 0; $i -lt 20 -and -not $back; $i++) {' '  Start-Sleep -Milliseconds 250' '  $back = $button.Current.IsEnabled' '}' >"$box/waits/good.ps1"
