@@ -18,6 +18,8 @@ mod sddl;
 #[cfg(windows)]
 mod snap;
 mod snap_place;
+#[cfg(windows)]
+mod system_menu;
 
 #[cfg(windows)]
 pub use accent::{AccentRead, accent_tones};
@@ -44,3 +46,5 @@ pub use sddl::{is_sid, owner_only_sddl};
 #[cfg(windows)]
 pub use snap::{SnapEvent, SnapOverlay, attach_snap_overlay};
 pub use snap_place::{ButtonPlace, MAXIMIZE_BUTTON, Spot, place_button};
+#[cfg(windows)]
+pub use system_menu::open_system_menu;
