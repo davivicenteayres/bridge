@@ -1678,6 +1678,7 @@ small {
   display: grid;
   gap: 8px;
   margin-top: 14px;
+  scroll-margin-top: 24px;
 }
 
 .theme-side-head {

@@ -202,3 +202,23 @@ export function startFollowing(root: ThemedRoot): void {
     if (chosen !== null) paintTheme(root, themeNow(themeBook, chosen, dark.matches));
   });
 }
+
+export function gridID(side: ThemeSide): string {
+  return `appearance-${side}`;
+}
+
+export type ScrollRoot = {
+  getElementById: (
+    id: string,
+  ) => { scrollIntoView: (options: ScrollIntoViewOptions) => void } | null;
+};
+
+export function scrollToDemoTarget(root: ScrollRoot, id: unknown): boolean {
+  if (typeof id !== "string") return false;
+  const target = root.getElementById(id);
+  if (target === null) return false;
+  target.scrollIntoView({ block: "start" });
+  return true;
+}
+
+export const demoScrollTarget = (): Promise<unknown> => invoke("demo_scroll_to");

@@ -59,6 +59,11 @@ fn start_menu() -> bool {
     bridge_core::demo::wants_demo_menu(std::env::args())
 }
 
+#[tauri::command]
+fn demo_scroll_to() -> Option<String> {
+    bridge_core::demo::demo_scroll_to(std::env::args())
+}
+
 fn home() -> Option<String> {
     std::env::var(match Computer::current() {
         Computer::Windows => "USERPROFILE",
@@ -340,6 +345,7 @@ fn main() -> ExitCode {
             start_sheet,
             demo_free,
             start_menu,
+            demo_scroll_to,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,

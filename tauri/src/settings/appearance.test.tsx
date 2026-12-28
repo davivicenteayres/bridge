@@ -5,8 +5,10 @@ import { AppearanceCardView } from "./AppearanceCard.tsx";
 import {
   appearanceTexts,
   followChoice,
+  gridID,
   paintText,
   paintTheme,
+  scrollToDemoTarget,
   parseAppearance,
   textSizes,
   themeBook,
@@ -217,4 +219,38 @@ test("a chosen size and motion go on the page at once, and the default takes the
   followChoice(root, { ...view, size: "grande" }, () => false);
   expect(root.values.get("--text-scale")).toBe("1.14");
   expect([...root.values.keys()]).toEqual(["--windows-accent-on-light", "--text-scale"]);
+});
+
+test("the demo scrolls to the top of the grid it was asked for, and to nothing else", () => {
+  const page = renderToStaticMarkup(
+    <AppearanceCardView
+      state={{ state: "read", view, saving: false, problem: null }}
+      onMode={() => {}}
+      onTheme={() => {}}
+      onTextSize={() => {}}
+      onMotion={() => {}}
+    />,
+  );
+  const scrolled: [string, ScrollIntoViewOptions][] = [];
+  const root = {
+    getElementById: (id: string) =>
+      page.includes(` id="${id}"`)
+        ? { scrollIntoView: (options: ScrollIntoViewOptions) => void scrolled.push([id, options]) }
+        : null,
+  };
+  expect(scrollToDemoTarget(root, gridID("dark"))).toBe(true);
+  expect(scrollToDemoTarget(root, gridID("light"))).toBe(true);
+  for (const odd of [null, undefined, 3, "appearance-blue"]) {
+    expect(scrollToDemoTarget(root, odd)).toBe(false);
+  }
+  expect(scrolled).toEqual([
+    ["appearance-dark", { block: "start" }],
+    ["appearance-light", { block: "start" }],
+  ]);
+});
+
+test("the smoke asks for the same grids the page and the Mac name", () => {
+  const smoke = readFileSync(new URL("../../../scripts/smoke-tauri.ps1", import.meta.url), "utf8");
+  expect([gridID("dark"), gridID("light")]).toEqual(["appearance-dark", "appearance-light"]);
+  expect(smoke).toContain('"--demo-scroll-to", "appearance-$side"');
 });
