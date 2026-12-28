@@ -1539,7 +1539,7 @@ mod tests {
                 ["side-project-b1", "side-project-b2", "web-server-rev"]
             );
             let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
-            assert_eq!(states, [Shown::Working, Shown::NeedsYou, Shown::Asleep]);
+            assert_eq!(states, [Shown::Working, Shown::NeedsYou, Shown::Failed]);
             assert_eq!(shown.in_terminal.len(), 1);
             assert!(shown.background[2].can_resume);
         }
@@ -1672,7 +1672,7 @@ mod tests {
             .into_iter()
             .map(|session| session.session_id)
             .collect();
-        assert_eq!(parked.len(), 3);
+        assert_eq!(parked.len(), 2);
         assert_eq!(
             files_in(&folder),
             [

@@ -47,7 +47,7 @@ import Testing
     @Test func theWindowsSessionsAreTheFourTheTauriShowsByDefault() {
         let sessions = story.sessions(on: .windows, now: now)
         #expect(sessions.map(\.name) == ["side-project-b1", "side-project-b2", "web-server-rev", "web-server-exp"])
-        #expect(sessions.map(\.shown) == [.working, .needsYou, .asleep, .waiting])
+        #expect(sessions.map(\.shown) == [.working, .needsYou, .failed, .waiting])
         #expect(sessions[0].cwd == #"C:\Users\dev\code\side-project"#)
         #expect(sessions[0].startedAt == now.addingTimeInterval(-42 * 60))
         #expect(sessions[3].kind == .interactive)
