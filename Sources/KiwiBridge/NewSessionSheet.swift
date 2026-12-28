@@ -58,7 +58,7 @@ struct NewSessionSheet: View {
                 }
                 if let preset {
                     LabeledContent("Começa com") {
-                        Text("\(preset.model.label) · esforço \(preset.effort.label) · janela \(Format.tokens(preset.contextWindow))")
+                        Text("\(model.models.label(preset.model)) · esforço \(preset.effort.label) · janela \(Format.tokens(preset.contextWindow))")
                             .foregroundStyle(.secondary)
                     }
                     if preset.skipPermissions {
@@ -157,6 +157,7 @@ struct NewSessionSheet: View {
             presets = loaded.presets
             presetProblem = loaded.problem
             if !presets.contains(where: { $0.id == presetID }), let first = presets.first { presetID = first.id }
+            await model.refreshModels()
         }
     }
 

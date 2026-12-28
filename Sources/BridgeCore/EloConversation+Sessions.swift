@@ -11,7 +11,7 @@ extension EloConversation {
     func sessionsAnswer(_ request: Elo.Request, approved: Elo.Checked?) async -> String {
         guard let sessions else { return EloOut.failure(request.id, .notServed) }
         if case .macPresets = request.command {
-            return EloOut.ok(request.id, EloOut.Presets(presets: await sessions.presets().map(EloOut.Preset.init)))
+            return EloOut.ok(request.id, EloOut.Presets(presets: await sessions.presets().map { EloOut.Preset($0) }))
         }
         guard let approved else { return EloOut.failure(request.id, .noApproval) }
         switch await sessions.run(request.command, approved: approved) {

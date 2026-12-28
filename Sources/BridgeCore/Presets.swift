@@ -1,30 +1,33 @@
 import Foundation
 
-public enum PresetModel: String, Sendable, Codable, CaseIterable {
-    case opus = "claude-opus-5-6"
-    case sonnet = "claude-sonnet-5-6"
-    case haiku = "claude-haiku-5-5"
-    case fable = "claude-fable-5-2"
+public struct PresetModel: Sendable, Codable, Hashable {
+    public let family: String
 
-    public var label: String {
-        guard let (family, version) = Self.parts(of: rawValue) else { return rawValue }
-        return "\(family.capitalized) \(version.replacing("-", with: "."))"
+    public static let opus = PresetModel(known: "opus")
+    public static let sonnet = PresetModel(known: "sonnet")
+    public static let haiku = PresetModel(known: "haiku")
+    public static let fable = PresetModel(known: "fable")
+
+    private init(known family: String) { self.family = family }
+
+    public init?(family: String) {
+        guard family.wholeMatch(of: /[a-z]{1,30}/) != nil else { return nil }
+        self.family = family
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
-        let id = try container.decode(String.self)
-        guard let family = Self.parts(of: id)?.family,
-            let model = Self.allCases.first(where: { Self.parts(of: $0.rawValue)?.family == family })
-        else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "modelo desconhecido: \(id)")
+        let saved = try container.decode(String.self)
+        let family = saved.wholeMatch(of: /claude-([a-z]+)-[0-9].*/).map { String($0.output.1) } ?? saved
+        guard let model = PresetModel(family: family) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "modelo desconhecido: \(saved)")
         }
         self = model
     }
 
-    private static func parts(of id: String) -> (family: Substring, version: Substring)? {
-        guard let match = id.wholeMatch(of: /claude-([a-z]+)-([0-9].*)/) else { return nil }
-        return (match.output.1, match.output.2)
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(family)
     }
 }
 
@@ -152,26 +155,26 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
 
     public static let mcpConfigPath = "$HOME/.claude/ccd-mcp.json"
 
-    public func arguments(mcpConfig: String = Preset.mcpConfigPath, extra: [String] = []) -> [String] {
+    public func arguments(models: ModelList, mcpConfig: String = Preset.mcpConfigPath, extra: [String] = []) -> [String] {
         var args: [String] = []
         if tools == .lean {
             args += ["--tools", PresetTools.leanList.joined(separator: ","), "--mcp-config", mcpConfig, "--strict-mcp-config"]
         }
-        args += ["--settings", settingsJSON]
+        args += ["--settings", settingsJSON(models: models)]
         if skipPermissions { args.append("--dangerously-skip-permissions") }
-        args += ["--model", model.rawValue, "--effort", effort.rawValue]
+        args += ["--model", models.argument(model), "--effort", effort.rawValue]
         let instructions = extraInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !instructions.isEmpty { args += ["--append-system-prompt", instructions] }
         return args + extra
     }
 
-    public var settingsJSON: String {
-        "{\"autoCompactWindow\":\(contextWindow),\"modelSettings\":{\"\(model.rawValue)\":{\"autoCompactWindow\":\(contextWindow)}}}"
+    public func settingsJSON(models: ModelList) -> String {
+        "{\"autoCompactWindow\":\(contextWindow),\"modelSettings\":{\"\(models.argument(model))\":{\"autoCompactWindow\":\(contextWindow)}}}"
     }
 
-    public func shellCommand(extra: [String] = []) -> String {
+    public func shellCommand(models: ModelList, extra: [String] = []) -> String {
         let mcp = "\"\(Self.mcpConfigPath)\""
-        let args = arguments(extra: extra)
+        let args = arguments(models: models, extra: extra)
         let words = args.indices.map { i in
             i > 0 && args[i - 1] == "--mcp-config" && i < args.count - extra.count ? mcp : Self.shellQuote(args[i])
         }

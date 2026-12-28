@@ -87,7 +87,7 @@ struct BackgroundSessionsLiveTests {
         #expect(prompt.count > 3000)
         let (opened, took) = try await WallClock.time {
             try await bg.start(
-                SessionStart(name: name, folder: folder, prompt: prompt, options: ["--model", PresetModel.haiku.rawValue])
+                SessionStart(name: name, folder: folder, prompt: prompt, options: ["--model", ModelList.inCode.argument(.haiku)])
             ).get()
         }
         started(opened.shortID)
