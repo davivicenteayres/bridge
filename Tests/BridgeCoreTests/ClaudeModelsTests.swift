@@ -47,6 +47,17 @@ import Testing
         #expect(call.arguments.suffix(ModelList.arguments.count) == ModelList.arguments[...])
     }
 
+    @Test func aFullIDNextToItsFamilyNeverTakesTheFamilysPlace() {
+        let old = [
+            Self.entry("claude-opus-5-5", "claude-opus-5-5", "Opus 5.5"), Self.entry("claude-sonnet-5-5", "claude-sonnet-5-5", "Sonnet 5.5"),
+        ]
+        let short = [Self.entry("opus", "claude-opus-5-6", "Opus 5.6"), Self.entry("sonnet", "claude-sonnet-5-6", "Sonnet 5.6")]
+        for entries in [old + short, short + old] {
+            #expect(ModelList.answer(in: Self.reply(entries))?.models.map(\.id) == ["claude-opus-5-6", "claude-sonnet-5-6"])
+        }
+        #expect(ModelList.answer(in: Self.reply(old)) == nil)
+    }
+
     @Test func aFamilyOutOfTheListIsRefusedWithAReasonAndNeverSwapped() async throws {
         let list = try #require(ModelList.answer(in: Self.newer))
         #expect(list.problem(.opus) == nil)
