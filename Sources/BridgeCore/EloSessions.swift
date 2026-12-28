@@ -207,20 +207,24 @@ public struct LiveEloSessions: EloSessions {
     let folders: ProjectFoldersStore
     let kiwiConfig: URL
     let background: @Sendable () -> BackgroundSessions
+    let renewModels: @Sendable () async -> Void
 
     public init(
         presetStore: PresetStore = PresetStore(), folders: ProjectFoldersStore = ProjectFoldersStore(),
         kiwiConfig: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".kiwi/config.json"),
-        background: @escaping @Sendable () -> BackgroundSessions = { BackgroundSessions(device: .mac) }
+        background: @escaping @Sendable () -> BackgroundSessions = { BackgroundSessions(device: .mac) },
+        renewModels: @escaping @Sendable () async -> Void = {}
     ) {
         self.presetStore = presetStore
         self.folders = folders
         self.kiwiConfig = kiwiConfig
         self.background = background
+        self.renewModels = renewModels
     }
 
     public func presets() async -> [Preset] {
-        (try? presetStore.load()) ?? Preset.builtIns
+        Task { [renewModels] in await renewModels() }
+        return (try? presetStore.load()) ?? Preset.builtIns
     }
 
     static func channels(in config: Data?) -> [String: KnownChannel] {

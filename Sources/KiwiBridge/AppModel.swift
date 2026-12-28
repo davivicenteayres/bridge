@@ -99,7 +99,7 @@ final class AppModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
-        let sessions = LiveEloSessions()
+        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels() })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),

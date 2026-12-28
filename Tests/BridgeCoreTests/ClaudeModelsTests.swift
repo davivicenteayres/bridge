@@ -60,6 +60,25 @@ import Testing
         #expect(!preset.arguments(models: list).contains { $0.contains("opus") })
     }
 
+    @Test func aCrossingWithTheFamilyOutOfTheListAsksForTheFamilyByName() throws {
+        let list = try #require(ModelList.answer(in: Self.newer))
+        var preset = Preset.blank()
+        preset.model = .sonnet
+        let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: list)
+        let flag = try #require(options.firstIndex(of: "--model"))
+        #expect(options[flag + 1] == "sonnet")
+        #expect(BackgroundSessions.optionsProblem(options) == nil)
+    }
+
+    @Test func readingThePresetsOverTheLinkRenewsTheList() async {
+        let (renewed, renew) = AsyncStream.makeStream(of: Void.self)
+        let sessions = LiveEloSessions(
+            presetStore: PresetStore(url: Self.folder().appending(path: "presets.json")), renewModels: { renew.yield() })
+        #expect(await sessions.presets() == Preset.builtIns)
+        var waiting = renewed.makeAsyncIterator()
+        #expect(await waiting.next() != nil)
+    }
+
     @Test(arguments: [
         "", "not json", #"{"type":"control_response"}"#, reply([]), reply([entry("opus", "claude-opus-6-0", "Opus 6")], id: "outro"),
         reply([entry("opus", "claude-opus-6-0", "Opus 6")], subtype: "error"), reply([entry("opus", "--flag x", "Opus 6")]),
