@@ -421,6 +421,31 @@ mod tests {
     }
 
     #[test]
+    fn a_full_id_next_to_its_family_never_takes_the_familys_place() {
+        let old = [
+            entry("claude-opus-5-5", "claude-opus-5-5", "Opus 5.5", false),
+            entry(
+                "claude-sonnet-5-5",
+                "claude-sonnet-5-5",
+                "Sonnet 5.5",
+                false,
+            ),
+        ];
+        let short = [
+            entry("opus", "claude-opus-5-6", "Opus 5.6", false),
+            entry("sonnet", "claude-sonnet-5-6", "Sonnet 5.6", false),
+        ];
+        for entries in [
+            [&old[..], &short[..]].concat(),
+            [&short[..], &old[..]].concat(),
+        ] {
+            let list = ModelList::answer_in(&reply(&entries)).unwrap();
+            assert_eq!(ids(&list), ["claude-opus-5-6", "claude-sonnet-5-6"]);
+        }
+        assert_eq!(ModelList::answer_in(&reply(&old)), None);
+    }
+
+    #[test]
     fn a_family_out_of_the_list_has_a_problem_and_goes_by_its_name() {
         let list = ModelList::answer_in(&newer()).unwrap();
         assert_eq!(list.problem(&PresetModel::opus()), None);
