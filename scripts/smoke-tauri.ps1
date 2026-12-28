@@ -486,7 +486,7 @@ if ($Demo) {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
     }
   }
-  foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"))) {
+  foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"), @("cathode-amber", "dark"), @("ember-hollow", "dark"), @("silver-point-light", "light"))) {
     $palette = $sample[0]
     $side = $sample[1]
     $here = "Windows: voc$([char]0xEA) est$([char]0xE1) aqui"

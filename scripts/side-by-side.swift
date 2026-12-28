@@ -10,6 +10,7 @@ let glasses = ["mica", "acrylic"]
 let glassSections = ["agents", "settings"]
 let themed = [
     ("agents", "dark", "nocturne-rose"), ("agents", "light", "sunlit-parchment"), ("settings", "dark", "nocturne-rose"),
+    ("agents", "dark", "cathode-amber"), ("agents", "dark", "ember-hollow"), ("agents", "light", "silver-point-light"),
 ]
 let height = 800
 let gap = 24

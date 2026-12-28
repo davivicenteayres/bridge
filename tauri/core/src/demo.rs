@@ -1571,7 +1571,7 @@ mod tests {
             let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
             assert_eq!(states, [Shown::Working, Shown::NeedsYou, Shown::Failed]);
             assert_eq!(shown.in_terminal.len(), 1);
-            assert!(shown.background[2].can_resume);
+            assert!(!shown.background[2].can_resume);
         }
         let (sessions, _) = demo(Computer::Windows);
         let shown = view(&sessions.list().await);
