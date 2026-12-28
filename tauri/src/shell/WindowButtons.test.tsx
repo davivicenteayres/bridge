@@ -32,14 +32,6 @@ test("only a page marked by the app draws the buttons", () => {
   expect(drawsOwnFrame({ dataset: {} })).toBe(false);
 });
 
-test("the tabs row drags the window, and what can be clicked in it does not", () => {
-  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-  expect(css).toMatch(/:root\[data-frame="own"\] \.top \{[^}]*app-region: drag;/);
-  expect(css).toMatch(
-    /:root\[data-frame="own"\] \.top > \.tabs,\s*:root\[data-frame="own"\] \.top > \.refresh,\s*\.window-buttons,/,
-  );
-});
-
 test("the buttons call the app, never the page's window API", () => {
   const source = readFileSync(new URL("./windowFrame.ts", import.meta.url), "utf8");
   expect(source).toContain('invoke("window_action", { word })');
@@ -65,13 +57,6 @@ test("resizing reads the window at most once per frame", () => {
   expect(frames.length).toBe(1);
   frames.shift()?.();
   expect(reads).toBe(2);
-});
-
-test("a cover or a sheet over the tabs row does not drag the window", () => {
-  const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-  expect(css).toMatch(
-    /:root\[data-frame="own"\] \.over,\s*:root\[data-frame="own"\] dialog \{[^}]*app-region: no-drag;/,
-  );
 });
 
 test("resizing goes through the once-per-frame gate", () => {

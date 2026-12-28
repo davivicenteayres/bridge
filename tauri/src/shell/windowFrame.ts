@@ -1,6 +1,22 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type WindowWord = "minimizar" | "maximizar" | "fechar";
+export type WindowWord = "minimizar" | "maximizar" | "fechar" | "arrastar" | "menu";
+
+export type RowPress = {
+  kind: "press" | "menu";
+  button: number;
+  clicks: number;
+  pointer: string;
+  onEmptyRow: boolean;
+};
+
+export function rowWord(press: RowPress): WindowWord | null {
+  if (!press.onEmptyRow) return null;
+  if (press.kind === "menu") return "menu";
+  if (press.button !== 0) return null;
+  if (press.clicks === 2) return "maximizar";
+  return press.clicks === 1 && press.pointer !== "touch" ? "arrastar" : null;
+}
 
 export const windowTexts = {
   minimize: "Minimizar a janela",
