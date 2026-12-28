@@ -29,10 +29,8 @@ public struct ThemeChoice: Equatable, Sendable {
             light: light ?? ThemeBook.bridgeID)
     }
 
-    public static let offered = ["channels-dark", "channels-light", "nocturne-rose", "sunlit-parchment"]
-
     public static func offered(in book: ThemeBook, side: ThemeSide) -> [ColorTheme] {
-        offered.compactMap { id in book.theme(id).flatMap { $0.appearance == side ? $0 : nil } }
+        book.themes.filter { $0.appearance == side }
     }
 
     public func save(_ defaults: UserDefaults = .standard) {

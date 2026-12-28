@@ -65,7 +65,9 @@ struct AppearanceCard: View {
                 .themeAccent()
             }
             ThemeGrid(title: "Tema escuro", side: .dark, selection: demo.map { .constant($0.dark) } ?? $dark)
+                .id(ThemeGrid.scrollID(.dark))
             ThemeGrid(title: "Tema claro", side: .light, selection: demo.map { .constant($0.light) } ?? $light)
+                .id(ThemeGrid.scrollID(.light))
         }
         .onChange(of: mode) {
             NSApplication.shared.appearance = KiwiBridgeApp.appearance(ThemeMode(rawValue: mode) ?? .system)
@@ -74,6 +76,8 @@ struct AppearanceCard: View {
 }
 
 struct ThemeGrid: View {
+    static func scrollID(_ side: ThemeSide) -> String { "appearance-\(side.rawValue)" }
+
     let title: String
     let side: ThemeSide
     @Binding var selection: String

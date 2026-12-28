@@ -62,6 +62,7 @@
 
   --green-text: var(--green);
   --orange-text: var(--orange);
+  --red-text: var(--red);
 
   --ink: CanvasText;
   --canvas: Canvas;
@@ -152,6 +153,7 @@
   --badge-red: var(--theme-alert);
   --green-text: var(--theme-live-text);
   --orange-text: var(--theme-decide-text);
+  --red-text: var(--theme-alert-text);
   --ink: var(--theme-ink);
   --canvas: var(--theme-bg);
   --secondary: var(--theme-ink-2);

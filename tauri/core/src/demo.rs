@@ -169,6 +169,18 @@ pub fn demo_motion<S: AsRef<str>>(
         .and_then(|word| crate::text_size::Motion::from_word(&word))
 }
 
+pub const DEMO_SCROLL_TO_FLAG: &str = "--demo-scroll-to";
+
+pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    demo_word(arguments, DEMO_SCROLL_TO_FLAG).filter(|id| {
+        !id.is_empty()
+            && id.len() <= 40
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
+}
+
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
 
 pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -1180,6 +1192,24 @@ mod tests {
             None
         );
         assert_eq!(demo_palette(["bridge", "--demo", "--demo-palette"]), None);
+        assert_eq!(
+            demo_scroll_to(["bridge", "--demo", "--demo-scroll-to", "appearance-dark"]),
+            Some("appearance-dark".to_owned())
+        );
+        assert_eq!(
+            demo_scroll_to(["bridge", "--demo-scroll-to", "appearance-dark"]),
+            None
+        );
+        for odd in ["", "Appearance", "a b", "../x", "#id", &"a".repeat(41)] {
+            assert_eq!(
+                demo_scroll_to(["bridge", "--demo", "--demo-scroll-to", odd]),
+                None
+            );
+        }
+        assert_eq!(
+            demo_scroll_to(["bridge", "--demo", "--demo-scroll-to"]),
+            None
+        );
         assert_eq!(
             demo_text_size(["bridge", "--demo", "--demo-text-size", "maximo"]),
             Some(crate::text_size::TextSize::Maximo)
