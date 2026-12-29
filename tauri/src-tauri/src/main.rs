@@ -5,6 +5,7 @@ mod agents;
 mod appearance;
 mod build_alert;
 mod elo;
+mod frame;
 mod game_mode;
 mod glass;
 mod history;
@@ -13,6 +14,7 @@ mod mac_moves;
 mod mac_view;
 mod presets;
 mod settings;
+mod snap;
 mod trace;
 mod tray;
 mod window;
@@ -244,8 +246,21 @@ fn main() -> ExitCode {
                     bridge_core::demo::DemoTheme::Dark => bridge_core::themes::ThemeSide::Dark,
                 });
             }
+            let snap_watch = snap::SnapWatch::default();
             match window::open_main(app, demo, glass.in_use(), &look) {
-                Ok(opened) => window::watch_page_start(app, opened),
+                Ok(opened) => {
+                    #[cfg(windows)]
+                    if bridge_core::frame::draws_own_frame(Computer::current())
+                        && let Err(why) = snap::attach(&opened, &snap_watch)
+                    {
+                        bridge_core::log::write(
+                            Level::Error,
+                            Area::App,
+                            &bridge_core::frame::snap_missing_line(&why),
+                        );
+                    }
+                    window::watch_page_start(app, opened);
+                }
                 Err(why) => {
                     in_setup.closing(&why, Level::Error);
                     eprintln!("{why}");
@@ -261,6 +276,7 @@ fn main() -> ExitCode {
             close_on_signals(app.handle().clone(), in_setup);
             tray::start(app.handle(), demo);
             elo::start(app.handle(), &link, demo, demo_approval);
+            app.manage(snap_watch);
             app.manage(settings_file);
             app.manage(appearance::Themes(book));
             app.manage(glass);
@@ -331,6 +347,9 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             accent::accent_colors,
             glass::glass_in_use,
+            frame::window_action,
+            frame::window_maximized,
+            snap::window_snap_watch,
             glass::glass_choices,
             glass::choose_glass,
             this_computer,

@@ -10,36 +10,56 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "&'static str", try_from = "String")]
 pub enum PresetModel {
-    #[serde(rename = "claude-opus-5-5")]
     Opus,
-    #[serde(rename = "claude-sonnet-5-5")]
     Sonnet,
-    #[serde(rename = "claude-haiku-5-5")]
     Haiku,
-    #[serde(rename = "claude-fable-5-2")]
     Fable,
 }
 
 impl PresetModel {
     pub const ALL: [Self; 4] = [Self::Opus, Self::Sonnet, Self::Haiku, Self::Fable];
 
-    pub const fn id(self) -> &'static str {
+    const fn names(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::Opus => "claude-opus-5-5",
-            Self::Sonnet => "claude-sonnet-5-5",
-            Self::Haiku => "claude-haiku-5-5",
-            Self::Fable => "claude-fable-5-2",
+            Self::Opus => ("opus", "claude-opus-5-6", "Opus 5.6"),
+            Self::Sonnet => ("sonnet", "claude-sonnet-5-6", "Sonnet 5.6"),
+            Self::Haiku => ("haiku", "claude-haiku-5-5", "Haiku 5.5"),
+            Self::Fable => ("fable", "claude-fable-5-2", "Fable 5.2"),
         }
     }
 
+    pub const fn id(self) -> &'static str {
+        self.names().1
+    }
+
     pub const fn label(self) -> &'static str {
-        match self {
-            Self::Opus => "Opus 5.5",
-            Self::Sonnet => "Sonnet 5.5",
-            Self::Haiku => "Haiku 5.5",
-            Self::Fable => "Fable 5.2",
+        self.names().2
+    }
+
+    fn of_family(id: &str) -> Option<Self> {
+        let (family, version) = id.strip_prefix("claude-")?.split_once('-')?;
+        if !version.starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
         }
+        Self::ALL
+            .into_iter()
+            .find(|model| model.names().0 == family)
+    }
+}
+
+impl From<PresetModel> for &'static str {
+    fn from(model: PresetModel) -> Self {
+        model.id()
+    }
+}
+
+impl TryFrom<String> for PresetModel {
+    type Error = String;
+
+    fn try_from(id: String) -> Result<Self, Self::Error> {
+        Self::of_family(&id).ok_or_else(|| format!("modelo desconhecido: {id}"))
     }
 }
 
@@ -668,12 +688,12 @@ mod tests {
     #[test]
     fn same_arguments_as_ccd_and_the_swift_bridge() {
         let expected = [
-            ("lead", ccd_args(600_000, "claude-opus-5-5", "high")),
-            ("builder", ccd_args(400_000, "claude-opus-5-5", "high")),
-            ("reviewer", ccd_args(600_000, "claude-opus-5-5", "high")),
-            ("bug", ccd_args(600_000, "claude-opus-5-5", "high")),
+            ("lead", ccd_args(600_000, "claude-opus-5-6", "high")),
+            ("builder", ccd_args(400_000, "claude-opus-5-6", "high")),
+            ("reviewer", ccd_args(600_000, "claude-opus-5-6", "high")),
+            ("bug", ccd_args(600_000, "claude-opus-5-6", "high")),
             ("explorer", ccd_args(600_000, "claude-fable-5-2", "high")),
-            ("releaser", ccd_args(300_000, "claude-opus-5-5", "medium")),
+            ("releaser", ccd_args(300_000, "claude-opus-5-6", "medium")),
         ];
         for (id, args) in expected {
             assert_eq!(built_in(id).claude_args("MCP", &[]), args, "{id}");
@@ -781,7 +801,7 @@ mod tests {
     fn reads_the_file_the_swift_bridge_writes() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
-        let swift = r#"{"presets":[{"builtIn":true,"channelsRole":"lead","contextWindow":500000,"effort":"xhigh","extraInstructions":"","id":"lead","model":"claude-sonnet-5-5","name":"Lead","program":"claude","shortcut":"lead","skipPermissions":true,"tools":"lean"},{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"Seja breve.","id":"6F1C2E3A-0000-4000-8000-000000000001","model":"claude-haiku-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"full"}],"version":1}"#;
+        let swift = r#"{"presets":[{"builtIn":true,"channelsRole":"lead","contextWindow":500000,"effort":"xhigh","extraInstructions":"","id":"lead","model":"claude-sonnet-5-6","name":"Lead","program":"claude","shortcut":"lead","skipPermissions":true,"tools":"lean"},{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"Seja breve.","id":"6F1C2E3A-0000-4000-8000-000000000001","model":"claude-haiku-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"full"}],"version":1}"#;
         fs::write(temp.store.path(), swift).unwrap();
         let all = temp.store.load().unwrap();
         assert_eq!(all.len(), 7);
@@ -807,7 +827,7 @@ mod tests {
             "\"extraInstructions\"",
             "\"skipPermissions\"",
             "\"channelsRole\": \"lead\"",
-            "\"model\": \"claude-opus-5-5\"",
+            "\"model\": \"claude-opus-5-6\"",
             "\"tools\": \"lean\"",
         ] {
             assert!(text.contains(key), "{key}");
@@ -818,7 +838,7 @@ mod tests {
     fn the_windows_choice_survives_a_save_and_never_goes_into_a_copy() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
-        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","openFromOutside":true,"program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean"}],"version":1}"#;
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-6","name":"Docs","openFromOutside":true,"program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean"}],"version":1}"#;
         fs::write(temp.store.path(), swift).unwrap();
         assert!(temp.store.load().unwrap()[6].open_from_outside);
         let other = temp.store.create("Outro").unwrap();
@@ -836,7 +856,7 @@ mod tests {
     fn the_windows_choice_missing_or_null_is_off_like_in_swift() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
-        let file = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"old","model":"claude-opus-5-5","name":"Antigo","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"},{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"null","model":"claude-opus-5-5","name":"Nulo","openFromOutside":null,"program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}"#;
+        let file = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"old","model":"claude-opus-5-6","name":"Antigo","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"},{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"null","model":"claude-opus-5-6","name":"Nulo","openFromOutside":null,"program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}"#;
         fs::write(temp.store.path(), file).unwrap();
         let all = temp.store.load().unwrap();
         assert_eq!(all.len(), 8);
@@ -854,7 +874,7 @@ mod tests {
     fn a_window_out_of_range_in_the_file_is_refused_on_save_not_on_load() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
-        let file = r#"{"presets":[{"builtIn":false,"contextWindow":5000000000,"effort":"medium","extraInstructions":"","id":"big","model":"claude-opus-5-5","name":"Grande","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"},{"builtIn":false,"contextWindow":-1,"effort":"medium","extraInstructions":"","id":"neg","model":"claude-opus-5-5","name":"Negativo","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}"#;
+        let file = r#"{"presets":[{"builtIn":false,"contextWindow":5000000000,"effort":"medium","extraInstructions":"","id":"big","model":"claude-opus-5-6","name":"Grande","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"},{"builtIn":false,"contextWindow":-1,"effort":"medium","extraInstructions":"","id":"neg","model":"claude-opus-5-6","name":"Negativo","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}"#;
         fs::write(temp.store.path(), file).unwrap();
         let all = temp.store.load().unwrap();
         assert_eq!(all.len(), 8);
@@ -1029,7 +1049,7 @@ mod tests {
     fn fields_only_the_swift_bridge_knows_survive_a_save_here() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
-        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","zNew":{"b":1,"a":[2]},"aNew":"x"},{"builtIn":true,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"lead","model":"claude-opus-5-5","name":"Lead","program":"claude","shortcut":"lead","skipPermissions":true,"tools":"lean","colour":"blue"}],"settings":{"theme":"dark"},"version":1}"#;
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-6","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","zNew":{"b":1,"a":[2]},"aNew":"x"},{"builtIn":true,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"lead","model":"claude-opus-5-6","name":"Lead","program":"claude","shortcut":"lead","skipPermissions":true,"tools":"lean","colour":"blue"}],"settings":{"theme":"dark"},"version":1}"#;
         fs::write(temp.store.path(), swift).unwrap();
         let mut docs = temp.store.load().unwrap().remove(6);
         docs.name = "Docs 2".to_owned();
@@ -1064,7 +1084,7 @@ mod tests {
     fn only_what_was_in_the_file_survives_and_a_copy_takes_none_of_it() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
-        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-5","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","mayDeploy":true}],"version":1}"#;
+        let swift = r#"{"presets":[{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"docs","model":"claude-opus-5-6","name":"Docs","program":"claude","shortcut":"doc","skipPermissions":false,"tools":"lean","mayDeploy":true}],"version":1}"#;
         fs::write(temp.store.path(), swift).unwrap();
         let mut docs = temp.store.load().unwrap().remove(6);
         docs.extra
@@ -1086,6 +1106,94 @@ mod tests {
         let all = temp.store.load().unwrap();
         let stored = all.iter().find(|p| p.id == copy.id).unwrap();
         assert!(stored.extra.is_empty());
+    }
+
+    fn file_with(model: &str) -> String {
+        format!(
+            r#"{{"presets":[{{"builtIn":true,"channelsRole":"lead","contextWindow":500000,"effort":"xhigh","extraInstructions":"Seja breve.","id":"lead","model":"{model}","name":"Chefe","openFromOutside":true,"program":"claude","shortcut":"chefe","skipPermissions":false,"tools":"full"}}],"version":1}}"#
+        )
+    }
+
+    fn load_with(model: &str) -> Result<Vec<Preset>, StoreError> {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        fs::write(temp.store.path(), file_with(model)).unwrap();
+        temp.store.load()
+    }
+
+    #[test]
+    fn the_models_of_today() {
+        let models = PresetModel::ALL.map(|m| (m.id(), m.label()));
+        assert_eq!(
+            models,
+            [
+                ("claude-opus-5-6", "Opus 5.6"),
+                ("claude-sonnet-5-6", "Sonnet 5.6"),
+                ("claude-haiku-5-5", "Haiku 5.5"),
+                ("claude-fable-5-2", "Fable 5.2"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_saved_with_5_5_opens_in_5_6_with_the_rest_untouched() {
+        for (old, model) in [
+            ("claude-opus-5-5", PresetModel::Opus),
+            ("claude-sonnet-5-5", PresetModel::Sonnet),
+        ] {
+            let temp = TempStore::new();
+            fs::create_dir_all(&temp.folder).unwrap();
+            fs::write(temp.store.path(), file_with(old)).unwrap();
+            let lead = temp.store.load().unwrap().remove(0);
+            let expected = Preset {
+                name: "Chefe".to_owned(),
+                shortcut: "chefe".to_owned(),
+                model,
+                effort: PresetEffort::Xhigh,
+                context_window: 500_000,
+                tools: PresetTools::Full,
+                extra_instructions: "Seja breve.".to_owned(),
+                skip_permissions: false,
+                open_from_outside: true,
+                ..built_in("lead")
+            };
+            assert_eq!(lead, expected);
+            temp.store.save(&lead).unwrap();
+            let text = fs::read_to_string(temp.store.path()).unwrap();
+            assert!(text.contains(model.id()) && !text.contains(old), "{text}");
+        }
+    }
+
+    #[test]
+    fn any_version_of_a_known_family_opens_as_the_one_of_today() {
+        for (id, model) in [
+            ("claude-opus-4-1", PresetModel::Opus),
+            ("claude-opus-7", PresetModel::Opus),
+            ("claude-sonnet-6-0-20270301", PresetModel::Sonnet),
+            ("claude-haiku-9-9", PresetModel::Haiku),
+            ("claude-fable-6", PresetModel::Fable),
+        ] {
+            assert_eq!(load_with(id).unwrap()[0].model, model, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_family_the_bridge_does_not_know_is_an_error_not_a_swap() {
+        for id in [
+            "claude-saga-1-0",
+            "claude-opusx-5-6",
+            "claude-opus",
+            "claude-opus-",
+            "claude-opus-next",
+            "opus",
+            "gpt-opus-5-6",
+            "",
+        ] {
+            assert!(
+                matches!(load_with(id), Err(StoreError::Unreadable(why)) if why.contains("modelo desconhecido")),
+                "{id}"
+            );
+        }
     }
 
     #[test]

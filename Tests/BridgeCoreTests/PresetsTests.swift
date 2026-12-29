@@ -12,12 +12,12 @@ func ccdArgs(window: Int, model: String, effort: String) -> [String] {
 }
 
 let ccdPersonas: [(id: String, args: [String])] = [
-    ("lead", ccdArgs(window: 600_000, model: "claude-opus-5-5", effort: "high")),
-    ("builder", ccdArgs(window: 400_000, model: "claude-opus-5-5", effort: "high")),
-    ("reviewer", ccdArgs(window: 600_000, model: "claude-opus-5-5", effort: "high")),
-    ("bug", ccdArgs(window: 600_000, model: "claude-opus-5-5", effort: "high")),
+    ("lead", ccdArgs(window: 600_000, model: "claude-opus-5-6", effort: "high")),
+    ("builder", ccdArgs(window: 400_000, model: "claude-opus-5-6", effort: "high")),
+    ("reviewer", ccdArgs(window: 600_000, model: "claude-opus-5-6", effort: "high")),
+    ("bug", ccdArgs(window: 600_000, model: "claude-opus-5-6", effort: "high")),
     ("explorer", ccdArgs(window: 600_000, model: "claude-fable-5-2", effort: "high")),
-    ("releaser", ccdArgs(window: 300_000, model: "claude-opus-5-5", effort: "medium")),
+    ("releaser", ccdArgs(window: 300_000, model: "claude-opus-5-6", effort: "medium")),
 ]
 
 func builtIn(_ id: String) -> Preset { Preset.builtIns.first { $0.id == id }! }
@@ -71,7 +71,7 @@ func tempPresetStore() -> PresetStore {
     }
 
     @Test func shellQuote() {
-        #expect(Preset.shellQuote("claude-opus-5-5") == "claude-opus-5-5")
+        #expect(Preset.shellQuote("claude-opus-5-6") == "claude-opus-5-6")
         #expect(Preset.shellQuote("{\"a\":1}") == "'{\"a\":1}'")
         #expect(Preset.shellQuote("it's") == "'it'\\''s'")
         #expect(Preset.shellQuote("") == "''")
@@ -241,6 +241,58 @@ func tempPresetStore() -> PresetStore {
         let all = try store.load()
         #expect(all.map(\.id) == Preset.builtIns.map(\.id) + ["x"])
         #expect(!all.last!.builtIn)
+    }
+
+    static func store(savedWith model: String) throws -> PresetStore {
+        let store = tempPresetStore()
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let file = #"""
+            {"presets":[{"builtIn":true,"channelsRole":"lead","contextWindow":500000,"effort":"xhigh",
+            "extraInstructions":"Seja breve.","id":"lead","model":"\#(model)","name":"Chefe","openFromOutside":true,
+            "program":"claude","shortcut":"chefe","skipPermissions":false,"tools":"full"}],"version":1}
+            """#
+        try file.write(to: store.url, atomically: true, encoding: .utf8)
+        return store
+    }
+
+    @Test func theModelsOfToday() {
+        #expect(PresetModel.allCases.map(\.rawValue) == ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"])
+        #expect(PresetModel.allCases.map(\.label) == ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5.2"])
+    }
+
+    @Test(arguments: [("claude-opus-5-5", PresetModel.opus), ("claude-sonnet-5-5", .sonnet)])
+    func aFileSavedWith55OpensIn56WithTheRestUntouched(old: String, model: PresetModel) throws {
+        let store = try Self.store(savedWith: old)
+        let lead = try #require(try store.load().first)
+        #expect(
+            lead
+                == Preset(
+                    id: "lead", name: "Chefe", shortcut: "chefe", model: model, effort: .xhigh, contextWindow: 500_000, tools: .full,
+                    extraInstructions: "Seja breve.", skipPermissions: false, channelsRole: "lead", builtIn: true, openFromOutside: true))
+        try store.save(lead)
+        let text = try String(contentsOf: store.url, encoding: .utf8)
+        #expect(text.contains(model.rawValue) && !text.contains(old))
+    }
+
+    @Test(arguments: [
+        ("claude-opus-4-1", PresetModel.opus), ("claude-opus-7", .opus), ("claude-sonnet-6-0-20270301", .sonnet),
+        ("claude-haiku-9-9", .haiku), ("claude-fable-6", .fable),
+    ])
+    func anyVersionOfAKnownFamilyOpensAsTheOneOfToday(id: String, model: PresetModel) throws {
+        #expect(try Self.store(savedWith: id).load().first?.model == model)
+    }
+
+    @Test(arguments: [
+        "claude-saga-1-0", "claude-opusx-5-6", "claude-opus", "claude-opus-", "claude-opus-next", "opus", "gpt-opus-5-6", "",
+    ])
+    func aFamilyTheBridgeDoesNotKnowIsAnErrorNotASwap(id: String) throws {
+        let store = try Self.store(savedWith: id)
+        #expect {
+            try store.load()
+        } throws: { error in
+            guard case .unreadable = error as? PresetStore.StoreError else { return false }
+            return true
+        }
     }
 
     @Test func brokenFileSaysSo() throws {

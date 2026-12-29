@@ -30,7 +30,7 @@ const fromCore = {
   effort: "xhigh",
   extraInstructions: "",
   id: "docs",
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   name: "Docs",
   openFromOutside: true,
   program: "claude",
@@ -99,7 +99,7 @@ test("the words match the Swift editor", () => {
   expect(windowText(1_000_000)).toBe("1 milhão");
   expect(summaryOf(preset(), choices)).toBe("Escreve código e roda testes");
   expect(summaryOf(preset({ builtIn: false }), choices)).toBe("Criado por você");
-  expect(lineOf(preset({ effort: "xhigh" }), choices)).toBe("Opus 5.5 · extra · 200 mil");
+  expect(lineOf(preset({ effort: "xhigh" }), choices)).toBe("Opus 5.6 · extra · 200 mil");
   expect(roleOf(preset())).toBe("builder");
   expect(roleOf(preset({ channelsRole: "nobody" }))).toBeNull();
 });

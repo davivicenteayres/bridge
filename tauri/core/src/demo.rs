@@ -787,7 +787,7 @@ impl DemoMac {
                     id: "builder".to_owned(),
                     name: "Builder".to_owned(),
                     shortcut: "b".to_owned(),
-                    model: "claude-opus-5-5".to_owned(),
+                    model: "claude-opus-5-6".to_owned(),
                     effort: "high".to_owned(),
                     channels_role: Some("builder".to_owned()),
                     open_from_outside: true,
@@ -796,7 +796,7 @@ impl DemoMac {
                     id: "plan".to_owned(),
                     name: "Planner".to_owned(),
                     shortcut: "p".to_owned(),
-                    model: "claude-opus-5-5".to_owned(),
+                    model: "claude-opus-5-6".to_owned(),
                     effort: "high".to_owned(),
                     channels_role: None,
                     open_from_outside: false,
@@ -1566,7 +1566,7 @@ mod tests {
                 name: "b-web-server".to_owned(),
                 folder: folder.to_owned(),
                 prompt: "kiwi join abc".to_owned(),
-                options: vec!["--model".to_owned(), "claude-opus-5-5".to_owned()],
+                options: vec!["--model".to_owned(), "claude-opus-5-6".to_owned()],
             })
             .await
             .unwrap();

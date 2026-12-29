@@ -13,6 +13,15 @@ if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -F
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, Microsoft.VisualBasic
 $env:RUST_BACKTRACE = "1"
+Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Pt { public int X; public int Y; }
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt point);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, IntPtr title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+'@
 $script:borderSaid = $false
 $settleMs = 600
 . (Join-Path $PSScriptRoot "page-wait.ps1")
@@ -288,6 +297,157 @@ function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
   return $button
 }
 
+function Get-WindowAt([int]$x, [int]$y) {
+  $point = New-Object 'Smoke.Snap+Pt'
+  $point.X = $x
+  $point.Y = $y
+  $handle = [Smoke.Snap]::WindowFromPoint($point)
+  $class = New-Object System.Text.StringBuilder 128
+  [void][Smoke.Snap]::GetClassName($handle, $class, 128)
+  return @{ Handle = $handle; Class = $class.ToString() }
+}
+
+function Get-ScreenColor([int]$x, [int]$y) {
+  $bitmap = New-Object System.Drawing.Bitmap 1, 1
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  $graphics.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size 1, 1))
+  $color = $bitmap.GetPixel(0, 0)
+  $graphics.Dispose()
+  $bitmap.Dispose()
+  return $color
+}
+
+function Get-ButtonLight($spot) {
+  $inside = Get-ScreenColor ([int]$spot.X + 6) ([int]$spot.Y + 6)
+  $outside = Get-ScreenColor ([int]($spot.X - $spot.Width - 8)) ([int]$spot.Y + 6)
+  return [Math]::Abs($inside.R - $outside.R) + [Math]::Abs($inside.G - $outside.G) + [Math]::Abs($inside.B - $outside.B)
+}
+
+function Test-SnapOverlay([System.Diagnostics.Process]$app, [string]$what, [string]$shot) {
+  $grow = "Maximizar a janela"
+  $shrink = "Restaurar a janela"
+  $maxButton = Find-Named $app $grow
+  if ($null -eq $maxButton) { throw "$what, a acessibilidade não achou o '$grow' à vista." }
+  $spot = $maxButton.Current.BoundingRectangle
+  $cx = [int]($spot.X + $spot.Width / 2)
+  $cy = [int]($spot.Y + $spot.Height / 2)
+  $over = Get-WindowAt $cx $cy
+  if ($over.Class -ne "BridgeSnapOverlay") { throw "$what, no meio do '$grow' ($cx, $cy), a janela por cima devia ser a BridgeSnapOverlay (os snap layouts), e é '$($over.Class)'." }
+  $where = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
+  $hit = [Smoke.Snap]::SendMessage($over.Handle, 0x0084, [IntPtr]::Zero, $where).ToInt64()
+  if ($hit -ne 9) { throw "$what, no meio do '$grow', o WM_NCHITTEST devia dar HTMAXBUTTON (9), e deu $hit." }
+  $beside = Get-WindowAt ([int]($cx - $spot.Width)) $cy
+  if ($beside.Class -eq "BridgeSnapOverlay") { throw "$what, no botão de minimizar, ao lado, a BridgeSnapOverlay não devia estar por cima." }
+  Write-Host "$what, no '$grow' ($cx, $cy) fica a BridgeSnapOverlay, que responde HTMAXBUTTON; ao lado, '$($beside.Class)'."
+  # O ponteiro sai de perto antes: pôr o ponteiro onde ele já está não move nada, e a janela dos snap
+  # layouts só ouve a entrada quando ele se mexe.
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($spot.X - 300)), ([int]($spot.Y + 300))
+  Start-Sleep -Milliseconds 800
+  $away = Get-ButtonLight $spot
+  if ($away -gt 12) { throw "$what, com o ponteiro longe, o '$grow' devia estar apagado, e está aceso (diferença de cor $away)." }
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $cx, $cy
+  Start-Sleep -Milliseconds 1500
+  $lit = Get-ButtonLight $spot
+  if ($lit -le 12) { throw "$what, com o ponteiro parado em cima, o '$grow' devia acender, como no :hover, e segue apagado (diferença de cor $lit; longe, $away)." }
+  Write-Host "$what, o '$grow' acende com o ponteiro em cima (diferença de cor $lit; longe, $away)."
+  Save-Screen (Join-Path $shots $shot) (Get-BridgeWindow $app).Current.BoundingRectangle
+  [Smoke.Snap]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+  [Smoke.Snap]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+  $page = Wait-Page $app { param($seen) $seen -contains $shrink } "$what, depois do clique de verdade no '$grow'" -Visible
+  if (-not $page.Ready) { Fail-Page $page "$what, o clique de verdade no '$grow', pela janela dos snap layouts, devia maximizar a janela. O que ela diz: $($page.Texts -join ' | ')" }
+  return $page
+}
+
+function Send-Mouse([uint32]$flags) {
+  [Smoke.Snap]::mouse_event($flags, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+function Set-Pointer([int]$x, [int]$y) {
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $x, $y
+}
+
+function Move-Pressed([int]$fromX, [int]$fromY, [int]$byX, [int]$byY) {
+  Set-Pointer $fromX $fromY
+  Start-Sleep -Milliseconds 300
+  Send-Mouse 0x0002
+  Start-Sleep -Milliseconds 400
+  for ($step = 1; $step -le 10; $step++) {
+    Set-Pointer ([int]($fromX + $byX * $step / 10)) ([int]($fromY + $byY * $step / 10))
+    Start-Sleep -Milliseconds 30
+  }
+  Start-Sleep -Milliseconds 200
+  Send-Mouse 0x0004
+  Start-Sleep -Milliseconds 500
+}
+
+function Test-WindowMenu {
+  $menu = [Smoke.Snap]::FindWindow("#32768", [IntPtr]::Zero)
+  return $menu -ne [IntPtr]::Zero -and [Smoke.Snap]::IsWindowVisible($menu)
+}
+
+function Wait-WindowMenu([bool]$open) {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt 5) {
+    if ((Test-WindowMenu) -eq $open) { return $true }
+    Start-Sleep -Milliseconds 100
+  }
+  return $false
+}
+
+function Test-RowDrag([System.Diagnostics.Process]$app) {
+  $grow = "Maximizar a janela"
+  $shrink = "Restaurar a janela"
+  $before = (Get-BridgeWindow $app).Current.BoundingRectangle
+  $tab = (Find-Kind $app "Presets" ([System.Windows.Automation.ControlType]::TabItem)).Current.BoundingRectangle
+  $first = (Find-Kind $app "Agentes" ([System.Windows.Automation.ControlType]::TabItem)).Current.BoundingRectangle
+  $y = [int]($tab.Y + $tab.Height / 2)
+  $x = [int](($before.X + $first.X) / 2)
+
+  Move-Pressed $x $y 60 40
+  $after = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if ([Math]::Abs($after.X - $before.X - 60) -gt 8 -or [Math]::Abs($after.Y - $before.Y - 40) -gt 8) { throw "arrastada 60 x 40 pela parte vazia da linha das abas, a janela devia ir junto, e foi de $before pra $after." }
+  Move-Pressed ($x + 60) ($y + 40) -60 -40
+  $back = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if ([Math]::Abs($back.X - $before.X) -gt 8 -or [Math]::Abs($back.Y - $before.Y) -gt 8) { throw "arrastada de volta, a janela devia estar em $before, e está em $back." }
+  Write-Host "a parte vazia da linha das abas arrasta a janela: $before, $after e de volta $back."
+
+  Move-Pressed ([int]($tab.X + $tab.Width / 2)) $y 60 40
+  $still = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if ($still.X -ne $back.X -or $still.Y -ne $back.Y) { throw "apertar e puxar uma aba não devia mover a janela, e ela foi de $back pra $still." }
+
+  Set-Pointer $x $y
+  Start-Sleep -Milliseconds 700
+  Send-Mouse 0x0008
+  Send-Mouse 0x0010
+  if (-not (Wait-WindowMenu $true)) { throw "o clique direito na parte vazia da linha das abas devia abrir o menu da janela." }
+  Save-Screen (Join-Path $shots "bridge-windows-system-menu-$sha.png") (Get-BridgeWindow $app).Current.BoundingRectangle
+  [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+  if (-not (Wait-WindowMenu $false)) { throw "o Esc devia fechar o menu da janela." }
+  Write-Host "o clique direito na linha das abas abre o menu da janela, e o Esc fecha."
+
+  Start-Sleep -Milliseconds 700
+  foreach ($click in 1..2) {
+    Send-Mouse 0x0002
+    Start-Sleep -Milliseconds 60
+    Send-Mouse 0x0004
+    Start-Sleep -Milliseconds 90
+  }
+  $page = Wait-Page $app { param($seen) $seen -contains $shrink } "depois do duplo clique na linha das abas" -Visible
+  if (-not $page.Ready) { Fail-Page $page "o duplo clique na parte vazia da linha das abas devia maximizar a janela. O que ela diz: $($page.Texts -join ' | ')" }
+
+  Start-Sleep -Milliseconds 700
+  $big = (Get-BridgeWindow $app).Current.BoundingRectangle
+  $bigX = [int]($big.X + 120)
+  $bigTab = (Find-Kind $app "Presets" ([System.Windows.Automation.ControlType]::TabItem)).Current.BoundingRectangle
+  $bigY = [int]($bigTab.Y + $bigTab.Height / 2)
+  Move-Pressed $bigX $bigY 200 150
+  $page = Wait-Page $app { param($seen) $seen -contains $grow } "depois de arrastar a janela maximizada" -Visible
+  if (-not $page.Ready) { Fail-Page $page "arrastar a janela maximizada devia restaurar. O que ela diz: $($page.Texts -join ' | ')" }
+  $loose = (Get-BridgeWindow $app).Current.BoundingRectangle
+  if (-not $loose.Contains($bigX + 200, $bigY + 150)) { throw "arrastada da maximizada, a janela devia ficar sob o ponteiro ($($bigX + 200), $($bigY + 150)), e está em $loose." }
+  Write-Host "o duplo clique maximiza, e arrastar a maximizada restaura e segue o ponteiro: $loose."
+}
+
 function Invoke-Named($page, [string]$name) {
   $found = @{ Button = $null }
   $app = $page.App
@@ -432,6 +592,9 @@ if ($Demo) {
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
     if ($texts -notcontains $title) { Fail-Page $page "com --demo-new-session, a aba Agentes devia abrir a folha '$title'. O que ela diz: $($texts -join ' | ')" }
+    # T11310: com a folha aberta, os botões vão pro dialog (#11526), no mesmo canto, e a
+    # janela dos snap layouts continua por cima do maximizar.
+    [void](Test-SnapOverlay $sheet "com a folha '$title' aberta" "bridge-windows-snap-hover-sheet-$sha.png")
   }
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
@@ -446,6 +609,45 @@ if ($Demo) {
   }
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
+  }
+  # T11306: sem a barra do sistema, a janela maximiza pelo botão nosso, não passa da área de trabalho
+  # (nem da tela nem da barra de tarefas) e volta pelo "Restaurar a janela".
+  $big = Open-Bridge @("--demo", "--section", "agents")
+  try {
+    $grow = "Maximizar a janela"
+    $shrink = "Restaurar a janela"
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "antes de maximizar pela barra nossa" -Visible
+    if (-not $page.Ready) { Fail-Page $page "sem a barra do sistema, a janela devia ter o botão '$grow' no canto (T11306). O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $grow
+    $page = Wait-Page $big { param($seen) $seen -contains $shrink } "depois do '$grow'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$grow', o botão devia virar '$shrink'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Milliseconds 500
+    Save-Screen (Join-Path $shots "bridge-windows-maximized-$sha.png")
+    # Maximizada, a moldura de fora passa uns pixels da tela, como em toda janela do Windows (a borda
+    # invisível de redimensionar). O que conta é o que se vê: a página, o "Bridge - Web content".
+    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $frame = Get-BridgeWindow $big
+    $outer = $frame.Current.BoundingRectangle
+    $contentName = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), "Bridge - Web content"
+    $content = $frame.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $contentName)
+    if ($null -eq $content) { throw "maximizada, a janela ($outer) não mostrou o 'Bridge - Web content' na acessibilidade, e não dá pra medir o que se vê." }
+    $box = $content.Current.BoundingRectangle
+    $past = $box.Left -lt $work.Left -or $box.Top -lt $work.Top -or $box.Right -gt $work.Right -or $box.Bottom -gt $work.Bottom
+    if ($past) { throw "maximizada, a página ($box) passa da área de trabalho ($work): sai da tela ou fica sob a barra de tarefas (a moldura de fora: $outer)." }
+    Write-Output "maximizada pela barra nossa, a página ocupa $box, dentro da área de trabalho $work (a moldura de fora, com a borda invisível: $outer)."
+    Invoke-Named $page $shrink
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink'" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+    # T11310: por cima do botão de maximizar fica a janela nativa dos snap layouts do Windows 11, que
+    # responde HTMAXBUTTON, mesmo depois de a página carregar e de maximizar e restaurar.
+    $page = Test-SnapOverlay $big "na barra, restaurada" "bridge-windows-snap-hover-$sha.png"
+    Invoke-Named $page $shrink
+    $page = Wait-Page $big { param($seen) $seen -contains $grow } "depois do '$shrink', pela 2ª vez" -Visible
+    if (-not $page.Ready) { Fail-Page $page "depois do '$shrink', o botão devia voltar a '$grow'. O que ela diz: $($page.Texts -join ' | ')" }
+    Test-RowDrag $big
+  }
+  finally {
+    if (-not $big.HasExited) { & taskkill /PID $big.Id /T /F | Out-Null }
   }
   foreach ($sample in @(@("nocturne-rose", "dark", "Nocturne Rose", "Tema escuro"), @("sunlit-parchment", "light", "Sunlit Parchment", "Tema claro"))) {
     $palette = $sample[0]
@@ -810,6 +1012,16 @@ if ($Tray) {
     if ($open.HasExited) { Stop-Exited $open "abrir de novo fechou a Bridge que estava na bandeja" }
     if (-not [Smoke.Win32]::IsWindowVisible($window)) { throw "abrir de novo devia trazer a janela da Bridge de volta, e ela segue escondida." }
     Wait-Log "voltou: a janela" $back "com a janela de volta, a página devia saber que está à vista."
+    # T11306: o "Fechar a janela" da barra nossa pede o mesmo close do X do sistema, que passa pelo
+    # CloseRequested e leva pra bandeja: a janela some e a Bridge segue de pé.
+    $closeName = "Fechar a janela"
+    $page = Wait-Page $open { param($seen) $seen -contains $closeName } "antes do '$closeName' da barra nossa" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "a Bridge de verdade devia ter o botão '$closeName' no canto (T11306). O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $closeName
+    for ($i = 0; $i -lt 10 -and [Smoke.Win32]::IsWindowVisible($window); $i++) { Start-Sleep -Milliseconds 500 }
+    $open.Refresh()
+    if ($open.HasExited) { Stop-Exited $open "o '$closeName' da barra nossa fechou a Bridge, e ela devia seguir na bandeja como com o X do sistema" }
+    if ([Smoke.Win32]::IsWindowVisible($window)) { throw "o '$closeName' da barra nossa devia esconder a janela, como o X do sistema, e ela segue à vista." }
   }
   finally {
     if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
@@ -850,6 +1062,6 @@ if ($Tray) {
     $asked.WaitForExit(10000) | Out-Null
     if (Test-Path -LiteralPath $askedFolder) { Remove-Item -LiteralPath $askedFolder -Recurse -Force -ErrorAction SilentlyContinue }
   }
-  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé, abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, com --na-bandeja ela começa sem janela e parada, e um pedido do Windows Hello traz a janela da bandeja com o cartão."
+  Write-Output "na bandeja: fechar a janela esconde e a Bridge segue de pé (pelo X do sistema e pelo "Fechar a janela" da barra nossa), abrir de novo traz a mesma janela de volta sem subir outra Bridge, a página para com a janela escondida e volta com ela, com --na-bandeja ela começa sem janela e parada, e um pedido do Windows Hello traz a janela da bandeja com o cartão."
 }
 
