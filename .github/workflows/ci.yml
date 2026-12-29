@@ -259,6 +259,37 @@ jobs:
       - name: test
         run: cargo test --workspace --locked
 
+  host:
+    name: host / linux
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: host-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - name: toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: clippy
+        run: cargo clippy -p bridge-host --all-targets --locked -- -D warnings
+      - name: test
+        run: cargo test -p bridge-host --locked
+
   tauri-smoke:
     name: tauri / smoke
     needs: [changes, tauri-build]
@@ -450,7 +481,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-smoke, tauri-weigh, prints]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-smoke, tauri-weigh, prints, host]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
