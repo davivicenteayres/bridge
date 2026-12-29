@@ -8,7 +8,7 @@ export function preset(over: Partial<Preset> = {}): Preset {
     effort: "medium",
     extraInstructions: "",
     id: "builder",
-    model: "claude-opus-5-6",
+    model: "opus",
     name: "Builder",
     openFromOutside: false,
     program: "claude",
@@ -22,8 +22,8 @@ export function preset(over: Partial<Preset> = {}): Preset {
 export const choices: Choices = {
   builtIns: [preset()],
   models: [
-    { id: "claude-opus-5-6", label: "Opus 5.6" },
-    { id: "claude-sonnet-5-6", label: "Sonnet 5.6" },
+    { id: "opus", label: "Opus 5.6", efforts: ["medium", "xhigh"] },
+    { id: "sonnet", label: "Sonnet 5.6", efforts: ["medium"] },
   ],
   efforts: [
     { id: "medium", label: "médio" },

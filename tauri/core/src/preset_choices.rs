@@ -1,12 +1,20 @@
 use serde::Serialize;
 
-use crate::presets::{Preset, PresetEffort, PresetModel, PresetTools, WINDOW_MAX, WINDOW_MIN};
+use crate::models::ModelList;
+use crate::presets::{Preset, PresetEffort, PresetTools, WINDOW_MAX, WINDOW_MIN};
 use crate::roles::AgentRole;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Choice {
     pub id: &'static str,
     pub label: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModelChoice {
+    pub id: String,
+    pub label: String,
+    pub efforts: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -20,7 +28,7 @@ pub struct RoleChoice {
 #[serde(rename_all = "camelCase")]
 pub struct PresetChoices {
     pub built_ins: Vec<Preset>,
-    pub models: Vec<Choice>,
+    pub models: Vec<ModelChoice>,
     pub efforts: Vec<Choice>,
     pub roles: Vec<RoleChoice>,
     pub lean_tools: Vec<&'static str>,
@@ -49,14 +57,16 @@ const fn effort_short(effort: PresetEffort) -> &'static str {
 }
 
 impl PresetChoices {
-    pub fn get() -> Self {
+    pub fn with(models: &ModelList) -> Self {
         Self {
             built_ins: Preset::built_ins(),
-            models: PresetModel::ALL
-                .into_iter()
-                .map(|m| Choice {
-                    id: m.id(),
-                    label: m.label(),
+            models: models
+                .models()
+                .iter()
+                .map(|m| ModelChoice {
+                    id: m.family.family().to_owned(),
+                    label: m.label.clone(),
+                    efforts: m.efforts.iter().map(|effort| effort.id()).collect(),
                 })
                 .collect(),
             efforts: PresetEffort::ALL
@@ -87,18 +97,19 @@ mod tests {
 
     #[test]
     fn the_screen_gets_every_choice_the_core_knows() {
-        let choices = PresetChoices::get();
-        assert_eq!(choices.models.len(), PresetModel::ALL.len());
+        let choices = PresetChoices::with(&ModelList::in_code());
+        assert_eq!(choices.models.len(), ModelList::in_code().models().len());
         assert_eq!(choices.efforts.len(), PresetEffort::ALL.len());
         assert_eq!(choices.roles.len(), AgentRole::ALL.len());
         assert_eq!(choices.lean_tools.len(), PresetTools::LEAN_LIST.len());
-        assert_eq!(choices.models[0].id, "claude-opus-5-6");
+        assert_eq!(choices.models[0].id, "opus");
+        assert_eq!(choices.models[0].efforts.len(), PresetEffort::ALL.len());
         assert_eq!(choices.models[0].label, "Opus 5.6");
     }
 
     #[test]
     fn efforts_use_the_short_words_of_the_swift_picker() {
-        let labels: Vec<&str> = PresetChoices::get()
+        let labels: Vec<&str> = PresetChoices::with(&ModelList::in_code())
             .efforts
             .iter()
             .map(|e| e.label)
@@ -108,7 +119,7 @@ mod tests {
 
     #[test]
     fn roles_carry_the_key_of_the_drawings_and_the_swift_summary() {
-        let roles = PresetChoices::get().roles;
+        let roles = PresetChoices::with(&ModelList::in_code()).roles;
         let keys: Vec<&str> = roles.iter().map(|r| r.id).collect();
         assert_eq!(
             keys,
@@ -131,7 +142,8 @@ mod tests {
 
     #[test]
     fn it_goes_to_the_screen_in_camel_case() {
-        let json = serde_json::to_string(&PresetChoices::get()).unwrap_or_default();
+        let json =
+            serde_json::to_string(&PresetChoices::with(&ModelList::in_code())).unwrap_or_default();
         for key in [
             "\"models\"",
             "\"efforts\"",

@@ -17,6 +17,7 @@ use crate::claude::{
 };
 use crate::command::{CommandResult, CommandRunner};
 use crate::computer::Computer;
+use crate::models::{self, ModelList};
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
 pub use launch::{
@@ -317,6 +318,19 @@ impl Sessions {
                 )),
             },
         }
+    }
+
+    pub(crate) async fn models(&self, timeout: Duration) -> Option<ModelList> {
+        let arguments = models::ARGUMENTS.map(str::to_owned);
+        let request = self.host.request(&arguments, None, timeout).ok()?;
+        let result = self
+            .runner
+            .run(request.with_stdin(models::QUESTION).dying_with_the_bridge())
+            .await;
+        result
+            .succeeded()
+            .then(|| ModelList::answer_in(&result.stdout))
+            .flatten()
     }
 
     pub async fn start(&self, request: &SessionStart) -> Result<StartedSession, SessionError> {

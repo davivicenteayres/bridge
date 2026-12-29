@@ -11,7 +11,7 @@ use bridge_core::sessions::{
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
-use bridge_core::{ClaudeHost, CommandRunner, Computer, ProcessRunner};
+use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
 use crate::game_mode::WindowsGameMode;
@@ -74,6 +74,10 @@ impl Agents {
             desktop: Arc::new(demo::DemoDesktop),
             mcp_config: None,
         }
+    }
+
+    pub const fn sessions(&self) -> &Sessions {
+        &self.sessions
     }
 
     async fn session(&self, game: &WindowsGameMode, short_id: &str) -> Result<Session, String> {
@@ -226,6 +230,7 @@ pub async fn open_session(
     agents: State<'_, Agents>,
     presets: State<'_, Presets>,
     settings: State<'_, SettingsFile>,
+    models: State<'_, ClaudeModels>,
     ask: OpenRequest,
 ) -> Result<OpenOutcome, String> {
     let preset = presets.find(&ask.preset_id)?;
@@ -235,6 +240,7 @@ pub async fn open_session(
         &agents.sessions,
         OpenAsk {
             preset: &preset,
+            models: &models.list(),
             mcp_config: agents.mcp_config.as_deref(),
             folder: &ask.folder,
             name: &ask.name,

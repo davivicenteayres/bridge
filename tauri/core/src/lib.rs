@@ -15,6 +15,7 @@ mod history_screen;
 pub mod instance;
 pub mod log;
 pub mod mac_view;
+mod models;
 mod parked;
 mod preset_choices;
 mod presets;
@@ -47,10 +48,13 @@ pub use history::{
     HistoryStore, ParkedEntry, ReturnState,
 };
 pub use history_screen::{HistoryCard, HistoryLine, HistoryScreen, read_history};
+pub use models::{ClaudeModel, ClaudeModels, ModelList};
 pub use parked::{
     PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };
-pub use preset_choices::{CREATED_BY_YOU, Choice, PresetChoices, RoleChoice, role_summary};
+pub use preset_choices::{
+    CREATED_BY_YOU, Choice, ModelChoice, PresetChoices, RoleChoice, role_summary,
+};
 pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,

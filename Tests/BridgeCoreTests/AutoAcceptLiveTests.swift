@@ -14,7 +14,7 @@ struct AutoAcceptLiveTests {
     }
 
     func request(_ folder: String) -> SessionStart {
-        SessionStart(name: "kb-trust-\(tag)", folder: folder, prompt: "Responda só \"ok\".", options: ["--model", PresetModel.haiku.rawValue])
+        SessionStart(name: "kb-trust-\(tag)", folder: folder, prompt: "Responda só \"ok\".", options: ["--model", ModelList.inCode.argument(.haiku)])
     }
 
     func openTwice(on device: SessionDevice, folder: String, started: (String) -> Void) async throws {

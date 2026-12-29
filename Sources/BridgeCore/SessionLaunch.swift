@@ -22,6 +22,7 @@ public enum SessionLaunch {
         case noInvite
         case listUnread(String)
         case nameTaken(String)
+        case modelGone(String)
 
         public var description: String {
             switch self {
@@ -29,6 +30,7 @@ public enum SessionLaunch {
             case .noInvite: "Cole o convite do canal: ele é a primeira coisa que a sessão lê."
             case .listUnread(let why): "Não consegui conferir as sessões que já rodam nesse computador, então não abri nada: \(why)"
             case .nameTaken(let name): "Já existe uma sessão rodando com o nome \(name) nesse computador. Escolha outro nome."
+            case .modelGone(let why): why
             }
         }
     }
@@ -55,7 +57,9 @@ public enum SessionLaunch {
         sessions.filter { $0.kind == .background && $0.isAlive }.compactMap(\.name)
     }
 
-    public static func request(_ new: NewSession, among list: BackgroundSessionList, mcpConfig: String?) -> Result<SessionStart, Refusal> {
+    public static func request(_ new: NewSession, among list: BackgroundSessionList, mcpConfig: String?, models: ModelList)
+        -> Result<SessionStart, Refusal>
+    {
         let sessions = list.sessions
         let folder = new.folder.trimmingCharacters(in: .whitespaces)
         let invite = new.invite.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,12 +68,17 @@ public enum SessionLaunch {
         guard !invite.isEmpty else { return .failure(.noInvite) }
         if let problem = list.problem { return .failure(.listUnread(problem)) }
         if liveNames(in: sessions).contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(.nameTaken(name)) }
-        return .success(SessionStart(name: name, folder: folder, prompt: invite, options: options(for: new.preset, mcpConfig: mcpConfig)))
+        let models = models.opening(on: new.device)
+        if let problem = models.problem(new.preset.model) { return .failure(.modelGone(problem)) }
+        let options = options(for: new.preset, mcpConfig: mcpConfig, models: models)
+        return .success(SessionStart(name: name, folder: folder, prompt: invite, options: options))
     }
 
-    public static func options(for preset: Preset, mcpConfig: String?) -> [String] {
-        guard preset.tools == .lean, mcpConfig == nil else { return preset.arguments(mcpConfig: mcpConfig ?? Preset.mcpConfigPath) }
-        return preset.arguments().filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
+    public static func options(for preset: Preset, mcpConfig: String?, models: ModelList) -> [String] {
+        guard preset.tools == .lean, mcpConfig == nil else {
+            return preset.arguments(models: models, mcpConfig: mcpConfig ?? Preset.mcpConfigPath)
+        }
+        return preset.arguments(models: models).filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
     }
 
     public enum PersonStep: Sendable, Hashable, CaseIterable {

@@ -9,57 +9,66 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(into = "&'static str", try_from = "String")]
-pub enum PresetModel {
-    Opus,
-    Sonnet,
-    Haiku,
-    Fable,
-}
+use crate::models::ModelList;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct PresetModel(String);
 
 impl PresetModel {
-    pub const ALL: [Self; 4] = [Self::Opus, Self::Sonnet, Self::Haiku, Self::Fable];
-
-    const fn names(self) -> (&'static str, &'static str, &'static str) {
-        match self {
-            Self::Opus => ("opus", "claude-opus-5-6", "Opus 5.6"),
-            Self::Sonnet => ("sonnet", "claude-sonnet-5-6", "Sonnet 5.6"),
-            Self::Haiku => ("haiku", "claude-haiku-5-5", "Haiku 5.5"),
-            Self::Fable => ("fable", "claude-fable-5-2", "Fable 5.2"),
-        }
+    pub fn opus() -> Self {
+        Self("opus".to_owned())
     }
 
-    pub const fn id(self) -> &'static str {
-        self.names().1
+    pub fn sonnet() -> Self {
+        Self("sonnet".to_owned())
     }
 
-    pub const fn label(self) -> &'static str {
-        self.names().2
+    pub fn haiku() -> Self {
+        Self("haiku".to_owned())
     }
 
-    fn of_family(id: &str) -> Option<Self> {
+    pub fn fable() -> Self {
+        Self("fable".to_owned())
+    }
+
+    pub fn of_family(family: &str) -> Option<Self> {
+        let sound =
+            (1..=30).contains(&family.len()) && family.chars().all(|c| c.is_ascii_lowercase());
+        sound.then(|| Self(family.to_owned()))
+    }
+
+    pub fn family(&self) -> &str {
+        &self.0
+    }
+
+    pub fn name(&self) -> String {
+        let mut letters = self.0.chars();
+        letters.next().map_or_else(String::new, |first| {
+            format!("{}{}", first.to_ascii_uppercase(), letters.as_str())
+        })
+    }
+
+    fn family_in(id: &str) -> Option<&str> {
         let (family, version) = id.strip_prefix("claude-")?.split_once('-')?;
-        if !version.starts_with(|c: char| c.is_ascii_digit()) {
-            return None;
-        }
-        Self::ALL
-            .into_iter()
-            .find(|model| model.names().0 == family)
+        version
+            .starts_with(|c: char| c.is_ascii_digit())
+            .then_some(family)
     }
 }
 
-impl From<PresetModel> for &'static str {
+impl From<PresetModel> for String {
     fn from(model: PresetModel) -> Self {
-        model.id()
+        model.0
     }
 }
 
 impl TryFrom<String> for PresetModel {
     type Error = String;
 
-    fn try_from(id: String) -> Result<Self, Self::Error> {
-        Self::of_family(&id).ok_or_else(|| format!("modelo desconhecido: {id}"))
+    fn try_from(saved: String) -> Result<Self, Self::Error> {
+        Self::of_family(Self::family_in(&saved).unwrap_or(&saved))
+            .ok_or_else(|| format!("modelo desconhecido: {saved}"))
     }
 }
 
@@ -181,19 +190,45 @@ impl Preset {
 
     pub fn built_ins() -> Vec<Self> {
         use PresetEffort::{High, Medium};
-        use PresetModel::{Fable, Opus};
+        let opus = PresetModel::opus;
         vec![
-            Self::built_in("lead", "Lead", "lead", Opus, High, 600_000, "lead"),
-            Self::built_in("builder", "Builder", "b", Opus, High, 400_000, "builder"),
+            Self::built_in("lead", "Lead", "lead", opus(), High, 600_000, "lead"),
+            Self::built_in("builder", "Builder", "b", opus(), High, 400_000, "builder"),
             Self::built_in(
-                "reviewer", "Reviewer", "rev", Opus, High, 600_000, "reviewer",
+                "reviewer",
+                "Reviewer",
+                "rev",
+                opus(),
+                High,
+                600_000,
+                "reviewer",
             ),
-            Self::built_in("bug", "Bug hunter", "h", Opus, High, 600_000, "bug-hunter"),
             Self::built_in(
-                "explorer", "Explorer", "exp", Fable, High, 600_000, "explorer",
+                "bug",
+                "Bug hunter",
+                "h",
+                opus(),
+                High,
+                600_000,
+                "bug-hunter",
             ),
             Self::built_in(
-                "releaser", "Releaser", "rel", Opus, Medium, 300_000, "releaser",
+                "explorer",
+                "Explorer",
+                "exp",
+                PresetModel::fable(),
+                High,
+                600_000,
+                "explorer",
+            ),
+            Self::built_in(
+                "releaser",
+                "Releaser",
+                "rel",
+                opus(),
+                Medium,
+                300_000,
+                "releaser",
             ),
         ]
     }
@@ -204,7 +239,7 @@ impl Preset {
             name: name.into(),
             shortcut: String::new(),
             program: "claude".to_owned(),
-            model: PresetModel::Opus,
+            model: PresetModel::opus(),
             effort: PresetEffort::Medium,
             context_window: 200_000,
             tools: PresetTools::Lean,
@@ -235,7 +270,12 @@ impl Preset {
         None
     }
 
-    pub fn claude_args(&self, mcp_config: &str, extra: &[String]) -> Vec<String> {
+    pub fn claude_args(
+        &self,
+        models: &ModelList,
+        mcp_config: &str,
+        extra: &[String],
+    ) -> Vec<String> {
         let mut args = Vec::new();
         if self.tools == PresetTools::Lean {
             args.extend([
@@ -246,13 +286,13 @@ impl Preset {
                 "--strict-mcp-config".to_owned(),
             ]);
         }
-        args.extend(["--settings".to_owned(), self.settings_json()]);
+        args.extend(["--settings".to_owned(), self.settings_json(models)]);
         if self.skip_permissions {
             args.push("--dangerously-skip-permissions".to_owned());
         }
         args.extend([
             "--model".to_owned(),
-            self.model.id().to_owned(),
+            models.argument(&self.model).to_owned(),
             "--effort".to_owned(),
             self.effort.id().to_owned(),
         ]);
@@ -264,9 +304,9 @@ impl Preset {
         args
     }
 
-    pub fn settings_json(&self) -> String {
+    pub fn settings_json(&self, models: &ModelList) -> String {
         let window = self.context_window;
-        let model = self.model.id();
+        let model = models.argument(&self.model);
         format!(
             "{{\"autoCompactWindow\":{window},\"modelSettings\":{{\"{model}\":{{\"autoCompactWindow\":{window}}}}}}}"
         )
@@ -696,14 +736,18 @@ mod tests {
             ("releaser", ccd_args(300_000, "claude-opus-5-6", "medium")),
         ];
         for (id, args) in expected {
-            assert_eq!(built_in(id).claude_args("MCP", &[]), args, "{id}");
+            assert_eq!(
+                built_in(id).claude_args(&ModelList::in_code(), "MCP", &[]),
+                args,
+                "{id}"
+            );
         }
     }
 
     #[test]
     fn extra_goes_last() {
         let extra = ["--resume".to_owned(), "abc".to_owned()];
-        let args = built_in("builder").claude_args("MCP", &extra);
+        let args = built_in("builder").claude_args(&ModelList::in_code(), "MCP", &extra);
         assert_eq!(args[args.len() - 2..], extra);
     }
 
@@ -715,7 +759,7 @@ mod tests {
         };
         assert!(
             !preset
-                .claude_args(MCP_CONFIG_PATH, &[])
+                .claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[])
                 .contains(&"--dangerously-skip-permissions".to_owned())
         );
     }
@@ -726,7 +770,7 @@ mod tests {
             tools: PresetTools::Full,
             ..built_in("reviewer")
         };
-        let args = preset.claude_args(MCP_CONFIG_PATH, &[]);
+        let args = preset.claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[]);
         for flag in ["--tools", "--mcp-config", "--strict-mcp-config"] {
             assert!(!args.contains(&flag.to_owned()), "{flag}");
         }
@@ -737,7 +781,7 @@ mod tests {
     fn extra_instructions_append_to_the_system_prompt() {
         let mut preset = Preset::blank("x", "X");
         preset.extra_instructions = "  Responda em português.\n".to_owned();
-        let args = preset.claude_args(MCP_CONFIG_PATH, &[]);
+        let args = preset.claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[]);
         assert_eq!(
             args[args.len() - 2..],
             ["--append-system-prompt", "Responda em português."]
@@ -745,7 +789,7 @@ mod tests {
         preset.extra_instructions = " \n".to_owned();
         assert!(
             !preset
-                .claude_args(MCP_CONFIG_PATH, &[])
+                .claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[])
                 .contains(&"--append-system-prompt".to_owned())
         );
     }
@@ -754,7 +798,7 @@ mod tests {
     fn blank_asks_before_acting() {
         let preset = Preset::blank("x", "Novo preset");
         assert!(!preset.skip_permissions && !preset.built_in);
-        assert_eq!(preset.model, PresetModel::Opus);
+        assert_eq!(preset.model, PresetModel::opus());
         assert_eq!(preset.effort, PresetEffort::Medium);
         assert_eq!(preset.context_window, 200_000);
         assert_eq!(preset.tools, PresetTools::Lean);
@@ -805,7 +849,7 @@ mod tests {
         fs::write(temp.store.path(), swift).unwrap();
         let all = temp.store.load().unwrap();
         assert_eq!(all.len(), 7);
-        assert_eq!(all[0].model, PresetModel::Sonnet);
+        assert_eq!(all[0].model, PresetModel::sonnet());
         assert_eq!(all[0].effort, PresetEffort::Xhigh);
         assert_eq!(all[0].context_window, 500_000);
         let docs = &all[6];
@@ -827,7 +871,7 @@ mod tests {
             "\"extraInstructions\"",
             "\"skipPermissions\"",
             "\"channelsRole\": \"lead\"",
-            "\"model\": \"claude-opus-5-6\"",
+            "\"model\": \"opus\"",
             "\"tools\": \"lean\"",
         ] {
             assert!(text.contains(key), "{key}");
@@ -961,7 +1005,7 @@ mod tests {
         assert_eq!(copy.name, "Lead (cópia)");
         assert_eq!(copy.shortcut, "");
         assert!(!copy.skip_permissions && !copy.built_in);
-        assert_eq!(copy.model, PresetModel::Opus);
+        assert_eq!(copy.model, PresetModel::opus());
         assert_eq!(copy.context_window, 600_000);
         assert_eq!(copy.channels_role.as_deref(), Some("lead"));
         assert_eq!(temp.store.duplicate("lead").unwrap().name, "Lead (cópia) 2");
@@ -1000,7 +1044,7 @@ mod tests {
             Err(StoreError::BuiltInCannotBeDeleted("Lead".to_owned()))
         );
         let edited = Preset {
-            model: PresetModel::Sonnet,
+            model: PresetModel::sonnet(),
             ..built_in("lead")
         };
         temp.store.save(&edited).unwrap();
@@ -1122,24 +1166,10 @@ mod tests {
     }
 
     #[test]
-    fn the_models_of_today() {
-        let models = PresetModel::ALL.map(|m| (m.id(), m.label()));
-        assert_eq!(
-            models,
-            [
-                ("claude-opus-5-6", "Opus 5.6"),
-                ("claude-sonnet-5-6", "Sonnet 5.6"),
-                ("claude-haiku-5-5", "Haiku 5.5"),
-                ("claude-fable-5-2", "Fable 5.2"),
-            ]
-        );
-    }
-
-    #[test]
     fn a_file_saved_with_5_5_opens_in_5_6_with_the_rest_untouched() {
         for (old, model) in [
-            ("claude-opus-5-5", PresetModel::Opus),
-            ("claude-sonnet-5-5", PresetModel::Sonnet),
+            ("claude-opus-5-5", PresetModel::opus()),
+            ("claude-sonnet-5-5", PresetModel::sonnet()),
         ] {
             let temp = TempStore::new();
             fs::create_dir_all(&temp.folder).unwrap();
@@ -1160,33 +1190,48 @@ mod tests {
             assert_eq!(lead, expected);
             temp.store.save(&lead).unwrap();
             let text = fs::read_to_string(temp.store.path()).unwrap();
-            assert!(text.contains(model.id()) && !text.contains(old), "{text}");
+            let now = format!("\"model\": \"{}\"", lead.model.family());
+            assert!(text.contains(&now) && !text.contains(old), "{text}");
         }
     }
 
     #[test]
     fn any_version_of_a_known_family_opens_as_the_one_of_today() {
         for (id, model) in [
-            ("claude-opus-4-1", PresetModel::Opus),
-            ("claude-opus-7", PresetModel::Opus),
-            ("claude-sonnet-6-0-20270301", PresetModel::Sonnet),
-            ("claude-haiku-9-9", PresetModel::Haiku),
-            ("claude-fable-6", PresetModel::Fable),
+            ("claude-opus-4-1", PresetModel::opus()),
+            ("claude-opus-7", PresetModel::opus()),
+            ("claude-sonnet-6-0-20270301", PresetModel::sonnet()),
+            ("claude-haiku-9-9", PresetModel::haiku()),
+            ("claude-fable-6", PresetModel::fable()),
         ] {
             assert_eq!(load_with(id).unwrap()[0].model, model, "{id}");
         }
     }
 
     #[test]
-    fn a_family_the_bridge_does_not_know_is_an_error_not_a_swap() {
+    fn a_family_the_code_does_not_know_stays_in_the_file_and_is_not_swapped() {
+        for saved in ["claude-saga-1-0", "saga"] {
+            let temp = TempStore::new();
+            fs::create_dir_all(&temp.folder).unwrap();
+            fs::write(temp.store.path(), file_with(saved)).unwrap();
+            let all = temp.store.load().unwrap();
+            assert_eq!(all.len(), Preset::built_ins().len());
+            assert_eq!(all[0].model.family(), "saga");
+            temp.store.save(&all[1]).unwrap();
+            let again = PresetStore::new(temp.store.path()).load().unwrap();
+            assert_eq!(again[0].model.family(), "saga");
+        }
+    }
+
+    #[test]
+    fn a_model_that_is_not_a_family_is_an_error() {
         for id in [
-            "claude-saga-1-0",
-            "claude-opusx-5-6",
             "claude-opus",
             "claude-opus-",
             "claude-opus-next",
-            "opus",
             "gpt-opus-5-6",
+            "Opus",
+            "opus 5",
             "",
         ] {
             assert!(

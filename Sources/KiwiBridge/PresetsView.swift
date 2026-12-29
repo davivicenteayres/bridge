@@ -22,7 +22,10 @@ struct PresetsView: View {
             sidebar.frame(width: 290)
             editorPane.frame(maxWidth: .infinity)
         }
-        .task { load() }
+        .task {
+            load()
+            await model.refreshModels()
+        }
         .alert(
             "Descartar as alterações em \(editor.saved.name)?",
             isPresented: Binding(
@@ -111,14 +114,21 @@ struct PresetsView: View {
                 }
             }
             row("Modelo") {
-                Picker("Modelo", selection: $editor.draft.model) {
-                    ForEach(PresetModel.allCases, id: \.self) { Text($0.label).tag($0) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("Modelo", selection: $editor.draft.model) {
+                        ForEach(model.models.models) { Text($0.label).tag($0.family) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    if let gone = model.models.problem(editor.draft.model) {
+                        Label(gone, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.decide).scaledFont(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             row("Esforço", "o quanto ele pensa") {
                 Picker("Esforço", selection: $editor.draft.effort) {
-                    ForEach(PresetEffort.allCases, id: \.self) { Text($0.shortLabel).tag($0) }
+                    ForEach(model.models.efforts(editor.draft.model, keeping: editor.draft.effort), id: \.self) { Text($0.shortLabel).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
@@ -326,6 +336,7 @@ struct PresetsView: View {
 
 struct PresetCard: View {
     @Environment(\.palette) private var palette
+    @Environment(AppModel.self) private var model
     let preset: Preset
     let selected: Bool
     let edited: Bool
@@ -337,7 +348,7 @@ struct PresetCard: View {
                 AgentAvatar(role: preset.role, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preset.name.isEmpty ? "Sem nome" : preset.name).bold()
-                    Text("\(preset.model.label) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
+                    Text("\(model.models.label(preset.model)) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
                         .scaledFont(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer(minLength: 4)
@@ -372,7 +383,7 @@ extension PresetCard {
 
     var accessibilityText: String {
         var parts = [
-            preset.name.isEmpty ? "Sem nome" : preset.name, preset.model.label,
+            preset.name.isEmpty ? "Sem nome" : preset.name, model.models.label(preset.model),
             "esforço \(preset.effort.label)", WindowSlider.text(preset.contextWindow),
         ]
         if preset.skipPermissions { parts.append("age sem pedir confirmação") }

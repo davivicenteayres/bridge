@@ -37,6 +37,8 @@ import Testing
         #expect(!world.onWindows(".kiwibridge/\(world.agent.sessionID)-volta.bundle"))
 
         let resumed = world.windows.state.withLock { $0.resumedWith }
+        let model = try #require(resumed.firstIndex(of: "--model"))
+        #expect(resumed[model + 1] == world.agent.preset?.model.family, "na volta, a versão é a do Claude Code do Windows")
         #expect(resumed.contains("--model") && resumed.last == world.agent.returnPrompt)
         #expect(Array(resumed.prefix(2)) == ["--name", world.agent.tab], "a volta mantém o nome da sessão")
         #expect(world.agent.returnPrompt.contains(nativeFolder))

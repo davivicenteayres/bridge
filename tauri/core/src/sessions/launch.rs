@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Kind, Session, SessionError, SessionList, SessionStart, Sessions, checks};
 use crate::computer::Computer;
+use crate::models::ModelList;
 use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,15 +126,15 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     })
 }
 
-pub fn options(preset: &Preset, mcp_config: Option<&str>) -> Vec<String> {
+pub fn options(preset: &Preset, mcp_config: Option<&str>, models: &ModelList) -> Vec<String> {
     match mcp_config {
-        Some(path) => preset.claude_args(path, &[]),
+        Some(path) => preset.claude_args(models, path, &[]),
         None if preset.tools == PresetTools::Lean => preset
-            .claude_args(MCP_CONFIG_PATH, &[])
+            .claude_args(models, MCP_CONFIG_PATH, &[])
             .into_iter()
             .filter(|word| word != "--mcp-config" && word != MCP_CONFIG_PATH)
             .collect(),
-        None => preset.claude_args(MCP_CONFIG_PATH, &[]),
+        None => preset.claude_args(models, MCP_CONFIG_PATH, &[]),
     }
 }
 
@@ -212,6 +213,7 @@ pub struct OpenRequest {
 
 pub struct OpenAsk<'a> {
     pub preset: &'a Preset,
+    pub models: &'a ModelList,
     pub mcp_config: Option<&'a str>,
     pub folder: &'a str,
     pub name: &'a str,
@@ -245,6 +247,9 @@ pub async fn suggested_name(sessions: &Sessions, shortcut: &str, folder: &str) -
 }
 
 pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
+    if let Some(why) = ask.models.problem(&ask.preset.model) {
+        return OpenOutcome::Refused { why };
+    }
     let listed = sessions.list().await;
     let folder = ask.folder.trim_matches([' ', '\t']);
     let typed = ask.name.trim_matches([' ', '\t']);
@@ -257,7 +262,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
         folder: folder.to_owned(),
         name,
         invite: ask.invite.to_owned(),
-        options: options(ask.preset, ask.mcp_config),
+        options: options(ask.preset, ask.mcp_config, ask.models),
     };
     let start = match request(&new, &listed) {
         Ok(start) => start,
