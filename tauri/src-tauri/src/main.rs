@@ -174,11 +174,13 @@ fn main() -> ExitCode {
         bridge_core::log::write(Level::Info, Area::App, &line);
     }
     let demo_runner = demo.then(|| {
-        bridge_core::demo::demo_runner(
-            Computer::current(),
-            demo_count,
-            bridge_core::demo::wants_demo_failed(std::env::args()),
-        )
+        let tale = bridge_core::demo::demo_tale(std::env::args());
+        if tale == bridge_core::demo::DemoTale::Ready
+            && let Err(why) = bridge_core::demo::prepare_demo_ready()
+        {
+            eprintln!("a demonstração não preparou o agente pronto: {why}");
+        }
+        bridge_core::demo::demo_runner(Computer::current(), demo_count, tale)
     });
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),

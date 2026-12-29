@@ -65,6 +65,11 @@ struct RootView: View {
             .scrollPosition($scroll)
             .task {
                 guard model.isDemo else { return }
+                if CommandLine.arguments.contains("--demo-leave-presets") {
+                    try? await Task.sleep(for: .seconds(2))
+                    model.presetEditor.draft.name += " 2"
+                    choose(.agents)
+                }
                 if let target = Self.demoScrollTarget {
                     try? await Task.sleep(for: .seconds(1))
                     proxy.scrollTo(target, anchor: .top)
