@@ -62,6 +62,10 @@ struct AgentsView: View {
         }
         .task {
             presets = model.loadPresets().presets
+            let args = CommandLine.arguments
+            guard model.isDemo, let at = args.firstIndex(of: "--demo-new-agent") else { return }
+            for _ in 0..<40 where model.macAgents == nil || model.windowsSessions == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            opening = args.dropFirst(at + 1).first.flatMap(Computer.init(rawValue:))
         }
         .sheet(item: $opening) { computer in
             NewSessionSheet(computer: computer)
@@ -107,7 +111,36 @@ struct AgentsView: View {
     }
 }
 
+enum NameColumn {
+    static let least = 90.0
+    static let most = 280.0
+    static let role = 100.0
+    static let gap = 14.0
+
+    static func width(of names: [String], scale: Double) -> Double {
+        let size = NSFont.preferredFont(forTextStyle: .body).pointSize * scale
+        let font = NSFont.systemFont(ofSize: size, weight: .bold)
+        let widest = names.map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 2 }.max() ?? 0
+        return min(max(widest, least * scale), most * scale)
+    }
+}
+
+struct AgentName: View {
+    @Environment(\.textScale) private var scale
+    let name: String
+    let width: Double
+    let hint: String?
+
+    var body: some View {
+        Text(name).bold().lineLimit(1).truncationMode(.middle)
+            .frame(minWidth: NameColumn.least * scale, maxWidth: width, alignment: .leading)
+            .layoutPriority(1)
+            .help([name, hint].compactMap(\.self).joined(separator: " · "))
+    }
+}
+
 struct ComputerSection: View {
+    @Environment(\.textScale) private var scale
     let computer: Computer
     let isHere: Bool
     let subtitle: String
@@ -121,6 +154,8 @@ struct ComputerSection: View {
     private var agents: [Agent] { groups.agents }
 
     private var inTerminal: [Agent] { Self.sorted(groups.inTerminal) }
+
+    private var nameWidth: Double { NameColumn.width(of: (agents + inTerminal).map(\.name), scale: scale) }
 
     private var background: [BackgroundSession] {
         groups.others
@@ -163,7 +198,7 @@ struct ComputerSection: View {
             } else {
                 ForEach(Self.sorted(agents)) { agent in
                     ThemeLine()
-                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
+                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask, nameWidth: nameWidth)
                 }
             }
             if !inTerminal.isEmpty {
@@ -177,7 +212,7 @@ struct ComputerSection: View {
                     .help("Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O \"Desligar tudo\" não mexe neles.")
                 ForEach(inTerminal) { agent in
                     ThemeLine()
-                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask)
+                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask, nameWidth: nameWidth)
                 }
             }
             if !background.isEmpty || sessions?.problem != nil {
@@ -193,7 +228,7 @@ struct ComputerSection: View {
                 .padding(.vertical, 8)
                 ForEach(background, id: \.rowID) { session in
                     ThemeLine()
-                    SessionRow(session: session, computer: computer)
+                    SessionRow(session: session, computer: computer, nameWidth: nameWidth + NameColumn.gap + NameColumn.role * scale)
                 }
             }
         }
@@ -218,6 +253,7 @@ struct AgentRow: View {
     let computer: Computer
     let presets: [Preset]
     var showsTask = false
+    let nameWidth: Double
 
     private var preset: Preset? { model.preset(of: agent, on: computer, among: presets) }
     private var seat: ChannelSeat? { model.seat(of: agent, on: computer) }
@@ -246,13 +282,11 @@ struct AgentRow: View {
     }
 
     private var line: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: NameColumn.gap) {
             AgentAvatar(role: role, asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
-            Text(agent.name).bold().lineLimit(1)
-                .frame(width: 90 * scale, alignment: .leading)
-                .help(seat.map { "@\($0.handle) no canal \($0.channel)" } ?? "")
+            AgentName(name: agent.name, width: nameWidth, hint: seat.map { "@\($0.handle) no canal \($0.channel)" })
             Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: 100 * scale, alignment: .leading)
+                .frame(width: NameColumn.role * scale, alignment: .leading)
             Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: showsTask ? 170 * scale : .infinity, alignment: .leading)
                 .help(agent.displayCwd)
@@ -413,19 +447,17 @@ struct AgentStateBadge: View {
 
 struct SessionRow: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.textScale) private var scale
     let session: BackgroundSession
     let computer: Computer
+    let nameWidth: Double
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: NameColumn.gap) {
             Image(systemName: "rectangle.dashed")
                 .foregroundStyle(.secondary)
                 .frame(width: 34)
                 .accessibilityHidden(true)
-            Text(session.label).bold().lineLimit(1)
-                .frame(width: 204 * scale, alignment: .leading)
-                .help(session.shortID.map { "Agente \($0)" } ?? "")
+            AgentName(name: session.label, width: nameWidth, hint: session.shortID.map { "Agente \($0)" })
             Text(session.folderName).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(session.cwd)

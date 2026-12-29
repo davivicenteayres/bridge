@@ -1,0 +1,53 @@
+import AppKit
+import BridgeCore
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import KiwiBridge
+
+@MainActor @Suite("Nomes na lista de agentes")
+struct AgentNameTests {
+    static let listAtLeast = KiwiBridgeApp.leastWidth - 64
+
+    func session(_ name: String) -> BackgroundSession {
+        BackgroundSession(
+            shortID: "0a1b2c3d", sessionID: "0a1b2c3d-0000-4000-8000-000000000000", name: name, cwd: "/Users/dev/code/side-project",
+            kind: .background, state: .working, pid: 42, status: .busy, startedAt: Date(timeIntervalSince1970: 0))
+    }
+
+    func drawn(_ name: String, among names: [String], scale: Double = 1, width: Double = listAtLeast) throws -> Data {
+        let column = NameColumn.width(of: names, scale: scale)
+        let row = SessionRow(session: session(name), computer: .mac, nameWidth: column)
+            .environment(AppModel(demo: true))
+            .environment(\.textScale, scale)
+            .modifier(DefaultFont(scale: scale))
+            .frame(width: width)
+        let image = try #require(ImageRenderer(content: row).cgImage)
+        let name = try #require(image.cropping(to: CGRect(x: 64, y: 0, width: Int(column), height: image.height)))
+        return try #require(NSBitmapImageRep(cgImage: name).tiffRepresentation)
+    }
+
+    @Test("dois nomes que só mudam no fim se distinguem na janela mínima", arguments: [1, 1.5])
+    func endsStayVisible(scale: Double) throws {
+        let names = ["side-project-b1", "side-project-b2"]
+        #expect(try drawn(names[0], among: names, scale: scale) == drawn(names[0], among: names, scale: scale))
+        #expect(try drawn(names[0], among: names, scale: scale) != drawn(names[1], among: names, scale: scale))
+    }
+
+    @Test("um nome comprido corta no meio, e o fim continua à vista")
+    func longNamesKeepTheEnd() throws {
+        let long = String(repeating: "projeto-comprido-", count: 6)
+        let names = [long + "b1", long + "b2"]
+        #expect(NameColumn.width(of: names, scale: 1) == NameColumn.most)
+        #expect(try drawn(names[0], among: names) != drawn(names[1], among: names))
+    }
+
+    @Test("a coluna cabe o nome mais comprido, e nunca fica menor que o mínimo")
+    func columnFitsTheLongest() {
+        #expect(NameColumn.width(of: [], scale: 1) == NameColumn.least)
+        #expect(NameColumn.width(of: ["b1"], scale: 1) == NameColumn.least)
+        let wide = NameColumn.width(of: ["b1", "side-project-b1"], scale: 1)
+        #expect(wide > NameColumn.least && wide < NameColumn.most)
+    }
+}

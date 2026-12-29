@@ -473,6 +473,28 @@ function Invoke-Named($page, [string]$name) {
   throw "o botão '$name' não aceita ser apertado pela acessibilidade."
 }
 
+function Open-List($page, [string]$name) {
+  $combo = [System.Windows.Automation.ControlType]::ComboBox
+  $list = Find-Kind $page.App $name $combo
+  if ($null -eq $list) { Fail-Page $page "a acessibilidade n$([char]0xE3)o achou a lista '$name'. O que ela diz: $($page.Texts -join ' | ')" }
+  $box = $list.Current.BoundingRectangle
+  Set-Pointer ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+  Start-Sleep -Milliseconds 300
+  Send-Mouse 0x0002
+  Start-Sleep -Milliseconds 100
+  Send-Mouse 0x0004
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  $state = "sem estado"
+  while ($clock.Elapsed.TotalSeconds -lt 5) {
+    $pattern = $null
+    $list = Find-Kind $page.App $name $combo
+    if ($null -ne $list -and $list.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $state = "$($pattern.Current.ExpandCollapseState)" }
+    if ($state -eq "Expanded") { return }
+    Start-Sleep -Milliseconds 200
+  }
+  throw "cliquei na lista '$name' e ela n$([char]0xE3)o abriu em 5 s (estado: $state)."
+}
+
 function Get-WebViewCount {
   return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
 }
@@ -611,11 +633,14 @@ if ($Demo) {
     # T11310: com a folha aberta, os botões vão pro dialog (#11526), no mesmo canto, e a
     # janela dos snap layouts continua por cima do maximizar.
     [void](Test-SnapOverlay $sheet "com a folha '$title' aberta" "bridge-windows-snap-hover-sheet-$sha.png")
+    Open-List $page "Pasta"
+    Save-Screen (Join-Path $shots "bridge-windows-new-session-folders-$sha.png")
+    Set-Pointer 0 0
   }
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
-  foreach ($section in @("agents", "bridge", "presets", "settings")) {
+  foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
     $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
     try {
       $page = Wait-Page $alone { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-no-channels, na aba '$section'"
@@ -623,6 +648,11 @@ if ($Demo) {
       if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
       $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
       if ($said.Count -gt 0) { Fail-Page $page "sem o Channels, a aba '$section' ainda fala dele: $($said -join ' | ')" }
+      if ($section -eq "requests") {
+        $optional = @($page.Texts | Where-Object { $_ -like "*opcional*Kiwi Channels*" })
+        $asked = @($page.Texts | Where-Object { $_ -eq "Um agente pede um build no Mac" })
+        if ($optional.Count -eq 0 -or $asked.Count -gt 0) { Fail-Page $page "sem o Channels, os Pedidos deviam dizer que s$([char]0xE3)o opcionais, sem nenhum pedido. O que ela diz: $($page.Texts -join ' | ')" }
+      }
     }
     finally {
       if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
