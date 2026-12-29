@@ -100,7 +100,8 @@ final class AppModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
-        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels(for: .link) })
+        let sessions = LiveEloSessions(
+            renewModels: { [weak self] in await self?.refreshModels(for: .link) }, messageHold: { [weak self] in await self?.messageHold($0) })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
@@ -300,6 +301,22 @@ final class AppModel {
         return sessions(on: computer)?.sessions.first { $0.sessionID == agent.claudeSessionID }
     }
 
+    func send(_ text: String, to session: BackgroundSession, on computer: Computer) async -> MessageOutcome {
+        if let problem = session.messageProblem { return .notDelivered(problem) }
+        let sessionID = session.sessionID ?? ""
+        let hold: String?
+        switch computer {
+        case .mac: hold = messageHold(sessionID)
+        case .windows:
+            let parked = await service.parkedWindows()
+            hold = busy.messageHold(sessionID, parked: parked, by: "Liberar o Windows")
+        }
+        if let hold { return .notDelivered(hold) }
+        return await service.send(text, to: sessionID, on: computer)
+    }
+
+    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: "Desligar tudo") }
+
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
         sessionNotice = SessionEnd.notice(outcome, session: session, on: computer.device)
@@ -372,12 +389,24 @@ final class AppModel {
     enum SessionStartOutcome: Equatable {
         case started
         case refused(String)
-        case needsPerson(SessionLaunch.PersonStep)
+        case needsPerson(SessionLaunch.PersonStep, folder: String)
         case failed(String)
     }
 
-    func startSession(_ new: NewSession, accepting: Set<SessionLaunch.PersonStep> = []) async -> SessionStartOutcome {
-        let computer: Computer = new.device == .mac ? .mac : .windows
+    func folderChoices(on computer: Computer) async -> FolderChoices {
+        await service.folderChoices(on: computer, sessions: sessions(on: computer)?.sessions ?? [])
+    }
+
+    func startSession(_ asked: NewSession, onStandard: Bool, trusting trusted: String?, bypass: Bool) async -> SessionStartOutcome {
+        let computer: Computer = asked.device == .mac ? .mac : .windows
+        var new = asked
+        if onStandard {
+            switch await service.standardFolder(on: computer) {
+            case .success(let folder): new.folder = folder
+            case .failure(let problem): return .refused(problem.description)
+            }
+        }
+        let accepting = Set<SessionLaunch.PersonStep>((trusted == new.folder ? [.trustFolder] : []) + (bypass ? [.acceptBypass] : []))
         let listed = await service.backgroundSessions(on: computer)
         let tools = new.device == .mac ? service.leanToolsFile() : nil
         switch SessionLaunch.request(new, among: listed, mcpConfig: tools, models: models) {
@@ -385,13 +414,15 @@ final class AppModel {
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
-                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id) }
+                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id, skipPermissions: new.preset.skipPermissions) }
+                if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
                 sessionNotice = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
                 Task { await refresh() }
                 return .started
             case .failure(let error):
-                return SessionLaunch.personStep(for: error).map(SessionStartOutcome.needsPerson) ?? .failed(SessionLaunch.explain(error, on: new.device))
+                return SessionLaunch.personStep(for: error).map { .needsPerson($0, folder: new.folder) }
+                    ?? .failed(SessionLaunch.explain(error, on: new.device))
             }
         }
     }

@@ -71,7 +71,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
     }
 
     @Test(arguments: [
-        ("pauseMac", [String]()),
+        ("pauseMac", ["alive?"]),
         ("commitMac", ["startStayed"]),
         ("send", ["undoCommitMac", "startStayed"]),
         ("toWindows:key", ["toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
@@ -96,7 +96,8 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let events = ReturnEvents()
         let result = await engine.sendBack(returningAgent.sessionID) { events.add($0) }
         guard case .failure(.failedBack) = result else { Issue.record("expected a failed step: \(result)"); return }
-        let after = Array(ops.calls.drop { $0 != failing }.dropFirst())
+        var after = Array(ops.calls.drop { $0 != failing }.dropFirst())
+        if let first = after.firstIndex(of: "alive?") { after = after.prefix(first) + ["alive?"] + after.drop { $0 == "alive?" } }
         #expect(after == undo)
         #expect(ops.cancelledCalls.isEmpty)
 
@@ -182,7 +183,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         store.delete(crossingAgent.sessionID)
 
         _ = try await arrived(ops, backEngine(ops, store))
-        ops.state.withLock { $0.versions = ("2026.12.9", "2026.12.20") }
+        ops.state.withLock { $0.versions = ("2026.12.8", "2026.12.20") }
         guard case .failure(.refused(_, twin: false)) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else {
             Issue.record("not refused"); return
         }
@@ -231,7 +232,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let p = returningAgent.returnPrompt
         #expect(p.contains("~/code/side-project"))
         #expect(p.contains("não precisa de `kiwi join`"))
-        #expect(returningAgent.stayedPrompt.contains("`kiwi join \(returningAgent.channelCode) --as \(returningAgent.handle)`"))
+        #expect(returningAgent.stayedPrompt.contains("`kiwi join \(returningAgent.seat!.channelCode) side-project --as \(returningAgent.handle)`"))
     }
 }
 

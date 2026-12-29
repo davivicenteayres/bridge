@@ -103,14 +103,14 @@ final class GateModel {
         do {
             config = try GateConfig.load()
         } catch CocoaError.fileReadNoSuchFile {
-            state = .notConfigured("Ainda não tem um canal com o gate.")
+            state = .notConfigured("nenhum projeto pede builds a este Mac.")
             return
         } catch {
             state = .notConfigured("Não consegui ler o gate.json: \(error.localizedDescription)")
             return
         }
         guard !config.channels.isEmpty else {
-            state = .notConfigured("O gate.json não tem nenhum canal.")
+            state = .notConfigured("nenhum projeto pede builds a este Mac.")
             return
         }
 

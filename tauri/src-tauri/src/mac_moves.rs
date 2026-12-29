@@ -2,9 +2,11 @@ use std::sync::Arc;
 
 use bridge_core::elo::{
     Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, MoveTurn,
-    Progress, StartAnswer, StartAsked, answer_of, plan_start, run_move, run_moves,
+    Progress, StartAnswer, StartAsked, answer_of, outcome_of, plan_message, plan_start, run_move,
+    run_moves,
 };
 use bridge_core::mac_view::MacLink;
+use bridge_core::sessions::{MessageAnswer, MessageOutcome};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -59,6 +61,7 @@ pub async fn mac_move(
         let name = match &one {
             MacMove::ToMac { session } => agents.label_of(session).await,
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
+            MacMove::Message(said) => view.name_of(&said.session),
             MacMove::Park | MacMove::ParkNow | MacMove::Resume | MacMove::Start(_) => None,
             MacMove::Approve { request } | MacMove::Deny { request } => {
                 Some(view.build_title(request).map_err(str::to_owned)?)
@@ -100,4 +103,33 @@ pub async fn mac_start(
     let what = planned.kind.what(Some(&planned.preset_name));
     let outcome = run_move(&*mover, &*approver, what, &planned.kind, |_| {}).await;
     Ok(answer_of(outcome))
+}
+
+async fn say(elo: &Elo, mac: &MacLink, moves: &Moves, session: &str, text: &str) -> MessageOutcome {
+    let not_sent = |why: &str| MessageOutcome::NotDelivered(why.to_owned());
+    let Some(_turn) = moves.gate.try_start() else {
+        return not_sent(MOVING);
+    };
+    let view = mac.view();
+    let kind = match plan_message(&view, session, text) {
+        Ok(kind) => kind,
+        Err(why) => return MessageOutcome::NotDelivered(why),
+    };
+    let Some(mover) = elo.mover() else {
+        return not_sent(LINK_DOWN);
+    };
+    let approver = elo.approver();
+    let what = kind.what(view.name_of(session).as_deref());
+    outcome_of(run_move(&*mover, &*approver, what, &kind, |_| {}).await)
+}
+
+#[tauri::command]
+pub async fn mac_message(
+    elo: State<'_, Elo>,
+    mac: State<'_, Arc<MacLink>>,
+    moves: State<'_, Moves>,
+    session_id: String,
+    text: String,
+) -> Result<MessageAnswer, String> {
+    Ok(say(&elo, &mac, &moves, &session_id, &text).await.answer())
 }

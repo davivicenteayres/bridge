@@ -13,6 +13,7 @@ const nothing = (): void => undefined;
 
 export const restingSheetActions: SheetActions = {
   choose: nothing,
+  put: nothing,
   type: nothing,
   open: nothing,
   accept: nothing,

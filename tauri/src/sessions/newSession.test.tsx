@@ -16,14 +16,17 @@ import {
   sheetTexts,
   startsWith,
   stepWhy,
-  suggestedName,
-  wantsSuggestion,
+  parseFolders,
+  placeOf,
+  placeWord,
+  withoutTrust,
   type Sheet,
   type SheetActions,
 } from "./newSession.ts";
 
 const nothing: SheetActions = {
   choose: () => {},
+  put: () => {},
   type: () => {},
   open: () => {},
   accept: () => {},
@@ -62,9 +65,9 @@ test("the outcome from the core is read whole, or not at all", () => {
     outcome: "started",
     name: "b-side-project",
   });
-  expect(parseOutcome({ outcome: "refused", why: "Escolha a pasta do projeto." })).toEqual({
+  expect(parseOutcome({ outcome: "refused", why: "Escolha uma pasta." })).toEqual({
     outcome: "refused",
-    why: "Escolha a pasta do projeto.",
+    why: "Escolha uma pasta.",
   });
   expect(
     parseOutcome({ outcome: "needsPerson", step: "acceptBypass", tried: true, command: "x" }),
@@ -94,7 +97,7 @@ test("the words are the ones of the Mac sheet", () => {
   expect(sheetTexts.folderHint("windows")).toBe("C:\\caminho\\do\\projeto");
   expect(sheetTexts.folderHint("mac")).toBe("/caminho/do/projeto");
   expect(sheetTexts.nameHint("")).toBe("automático");
-  expect(sheetTexts.nameHint("b-side-project")).toBe("automático (b-side-project)");
+  expect(sheetTexts.nameHint("b-1")).toBe("automático (b-1)");
   expect(sheetTexts.messageNote).toBe("Opcional. Vazia, o agente abre e espera.");
   expect(acceptButton("trustFolder")).toBe("Confiar na pasta e abrir");
   expect(acceptButton("acceptBypass")).toBe("Aceitar o modo sem confirmação e abrir");
@@ -110,8 +113,8 @@ test("the words are the ones of the Mac sheet", () => {
   );
   expect(stepWhy("trustFolder", "windows")).toContain("depois que você aceitar a pasta uma vez");
   expect(copied("acceptBypass")).toContain("saia com /exit");
-  expect(sheetTexts.opened("b-side-project", "windows")).toBe(
-    "O agente b-side-project abriu em segundo plano no Windows.",
+  expect(sheetTexts.opened("b-1", "windows")).toBe(
+    "O agente b-1 abriu em segundo plano no Windows.",
   );
 });
 
@@ -146,9 +149,9 @@ test("each answer moves the sheet: opened, refused or a step for the person", ()
       command: "c",
     }).note,
   ).toBeNull();
-  const refused = afterOutcome(asked, { outcome: "refused", why: "Escolha a pasta do projeto." });
+  const refused = afterOutcome(asked, { outcome: "refused", why: "Escolha uma pasta." });
   expect(refused.ask).toBeNull();
-  expect(refused.problem).toBe("Escolha a pasta do projeto.");
+  expect(refused.problem).toBe("Escolha uma pasta.");
   const opened = afterOutcome(refused, { outcome: "started", name: "b1" });
   expect(opened.problem).toBeNull();
   expect(accepted(accepted(read(), "trustFolder"), "trustFolder").accepting).toEqual([
@@ -172,7 +175,7 @@ test("the sheet draws the bolt as a symbol, and keeps ⚡ only in the preset lis
 });
 
 test("the sheet shows the fields, the chosen preset and the suggested name", () => {
-  const page = card(read({ suggested: "b-side-project", folder: "C:\\code\\side-project" }));
+  const page = card(read({ suggested: "b-1", place: { kind: "other" } }));
   for (const text of [
     "Novo agente no Windows",
     "Abre em segundo plano, sem janela.",
@@ -194,12 +197,12 @@ test("the sheet shows the fields, the chosen preset and the suggested name", () 
   const markup = renderToStaticMarkup(
     <NewSessionCard
       computer="windows"
-      sheet={read({ suggested: "b-side-project", folder: "C:\\code\\side-project" })}
+      sheet={read({ suggested: "b-1", place: { kind: "other" } })}
       actions={nothing}
       onCancel={() => {}}
     />,
   );
-  expect(markup).toContain('placeholder="automático (b-side-project)"');
+  expect(markup).toContain('placeholder="automático (b-1)"');
   expect(markup).toContain('placeholder="C:\\caminho\\do\\projeto"');
   expect(card(read({ presetId: "reviewer" }))).not.toContain("Age sem pedir confirmação");
   expect(card({ ...emptySheet })).toContain("Lendo os presets…");
@@ -232,19 +235,58 @@ test("a step the bridge tried shows the PowerShell line to copy, and a refusal s
   expect(page).not.toContain("Confiar na pasta e abrir");
   const without = card(read({ ask: { step: "trustFolder", tried: true, command: null } }));
   expect(without).not.toContain("Copiar o comando");
-  expect(card(read({ problem: "Escolha a pasta do projeto." }))).toContain(
-    "Escolha a pasta do projeto.",
-  );
+  expect(card(read({ problem: "Escolha uma pasta." }))).toContain("Escolha uma pasta.");
   expect(card(read({ opening: true }))).toContain("Abrindo…");
 });
 
-test("the name is only suggested once there is a folder", () => {
-  expect(wantsSuggestion("builder", "")).toBe(false);
-  expect(wantsSuggestion("builder", "   ")).toBe(false);
-  expect(wantsSuggestion("", "C:\\code\\side-project")).toBe(false);
-  expect(wantsSuggestion("builder", "C:\\code\\side-project")).toBe(true);
-  expect(suggestedName(read({ suggested: "b-" }))).toBe("");
-  expect(
-    suggestedName(read({ suggested: "b-side-project", folder: "C:\\code\\side-project" })),
-  ).toBe("b-side-project");
+const markup = (sheet: Sheet) =>
+  renderToStaticMarkup(
+    <NewSessionCard computer="windows" sheet={sheet} actions={nothing} onCancel={() => {}} />,
+  );
+
+test("the sheet starts on the standard folder and lists the ones already used, with no path to type", () => {
+  const folders = {
+    standard: "C:\\Users\\dev\\Bridge",
+    used: ["C:\\code\\side-project"],
+    problem: null,
+  };
+  const page = card(read({ folders }));
+  expect(page).toContain("Pasta padrão (C:\\Users\\dev\\Bridge)");
+  expect(page).toContain("C:\\code\\side-project");
+  expect(page).toContain("Outra pasta…");
+  expect(markup(read({ folders }))).toContain('<option value="standard" selected="">');
+  expect(markup(read({ folders }))).toContain('label="Já usadas no Windows"');
+  expect(markup(read({ folders }))).not.toContain(sheetTexts.folderHint("windows"));
+  expect(markup(read({ folders, place: { kind: "other" } }))).toContain(
+    `placeholder="${sheetTexts.folderHint("windows")}"`,
+  );
+  expect(card(read({ folders: { ...folders, problem: "não li" } }))).toContain("não li");
+  expect(card(read())).toContain("Pasta padrão");
+});
+
+test("the folders from the core are read whole, or not at all", () => {
+  const folders = { standard: null, used: ["C:\\a"], problem: "x" };
+  expect(parseFolders(folders)).toEqual(folders);
+  for (const wrong of [null, [], { ...folders, used: [1] }, { ...folders, standard: 2 }, {}])
+    expect(parseFolders(wrong)).toBeNull();
+});
+
+test("each choice of folder goes and comes back whole", () => {
+  for (const place of [
+    { kind: "standard" },
+    { kind: "used", path: "C:\\used:x" },
+    { kind: "other" },
+  ] as const)
+    expect(placeOf(placeWord(place))).toEqual(place);
+});
+
+test("a yes to one folder does not pass to another, and the one to the ⚡ stays", () => {
+  const trusted = read({
+    accepting: ["trustFolder", "acceptBypass"],
+    ask: { step: "trustFolder", tried: true, command: null },
+  });
+  expect(withoutTrust(trusted).accepting).toEqual(["acceptBypass"]);
+  expect(withoutTrust(trusted).ask).toBeNull();
+  const bypass = { step: "acceptBypass", tried: false, command: null } as const;
+  expect(withoutTrust(read({ ask: bypass })).ask).toEqual(bypass);
 });

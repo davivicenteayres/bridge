@@ -163,11 +163,11 @@ struct ShutdownCard: View {
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
         if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
-        parts.append("São os agentes em segundo plano (claude --bg), inclusive as do Channels.")
+        parts.append("São os agentes em segundo plano (claude --bg).")
         if !model.macTerminalAgents.isEmpty {
             parts.append("Ficam ligados os abertos num terminal: \(names(model.macTerminalAgents)).")
         }
-        parts.append("O assento de cada um no canal fica guardado e volta no \"Retomar\".")
+        parts.append("O \"Retomar\" traz cada um de volta de onde parou.")
         parts.append(MacParker.turnNote(waitSeconds: Int(MacParker.defaultWaitLimit.components.seconds)))
         return parts.joined(separator: "\n\n")
     }

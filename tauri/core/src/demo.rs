@@ -19,7 +19,7 @@ use crate::mac_view::{
     MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
-use crate::sessions::Sessions;
+use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
 
@@ -32,6 +32,7 @@ pub const DEMO_ASK_FLAG: &str = "--demo-ask";
 pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 pub const DEMO_APPROVAL_MESSAGE_FLAG: &str = "--demo-approval-message";
+pub const DEMO_APPROVAL_AGENT_FLAG: &str = "--demo-approval-agent";
 pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
 
 pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -50,6 +51,12 @@ pub fn wants_demo_approval_message<S: AsRef<str>>(arguments: impl IntoIterator<I
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_APPROVAL_MESSAGE_FLAG)
+}
+
+pub fn wants_demo_approval_agent<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_APPROVAL_AGENT_FLAG)
 }
 
 pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -346,6 +353,15 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
+pub const DEMO_NO_CHANNELS_FLAG: &str = "--demo-no-channels";
+
+pub fn demo_kiwi<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    arguments
+        .into_iter()
+        .all(|argument| argument.as_ref() != DEMO_NO_CHANNELS_FLAG)
+        .then(|| DEMO_KIWI.to_owned())
+}
+
 pub const DEMO_FREE_FLAG: &str = "--demo-free";
 
 pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
@@ -424,6 +440,13 @@ pub fn prepare_demo_ready() -> std::io::Result<()> {
     write_demo_ready(&demo_job_home())
 }
 
+pub const fn demo_home(computer: Computer) -> &'static str {
+    match computer {
+        Computer::Windows => "C:\\Users\\dev",
+        Computer::Mac => "/Users/dev",
+    }
+}
+
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
     demo_sessions_at(computer, runner, &demo_job_home())
 }
@@ -434,7 +457,7 @@ fn demo_sessions_at(computer: Computer, runner: Arc<dyn CommandRunner>, home: &P
     if home.is_dir() {
         host.home = home.to_str().map(str::to_owned);
     }
-    Sessions::new(host, runner)
+    Sessions::new(host, runner).with_typer(Arc::new(SaysSent))
 }
 
 pub fn demo_game_mode(
@@ -820,6 +843,7 @@ impl DemoMac {
                     .into_iter()
                     .map(|(project, folder)| ProjectFolder { project, folder })
                     .collect(),
+                default_folder: Some("Bridge".to_owned()),
                 windows_hello: Some(WindowsHello {
                     registered: false,
                     sha256: None,
@@ -1459,6 +1483,12 @@ mod tests {
         let b2 = ago(&shown.background[1], after).expect("b2 is running");
         assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
         assert_eq!(shown.background[2].running_since_ms, None);
+    }
+
+    #[test]
+    fn the_demo_has_the_channels_unless_the_flag_takes_it_away() {
+        assert_eq!(demo_kiwi(["bridge", "--demo"]).as_deref(), Some(DEMO_KIWI));
+        assert_eq!(demo_kiwi(["bridge", "--demo", "--demo-no-channels"]), None);
     }
 
     #[tokio::test]

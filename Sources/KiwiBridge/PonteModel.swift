@@ -9,8 +9,13 @@ extension AppModel {
     var windowsPonteAgents: [PonteAgent] {
         windowsCrossable.map { agent in
             var cannot: String?
-            if case .failure(let refusal)? = crossingAgents[agent.id] { cannot = refusal.reason }
-            return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot)
+            var filesStay = false
+            switch crossingAgents[agent.id] {
+            case .failure(let refusal)?: cannot = refusal.reason
+            case .success(let found)?: filesStay = found.filesStay
+            case nil: break
+            }
+            return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot, filesStay: filesStay)
         }
     }
 
@@ -62,7 +67,9 @@ extension AppModel {
             if case .success? = crossingAgents[agent.id] { true } else { false }
         }
         guard !coming.isEmpty else { return }
-        let consent = BringConsent(agents: coming)
+        let store = DefaultFolderStore()
+        let consent = BringConsent.asking(coming) { !isDemo && store.trustable() }
+        let approved = crossingAgents.compactMapValues { try? $0.get() }
         bringNotice = nil
         bringAsk = consent
         Task {
@@ -77,10 +84,16 @@ extension AppModel {
                 return
             }
             crossing = CrossingRun(agents: coming)
+            var trusted = false
+            if consent.trustsFolder, store.trustable(), let folder = try? store.ready() { trusted = await store.trustNow(folder) }
             var stopped = false
             for agent in coming {
                 if stopped || crossing?.cancelling == true {
                     crossing?.states[agent.id] = .stayed
+                    continue
+                }
+                if let why = consent.refusal(of: agent, trusted: trusted) {
+                    crossing?.states[agent.id] = .returned(why)
                     continue
                 }
                 crossing?.states[agent.id] = .crossing(CrossingStep.preflight.title)
@@ -89,17 +102,25 @@ extension AppModel {
                 case .success(let fresh): move = fresh
                 case .failure(let refusal):
                     crossing?.states[agent.id] = .returned(refusal.reason)
-                    stopped = true
+                    continue
+                }
+                if let why = BringConsent.changed(approved: approved[agent.id], now: move) {
+                    crossing?.states[agent.id] = .returned(why)
                     continue
                 }
                 let handle = service.cross(move)
                 crossingCancel = handle.cancel
                 if crossing?.cancelling == true { handle.cancel() }
+                stopped = true
                 for await event in handle.events {
-                    apply(event, to: agent)
+                    apply(event, to: agent, as: move)
+                    switch event {
+                    case .arrived: stopped = false
+                    case .returned(let error, _): stopped = error.holdsTheOthers
+                    case .step, .stepDone, .undoing: break
+                    }
                 }
                 crossingCancel = nil
-                if crossing?.states[agent.id] != .arrived { stopped = true }
                 await refreshAfterMove()
             }
             let everyone = crossing?.arrived.count == coming.count
@@ -111,9 +132,9 @@ extension AppModel {
         }
     }
 
-    private func apply(_ event: CrossingEvent, to agent: PonteAgent) {
+    private func apply(_ event: CrossingEvent, to agent: PonteAgent, as move: CrossingAgent) {
         switch event {
-        case .step(let step): crossing?.states[agent.id] = .crossing(step.title)
+        case .step(let step): crossing?.states[agent.id] = .crossing(step.title(for: move))
         case .stepDone: break
         case .undoing: crossing?.states[agent.id] = .returning
         case .arrived: crossing?.states[agent.id] = .arrived

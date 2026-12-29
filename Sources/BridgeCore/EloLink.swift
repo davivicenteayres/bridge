@@ -351,7 +351,7 @@ public struct LiveEloMac: EloMac {
         MacSettings(
             liveCrossing: LiveCrossingSwitch.isOn(),
             stayHere: try? StayHereStore().load().entries.map(\.path),
-            projectFolders: ProjectFoldersStore().load())
+            projectFolders: ProjectFoldersStore().load(), defaultFolder: try? DefaultFolderStore().folder())
     }
 }
 

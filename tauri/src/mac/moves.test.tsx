@@ -407,7 +407,7 @@ test("the choice says what stops and what stays, and both kinds ask the Mac for 
   expect(parkMessage(2, 1, 180)).toStartWith("Os 2 agentes em segundo plano do Mac param");
   expect(parkMessage(2, 1, 180)).toContain("O aberto num terminal fica ligado.");
   expect(parkMessage(1, 3, 180)).toStartWith(
-    "O agente em segundo plano do Mac para, e o assento dele",
+    "O agente em segundo plano do Mac para, e volta de onde parou",
   );
   expect(parkMessage(1, 3, 180)).toContain("Os 3 abertos num terminal ficam ligados.");
   expect(parkMessage(1, 0, 180)).not.toContain("terminal");
@@ -428,4 +428,17 @@ test("the Mac's sessions seen from the Windows carry no running time", () => {
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
   expect(html).toContain("session-row");
   expect(html).not.toContain("session-running");
+});
+
+test("a message goes only to a background agent of a Mac that takes messages", () => {
+  const mac = view({
+    background: [line({ label: "web-server-exp" })],
+    inTerminal: [line({ id: "t", label: "aba", inTerminal: true })],
+  });
+  const card = (kinds: MoveKind[]) =>
+    renderToStaticMarkup(<AwayCard computer="mac" mac={mac} moves={moves({}, kinds)} />);
+  const page = card(["message"]);
+  expect(page).toContain("Enviar mensagem ao agente web-server-exp");
+  expect(page).not.toContain("Enviar mensagem ao agente aba");
+  expect(card(everything)).not.toContain("Enviar mensagem");
 });

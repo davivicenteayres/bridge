@@ -153,7 +153,8 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args())
-        || bridge_core::demo::wants_demo_approval_message(std::env::args());
+        || bridge_core::demo::wants_demo_approval_message(std::env::args())
+        || bridge_core::demo::wants_demo_approval_agent(std::env::args());
     let demo_build_alert = bridge_core::demo::wants_demo_build_alert(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
@@ -310,6 +311,29 @@ fn main() -> ExitCode {
             app.manage(bridge_core::OpenedPresets::at(
                 data.join("KiwiBridge").join("opened-presets.json"),
             ));
+            let bridge_folder = data.join("KiwiBridge");
+            let here = Computer::current();
+            let standard = bridge_folder.join("default-folder.json");
+            let standard = if demo {
+                bridge_core::DefaultFolder::for_demo(
+                    standard,
+                    here,
+                    bridge_core::demo::demo_home(here).to_owned(),
+                )
+            } else {
+                bridge_core::DefaultFolder::at(
+                    standard,
+                    here,
+                    bridge_core::ClaudeHost::detect().home,
+                )
+            };
+            app.manage(agents::Folders {
+                standard,
+                opened: bridge_core::OpenedFolders::at(
+                    bridge_folder.join("opened-folders.json"),
+                    here,
+                ),
+            });
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(
                 demo,
@@ -376,8 +400,12 @@ fn main() -> ExitCode {
             agents::open_in_terminal,
             agents::go_to_terminal,
             agents::resume_agent,
+            agents::send_message,
             agents::open_session,
             agents::new_session_name,
+            agents::folder_choices,
+            agents::default_folder,
+            agents::choose_default_folder,
             game_mode::windows_mode,
             mac_view::mac_view,
             mac_view::look_at_mac,
@@ -418,6 +446,7 @@ fn main() -> ExitCode {
             elo::elo_answer,
             mac_moves::mac_moves_offered,
             mac_moves::mac_move,
+            mac_moves::mac_message,
             mac_moves::mac_start,
             build_alert::watch_build_focus,
         ])

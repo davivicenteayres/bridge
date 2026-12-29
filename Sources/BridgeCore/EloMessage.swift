@@ -41,12 +41,12 @@ extension Elo {
         if let bad = scalars.first(where: { scalar in refusedInMessage.contains { $0.contains(scalar.value) } }) {
             let code = String(bad.value, radix: 16, uppercase: true)
             let padded = String(repeating: "0", count: max(0, 4 - code.count)) + code
-            return "A mensagem inicial tem um caractere que não aparece na tela (U+\(padded)). Tire e tente de novo."
+            return "A mensagem tem um caractere que não aparece na tela (U+\(padded)). Tire e tente de novo."
         }
-        if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "A mensagem inicial está em branco." }
-        if scalars.count > maxMessage { return "A mensagem inicial passou de \(maxMessage) caracteres." }
+        if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "A mensagem está em branco." }
+        if scalars.count > maxMessage { return "A mensagem passou de \(maxMessage) caracteres." }
         if let first = scalars.first(where: { !$0.properties.isWhitespace }), ["-", "/", "!"].contains(first) {
-            return "A mensagem inicial não pode começar com -, / nem !: o Claude Code pode ler como comando."
+            return "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
         }
         return nil
     }
@@ -74,11 +74,11 @@ extension Elo {
     static func startRefusal(_ action: Action, _ data: Data, _ decoder: JSONDecoder) -> Failure? {
         let raw: LooseStart.Raw?
         switch action {
-        case .sessionStart:
+        case .sessionStart, .sessionMessage:
             raw = (try? decoder.decode(LooseStart.self, from: data))?.args
         case .eloChallenge:
             let asked = try? decoder.decode(LooseChallenge.self, from: data)
-            raw = asked?.args.action == Action.sessionStart.rawValue ? asked?.args.args : nil
+            raw = [Action.sessionStart, .sessionMessage].map(\.rawValue).contains(asked?.args.action) ? asked?.args.args : nil
         default:
             raw = nil
         }

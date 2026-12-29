@@ -426,12 +426,18 @@ extension SessionStart {
         #expect(runner.recorded.count == 3)
     }
 
+    private var arrived: StartedSession {
+        var session = StartedSession(shortID: "4c86d518", sessionID: sid)
+        session.tookOptions = true
+        return session
+    }
+
     @Test func arrivingSessionUsesTheGivenFolder() async {
         let (bg, runner) = sessions(.mac) { call in
             call.arguments.contains("agents") ? Sample.list() : CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518\n")
         }
         let resumed = await bg.resume(SessionResume(sessionID: sid, folder: "/Users/dev/code/side-project", message: "Chegou no Mac."))
-        #expect(resumed == .success(StartedSession(shortID: "4c86d518", sessionID: sid)))
+        #expect(resumed == .success(arrived))
         #expect(runner.recorded[1].arguments[4] == "/Users/dev/code/side-project")
         #expect(Array(runner.recorded[1].arguments.suffix(4)) == ["--resume", sid, "--bg", "Chegou no Mac."])
     }
@@ -442,7 +448,7 @@ extension SessionStart {
         }
         let request = SessionResume(
             sessionID: sid, folder: "/Users/dev/code/side-project", message: "Chegou.", options: ["--model", "claude-opus-5-5"], name: "side-project-b1")
-        #expect(await bg.resume(request) == .success(StartedSession(shortID: "4c86d518", sessionID: sid)))
+        #expect(await bg.resume(request) == .success(arrived))
         #expect(
             Array(runner.recorded[1].arguments.suffix(8)) == ["--resume", sid, "--bg", "--name", "side-project-b1", "--model", "claude-opus-5-5", "Chegou."])
 

@@ -12,6 +12,7 @@ pub struct ApprovalAsk {
     pub agents: usize,
     pub what: String,
     pub summary: Vec<String>,
+    pub confirms: Vec<String>,
     pub message: Option<Message>,
     pub text: String,
     pub deadline: Instant,

@@ -57,6 +57,11 @@ export const sheetTexts = {
   startsWith: "Começa com",
   noConfirmation: "Age sem pedir confirmação",
   folder: "Pasta",
+  standard: (path: string | null) => (path === null ? "Pasta padrão" : `Pasta padrão (${path})`),
+  used: (computer: Computer) => `Já usadas no ${computerName(computer)}`,
+  other: "Outra pasta…",
+  path: "Caminho da pasta",
+  noFolder: "Escolha uma pasta.",
   folderHint: (computer: Computer) =>
     computer === "mac" ? "/caminho/do/projeto" : "C:\\caminho\\do\\projeto",
   name: "Nome",
@@ -122,12 +127,47 @@ export function firstPreset(presets: Preset[]): string {
 
 export type Ask = { step: PersonStep; tried: boolean; command: string | null };
 
+export type FolderChoices = { standard: string | null; used: string[]; problem: string | null };
+
+export type Place = { kind: "standard" } | { kind: "used"; path: string } | { kind: "other" };
+
+export function parseFolders(value: unknown): FolderChoices | null {
+  if (!isRecord(value)) return null;
+  const { standard, used, problem } = value;
+  if (standard !== null && typeof standard !== "string") return null;
+  if (problem !== null && typeof problem !== "string") return null;
+  if (!Array.isArray(used) || !used.every((path): path is string => typeof path === "string"))
+    return null;
+  return { standard, used, problem };
+}
+
+export function placeWord(place: Place): string {
+  return place.kind === "used" ? `used:${place.path}` : place.kind;
+}
+
+export function placeOf(word: string): Place {
+  if (word.startsWith("used:")) return { kind: "used", path: word.slice("used:".length) };
+  return word === "other" ? { kind: "other" } : { kind: "standard" };
+}
+
+export function withoutTrust(sheet: Sheet): Sheet {
+  return {
+    ...sheet,
+    accepting: sheet.accepting.filter((step) => step !== "trustFolder"),
+    ask: sheet.ask?.step === "trustFolder" ? null : sheet.ask,
+    note: null,
+    problem: null,
+  };
+}
+
 export type Sheet = {
   presets:
     | { state: "reading" }
     | { state: "read"; list: Preset[]; choices: Choices }
     | { state: "failed"; why: string };
   presetId: string;
+  place: Place;
+  folders: FolderChoices | null;
   folder: string;
   name: string;
   message: string;
@@ -142,6 +182,8 @@ export type Sheet = {
 export const emptySheet: Sheet = {
   presets: { state: "reading" },
   presetId: "",
+  place: { kind: "standard" },
+  folders: null,
   folder: "",
   name: "",
   message: "",
@@ -180,9 +222,11 @@ export type SheetCalls = {
   presets: () => Promise<unknown>;
   choices: () => Promise<unknown>;
   renew: () => Promise<unknown>;
-  suggest: (presetId: string, folder: string) => Promise<unknown>;
+  folders: () => Promise<unknown>;
+  suggest: (presetId: string) => Promise<unknown>;
   open: (ask: {
     presetId: string;
+    standard: boolean;
     folder: string;
     name: string;
     message: string;
@@ -195,26 +239,20 @@ export const sheetCalls: SheetCalls = {
   presets: coreCalls.list,
   choices: coreCalls.choices,
   renew: coreCalls.renew,
-  suggest: (presetId, folder) => invoke("new_session_name", { presetId, folder }),
+  folders: () => invoke("folder_choices"),
+  suggest: (presetId) => invoke("new_session_name", { presetId }),
   open: (ask) => invoke("open_session", { ask }),
   copy: (text) => navigator.clipboard.writeText(text),
 };
 
 export type SheetActions = {
   choose: (presetId: string) => void;
+  put: (place: Place) => void;
   type: (field: "folder" | "name" | "message", value: string) => void;
   open: () => void;
   accept: (step: PersonStep) => void;
   copy: () => void;
 };
-
-export function wantsSuggestion(presetId: string, folder: string): boolean {
-  return presetId !== "" && folder.trim() !== "";
-}
-
-export function suggestedName(sheet: Sheet): string {
-  return wantsSuggestion(sheet.presetId, sheet.folder) ? sheet.suggested : "";
-}
 
 export function useNewSession(
   onOpened: (name: string) => void,
@@ -258,12 +296,27 @@ export function useNewSession(
     };
   }, [calls]);
 
-  const { presetId, folder } = sheet;
   useEffect(() => {
-    if (!wantsSuggestion(presetId, folder)) return;
+    let live = true;
+    calls.folders().then(
+      (answer) => {
+        if (live) setSheet((now) => ({ ...now, folders: parseFolders(answer) }));
+      },
+      () => {
+        // Sem a lista, a folha segue com a pasta padrão e com o caminho digitado.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [calls]);
+
+  const { presetId } = sheet;
+  useEffect(() => {
+    if (presetId === "") return;
     let live = true;
     const wait = window.setTimeout(() => {
-      calls.suggest(presetId, folder).then(
+      calls.suggest(presetId).then(
         (answer) => {
           if (live)
             setSheet((now) => ({ ...now, suggested: typeof answer === "string" ? answer : "" }));
@@ -277,15 +330,20 @@ export function useNewSession(
       live = false;
       window.clearTimeout(wait);
     };
-  }, [calls, presetId, folder]);
+  }, [calls, presetId]);
 
   const run = useCallback(
     (now: Sheet) => {
+      if (now.place.kind === "other" && now.folder.trim() === "") {
+        setSheet({ ...now, ask: null, problem: sheetTexts.noFolder });
+        return;
+      }
       setSheet({ ...now, opening: true, problem: null });
       calls
         .open({
           presetId: now.presetId,
-          folder: now.folder,
+          standard: now.place.kind === "standard",
+          folder: now.place.kind === "used" ? now.place.path : now.folder,
           name: now.name,
           message: now.message,
           accepting: now.accepting,
@@ -309,7 +367,9 @@ export function useNewSession(
 
   const actions: SheetActions = {
     choose: (id) => setSheet((now) => ({ ...now, presetId: id })),
-    type: (field, value) => setSheet((now) => ({ ...now, [field]: value })),
+    put: (place) => setSheet((now) => ({ ...withoutTrust(now), place })),
+    type: (field, value) =>
+      setSheet((now) => ({ ...(field === "folder" ? withoutTrust(now) : now), [field]: value })),
     open: () => run(sheet),
     accept: (step) => run(accepted(sheet, step)),
     copy: () => {

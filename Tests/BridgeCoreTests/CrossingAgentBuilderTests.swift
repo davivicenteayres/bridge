@@ -92,21 +92,26 @@ private func tempURL(_ name: String) -> URL {
 
     @Test func theWindowsScriptReadsKeysCaseSensitiveAndSaysNothingElse() throws {
         let script = WindowsCommands.script
-        let start = try #require(script.range(of: "\n  'channel' {"))
+        let start = try #require(script.range(of: "\n  { $_ -in 'channel', 'alias' } {"))
         let end = script.range(of: "\n  '", range: start.upperBound..<script.endIndex)?.lowerBound ?? script.endIndex
         let branch = String(script[start.upperBound..<end])
         #expect(branch.contains("JavaScriptSerializer") && !branch.contains("ConvertFrom-Json"))
         #expect(branch.contains("$channels.ContainsKey($job.alias)"))
         let printed = branch.split(separator: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("'") }
-        #expect(printed.map { $0.trimmingCharacters(in: .whitespaces) } == ["'code=' + $c['code']", "'room=' + $c['roomId']"])
+        #expect(
+            printed.map { $0.trimmingCharacters(in: .whitespaces) } == [
+                "'taken=' + $(if ($c -is [Collections.IDictionary]) { $c['roomId'] } else { '?' })", "'code=' + $c['code']", "'room=' + $c['roomId']",
+            ])
+        #expect(branch.contains("{ 'known=' + $name; exit 0 }"))
         #expect(!branch.contains("$_") && branch.contains("config.json do kiwi ilegível"))
     }
 
     @Test func macAliasBySameRoom() {
         let mac = Data(#"{"channels":{"equipe":{"roomId":"room0123","code":"x"}}}"#.utf8)
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: mac) == "equipe")
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", config: mac) == nil)
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: nil) == nil)
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", or: "team", config: mac) == "equipe")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", or: "team", config: mac) == "team")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", or: "equipe", config: mac) == "equipe-room", "o nome já é de outra sala")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", or: "team", config: nil) == "team")
     }
 
     @Test func presetFromTheShortcutThenTheSeatRole() {
@@ -167,7 +172,8 @@ private func tempURL(_ name: String) -> URL {
         #expect(
             crossing
                 == CrossingAgent(
-                    handle: "b1", channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe",
+                    handle: "b1",
+                    seat: CrossingSeat(channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe"),
                     sessionID: sessionID, pid: 0, project: "work/web-server", macFolder: "/Users/dev/src/web-server",
                     tab: "b1-web-server", preset: Preset.builtIns[1], neverLeaves: false, windowsFolder: #"C:\Users\dev\code\work\web-server"#))
         #expect(crossing.problem == nil)
@@ -181,6 +187,32 @@ private func tempURL(_ name: String) -> URL {
         #expect(try await b.build(agent(), seat: seat, presets: Preset.builtIns, stayHere: stay).get().neverLeaves)
     }
 
+    @Test func whoLivesInTheDefaultFolderGoesToTheOneOnTheMacWithNothingSetUp() async throws {
+        func b64(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+        let answer = CommandResult(exitCode: 0, stdout: "folder=\(b64(#"C:\Users\dev\Bridge"#))\r\nhome=\(b64(#"C:\Users\dev"#))\r\n")
+        var (b, _) = try builder(answer, folders: [:])
+        b.standard = DefaultFolderStore(url: tempURL("default-folder.json"), home: URL(fileURLWithPath: "/Users/dev"))
+        let crossing = try await b.build(
+            agent(cwd: #"C:\Users\dev\Bridge"#), seat: nil, presets: Preset.builtIns, stayHere: StayHereList()
+        ).get()
+        #expect(crossing.filesStay && crossing.macFolder == "/Users/dev/Bridge" && crossing.problem == nil)
+        #expect(crossing.windowsFolder == #"C:\Users\dev\Bridge"#)
+
+        for elsewhere in [#"C:\Users\dev\Bridge\dentro"#, #"C:\Users\dev\code\web-server"#] {
+            let result = await b.build(agent(cwd: elsewhere), seat: nil, presets: Preset.builtIns, stayHere: StayHereList())
+            guard case .failure(let why) = result, case .noMacFolder = why.kind else { Issue.record("\(result)"); continue }
+        }
+
+        var stay = StayHereList()
+        stay.add("/Users/dev/Bridge")
+        #expect(
+            try await b.build(agent(cwd: #"C:\Users\dev\Bridge"#), seat: nil, presets: Preset.builtIns, stayHere: stay).get().neverLeaves)
+
+        try b.folders.set("Bridge", macFolder: "/Users/dev/src/Bridge")
+        let mapped = try await b.build(agent(cwd: #"C:\Users\dev\Bridge"#), seat: nil, presets: Preset.builtIns, stayHere: StayHereList()).get()
+        #expect(!mapped.filesStay && mapped.macFolder == "/Users/dev/src/Bridge", "a pasta escolhida em Ajustes vence")
+    }
+
     @Test func saysWhyItCantMove() async throws {
         let (noFolder, fake) = try builder(seatAnswer, folders: [:])
         let missing = await noFolder.build(agent(), seat: seat, presets: [], stayHere: StayHereList())
@@ -189,12 +221,12 @@ private func tempURL(_ name: String) -> URL {
                 == .failure(
                     CrossingAgentProblem(
                         .noMacFolder(project: "work/web-server"), "o projeto work/web-server ainda não tem pasta no Mac (escolha em Ajustes)")))
-        #expect(fake.recorded.isEmpty)
+        #expect(fake.recorded.count == 1, "só olha se é a pasta padrão")
 
         let (b, noSeatFake) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
         #expect(
-            await b.build(agent(), seat: nil, presets: [], stayHere: StayHereList())
-                == .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels")))
+            await b.build(agent(tab: "foo"), seat: nil, presets: [], stayHere: StayHereList())
+                == .failure(CrossingAgentBuilder.noPreset))
         #expect(noSeatFake.recorded.isEmpty)
         let (gone, _) = try builder(CommandResult(exitCode: 3), folders: ["work/web-server": "/x/web-server"])
         #expect(

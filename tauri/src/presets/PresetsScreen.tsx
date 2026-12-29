@@ -128,12 +128,14 @@ export function PresetsBoard({
   choices,
   actions,
   onMac,
+  channels,
   keeper = drafts,
 }: {
   presets: Preset[];
   choices: Choices;
   actions: PresetActions;
   onMac: boolean;
+  channels: boolean;
   keeper?: DraftKeeper;
 }) {
   const [chosen, setChosen] = useState<string>(() => keeper.read()?.id ?? presets[0]?.id ?? "");
@@ -281,6 +283,7 @@ export function PresetsBoard({
           buttons={buttons}
           problem={problem}
           onMac={onMac}
+          channels={channels}
         />
       </div>
     </div>
@@ -291,11 +294,13 @@ export function PresetsScreen({
   presets,
   actions,
   onMac,
+  channels,
   keeper = drafts,
 }: {
   presets: PresetsState;
   actions: PresetActions;
   onMac: boolean;
+  channels: boolean;
   keeper?: DraftKeeper;
 }) {
   switch (presets.state) {
@@ -319,6 +324,7 @@ export function PresetsScreen({
             choices={presets.choices}
             actions={actions}
             onMac={onMac}
+            channels={channels}
             keeper={keeper}
           />
         </Page>

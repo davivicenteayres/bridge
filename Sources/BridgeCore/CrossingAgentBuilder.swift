@@ -52,14 +52,17 @@ public struct CrossingAgentBuilder: Sendable {
     var macKiwiConfig: URL
     var folders: ProjectFoldersStore
     var opened: OpenedPresets
+    var standard: DefaultFolderStore
 
     public init(
         windows: WindowsBridge, folders: ProjectFoldersStore = ProjectFoldersStore(), opened: OpenedPresets = OpenedPresets(),
+        standard: DefaultFolderStore = DefaultFolderStore(),
         macKiwiConfig: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".kiwi/config.json")
     ) {
         self.windows = windows
         self.folders = folders
         self.opened = opened
+        self.standard = standard
         self.macKiwiConfig = macKiwiConfig
     }
 
@@ -74,11 +77,11 @@ public struct CrossingAgentBuilder: Sendable {
         }
     }
 
-    static func macAlias(roomId: String, config: Data?) -> String? {
+    static func macAlias(roomId: String, or alias: String, config: Data?) -> String {
         struct Channel: Decodable { let roomId: String? }
         struct Root: Decodable { let channels: [String: Lenient<Channel>] }
-        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return nil }
-        return root.channels.first { $0.value.value?.roomId == roomId }?.key
+        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return alias }
+        return CrossingSeat.alias(of: roomId, or: alias, among: root.channels.compactMapValues { $0.value?.roomId })
     }
 
     public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset], opened: [String: String]) -> Preset? {
@@ -94,27 +97,43 @@ public struct CrossingAgentBuilder: Sendable {
         return presets.first { $0.id == builtIn?.id } ?? builtIn
     }
 
+    private func crossingSeat(_ seat: ChannelSeat?) async throws(CrossingAgentProblem) -> CrossingSeat? {
+        guard let seat else { return nil }
+        let channel = try await windowsChannel(seat.channel)
+        let macAlias = Self.macAlias(roomId: channel.roomId, or: seat.channel, config: try? Data(contentsOf: macKiwiConfig))
+        return CrossingSeat(channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias)
+    }
+
+    private func standardFolder(of agent: Agent) async throws(CrossingAgentProblem) -> String {
+        guard case .success(let seen) = await WindowsDefaultFolder(config: windows.config, runner: windows.runner).ask(.look),
+            NativeCrossingOps.sameFolder(seen.folder, agent.cwd)
+        else {
+            throw CrossingAgentProblem(
+                .noMacFolder(project: agent.project), "o projeto \(agent.project) ainda não tem pasta no Mac (escolha em Ajustes)")
+        }
+        do { return try standard.folder() } catch { throw CrossingAgentProblem(.notMovable, error.description) }
+    }
+
     public func build(_ agent: Agent, seat: ChannelSeat?, presets: [Preset], stayHere: StayHereList) async -> Result<CrossingAgent, CrossingAgentProblem> {
         guard !agent.claudeSessionID.isEmpty, WindowsBridge.isValidSessionID(agent.claudeSessionID) else {
             return .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele"))
         }
-        guard let macFolder = folders.load()[agent.project] else {
-            return .failure(
-                CrossingAgentProblem(
-                    .noMacFolder(project: agent.project), "o projeto \(agent.project) ainda não tem pasta no Mac (escolha em Ajustes)"))
-        }
-        guard let seat else {
-            return .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels"))
+        let mapped = folders.load()[agent.project]
+        let macFolder: String
+        if let mapped {
+            macFolder = mapped
+        } else {
+            do { macFolder = try await standardFolder(of: agent) } catch { return .failure(error) }
         }
         guard let preset = Self.preset(for: agent, seat: seat, among: presets, opened: opened.load()) else { return .failure(Self.noPreset) }
-        let channel: WindowsCommands.Channel
-        do { channel = try await windowsChannel(seat.channel) } catch { return .failure(error) }
-        let macAlias = Self.macAlias(roomId: channel.roomId, config: try? Data(contentsOf: macKiwiConfig)) ?? seat.channel
+        let place: CrossingSeat?
+        do { place = try await crossingSeat(seat) } catch { return .failure(error) }
         let crossing = CrossingAgent(
-            handle: seat.handle, channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias,
+            handle: seat?.handle ?? agent.sessionName ?? agent.name, seat: place,
             sessionID: agent.claudeSessionID, pid: agent.pid, project: agent.project, macFolder: macFolder,
             tab: agent.sessionName ?? agent.name, preset: preset,
-            neverLeaves: stayHere.covering(macPath: macFolder) != nil, windowsFolder: agent.isWindowsPath ? agent.cwd : nil)
+            neverLeaves: stayHere.covering(macPath: macFolder) != nil, windowsFolder: agent.isWindowsPath ? agent.cwd : nil,
+            filesStay: mapped == nil)
         if let problem = crossing.problem { return .failure(CrossingAgentProblem(.windows, problem)) }
         return .success(crossing)
     }

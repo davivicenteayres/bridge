@@ -39,7 +39,7 @@ public struct MacCrossingSide: Sendable {
         String(cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
     }
 
-    func keyPath(_ a: CrossingAgent) -> String { ".kiwi/identities/\(Self.kiwiSafe(a.roomId))/\(Self.kiwiSafe(a.handle)).json" }
+    func keyPath(_ a: CrossingAgent, _ seat: CrossingSeat) -> String { ".kiwi/identities/\(Self.kiwiSafe(seat.roomId))/\(Self.kiwiSafe(a.handle)).json" }
     func cursorPath(_ alias: String, _ a: CrossingAgent) -> String { ".kiwi/cursors/\(Self.kiwiSafe(alias))/\(Self.kiwiSafe(a.handle))" }
     func onMac(_ relative: String) -> String { "\(mac.home)/\(relative)" }
 
@@ -81,13 +81,16 @@ public struct MacCrossingSide: Sendable {
 
     func macChecks(_ a: CrossingAgent) async throws(CrossingError) {
         let fm = FileManager.default
-        let macKey = onMac(keyPath(a))
-        if fm.fileExists(atPath: macKey) {
+        if let seat = a.seat, fm.fileExists(atPath: onMac(keyPath(a, seat))) {
             throw .refused("O Mac já tem uma chave de \(a.handle) nesse canal: um agente com esse nome já mora aqui.", twin: false)
         }
         let projects = onMac(".claude/projects")
         let existing = ((try? fm.contentsOfDirectory(atPath: projects)) ?? []).filter { fm.fileExists(atPath: "\(projects)/\($0)/\(a.sessionID).jsonl") }
         if !existing.isEmpty { throw .refused("O Mac já tem uma cópia da conversa \(a.sessionID): nunca duas cópias.", twin: false) }
+    }
+
+    func cleanRepo(_ a: CrossingAgent) async throws(CrossingError) {
+        let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: a.macFolder, isDirectory: &isDir), isDir.boolValue else {
             throw .refused("O projeto não está no Mac (\(a.macFolder)): clone o repo aqui primeiro.", twin: false)

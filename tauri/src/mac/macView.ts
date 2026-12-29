@@ -42,6 +42,7 @@ export type MacSettings = {
   liveCrossing: boolean;
   stayHere: string[] | null;
   projectFolders: ProjectFolder[];
+  defaultFolder: string | null;
   windowsHello: WindowsHello | null;
 };
 
@@ -203,6 +204,7 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) return undefined;
   const { liveCrossing } = value;
+  const defaultFolder = value["defaultFolder"] ?? null;
   const stayHere = parseStayHere(value["stayHere"]);
   const projectFolders = all(value["projectFolders"], parseFolder);
   const windowsHello = parseWindowsHello(value["windowsHello"]);
@@ -210,10 +212,11 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
     typeof liveCrossing !== "boolean" ||
     stayHere === undefined ||
     projectFolders === null ||
+    (defaultFolder !== null && typeof defaultFolder !== "string") ||
     windowsHello === undefined
   )
     return undefined;
-  return { liveCrossing, stayHere, projectFolders, windowsHello };
+  return { liveCrossing, stayHere, projectFolders, defaultFolder, windowsHello };
 }
 
 function parseBuild(value: unknown): BuildLine | null {

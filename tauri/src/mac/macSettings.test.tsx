@@ -17,6 +17,7 @@ const macOnly = ["ponte", "stay-here", "project-folders"];
 
 const settings = {
   windowsHello: null,
+  defaultFolder: null,
   liveCrossing: true,
   stayHere: ["private-notes", "taxes"],
   projectFolders: [
@@ -150,7 +151,13 @@ test("an old reading is marked on each group, never shown as now", () => {
 test("empty lists, an unreadable list and the bridge switched off are said in words", () => {
   const off: MacView = {
     ...live,
-    settings: { windowsHello: null, liveCrossing: false, stayHere: null, projectFolders: [] },
+    settings: {
+      windowsHello: null,
+      defaultFolder: null,
+      liveCrossing: false,
+      stayHere: null,
+      projectFolders: [],
+    },
   };
   expect(group("ponte", off)?.rows[0]?.says).toEqual([texts.liveOff]);
   expect(group("stay-here", off)?.rows).toEqual([{ name: "Lista", says: [texts.stayHereUnread] }]);

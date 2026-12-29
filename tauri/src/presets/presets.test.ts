@@ -98,7 +98,7 @@ test("only turning acting-without-asking on, from off, asks first", () => {
 test("the words match the Swift editor", () => {
   expect(shortcutHint("")).toBe("sem atalho");
   expect(shortcutHint("lead")).toBe("o lead é um só");
-  expect(shortcutHint("b")).toBe("os agentes viram b1, b2, b3…");
+  expect(shortcutHint("b")).toBe("os agentes viram b-1, b-2, b-3…");
   expect(windowText(200_000)).toBe("200 mil");
   expect(windowText(1_000_000)).toBe("1 milhão");
   expect(summaryOf(preset(), choices)).toBe("Escreve código e roda testes");

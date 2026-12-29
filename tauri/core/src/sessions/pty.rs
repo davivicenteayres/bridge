@@ -12,6 +12,7 @@ use crate::command::{CommandRequest, tie_to_bridge};
 
 const ROWS: NonZeroU16 = NonZeroU16::MIN.saturating_add(39);
 const COLUMNS: NonZeroU16 = NonZeroU16::MIN.saturating_add(119);
+const MAX_HEARD: usize = 64 * 1024;
 const STOP: &[u8] = b"\x03";
 const CURSOR_QUERY: &[u8] = b"\x1b[6n";
 const SETTINGS: &str = r#"{"disableAllHooks":true}"#;
@@ -20,6 +21,7 @@ type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
 
 pub struct PtyTerminal {
     screen: Arc<Mutex<vt100::Parser>>,
+    heard: Arc<Mutex<Vec<u8>>>,
     writer: SharedWriter,
     child: Box<dyn Child + Send + Sync>,
     _master: Box<dyn MasterPty + Send>,
@@ -60,6 +62,8 @@ impl PtyTerminal {
         let writer: SharedWriter = Arc::new(Mutex::new(writer));
         let screen = Arc::new(Mutex::new(vt100::Parser::new(ROWS, COLUMNS, 0)));
         let shared = Arc::clone(&screen);
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = Arc::clone(&heard);
         let answers = Arc::clone(&writer);
         std::thread::spawn(move || {
             let mut chunk = [0_u8; 4096];
@@ -68,6 +72,7 @@ impl PtyTerminal {
                 let Some(bytes) = chunk.get(..read).filter(|bytes| !bytes.is_empty()) else {
                     break;
                 };
+                keep_heard(&hearing, bytes);
                 let (row, column) = {
                     let mut parser = shared.lock().unwrap_or_else(PoisonError::into_inner);
                     parser.process(bytes);
@@ -83,10 +88,18 @@ impl PtyTerminal {
         });
         Ok(Self {
             screen,
+            heard,
             writer,
             child,
             _master: pair.master,
         })
+    }
+
+    pub fn heard(&self) -> Vec<u8> {
+        self.heard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -135,6 +148,12 @@ fn write_keys(writer: &SharedWriter, keys: &[u8]) {
     if writer.write_all(keys).is_ok() {
         writer.flush().ok();
     }
+}
+
+fn keep_heard(heard: &Mutex<Vec<u8>>, bytes: &[u8]) {
+    let mut heard = heard.lock().unwrap_or_else(PoisonError::into_inner);
+    let room = MAX_HEARD.saturating_sub(heard.len());
+    heard.extend(bytes.iter().take(room));
 }
 
 fn cursor_queries(tail: &mut Vec<u8>, bytes: &[u8]) -> usize {

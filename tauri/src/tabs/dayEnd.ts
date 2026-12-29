@@ -97,11 +97,11 @@ export function confirmMessage(facts: DayEndFacts): string {
   if (facts.windows.length > 0) {
     parts.push(`No Windows: ${facts.windows.join(", ")}, e o Windows fica livre.`);
   }
-  parts.push("São os agentes em segundo plano (claude --bg), inclusive as do Channels.");
+  parts.push("São os agentes em segundo plano (claude --bg).");
   if (facts.withMac && facts.macTerminal.length > 0) {
     parts.push(`Ficam ligados os abertos num terminal: ${facts.macTerminal.join(", ")}.`);
   }
-  parts.push(`O assento de cada um no canal fica guardado e volta no "Retomar".`);
+  parts.push('O "Retomar" traz cada um de volta de onde parou.');
   parts.push(
     facts.withMac
       ? "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum."

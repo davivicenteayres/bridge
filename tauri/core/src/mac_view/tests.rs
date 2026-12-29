@@ -747,6 +747,7 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
             project: "side-project".to_owned(),
             folder: "C:\\Users\\dev\\code\\side-project".to_owned(),
         }],
+        default_folder: Some("/Users/dev/Bridge".to_owned()),
         windows_hello: None,
     });
     let (watch, at) = watching([Ok(read)]).await;
@@ -799,6 +800,7 @@ async fn only_a_lowercase_sha256_from_the_mac_reaches_the_screen() {
             live_crossing: false,
             stay_here: None,
             project_folders: Vec::new(),
+            default_folder: None,
             windows_hello: Some(WindowsHello {
                 registered: true,
                 sha256: sent,

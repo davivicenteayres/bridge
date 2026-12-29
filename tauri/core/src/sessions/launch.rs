@@ -27,7 +27,7 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoFolder => f.write_str("Escolha a pasta do projeto."),
+            Self::NoFolder => f.write_str("Escolha uma pasta."),
             Self::BadMessage(why) => f.write_str(why),
             Self::ListUnread(why) => write!(
                 f,
@@ -50,17 +50,10 @@ pub enum PersonStep {
     AcceptBypass,
 }
 
-pub fn suggest_name(shortcut: &str, folder: &str, taken: &[String]) -> String {
-    let last = folder
-        .split(['/', '\\'])
-        .rfind(|part| !part.is_empty())
-        .unwrap_or_default();
-    let base = clean(&format!("{shortcut}-{last}"));
+pub fn suggest_name(shortcut: &str, taken: &[String]) -> String {
+    let base = clean(shortcut);
     let used: Vec<String> = taken.iter().map(|name| name.to_lowercase()).collect();
-    if !used.contains(&base.to_lowercase()) {
-        return base;
-    }
-    let mut number = 2;
+    let mut number = 1;
     while used.contains(&format!("{base}-{number}").to_lowercase()) {
         number += 1;
     }
@@ -94,6 +87,16 @@ pub fn live_names(sessions: &[Session]) -> Vec<String> {
     sessions
         .iter()
         .filter(|session| session.kind == Kind::Background && session.is_alive())
+        .filter_map(|session| session.name.clone())
+        .collect()
+}
+
+pub fn used_names(sessions: &[Session]) -> Vec<String> {
+    sessions
+        .iter()
+        .filter(|session| {
+            session.kind == Kind::Background && (session.is_alive() || session.is_asleep())
+        })
         .filter_map(|session| session.name.clone())
         .collect()
 }
@@ -204,6 +207,7 @@ pub fn explain(error: &SessionError, computer: Computer) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct OpenRequest {
     pub preset_id: String,
+    pub standard: bool,
     pub folder: String,
     pub name: String,
     pub message: String,
@@ -238,13 +242,8 @@ pub enum OpenOutcome {
     },
 }
 
-pub async fn suggested_name(sessions: &Sessions, shortcut: &str, folder: &str) -> String {
-    let listed = sessions.list().await;
-    suggest_name(
-        shortcut,
-        folder.trim_matches([' ', '\t']),
-        &live_names(&listed.sessions),
-    )
+pub async fn suggested_name(sessions: &Sessions, shortcut: &str) -> String {
+    suggest_name(shortcut, &used_names(&sessions.list().await.sessions))
 }
 
 pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
@@ -255,7 +254,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     let folder = ask.folder.trim_matches([' ', '\t']);
     let typed = ask.name.trim_matches([' ', '\t']);
     let name = if typed.is_empty() {
-        suggest_name(&ask.preset.shortcut, folder, &live_names(&listed.sessions))
+        suggest_name(&ask.preset.shortcut, &used_names(&listed.sessions))
     } else {
         typed.to_owned()
     };

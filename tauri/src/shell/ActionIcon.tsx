@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type ActionName = "toMac" | "stop" | "remove" | "resume" | "terminal";
+export type ActionName = "toMac" | "stop" | "remove" | "resume" | "terminal" | "message";
 
 const shapes: Record<ActionName, ReactNode> = {
   toMac: (
@@ -33,6 +33,7 @@ const shapes: Record<ActionName, ReactNode> = {
       <path d="M4.8 6.6l2 1.6-2 1.6M8.6 10h2.6" />
     </>
   ),
+  message: <path d="M14 2 1.8 6.8l4.9 2.5L9.2 14.2 14 2ZM6.7 9.3 14 2" />,
 };
 
 export function ActionIcon({ name }: { name: ActionName }) {

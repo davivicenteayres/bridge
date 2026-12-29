@@ -37,7 +37,7 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
 }
 
 extension ParkedSession {
-    var resumableName: String? { name.flatMap { BackgroundSessions.nameProblem($0) == nil ? $0 : nil } }
+    var resumableName: String? { name.flatMap { BackgroundSessions.keptNameProblem($0) == nil ? $0 : nil } }
 }
 
 public struct ParkedSessions: Sendable, Codable, Equatable {

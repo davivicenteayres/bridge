@@ -14,8 +14,10 @@ const nothing: PresetActions = {
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-function render(presets: PresetsState, onMac = true): string {
-  return renderToStaticMarkup(<PresetsScreen presets={presets} actions={nothing} onMac={onMac} />);
+function render(presets: PresetsState, onMac = true, channels = true): string {
+  return renderToStaticMarkup(
+    <PresetsScreen presets={presets} actions={nothing} onMac={onMac} channels={channels} />,
+  );
 }
 
 const mine = preset({
@@ -38,7 +40,7 @@ test("the list shows every preset with its line and marks, and the first one ope
   expect(page).not.toMatch(/[⚡🔒＋]/u);
   expect(page).toContain('title="Pode abrir pelo Windows"');
   expect(text).toContain("Escreve código e roda testes");
-  expect(text).toContain("os agentes viram b1, b2, b3…");
+  expect(text).toContain("os agentes viram b-1, b-2, b-3…");
   expect(text).not.toContain("não salvo");
   expect(text).not.toContain("Voltar ao ccd");
   expect(text).not.toContain("Apagar");
@@ -60,7 +62,7 @@ test("a preset you made can be deleted, not reset", () => {
 test("the Windows switch shows only on the Mac", () => {
   const onMac = render({ state: "seen", presets: [mine], choices }, true);
   expect(onMac).toContain('aria-label="Pode abrir pelo Windows"');
-  expect(plain(onMac)).toContain("neste Mac, numa das Pastas dos projetos");
+  expect(plain(onMac)).toContain("neste Mac, na pasta padrão ou numa das Pastas dos projetos");
   const onWindows = render({ state: "seen", presets: [mine], choices }, false);
   expect(onWindows).not.toContain('aria-label="Pode abrir pelo Windows"');
   expect(onWindows).not.toContain("Pelo Windows");
@@ -167,4 +169,11 @@ test("like the Mac, the page has no line under its title, and the sentence about
   const failed = render({ state: "failed", why: "O arquivo dos presets não abriu." });
   expect(failed).toContain('<p class="problem">O arquivo dos presets não abriu.</p>');
   expect(failed).not.toContain("Um preset diz");
+});
+
+test("the Channels role shows only to who uses the Channels", () => {
+  const seen: PresetsState = { state: "seen", presets: [mine], choices };
+  expect(render(seen, false, true)).toContain('aria-label="No Channels"');
+  const without = plain(render(seen, false, false));
+  expect(without).not.toMatch(/channels|canais|kiwi/iu);
 });

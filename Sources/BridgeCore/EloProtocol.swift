@@ -27,6 +27,7 @@ public enum Elo {
         case eloPair = "elo.pair"
         case sessionStart = "session.start"
         case sessionStop = "session.stop"
+        case sessionMessage = "session.message"
         case macPark = "mac.park"
         case macResume = "mac.resume"
         case crossingToWindows = "crossing.toWindows"
@@ -40,7 +41,8 @@ public enum Elo {
             case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .buildPending, .eloChallenge, .eloPing,
                 .eloPair:
                 false
-            case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch, .buildApprove,
+            case .sessionStart, .sessionStop, .sessionMessage, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch,
+                .buildApprove,
                 .buildDeny:
                 true
             }
@@ -80,11 +82,11 @@ public enum Elo {
 
     public struct Start: Sendable, Equatable, Decodable {
         public var preset: String
-        public var project: String
+        public var project: String?
         public var name: String?
         public var message: String?
 
-        public init(preset: String, project: String, name: String? = nil, message: String? = nil) {
+        public init(preset: String, project: String? = nil, name: String? = nil, message: String? = nil) {
             self.preset = preset
             self.project = project
             self.name = name
@@ -95,14 +97,34 @@ public enum Elo {
             try Strict.only(["preset", "project", "name", "message"], in: decoder)
             let c = try decoder.container(keyedBy: Strict.Key.self)
             preset = try c.decode(String.self, forKey: "preset")
-            project = try c.decode(String.self, forKey: "project")
+            project = c.contains("project") ? try c.decode(String.self, forKey: "project") : nil
             name = try c.decodeIfPresent(String.self, forKey: "name")
             message = c.contains("message") ? try c.decode(String.self, forKey: "message") : nil
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && (message.map { Elo.messageProblem($0) == nil } ?? true)
+            Elo.isName(preset) && (project.map(Elo.isProject) ?? true) && (name.map(Elo.isName) ?? true)
+                && (message.map { Elo.messageProblem($0) == nil } ?? true)
         }
+    }
+
+    public struct Said: Sendable, Equatable, Decodable {
+        public var session: String
+        public var message: String
+
+        public init(session: String, message: String) {
+            self.session = session
+            self.message = message
+        }
+
+        public init(from decoder: any Decoder) throws {
+            try Strict.only(["session", "message"], in: decoder)
+            let c = try decoder.container(keyedBy: Strict.Key.self)
+            session = try c.decode(String.self, forKey: "session")
+            message = try c.decode(String.self, forKey: "message")
+        }
+
+        var isWellFormed: Bool { Elo.isSessionID(session) && Elo.messageProblem(message) == nil }
     }
 
     public struct Park: Sendable, Equatable, Decodable {
@@ -167,6 +189,7 @@ public enum Elo {
         case eloPair(Pair)
         case sessionStart(Start)
         case sessionStop(session: String)
+        case sessionMessage(Said)
         case macPark(now: Bool?)
         case macResume
         case crossingToWindows(session: String)
@@ -190,6 +213,7 @@ public enum Elo {
             case .eloPair: .eloPair
             case .sessionStart: .sessionStart
             case .sessionStop: .sessionStop
+            case .sessionMessage: .sessionMessage
             case .macPark: .macPark
             case .macResume: .macResume
             case .crossingToWindows: .crossingToWindows
@@ -287,6 +311,9 @@ public enum Elo {
             case .macPark: return .macPark(now: try decoder.decode(Body<Park>.self, from: data).args.now)
             case .macResume: return try none(data, decoder, .macResume)
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }
+            case .sessionMessage:
+                let said = try decoder.decode(Body<Said>.self, from: data).args
+                return said.isWellFormed ? .sessionMessage(said) : nil
             case .crossingToWindows: return try session(data, decoder).map { .crossingToWindows(session: $0) }
             case .crossingToMac: return try session(data, decoder).map { .crossingToMac(session: $0) }
             case .crossingToWindowsBatch: return try sessions(data, decoder).map { .crossingToWindowsBatch(sessions: $0) }

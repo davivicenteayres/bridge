@@ -37,6 +37,25 @@ fn is_clean(text: &str) -> bool {
     !text.chars().any(|c| c.is_control() || is_format(c))
 }
 
+pub const TRUST_LINE: &str = "mac.trust:default-folder";
+pub const TRUST_WORDS: &str = "Confiar na pasta padrão do Mac, daqui em diante";
+
+pub fn is_hidden(text: &str) -> bool {
+    text.chars().any(is_format)
+}
+
+fn is_known(line: &str) -> bool {
+    !line.starts_with("mac.") || line.starts_with("mac.name:") || line == TRUST_LINE
+}
+
+pub fn confirms(mac_lines: &[String]) -> Vec<String> {
+    mac_lines
+        .iter()
+        .filter(|line| *line == TRUST_LINE)
+        .map(|_| TRUST_WORDS.to_owned())
+        .collect()
+}
+
 pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Option<String> {
     let mut text = format!("{HEADER}\naction:{}\n", command.action());
     let args = command.signed_args();
@@ -50,7 +69,7 @@ pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Opti
         let (name, _) = line.split_once(':')?;
         let reserved =
             name == "action" || name == "nonce" || args.iter().any(|(arg, _)| arg == name);
-        if !is_clean(line) || reserved {
+        if !is_clean(line) || reserved || !is_known(line) {
             return None;
         }
         text.push_str(line);
@@ -65,7 +84,7 @@ pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use super::super::command::{NoArgs, Park, Request, Session, Sessions, Start};
+    use super::super::command::{NoArgs, Park, Request, Said, Session, Sessions, Start};
     use super::super::message::Message;
 
     use super::*;
@@ -89,6 +108,20 @@ mod tests {
                 "kiwibridge-elo-action-v1\naction:session.stop\nsession:{SESSION}\nnonce:{NONCE}\n"
             )
         );
+    }
+
+    #[test]
+    fn a_message_signs_its_agent_and_its_hash_like_the_mac_from_the_shared_vector() {
+        let said = Command::SessionMessage(Said {
+            session: SESSION.to_owned(),
+            message: Message::new(MESSAGE),
+        });
+        assert_eq!(
+            signed_text(&said, &[], NONCE).unwrap(),
+            include_str!("signed-message.txt")
+        );
+        assert!(said.changes_the_mac());
+        assert!(!format!("{said:?}").contains("Confere"));
     }
 
     #[test]
@@ -124,7 +157,7 @@ mod tests {
     fn a_start_sorts_its_args_by_the_bytes_of_the_name_and_signs_only_the_hash_of_the_message() {
         let mut start = Start {
             preset: "builder".to_owned(),
-            project: "work/side-project".to_owned(),
+            project: Some("work/side-project".to_owned()),
             name: Some("b1-side-project".to_owned()),
             message: Some(Message::new(MESSAGE)),
         };
@@ -143,7 +176,7 @@ mod tests {
     fn a_start_without_a_message_signs_that_there_is_none() {
         let start = Start {
             preset: "builder".to_owned(),
-            project: "work/side-project".to_owned(),
+            project: Some("work/side-project".to_owned()),
             name: Some("b1-side-project".to_owned()),
             message: None,
         };
@@ -251,6 +284,38 @@ mod tests {
     }
 
     #[test]
+    fn a_start_in_the_standard_folder_signs_the_shared_text_with_the_trust() {
+        let command = Command::SessionStart(Start {
+            preset: "builder".to_owned(),
+            project: None,
+            name: None,
+            message: None,
+        });
+        let lines = ["mac.name:b-1".to_owned(), TRUST_LINE.to_owned()];
+        assert_eq!(
+            signed_text(&command, &lines, NONCE).unwrap(),
+            include_str!("signed-start-default-folder.txt")
+        );
+        assert_eq!(confirms(&lines), [TRUST_WORDS]);
+        assert!(confirms(&lines[..1]).is_empty());
+        assert_eq!(
+            serde_json::to_string(&command).unwrap(),
+            r#"{"action":"session.start","args":{"preset":"builder"}}"#
+        );
+        assert!(signed_text(&command, &["folder:other".to_owned()], NONCE).is_none());
+    }
+
+    #[test]
+    fn a_mac_line_the_windows_does_not_know_is_never_signed() {
+        for line in ["mac.trust:home", "mac.trust:", "mac.bypass:yes", "mac.:x"] {
+            assert!(
+                signed_text(&stop(), &[line.to_owned()], NONCE).is_none(),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
     fn a_mac_line_named_like_the_action_the_nonce_or_an_arg_is_never_signed() {
         for line in [
             "action:mac.status".to_owned(),
@@ -276,7 +341,7 @@ mod tests {
     fn a_start_without_a_name_still_signs_the_mac_name_line() {
         let start = Start {
             preset: "builder".to_owned(),
-            project: "work/side-project".to_owned(),
+            project: Some("work/side-project".to_owned()),
             name: None,
             message: Some(Message::new(MESSAGE)),
         };

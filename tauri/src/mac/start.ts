@@ -14,7 +14,8 @@ export const startTexts = {
   title: "Novo agente no Mac",
   lead: "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora.",
   preset: "Preset",
-  project: "Projeto",
+  project: "Pasta",
+  standard: (folder: string) => `Pasta padrão (${folder})`,
   name: "Nome",
   nameHint: "automático",
   message: "Mensagem inicial",
@@ -31,14 +32,15 @@ export function canStart(mac: MacView | null): boolean {
     mac !== null &&
     mac.link === "live" &&
     mac.starts.length > 0 &&
-    (mac.settings?.projectFolders.length ?? 0) > 0
+    ((mac.settings?.projectFolders.length ?? 0) > 0 ||
+      (mac.settings?.defaultFolder ?? null) !== null)
   );
 }
 
 export function firstForm(mac: MacView): StartForm {
   return {
     preset: mac.starts[0]?.id ?? "",
-    project: mac.settings?.projectFolders[0]?.project ?? "",
+    project: mac.settings?.defaultFolder ? "" : (mac.settings?.projectFolders[0]?.project ?? ""),
     name: "",
     message: "",
   };
@@ -56,7 +58,9 @@ export function formProblem(form: StartForm): string | null {
 export function offered(mac: MacView, form: StartForm): boolean {
   return (
     mac.starts.some((preset) => preset.id === form.preset) &&
-    (mac.settings?.projectFolders ?? []).some((kept) => kept.project === form.project)
+    (form.project === ""
+      ? (mac.settings?.defaultFolder ?? null) !== null
+      : (mac.settings?.projectFolders ?? []).some((kept) => kept.project === form.project))
   );
 }
 
@@ -79,7 +83,7 @@ export const coreStart: StartSource = {
     const answer: unknown = await invoke("mac_start", {
       asked: {
         preset: form.preset,
-        project: form.project,
+        project: form.project === "" ? null : form.project,
         name: form.name.trim() === "" ? null : form.name.trim(),
         message: form.message.trim() === "" ? null : form.message.trim(),
       },
