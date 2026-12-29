@@ -150,6 +150,7 @@ test("only a background session in the middle of its work is on the Ponte", () =
   expect(isOnThePonte(line({ shown: "working" }))).toBe(true);
   expect(isOnThePonte(line({ shown: "waiting" }))).toBe(true);
   expect(isOnThePonte(line({ shown: "needsYou" }))).toBe(true);
+  expect(isOnThePonte(line({ shown: "ready" }))).toBe(true);
   for (const shown of ["asleep", "stopped", "failed", "unknown"] as const) {
     expect(isOnThePonte(line({ shown }))).toBe(false);
   }
@@ -207,12 +208,12 @@ test("while the core is looking the card says so, and a failure is said as a pro
       computer: "windows",
       background: [line({})],
       inTerminal: [],
-      problem: "Não li as sessões do terminal.",
+      problem: "Não li os agentes do terminal.",
     },
     now: 0,
   };
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={partial} />);
-  expect(card(html, "Windows")).toContain("Não li as sessões do terminal.");
+  expect(card(html, "Windows")).toContain("Não li os agentes do terminal.");
   expect(card(html, "Windows")).toContain("work-web-server-b1");
 });
 

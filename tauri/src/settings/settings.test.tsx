@@ -78,7 +78,7 @@ test("the saved answer comes under the Mac key, and anything else is refused", (
 test("the groups follow the Mac's order, with the connection named after the other computer", () => {
   expect(settingsGroups(windows, read(null), windowsLog).map((group) => group.title)).toEqual([
     "Neste Windows",
-    "Sessões",
+    "Agentes",
     "Ponte",
     "Nunca sai daqui",
     "Pastas dos projetos",
@@ -103,7 +103,7 @@ test("what is the Bridge's own on this Windows has its card on top, and the conn
   expect(connection?.says).toBe(texts.macOpens);
   expect(connection?.rows).toEqual([]);
   const html = page(read(true));
-  const top = html.slice(html.indexOf("<h2>Neste Windows</h2>"), html.indexOf("<h2>Sessões</h2>"));
+  const top = html.slice(html.indexOf("<h2>Neste Windows</h2>"), html.indexOf("<h2>Agentes</h2>"));
   expect(top).toContain(`aria-label="${opensName}"`);
   const link = html.slice(
     html.indexOf("<h2>Conexão com o Mac</h2>"),

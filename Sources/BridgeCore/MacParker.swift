@@ -55,8 +55,8 @@ public struct MacParker: Sendable {
     public static func leftOpenNote(_ inTerminal: Int) -> String? {
         switch inTerminal {
         case ...0: nil
-        case 1: "1 sessão aberta num terminal ficou ligada."
-        default: "\(inTerminal) sessões abertas num terminal ficaram ligadas."
+        case 1: "1 agente aberto num terminal ficou ligado."
+        default: "\(inTerminal) agentes abertos num terminal ficaram ligados."
         }
     }
 
@@ -87,7 +87,7 @@ public struct MacParker: Sendable {
                 }),
                 let sessionID = session.sessionID
             else {
-                finish(agent, .leftRunning("Não achei a sessão em segundo plano dele. Ficou como estava."))
+                finish(agent, .leftRunning("Não achei o agente em segundo plano dele. Ficou como estava."))
                 continue
             }
             open.append(
@@ -174,7 +174,7 @@ public struct MacParker: Sendable {
         case .success(let found): seats = found
         case .failure(.claudeMissing): seats = []
         case .failure(let error):
-            held.refused = ready.map { ($0, "Não li os assentos do canal (\(error)). Ficou ligado, pra o canal não acordar uma sessão parada.") }
+            held.refused = ready.map { ($0, "Não li os assentos do canal (\(error)). Ficou ligado, pra o canal não acordar um agente parado.") }
             held.journal.sessions.removeAll { parked in ready.contains { $0.parked.sessionID == parked.sessionID } }
             try? store.save(held.journal)
             return held
@@ -254,7 +254,7 @@ public struct MacParker: Sendable {
         do {
             if let earlier { try store.save(earlier) } else { try store.clear() }
         } catch {
-            // Ninguém foi parado nem teve o assento segurado: um diário que sobrou só lista sessões vivas, e o Retomar pula as que estão rodando.
+            // Ninguém foi parado nem teve o assento segurado: um diário que sobrou só lista agentes vivos, e o Retomar pula as que estão rodando.
         }
     }
 

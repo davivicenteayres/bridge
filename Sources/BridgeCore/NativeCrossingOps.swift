@@ -22,7 +22,7 @@ public struct NativeCrossingOps: CrossingOps {
         "A Bridge desfez a ida pro Mac: você continua no Windows, na mesma pasta e no mesmo assento. Continue de onde parou."
 
     func folder(_ a: CrossingAgent, _ step: CrossingStep) throws(CrossingError) -> String {
-        guard let folder = a.windowsFolder else { throw .failed(step, "não sei a pasta da sessão no Windows") }
+        guard let folder = a.windowsFolder else { throw .failed(step, "não sei a pasta do agente no Windows") }
         return folder
     }
 
@@ -62,15 +62,15 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func preflight(_ a: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
-        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta da sessão no Windows.", twin: false) }
+        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta do agente no Windows.", twin: false) }
         let found: BackgroundSession?
         switch await session(a) {
-        case .failed(let why): throw .refused("Não consegui ver as sessões do Windows: \(why)", twin: false)
+        case .failed(let why): throw .refused("Não consegui ver os agentes do Windows: \(why)", twin: false)
         case .listed(let s): found = s
         }
-        guard let found, found.shortID != nil else { throw .refused("Não achei a sessão \(a.sessionID) no Windows.", twin: false) }
-        guard found.kind == .background else { throw .refused("A sessão \(a.sessionID) não é de segundo plano (claude --bg).", twin: false) }
-        guard Self.sameFolder(found.cwd, folder) else { throw .refused("A sessão \(a.sessionID) roda em outra pasta no Windows.", twin: false) }
+        guard let found, found.shortID != nil else { throw .refused("Não achei o agente \(a.sessionID) no Windows.", twin: false) }
+        guard found.kind == .background else { throw .refused("O agente \(a.sessionID) não é de segundo plano (claude --bg).", twin: false) }
+        guard Self.sameFolder(found.cwd, folder) else { throw .refused("O agente \(a.sessionID) roda em outra pasta no Windows.", twin: false) }
 
         let head = await windows.git(["symbolic-ref", "-q", "--short", "HEAD"], in: folder)
         if head.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe no Windows.", twin: false) }
@@ -167,8 +167,8 @@ public struct NativeCrossingOps: CrossingOps {
         let seat = listed.seats.first { $0.channel == a.windowsAlias && $0.handle == a.handle }
         switch seat?.session {
         case a.sessionID?: return
-        case let other?: throw .failed(.holdSeat, "\(why) (o assento está com outra sessão: \(other))")
-        case nil: throw .failed(.holdSeat, "\(why) (o assento \(a.handle) não está com sessão nenhuma no Windows)")
+        case let other?: throw .failed(.holdSeat, "\(why) (o assento está com outro agente: \(other))")
+        case nil: throw .failed(.holdSeat, "\(why) (o assento \(a.handle) não está com agente nenhum no Windows)")
         }
     }
 
@@ -181,7 +181,7 @@ public struct NativeCrossingOps: CrossingOps {
         case .listed(let s): found = s
         }
         guard let found, let pid = found.pid else { return }
-        guard let shortID = found.shortID else { throw .failed(.stopAgent, "a lista do Windows não trouxe o id curto da sessão") }
+        guard let shortID = found.shortID else { throw .failed(.stopAgent, "a lista do Windows não trouxe o id curto do agente") }
         if let problem = await windows.stop(shortID) { throw .failed(.stopAgent, problem.description) }
         for _ in 0..<stopTries {
             if case .listed(let now) = await session(a), now?.isAlive != true, await windows.isRunning(pid: pid) == false { return }
@@ -199,7 +199,7 @@ public struct NativeCrossingOps: CrossingOps {
         case .success, .failure(.stillRunning):
             return
         case .failure(let problem):
-            throw .failed(.stopAgent, "não consegui retomar a sessão no Windows: \(problem)")
+            throw .failed(.stopAgent, "não consegui retomar o agente no Windows: \(problem)")
         }
     }
 
@@ -406,7 +406,7 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func releaseWindows(_ a: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
-        guard let folder = a.windowsFolder else { return ["Não sei a pasta da sessão no Windows: a conversa ficou lá também."] }
+        guard let folder = a.windowsFolder else { return ["Não sei a pasta do agente no Windows: a conversa ficou lá também."] }
         var warnings: [String] = []
         let conversation = Self.conversationPath(a, folder: folder)
         if let problem = await windows.remove(conversation) {
@@ -414,12 +414,12 @@ public struct NativeCrossingOps: CrossingOps {
         }
         switch await session(a) {
         case .failed(let why):
-            warnings.append("Não consegui ver as sessões do Windows (\(why)): a sessão pode continuar na lista de lá.")
+            warnings.append("Não consegui ver os agentes do Windows (\(why)): o agente pode continuar na lista de lá.")
         case .listed(let found?) where found.isAlive:
-            warnings.append("O Windows diz que a sessão \(a.sessionID) ainda roda lá: confira antes de usar o Windows.")
+            warnings.append("O Windows diz que o agente \(a.sessionID) ainda roda lá: confira antes de usar o Windows.")
         case .listed(let found?):
             if let shortID = found.shortID, let problem = await windows.removeJob(shortID) {
-                warnings.append("A sessão continua na lista do Windows (\(problem)).")
+                warnings.append("O agente continua na lista do Windows (\(problem)).")
             }
         case .listed(nil):
             break

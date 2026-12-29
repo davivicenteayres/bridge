@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Character } from "../characters/Character.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { SymbolIcon } from "../shell/Icons.tsx";
+import { drafts, type DraftKeeper } from "./drafts.ts";
 import { PresetEditor, outsideTexts } from "./PresetEditor.tsx";
 import {
   canSave,
@@ -127,14 +128,16 @@ export function PresetsBoard({
   choices,
   actions,
   onMac,
+  keeper = drafts,
 }: {
   presets: Preset[];
   choices: Choices;
   actions: PresetActions;
   onMac: boolean;
+  keeper?: DraftKeeper;
 }) {
-  const [chosen, setChosen] = useState<string>(presets[0]?.id ?? "");
-  const [draft, setDraft] = useState<Preset | null>(null);
+  const [chosen, setChosen] = useState<string>(() => keeper.read()?.id ?? presets[0]?.id ?? "");
+  const [draft, showDraft] = useState<Preset | null>(() => keeper.read());
   const [ask, setAsk] = useState<Ask | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -146,6 +149,10 @@ export function PresetsBoard({
   const edited = hasChanges(current, saved);
   const texts = asks(current.name);
 
+  const setDraft = (next: Preset | null) => {
+    showDraft(next);
+    keeper.keep(next !== null && hasChanges(next, saved) ? next : null);
+  };
   const leaveThen = (go: () => void) => {
     if (!edited) {
       go();
@@ -284,10 +291,12 @@ export function PresetsScreen({
   presets,
   actions,
   onMac,
+  keeper = drafts,
 }: {
   presets: PresetsState;
   actions: PresetActions;
   onMac: boolean;
+  keeper?: DraftKeeper;
 }) {
   switch (presets.state) {
     case "looking":
@@ -310,6 +319,7 @@ export function PresetsScreen({
             choices={presets.choices}
             actions={actions}
             onMac={onMac}
+            keeper={keeper}
           />
         </Page>
       );

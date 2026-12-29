@@ -184,14 +184,14 @@ if (-not (Test-Path -LiteralPath $exe)) {
 }
 if ($Glass.Count -gt 0) {
   $capGlass = Get-MemoryCap "0" $MaxMB
-  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 sessões e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre, que pede --demo-glass nenhum porque o padrão da Bridge é o Acrylic (T11254)."
+  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 agentes e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre, que pede --demo-glass nenhum porque o padrão da Bridge é o Acrylic (T11254)."
   foreach ($look in $Glass) {
     $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", $look -PassThru
     try {
       Start-Sleep -Seconds $Settle
       if ($app.HasExited) { throw "a demonstração com o vidro $look fechou sozinha (saída $($app.ExitCode))." }
       Write-Output "vidro $($look): $(Assert-Glass $app $look)"
-      Test-Weight "demonstração com 0 sessões e o vidro $look" $app.Id $true $capGlass $MaxCpu
+      Test-Weight "demonstração com 0 agentes e o vidro $look" $app.Id $true $capGlass $MaxCpu
     }
     finally {
       if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
@@ -205,13 +205,13 @@ $rule = Read-Ruler $Ruler
 $cap0 = Format-Number (Get-MemoryCap "0" $MaxMB)
 $cap5 = Format-Number (Get-MemoryCap "5" $MaxMB)
 $capTray = Format-Number (Get-MemoryCap "bandeja" $TrayMaxMB)
-Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 sessões, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
+Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 agentes, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
 foreach ($sessions in @("0", "5" | Where-Object { $Only -contains $_ })) {
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions, "--demo-glass", "nenhum" -PassThru
   try {
     Start-Sleep -Seconds $Settle
-    if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    Test-Weight "demonstração com $sessions sessões" $app.Id $true (Get-MemoryCap "$sessions" $MaxMB) $MaxCpu
+    if ($app.HasExited) { throw "a demonstração com $sessions agentes fechou sozinha (saída $($app.ExitCode))." }
+    Test-Weight "demonstração com $sessions agentes" $app.Id $true (Get-MemoryCap "$sessions" $MaxMB) $MaxCpu
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
@@ -236,7 +236,7 @@ try {
   if ($tucked.HasExited) { throw "a demonstração na bandeja fechou sozinha (saída $($tucked.ExitCode))." }
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a demonstração devia ficar sem janela, e a janela 'Bridge' está à vista." }
-  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true (Get-MemoryCap "bandeja" $TrayMaxMB) $TrayMaxCpu $TrayWarmup
+  Test-Weight "demonstração com 5 agentes, na bandeja" $tucked.Id $true (Get-MemoryCap "bandeja" $TrayMaxMB) $TrayMaxCpu $TrayWarmup
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "a janela da demonstração saiu da bandeja durante a medida: a medida da bandeja não vale." }
 }

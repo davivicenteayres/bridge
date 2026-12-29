@@ -2,8 +2,7 @@ import BridgeCore
 import SwiftUI
 
 struct PresetsView: View {
-    @Environment(AppModel.self) private var model
-    @State private var editor = PresetEditor(presets: Preset.builtIns)
+    @Bindable var model: AppModel
     @State private var problem: String?
     @State private var pendingLeave: PendingLeave?
     @State private var confirmingSkip = false
@@ -16,6 +15,11 @@ struct PresetsView: View {
     }
 
     private var store: PresetStore { model.service.presetStore }
+
+    private var editor: PresetEditor {
+        get { model.presetEditor }
+        nonmutating set { model.presetEditor = newValue }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -96,9 +100,9 @@ struct PresetsView: View {
             }
             row("Nome e atalho") {
                 HStack(spacing: 10) {
-                    TextField("Nome", text: $editor.draft.name)
+                    TextField("Nome", text: $model.presetEditor.draft.name)
                         .textFieldStyle(.roundedBorder).frame(width: 220)
-                    TextField("atalho", text: $editor.draft.shortcut)
+                    TextField("atalho", text: $model.presetEditor.draft.shortcut)
                         .textFieldStyle(.roundedBorder).frame(width: 80)
                         .scaledFont(.body) { $0.monospaced() }
                     Text(shortcutHint).scaledFont(.callout).foregroundStyle(.secondary)
@@ -115,7 +119,7 @@ struct PresetsView: View {
             }
             row("Modelo") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("Modelo", selection: $editor.draft.model) {
+                    Picker("Modelo", selection: $model.presetEditor.draft.model) {
                         ForEach(model.models.models) { Text($0.label).tag($0.family) }
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -127,15 +131,15 @@ struct PresetsView: View {
                 }
             }
             row("Esforço", "o quanto ele pensa") {
-                Picker("Esforço", selection: $editor.draft.effort) {
+                Picker("Esforço", selection: $model.presetEditor.draft.effort) {
                     ForEach(model.models.efforts(editor.draft.model, keeping: editor.draft.effort), id: \.self) { Text($0.shortLabel).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            row("Janela de contexto", "quando resumir a conversa") { WindowSlider(tokens: $editor.draft.contextWindow) }
+            row("Janela de contexto", "quando resumir a conversa") { WindowSlider(tokens: $model.presetEditor.draft.contextWindow) }
             row("Ferramentas", editor.draft.tools == .lean ? "menos ferramentas, mais rápido e barato" : "tudo que o Claude Code tem") {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("Ferramentas", selection: $editor.draft.tools) {
+                    Picker("Ferramentas", selection: $model.presetEditor.draft.tools) {
                         Text("Enxuto").tag(PresetTools.lean)
                         Text("Completo").tag(PresetTools.full)
                     }
@@ -168,7 +172,7 @@ struct PresetsView: View {
             }
             row("Pelo Windows", "elo com o Windows") {
                 HStack(alignment: .top, spacing: 12) {
-                    Toggle(EloSessionTexts.presetSwitch, isOn: $editor.draft.openFromOutside)
+                    Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.openFromOutside)
                         .toggleStyle(.switch).labelsHidden()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(EloSessionTexts.presetSwitch).bold()
@@ -179,7 +183,7 @@ struct PresetsView: View {
                 }
             }
             row("Instruções extras", "o que ele ouve ao nascer") {
-                TextEditor(text: $editor.draft.extraInstructions)
+                TextEditor(text: $model.presetEditor.draft.extraInstructions)
                     .scaledFont(.body)
                     .scrollContentBackground(.hidden)
                     .padding(8)
@@ -190,7 +194,7 @@ struct PresetsView: View {
             }
             row("No Channels", "opcional", divider: false) {
                 HStack(spacing: 12) {
-                    Picker("No Channels", selection: $editor.draft.channelsRole) {
+                    Picker("No Channels", selection: $model.presetEditor.draft.channelsRole) {
                         Text("Nenhuma").tag(String?.none)
                         ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                     }
@@ -277,7 +281,7 @@ struct PresetsView: View {
 
     private func load() {
         do {
-            editor.reload(try store.load())
+            editor.refresh(try store.load())
             problem = nil
         } catch {
             problem = error.description

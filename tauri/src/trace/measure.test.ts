@@ -171,10 +171,10 @@ function button(text: string, label: string | null) {
 
 test("the trace finds a button by its text or, when it shows only an icon, by the start of its aria-label", () => {
   const names = ["Parar", "Tirar da lista"];
-  expect(named(button("", "Parar a sessão side-project-b1"), names)).toBe(true);
-  expect(named(button("", "Tirar da lista a sessão web-server-rev"), names)).toBe(true);
+  expect(named(button("", "Parar o agente side-project-b1"), names)).toBe(true);
+  expect(named(button("", "Tirar da lista o agente web-server-rev"), names)).toBe(true);
   expect(named(button("Cancelar", null), ["Cancelar"])).toBe(true);
-  expect(named(button("", "Retomar a sessão x"), names)).toBe(false);
+  expect(named(button("", "Retomar o agente x"), names)).toBe(false);
   expect(named(button("", "Parar tudo"), ["Parar a"])).toBe(false);
 });
 
@@ -206,7 +206,7 @@ test("a slow frame becomes numbers only, split before the render, in the frame c
 });
 
 test("a frame with no work at all leaves the slow list, where the time goes, but still counts as a dropped frame", () => {
-  const windows = [{ step: "abrir a folha Nova sessão", from: 1000, to: 1040 }];
+  const windows = [{ step: "abrir a folha Novo agente", from: 1000, to: 1040 }];
   const waiting = {
     startTime: 1031,
     duration: 55,

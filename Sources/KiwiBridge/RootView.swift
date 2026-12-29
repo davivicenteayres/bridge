@@ -34,6 +34,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
     @State private var tab = AppTab.fromArguments
+    @State private var leavingTo: AppTab?
     @AppStorage(AutoAccept.key) private var acceptsAlone: Bool?
     @State private var askedInDemo = !CommandLine.arguments.contains("--demo-ask")
     @State private var scroll = ScrollPosition(edge: .top)
@@ -51,7 +52,7 @@ struct RootView: View {
                     switch tab {
                     case .agents: AgentsView()
                     case .bridge: BridgeView()
-                    case .presets: PresetsView()
+                    case .presets: PresetsView(model: model)
                     case .requests: RequestsView()
                     case .history: HistoryView()
                     case .settings: SettingsView()
@@ -64,6 +65,11 @@ struct RootView: View {
             .scrollPosition($scroll)
             .task {
                 guard model.isDemo else { return }
+                if CommandLine.arguments.contains("--demo-leave-presets") {
+                    try? await Task.sleep(for: .seconds(2))
+                    model.presetEditor.draft.name += " 2"
+                    choose(.agents)
+                }
                 if let target = Self.demoScrollTarget {
                     try? await Task.sleep(for: .seconds(1))
                     proxy.scrollTo(target, anchor: .top)
@@ -92,14 +98,28 @@ struct RootView: View {
             EloPairCardView()
                 .interactiveDismissDisabled()
         }
+        .alert(
+            "Descartar as alterações em \(model.presetEditor.saved.name)?",
+            isPresented: Binding(get: { leavingTo != nil }, set: { if !$0 { leavingTo = nil } })
+        ) {
+            Button("Descartar", role: .destructive) {
+                model.presetEditor.discard()
+                if let next = leavingTo { withAnimation(.smooth(duration: 0.2)) { tab = next } }
+                leavingTo = nil
+            }
+            Button("Continuar editando", role: .cancel) { leavingTo = nil }
+        } message: {
+            Text("O que você mudou e não salvou se perde.")
+        }
         .onChange(of: gate.attention) {
+            leavingTo = nil
             withAnimation(.smooth) { tab = .requests }
         }
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: $tab, badge: badge)
+                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge)
             }
             ToolbarItem {
                 Button {
@@ -113,6 +133,14 @@ struct RootView: View {
                 .disabled(model.isRefreshing)
                 .help("Olhar os computadores agora")
             }
+        }
+    }
+
+    private func choose(_ next: AppTab) {
+        if tab == .presets, next != .presets, model.presetEditor.hasChanges {
+            leavingTo = next
+        } else {
+            tab = next
         }
     }
 
@@ -212,8 +240,8 @@ struct StatusFooter: View {
                     .imageScale(.small)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
-                    .foregroundStyle(Color(hex: 0xC4B5FD))
-                    .background(Color(hex: 0xC4B5FD).opacity(0.14), in: .capsule)
+                    .foregroundStyle(.channels)
+                    .background(.channels.opacity(0.14), in: .capsule)
                     .help("O Kiwi Channels diz a tarefa e o estado de cada agente. Sem ele, a Bridge funciona igual, só sem essas colunas.")
             }
         }

@@ -134,13 +134,13 @@ export function NewSessionCard({
             onChange={(event) => actions.type("name", event.target.value)}
           />
         </Field>
-        <Field title={sheetTexts.invite}>
+        <Field title={sheetTexts.message}>
           <textarea
-            aria-label={sheetTexts.invite}
-            value={sheet.invite}
-            onChange={(event) => actions.type("invite", event.target.value)}
+            aria-label={sheetTexts.message}
+            value={sheet.message}
+            onChange={(event) => actions.type("message", event.target.value)}
           />
-          <small className="secondary">{sheetTexts.inviteNote}</small>
+          <small className="secondary">{sheetTexts.messageNote}</small>
         </Field>
       </ul>
       <AskBox sheet={sheet} computer={computer} actions={actions} />

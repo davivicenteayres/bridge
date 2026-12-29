@@ -120,7 +120,7 @@ pub fn first_line(text: &str) -> Option<&str> {
 
 pub fn name_problem(name: &str) -> Option<String> {
     (!is_valid_short_id(name)).then(|| {
-        "Nome de sessão inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
+        "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
             .to_owned()
     })
 }
@@ -149,18 +149,18 @@ pub fn folder_problem(computer: Computer, folder: &str) -> Option<String> {
 
 pub fn prompt_problem(prompt: &str) -> Option<String> {
     if prompt.trim().is_empty() {
-        return Some("O recado da sessão está vazio.".to_owned());
+        return Some("O recado do agente está vazio.".to_owned());
     }
     if prompt.chars().count() > MAX_PROMPT {
         return Some(format!(
-            "O recado da sessão passou de {MAX_PROMPT} caracteres."
+            "O recado do agente passou de {MAX_PROMPT} caracteres."
         ));
     }
     if prompt.starts_with('-') {
-        return Some("O recado da sessão não pode começar com -.".to_owned());
+        return Some("O recado do agente não pode começar com -.".to_owned());
     }
     if has_control(prompt, &['\n', '\t']) {
-        return Some("O recado da sessão tem um caractere de controle.".to_owned());
+        return Some("O recado do agente tem um caractere de controle.".to_owned());
     }
     None
 }

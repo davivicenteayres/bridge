@@ -20,7 +20,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reason = "o sistema (o Mac vai desligar, reiniciar ou sair da sessão)" }
+            MainActor.assumeIsolated { self?.reason = "o sistema (o Mac vai desligar, reiniciar ou encerrar a conta)" }
         }
         signalSources = ExitSignals.watch()
     }

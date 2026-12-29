@@ -132,7 +132,7 @@ final class FakeMoveTarget: EloMoveTarget {
         let park = try await send(talk, "mac.park")
         let resume = try await send(talk, "mac.resume")
         #expect(park.count == 1 && park[0].contains(#""code":"not_found""#))
-        #expect(resume.count == 1 && resume[0].contains("Não há sessão desligada"))
+        #expect(resume.count == 1 && resume[0].contains("Não há agente desligado"))
         #expect(target.runs.isEmpty)
     }
 
@@ -190,10 +190,10 @@ final class FakeMoveTarget: EloMoveTarget {
     @Test func theSummarySaysHowManySessions() async {
         let target = FakeMoveTarget(running: 1, parked: 3)
         let moves = EloMoves(target: target)
-        #expect(await moves.check(.park(now: false)) == .success(["Desligar tudo no Mac: 1 sessão param num ponto seguro."]))
+        #expect(await moves.check(.park(now: false)) == .success(["Desligar tudo no Mac: 1 agente param num ponto seguro."]))
         #expect(
-            await moves.check(.park(now: true)) == .success(["Desligar agora no Mac: 1 sessão param já, sem esperar um ponto seguro."]))
-        #expect(await moves.check(.resume) == .success(["Religar o Mac: 3 sessões voltam de onde pararam."]))
+            await moves.check(.park(now: true)) == .success(["Desligar agora no Mac: 1 agente param já, sem esperar um ponto seguro."]))
+        #expect(await moves.check(.resume) == .success(["Religar o Mac: 3 agentes voltam de onde pararam."]))
     }
 }
 
@@ -203,7 +203,7 @@ final class FakeMoveTarget: EloMoveTarget {
             ParkedSession(sessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", shortID: "5af853de", name: "b1", cwd: "/Users/dev/code/side-project"),
             ParkedSession(sessionID: "0f0f0f0f-1111-4222-8333-444455556666", shortID: "0f0f0f0f", name: "b2", cwd: "/Users/dev/code/web-server"),
         ]
-        let moved = EloMoved.resumed(parked, failures: ["5af853de-38d0-483b-94c0-0f58eb87dc79": "a sessão não voltou", "": "o diário não salvou"])
+        let moved = EloMoved.resumed(parked, failures: ["5af853de-38d0-483b-94c0-0f58eb87dc79": "o agente não voltou", "": "o diário não salvou"])
         #expect(moved.done == ["b2"])
         #expect(moved.problems == ["b1 não voltou.", "Não consegui religar tudo no Mac."])
     }

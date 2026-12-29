@@ -6,29 +6,24 @@ export type StartForm = {
   preset: string;
   project: string;
   name: string;
-  nick: string;
-  invite: string;
+  message: string;
 };
 
 export const startTexts = {
-  button: "Sessão",
-  title: "Nova sessão no Mac",
+  button: "Agente",
+  title: "Novo agente no Mac",
   lead: "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora.",
   preset: "Preset",
   project: "Projeto",
   name: "Nome",
   nameHint: "automático",
-  nick: "Apelido no canal",
-  nickHint: "o do convite",
-  invite: "Convite do canal",
-  inviteNote: "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
+  message: "Mensagem inicial",
+  messageNote: "Opcional. Vazia, o agente abre e espera.",
   open: "Abrir",
   cancel: "Cancelar",
-  noInvite: "Cole o convite do canal.",
   badName:
     "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.",
-  badNick: "O apelido usa só letras minúsculas, números e hífen, até 32.",
-  failed: "A Bridge não conseguiu pedir a sessão ao Mac.",
+  failed: "A Bridge não conseguiu pedir o agente ao Mac.",
 };
 
 export function canStart(mac: MacView | null): boolean {
@@ -45,21 +40,16 @@ export function firstForm(mac: MacView): StartForm {
     preset: mac.starts[0]?.id ?? "",
     project: mac.settings?.projectFolders[0]?.project ?? "",
     name: "",
-    nick: "",
-    invite: "",
+    message: "",
   };
 }
 
 const namePattern = /^[A-Za-z0-9._-]{1,64}$/;
-const nickPattern = /^[a-z0-9-]{1,32}$/;
 
 export function formProblem(form: StartForm): string | null {
   const name = form.name.trim();
   if (name !== "" && (!namePattern.test(name) || name.startsWith("-") || name.startsWith(".")))
     return startTexts.badName;
-  const nick = form.nick.trim();
-  if (nick !== "" && !nickPattern.test(nick)) return startTexts.badNick;
-  if (form.invite.trim() === "") return startTexts.noInvite;
   return null;
 }
 
@@ -91,8 +81,7 @@ export const coreStart: StartSource = {
         preset: form.preset,
         project: form.project,
         name: form.name.trim() === "" ? null : form.name.trim(),
-        nick: form.nick.trim() === "" ? null : form.nick.trim(),
-        pasted: form.invite,
+        message: form.message.trim() === "" ? null : form.message.trim(),
       },
     });
     if (!isAnswer(answer)) throw new Error(startTexts.failed);

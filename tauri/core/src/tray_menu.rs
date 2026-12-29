@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn a_journal_that_cannot_be_read_still_offers_to_free_like_the_ponte() {
         let unreadable = WindowsMode {
-            problem: Some("Não consegui ler o diário do modo jogo.".to_owned()),
+            problem: Some("Não consegui ler o diário de quem está estacionado.".to_owned()),
             ..mode(false)
         };
         assert_eq!(TrayAsk::for_mode(&unreadable), TrayAsk::Free);

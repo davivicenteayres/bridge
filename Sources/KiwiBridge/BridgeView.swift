@@ -117,7 +117,7 @@ struct PonteScene {
     var subtitle: String {
         switch kind {
         case .looking: "Esperando ele responder."
-        case .onWindows: "Vai jogar no Windows? Traga o trabalho pro Mac e deixe ele livre só pra você."
+        case .onWindows: "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você."
         case .crossing:
             run.map { run in
                 if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }
@@ -127,7 +127,7 @@ struct PonteScene {
             } ?? ""
         case .onMac:
             mode == .game
-                ? "O Windows está livre. Quando terminar de jogar, mande o trabalho de volta pra lá."
+                ? "O Windows está livre. Quando quiser, mande o trabalho de volta pra lá."
                 : "Quem veio do Windows continua trabalhando aqui."
         case .offline: "Ele pode estar desligado, dormindo ou fora da rede. Os agentes de lá continuam de onde pararam quando ele voltar."
         case .nobody: "Ligue um agente lá pela aba Agentes, ou libere o Windows."
@@ -598,7 +598,7 @@ struct BridgeColumn: View {
             Button("Estacionar quem está lá e liberar") { confirmFree = .game(now: false) }
             Button("Liberar agora, parando no meio") { confirmFree = .game(now: true) }
         } label: {
-            Label(prominent ? "Liberar o Windows" : "Só liberar o Windows", systemImage: "gamecontroller")
+            Label(prominent ? "Liberar o Windows" : "Só liberar o Windows", systemImage: "pause.circle")
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
@@ -649,7 +649,7 @@ struct ModeButtons: View {
                 Button {
                     confirmGame = .game(now: false)
                 } label: {
-                    Label("Liberar o Windows", systemImage: "gamecontroller.fill").frame(maxWidth: .infinity)
+                    Label("Liberar o Windows", systemImage: "pause.circle.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)

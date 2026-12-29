@@ -21,6 +21,22 @@ import Testing
         #expect(!editor.hasChanges)
     }
 
+    @Test func comingBackToTheTabKeepsWhatWasTyped() {
+        var editor = PresetEditor(presets: Preset.builtIns, selecting: "builder")
+        editor.draft.shortcut = "kb"
+        editor.refresh(Preset.builtIns)
+        #expect(editor.draft.shortcut == "kb" && editor.selectedID == "builder" && editor.hasChanges)
+        editor.discard()
+        #expect(!editor.hasChanges)
+        var renamed = Preset.builtIns
+        renamed[1].name = "Outro"
+        editor.refresh(renamed)
+        #expect(editor.draft.name == "Outro")
+        editor.draft.shortcut = "kb"
+        editor.refresh([renamed[0]])
+        #expect(editor.selectedID == "lead" && !editor.hasChanges)
+    }
+
     @Test func savedEditedBuiltInStillOffersCcd() {
         var edited = builtIn("reviewer")
         edited.contextWindow = 800_000

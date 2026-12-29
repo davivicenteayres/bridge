@@ -197,10 +197,10 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(states[.listSessions] == .done("2 rodando, 1 dormindo"))
         #expect(states[.waitTurns] == .done(nil))
         #expect(states[.holdSeats] == .done("2 segurados"))
-        #expect(states[.stopSessions] == .done("2 paradas"))
+        #expect(states[.stopSessions] == .done("2 parados"))
         #expect(states[.stopSupervisor] == .done(nil))
         guard case .finished(true, let message)? = events.last else { Issue.record("should finish ok"); return }
-        #expect(message.hasPrefix("O Windows está livre · 3 sessão(ões) guardadas"))
+        #expect(message.hasPrefix("O Windows está livre · 3 agente(s) guardados"))
         #expect(events.contains(.output(.waitTurns, "ainda trabalhando: side-project-b1")))
 
         let parked = try #require(try store.load())
@@ -240,8 +240,8 @@ func position(_ log: [String], _ prefix: String) -> Int {
         sim.set { $0.failDaemonStop = true }
         let store = try tempParkedStore()
         let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
-        #expect(finalStates(events)[.stopSupervisor] == .failed("Desligar as sessões saiu com erro 1: daemon stuck"))
-        #expect(events.last == .finished(ok: false, message: "Desligar as sessões saiu com erro 1: daemon stuck"))
+        #expect(finalStates(events)[.stopSupervisor] == .failed("Desligar os agentes saiu com erro 1: daemon stuck"))
+        #expect(events.last == .finished(ok: false, message: "Desligar os agentes saiu com erro 1: daemon stuck"))
         #expect(try store.load()?.sessions.first?.seat?.token == "tok-rev-0123456789abcdef")
     }
 
@@ -260,7 +260,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         releaseNow.finish()
         let (ok, message) = await task.value
 
-        #expect(!ok && message == "Cancelado: nenhuma sessão foi parada")
+        #expect(!ok && message == "Cancelado: nenhum agente foi parado")
         let log = sim.log
         #expect(log.filter { $0.hasSuffix("seat hold") }.count == 2)
         #expect(log.contains("kiwi -c side-project --as b1 seat bind --harness claude --session \(b1.sessionID) [token tok-b1-0123456789abcdef]"))
@@ -278,7 +278,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let task = Task { await run.toGame(now: false) }
         while !sim.log.contains("claude agents --json --all") { await Task.yield() }
         task.cancel()
-        #expect(await task.value == (false, "Cancelado: nenhuma sessão foi parada"))
+        #expect(await task.value == (false, "Cancelado: nenhum agente foi parado"))
         #expect(try store.load()?.sessions == [old])
         #expect(!sim.log.contains { $0.hasPrefix("kiwi") || $0.hasPrefix("claude stop") })
     }
@@ -358,7 +358,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         sim.set { $0.kiwi = CommandResult(exitCode: 0, stdout: "not json") }
         let events = await collect(sim.bridge(store: try tempParkedStore()).switchMode(to: .game(now: false)))
         guard case .warning(let why)? = finalStates(events)[.holdSeats] else { Issue.record("should warn"); return }
-        #expect(why.contains("o canal pode acordar as sessões paradas"))
+        #expect(why.contains("o canal pode acordar os agentes parados"))
         #expect(sim.log.last == "claude daemon stop --any")
     }
 
@@ -367,9 +367,9 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let store = try tempParkedStore()
         let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: false)))
         let states = finalStates(events)
-        #expect(states[.waitTurns] == .skipped("Nenhuma sessão rodando"))
-        #expect(states[.holdSeats] == .skipped("Nenhuma sessão aberta"))
-        #expect(states[.stopSessions] == .skipped("Nenhuma sessão rodando"))
+        #expect(states[.waitTurns] == .skipped("Nenhum agente rodando"))
+        #expect(states[.holdSeats] == .skipped("Nenhum agente aberto"))
+        #expect(states[.stopSessions] == .skipped("Nenhum agente rodando"))
         #expect(try store.load()?.sessions == [])
         #expect(sim.log == ["claude agents --json --all", "claude daemon stop --any"])
     }
@@ -379,7 +379,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         sim.set { $0.listFails = true }
         let store = try tempParkedStore()
         let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: false)))
-        #expect(finalStates(events)[.listSessions] == .failed("A lista de sessões saiu com erro 1: supervisor did not respond"))
+        #expect(finalStates(events)[.listSessions] == .failed("A lista de agentes saiu com erro 1: supervisor did not respond"))
         #expect(sim.log == ["claude agents --json --all"])
         #expect(!store.exists)
     }
@@ -387,7 +387,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func noStoreRefuses() async {
         let sim = WindowsSim(sessions: [rev])
         let events = await collect(sim.bridge(store: nil).switchMode(to: .game(now: false)))
-        #expect(events.last == .finished(ok: false, message: "Esta Bridge não tem onde guardar o modo jogo"))
+        #expect(events.last == .finished(ok: false, message: "Esta Bridge não tem onde guardar os agentes estacionados"))
         #expect(sim.log.isEmpty)
     }
 
@@ -430,7 +430,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let states = finalStates(events)
         #expect(states[.resumeSessions] == .done("2 de 2"))
         #expect(states[.releaseSeats] == .done(nil))
-        #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho: 2 sessão(ões) retomadas"))
+        #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho: 2 agente(s) retomados"))
         #expect(!store.exists)
         #expect(sim.sessions.filter(\.alive).count == 2)
 
@@ -447,8 +447,8 @@ func position(_ log: [String], _ prefix: String) -> Int {
         _ = await collect(sim.bridge(store: store).switchMode(to: .code))
         let seated = try #require(sim.log.first { $0.hasPrefix("claude --resume aa11bb22-") })
         let seatless = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
-        #expect(seated.contains("--bg O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
-        #expect(seatless.contains("--bg O Windows voltou do modo jogo. "))
+        #expect(seated.contains("--bg O Windows voltou ao trabalho. O seu assento no canal volta em instantes"))
+        #expect(seatless.contains("--bg O Windows voltou ao trabalho. "))
         #expect(!seatless.contains("assento") && !seatless.contains("kiwi") && !seatless.contains("canal"))
     }
 
@@ -474,7 +474,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(sim.sessions.map(\.shortID) == before)
         let resumes = sim.log.filter { $0.hasPrefix("claude --resume ") }
         #expect(resumes.count == 2 && resumes.allSatisfy { !$0.contains("--name") && !$0.contains("--model") })
-        #expect(events.contains(.output(.resumeSessions, "retomada: side-project-b1")))
+        #expect(events.contains(.output(.resumeSessions, "retomado: side-project-b1")))
     }
 
     @Test func aSessionThatWokeUpMeanwhileHasItsCopyStoppedAndKeepsItsSeat() async throws {
@@ -515,7 +515,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let events = await collect(sim.bridge(store: store).switchMode(to: .code))
         guard case .warning(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should warn"); return }
         #expect(why.contains("web-server-b2"))
-        #expect(events.last == .finished(ok: false, message: "1 sessão(ões) não voltaram; ficam guardadas pra tentar de novo"))
+        #expect(events.last == .finished(ok: false, message: "1 agente(s) não voltaram; ficam guardados pra tentar de novo"))
         #expect(try store.load()?.sessions.map(\.name) == ["web-server-b2"])
     }
 
@@ -539,7 +539,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func nothingParked() async throws {
         let sim = WindowsSim(sessions: [])
         let events = await collect(sim.bridge(store: try tempParkedStore()).switchMode(to: .code))
-        #expect(finalStates(events)[.resumeSessions] == .skipped("Nada guardado do modo jogo"))
+        #expect(finalStates(events)[.resumeSessions] == .skipped("Nenhum agente estava estacionado"))
         #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho"))
     }
 
@@ -550,7 +550,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let sim = WindowsSim(sessions: [])
         let events = await collect(sim.bridge(store: store).switchMode(to: .code))
         guard case .failed(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should fail"); return }
-        #expect(why.hasPrefix("Não consegui ler o diário do modo jogo"))
+        #expect(why.hasPrefix("Não consegui ler o diário de quem está estacionado"))
         #expect(sim.log.isEmpty)
         #expect(store.exists)
     }

@@ -347,7 +347,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
 
         #expect(result["mac-bg:bb22bb22"] == .parked)
         guard case .leftRunning? = result["mac-term:aa11aa11"] else {
-            Issue.record("a sessão do terminal não podia ser estacionada: \(result)")
+            Issue.record("o agente do terminal não podia ser estacionada: \(result)")
             return
         }
         #expect(!mac.log.contains("claude stop aa11aa11"))
@@ -356,7 +356,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
 
     @Test func theCardCountsTheSessionsLeftOpenInATerminal() {
         #expect(MacParker.leftOpenNote(0) == nil)
-        #expect(MacParker.leftOpenNote(1) == "1 sessão aberta num terminal ficou ligada.")
-        #expect(MacParker.leftOpenNote(3) == "3 sessões abertas num terminal ficaram ligadas.")
+        #expect(MacParker.leftOpenNote(1) == "1 agente aberto num terminal ficou ligado.")
+        #expect(MacParker.leftOpenNote(3) == "3 agentes abertos num terminal ficaram ligados.")
     }
 }

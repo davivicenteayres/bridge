@@ -302,7 +302,7 @@ const ROUTE: Step[] = [
   },
   tab("agents", "Agentes"),
   {
-    step: "abrir a folha Nova sessão",
+    step: "abrir a folha Novo agente",
     target: () => document.querySelector<HTMLElement>("button.capsule.add:not(:disabled)"),
     done: () => document.querySelector("dialog.sheet-dialog[open]") !== null,
   },

@@ -29,6 +29,8 @@ public struct BridgeLog: Sendable {
 
     @TaskLocal public static var expected: Set<Int32> = []
 
+    @TaskLocal static var hidesOutput = false
+
     public static let notFound: Set<Int32> = [1]
     public static let noSuchObject: Set<Int32> = [1, 128]
 
@@ -95,7 +97,7 @@ public struct BridgeLog: Sendable {
             write(.debug, area, "\(line)\(input) → 0 em \(time)")
             return
         }
-        let why = LogText.firstLine(result.stderr).map { ": \($0)" } ?? ""
+        let why = (Self.hidesOutput ? LogText.kind(result.stderr) : LogText.firstLine(result.stderr)).map { ": \($0)" } ?? ""
         if !result.timedOut, Self.expected.contains(result.exitCode) {
             write(.debug, area, "\(line)\(input) → \(result.exitCode) em \(time) (esperado)\(why)")
             return
@@ -170,8 +172,11 @@ public enum LogText {
         var parts = [(executable as NSString).lastPathComponent]
         var words = 0
         var sawFlag = false
-        for argument in arguments {
-            if isFlag(argument) {
+        let opens = arguments.contains("--bg")
+        for (at, argument) in arguments.enumerated() {
+            if opens, at == arguments.count - 1, !isFlag(argument) {
+                parts.append("‹\(argument.count)›")
+            } else if isFlag(argument) {
                 parts.append(argument.contains("=") ? "\(argument.prefix { $0 != "=" })=‹…›" : argument)
                 sawFlag = true
             } else if !sawFlag, words < 3, isWord(argument) {
@@ -197,6 +202,15 @@ public enum LogText {
     public static func firstLine(_ text: String) -> String? {
         let line = text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(200)) }
         return line.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    }
+
+    static func kind(_ stderr: String) -> String? {
+        guard firstLine(stderr) != nil else { return nil }
+        let error = SessionError.failed(stderr)
+        if SessionLaunch.needsBypassAccept(error) { return "aviso do modo sem confirmação não aceito" }
+        if SessionLaunch.isHomeFolder(error) { return "pasta pessoal, sem confiança guardada" }
+        if SessionLaunch.needsTrust(error) { return "pasta não confiada" }
+        return "‹motivo fora do log›"
     }
 
     static func isFlag(_ s: String) -> Bool {

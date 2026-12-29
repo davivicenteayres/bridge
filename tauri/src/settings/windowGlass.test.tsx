@@ -93,7 +93,7 @@ test("the glass row is only in the Windows settings, inside the Neste Windows ca
   const windows = on("windows");
   const top = windows.slice(
     windows.indexOf("<h2>Neste Windows</h2>"),
-    windows.indexOf("<h2>Sessões</h2>"),
+    windows.indexOf("<h2>Agentes</h2>"),
   );
   expect(top).toContain(`aria-label="${glassTexts.name}"`);
   expect(top.match(/<li>/g)?.length).toBe(2);

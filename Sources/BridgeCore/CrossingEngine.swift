@@ -154,7 +154,7 @@ public actor CrossingEngine {
         var r = record
         switch await ops.aliveOnMac(r.agent) {
         case nil:
-            return ["Não consegui ver as sessões do Mac, então a travessia do \(r.agent.handle) fica como está até a Bridge abrir de novo."]
+            return ["Não consegui ver os agentes do Mac, então a travessia do \(r.agent.handle) fica como está até a Bridge abrir de novo."]
         case false?:
             return await undo(r, onEvent)
         case true?:

@@ -8,7 +8,7 @@ if let problem = list.problem {
     exit(1)
 }
 let background = list.sessions.filter { $0.kind == .background }
-if background.isEmpty { print("nenhuma sessão em segundo plano no Windows") }
+if background.isEmpty { print("nenhum agente em segundo plano no Windows") }
 for session in background {
     let state = session.isAlive ? "rodando" : "dormindo"
     print("\(session.name ?? session.shortID ?? "?")\t\(state)\t\(session.cwd)\t\(session.sessionID ?? "?")")

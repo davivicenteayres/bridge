@@ -6,16 +6,9 @@ import Testing
 @testable import BridgeCore
 
 enum EloSessionFixture {
-    static let room = "r0000000000000000000000000000001"
-    static let code = "mc2-sideproject0000000000000000000000000000"
     static let folder = "/Users/dev/code/side-project"
     static let running = "5af853de-38d0-483b-94c0-0f58eb87dc79"
     static let terminal = "0b1c2d3e-38d0-483b-94c0-0f58eb87dc79"
-
-    static func invite(what: String = "kiwi-invite", room: String = room) -> String {
-        let json = #"{"what":"\#(what)","room":"\#(room)","nonce":"n","exp":1,"nick":"b1"}"#
-        return Data(json.utf8).base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
-    }
 
     static var openPreset: Preset {
         var builder = Preset.builtIns[1]
@@ -27,7 +20,6 @@ enum EloSessionFixture {
         EloSessionFacts(
             presets: presets ?? [Preset.builtIns[0], openPreset],
             projects: ["side-project": folder + "/", "work/web-server": "/Users/dev/work/web-server"],
-            channels: [code: KnownChannel(roomId: room, title: "side-project")],
             sessions: sessions
                 ?? BackgroundSessionList(
                     device: .mac,
@@ -41,11 +33,11 @@ enum EloSessionFixture {
     }
 
     static func start(
-        preset: String = "builder", project: String = "side-project", name: String? = nil, code: String = code, invite: String? = nil
+        preset: String = "builder", project: String = "side-project", name: String? = nil, message: String? = "Confere o teste"
     )
         -> Elo.Start
     {
-        Elo.Start(preset: preset, project: project, name: name, join: Elo.Join(code: code, nick: "b3", invite: invite ?? self.invite()))
+        Elo.Start(preset: preset, project: project, name: name, message: message)
     }
 }
 
@@ -80,16 +72,10 @@ struct EloSessionsTests {
         #expect(!line.contains("extraInstructions"))
     }
 
-    @Test func theInviteRoomComesFromInsideTheInvite() {
-        #expect(EloSessionRules.inviteRoom(F.invite()) == F.room)
-        #expect(EloSessionRules.inviteRoom(F.invite(what: "other")) == nil)
-        #expect(EloSessionRules.inviteRoom(F.invite(room: "-bad")) == nil)
-        #expect(EloSessionRules.inviteRoom("not-base64-json") == nil)
-    }
-
-    @Test func aGoodStartBuildsTheJoinLineAndASummary() throws {
+    @Test func aGoodStartCarriesTheMessageOutsideTheSummary() throws {
         let planned = try EloSessionRules.start(F.start(), facts: F.facts()).get()
-        #expect(planned.new.invite == "kiwi join \(F.code) --nick b3 --invite \(F.invite())")
+        #expect(planned.new.message == "Confere o teste")
+        #expect(planned.checked.message == "Confere o teste")
         #expect(planned.new.folder == F.folder + "/")
         #expect(planned.new.device == .mac)
         #expect(planned.new.preset.id == "builder")
@@ -98,9 +84,23 @@ struct EloSessionsTests {
         #expect(try EloSessionRules.start(F.start(name: "outra"), facts: F.facts()).get().checked.signed.isEmpty)
         #expect(
             planned.checked.summary == [
-                "Abrir uma sessão no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta do projeto: side-project", "Nome: b-side-project-2",
-                "Canal: side-project, como @b3",
+                "Abrir um agente no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta do projeto: side-project", "Nome: b-side-project-2",
+                "Com mensagem inicial, de 15 caracteres",
             ])
+    }
+
+    @Test func aStartWithoutAMessageSaysSo() throws {
+        let planned = try EloSessionRules.start(F.start(message: nil), facts: F.facts()).get()
+        #expect(planned.new.message.isEmpty)
+        #expect(planned.checked.message == nil)
+        #expect(planned.checked.summary.last == "Sem mensagem inicial: o agente abre e espera")
+    }
+
+    @Test func theMessageReachesTheClaudeWithTheSameBytes() throws {
+        let message = "  é e\u{301}\n\"aspas\" $HOME `x`  \n"
+        let planned = try EloSessionRules.start(F.start(message: message), facts: F.facts()).get()
+        let request = try SessionLaunch.request(planned.new, among: F.facts().sessions, mcpConfig: nil, models: .inCode).get()
+        #expect(request.prompt.map { Array($0.utf8) } == Array(message.utf8))
     }
 
     @Test func eachDoorRefusesWithItsOwnReason() {
@@ -115,9 +115,6 @@ struct EloSessionsTests {
         var relative = F.facts()
         relative.projects["side-project"] = "code/side-project"
         #expect(code(F.start(), relative) == EloSessionRules.projectOutside)
-        #expect(code(F.start(code: "mc2-unknown")) == EloSessionRules.unknownChannel)
-        #expect(code(F.start(invite: "e30")) == EloSessionRules.badInvite)
-        #expect(code(F.start(invite: F.invite(room: "r0000000000000000000000000000002"))) == EloSessionRules.otherRoom)
         #expect(code(F.start(name: "B-SIDE-PROJECT"))?.code == .notAllowed)
         #expect(code(F.start(), F.facts(sessions: BackgroundSessionList(device: .mac, problem: "sem claude")))?.code == .failed)
         #expect(code(F.start(name: "outra"), F.facts(presets: Preset.builtIns)) == EloSessionRules.presetClosed)
@@ -146,7 +143,7 @@ struct EloSessionsTests {
     @Test func stoppingOnlyTakesABackgroundSessionThatIsThere() throws {
         let (session, checked) = try EloSessionRules.stop(session: F.running, facts: F.facts()).get()
         #expect(session.name == "b-side-project")
-        #expect(checked.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
+        #expect(checked.summary == ["Parar o agente b-side-project no Mac", "Pasta: side-project"])
         func failure(_ id: String) -> Elo.Failure? {
             guard case .failure(let failure) = EloSessionRules.stop(session: id, facts: F.facts()) else { return nil }
             return failure
@@ -177,22 +174,6 @@ struct EloSessionsTests {
         }
     }
 
-    @Test func theMacKnowsAChannelOnlyByACodeInItsKiwiConfig() {
-        let config = Data(
-            #"""
-            {"channels":{
-              "side":{"code":"mc2-side","roomId":"r1","title":"Side"},
-              "untitled":{"code":"mc2-plain","roomId":"r2"},
-              "nocode":{"roomId":"r3"},
-              "weird":{"code":"-x","roomId":"r4"},
-              "broken":7
-            }}
-            """#.utf8)
-        let known = LiveEloSessions.channels(in: config)
-        #expect(known == ["mc2-side": KnownChannel(roomId: "r1", title: "Side"), "mc2-plain": KnownChannel(roomId: "r2", title: "untitled")])
-        #expect(LiveEloSessions.channels(in: nil).isEmpty)
-    }
-
     @Test func theSwitchTextsAreShort() {
         #expect(EloSessionTexts.presetSwitch == "Pode abrir pelo Windows")
         #expect(EloSessionTexts.presetOn.count < 160)
@@ -221,7 +202,7 @@ final class FakeEloSessions: EloSessions {
     func run(_ command: Elo.Command, approved: Elo.Checked) async -> Result<EloOut.SessionDone, Elo.Failure> {
         ran.withLock { $0.append(command.action) }
         self.approved.withLock { $0.append(approved) }
-        return .success(EloOut.SessionDone(shortID: "abcd1234", name: "b-side-project-2", note: "A sessão abriu."))
+        return .success(EloOut.SessionDone(shortID: "abcd1234", name: "b-side-project-2", note: "O agente abriu."))
     }
 }
 
@@ -233,6 +214,7 @@ final class FakeEloSessions: EloSessions {
             var nonce: String
             var summary: [String]
             var signed: [String]
+            var message: String?
         }
         var result: Result?
         var error: EloConversationTests.Answer.Failure?
@@ -249,7 +231,7 @@ final class FakeEloSessions: EloSessions {
     }
 
     static func startArgs(preset: String = "builder") -> String {
-        #"{"preset":"\#(preset)","project":"side-project","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
+        #"{"preset":"\#(preset)","project":"side-project","message":"Confere o teste"}"#
     }
 
     static func command(_ action: String, _ args: String) throws -> Elo.Command {
@@ -284,8 +266,8 @@ final class FakeEloSessions: EloSessions {
     }
 
     static func windowsText(_ result: Challenged.Result) -> String {
-        let invite = SHA256.hash(data: Data(F.invite().utf8)).map { String(format: "%02x", $0) }.joined()
-        let args = ["join.code:\(F.code)", "join.invite.sha256:\(invite)", "join.nick:b3", "preset:builder", "project:side-project"]
+        let message = SHA256.hash(data: Data("Confere o teste".utf8)).map { String(format: "%02x", $0) }.joined()
+        let args = ["message.sha256:\(message)", "preset:builder", "project:side-project"]
         let lines = ["kiwibridge-elo-action-v1", "action:session.start"] + args + result.signed + ["nonce:\(result.nonce)"]
         return lines.map { $0 + "\n" }.joined()
     }
@@ -297,8 +279,10 @@ final class FakeEloSessions: EloSessions {
         let talk = try await talk(sessions, key: key)
         let args = Self.startArgs()
         let result = try #require(try await challenge(talk, "session.start", args).result)
-        #expect(result.summary.first == "Abrir uma sessão no Mac")
-        #expect(result.summary.last == "Canal: side-project, como @b3")
+        #expect(result.summary.first == "Abrir um agente no Mac")
+        #expect(result.summary.last == "Com mensagem inicial, de 15 caracteres")
+        #expect(result.message == "Confere o teste")
+        #expect(!result.summary.contains { $0.contains("Confere") })
         #expect(result.summary.contains("Nome: b-side-project-2"))
         #expect(result.signed == ["mac.name:b-side-project-2"])
         let line = approved("session.start", args, nonce: result.nonce, signature: try key.sign(Self.windowsText(result)))
@@ -333,7 +317,7 @@ final class FakeEloSessions: EloSessions {
     @Test func aNameTheWindowsChoseAddsNoMacLine() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let talk = try await talk(FakeEloSessions(), key: try TestHelloKey())
-        let named = #"{"preset":"builder","project":"side-project","name":"outra","join":{"code":"\#(F.code)","nick":"b3","invite":"\#(F.invite())"}}"#
+        let named = #"{"preset":"builder","project":"side-project","name":"outra","message":"Confere o teste"}"#
         let result = try #require(try await challenge(talk, "session.start", named).result)
         #expect(result.signed.isEmpty)
         #expect(result.summary.contains("Nome: outra"))
@@ -358,7 +342,7 @@ final class FakeEloSessions: EloSessions {
         let talk = try await talk(sessions, key: key)
         let args = #"{"session":"\#(F.running)"}"#
         let result = try #require(try await challenge(talk, "session.stop", args).result)
-        #expect(result.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
+        #expect(result.summary == ["Parar o agente b-side-project no Mac", "Pasta: side-project"])
         let text = "kiwibridge-elo-action-v1\naction:session.stop\nsession:\(F.running)\nnonce:\(result.nonce)\n"
         let answer = await talk.receive(approved("session.stop", args, nonce: result.nonce, signature: try key.sign(text))).lines.first
         #expect(try EloConversationTests.answer(answer).ok)

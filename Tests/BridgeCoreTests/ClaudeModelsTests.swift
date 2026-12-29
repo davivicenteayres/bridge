@@ -64,7 +64,7 @@ import Testing
         let why = try #require(list.problem(.sonnet))
         var preset = Preset.blank()
         preset.model = .sonnet
-        let new = NewSession(device: .mac, preset: preset, folder: "/Users/dev/code/side-project", name: "x", invite: "convite")
+        let new = NewSession(device: .mac, preset: preset, folder: "/Users/dev/code/side-project", name: "x", message: "convite")
         let refused = SessionLaunch.request(new, among: BackgroundSessionList(device: .mac), mcpConfig: nil, models: list)
         #expect(refused == .failure(.modelGone(why)))
         #expect(EloSessionRules.failure(.modelGone(why)).message == why)
@@ -86,7 +86,7 @@ import Testing
         let list = try #require(ModelList.answer(in: Self.newer))
         var preset = Preset.blank()
         preset.contextWindow = 300_000
-        let new = NewSession(device: device, preset: preset, folder: "C:\\code", name: "x", invite: "convite")
+        let new = NewSession(device: device, preset: preset, folder: "C:\\code", name: "x", message: "convite")
         let start = try SessionLaunch.request(new, among: BackgroundSessionList(device: device), mcpConfig: nil, models: list).get()
         let flag = try #require(start.options.firstIndex(of: "--model"))
         #expect(start.options[flag + 1] == model)

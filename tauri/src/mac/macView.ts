@@ -8,7 +8,7 @@ import { useRefresh } from "../shell/refresh.ts";
 import type { Agent } from "../shell/places.ts";
 
 export const notLinked =
-  "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
+  "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
 
 export type Link = "notLinked" | "live" | "stale";
 

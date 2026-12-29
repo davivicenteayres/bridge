@@ -56,19 +56,19 @@ pub fn open_attach(
         return Err(ONLY_ON_WINDOWS.to_owned());
     }
     if !is_attach_id(ask.short_id) {
-        return Err(format!("Sessão inválida: {}", ask.short_id));
+        return Err(format!("Agente inválido: {}", ask.short_id));
     }
     if let Some(problem) = &ask.list.problem {
         return Err(problem.clone());
     }
     let session = find(ask.list, ask.short_id)
         .filter(|session| session.kind == Kind::Background)
-        .ok_or_else(|| format!("Não achei a sessão {} na lista.", ask.short_id))?;
+        .ok_or_else(|| format!("Não achei o agente {} na lista.", ask.short_id))?;
     refuse_parked(ask.parked, session.session_id.as_deref()).map_err(str::to_owned)?;
     let claude = ask.claude.ok_or_else(|| NO_CLAUDE.to_owned())?;
     launcher.launch(claude, &["attach", ask.short_id])?;
     Ok(format!(
-        "Abri a sessão {} no terminal do Windows.",
+        "Abri o agente {} no terminal do Windows.",
         label(session)
     ))
 }
@@ -162,7 +162,7 @@ mod tests {
         let parked: ParkedRead = Ok(None);
         assert_eq!(
             open_attach(&ask(&list, &parked, "4c86d518"), &launches),
-            Ok("Abri a sessão side-project-b1 no terminal do Windows.".to_owned())
+            Ok("Abri o agente side-project-b1 no terminal do Windows.".to_owned())
         );
         assert_eq!(
             launches.seen(),
@@ -203,19 +203,19 @@ mod tests {
             (mac, ONLY_ON_WINDOWS.to_owned()),
             (
                 ask(&list, &free, "4c86d518 & calc"),
-                "Sessão inválida: 4c86d518 & calc".to_owned(),
+                "Agente inválido: 4c86d518 & calc".to_owned(),
             ),
             (
                 ask(&list, &free, "--help"),
-                "Sessão inválida: --help".to_owned(),
+                "Agente inválido: --help".to_owned(),
             ),
             (
                 ask(&list, &free, "0123abcd"),
-                "Não achei a sessão 0123abcd na lista.".to_owned(),
+                "Não achei o agente 0123abcd na lista.".to_owned(),
             ),
             (
                 ask(&list, &free, "9e0f1a2b"),
-                "Não achei a sessão 9e0f1a2b na lista.".to_owned(),
+                "Não achei o agente 9e0f1a2b na lista.".to_owned(),
             ),
             (
                 ask(&broken, &free, "4c86d518"),

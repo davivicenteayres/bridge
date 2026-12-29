@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+@Suite struct FreshSessionsTests {
+    static let idle =
+        #"{"pid":13196,"id":"4c86d518","cwd":"/x","kind":"background","startedAt":1797261269617,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-b1","status":"idle","state":"blocked"}"#
+    static let asking = idle.replacing(#""status":"idle""#, with: #""status":"waiting","waitingFor":"input needed""#)
+
+    func jobs(needs: String?) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-jobs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appending(path: "4c86d518"), withIntermediateDirectories: true)
+        if let needs {
+            try Data(#"{"state":"working","detail":"segredo","needs":"\#(needs)"}"#.utf8).write(to: folder.appending(path: "4c86d518/state.json"))
+        }
+        return folder
+    }
+
+    func shown(_ device: SessionDevice, _ session: String, jobs: URL, before: String = "") async -> BackgroundSession.Shown? {
+        var config = BackgroundSessionsConfig()
+        config.macJobs = jobs
+        let runner = CallRunner { _ in CommandResult(exitCode: 0, stdout: before + "[\(session)]") }
+        return await BackgroundSessions(device: device, config: config, runner: runner).list().sessions.first?.shown
+    }
+
+    @Test func onTheMacOnlyTheClaudeOwnWordsMakeAnAgentReady() async throws {
+        #expect(await shown(.mac, Self.idle, jobs: try jobs(needs: "send a prompt to start")) == .ready)
+        #expect(await shown(.mac, Self.idle, jobs: try jobs(needs: "Qual pasta?")) == .needsYou)
+        #expect(await shown(.mac, Self.idle, jobs: try jobs(needs: nil)) == .needsYou)
+        #expect(await shown(.mac, Self.asking, jobs: try jobs(needs: "send a prompt to start")) == .needsYou)
+    }
+
+    @Test func theWindowsSaysWhichOnesAreReadyInTheSameAnswer() async throws {
+        let none = try jobs(needs: nil)
+        #expect(await shown(.windows, Self.idle, jobs: none, before: "kb-first:0a1b2c3d,4c86d518\n") == .ready)
+        #expect(await shown(.windows, Self.idle, jobs: none, before: "kb-first:\n") == .needsYou)
+        #expect(await shown(.windows, Self.idle, jobs: none) == .needsYou)
+        #expect(await shown(.windows, Self.asking, jobs: none, before: "kb-first:4c86d518\n") == .needsYou)
+    }
+
+    @Test func onlyTheListAsksForTheReadyOnes() throws {
+        #expect(!String(decoding: try #require(BackgroundSessions.windowsJob(commandLine: "stop x", folder: nil)), as: UTF8.self).isEmpty)
+        #expect(BackgroundSession.Shown.ready.title == "pronto")
+        #expect(PowerShell.commandLine(BackgroundSessions.windowsScript).count < 8191)
+    }
+
+    @Test func theClaudeOnTheMacReceivesTheExactBytes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-bytes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let claude = folder.appending(path: "claude")
+        try Data("#!/bin/sh\nfor last; do :; done\nprintf %s \"$last\" > got\necho 'backgrounded · 0a1b2c3d · x'\n".utf8).write(to: claude)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
+        var config = BackgroundSessionsConfig()
+        config.macClaudePath = claude.path
+        config.accepts = []
+        for message in ["é e\u{301} 👋\n$HOME `ls` \"x\"\n\n", "kb64:oi", "texto simples"] {
+            let sent = SessionStart(name: "x", folder: folder.path, prompt: message)
+            #expect(await BackgroundSessions(device: .mac, config: config).start(sent) == .success(StartedSession(shortID: "0a1b2c3d", name: "x")))
+            #expect(try Data(contentsOf: folder.appending(path: "got")) == Data(message.utf8))
+        }
+    }
+}
