@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -21,12 +22,14 @@ pub struct AppRun {
 
 pub struct AppRunMarker {
     path: PathBuf,
+    opened_by: AtomicU32,
 }
 
 impl AppRunMarker {
     pub fn new(folder: &Path) -> Self {
         Self {
             path: folder.join("aberta-tauri.json"),
+            opened_by: AtomicU32::new(0),
         }
     }
 
@@ -40,6 +43,7 @@ impl AppRunMarker {
 
     pub fn opened_after(&self, pid: u32, now: SystemTime) -> Option<AppRun> {
         let previous = self.read();
+        self.opened_by.store(pid, Ordering::SeqCst);
         let since_epoch = now.duration_since(UNIX_EPOCH).unwrap_or_default();
         self.write(&AppRun {
             pid,
@@ -50,14 +54,21 @@ impl AppRunMarker {
     }
 
     pub fn closing(&self, reason: &str) {
-        if let Some(mut run) = self.read() {
+        if let Some(mut run) = self.own_run() {
             run.closed_by = Some(reason.to_owned());
             self.write(&run);
         }
     }
 
     pub fn closed(&self) {
-        fs::remove_file(&self.path).ok();
+        if self.own_run().is_some() {
+            fs::remove_file(&self.path).ok();
+        }
+    }
+
+    fn own_run(&self) -> Option<AppRun> {
+        let pid = self.opened_by.load(Ordering::SeqCst);
+        self.read().filter(|run| run.pid == pid)
     }
 
     pub fn read(&self) -> Option<AppRun> {
@@ -220,6 +231,24 @@ mod tests {
         marker.closing("pânico: quebrou");
         let mode = fs::metadata(marker.path()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn an_opening_that_ends_late_leaves_the_record_of_the_next_one_alone() {
+        let folder = folder();
+        let first = AppRunMarker::new(&folder);
+        first.opened(100, UNIX_EPOCH);
+        let second = AppRunMarker::new(&folder);
+        second.opened(200, UNIX_EPOCH);
+        first.closing("sair");
+        first.closed();
+        let run = second.read();
+        assert_eq!(run.as_ref().map(|run| run.pid), Some(200));
+        assert_eq!(run.and_then(|run| run.closed_by), None);
+        second.closing("sair");
+        second.closed();
+        assert!(!second.path().exists());
         fs::remove_dir_all(folder).ok();
     }
 
