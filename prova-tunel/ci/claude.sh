@@ -39,9 +39,20 @@ try() {
 }
 timeout 30 claude stop "${id:0:8}" < /dev/null; echo "parar: saída $?"
 echo "CI=${CI:-} TERM=${TERM:-sem TERM}"
-try como-esta ""
-try com-tamanho "stty rows 40 cols 200;"
-try com-term "stty rows 40 cols 200; TERM=xterm-256color"
-try sem-ci "stty rows 40 cols 200; env -u CI -u GITHUB_ACTIONS TERM=xterm-256color"
+try com-bloqueio "stty rows 40 cols 200; TERM=xterm-256color"
+unset CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+try sem-bloqueio "stty rows 40 cols 200; TERM=xterm-256color"
+sleep 20
+try sem-bloqueio-de-novo "stty rows 40 cols 200; TERM=xterm-256color"
+echo
+echo "== parar o agente e retomar com a mensagem"
+timeout 60 claude --bg --name parado --model haiku "PRIMEIRA-MENSAGEM" < /dev/null > /dev/null
+sleep 10
+agent=$(timeout 30 claude agents --json < /dev/null | jq -r '[.[]? | select(.name == "parado") | .sessionId][0] // empty')
+timeout 30 claude stop "${agent:0:8}" < /dev/null
+sleep 3
+timeout 30 script -qec "stty rows 40 cols 200; TERM=xterm-256color claude --resume $agent --bg -- SEGUNDA-MENSAGEM" /dev/null < <(sleep 40) | clean | grep -aE 'backgrounded|copy|Sent|note' | head -4
+sleep 10
+echo "era ${agent:0:8}; abertos agora: $(timeout 30 claude agents --json < /dev/null | jq -c '[.[].id]')"
 echo "== o que o servidor de mentira viu"
 cat "$HOME/mentira.log"
