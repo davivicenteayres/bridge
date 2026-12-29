@@ -58,7 +58,7 @@ want "escolhida que sumiu não é recriada" nao "$(exists "$(cygpath -u "$chosen
 call look
 want "escolhida que sumiu, look: código" 0 $code
 
-broken=('' ' ' '{"folder":' 'nada' '{"folder":5}' '{"folder":"Bridge"}' '{"folder":"\\\\server\\x"}' '{"folder":["C:\\x"]}' '{"folder":""}' '[]' '"C:\\x"' 'null' '5')
+broken=('' ' ' '{"folder":' 'nada' '{"folder":5}' '{"folder":"Bridge"}' '{"folder":"\\\\server\\x"}' '{"folder":["C:\\x"]}' '{"folder":""}' '[]' '"C:\\x"' 'null' '5' '[{"folder":"C:\\x"}]')
 for text in "${broken[@]}"; do
   put "$text"; call look
   want "arquivo quebrado ‹$text›" 4 $code
