@@ -62,6 +62,11 @@ public enum AutoAccept {
         pidfile=$(/usr/bin/mktemp -t kb-accept) || exit 5
         finish() {
           local n=0 pid=$(<$pidfile)
+          while [[ $pid != <-> ]] && (( ++n <= 10 )); do
+            /bin/sleep 0.1
+            pid=$(<$pidfile)
+          done
+          n=0
           $screen -S $name -p 0 -X stuff $'\003' >/dev/null 2>&1
           /bin/sleep 0.2
           $screen -S $name -p 0 -X stuff $'\003' >/dev/null 2>&1
@@ -77,6 +82,13 @@ public enum AutoAccept {
         trap finish EXIT
         trap 'exit 7' TERM INT HUP
         $screen -c /dev/null -U -dmS $name -- /bin/sh -c 'echo $$ > "$0"; exec "$@"' $pidfile "$@" || exit 5
+        up=0
+        until $screen -S $name -p 0 -X hardcopy $dump >/dev/null 2>&1; do
+          pid=$(<$pidfile)
+          [[ $pid == <-> ]] && ! kill -0 $pid 2>/dev/null && exit 5
+          (( ++up > 50 )) && exit 5
+          /bin/sleep 0.1
+        done
         look() {
           : > $dump
           if ! $screen -S $name -p 0 -X hardcopy $dump >/dev/null 2>&1; then

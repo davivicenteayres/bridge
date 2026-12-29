@@ -61,7 +61,7 @@ fim, prova o spec #1511 e usa o passo 0 daqui.
 3. 🔑 **Ligar o modo código** pelo botão da Ponte. Conferir `.build/debug/kb-status` (modo código e a
    memória do Windows).
 4. 🔑 **Canal e agente de teste:** criar o canal `kb-teste`. No Windows, abrir o `b1` como sessão em
-   segundo plano pela "Nova sessão" da Bridge (nome `b1-kb-smoke`, pasta `C:\Users\<você>\code\kb-smoke`)
+   segundo plano pela "Novo agente" da Bridge (nome `b1-kb-smoke`, pasta `C:\Users\<você>\code\kb-smoke`)
    e entrar no canal com ele. Abrir uma task de teste pra ele (`T1 Teste da travessia`), com um
    checkpoint. Na Ponte ele aparece com o preset Builder (o `b1-` do nome).
 5. **Versões:** `kiwi --version` no Mac e no Windows
@@ -472,7 +472,7 @@ depois; os outros rodam.
 | Passo | Precisa |
 |---|---|
 | W1 | O instalador NSIS como artefato do CI, com o `sha256` (T5145) |
-| W2 | O "＋ Sessão" da Bridge do Windows (T5151 e T5188) e o "Abrir no terminal" (T5457) |
+| W2 | O "＋ Agente" da Bridge do Windows (T5151 e T5188) e o "Abrir no terminal" (T5457) |
 | W3 | A bandeja e o "Abrir com o Windows" (#105, T4764) |
 | W4 | O log ligado no app (#91, T4418) |
 | W5 | O rodapé do elo por `Channel` (#113, T5042) e os cartões do Mac (#99, T4590) |
@@ -565,7 +565,7 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    ```
    A aba Agentes mostra a `kb-w2` em "Em segundo plano", com o mesmo id do `claude agents`. O rodapé
    diz "O Mac não está ligado ao Windows", e as abas respondem ao clique.
-4. **Abrir uma nova sem o Mac:** "＋ Sessão" na aba Agentes, preset Builder, pasta `%TEMP%\kb-w-2`,
+4. **Abrir uma nova sem o Mac:** "＋ Agente" na aba Agentes, preset Builder, pasta `%TEMP%\kb-w-2`,
    nome `kb-w2b`. A folha pede o convite de um canal: o do canal de teste (veja "O canal de teste",
    no começo desta parte). Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
    mostra o botão pra aceitar, e o dono decide. A sessão aparece na lista e no `claude agents`, com
