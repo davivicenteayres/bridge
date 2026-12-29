@@ -48,6 +48,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
 import { sheetTexts } from "../sessions/newSession.ts";
+import { MessageBalloon } from "../sessions/MessageBalloon.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 
 function kindOf(computer: Computer): string {
@@ -62,7 +63,10 @@ function countLines(
   if (computer === null) return [];
   if (agents.state === "looking") return [{ text: "Procurando os agentes…" }];
   if (agents.state === "failed" || agents.view.problem) return [];
-  const here = { name: computerName(computer), agents: agents.view.background.length };
+  const here = {
+    name: computerName(computer),
+    agents: agents.view.background.length,
+  };
   const away =
     computer === "windows" && mac && mac.link !== "notLinked"
       ? { name: computerName("mac"), agents: mac.background.length }
@@ -172,6 +176,10 @@ function Row({
   const [menu, setMenu] = useState<boolean | null>(null);
   const menuOpen = menu ?? startOpen;
   const closeMenu = useCallback(() => setMenu(false), []);
+  const [balloon, setBalloon] = useState<"never" | "open" | "closed">("never");
+  const closeBalloon = useCallback(() => setBalloon("closed"), []);
+  const { send } = actions;
+  const messageTo = send && !line.inTerminal && !line.parked ? line.sessionId : null;
   return (
     <li className="session-row">
       <div className="session-line">
@@ -236,6 +244,15 @@ function Row({
               onClick={() => actions.resume(line)}
             />
           ) : null}
+          {messageTo ? (
+            <IconButton
+              icon="message"
+              name="Enviar mensagem"
+              aria={`Enviar mensagem ao agente ${line.label}`}
+              disabled={busy}
+              onClick={() => setBalloon(balloon === "open" ? "closed" : "open")}
+            />
+          ) : null}
           {line.endAction ? (
             <IconButton
               icon={line.endAction === "Parar" ? "stop" : "remove"}
@@ -274,6 +291,16 @@ function Row({
           ) : null}
         </div>
       </div>
+      {messageTo && send && balloon !== "never" ? (
+        <MessageBalloon
+          open={balloon === "open"}
+          label={line.label}
+          sessionId={messageTo}
+          send={send}
+          onTerminal={line.opensTerminal ? () => actions.terminal(line) : null}
+          onClose={closeBalloon}
+        />
+      ) : null}
       {note ? (
         <p className={note.problem ? "session-note problem" : "session-note tertiary"}>
           {note.text}

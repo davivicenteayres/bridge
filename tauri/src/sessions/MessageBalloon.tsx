@@ -1,0 +1,88 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { sendsNow, type MessageAnswer, type SendMessage } from "./message.ts";
+
+export function MessageBalloon({
+  open,
+  label,
+  sessionId,
+  send,
+  onTerminal,
+  onClose,
+  startAnswer = null,
+}: {
+  open: boolean;
+  label: string;
+  sessionId: string;
+  send: SendMessage;
+  onTerminal: (() => void) | null;
+  onClose: () => void;
+  startAnswer?: MessageAnswer | null;
+}) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [answer, setAnswer] = useState<MessageAnswer | null>(startAnswer);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (open) field.current?.focus();
+  }, [open]);
+  const canSend = !sending && text.trim() !== "";
+  const submit = async () => {
+    if (!canSend) return;
+    setSending(true);
+    setAnswer(null);
+    const got = await send(sessionId, text);
+    if (!got.keepsText) setText("");
+    setAnswer(got);
+    setSending(false);
+    field.current?.focus();
+  };
+  return (
+    <form
+      className="message-balloon"
+      hidden={!open}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !sending) onClose();
+      }}
+    >
+      <label htmlFor={id}>Mensagem pra {label}</label>
+      <textarea
+        id={id}
+        ref={field}
+        rows={4}
+        value={text}
+        readOnly={sending}
+        onChange={(event) => {
+          setText(event.target.value);
+          setAnswer(null);
+        }}
+        onKeyDown={(event) => {
+          if (sendsNow({ ...event, isComposing: event.nativeEvent.isComposing })) {
+            event.preventDefault();
+            void submit();
+          }
+        }}
+      />
+      <p className={`message-answer ${answer?.tone ?? "tertiary"}`} role="status">
+        {answer ? answer.says : sending ? "Enviando…" : ""}
+      </p>
+      <div className="message-buttons">
+        {answer?.needsAnswer && onTerminal ? (
+          <button type="button" className="capsule" onClick={onTerminal}>
+            Ir pro terminal
+          </button>
+        ) : null}
+        <button type="button" className="capsule" disabled={sending} onClick={onClose}>
+          Fechar
+        </button>
+        <button type="submit" className="capsule primary" disabled={!canSend} title="Ctrl+Enter">
+          Enviar
+        </button>
+      </div>
+    </form>
+  );
+}

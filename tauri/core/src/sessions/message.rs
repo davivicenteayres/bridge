@@ -3,6 +3,8 @@ use std::pin::Pin;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
+use serde::Serialize;
+
 use super::pty::PtyTerminal;
 use super::{
     Kind, Lifetime, MAX_WINDOWS_COMMAND_LINE, Session, SessionError, Sessions, Status, checks,
@@ -26,6 +28,55 @@ pub enum MessageOutcome {
     NeedsAnswer,
     NotDelivered(String),
     Unsure(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageAnswer {
+    pub says: String,
+    pub tone: Tone,
+    pub keeps_text: bool,
+    pub needs_answer: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tone {
+    Good,
+    Waiting,
+    Bad,
+}
+
+impl MessageOutcome {
+    pub fn answer(&self) -> MessageAnswer {
+        let (tone, says) = match self {
+            Self::Delivered => (Tone::Good, "Entregue.".to_owned()),
+            Self::Queued => (Tone::Waiting, "Na fila: ele lê quando terminar.".to_owned()),
+            Self::NeedsAnswer => (
+                Tone::Waiting,
+                "Não entregue. Ele está esperando uma resposta tua.".to_owned(),
+            ),
+            Self::NotDelivered(why) => (Tone::Bad, format!("Não entregue: {why}")),
+            Self::Unsure(why) => (
+                Tone::Waiting,
+                format!("Não sei se chegou: {why} Confere no agente antes de mandar de novo."),
+            ),
+        };
+        MessageAnswer {
+            says,
+            tone,
+            keeps_text: !matches!(self, Self::Delivered | Self::Queued),
+            needs_answer: *self == Self::NeedsAnswer,
+        }
+    }
+}
+
+pub struct SaysSent;
+
+impl MessageTyper for SaysSent {
+    fn type_in(&self, _: CommandRequest) -> TypeFuture<'_> {
+        Box::pin(async { Ok(SENT.to_owned()) })
+    }
 }
 
 pub type TypeFuture<'a> = Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>>;

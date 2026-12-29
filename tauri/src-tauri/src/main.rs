@@ -374,6 +374,7 @@ fn main() -> ExitCode {
             agents::open_in_terminal,
             agents::go_to_terminal,
             agents::resume_agent,
+            agents::send_message,
             agents::open_session,
             agents::new_session_name,
             game_mode::windows_mode,

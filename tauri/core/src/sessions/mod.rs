@@ -27,7 +27,9 @@ pub use launch::{
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
     powershell_command, request, suggest_name, suggested_name,
 };
-pub use message::{MessageOutcome, MessageTyper, PtyTyper, TypeFuture};
+pub use message::{
+    MessageAnswer, MessageOutcome, MessageTyper, PtyTyper, SaysSent, Tone, TypeFuture,
+};
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

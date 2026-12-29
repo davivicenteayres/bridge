@@ -19,7 +19,7 @@ use crate::mac_view::{
     MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
-use crate::sessions::Sessions;
+use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
 
@@ -378,7 +378,7 @@ pub fn demo_runner(computer: Computer, count: usize, failed: bool) -> Arc<dyn Co
 
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
     let host = ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
-    Sessions::new(host, runner)
+    Sessions::new(host, runner).with_typer(Arc::new(SaysSent))
 }
 
 pub fn demo_game_mode(

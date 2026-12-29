@@ -1054,6 +1054,7 @@ dialog > .window-buttons {
 .start-field input,
 .start-field select,
 .start-field textarea,
+.message-balloon textarea,
 .theme-side-head input,
 .text-size {
   font: inherit;
@@ -1070,6 +1071,7 @@ dialog > .window-buttons {
 .start-field input:focus-visible,
 .start-field select:focus-visible,
 .start-field textarea:focus-visible,
+.message-balloon textarea:focus-visible,
 .text-size:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
@@ -1854,4 +1856,46 @@ dialog > .window-buttons {
   visibility: hidden;
   pointer-events: none;
   contain: strict;
+}
+
+.message-balloon {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 4px 48px;
+  padding: 12px;
+  border-radius: var(--corner-menu);
+  background: var(--glass);
+  box-shadow: 0 6px 18px var(--glass-shadow);
+}
+
+.message-balloon[hidden] {
+  display: none;
+}
+
+.message-balloon textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.message-answer {
+  min-height: 1.3em;
+  margin: 0;
+}
+
+.message-answer.good {
+  color: var(--green-text);
+}
+
+.message-answer.waiting {
+  color: var(--orange-text);
+}
+
+.message-answer.bad {
+  color: var(--red-text);
+}
+
+.message-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

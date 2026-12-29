@@ -1,3 +1,4 @@
+import { sendMessage, type SendMessage } from "./sessions/message.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { answerKey, changeWatcher, failedKey } from "./changes.ts";
@@ -348,6 +349,7 @@ export type AgentActions = {
   terminal: (line: AgentLine) => void;
   goToTerminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
+  send?: SendMessage;
   confirm: () => void;
   cancel: () => void;
 };
@@ -402,7 +404,10 @@ export function useAgents(
         const note = await run();
         setNotes((now) => ({ ...now, [line.id]: note }));
       } catch (error) {
-        setNotes((now) => ({ ...now, [line.id]: { text: why(error), problem: true } }));
+        setNotes((now) => ({
+          ...now,
+          [line.id]: { text: why(error), problem: true },
+        }));
       } finally {
         setBusy((now) => {
           const next = new Set(now);
@@ -416,6 +421,7 @@ export function useAgents(
   );
 
   const actions: AgentActions = {
+    send: sendMessage,
     resume: (line) => {
       if (line.sessionId)
         void act(line, async () => {
@@ -437,7 +443,9 @@ export function useAgents(
       const sessionId = line.sessionId;
       if (sessionId && line.goesToTerminal)
         void act(line, async () => {
-          const brought: unknown = await invoke("go_to_terminal", { sessionId });
+          const brought: unknown = await invoke("go_to_terminal", {
+            sessionId,
+          });
           return typeof brought === "string"
             ? { text: brought, problem: false }
             : { text: unknownAnswer, problem: true };
@@ -452,10 +460,17 @@ export function useAgents(
           (answer) => {
             const confirmation = parseConfirmation(answer);
             if (confirmation) setAsking({ line, confirmation });
-            else setNotes((now) => ({ ...now, [line.id]: { text: unknownAnswer, problem: true } }));
+            else
+              setNotes((now) => ({
+                ...now,
+                [line.id]: { text: unknownAnswer, problem: true },
+              }));
           },
           (error: unknown) =>
-            setNotes((now) => ({ ...now, [line.id]: { text: why(error), problem: true } })),
+            setNotes((now) => ({
+              ...now,
+              [line.id]: { text: why(error), problem: true },
+            })),
         )
         .finally(() =>
           setBusy((now) => {
