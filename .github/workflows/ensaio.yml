@@ -17,4 +17,4 @@ jobs:
         run: ./ensaio/sshd.ps1
       - name: ensaio
         shell: bash
-        run: bash ensaio/pasta.sh
+        run: bash ensaio/assento.sh
