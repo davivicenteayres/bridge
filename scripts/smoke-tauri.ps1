@@ -952,9 +952,9 @@ if ($Demo) {
       if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão '$write'. O que ela diz: $($page.Texts -join ' | ')" }
       Invoke-Named $page $write
       $title = "Mensagem pra $($to[0])"
-      $page = Wait-Page $talk { param($seen) $seen -contains $title } "com o balão de mensagem" -Visible
+      $page = Wait-Page $talk { param($seen) $seen -contains $title -and $seen -contains "Enviar" } "com o balão de mensagem" -Visible
       Save-Screen (Join-Path $shots "bridge-windows-message-$($to[1])-$sha.png")
-      if (-not $page.Ready) { Fail-Page $page "o botão '$write' devia abrir o balão '$title'. O que ela diz: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "o botão '$write' devia abrir o balão '$title' com o 'Enviar' à vista. O que ela diz: $($page.Texts -join ' | ')" }
     }
     finally {
       if (-not $talk.HasExited) { & taskkill /PID $talk.Id /T /F | Out-Null }

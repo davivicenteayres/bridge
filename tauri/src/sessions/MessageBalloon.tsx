@@ -21,10 +21,13 @@ export function MessageBalloon({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [answer, setAnswer] = useState<MessageAnswer | null>(startAnswer);
+  const balloon = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   useEffect(() => {
-    if (open) field.current?.focus();
+    if (!open) return;
+    field.current?.focus({ preventScroll: true });
+    balloon.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
   const canSend = !sending && text.trim() !== "";
   const submit = async () => {
@@ -39,6 +42,7 @@ export function MessageBalloon({
   };
   return (
     <form
+      ref={balloon}
       className="message-balloon"
       hidden={!open}
       onSubmit={(event) => {
