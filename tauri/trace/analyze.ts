@@ -70,6 +70,32 @@ export const LIMITS: Limits = {
   warmTaskMs: 100,
 };
 
+export const WARM_UP_LIMITS: Limits = {
+  ...LIMITS,
+  clickToFrameMs: Infinity,
+  settledMs: Infinity,
+  longTasks: Infinity,
+  droppedFrames: Infinity,
+  warmReadyMs: Infinity,
+  warmTaskMs: Infinity,
+};
+
+export function warmUpSummary(report: Report): string {
+  const over = judge(report, LIMITS);
+  return [
+    "### Trace de aquecimento: a primeira passagem nesta máquina",
+    "",
+    "Não reprova por tempo; os três que contam vêm depois, com os tetos de sempre.",
+    "",
+    "| Passo | Do clique ao quadro (ms) | Até o fim da animação (ms) |",
+    "|---|---|---|",
+    ...report.steps.map((each) => `| ${each.step} | ${each.ms} | ${each.settledMs} |`),
+    "",
+    over.length === 0 ? "Nenhum número passou do teto." : `Passaria do teto em: ${over.join(" ")}`,
+    "",
+  ].join("\n");
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

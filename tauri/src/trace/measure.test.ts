@@ -20,6 +20,7 @@ import {
   longTask,
   NO_WARM,
   WARM_WAIT_MS,
+  watchErrors,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -121,6 +122,24 @@ test("the page walks the same route the core accepts, through Presets, a theme a
     "escolher um tema",
     "voltar à aba Agentes",
   ]);
+});
+
+const thrown = (type: string, error?: unknown) =>
+  Object.assign(new Event(type), error === undefined ? {} : { error });
+
+test("an error of the page or a promise nobody caught fails the trace, and a resize notice does not", () => {
+  for (const [event, failed] of [
+    [thrown("error", new Error("quebrou")), true],
+    [thrown("unhandledrejection"), true],
+    [thrown("error", null), false],
+  ] as const) {
+    const page = new EventTarget();
+    const errors = watchErrors(page);
+    expect(errors.seen()).toBe(false);
+    page.dispatchEvent(event);
+    expect(errors.seen()).toBe(failed);
+    errors.stop();
+  }
 });
 
 test("a step settles only when no animation is still running", () => {

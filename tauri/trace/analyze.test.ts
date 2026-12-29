@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import {
   LIMITS,
+  WARM_UP_LIMITS,
   judge,
   parseGlass,
   parseReport,
   reportFromLog,
   summary,
   taskPlace,
+  warmUpSummary,
   warmLine,
   type Report,
 } from "./analyze.ts";
@@ -95,6 +97,39 @@ test("within the limits passes, and each number over says which and by how much"
     "o trace rodou com o vidro da janela Mica, e o pedido era Nenhum.",
     "parada, 1 animações seguiam rodando, o teto é 0.",
   ]);
+});
+
+test("the warm-up trace never fails for a time, and still fails for an empty route or the wrong conditions", () => {
+  const slow: Report = {
+    ...good,
+    steps: [{ step: "aba Pedidos", ms: 514, scriptMs: 9, settledMs: 886, droppedFrames: 9 }],
+    longTasks: [
+      { ms: 460, startMs: 1600, step: "aba Pedidos" },
+      { ms: 145, startMs: 1265, step: null },
+      { ms: 90, startMs: 2600, step: null },
+    ],
+    droppedFrames: 40,
+  };
+  expect(judge(slow, WARM_UP_LIMITS)).toEqual([]);
+  expect(judge(slow, LIMITS)).toHaveLength(5);
+  expect(judge({ ...slow, steps: [], frames: 0 }, WARM_UP_LIMITS)).toHaveLength(1);
+  expect(
+    judge(
+      { ...slow, reducedMotion: true, windowGlass: "mica", idleAnimations: 1 },
+      WARM_UP_LIMITS,
+      {
+        motion: "required",
+        glass: "nenhum",
+      },
+    ),
+  ).toHaveLength(3);
+});
+
+test("the warm-up writes its numbers for the run summary, and what would be over the limit", () => {
+  expect(warmUpSummary(good)).toContain("| aba Ponte | 24 | 300 |");
+  expect(warmUpSummary(good)).toContain("Nenhum número passou do teto.");
+  const slow = { ...good, steps: good.steps.map((each) => ({ ...each, ms: 80 })) };
+  expect(warmUpSummary(slow)).toContain("Passaria do teto em: aba Ponte levou 80 ms");
 });
 
 test("an empty route never passes", () => {

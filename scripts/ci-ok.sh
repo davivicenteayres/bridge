@@ -2,7 +2,7 @@
 set -euo pipefail
 needs=${NEEDS:-}
 always="changes mac static"
-optional="tauri prints"
+optional="tauri-build tauri-checks tauri-smoke tauri-weigh prints"
 if ! names=$(jq -r 'keys | join(" ")' <<<"$needs" 2>/dev/null); then
   echo "ci-ok: não entendi a lista de jobs." >&2
   exit 1
@@ -46,4 +46,4 @@ if [ "$decided" = "true" ]; then
   done
 fi
 [ "$bad" -eq 0 ] || exit 1
-echo "ci-ok: todos os jobs passaram (os do tauri: $(jq -r '.tauri.result' <<<"$needs"))."
+echo "ci-ok: todos os jobs passaram (os do tauri: $(jq -r '."tauri-build".result' <<<"$needs"))."

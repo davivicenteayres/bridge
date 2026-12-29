@@ -13,6 +13,8 @@ param(
   [switch]$Tray,
   [ValidateSet("mica", "acrylic")]
   [string[]]$Glass = @(),
+  [ValidateSet("0", "5", "bandeja")]
+  [string[]]$Only = @("0", "5", "bandeja"),
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
   [string]$RulerKey = ""
 )
@@ -204,7 +206,7 @@ $cap0 = Format-Number (Get-MemoryCap "0" $MaxMB)
 $cap5 = Format-Number (Get-MemoryCap "5" $MaxMB)
 $capTray = Format-Number (Get-MemoryCap "bandeja" $TrayMaxMB)
 Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 agentes, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
-foreach ($sessions in 0, 5) {
+foreach ($sessions in @("0", "5" | Where-Object { $Only -contains $_ })) {
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions, "--demo-glass", "nenhum" -PassThru
   try {
     Start-Sleep -Seconds $Settle
@@ -215,6 +217,10 @@ foreach ($sessions in 0, 5) {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
     $app.WaitForExit(10000) | Out-Null
   }
+}
+if ($Only -notcontains "bandeja") {
+  if ($over) { exit 1 }
+  exit 0
 }
 $tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja", "--demo-glass", "nenhum" -PassThru
 $tuckedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($tucked.Id)"
