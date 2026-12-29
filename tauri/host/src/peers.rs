@@ -15,6 +15,10 @@ impl MachineId {
         Self(bytes)
     }
 
+    pub const fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     fn parse(text: &str) -> Option<Self> {
         let digits = text.as_bytes();
         if digits.len() != 64
@@ -81,6 +85,10 @@ impl Peers {
 
     pub fn forget(&mut self, machine: MachineId) {
         self.0.remove(&machine);
+    }
+
+    pub fn machines(&self) -> impl Iterator<Item = MachineId> {
+        self.0.keys().copied()
     }
 
     pub fn key_of(&self, machine: MachineId) -> Option<&OrderKey> {

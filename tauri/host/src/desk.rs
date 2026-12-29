@@ -38,9 +38,15 @@ impl Moment {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub peer: MachineId,
+    pub number: u64,
+}
+
 struct Given {
     nonce: Nonce,
-    to: MachineId,
+    to: Line,
     at: Moment,
 }
 
@@ -59,39 +65,39 @@ impl Desk {
         }
     }
 
-    pub fn nonce_for(&mut self, peer: MachineId, now: Moment) -> Result<Nonce, Refusal> {
-        if self.peers.key_of(peer).is_none() {
+    pub const fn peers(&self) -> &Peers {
+        &self.peers
+    }
+
+    pub fn nonce_for(&mut self, line: Line, now: Moment) -> Result<Nonce, Refusal> {
+        if self.peers.key_of(line.peer).is_none() {
             return Err(Refusal::NotAPeer);
         }
         let mut bytes = [0; 32];
         aws_lc_rs::rand::fill(&mut bytes).map_err(|_| Refusal::NoRandom)?;
         let nonce = Base64Bytes(bytes);
-        if self.given.iter().filter(|given| given.to == peer).count() >= NONCES_PER_PEER
-            && let Some(oldest) = self.given.iter().position(|given| given.to == peer)
+        let is_theirs = |given: &Given| given.to.peer == line.peer;
+        if self.given.iter().filter(|given| is_theirs(given)).count() >= NONCES_PER_PEER
+            && let Some(oldest) = self.given.iter().position(is_theirs)
         {
             self.given.remove(oldest);
         }
         self.given.push_back(Given {
             nonce,
-            to: peer,
+            to: line,
             at: now,
         });
         Ok(nonce)
     }
 
-    pub fn accept(
-        &mut self,
-        from: MachineId,
-        order: &Order,
-        now: Moment,
-    ) -> Result<Action, Refusal> {
-        let Some(key) = self.peers.key_of(from) else {
+    pub fn accept(&mut self, line: Line, order: &Order, now: Moment) -> Result<Action, Refusal> {
+        let Some(key) = self.peers.key_of(line.peer) else {
             return Err(Refusal::NotAPeer);
         };
         let given = self
             .given
             .iter()
-            .position(|given| given.to == from && given.nonce == order.nonce)
+            .position(|given| given.to == line && given.nonce == order.nonce)
             .and_then(|at| self.given.remove(at))
             .ok_or(Refusal::NonceNotOurs)?;
         if !now.is_within(NONCE_LIFE, &given.at) {
@@ -100,7 +106,7 @@ impl Desk {
         if order.to != self.here {
             return Err(Refusal::OtherComputer);
         }
-        if !order.is_signed_by(from, key) {
+        if !order.is_signed_by(line.peer, key) {
             return Err(Refusal::BadSignature);
         }
         Ok(order.action)
@@ -108,7 +114,11 @@ impl Desk {
 
     pub fn forget(&mut self, peer: MachineId) {
         self.peers.forget(peer);
-        self.given.retain(|given| given.to != peer);
+        self.given.retain(|given| given.to.peer != peer);
+    }
+
+    pub fn hang_up(&mut self, line: Line) {
+        self.given.retain(|given| given.to != line);
     }
 }
 

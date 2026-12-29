@@ -1,0 +1,135 @@
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, presets};
+use iroh::{Endpoint, EndpointAddr, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
+use noq::crypto::rustls::HandshakeData;
+use rustls::NamedGroup;
+use rustls::crypto::{CryptoProvider, aws_lc_rs};
+use serde::{Deserialize, Serialize};
+
+use crate::order::Nonce;
+use crate::peers::MachineId;
+
+mod caller;
+mod host;
+#[cfg(test)]
+mod tests;
+
+pub use caller::{CallError, Caller, OrderSigner};
+pub use host::Host;
+
+pub const ALPN: &[u8] = b"kiwibridge/host/1";
+pub const UNKNOWN_MACHINE: u32 = 41;
+pub const WEAK_GROUP: u32 = 42;
+pub const NOT_AN_ORDER: u32 = 43;
+pub const FORGOTTEN: u32 = 44;
+pub const PATIENCE: Duration = Duration::from_secs(10);
+const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Seen {
+    pub version: String,
+    pub system: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    Ready,
+    Seen(Seen),
+    Refused,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Said {
+    answer: Answer,
+    next: Nonce,
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Guests(Arc<Mutex<BTreeSet<MachineId>>>);
+
+impl Guests {
+    pub fn new(machines: impl IntoIterator<Item = MachineId>) -> Self {
+        Self(Arc::new(Mutex::new(machines.into_iter().collect())))
+    }
+
+    pub fn has(&self, machine: MachineId) -> bool {
+        held(&self.0).contains(&machine)
+    }
+
+    pub fn remove(&self, machine: MachineId) {
+        held(&self.0).remove(&machine);
+    }
+}
+
+#[derive(Debug)]
+struct Gate(Guests);
+
+impl EndpointHooks for Gate {
+    async fn after_handshake<'a>(&'a self, line: &'a Connection) -> AfterHandshakeOutcome {
+        if group_of(line) != Some(GROUP) {
+            return AfterHandshakeOutcome::Reject {
+                error_code: WEAK_GROUP.into(),
+                reason: b"weak group".to_vec(),
+            };
+        }
+        if !self.0.has(peer_of(line)) {
+            return AfterHandshakeOutcome::Reject {
+                error_code: UNKNOWN_MACHINE.into(),
+                reason: b"unknown machine".to_vec(),
+            };
+        }
+        AfterHandshakeOutcome::accept()
+    }
+}
+
+fn group_of(line: &Connection) -> Option<NamedGroup> {
+    line.handshake_data()?
+        .downcast::<HandshakeData>()
+        .ok()?
+        .negotiated_key_exchange_group
+}
+
+fn peer_of(line: &Connection) -> MachineId {
+    MachineId::new(*line.remote_id().as_bytes())
+}
+
+pub fn machine_of(endpoint: &Endpoint) -> MachineId {
+    MachineId::new(*endpoint.id().as_bytes())
+}
+
+pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
+    let provider = CryptoProvider {
+        kx_groups: vec![aws_lc_rs::kx_group::X25519MLKEM768],
+        ..aws_lc_rs::default_provider()
+    };
+    let relay_mode = if relays.is_empty() {
+        RelayMode::Disabled
+    } else {
+        RelayMode::Custom(RelayMap::from_iter(
+            relays
+                .iter()
+                .map(|url| RelayConfig::new(url.clone(), Some(Default::default()))),
+        ))
+    };
+    Endpoint::builder(presets::Empty)
+        .crypto_provider(Arc::new(provider))
+        .secret_key(identity)
+        .alpns(vec![ALPN.to_vec()])
+        .relay_mode(relay_mode)
+        .max_tls_tickets(0)
+        .hooks(Gate(guests))
+}
+
+pub fn stays_in(relays: &[RelayUrl], address: &EndpointAddr) -> bool {
+    address.relay_urls().all(|url| relays.contains(url))
+}

@@ -260,6 +260,8 @@ jobs:
         run: cargo clippy -p bridge-host --all-targets --locked -- -D warnings
       - name: test
         run: cargo test -p bridge-host --locked
+      - name: the test order key never builds in release
+        run: ../scripts/check-test-key.sh
 
   tauri-smoke:
     name: tauri / smoke

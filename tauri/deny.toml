@@ -5,7 +5,9 @@ targets = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono sem quem o mantenha, trazido pelo netwatch do iroh 1.7.0; sem falha conhecida. Sai quando o iroh o trocar (T13526)" },
+]
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0"]
@@ -17,6 +19,8 @@ exceptions = [
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "selectors", allow = ["MPL-2.0"] },
     { crate = "foldhash", allow = ["Zlib"] },
+    { crate = "slotmap@=1.1.1", allow = ["Zlib"] },
+    { crate = "webpki-roots@=1.0.12", allow = ["CDLA-Permissive-2.0"] },
 ]
 
 [licenses.private]
