@@ -1,0 +1,156 @@
+name: prova do túnel
+on:
+  push:
+    branches: [ensaio-tunel]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+    working-directory: prova-tunel
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  monta:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: linux, os: ubuntu-latest, exe: "" }
+          - { nome: windows, os: windows-latest, exe: .exe }
+    name: monta / ${{ matrix.nome }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            prova-tunel/target
+          key: prova-tunel-${{ runner.os }}-${{ hashFiles('prova-tunel/Cargo.lock') }}
+      - run: cp ../tauri/rust-toolchain.toml . && rustup toolchain install && cargo build --release --locked
+      - name: tamanho
+        run: |
+          cd target/release
+          for name in vazio prova-tunel; do
+            python3 -c "import sys,lzma; d=open(sys.argv[1],'rb').read(); print(sys.argv[1], len(d), 'bytes; em LZMA, como no instalador:', len(lzma.compress(d)))" "$name${{ matrix.exe }}" || python -c "import sys,lzma; d=open(sys.argv[1],'rb').read(); print(sys.argv[1], len(d), 'bytes; em LZMA, como no instalador:', len(lzma.compress(d)))" "$name${{ matrix.exe }}"
+          done
+      - name: memória parado, ligado ao servidor público
+        run: |
+          ./target/release/prova-tunel${{ matrix.exe }} atende --saida /dev/null --segundos 75 &
+          sleep 65
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -c "Get-Process prova-tunel | Format-List WorkingSet64,PrivateMemorySize64,CPU"
+          else
+            grep -E 'VmRSS|RssAnon' "/proc/$(pgrep -x prova-tunel)/status"
+          fi
+          wait
+      - name: avisos e licenças
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          sed 's/"x86_64-pc-windows-msvc"/"x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"/' ../tauri/deny.toml > "$RUNNER_TEMP/deny.toml"
+          sed -n '1,/^"\$deny" --version/p' ../scripts/ci-cargo-deny.sh > ../scripts/baixa-deny.sh
+          echo "echo \"\$deny\" > \"\$RUNNER_TEMP/deny-em\"" >> ../scripts/baixa-deny.sh
+          bash ../scripts/baixa-deny.sh
+          "$(cat "$RUNNER_TEMP/deny-em")" --manifest-path Cargo.toml --locked --config "$RUNNER_TEMP/deny.toml" check advisories licenses
+      - name: o servidor de passagem do iroh
+        if: runner.os == 'Linux'
+        run: cargo install iroh-relay --version 1.7.0 --locked --features server --root "$PWD/passagem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programa-${{ matrix.nome }}
+          path: |
+            prova-tunel/target/release/prova-tunel${{ matrix.exe }}
+            prova-tunel/passagem/bin/iroh-relay
+          retention-days: 1
+
+  atende:
+    name: atende / linux
+    needs: monta
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          ci/espera.sh programa-linux
+          ci/espera.sh identidade-linux
+          ci/espera.sh identidade-windows
+          cat recebido/identidade-*/identidade.txt > lista
+          cp "$(find recebido/programa-linux -name prova-tunel)" . && chmod +x prova-tunel
+          nohup ./prova-tunel atende --lista lista --saida endereco.json --segundos 1200 > atende.log 2>&1 &
+          for _ in $(seq 1 60); do [ -s endereco.json ] && break; sleep 1; done
+          cat atende.log; test -s endereco.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: endereco
+          path: prova-tunel/endereco.json
+          retention-days: 1
+      - run: ci/espera.sh fim-linux; ci/espera.sh fim-windows
+      - if: always()
+        run: cat atende.log
+
+  liga:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: linux, os: ubuntu-latest, exe: "" }
+          - { nome: windows, os: windows-latest, exe: .exe }
+    name: liga / ${{ matrix.nome }}
+    needs: monta
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - run: |
+          ci/espera.sh programa-${{ matrix.nome }}
+          cp "$(find recebido/programa-${{ matrix.nome }} -name 'prova-tunel${{ matrix.exe }}')" . && chmod +x prova-tunel${{ matrix.exe }}
+          ./prova-tunel${{ matrix.exe }} chave --key chave.bin | tr -d '\r' > identidade.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: identidade-${{ matrix.nome }}
+          path: prova-tunel/identidade.txt
+          retention-days: 1
+      - run: ci/espera.sh endereco
+      - if: matrix.nome == 'windows'
+        run: ci/espera.sh fim-linux
+      - id: mede
+        run: ci/mede.sh ./prova-tunel${{ matrix.exe }}
+      - if: always()
+        run: rm -f chave.bin && date > fim.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fim-${{ matrix.nome }}
+          path: prova-tunel/fim.txt
+          retention-days: 1
+
+  casa:
+    name: casa com dois roteadores, simulada
+    needs: monta
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - run: |
+          ci/espera.sh programa-linux
+          chmod +x $(find recebido -type f \( -name prova-tunel -o -name iroh-relay \))
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends conntrack >/dev/null
+          sudo ci/casa.sh "$(find recebido -name prova-tunel -type f)" "$(find recebido -name iroh-relay -type f)"
+
+  agente:
+    name: claude --bg no Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - run: curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358
+      - run: ci/claude.sh
