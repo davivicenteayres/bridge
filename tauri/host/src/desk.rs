@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::order::{Action, Base64Bytes, Nonce, Order};
 use crate::peers::{MachineId, Peers};
@@ -17,10 +17,31 @@ pub enum Refusal {
     NoRandom,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    pub awake: Instant,
+    pub wall: SystemTime,
+}
+
+impl Moment {
+    pub fn now() -> Self {
+        Self {
+            awake: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+
+    fn is_within(&self, life: Duration, since: &Self) -> bool {
+        let awake = self.awake.saturating_duration_since(since.awake);
+        let wall = self.wall.duration_since(since.wall);
+        awake < life && wall.is_ok_and(|wall| wall < life)
+    }
+}
+
 struct Given {
     nonce: Nonce,
     to: MachineId,
-    at: Instant,
+    at: Moment,
 }
 
 pub struct Desk {
@@ -38,7 +59,7 @@ impl Desk {
         }
     }
 
-    pub fn nonce_for(&mut self, peer: MachineId, now: Instant) -> Result<Nonce, Refusal> {
+    pub fn nonce_for(&mut self, peer: MachineId, now: Moment) -> Result<Nonce, Refusal> {
         if self.peers.key_of(peer).is_none() {
             return Err(Refusal::NotAPeer);
         }
@@ -62,7 +83,7 @@ impl Desk {
         &mut self,
         from: MachineId,
         order: &Order,
-        now: Instant,
+        now: Moment,
     ) -> Result<Action, Refusal> {
         let Some(key) = self.peers.key_of(from) else {
             return Err(Refusal::NotAPeer);
@@ -73,7 +94,7 @@ impl Desk {
             .position(|given| given.to == from && given.nonce == order.nonce)
             .and_then(|at| self.given.remove(at))
             .ok_or(Refusal::NonceNotOurs)?;
-        if now.saturating_duration_since(given.at) >= NONCE_LIFE {
+        if !now.is_within(NONCE_LIFE, &given.at) {
             return Err(Refusal::Expired);
         }
         if order.to != self.here {

@@ -1,11 +1,11 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use super::{Desk, NONCE_LIFE, NONCES_PER_PEER, Refusal};
+use super::{Desk, Moment, NONCE_LIFE, NONCES_PER_PEER, Refusal};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peers};
 
@@ -45,7 +45,7 @@ fn desk(here: MachineId, mac: &Signer) -> Desk {
 
 #[test]
 fn a_signed_order_from_a_peer_is_taken_once_and_its_repeat_is_refused() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     let order = mac.order(MAC, HOST, desk.nonce_for(MAC, now).unwrap());
     assert_eq!(desk.accept(MAC, &order, now), Ok(Action::See));
@@ -54,7 +54,7 @@ fn a_signed_order_from_a_peer_is_taken_once_and_its_repeat_is_refused() {
 
 #[test]
 fn a_machine_outside_the_list_gets_no_nonce_and_no_answer() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     assert_eq!(desk.nonce_for(STRANGER, now), Err(Refusal::NotAPeer));
     let nonce = desk.nonce_for(MAC, now).unwrap();
@@ -62,22 +62,47 @@ fn a_machine_outside_the_list_gets_no_nonce_and_no_answer() {
     assert_eq!(desk.accept(STRANGER, &order, now), Err(Refusal::NotAPeer));
 }
 
+fn later(from: Moment, awake: Duration, wall: Duration) -> Moment {
+    Moment {
+        awake: from.awake + awake,
+        wall: from.wall + wall,
+    }
+}
+
 #[test]
 fn an_order_is_refused_from_the_moment_its_nonce_expires() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     let last = mac.order(MAC, HOST, desk.nonce_for(MAC, now).unwrap());
     let late = mac.order(MAC, HOST, desk.nonce_for(MAC, now).unwrap());
-    let end = now + NONCE_LIFE;
-    let before = end - Duration::from_millis(1);
+    let almost = NONCE_LIFE - Duration::from_millis(1);
+    let before = later(now, almost, almost);
+    let end = later(now, NONCE_LIFE, NONCE_LIFE);
     assert_eq!(desk.accept(MAC, &last, before), Ok(Action::See));
     assert_eq!(desk.accept(MAC, &late, end), Err(Refusal::Expired));
     assert_eq!(desk.accept(MAC, &late, now), Err(Refusal::NonceNotOurs));
 }
 
 #[test]
+fn a_nonce_expires_while_the_computer_sleeps_or_if_its_clock_goes_back() {
+    let (mac, now) = (Signer::new(), Moment::now());
+    let mut desk = desk(HOST, &mac);
+    let second = Duration::from_secs(1);
+    let slept = later(now, second, Duration::from_secs(3600));
+    let set_back = Moment {
+        awake: now.awake + second,
+        wall: now.wall - second,
+    };
+    let clock_held = later(now, NONCE_LIFE, second);
+    for when in [slept, set_back, clock_held] {
+        let order = mac.order(MAC, HOST, desk.nonce_for(MAC, now).unwrap());
+        assert_eq!(desk.accept(MAC, &order, when), Err(Refusal::Expired));
+    }
+}
+
+#[test]
 fn an_order_for_another_computer_is_refused_even_with_the_address_rewritten() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     let order = mac.order(MAC, OTHER_HOST, desk.nonce_for(MAC, now).unwrap());
     assert_eq!(desk.accept(MAC, &order, now), Err(Refusal::OtherComputer));
@@ -91,7 +116,7 @@ fn an_order_for_another_computer_is_refused_even_with_the_address_rewritten() {
 
 #[test]
 fn an_order_signed_before_a_restart_never_counts_after_it() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut before = desk(HOST, &mac);
     let order = mac.order(MAC, HOST, before.nonce_for(MAC, now).unwrap());
     drop(before);
@@ -103,7 +128,7 @@ fn an_order_signed_before_a_restart_never_counts_after_it() {
 
 #[test]
 fn a_copied_identity_without_the_order_key_commands_nothing() {
-    let (mac, thief, now) = (Signer::new(), Signer::new(), Instant::now());
+    let (mac, thief, now) = (Signer::new(), Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     let forged = thief.order(MAC, HOST, desk.nonce_for(MAC, now).unwrap());
     assert_eq!(desk.accept(MAC, &forged, now), Err(Refusal::BadSignature));
@@ -114,7 +139,7 @@ fn a_copied_identity_without_the_order_key_commands_nothing() {
 
 #[test]
 fn one_peer_cannot_use_the_nonce_or_the_signature_of_another() {
-    let (mac, second, now) = (Signer::new(), Signer::new(), Instant::now());
+    let (mac, second, now) = (Signer::new(), Signer::new(), Moment::now());
     let mut peers = Peers::default();
     peers.add(MAC, mac.key());
     peers.add(STRANGER, second.key());
@@ -133,7 +158,7 @@ fn one_peer_cannot_use_the_nonce_or_the_signature_of_another() {
 
 #[test]
 fn a_forgotten_peer_loses_the_nonce_it_already_had() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     let order = mac.order(MAC, HOST, desk.nonce_for(MAC, now).unwrap());
     desk.forget(MAC);
@@ -142,7 +167,7 @@ fn a_forgotten_peer_loses_the_nonce_it_already_had() {
 
 #[test]
 fn a_peer_holds_few_nonces_and_the_oldest_goes_first() {
-    let (mac, now) = (Signer::new(), Instant::now());
+    let (mac, now) = (Signer::new(), Moment::now());
     let mut desk = desk(HOST, &mac);
     let nonces: Vec<_> = (0..=NONCES_PER_PEER)
         .map(|_| desk.nonce_for(MAC, now).unwrap())
@@ -199,6 +224,13 @@ fn an_order_crosses_as_json_and_anything_odd_is_not_read() {
 }
 
 #[test]
-fn a_key_that_is_not_an_uncompressed_point_is_no_order_key() {
-    assert_eq!(OrderKey::new([2; 65]), None);
+fn a_key_that_is_not_an_uncompressed_point_of_the_curve_is_no_order_key() {
+    let good: [u8; 65] = Signer::new().key().bytes().try_into().unwrap();
+    assert!(OrderKey::new(good).is_some());
+    let mut compressed = good;
+    compressed[0] = 2;
+    let mut off_the_curve = good;
+    off_the_curve[64] ^= 1;
+    assert_eq!(OrderKey::new(compressed), None);
+    assert_eq!(OrderKey::new(off_the_curve), None);
 }

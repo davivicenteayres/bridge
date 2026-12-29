@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ParsedPublicKey};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 pub const ORDER_KEY_BYTES: usize = 65;
@@ -61,7 +62,8 @@ pub struct OrderKey([u8; ORDER_KEY_BYTES]);
 
 impl OrderKey {
     pub fn new(point: [u8; ORDER_KEY_BYTES]) -> Option<Self> {
-        (point[0] == UNCOMPRESSED_POINT).then_some(Self(point))
+        let is_on_the_curve = ParsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point).is_ok();
+        (point[0] == UNCOMPRESSED_POINT && is_on_the_curve).then_some(Self(point))
     }
 
     pub fn bytes(&self) -> &[u8] {
