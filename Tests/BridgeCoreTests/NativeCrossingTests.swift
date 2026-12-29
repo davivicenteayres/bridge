@@ -333,6 +333,7 @@ struct NativeWorld {
         sessions.macClaudePath = "/fake/claude"
         var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
         ops.stopStep = .milliseconds(1)
+        ops.opened = OpenedPresets(url: URL(filePath: root).appending(path: "opened.json"))
         self.ops = ops
     }
 

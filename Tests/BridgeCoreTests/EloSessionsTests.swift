@@ -218,13 +218,37 @@ struct EloSessionsTests {
                 "Enviar uma mensagem ao agente b-side-project no Mac", "Pasta: side-project", "Não sei se ele pede confirmação antes de agir",
                 "Mensagem de 21 caracteres",
             ])
-        facts.opened = ["5af853de": "builder"]
-        #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == "Preset: Builder (age sem pedir confirmação)")
+        for (skips, today, words) in [
+            (true, false, "Preset: Builder (age sem pedir confirmação)"), (false, true, "Preset: Builder"),
+            (nil, true, "Não sei se ele pede confirmação antes de agir"),
+        ] as [(Bool?, Bool, String)] {
+            facts.opened = ["5af853de": OpenedPresets.Entry(preset: "builder", openedAt: 0, skipPermissions: skips)]
+            for index in facts.presets.indices { facts.presets[index].skipPermissions = today }
+            #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == words)
+        }
+        facts.opened = ["5af853de": OpenedPresets.Entry(preset: "gone", openedAt: 0, skipPermissions: true)]
+        #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == "Age sem pedir confirmação")
         #expect(EloSessionRules.message(said, facts: facts, hold: "espera.").failureValue == Elo.Failure(.busy, "Agora não dá: espera."))
         let terminal = Elo.Said(session: F.terminal, message: "oi")
         #expect(EloSessionRules.message(terminal, facts: facts, hold: nil).failureValue == EloSessionRules.notForMessages)
         let gone = Elo.Said(session: "0f0f0f0f-1111-4222-8333-444455556666", message: "oi")
         #expect(EloSessionRules.message(gone, facts: facts, hold: nil).failureValue == EloSessionRules.noSession)
+    }
+
+    @Test func anAgentThatChangedAfterTheCardIsNotWhatWasApproved() {
+        var nonces = EloNonces()
+        let shown = Elo.Checked(summary: [], holds: ["Preset: Builder"])
+        let at = Date()
+        let nonce = nonces.issue(for: "body", holds: shown.holds, at: at)
+        let same = nonces.dropIfMoved(nonce, checked: shown)
+        let other = nonces.dropIfMoved(nonce, checked: Elo.Checked(summary: [], holds: ["outro"]))
+        let spent = nonces.spend(nonce, for: "body", at: at)
+        #expect(same == nil && other == EloSessionRules.agentChanged && !spent)
+    }
+
+    @Test func aWindowsJournalThatCannotBeReadHoldsTheMessage() async throws {
+        let unread = await BridgeConfig().parkedOnWindows()
+        #expect(MacBusy().messageHold(F.running, parked: unread, by: "Liberar o Windows")?.contains("não consegui ler") == true)
     }
 
     @Test func theReasonThatCrossesTheLinkIsOneOfTheBridgesOwn() {
@@ -237,11 +261,11 @@ struct EloSessionsTests {
 
     @Test func aMovingOrParkedAgentTakesNoMessage() {
         let kept = ParkedSession(sessionID: F.running, cwd: F.folder)
-        #expect(MacBusy().messageHold(F.running, parked: .success([])) == nil)
-        #expect(MacBusy().messageHold(F.running, parked: .success([kept])) != nil)
-        #expect(MacBusy().messageHold(F.terminal, parked: .success([kept])) == nil)
+        #expect(MacBusy().messageHold(F.running, parked: .success([]), by: "x") == nil)
+        #expect(MacBusy().messageHold(F.running, parked: .success([kept]), by: "x") != nil)
+        #expect(MacBusy().messageHold(F.terminal, parked: .success([kept]), by: "x") == nil)
         for busy in [MacBusy(switching: true), MacBusy(parking: true), MacBusy(crossing: true), MacBusy(elo: .resume)] {
-            #expect(busy.messageHold(F.running, parked: .success([])) != nil)
+            #expect(busy.messageHold(F.running, parked: .success([]), by: "x") != nil)
         }
     }
 

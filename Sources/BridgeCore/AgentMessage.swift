@@ -43,6 +43,7 @@ public enum AgentMessage {
 
     static let script = #"""
         limit=$1
+        agent=$2
         [[ $limit == <-> ]] || exit 2
         zmodload zsh/zpty || exit 5
         args=()
@@ -61,7 +62,7 @@ public enum AgentMessage {
         }
         for (( n = 0; n < limit * 20; n++ )); do
           drain
-          [[ $out == *"Sent your prompt"* ]] && exit 0
+          [[ $out == *"Sent your prompt"*"($agent)"* ]] && exit 0
           if ! zpty -t m 2>/dev/null; then
             drain
             exit 0
@@ -71,8 +72,10 @@ public enum AgentMessage {
         exit 4
         """#
 
-    static func arguments(seconds: Int = seconds) -> [String] {
-        ["-f", "-c", script, "kb-message", String(seconds)]
+    static func shortID(_ sessionID: String) -> String { String(sessionID.prefix(8)).lowercased() }
+
+    static func arguments(to sessionID: String, seconds: Int = seconds) -> [String] {
+        ["-f", "-c", script, "kb-message", String(seconds), shortID(sessionID)]
     }
 
     static func input(_ command: [String]) -> Data {
@@ -126,9 +129,9 @@ public enum AgentMessage {
             .joined(separator: " ")
     }
 
-    static func outcome(_ result: CommandResult, busy: Bool) -> MessageOutcome {
+    static func outcome(_ result: CommandResult, of sessionID: String, busy: Bool) -> MessageOutcome {
         let said = plain(result.stdout)
-        if said.contains("Sent your prompt to the background session") { return busy ? .queued : .delivered }
+        if said.contains("Sent your prompt to the background session (\(shortID(sessionID)))") { return busy ? .queued : .delivered }
         if said.contains("prompt was not sent to it") {
             if said.contains("waiting on your answer") { return .needsAnswer }
             if said.contains("would run as a command") { return .notDelivered(asCommand) }
@@ -196,9 +199,9 @@ extension BackgroundSessions {
         }
         let result = await BridgeLog.doing(.sessoes, "claude --resume \(sessionID) ‹mensagem› no \(device.label)") {
             await bridge.runner.run(
-                AgentMessage.shellPath, AgentMessage.arguments(), stdin: AgentMessage.input(command), timeout: AgentMessage.timeout, onLine: nil)
+                AgentMessage.shellPath, AgentMessage.arguments(to: sessionID), stdin: AgentMessage.input(command), timeout: AgentMessage.timeout, onLine: nil)
         }
-        return AgentMessage.outcome(result, busy: session.status != .idle)
+        return AgentMessage.outcome(result, of: sessionID, busy: session.status != .idle)
     }
 
     private func wake(_ sessionID: String, with text: String, in folder: String) async -> MessageOutcome {

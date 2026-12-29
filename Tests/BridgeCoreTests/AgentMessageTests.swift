@@ -8,6 +8,7 @@ private let macID = "5af853de-38d0-483b-94c0-0f58eb87dc79"
 private let winID = "4c86d518-b982-4015-a022-6f47f914e501"
 private let sent = CommandResult(
     exitCode: 0, stdout: "Sending your prompt to the background session (5af853de)…\r\nSent your prompt to the background session (5af853de); opening it…")
+private let sentToWindows = CommandResult(exitCode: 0, stdout: "Sent your prompt to the background session (4c86d518); opening it…")
 private let woke = CommandResult(exitCode: 0, stdout: "note: woke session 5af853de with its saved options.\nbackgrounded · 5af853de · side-project-b1\n")
 
 private func isList(_ call: CallRunner.Call) -> Bool { call.arguments.contains("--json") }
@@ -66,6 +67,13 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         #expect(runner.recorded.filter(isTyped).count == 1)
     }
 
+    @Test func aConfirmationOfAnotherAgentOrInsideATextIsNotADelivery() async {
+        for said in ["Sent your prompt to the background session (4c86d518); opening it…", "❯ ele disse: Sent your prompt to the background session"] {
+            let runner = CallRunner { isList($0) ? session() : CommandResult(exitCode: 0, stdout: said) }
+            #expect(await mac(runner).send("oi", to: macID) == .unsure("o Claude Code não confirmou."))
+        }
+    }
+
     @Test func aSleepingAgentWakesWithTheMessage() async throws {
         let runner = CallRunner { isList($0) ? session(pid: nil, status: nil) : woke }
         #expect(await mac(runner).send("oi", to: macID) == .delivered)
@@ -116,7 +124,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
     }
 
     @Test func onWindowsTheTextGoesPackedToATerminalOverThere() async throws {
-        let runner = CallRunner { isList($0) || !isTyped($0) ? CommandResult(exitCode: 0, stdout: "[\(Sample.winIdle)]") : sent }
+        let runner = CallRunner { isList($0) || !isTyped($0) ? CommandResult(exitCode: 0, stdout: "[\(Sample.winIdle)]") : sentToWindows }
         let sessions = BackgroundSessions(device: .windows, runner: runner)
         #expect(await sessions.send("olha \"isto\"\naqui", to: winID) == .delivered)
         let command = try typed(runner)
@@ -157,20 +165,21 @@ private func typed(_ runner: CallRunner) throws -> [String] {
 
     private func run(_ command: [String], seconds: Int = 20) async -> CommandResult {
         await ProcessRunner().run(
-            AgentMessage.shellPath, AgentMessage.arguments(seconds: seconds), stdin: AgentMessage.input(command), timeout: .seconds(seconds + 10), onLine: nil)
+            AgentMessage.shellPath, AgentMessage.arguments(to: macID, seconds: seconds), stdin: AgentMessage.input(command), timeout: .seconds(seconds + 10),
+            onLine: nil)
     }
 
     @Test func theProgramSeesATerminalAndTheExactTextAndIsClosedOnceItConfirms() async throws {
         let got = FileManager.default.temporaryDirectory.appendingPathComponent("kb-got-\(UUID().uuidString)")
         let claude = try fake(
-            #"[[ -t 0 && -t 1 ]] || exit 9; print -rn -- "$2" > "$1"; print $$ > "$1.pid"; print "Sent your prompt to the background session (x); opening it…"; exec /bin/sleep \#(WallClock.longerThanSlowRunner)"#
+            #"[[ -t 0 && -t 1 ]] || exit 9; print -rn -- "$2" > "$1"; print $$ > "$1.pid"; print "Sent your prompt to the background session (5af853de); opening it…"; exec /bin/sleep \#(WallClock.longerThanSlowRunner)"#
         )
         defer { for file in [claude, got, got.appendingPathExtension("pid")] { try? FileManager.default.removeItem(at: file) } }
         let text = "um \"dois\" 'três'\n$HOME `ls` $(ls) 🙂 \\ \\n ; * ?\n\n"
         let (result, took) = await WallClock.time {
             await run(AgentMessage.macCommand([got.path, text], folder: "/private/tmp", claudePath: claude.path), seconds: 600)
         }
-        #expect(AgentMessage.outcome(result, busy: false) == .delivered)
+        #expect(AgentMessage.outcome(result, of: macID, busy: false) == .delivered)
         #expect(took < WallClock.slowRunner)
         #expect(try String(contentsOf: got, encoding: .utf8) == text)
         let raw = try String(contentsOf: got.appendingPathExtension("pid"), encoding: .utf8)
@@ -183,9 +192,9 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         let refusing = try fake(#"print "Your prompt was not sent to it: it is waiting on your answer to a"; print "question."; exit 1"#)
         let hanging = try fake("print carregando; exec /bin/sleep 60")
         defer { for file in [refusing, hanging] { try? FileManager.default.removeItem(at: file) } }
-        #expect(AgentMessage.outcome(await run([refusing.path]), busy: false) == .needsAnswer)
+        #expect(AgentMessage.outcome(await run([refusing.path]), of: macID, busy: false) == .needsAnswer)
         let hung = await run([hanging.path], seconds: 1)
         #expect(hung.exitCode == AgentMessage.tooLongCode)
-        #expect(AgentMessage.outcome(hung, busy: false) == .unsure("o Claude Code não confirmou."))
+        #expect(AgentMessage.outcome(hung, of: macID, busy: false) == .unsure("o Claude Code não confirmou."))
     }
 }

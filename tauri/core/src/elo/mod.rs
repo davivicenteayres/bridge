@@ -28,7 +28,8 @@ pub use approval::{HEADER, TRUST_LINE, TRUST_WORDS, confirms, is_hidden, signed_
 pub use approvals::{
     ApprovalCard, ApprovalChanges, Approvals, BUSY, BUSY_LINE, CANCELED, DemoHello, EXPIRED,
     EXPIRED_LINE, HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE,
-    REFUSED, REFUSED_LINE, STOPPED, SignFailure, Signer, asked_line, demo_ask, demo_start_ask,
+    REFUSED, REFUSED_LINE, STOPPED, SignFailure, Signer, asked_line, demo_ask, demo_message_ask,
+    demo_start_ask,
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{

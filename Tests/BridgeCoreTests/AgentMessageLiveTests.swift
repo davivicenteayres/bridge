@@ -22,6 +22,34 @@ private let liveSession = ProcessInfo.processInfo.environment["BRIDGE_LIVE_MESSA
     }
 }
 
+private let emptyFolder = ProcessInfo.processInfo.environment["BRIDGE_LIVE_EMPTY_FOLDER"]
+
+@Suite(.enabled(if: emptyFolder != nil), .serialized) struct EmptyAgentLiveTests {
+    @Test(arguments: [false, true]) func theFirstMessageReachesAnAgentThatOpenedEmpty(asleep: Bool) async throws {
+        var config = BackgroundSessionsConfig()
+        config.accepts = []
+        let sessions = BackgroundSessions(device: .mac, config: config)
+        let request = SessionStart(
+            name: asleep ? "kb-vazio-dormindo" : "kb-vazio-acordado", folder: try #require(emptyFolder), prompt: nil,
+            options: ["--model", "haiku"])
+        let started = try await sessions.start(request).get()
+        try await Task.sleep(for: .seconds(8))
+        let id = try #require(await sessions.list().sessions.first { $0.shortID == started.shortID }?.sessionID)
+        if asleep {
+            #expect(await sessions.stop(started.shortID) == nil)
+            try await Task.sleep(for: .seconds(3))
+        }
+        let (outcome, took) = await WallClock.time { await sessions.send("Responda só: um", to: id) }
+        print("vazio, dormindo \(asleep):", started.shortID, outcome, "em", took)
+        try await Task.sleep(for: .seconds(15))
+        for session in await sessions.list().sessions where session.cwd == emptyFolder {
+            print("ficou:", session.shortID ?? "?", session.name ?? "?", session.isAlive, String(describing: session.status))
+        }
+        #expect(outcome == .delivered || outcome == .queued)
+        _ = await sessions.stop(started.shortID)
+    }
+}
+
 private let windowsMessage = ProcessInfo.processInfo.environment["BRIDGE_LIVE_WINDOWS_MESSAGE"]
 
 @Suite(.enabled(if: windowsMessage != nil)) struct AgentMessageWindowsLiveTests {

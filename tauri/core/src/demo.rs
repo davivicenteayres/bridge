@@ -32,6 +32,7 @@ pub const DEMO_ASK_FLAG: &str = "--demo-ask";
 pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 pub const DEMO_APPROVAL_MESSAGE_FLAG: &str = "--demo-approval-message";
+pub const DEMO_APPROVAL_AGENT_FLAG: &str = "--demo-approval-agent";
 pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
 
 pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -50,6 +51,12 @@ pub fn wants_demo_approval_message<S: AsRef<str>>(arguments: impl IntoIterator<I
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_APPROVAL_MESSAGE_FLAG)
+}
+
+pub fn wants_demo_approval_agent<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_APPROVAL_AGENT_FLAG)
 }
 
 pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
