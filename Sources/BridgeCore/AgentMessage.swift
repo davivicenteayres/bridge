@@ -154,7 +154,7 @@ extension BackgroundSessions {
         guard Self.isValidSessionID(sessionID) else { return .notDelivered("agente inválido.") }
         if let problem = AgentMessage.problem(text) { return .notDelivered(problem) }
         return await MessageTurns.shared.run("\(device.rawValue) \(sessionID.lowercased())") {
-            await sendNow(text, to: sessionID)
+            await BridgeLog.$hidesOutput.withValue(true) { await sendNow(text, to: sessionID) }
         }
     }
 

@@ -28,6 +28,7 @@ public struct BridgeLog: Sendable {
     @TaskLocal public static var routine = false
 
     @TaskLocal public static var expected: Set<Int32> = []
+    @TaskLocal static var hidesOutput = false
 
     public static let notFound: Set<Int32> = [1]
     public static let noSuchObject: Set<Int32> = [1, 128]
@@ -95,7 +96,7 @@ public struct BridgeLog: Sendable {
             write(.debug, area, "\(line)\(input) → 0 em \(time)")
             return
         }
-        let why = LogText.firstLine(result.stderr).map { ": \($0)" } ?? ""
+        let why = Self.hidesOutput ? "" : LogText.firstLine(result.stderr).map { ": \($0)" } ?? ""
         if !result.timedOut, Self.expected.contains(result.exitCode) {
             write(.debug, area, "\(line)\(input) → \(result.exitCode) em \(time) (esperado)\(why)")
             return

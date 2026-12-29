@@ -134,15 +134,15 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kb-message-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let log = BridgeLog(file: LogFile(folder: folder), toSystem: false, home: "/Users/dev")
-        let failed = CommandResult(exitCode: 1, stderr: "")
-        for text in ["/segredo-marcado", "~/segredo-marcado", "--segredo-marcado=1", "segredo-marcado"] {
+        for text in ["~/zq71", "--zq71=1", "zq71"] {
+            let failed = CommandResult(exitCode: 1, stderr: "error: could not send \(text)")
             let base = CallRunner { isList($0) ? session(pid: pid) : failed }
             _ = await mac(LoggedRunner(base, log: log)).send(text, to: macID)
         }
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         let written = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
         #expect(written.contains("‹mensagem›"))
-        #expect(!written.contains("segredo-marcado"))
+        #expect(!written.contains("zq71"))
     }
 }
 

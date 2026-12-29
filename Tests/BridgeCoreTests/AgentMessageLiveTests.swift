@@ -20,3 +20,20 @@ private let liveSession = ProcessInfo.processInfo.environment["BRIDGE_LIVE_MESSA
         #expect(await sessions.list().sessions.filter { $0.cwd.hasSuffix("T12656-prova") }.count == 1)
     }
 }
+
+private let windowsMessage = ProcessInfo.processInfo.environment["BRIDGE_LIVE_WINDOWS_MESSAGE"]
+
+@Suite(.enabled(if: windowsMessage != nil)) struct AgentMessageWindowsLiveTests {
+    @Test func aWindowsAgentGetsTheMessage() async throws {
+        let parts = try String(contentsOfFile: #require(windowsMessage), encoding: .utf8).split(separator: "\n", maxSplits: 1).map(String.init)
+        let sessions = BackgroundSessions(device: .windows)
+        let named = await sessions.list().sessions.filter { $0.name == parts[0] && $0.kind == .background }
+        for session in named { print("antes:", session.shortID ?? "?", session.isAlive, String(describing: session.status), String(describing: session.state)) }
+        let id = try #require(named.count == 1 ? named[0].sessionID : nil)
+        guard parts.count == 2 else { return }
+        let start = ContinuousClock.now
+        let outcome = await sessions.send(parts[1], to: id)
+        print("resultado:", outcome, "em", ContinuousClock.now - start)
+        #expect(outcome == .delivered || outcome == .queued)
+    }
+}
