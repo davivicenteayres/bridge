@@ -63,7 +63,7 @@ struct Tone: ShapeStyle {
 
 struct ChannelsTint: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color {
-        Color(hex: environment.colorScheme == .dark ? 0xC4B5FD : 0x6D4FC9)
+        Color(hex: environment.colorScheme == .dark ? 0xC4B5FD : 0x43298F)
     }
 }
 

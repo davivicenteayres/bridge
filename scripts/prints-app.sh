@@ -84,6 +84,8 @@ shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-
 for section in agents bridge presets requests settings; do
   shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
 done
+shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
+shoot presets light "bridge-mac-presets-leave-$sha.png" --demo-leave-presets
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose --demo-scroll-to appearance-dark
 shoot settings dark "bridge-mac-appearance-dark-$sha.png" --demo-scroll-to appearance-dark
 shoot settings light "bridge-mac-appearance-light-$sha.png" --demo-scroll-to appearance-light
@@ -92,4 +94,4 @@ for section in agents bridge presets; do
     shoot "$section" "$theme" "bridge-mac-$section-$theme-maximo-$sha.png" --demo-text-size maximo
   done
 done
-echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) e Agentes, Ponte e Presets no Máximo."
+echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, um agente pronto e a pergunta ao sair dos Presets."

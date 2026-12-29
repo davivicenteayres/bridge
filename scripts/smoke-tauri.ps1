@@ -625,6 +625,32 @@ if ($Demo) {
       if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
     }
   }
+  $readyApp = Open-Bridge @("--demo", "--section", "agents", "--demo-ready")
+  try {
+    $page = Wait-Page $readyApp { param($seen) $seen -contains "pronto" } "com --demo-ready"
+    Save-Screen (Join-Path $shots "bridge-windows-ready-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-ready, um agente devia dizer 'pronto'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
+  }
+  $drafting = Open-Bridge @("--demo", "--section", "presets")
+  try {
+    $page = Wait-Page $drafting { param($seen) $seen -contains "Duplicar" } "antes de mexer no preset"
+    $button = [System.Windows.Automation.ControlType]::Button
+    $effort = @("baixo", "extra", "alto" | Where-Object { $null -ne (Find-Kind $drafting $_ $button) })[0]
+    if ($null -eq $effort) { Fail-Page $page "a aba Presets devia ter os botões do Esforço. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $effort
+    $tab = Find-Kind $drafting "Agentes" ([System.Windows.Automation.ControlType]::TabItem)
+    $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $title = "Descartar o que voc$([char]0xEA) mudou?"
+    $page = Wait-Page $drafting { param($seen) $seen -contains $title } "depois de sair dos Presets com um rascunho" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-presets-leave-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "sair dos Presets com um rascunho devia perguntar '$title'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $drafting.HasExited) { & taskkill /PID $drafting.Id /T /F | Out-Null }
+  }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {
     $item = "Copiar a pasta"

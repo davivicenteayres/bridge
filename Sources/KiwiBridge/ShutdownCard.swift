@@ -147,7 +147,12 @@ struct ShutdownCard: View {
             default: "Windows sem resposta"
             }
         let open = model.macTerminalAgents.count
-        let terminal = open == 0 ? "" : " Os \(open) abertos num terminal ficam como estão."
+        let terminal =
+            switch open {
+            case 0: ""
+            case 1: " O que está aberto num terminal fica como está."
+            default: " Os \(open) abertos num terminal ficam como estão."
+            }
         return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta.\(terminal)"
     }
 

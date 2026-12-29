@@ -60,6 +60,13 @@ import Testing
         #expect(failed.mac == story.mac)
     }
 
+    @Test func theReadyFlagShowsAnAgentWaitingForItsFirstMessage() {
+        let ready = story.told(by: ["KiwiBridge", "--demo", "--demo-ready"])
+        #expect(ready.sessions(on: .windows, now: now).map(\.shown) == [.working, .ready, .asleep, .waiting])
+        #expect(ready.seats(on: .windows).map(\.handle).contains("b2") == false)
+        #expect(ready.mac == story.mac)
+    }
+
     @Test func theMacSessionsShowAsTheEloSendsThem() {
         let sessions = story.sessions(on: .mac, now: now)
         #expect(sessions.map(\.shown) == [.waiting, .working])
