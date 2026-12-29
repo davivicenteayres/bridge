@@ -63,6 +63,7 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   }
   if (-not $found) { throw "em $WaitSeconds s a página não escreveu a linha 'Fluidez:' no log. O fim dele:`n$(Get-Tail)" }
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")
+  Select-String -LiteralPath $log -SimpleMatch "Guardar o tema levou" | ForEach-Object { Write-Output $_.Line }
   Push-Location (Join-Path $root "tauri")
   try {
     $judgeArgs = @((Join-Path $out "bridge.log"), (Join-Path $out "numeros.json"))

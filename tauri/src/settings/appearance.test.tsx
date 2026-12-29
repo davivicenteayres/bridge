@@ -5,6 +5,11 @@ import { AppearanceCardView } from "./AppearanceCard.tsx";
 import {
   appearanceTexts,
   followChoice,
+  modeChoice,
+  motionChoice,
+  paintThenSave,
+  textSizeChoice,
+  themeChoice,
   gridID,
   paintText,
   paintTheme,
@@ -15,6 +20,9 @@ import {
   themeBook,
   themeItems,
   themeNow,
+  type AppearanceChoice,
+  type AppearanceSource,
+  type AppearanceState,
   type AppearanceView,
   type ThemedRoot,
 } from "./appearance.ts";
@@ -274,4 +282,57 @@ test("the smoke asks for the same grids the page and the Mac name", () => {
   const smoke = readFileSync(new URL("../../../scripts/smoke-tauri.ps1", import.meta.url), "utf8");
   expect([gridID("dark"), gridID("light")]).toEqual(["appearance-dark", "appearance-light"]);
   expect(smoke).toContain('"--demo-scroll-to", "appearance-$side"');
+});
+
+const refused: AppearanceSource = {
+  read: () => Promise.reject(new Error("sem disco")),
+  chooseMode: () => Promise.reject(new Error("sem disco")),
+  chooseTheme: () => Promise.reject(new Error("sem disco")),
+  chooseTextSize: () => Promise.reject(new Error("sem disco")),
+  chooseMotion: () => Promise.reject(new Error("sem disco")),
+};
+
+const everyChoice: [string, AppearanceChoice | null, Partial<AppearanceView>][] = [
+  ["mode", modeChoice(refused, view, "escuro"), { mode: "escuro" }],
+  ["theme", themeChoice(refused, view, "dark", "ember-hollow"), { dark: "ember-hollow" }],
+  ["Bridge look", themeChoice(refused, view, "dark", "bridge"), { dark: null }],
+  ["text size", textSizeChoice(refused, view, "maximo"), { size: "maximo" }],
+  ["motion", motionChoice(refused, view, "reduzido"), { motion: "reduzido" }],
+];
+
+for (const [name, choice, change] of everyChoice) {
+  test(`choosing a ${name} paints before the save answers, and a failed save goes back and says why`, async () => {
+    if (choice === null) throw new Error("the choice changes nothing");
+    const shown: AppearanceState[] = [];
+    const painted: AppearanceView[] = [];
+    const done = paintThenSave(
+      view,
+      choice,
+      (state) => shown.push(state),
+      (each) => painted.push(each),
+    );
+    const next = { ...view, ...change };
+    expect(painted).toEqual([next]);
+    expect(shown).toEqual([{ state: "read", view: next, saving: true, problem: null }]);
+    await done;
+    expect(painted).toEqual([next, view]);
+    expect(shown.at(-1)).toEqual({ state: "read", view, saving: false, problem: "sem disco" });
+  });
+}
+
+test("a saved choice ends with what the core answered, and choosing the same again does nothing", async () => {
+  const answered = { ...view, dark: "ember-hollow" };
+  const shown: AppearanceState[] = [];
+  const source = { ...refused, chooseTheme: () => Promise.resolve(answered) };
+  const choice = themeChoice(source, view, "dark", "ember-hollow");
+  if (choice === null) throw new Error("the choice changes nothing");
+  await paintThenSave(
+    view,
+    choice,
+    (state) => shown.push(state),
+    () => {},
+  );
+  expect(shown.at(-1)).toEqual({ state: "read", view: answered, saving: false, problem: null });
+  expect(themeChoice(source, view, "light", "bridge")).toBeNull();
+  expect(modeChoice(source, view, "sistema")).toBeNull();
 });

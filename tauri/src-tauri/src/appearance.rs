@@ -42,13 +42,29 @@ pub fn choose_mode(
             "\"{word}\" não é um modo: só Sistema, Escuro ou Claro."
         ));
     };
-    let saved = settings.set_mode(mode)?;
-    if let Some(window) = app.get_webview_window(MAIN) {
+    let before = settings
+        .load()?
+        .appearance_mode
+        .unwrap_or(AppearanceMode::Sistema);
+    let window = app.get_webview_window(MAIN);
+    if let Some(window) = &window {
         window
             .set_theme(window_theme(mode))
-            .map_err(|why| format!("O modo foi guardado, mas a janela não trocou: {why}"))?;
+            .map_err(|why| format!("A janela não trocou de modo: {why}"))?;
     }
-    Ok(AppearanceView::of(&themes.0, &saved))
+    match settings.set_mode(mode) {
+        Ok(saved) => Ok(AppearanceView::of(&themes.0, &saved)),
+        Err(why) => {
+            if let Some(window) = &window
+                && let Err(stuck) = window.set_theme(window_theme(before))
+            {
+                return Err(format!(
+                    "{why} E a janela não voltou ao modo de antes: {stuck}"
+                ));
+            }
+            Err(why)
+        }
+    }
 }
 
 #[tauri::command]
