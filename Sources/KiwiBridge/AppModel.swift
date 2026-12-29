@@ -74,10 +74,10 @@ final class AppModel {
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool, builds: BuildApprovals? = nil) {
+    init(demo: Bool, builds: BuildApprovals? = nil, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
         isDemo = demo
         self.builds = builds
-        service = demo ? DemoService() : WindowsBridge(config: .live())
+        service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
@@ -391,6 +391,10 @@ final class AppModel {
         case refused(String)
         case needsPerson(SessionLaunch.PersonStep, folder: String)
         case failed(String)
+    }
+
+    func runningFolders(on computer: Computer) -> [String] {
+        Set((sessions(on: computer)?.sessions ?? []).filter { $0.kind == .background }.map(\.cwd)).sorted()
     }
 
     func folderChoices(on computer: Computer) async -> FolderChoices {

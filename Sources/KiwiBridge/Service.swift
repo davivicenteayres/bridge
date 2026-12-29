@@ -130,6 +130,10 @@ extension WindowsBridge: BridgeService {
 }
 
 final class DemoService: BridgeService {
+    private let onMac: [BackgroundSession]
+
+    init(onMac: [BackgroundSession] = DemoService.sampleMacSessions) { self.onMac = onMac }
+
     let state = DemoState()
 
     func status() async -> BridgeStatus {
@@ -238,7 +242,7 @@ final class DemoService: BridgeService {
         switch computer {
         case .mac:
             let parked = Set(await state.parked.map(\.sessionID))
-            let here = Self.sampleMacSessions + (await state.crossed).map(\.here).map(Self.macSession)
+            let here = onMac + (await state.crossed).map(\.here).map(Self.macSession)
             let ended = await state.ended
             return BackgroundSessionList(
                 device: .mac,

@@ -204,6 +204,13 @@ public struct FolderChoices: Sendable, Equatable {
         self.problem = problem
     }
 
+    public func keeping(_ chosen: String?) -> FolderChoices {
+        guard let chosen, !used.contains(chosen) else { return self }
+        var kept = self
+        kept.used.append(chosen)
+        return kept
+    }
+
     public static func onTheMac(remembered: [String], sessions: [BackgroundSession], store: DefaultFolderStore = DefaultFolderStore()) -> FolderChoices {
         var choices = FolderChoices()
         do { choices.standard = try store.folder() } catch { choices.problem = error.description }
