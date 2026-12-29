@@ -371,9 +371,57 @@ pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) 
             .any(|argument| argument.as_ref() == DEMO_FAILED_FLAG)
 }
 
-pub fn demo_runner(computer: Computer, count: usize, failed: bool) -> Arc<dyn CommandRunner> {
+pub const DEMO_READY_FLAG: &str = "--demo-ready";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemoTale {
+    Usual,
+    Failed,
+    Ready,
+}
+
+pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoTale {
+    let words: Vec<S> = arguments.into_iter().collect();
+    let has = |flag: &str| words.iter().any(|argument| argument.as_ref() == flag);
+    if wants_demo_failed(words.iter().map(AsRef::as_ref)) {
+        DemoTale::Failed
+    } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_READY_FLAG) {
+        DemoTale::Ready
+    } else {
+        DemoTale::Usual
+    }
+}
+
+pub fn demo_runner(computer: Computer, count: usize, tale: DemoTale) -> Arc<dyn CommandRunner> {
     let runner = DemoRunner::with_sessions(computer, count);
-    Arc::new(if failed { runner.with_failed() } else { runner })
+    Arc::new(match tale {
+        DemoTale::Usual => runner,
+        DemoTale::Failed => runner.with_failed(),
+        DemoTale::Ready => runner.with_ready(),
+    })
+}
+
+fn demo_job_home() -> PathBuf {
+    demo_data_dir().join("home")
+}
+
+pub fn write_demo_ready(home: &Path) -> std::io::Result<()> {
+    for told in demo_story().windows {
+        let Some(short) = told.short.filter(|_| told.state == "blocked") else {
+            continue;
+        };
+        let job = home.join(".claude").join("jobs").join(short);
+        std::fs::create_dir_all(&job)?;
+        std::fs::write(
+            job.join("state.json"),
+            r#"{"needs":"send a prompt to start"}"#,
+        )?;
+    }
+    Ok(())
+}
+
+pub fn prepare_demo_ready() -> std::io::Result<()> {
+    write_demo_ready(&demo_job_home())
 }
 
 pub const fn demo_home(computer: Computer) -> &'static str {
@@ -384,7 +432,15 @@ pub const fn demo_home(computer: Computer) -> &'static str {
 }
 
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
-    let host = ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+    demo_sessions_at(computer, runner, &demo_job_home())
+}
+
+fn demo_sessions_at(computer: Computer, runner: Arc<dyn CommandRunner>, home: &Path) -> Sessions {
+    let mut host =
+        ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+    if home.is_dir() {
+        host.home = home.to_str().map(str::to_owned);
+    }
     Sessions::new(host, runner)
 }
 
@@ -868,6 +924,24 @@ impl DemoRunner {
         }
     }
 
+    #[must_use]
+    pub fn with_ready(self) -> Self {
+        let mut sessions = self
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for session in sessions
+            .iter_mut()
+            .filter(|session| session.state == "blocked")
+        {
+            session.seat = None;
+        }
+        Self {
+            computer: self.computer,
+            sessions: Mutex::new(sessions),
+        }
+    }
+
     fn every_session() -> Vec<DemoSession> {
         demo_story()
             .windows
@@ -1104,7 +1178,7 @@ mod tests {
     use crate::sessions::{SessionResume, SessionStart, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT, false);
+        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT, DemoTale::Usual);
         (
             demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
@@ -1396,12 +1470,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_ready_flag_shows_an_agent_waiting_for_its_first_message() {
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-ready"]),
+            DemoTale::Ready
+        );
+        assert_eq!(demo_tale(["bridge", "--demo-ready"]), DemoTale::Usual);
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-failed"]),
+            DemoTale::Failed
+        );
+        let home = std::env::temp_dir().join(format!("kb-demo-ready-{}", std::process::id()));
+        write_demo_ready(&home).unwrap();
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, DemoTale::Ready);
+        let shown = view(
+            &demo_sessions_at(Computer::Windows, runner, &home)
+                .list()
+                .await,
+        );
+        let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
+        assert_eq!(states, [Shown::Working, Shown::Ready, Shown::Asleep]);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[tokio::test]
     async fn only_the_failed_flag_turns_the_sleeping_session_into_a_failed_one() {
         assert!(wants_demo_failed(["bridge", "--demo", "--demo-failed"]));
         assert!(!wants_demo_failed(["bridge", "--demo-failed"]));
         assert!(!wants_demo_failed(["bridge", "--demo"]));
-        for (failed, third) in [(false, Shown::Asleep), (true, Shown::Failed)] {
-            let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, failed);
+        for (tale, third) in [
+            (DemoTale::Usual, Shown::Asleep),
+            (DemoTale::Failed, Shown::Failed),
+        ] {
+            let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, tale);
             let shown = view(&demo_sessions(Computer::Windows, runner).list().await);
             let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
             assert_eq!(states, [Shown::Working, Shown::NeedsYou, third]);
@@ -1411,7 +1512,7 @@ mod tests {
     #[tokio::test]
     async fn the_demo_lists_as_many_sessions_as_asked() {
         for count in 0..=DEMO_SESSIONS_MAX {
-            let runner = demo_runner(Computer::Mac, count, false);
+            let runner = demo_runner(Computer::Mac, count, DemoTale::Usual);
             let shown = view(&demo_sessions(Computer::Mac, runner).list().await);
             assert_eq!(shown.problem, None, "{count}");
             assert_eq!(
@@ -1647,7 +1748,7 @@ mod tests {
 
     #[tokio::test]
     async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
-        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, false);
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, DemoTale::Usual);
         let sessions = demo_sessions(Computer::Windows, runner);
         let list = sessions.list().await;
         let shown = view(&list);

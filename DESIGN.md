@@ -33,7 +33,7 @@ Um app do macOS 26, com o vidro do sistema (Liquid Glass) e os personagens do Ki
 | Certo, ligado, "você está aqui", trabalhando | `.green` |
 | Aviso, precisa de você, esperando a pessoa | `.orange` |
 | Erro, falhou | `.red` |
-| Selo do Kiwi Channels | `#C4B5FD`, fundo na mesma cor a 14% |
+| Selo do Kiwi Channels | `#C4B5FD` no escuro e, no claro do Mac, `#43298F` (o `#6D4FC9` ficava abaixo de 4,5 de contraste em cima do fundo colorido); fundo na mesma cor a 14% |
 
 Hex fixo só existe em dois lugares: as cores dos papéis (§5) e o selo do Channels. O resto vem do sistema.
 
