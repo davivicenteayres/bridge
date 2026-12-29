@@ -298,9 +298,13 @@ jobs:
           path: tauri/target/smoke
           if-no-files-found: ignore
           retention-days: 7
+      - name: walk the whole route once, since the first pass of a machine is slow; its times go to the summary and fail nothing
+        if: steps.smoke_windows.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -WarmUp -TurnOnMotion
       - name: trace the smoothness of the demo on Windows, measured by the page itself
         id: trace
-        if: steps.smoke_windows.outcome == 'success'
         shell: pwsh
         working-directory: .
         run: ./scripts/trace-tauri.ps1 -TurnOnMotion

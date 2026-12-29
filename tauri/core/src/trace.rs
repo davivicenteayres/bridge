@@ -103,6 +103,7 @@ pub enum TraceStop {
     Ready,
     Step { index: usize },
     Report,
+    Error,
 }
 
 pub fn stopped_line(stop: TraceStop) -> Result<String, String> {
@@ -120,6 +121,7 @@ pub fn stopped_line(stop: TraceStop) -> Result<String, String> {
             "o relatório não chegou ao log (o núcleo recusou ou a página falhou ao montar)."
                 .to_owned()
         }
+        TraceStop::Error => "a página deu um erro durante o roteiro.".to_owned(),
     };
     Ok(format!("{TRACE_STOPPED_PREFIX}{why}"))
 }
@@ -341,6 +343,12 @@ mod tests {
         );
         assert!(stopped_line(TraceStop::Ready)?.starts_with(TRACE_STOPPED_PREFIX));
         assert!(stopped_line(TraceStop::Report)?.starts_with(TRACE_STOPPED_PREFIX));
+        assert_eq!(
+            stopped_line(
+                serde_json::from_str(r#"{"at":"error"}"#).map_err(|error| error.to_string())?
+            )?,
+            "Fluidez parou: a página deu um erro durante o roteiro."
+        );
         assert!(stopped_line(TraceStop::Step { index: ROUTE.len() }).is_err());
         assert!(serde_json::from_str::<TraceStop>(r#"{"at":"step","index":1,"why":"x"}"#).is_err());
         assert!(serde_json::from_str::<TraceStop>(r#"{"at":"C:\Users"}"#).is_err());

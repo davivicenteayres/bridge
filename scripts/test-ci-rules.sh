@@ -113,7 +113,8 @@ for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMo
   in_job tauri-smoke "run: ./scripts/trace-tauri.ps1 $run"
 done
 [ "$(job tauri-weigh | grep '^        run: ' | head -1)" = "        run: ./scripts/warm-tauri.ps1" ] || broken "o tauri-weigh abre o app uma vez antes de medir: a primeira abertura da máquina não conta (T12911)"
-[ "$(job tauri-smoke | grep -oE 'run: ./scripts/(smoke|trace)-tauri.ps1' | uniq | tr '\n' '|')" = "run: ./scripts/smoke-tauri.ps1|run: ./scripts/trace-tauri.ps1|" ] || broken "o trace vem depois do smoke, na mesma máquina: numa que acabou de ligar, os quadros atrasam sem culpa da página (T12911)"
+traced=$(job tauri-smoke | grep -oE '^        run: ./scripts/(smoke|trace)-tauri.ps1.*' | sed 's#^        run: ./scripts/##' | tr '\n' '|')
+[ "$traced" = "smoke-tauri.ps1 10 -Demo -Tray|trace-tauri.ps1 -WarmUp -TurnOnMotion|trace-tauri.ps1 -TurnOnMotion|trace-tauri.ps1 -Glass mica -TurnOnMotion|trace-tauri.ps1 -Glass acrylic -TurnOnMotion|" ] || broken "depois do smoke vem um trace de aquecimento, um só, e os três que contam: a primeira passagem de uma máquina é lenta (T12911): $traced"
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 [ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri e prints: $ci_ok_needs"
