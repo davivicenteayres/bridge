@@ -65,24 +65,35 @@ extension NativeCrossingOps {
         guard let room = Self.room(first.channel, config: FileManager.default.contents(atPath: macSide.onMac(".kiwi/config.json"))) else {
             throw .refused(Self.unknownChannel(a.handle), twin: false)
         }
-        let seat = CrossingSeat(channelCode: room.code, roomId: room.roomId, windowsAlias: first.channel, macAlias: first.channel)
+        let there: WindowsCommands.Channel?
+        switch await windows.channel(first.channel) {
+        case .failure(let problem): throw .refused("Não consegui olhar o canal no Windows: \(problem)", twin: false)
+        case .success(let found): there = found
+        }
+        let windowsAlias = CrossingSeat.freeAlias(first.channel, roomId: room.roomId, takenBy: there?.roomId)
+        let seat = CrossingSeat(channelCode: room.code, roomId: room.roomId, windowsAlias: windowsAlias, macAlias: first.channel)
         var traveller = a
         traveller.handle = first.handle
         traveller.seat = seat
         if let problem = traveller.problem { throw .refused(problem, twin: false) }
         let key = macSide.keyPath(traveller, seat)
-        var files = [CrossingFile(kind: .key, windowsPath: key, macPath: macSide.onMac(key))]
-        switch await windows.channel(first.channel) {
-        case .failure(let problem): throw .refused("Não consegui olhar o canal no Windows: \(problem)", twin: false)
-        case .success(let there?) where there.roomId != room.roomId: break
-        case .success:
-            let cursor = macSide.cursorPath(first.channel, traveller)
-            files += [
-                CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macSide.onMac(cursor), optional: true),
-                CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macSide.onMac(cursor + ".seen"), optional: true),
-            ]
-        }
+        let cursor = macSide.cursorPath(windowsAlias, traveller), macCursor = macSide.onMac(macSide.cursorPath(first.channel, traveller))
+        let files = [
+            CrossingFile(kind: .key, windowsPath: key, macPath: macSide.onMac(key)),
+            CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macCursor, optional: true),
+            CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macCursor + ".seen", optional: true),
+        ]
         return JoinedSeat(handle: first.handle, seat: seat, files: files)
+    }
+
+    public func freeOldSeatOnMac(_ a: CrossingAgent) async {
+        guard let seat = a.seat else { return }
+        let held = await seats(on: .mac)
+        guard case .seats(let seats) = held, !seats.contains(where: { $0.handle == a.handle && $0.channel == seat.macAlias && $0.running }) else { return }
+        _ = await BridgeLog.probe(BridgeLog.noSuchObject) {
+            await macSide.local(
+                macSide.mac.kiwi, ["-c", seat.macAlias, "--as", a.handle, "seat", "release", "--stale", "--force"], timeout: .seconds(15))
+        }
     }
 
     static func room(_ alias: String, config: Data?) -> WindowsCommands.Channel? {

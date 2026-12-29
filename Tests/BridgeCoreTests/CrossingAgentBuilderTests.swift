@@ -104,9 +104,10 @@ private func tempURL(_ name: String) -> URL {
 
     @Test func macAliasBySameRoom() {
         let mac = Data(#"{"channels":{"equipe":{"roomId":"room0123","code":"x"}}}"#.utf8)
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: mac) == "equipe")
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", config: mac) == nil)
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: nil) == nil)
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", or: "team", config: mac) == "equipe")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", or: "team", config: mac) == "team")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", or: "equipe", config: mac) == "equipe-room", "o nome já é de outra sala")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", or: "team", config: nil) == "team")
     }
 
     @Test func presetFromTheShortcutThenTheSeatRole() {

@@ -103,11 +103,13 @@ extension CrossingAgent {
     }
 
     private var seatIsBack: String {
-        if joinedOnMac { return rejoinFirst }
+        if joinedOnMac { return rejoinFirst(\.windowsAlias) }
         return seat == nil ? "" : "Teu assento no canal já está ligado a este agente, como \(handle): não precisa de `kiwi join`. "
     }
 
-    var rejoinFirst: String {
-        rejoinCommand.map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
+    var rejoinFirst: String { rejoinFirst(\.macAlias) }
+
+    private func rejoinFirst(_ alias: KeyPath<CrossingSeat, String>) -> String {
+        rejoinCommand(alias).map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
     }
 }

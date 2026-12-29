@@ -221,6 +221,10 @@ final class FakeMac: CommandRunner {
                 state.withLock { $0.log.append("mac seat hold") }
                 return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_macmacmacmacmacmacmacmac\n")
             }
+            if arguments.contains("release") {
+                state.withLock { $0.log.append("mac seat release") }
+                return CommandResult(exitCode: 0)
+            }
             let bound = state.withLock { $0.alive }
             if let seats = state.withLock({ $0.seats }) { return CommandResult(exitCode: 0, stdout: seats) }
             let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
@@ -361,7 +365,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(order == order.sorted(), "\(world.windows.log)")
         let release = indexes(world.windows.log, ["remove \(nativeConversation)", "removeJob 7f3c2a10", "git update-ref"])
         #expect(!release.contains(-1) && release.allSatisfy { $0 > order.last ?? 0 }, "\(world.windows.log)")
-        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
+        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
 
         #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
         #expect(FileManager.default.contents(atPath: "\(world.mac.home)/\(nativeKey)") == Data(#"{"key":"secreta"}"#.utf8))

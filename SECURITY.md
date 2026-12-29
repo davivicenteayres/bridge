@@ -166,7 +166,7 @@ Permissão nova, plugin novo ou endereço novo na CSP muda esta seção no mesmo
 ## 9. Limites conhecidos
 
 - **Revogar o Windows no Channels** pode cortar um agente que foi pro Mac: a chave dele nasceu lá.
-- **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join <código> --as <nome>`). Sozinho ele não abre nada sem a chave do membro. O `--as` é o que faz o `kiwi` usar a chave que a travessia levou: sem ele, o `kiwi` inventa outro nome e pede uma entrada nova ao dono (T3346).
+- **O código de entrada do canal** aparece na linha de comando do Claude no Mac durante a chegada (na mensagem que diz pro agente rodar `kiwi join <código> <apelido> --as <nome>`). Sozinho ele não abre nada sem a chave do membro. O `--as` é o que faz o `kiwi` usar a chave que a travessia levou: sem ele, o `kiwi` inventa outro nome e pede uma entrada nova ao dono (T3346).
 - **Depois da volta**, o `kiwi` do Mac guarda um registro velho do assento do agente. Ele não serve pra nada sem a chave, e a Bridge não limpa porque a limpeza do `kiwi` soltaria os de outros agentes também.
 - **O `ssh`** confia nas chaves e no `known_hosts` que a pessoa configurou. A Bridge não muda nenhum dos dois.
 - **O código de 6 dígitos do registro** é a única coisa que liga a chave que chega ao Windows da pessoa. Quem aceita sem conferir os dois códigos pode registrar a chave de outro programa que fale pelo elo. Pra o código não trocar enquanto a pessoa confere, um segundo pedido com um cartão aberto fecha os dois e nada é registrado, e o código também aparece na caixa do Touch ID.

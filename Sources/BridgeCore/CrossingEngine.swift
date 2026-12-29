@@ -30,6 +30,7 @@ public protocol CrossingOps: Sendable {
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 
+    func freeOldSeatOnMac(_ agent: CrossingAgent) async
     func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat?
     func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError)
@@ -47,6 +48,7 @@ public protocol CrossingOps: Sendable {
 
 extension CrossingOps {
     public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool { try await moveToWindows(file) }
+    public func freeOldSeatOnMac(_ agent: CrossingAgent) async {}
     public func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? { nil }
     public func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) {}
 }
@@ -139,7 +141,10 @@ public actor CrossingEngine {
                 }
             }
         }
-        try await step(.startOnMac, &r, onEvent) { r in r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt) }
+        try await step(.startOnMac, &r, onEvent) { r in
+            await self.ops.freeOldSeatOnMac(a)
+            r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt)
+        }
         try await step(.waitForSeat, &r, onEvent) { _ in try await self.waitForSeat(a) }
         await arrive(&r, onEvent)
     }

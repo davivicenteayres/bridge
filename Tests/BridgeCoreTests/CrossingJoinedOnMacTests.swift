@@ -156,7 +156,7 @@ import Testing
         #expect(world.onWindows(Self.key) && world.onWindows(".kiwi/cursors/team/b7"))
         #expect(!FileManager.default.fileExists(atPath: "\(world.mac.home)/\(Self.key)"), "a chave nunca fica nos dois")
         let resumed = world.windows.state.withLock { $0.resumedWith }
-        #expect(resumed.last?.contains("`kiwi join mc2-team_1 --as b7`") == true)
+        #expect(resumed.last?.contains("`kiwi join mc2-team_1 team --as b7`") == true)
         #expect(!(resumed + world.windows.log + world.mac.log).contains { $0.contains("secreta") })
         #expect(!world.windows.log.contains { $0.contains("seat bind") })
     }
@@ -197,17 +197,29 @@ import Testing
         #expect(!world.mac.log.contains("mac stop") && !world.onWindows(Self.key))
     }
 
-    @Test func aWindowsWhereThatNameIsAnotherChannelKeepsItsReadPosition() async throws {
+    @Test func aWindowsWhereThatNameIsAnotherChannelGetsAnotherName() async throws {
         let (world, _, dir) = try await world()
         defer {
             try? FileManager.default.removeItem(atPath: world.root)
             try? FileManager.default.removeItem(at: dir)
         }
-        func kinds() async throws -> [CrossingFile.Kind]? { try await world.ops.joinedSeat(world.agent)?.files.map(\.kind) }
-        #expect(try await kinds() == [.key, .cursor, .seen])
-        world.windows.state.withLock { $0.room = "beefbeefbeef" }
-        #expect(try await kinds() == [.key, .cursor, .seen])
-        world.windows.state.withLock { $0.room = "0123456789ab" }
-        #expect(try await kinds() == [.key])
+        for (room, alias) in [(nil, "team"), ("beefbeefbeef", "team"), ("0123456789ab", "team-beef")] as [(String?, String)] {
+            world.windows.state.withLock { $0.room = room }
+            let joined = try #require(try await world.ops.joinedSeat(world.agent))
+            #expect(joined.seat.windowsAlias == alias && joined.seat.macAlias == "team")
+            #expect(joined.files.map(\.windowsPath) == [Self.key, ".kiwi/cursors/\(alias)/b7", ".kiwi/cursors/\(alias)/b7.seen"])
+            #expect(joined.files[1].macPath.hasSuffix("/.kiwi/cursors/team/b7"))
+        }
+    }
+
+    @Test func theOldHeldSeatIsFreedBeforeTheAgentOpensAgainOnTheMac() async throws {
+        let world = try await NativeWorld()
+        let (engine, dir) = try world.engine()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        _ = try await engine.cross(world.agent).get()
+        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
     }
 }

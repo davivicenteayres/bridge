@@ -6,6 +6,11 @@ public struct CrossingSeat: Sendable, Codable, Equatable {
     public var windowsAlias: String
     public var macAlias: String
 
+    static func freeAlias(_ alias: String, roomId: String, takenBy other: String?) -> String {
+        guard let other, other != roomId else { return alias }
+        return "\(alias.prefix(27))-\(roomId.prefix(4))"
+    }
+
     public init(channelCode: String, roomId: String, windowsAlias: String, macAlias: String) {
         self.channelCode = channelCode
         self.roomId = roomId
@@ -63,7 +68,11 @@ public struct CrossingAgent: Sendable, Equatable {
 
     public var sessionName: String? { BackgroundSessions.keptNameProblem(tab) == nil ? tab : nil }
 
-    public var rejoinCommand: String? { seat.map { "kiwi join \($0.channelCode) --as \(handle)" } }
+    public var rejoinCommand: String? { rejoinCommand(\.macAlias) }
+
+    func rejoinCommand(_ alias: KeyPath<CrossingSeat, String>) -> String? {
+        seat.map { "kiwi join \($0.channelCode) \($0[keyPath: alias]) --as \(handle)" }
+    }
 
     static func isName(_ s: String) -> Bool {
         !s.isEmpty && s.count <= 64 && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }
