@@ -21,6 +21,7 @@ Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, IntPtr title);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 '@
 $script:borderSaid = $false
 $settleMs = 600
@@ -473,6 +474,28 @@ function Invoke-Named($page, [string]$name) {
   throw "o botão '$name' não aceita ser apertado pela acessibilidade."
 }
 
+function Open-List($page, [string]$name) {
+  $combo = [System.Windows.Automation.ControlType]::ComboBox
+  $list = Find-Kind $page.App $name $combo
+  if ($null -eq $list) { Fail-Page $page "a acessibilidade n$([char]0xE3)o achou a lista '$name'. O que ela diz: $($page.Texts -join ' | ')" }
+  $box = $list.Current.BoundingRectangle
+  Set-Pointer ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+  Start-Sleep -Milliseconds 300
+  Send-Mouse 0x0002
+  Start-Sleep -Milliseconds 100
+  Send-Mouse 0x0004
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  $state = "sem estado"
+  while ($clock.Elapsed.TotalSeconds -lt 5) {
+    $pattern = $null
+    $list = Find-Kind $page.App $name $combo
+    if ($null -ne $list -and $list.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $state = "$($pattern.Current.ExpandCollapseState)" }
+    if ($state -eq "Expanded") { return }
+    Start-Sleep -Milliseconds 200
+  }
+  throw "cliquei na lista '$name' e ela n$([char]0xE3)o abriu em 5 s (estado: $state)."
+}
+
 function Get-WebViewCount {
   return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
 }
@@ -499,6 +522,136 @@ function Test-ReopenAfterKill([string[]]$arguments, [string]$label, [double[]]$w
     }
   }
   Write-Output "aberta $($rounds.Count) vezes logo depois de um taskkill /F ($label, morta $($waits -join '/') s depois de abrir), a Bridge não caiu. Processos do WebView2 de pé a cada abertura: $($seen -join ' ')."
+}
+
+function Get-CloseLines([string]$file, [datetime]$since) {
+  try { return @(Get-LinesSince $file $since) }
+  catch { return @() }
+}
+
+function Wait-Closed([System.Diagnostics.Process]$app, [IntPtr]$window, [string]$file, [datetime]$asked, [System.Diagnostics.Stopwatch]$clock, [string]$how) {
+  $noteLimit = 5
+  $exitLimit = 9
+  $noted = $null
+  $gone = $null
+  $lines = @()
+  while (-not $app.HasExited -and $clock.Elapsed.TotalSeconds -lt $noteLimit -and ($null -eq $noted -or $null -eq $gone)) {
+    if ($null -eq $noted) {
+      $lines = @(Get-CloseLines $file $asked)
+      if (@($lines | Where-Object { $_.Contains("Fechando: sair.") }).Count -gt 0) { $noted = [math]::Round($clock.Elapsed.TotalSeconds, 2) }
+    }
+    if ($null -eq $gone -and -not [Smoke.Snap]::IsWindowVisible($window)) { $gone = [math]::Round($clock.Elapsed.TotalSeconds, 2) }
+    Start-Sleep -Milliseconds 20
+  }
+  if (-not $app.HasExited -and ($null -eq $noted -or $null -eq $gone)) {
+    $missing = @(if ($null -eq $noted) { "o 'Fechando: sair.' no log" }; if ($null -eq $gone) { "a janela fora da tela" })
+    throw "$how, em $noteLimit s faltou $($missing -join ' e '). O bridge.log desde o pedido ($file):`n$($lines -join "`n")"
+  }
+  $rest = [int][math]::Max(0, $exitLimit * 1000 - $clock.Elapsed.TotalMilliseconds)
+  if (-not $app.WaitForExit($rest)) {
+    $alive = @(Get-PageProcesses $app.Id | ForEach-Object { "$($_.ProcessId) (filho de $($_.ParentProcessId))" })
+    $pages = if ($alive.Count -gt 0) { $alive -join ', ' } else { "nenhum" }
+    $said = @(Get-CloseLines $file $asked | Select-Object -Last 25)
+    throw "$how, o app (pid $($app.Id)) não saiu em $exitLimit s. Processos do WebView2 dele ainda vivos: $pages. O bridge.log desde o pedido:`n$($said -join "`n")"
+  }
+  $notedSaid = if ($null -eq $noted) { "saiu antes de eu ler o log" } else { "'Fechando' no log em $noted s" }
+  $goneSaid = if ($null -eq $gone) { "saiu antes de eu olhar a janela" } else { "janela fora da tela em $gone s" }
+  Write-Host "o fechar, ${how}: o app saiu $([math]::Round($clock.Elapsed.TotalSeconds, 2)) s depois do pedido; $goneSaid; $notedSaid."
+}
+
+function Test-QuitAndReopen([int]$time) {
+  $realLog = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
+  $sign = "Fechar a janela"
+  $started = @()
+  $old = Open-Bridge
+  $started += $old
+  try {
+    $page = Wait-Page $old { param($seen) $seen -contains $sign } "antes do 'Sair' da bandeja" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "a Bridge de verdade devia mostrar o botão '$sign' antes do 'Sair'. O que ela diz: $($page.Texts -join ' | ')" }
+    $old.Refresh()
+    $window = $old.MainWindowHandle
+    $bar = [Smoke.Snap]::FindWindow("tray_icon_app", [IntPtr]::Zero)
+    if ($bar -eq [IntPtr]::Zero) { throw "não achei a janela do ícone da bandeja da Bridge." }
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    Set-Pointer ([int]($area.Left + $area.Width / 2)) ([int]($area.Top + $area.Height / 2))
+    if (-not [Smoke.Snap]::PostMessage($bar, 6002, [IntPtr]::Zero, [IntPtr]0x0205)) { throw "o ícone da bandeja não recebeu o clique direito." }
+    if (-not (Wait-WindowMenu $true)) { throw "o clique direito no ícone da bandeja devia abrir o menu." }
+    Start-Sleep -Milliseconds 300
+    $asked = Get-Date
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    [System.Windows.Forms.SendKeys]::SendWait("{UP}{ENTER}")
+    $new = @()
+    $overlap = 0
+    foreach ($click in 1..2) {
+      $one = Open-Bridge
+      $started += $one
+      $new += $one
+      if (-not $old.HasExited) { $overlap++ }
+    }
+    Wait-Closed $old $window $realLog $asked $clock "pelo 'Sair' da bandeja"
+    while ($clock.Elapsed.TotalSeconds -lt 30 -and @($new | Where-Object { -not $_.HasExited }).Count -ne 1) { Start-Sleep -Milliseconds 100 }
+    $kept = @($new | Where-Object { -not $_.HasExited })
+    $left = @($new | Where-Object { $_.HasExited })
+    if ($kept.Count -ne 1) { throw "aberta duas vezes logo depois do 'Sair', devia ficar uma Bridge, e ficaram $($kept.Count). $(($new | ForEach-Object { Get-Stderr $_ }) -join "`n")" }
+    if ($left[0].ExitCode -ne 0) { Stop-Exited $left[0] "das duas abertas logo depois do 'Sair', a que não ficou devia sair com 0" }
+    $page = Wait-Page $kept[0] { param($seen) $seen -contains $sign } "aberta logo depois do 'Sair'" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "aberta logo depois do 'Sair', a Bridge devia aparecer com o botão '$sign'. O que ela diz: $($page.Texts -join ' | ')" }
+    $said = @(Get-LinesSince $realLog $asked)
+    $opened = @($said | Where-Object { $_.Contains("abriu (pid") })
+    $lost = @($said | Where-Object { $_.Contains("A abertura anterior") })
+    if ($opened.Count -ne 1) { throw "depois do 'Sair', o log devia ter uma abertura, e tem $($opened.Count):`n$($said -join "`n")" }
+    if ($lost.Count -gt 0) { throw "depois de um 'Sair' que terminou, a Bridge nova não devia reclamar da anterior:`n$($lost -join "`n")" }
+    $took = @($said | Where-Object { $_.Contains("Fechou em ") })
+    if ($took.Count -ne 1) { throw "o log devia dizer uma vez quanto o fechar levou:`n$($said -join "`n")" }
+    Write-Output "'Sair' e abrir logo, vez ${time}: das 2 aberturas, $overlap com a antiga ainda de pé; ficou uma Bridge, à vista, e a outra saiu com 0. $($took[0])"
+  }
+  finally {
+    foreach ($one in $started) {
+      if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
+      if (-not $one.WaitForExit(10000)) { throw "a Bridge (pid $($one.Id)) não fechou em 10 s depois do taskkill /F." }
+    }
+  }
+}
+
+function Test-WaitForTheOld {
+  $sign = "Fechar a janela"
+  $realLog = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
+  $made = $false
+  $place = [System.Threading.Mutex]::new($true, "Local\kiwibridge-uma-so-lugar", [ref]$made)
+  if (-not $made) { throw "o lugar da Bridge já tinha dono antes do teste da espera." }
+  $notice = [System.Threading.EventWaitHandle]::new($true, [System.Threading.EventResetMode]::ManualReset, "Local\kiwibridge-uma-so-fechando")
+  $held = $true
+  $late = $null
+  $new = $null
+  try {
+    $notice.Set() | Out-Null
+    $late = Open-Bridge
+    $page = Wait-Page $late { param($seen) @($seen | Where-Object { $_.Contains("terminou de sair") }).Count -gt 0 } "com uma Bridge que não acaba de fechar" $false
+    if (-not $page.Ready) { Fail-Page $page "passado o prazo, a Bridge nova devia mostrar a mensagem de que a antiga ainda não terminou de sair. O que ela diz: $($page.Texts -join ' | ')" }
+    Save-Screen (Join-Path $shots "bridge-windows-still-closing-$sha.png")
+    Write-Output "com a antiga presa no fechar, a nova mostrou a mensagem em $($page.Waited) s."
+    $late.Refresh()
+    $late.CloseMainWindow() | Out-Null
+    if (-not $late.WaitForExit(5000)) { throw "fechada a mensagem, a Bridge nova devia sair." }
+
+    $asked = Get-Date
+    $new = Open-Bridge
+    Start-Sleep -Seconds 3
+    if ($new.HasExited) { Stop-Exited $new "com a antiga fechando, a Bridge nova devia esperar, e saiu" }
+    if (@(Get-LinesSince $realLog $asked).Count -gt 0) { throw "com a antiga fechando, a Bridge nova devia esperar antes de abrir, e já escreveu no log." }
+    $place.ReleaseMutex()
+    $held = $false
+    $freed = Get-Date
+    $page = Wait-Page $new { param($seen) $seen -contains $sign } "depois de a antiga sair" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "com o lugar livre, a Bridge que esperava devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
+    Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
+  }
+  finally {
+    foreach ($one in @($late, $new)) { if ($null -ne $one -and -not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null } }
+    if ($held) { $place.ReleaseMutex() }
+    $place.Dispose()
+    $notice.Dispose()
+  }
 }
 
 $app = if ($Demo) { Open-Bridge @("--demo") } else { Open-Bridge }
@@ -533,15 +686,11 @@ try {
   $left = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   if ($Demo -and -not (Test-Path -LiteralPath $left)) { throw "na demonstração, a pasta $left devia existir com o app aberto." }
   $closeLog = Get-AppLog $app $Demo.IsPresent
+  $closeWindow = $app.MainWindowHandle
   $closeAsked = Get-Date
   $closing = [System.Diagnostics.Stopwatch]::StartNew()
   if (-not $app.CloseMainWindow()) { throw "o app não recebeu o pedido de fechar." }
-  if (-not $app.WaitForExit(5000)) {
-    $said = @(Get-LinesSince $closeLog $closeAsked | Select-Object -Last 25)
-    $story = if ($said.Count -gt 0) { $said -join "`n" } else { "nenhuma linha depois do pedido ($closeLog)." }
-    throw "o app (pid $($app.Id)) não fechou em 5 s depois do pedido. O bridge.log desde o pedido:`n$story"
-  }
-  Write-Output "o fechar: o app saiu $([math]::Round($closing.Elapsed.TotalSeconds, 2)) s depois do pedido."
+  Wait-Closed $app $closeWindow $closeLog $closeAsked $closing "pelo X da janela"
   if ($Demo -and (Test-Path -LiteralPath $left)) { throw "a demonstração fechou e deixou a pasta $left pra trás." }
   Write-Output "a Bridge em Tauri abriu, ficou de pé $Seconds s, disse '$wanted' e fechou (pid $($app.Id))."
 }
@@ -611,11 +760,14 @@ if ($Demo) {
     # T11310: com a folha aberta, os botões vão pro dialog (#11526), no mesmo canto, e a
     # janela dos snap layouts continua por cima do maximizar.
     [void](Test-SnapOverlay $sheet "com a folha '$title' aberta" "bridge-windows-snap-hover-sheet-$sha.png")
+    Open-List $page "Pasta"
+    Save-Screen (Join-Path $shots "bridge-windows-new-session-folders-$sha.png")
+    Set-Pointer 0 0
   }
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
-  foreach ($section in @("agents", "bridge", "presets", "settings")) {
+  foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
     $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
     try {
       $page = Wait-Page $alone { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-no-channels, na aba '$section'"
@@ -623,6 +775,11 @@ if ($Demo) {
       if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
       $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
       if ($said.Count -gt 0) { Fail-Page $page "sem o Channels, a aba '$section' ainda fala dele: $($said -join ' | ')" }
+      if ($section -eq "requests") {
+        $optional = @($page.Texts | Where-Object { $_ -like "*opcional*Kiwi Channels*" })
+        $asked = @($page.Texts | Where-Object { $_ -eq "Um agente pede um build no Mac" })
+        if ($optional.Count -eq 0 -or $asked.Count -gt 0) { Fail-Page $page "sem o Channels, os Pedidos deviam dizer que s$([char]0xE3)o opcionais, sem nenhum pedido. O que ela diz: $($page.Texts -join ' | ')" }
+      }
     }
     finally {
       if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
@@ -1131,6 +1288,8 @@ if ($Tray) {
     if (-not $open.HasExited) { & taskkill /PID $open.Id /T /F | Out-Null }
     if (-not $open.WaitForExit(10000)) { throw "a Bridge de verdade (pid $($open.Id)) não fechou em 10 s." }
   }
+  foreach ($time in 1..2) { Test-QuitAndReopen $time }
+  Test-WaitForTheOld
   $stopped = Count-Log "parou: a janela"
   $hidden = Open-Bridge @("--na-bandeja")
   try {

@@ -319,7 +319,19 @@ pub fn demo_webview_dir() -> PathBuf {
 pub const FORGET_TRIES: u32 = 15;
 pub const FORGET_WAIT: Duration = Duration::from_millis(200);
 
+pub const WEBVIEW_PATIENCE: Duration = Duration::from_secs(5);
+
+fn wait_for_the_webview() {
+    #[cfg(windows)]
+    match bridge_win_sys::wait_for_children("msedgewebview2.exe", WEBVIEW_PATIENCE) {
+        Ok(alive) if alive.is_empty() => {}
+        Ok(alive) => eprintln!("o WebView2 ainda está de pé (pid {alive:?})"),
+        Err(why) => eprintln!("não deu pra esperar o WebView2 sair: {why}"),
+    }
+}
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
+    wait_for_the_webview();
     forget_demo_data_with(
         folder,
         |path| std::fs::remove_dir_all(path),
@@ -356,10 +368,13 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
 pub const DEMO_NO_CHANNELS_FLAG: &str = "--demo-no-channels";
 
 pub fn demo_kiwi<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    (!wants_no_channels(arguments)).then(|| DEMO_KIWI.to_owned())
+}
+
+pub fn wants_no_channels<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
         .into_iter()
-        .all(|argument| argument.as_ref() != DEMO_NO_CHANNELS_FLAG)
-        .then(|| DEMO_KIWI.to_owned())
+        .any(|argument| argument.as_ref() == DEMO_NO_CHANNELS_FLAG)
 }
 
 pub const DEMO_FREE_FLAG: &str = "--demo-free";
@@ -756,6 +771,7 @@ impl DemoAnswered {
 #[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
+    pub no_channels: bool,
     pub answered: DemoAnswered,
 }
 
@@ -795,6 +811,7 @@ impl DemoMac {
         let seats = story
             .mac
             .iter()
+            .filter(|_| !self.no_channels)
             .filter_map(|session| {
                 let seat = session.seat.as_ref()?;
                 Some(MacSeat {
@@ -832,7 +849,7 @@ impl DemoMac {
                 problem: None,
             },
             seats: MacSeats {
-                channels: true,
+                channels: !self.no_channels,
                 seats,
             },
             settings: story.mac_settings.map(|told| MacSettings {
@@ -849,26 +866,29 @@ impl DemoMac {
                     sha256: None,
                 }),
             }),
-            builds: story.requests.map(|requests| {
-                let pending = requests.pending;
-                if self.answered.answered() {
-                    return Vec::new();
-                }
-                vec![MacBuild {
-                    request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
-                    channel: pending.repo.clone(),
-                    repo: pending.repo,
-                    commit: pending.commit,
-                    command: pending.command,
-                    from: pending.from,
-                    task: Some(pending.task),
-                    until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
-                    run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
-                    branch: pending.branch,
-                    subject: pending.subject,
-                    asked: Some(Stamp::from_unix(now - 60)),
-                }]
-            }),
+            builds: story
+                .requests
+                .filter(|_| !self.no_channels)
+                .map(|requests| {
+                    let pending = requests.pending;
+                    if self.answered.answered() {
+                        return Vec::new();
+                    }
+                    vec![MacBuild {
+                        request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
+                        channel: pending.repo.clone(),
+                        repo: pending.repo,
+                        commit: pending.commit,
+                        command: pending.command,
+                        from: pending.from,
+                        task: Some(pending.task),
+                        until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
+                        run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
+                        branch: pending.branch,
+                        subject: pending.subject,
+                        asked: Some(Stamp::from_unix(now - 60)),
+                    }]
+                }),
             presets: Some(vec![
                 MacPreset {
                     id: "builder".to_owned(),

@@ -21,6 +21,8 @@ tools=$(mktemp -d -t kiwibridge-prints-tools)
 pid=
 trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
 swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
+swiftc -O scripts/open-list.swift -o "$tools/open-list"
+list=
 shoot() {
   section=$1
   theme=$2
@@ -54,6 +56,14 @@ shoot() {
     echo "prints-app: na aba $section ($theme$extra), $fits O print sairia cortado." >&2
     exit 1
   fi
+  if [[ $extra == *--demo-narrow* && $fits != *", 900×"* ]]; then
+    echo "prints-app: com --demo-narrow, a janela devia ter 900 de largura, e $fits" >&2
+    exit 1
+  fi
+  if [ -n "$list" ] && ! "$tools/open-list" "$pid" "$list"; then
+    echo "prints-app: na aba $section ($theme$extra), a lista que começa com '$list' devia abrir com um clique." >&2
+    exit 1
+  fi
   shot="$shots/$name"
   if ! screencapture -x "$shot" || [ ! -s "$shot" ]; then
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
@@ -82,11 +92,19 @@ shoot agents dark "bridge-mac-agents-dark-cathode-amber-$sha.png" --demo-color-t
 shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-theme ember-hollow --demo-failed
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
 shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
-for section in agents bridge presets requests settings; do
+for section in agents bridge presets requests history settings; do
   shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
 done
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
+shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
+shoot agents light "bridge-mac-agents-narrow-sem-channels-$sha.png" --demo-narrow --demo-no-channels
+shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder
+list="Pasta padrão"
+for computer in mac windows; do
+  shoot agents light "bridge-mac-new-agent-$computer-$sha.png" --demo-new-agent "$computer"
+done
+list=
 shoot presets light "bridge-mac-presets-leave-$sha.png" --demo-leave-presets
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose --demo-scroll-to appearance-dark
 shoot settings dark "bridge-mac-appearance-dark-$sha.png" --demo-scroll-to appearance-dark
@@ -96,4 +114,4 @@ for section in agents bridge presets; do
     shoot "$section" "$theme" "bridge-mac-$section-$theme-maximo-$sha.png" --demo-text-size maximo
   done
 done
-echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, um agente pronto e a pergunta ao sair dos Presets."
+echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, a janela mínima, um agente pronto, a lista de pastas aberta e a pergunta ao sair dos Presets."

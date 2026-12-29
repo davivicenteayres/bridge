@@ -248,7 +248,7 @@ private func contents(_ folder: URL) -> String {
     @Test func aCleanCloseLeavesNothingToSay() {
         let m = marker()
         #expect(m.opened(pid: 100) == nil)
-        m.closed()
+        m.closed(pid: 100)
         #expect(m.opened(pid: 101) == nil)
     }
 
@@ -264,9 +264,21 @@ private func contents(_ folder: URL) -> String {
     @Test func aSignalIsRememberedForTheNextOpening() throws {
         let m = marker()
         _ = m.opened(pid: 100)
-        m.closing("sinal SIGTERM, vindo de fora (um kill, por exemplo)")
+        m.closing("sinal SIGTERM, vindo de fora (um kill, por exemplo)", pid: 100)
         let line = try #require(m.opened(pid: 101))
         #expect(line.contains("foi fechada por sinal SIGTERM"))
+    }
+
+    @Test func anOpeningThatEndsLateLeavesTheRecordOfTheNextOneAlone() {
+        let m = marker()
+        _ = m.opened(pid: 100)
+        _ = m.opened(pid: 200)
+        m.closing("sair", pid: 100)
+        m.closed(pid: 100)
+        #expect(m.read()?.pid == 200)
+        #expect(m.read()?.closedBy == nil)
+        m.closed(pid: 200)
+        #expect(m.read() == nil)
     }
 }
 

@@ -1,18 +1,19 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use bridge_core::Computer;
 use bridge_core::autostart::{
     CloseAction, PageReport, PageWaiter, on_window_close, page_line, starts_in_the_tray, wants_tray,
 };
 use bridge_core::instance::Alone;
-use bridge_core::log::{self, Area, Level};
+use bridge_core::log::{self, Area, Level, exit_reason};
 use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks};
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, Webview, WebviewWindow, Window, WindowEvent, Wry};
 
+use crate::closing::Closing;
 use crate::game_mode::WindowsGameMode;
 
 const WINDOW: &str = "main";
@@ -141,6 +142,12 @@ fn hide(window: &WebviewWindow) -> tauri::Result<()> {
     window.hide()
 }
 
+fn begin_closing(app: &AppHandle) {
+    if let Some(closing) = app.try_state::<Arc<Closing>>() {
+        closing.begin(exit_reason(Computer::current(), true), Level::Info);
+    }
+}
+
 fn install(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
     let open = MenuItem::with_id(app, OPEN, "Abrir a Bridge", true, None::<&str>)?;
     let mode = MenuItem::with_id(app, MODE, TrayAsk::Free.item_text(), true, None::<&str>)?;
@@ -153,7 +160,10 @@ fn install(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             OPEN => show(app),
             MODE => ask_from_tray(app),
-            QUIT => app.exit(0),
+            QUIT => {
+                begin_closing(app);
+                app.exit(0);
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -263,5 +273,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             Area::App,
             "Janela fechada: a Bridge segue na bandeja.",
         );
+    } else {
+        begin_closing(window.app_handle());
     }
 }

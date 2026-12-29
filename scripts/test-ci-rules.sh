@@ -156,7 +156,7 @@ for run in "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh
 done
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
 weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
-[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Glass mica,acrylic -Samples 1|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja e com cada vidro, cada um na sua máquina: $weighed"
+[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Glass mica,acrylic|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja e com cada vidro, cada um na sua máquina: $weighed"
 in_job tauri-smoke "uses: oven-sh/setup-bun@"
 for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMotion"; do
   in_job tauri-smoke "run: ./scripts/trace-tauri.ps1 $run"

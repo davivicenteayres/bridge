@@ -25,6 +25,7 @@ let package = Package(
         .executableTarget(name: "KiwiBridge", dependencies: ["BridgeCore", "BuildGate", "BuildGateCore"]),
         .executableTarget(name: "kb-signal-probe", dependencies: ["BridgeCore"], path: "Tests/SignalProbe"),
         .target(name: "TestSupport", path: "Tests/TestSupport"),
+        .testTarget(name: "KiwiBridgeTests", dependencies: ["KiwiBridge", "BridgeCore", "BuildGate"]),
         .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore", "kb-signal-probe", "TestSupport"]),
 
         .target(name: "BuildGateCore"),
