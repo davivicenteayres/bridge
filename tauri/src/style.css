@@ -1875,6 +1875,7 @@ dialog > .window-buttons {
 
 .message-balloon {
   display: grid;
+  scroll-margin-block: 48px;
   gap: 8px;
   margin: 10px 0 4px 48px;
   padding: 12px;
