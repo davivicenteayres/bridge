@@ -11,13 +11,20 @@ $failed = 0
 function Test-Case([bool]$ok, [string]$what) {
   if ($ok) { Write-Host "  ok     $what" } else { Write-Host "  FALHOU $what"; $script:failed++ }
 }
-$clean = ($env:Path -split ";" | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ "ps.exe")) }) -join ";"
-$withGit = "$gitBin;$clean"
+$clean = ($env:Path -split ";" | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ "ps.exe")) -and -not (Test-Path -LiteralPath (Join-Path $_ "claude.exe")) }) -join ";"
+$fake = Join-Path $root "claude-falso"
+New-Item -ItemType Directory -Path $fake | Out-Null
+Set-Content -LiteralPath (Join-Path $root "claude.ts") -Value 'console.log("[]")'
+& bun build --compile (Join-Path $root "claude.ts") --outfile (Join-Path $fake "claude.exe") | Out-Null
+$withGit = "$gitBin;$fake;$clean"
 $standIn = Start-Process powershell -ArgumentList "-NoProfile", "-Command", "Start-Sleep 1200" -PassThru -WindowStyle Hidden
 $env:STAND_IN = $standIn.Id
 Write-Host "--- o ps do Git, com o pid de um processo do Windows"
-& "$gitBin\ps.exe" -o lstart= -p $standIn.Id 2>&1 | Out-String | Write-Host
-Write-Host "saída $LASTEXITCODE"
+$ErrorActionPreference = "Continue"
+$said = & "$gitBin\ps.exe" -o lstart= -p $standIn.Id 2>&1 | Out-String
+$psCode = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+Test-Case ($psCode -ne 0 -and $said -like "*unknown option*") "o ps do Git recusa o -o (saída $psCode)"
 Copy-Item ensaio\prep.ts channels\prep-ensaio.ts
 $relay = Start-Process bun -ArgumentList "prep-ensaio.ts" -WorkingDirectory channels -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $root "relay.err")
 for ($i = 0; $i -lt 60 -and -not (Test-Path $env:READY); $i++) { Start-Sleep 1 }
@@ -51,8 +58,8 @@ Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "status") | Write-Host
 Start-Sleep 5
 $one = Get-Daemon
 Test-Case ($one.Count -eq 1) "um daemon de pé"
-$bad = Measure-Ps $one[0].ProcessId 30
-Test-Case ($bad.Ps -ge 5) "o defeito aparece: $($bad.Ps) ps.exe em 30 s"
+$bad = Measure-Ps $one[0].ProcessId 90
+Test-Case ($bad.Ps -ge 15) "o defeito aparece: $($bad.Ps) ps.exe em 90 s"
 $seatBad = Get-Seat
 Write-Host "    assento: $seatBad"
 
@@ -63,8 +70,8 @@ Invoke-Kiwi $clean @("-c", "test", "--as", "claude", "status") | Write-Host
 Start-Sleep 5
 $two = Get-Daemon
 Test-Case ($two.Count -eq 1 -and $two[0].ProcessId -ne $one[0].ProcessId) "um daemon novo de pé"
-$good = Measure-Ps $two[0].ProcessId 30
-Test-Case ($good.Any -eq 0) "nenhum processo aberto pelo daemon em 30 s"
+$good = Measure-Ps $two[0].ProcessId 90
+Test-Case ($good.Any -eq 0) "nenhum processo aberto pelo daemon em 90 s"
 $seatGood = Get-Seat
 Write-Host "    assento: $seatGood"
 Test-Case ($seatGood -eq $seatBad) "o assento é lido igual com e sem o ps"
@@ -76,12 +83,12 @@ Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "send", "teste") | Write-
 Start-Sleep 3
 $three = Get-Daemon
 Test-Case ($three.Count -eq 1 -and $three[0].ProcessId -eq $two[0].ProcessId) "o mesmo daemon continua, sem outro no lugar"
-$after = Measure-Ps $three[0].ProcessId 30
+$after = Measure-Ps $three[0].ProcessId 90
 Test-Case ($after.Any -eq 0) "e continua sem abrir processo"
 
 Unregister-Event -SourceIdentifier nasceu
 Get-Daemon | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-Stop-Process -Id $relay.Id, $standIn.Id -Force
+Stop-Process -Id $relay.Id, $standIn.Id -Force -ErrorAction SilentlyContinue
 if ($failed -gt 0) { throw "ensaio: $failed caso(s) falharam." }
 Write-Host "ensaio: tudo certo."
 exit 0
