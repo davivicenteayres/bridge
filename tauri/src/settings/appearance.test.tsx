@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppearanceCardView } from "./AppearanceCard.tsx";
 import {
   appearanceTexts,
-  enabledThemes,
   followChoice,
+  gridID,
   paintText,
   paintTheme,
+  scrollToDemoTarget,
   parseAppearance,
   textSizes,
   themeBook,
@@ -74,32 +76,41 @@ test("only a known mode and a theme id or nothing come in as the appearance", ()
   expect(parseAppearance(null)).toBeNull();
 });
 
-test("the four themes on until the sample is approved are the lead's, and all are in the file", () => {
-  expect([...enabledThemes]).toEqual([
-    "channels-dark",
-    "channels-light",
-    "nocturne-rose",
-    "sunlit-parchment",
-  ]);
-  for (const id of enabledThemes)
-    expect(themeBook.themes.some((theme) => theme.id === id)).toBe(true);
+test("each picker offers every theme in the file on its own side, all 44 once, as the Mac does", () => {
+  const dark = themeItems(themeBook, "dark", "").slice(1);
+  const light = themeItems(themeBook, "light", "").slice(1);
+  expect(themeBook.themes).toHaveLength(44);
+  expect(dark.every((item) => item.theme?.appearance === "dark")).toBe(true);
+  expect(light.every((item) => item.theme?.appearance === "light")).toBe(true);
+  expect([...dark, ...light].map((item) => item.id).toSorted()).toEqual(
+    themeBook.themes.map((theme) => theme.id).toSorted(),
+  );
 });
 
-test("each side lists the Bridge look first, then only its own turned-on themes, and the search finds by name", () => {
-  expect(themeItems(themeBook, "dark", "").map((item) => item.id)).toEqual([
-    "bridge",
-    "channels-dark",
-    "nocturne-rose",
-  ]);
-  expect(themeItems(themeBook, "light", "").map((item) => item.id)).toEqual([
-    "bridge",
-    "channels-light",
-    "sunlit-parchment",
-  ]);
+test("the Mac offers the same themes: it filters the same Resources/themes.json by side, with no list of its own", () => {
+  const swift = readFileSync(
+    new URL("../../../Sources/BridgeCore/ThemeChoice.swift", import.meta.url),
+    "utf8",
+  );
+  expect(swift).toMatch(
+    /public static func offered\(in book: ThemeBook, side: ThemeSide\) -> \[ColorTheme\] \{\s*book\.themes\.filter \{ \$0\.appearance == side \}\s*\}/,
+  );
+  for (const theme of themeBook.themes) expect(swift).not.toContain(`"${theme.id}"`);
+});
+
+test("each side lists the Bridge look first, then its themes in the file's order, and the search finds by name", () => {
+  const dark = themeBook.themes
+    .filter((theme) => theme.appearance === "dark")
+    .map((theme) => theme.id);
+  expect(themeItems(themeBook, "dark", "").map((item) => item.id)).toEqual(["bridge", ...dark]);
   expect(themeItems(themeBook, "dark", " NOCTÚRNE ").map((item) => item.id)).toEqual([
     "nocturne-rose",
   ]);
-  expect(themeItems(themeBook, "dark", "abyssal")).toEqual([]);
+  expect(themeItems(themeBook, "dark", "abyssal").map((item) => item.id)).toEqual([
+    "abyssal-trench",
+  ]);
+  expect(themeItems(themeBook, "light", "abyssal")).toEqual([]);
+  expect(themeItems(themeBook, "dark", "zzz")).toEqual([]);
 });
 
 test("the theme on screen follows the mode and the side of the system", () => {
@@ -179,7 +190,7 @@ test("each thumbnail draws like the Mac one: the theme's ground, a card and four
   for (const token of ["bg", "bg-2", "accent", "live", "decide", "alert"]) {
     expect(page).toContain(`background:${rose?.colors[token] ?? "missing"}`);
   }
-  expect(page.match(/data-token=/g)?.length).toBe(4 * enabledThemes.length);
+  expect(page.match(/data-token=/g)?.length).toBe(4 * themeBook.themes.length);
   expect(page).toContain('class="theme-thumb bridge-thumb" data-side="dark"');
   expect(page).toContain('class="theme-thumb bridge-thumb" data-side="light"');
   expect(page).not.toContain("<svg");
@@ -208,4 +219,38 @@ test("a chosen size and motion go on the page at once, and the default takes the
   followChoice(root, { ...view, size: "grande" }, () => false);
   expect(root.values.get("--text-scale")).toBe("1.14");
   expect([...root.values.keys()]).toEqual(["--windows-accent-on-light", "--text-scale"]);
+});
+
+test("the demo scrolls to the top of the grid it was asked for, and to nothing else", () => {
+  const page = renderToStaticMarkup(
+    <AppearanceCardView
+      state={{ state: "read", view, saving: false, problem: null }}
+      onMode={() => {}}
+      onTheme={() => {}}
+      onTextSize={() => {}}
+      onMotion={() => {}}
+    />,
+  );
+  const scrolled: [string, ScrollIntoViewOptions][] = [];
+  const root = {
+    getElementById: (id: string) =>
+      page.includes(` id="${id}"`)
+        ? { scrollIntoView: (options: ScrollIntoViewOptions) => void scrolled.push([id, options]) }
+        : null,
+  };
+  expect(scrollToDemoTarget(root, gridID("dark"))).toBe(true);
+  expect(scrollToDemoTarget(root, gridID("light"))).toBe(true);
+  for (const odd of [null, undefined, 3, "appearance-blue"]) {
+    expect(scrollToDemoTarget(root, odd)).toBe(false);
+  }
+  expect(scrolled).toEqual([
+    ["appearance-dark", { block: "start" }],
+    ["appearance-light", { block: "start" }],
+  ]);
+});
+
+test("the smoke asks for the same grids the page and the Mac name", () => {
+  const smoke = readFileSync(new URL("../../../scripts/smoke-tauri.ps1", import.meta.url), "utf8");
+  expect([gridID("dark"), gridID("light")]).toEqual(["appearance-dark", "appearance-light"]);
+  expect(smoke).toContain('"--demo-scroll-to", "appearance-$side"');
 });

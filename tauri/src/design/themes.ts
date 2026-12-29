@@ -211,3 +211,101 @@ export function contrastProblems(theme: ColorTheme): string[] {
   need(`${onAccent(accent)} sobre accent`, contrast(onAccent(accent), accent), 4.5);
   return problems;
 }
+
+export function hueOf(color: string): number {
+  const [r, g, b] = rgbOf(color).map((part) => part / 255) as Rgb;
+  const high = Math.max(r, g, b);
+  const low = Math.min(r, g, b);
+  const span = high - low;
+  if (span === 0) return 0;
+  const turn =
+    high === r ? ((g - b) / span + 6) % 6 : high === g ? (b - r) / span + 2 : (r - g) / span + 4;
+  return turn * 60;
+}
+
+export const stateHues: Record<(typeof pillStates)[number], readonly [number, number]> = {
+  live: [65, 170],
+  decide: [25, 65],
+  alert: [330, 25],
+};
+
+export const stateHueGap = 15;
+
+export function inHueBand(hue: number, [from, to]: readonly [number, number]): boolean {
+  return from <= to ? hue >= from && hue < to : hue >= from || hue < to;
+}
+
+export function hueGap(a: number, b: number): number {
+  const turn = Math.abs(a - b) % 360;
+  return Math.min(turn, 360 - turn);
+}
+
+export type StateNumbers = {
+  hue: Record<(typeof pillStates)[number], number>;
+  closestStates: number;
+  stateOnCard: number;
+  textOnCard: number;
+  textOnPill: number;
+  onAccent: number;
+};
+
+export function stateNumbers(theme: ColorTheme): StateNumbers {
+  const color = (token: string): string => theme.colors[token] ?? "#000000";
+  const derived = derivedOf(theme);
+  const card = rgbOf(color("bg-2"));
+  const hue = {
+    live: hueOf(color("live")),
+    decide: hueOf(color("decide")),
+    alert: hueOf(color("alert")),
+  };
+  let textOnCard = derived === null ? 1 : Infinity;
+  let textOnPill = derived === null ? 1 : Infinity;
+  for (const state of derived === null ? [] : pillStates) {
+    const text = rgbOf(derived?.[`${state}-text`] ?? "#000000");
+    const pill = mixed(rgbOf(color(state)), card, pillTint);
+    textOnCard = Math.min(textOnCard, ratioOf(text, card));
+    textOnPill = Math.min(textOnPill, ratioOf(text, pill));
+  }
+  return {
+    hue,
+    closestStates: Math.min(
+      hueGap(hue.live, hue.decide),
+      hueGap(hue.decide, hue.alert),
+      hueGap(hue.live, hue.alert),
+    ),
+    stateOnCard: Math.min(...pillStates.map((state) => ratioOf(rgbOf(color(state)), card))),
+    textOnCard,
+    textOnPill,
+    onAccent: contrast(onAccent(color("accent")), color("accent")),
+  };
+}
+
+export function stateProblems(theme: ColorTheme): string[] {
+  const numbers = stateNumbers(theme);
+  const problems: string[] = [];
+  for (const state of pillStates) {
+    const [from, to] = stateHues[state];
+    const hue = numbers.hue[state];
+    if (!inHueBand(hue, stateHues[state])) {
+      problems.push(`${state}: matiz ${Math.round(hue)}°, fora da faixa ${from}°–${to}°`);
+    }
+  }
+  if (numbers.closestStates < stateHueGap) {
+    problems.push(
+      `dois estados a ${Math.round(numbers.closestStates)}° um do outro, abaixo de ${stateHueGap}°`,
+    );
+  }
+  if (numbers.stateOnCard < 3) {
+    problems.push(`cor de estado sobre o cartão: ${shown(numbers.stateOnCard)}, abaixo de 3,00:1`);
+  }
+  if (numbers.textOnCard < 3) {
+    problems.push(`texto de selo sobre o cartão: ${shown(numbers.textOnCard)}, abaixo de 3,00:1`);
+  }
+  if (numbers.textOnPill < 3) {
+    problems.push(`texto de selo sobre o selo: ${shown(numbers.textOnPill)}, abaixo de 3,00:1`);
+  }
+  if (numbers.onAccent < 4.5) {
+    problems.push(`texto sobre o destaque: ${shown(numbers.onAccent)}, abaixo de 4,50:1`);
+  }
+  return problems;
+}

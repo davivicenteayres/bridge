@@ -4,9 +4,12 @@ import { Glass } from "../shell/Glass.tsx";
 import {
   appearanceTexts,
   coreAppearance,
+  demoScrollTarget,
   followChoice,
+  gridID,
   modes,
   motions,
+  scrollToDemoTarget,
   textSizes,
   themeBook,
   themeItems,
@@ -60,7 +63,7 @@ function ThemeGrid({
   const name = side === "dark" ? appearanceTexts.dark : appearanceTexts.light;
   const items = themeItems(themeBook, side, query);
   return (
-    <div className="theme-side">
+    <div className="theme-side" id={gridID(side)}>
       <div className="theme-side-head">
         <span>{name}</span>
         <input
@@ -190,11 +193,22 @@ const systemDark = () => window.matchMedia("(prefers-color-scheme: dark)").match
 export function AppearanceCard({
   source = coreAppearance,
   onChosen = (view: AppearanceView) => followChoice(document.documentElement, view, systemDark),
+  scrollTarget = demoScrollTarget,
 }: {
   source?: AppearanceSource;
   onChosen?: (view: AppearanceView) => void;
+  scrollTarget?: () => Promise<unknown>;
 }) {
   const [state, setState] = useState<AppearanceState>({ state: "reading" });
+  const read = state.state === "read";
+
+  useEffect(() => {
+    if (!read) return;
+    scrollTarget().then(
+      (id) => scrollToDemoTarget(document, id),
+      () => false,
+    );
+  }, [read, scrollTarget]);
 
   useEffect(() => {
     let current = true;

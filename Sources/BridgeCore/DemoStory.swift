@@ -96,6 +96,15 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         (macSettings?.projectFolders ?? [:]).mapValues { Self.folder($0, on: .mac) }
     }
 
+    public static let failedFlag = "--demo-failed"
+
+    public func told(by arguments: [String]) -> DemoStory {
+        guard arguments.contains(Self.failedFlag) else { return self }
+        var story = self
+        for index in story.windows.indices where story.windows[index].pid == nil { story.windows[index].state = "failed" }
+        return story
+    }
+
     public static let fileName = "demo-story"
 
     public static func load(_ url: URL?) -> DemoStory {

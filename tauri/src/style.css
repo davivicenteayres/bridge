@@ -360,6 +360,11 @@ dialog > .window-buttons {
   background: color-mix(in srgb, var(--orange) 15%, transparent);
 }
 
+.pill.red {
+  color: var(--red-text);
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+}
+
 .pill.gray {
   color: var(--secondary);
   background: var(--fill);
@@ -1734,6 +1739,7 @@ dialog > .window-buttons {
   display: grid;
   gap: 8px;
   margin-top: 14px;
+  scroll-margin-top: 24px;
 }
 
 .theme-side-head {

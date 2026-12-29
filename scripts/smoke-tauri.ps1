@@ -654,27 +654,50 @@ if ($Demo) {
     $side = $sample[1]
     $themeName = $sample[2]
     $grid = $sample[3]
-    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette)
+    $themed = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-palette", $palette, "--demo-scroll-to", "appearance-$side")
     try {
-      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), antes de rolar até a grade"
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), com --demo-scroll-to appearance-$side"
       if (-not $page.Ready) { Fail-Page $page "a Ajustes com --demo-palette $palette ($side) devia ter o cartão Aparência com '$grid' e '$themeName'. O que ela diz: $($page.Texts -join ' | ')" }
-      Show-Named $page $themeName ([System.Windows.Automation.ControlType]::Button)
-      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), depois de rolar até a grade" -Visible
+      $page = Wait-Page $themed { param($seen) $seen -contains $grid -and $seen -contains $themeName } "na Ajustes com --demo-palette $palette ($side), com a grade no alto da tela" -Visible
       $box = if ($page.Ready) { Set-ShotFrame $themed "na grade '$grid' ($palette)" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-settings-$side-$palette-$sha.png") $box
-      if (-not $page.Ready) { Fail-Page $page "depois de rolar, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "com --demo-scroll-to appearance-$side, a grade '$grid' com '$themeName' devia estar à vista. O que se vê: $($page.Texts -join ' | ')" }
     }
     finally {
       if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
     }
   }
-  foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"))) {
+  $book = Get-Content -Raw -Encoding UTF8 (Join-Path $root "Resources\themes.json") | ConvertFrom-Json
+  foreach ($sample in @(@("dark", "Tema escuro"), @("light", "Tema claro"))) {
+    $side = $sample[0]
+    $grid = $sample[1]
+    $names = @($book.themes | Where-Object { $_.appearance -eq $side } | ForEach-Object { $_.name })
+    if ($names.Count -eq 0) { throw "o Resources/themes.json não tem nenhum tema do lado $side." }
+    $first = $names[0]
+    $last = $names[-1]
+    $plain = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-scroll-to", "appearance-$side")
+    try {
+      $page = Wait-Page $plain { param($seen) $seen -contains $grid -and $seen -contains $first -and $seen -contains $last } "na Ajustes ($side), com --demo-scroll-to appearance-$side"
+      if (-not $page.Ready) { Fail-Page $page "a Ajustes ($side) devia ter a grade '$grid' com os $($names.Count) temas do arquivo, de '$first' a '$last'. O que ela diz: $($page.Texts -join ' | ')" }
+      $page = Wait-Page $plain { param($seen) $seen -contains $grid -and $seen -contains $first -and $seen -contains $last } "na Ajustes ($side), depois de rolar até a grade '$grid'" -Visible
+      $box = if ($page.Ready) { Set-ShotFrame $plain "na grade '$grid' com os $($names.Count) temas" } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-appearance-$side-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "com --demo-scroll-to appearance-$side, a grade '$grid' devia estar inteira à vista, de '$first' a '$last'. O que se vê: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
+    }
+  }
+  foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"), @("cathode-amber", "dark"), @("ember-hollow", "dark"), @("silver-point-light", "light"))) {
     $palette = $sample[0]
     $side = $sample[1]
     $here = "Windows: voc$([char]0xEA) est$([char]0xE1) aqui"
-    $themed = Open-Bridge @("--demo", "--section", "agents", "--demo-$side", "--demo-palette", $palette)
+    $close = @("cathode-amber", "ember-hollow", "silver-point-light") -contains $palette
+    $options = @("--demo", "--section", "agents", "--demo-$side", "--demo-palette", $palette)
+    if ($close) { $options += "--demo-failed" }
+    $themed = Open-Bridge $options
     try {
-      $page = Wait-Page $themed { param($seen) $seen -contains $here } "com --demo-palette $palette ($side)"
+      $page = Wait-Page $themed { param($seen) $seen -contains $here -and (-not $close -or @($seen | Where-Object { $_ -like "*falhou*" }).Count -gt 0) } "com --demo-palette $palette ($side)"
       $said = "Tema na primeira pintura: $palette."
       $lines = @()
       $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -685,7 +708,7 @@ if ($Demo) {
       }
       $box = if ($page.Ready) { Set-ShotFrame $themed "com --demo-palette $palette ($side)" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-agents-$side-$palette-$sha.png") $box
-      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'. O que ela diz: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'$(if ($close) { " e uma sess$([char]0xE3)o 'falhou'" }). O que ela diz: $($page.Texts -join ' | ')" }
       if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette ($side), o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
     }
     finally {

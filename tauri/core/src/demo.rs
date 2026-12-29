@@ -169,6 +169,18 @@ pub fn demo_motion<S: AsRef<str>>(
         .and_then(|word| crate::text_size::Motion::from_word(&word))
 }
 
+pub const DEMO_SCROLL_TO_FLAG: &str = "--demo-scroll-to";
+
+pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    demo_word(arguments, DEMO_SCROLL_TO_FLAG).filter(|id| {
+        !id.is_empty()
+            && id.len() <= 40
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
+}
+
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
 
 pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -342,8 +354,19 @@ pub fn wants_demo_free<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) ->
             .any(|argument| argument.as_ref() == DEMO_FREE_FLAG)
 }
 
-pub fn demo_runner(computer: Computer, count: usize) -> Arc<dyn CommandRunner> {
-    Arc::new(DemoRunner::with_sessions(computer, count))
+pub const DEMO_FAILED_FLAG: &str = "--demo-failed";
+
+pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_FAILED_FLAG)
+}
+
+pub fn demo_runner(computer: Computer, count: usize, failed: bool) -> Arc<dyn CommandRunner> {
+    let runner = DemoRunner::with_sessions(computer, count);
+    Arc::new(if failed { runner.with_failed() } else { runner })
 }
 
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
@@ -815,6 +838,21 @@ impl DemoRunner {
         }
     }
 
+    #[must_use]
+    pub fn with_failed(self) -> Self {
+        let mut sessions = self
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for session in sessions.iter_mut().filter(|session| session.pid.is_none()) {
+            "failed".clone_into(&mut session.state);
+        }
+        Self {
+            computer: self.computer,
+            sessions: Mutex::new(sessions),
+        }
+    }
+
     fn every_session() -> Vec<DemoSession> {
         demo_story()
             .windows
@@ -1051,7 +1089,7 @@ mod tests {
     use crate::sessions::{SessionResume, SessionStart, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT);
+        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT, false);
         (
             demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
@@ -1180,6 +1218,24 @@ mod tests {
             None
         );
         assert_eq!(demo_palette(["bridge", "--demo", "--demo-palette"]), None);
+        assert_eq!(
+            demo_scroll_to(["bridge", "--demo", "--demo-scroll-to", "appearance-dark"]),
+            Some("appearance-dark".to_owned())
+        );
+        assert_eq!(
+            demo_scroll_to(["bridge", "--demo-scroll-to", "appearance-dark"]),
+            None
+        );
+        for odd in ["", "Appearance", "a b", "../x", "#id", &"a".repeat(41)] {
+            assert_eq!(
+                demo_scroll_to(["bridge", "--demo", "--demo-scroll-to", odd]),
+                None
+            );
+        }
+        assert_eq!(
+            demo_scroll_to(["bridge", "--demo", "--demo-scroll-to"]),
+            None
+        );
         assert_eq!(
             demo_text_size(["bridge", "--demo", "--demo-text-size", "maximo"]),
             Some(crate::text_size::TextSize::Maximo)
@@ -1315,9 +1371,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_the_failed_flag_turns_the_sleeping_session_into_a_failed_one() {
+        assert!(wants_demo_failed(["bridge", "--demo", "--demo-failed"]));
+        assert!(!wants_demo_failed(["bridge", "--demo-failed"]));
+        assert!(!wants_demo_failed(["bridge", "--demo"]));
+        for (failed, third) in [(false, Shown::Asleep), (true, Shown::Failed)] {
+            let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, failed);
+            let shown = view(&demo_sessions(Computer::Windows, runner).list().await);
+            let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
+            assert_eq!(states, [Shown::Working, Shown::NeedsYou, third]);
+        }
+    }
+
+    #[tokio::test]
     async fn the_demo_lists_as_many_sessions_as_asked() {
         for count in 0..=DEMO_SESSIONS_MAX {
-            let runner = demo_runner(Computer::Mac, count);
+            let runner = demo_runner(Computer::Mac, count, false);
             let shown = view(&demo_sessions(Computer::Mac, runner).list().await);
             assert_eq!(shown.problem, None, "{count}");
             assert_eq!(
@@ -1553,7 +1622,7 @@ mod tests {
 
     #[tokio::test]
     async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
-        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT);
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, false);
         let sessions = demo_sessions(Computer::Windows, runner);
         let list = sessions.list().await;
         let shown = view(&list);

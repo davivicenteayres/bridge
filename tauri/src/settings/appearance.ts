@@ -62,13 +62,6 @@ export const motions: readonly Motion[] = ["completo", "reduzido"];
 
 export const textSizes: readonly TextSize[] = bundledSizes.sizes;
 
-export const enabledThemes = [
-  "channels-dark",
-  "channels-light",
-  "nocturne-rose",
-  "sunlit-parchment",
-] as const;
-
 export const themeBook: ThemeBook = parseThemeBook(bundled) ?? { tokens: [], themes: [], left: [] };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -135,11 +128,10 @@ function plain(text: string): string {
 }
 
 export function themeItems(book: ThemeBook, side: ThemeSide, query: string): ThemeItem[] {
-  const enabled: readonly string[] = enabledThemes;
   const items: ThemeItem[] = [
     { id: BRIDGE_THEME, name: appearanceTexts.bridge, theme: null },
     ...book.themes
-      .filter((theme) => theme.appearance === side && enabled.includes(theme.id))
+      .filter((theme) => theme.appearance === side)
       .map((theme) => ({ id: theme.id, name: theme.name, theme })),
   ];
   const wanted = plain(query);
@@ -210,3 +202,23 @@ export function startFollowing(root: ThemedRoot): void {
     if (chosen !== null) paintTheme(root, themeNow(themeBook, chosen, dark.matches));
   });
 }
+
+export function gridID(side: ThemeSide): string {
+  return `appearance-${side}`;
+}
+
+export type ScrollRoot = {
+  getElementById: (
+    id: string,
+  ) => { scrollIntoView: (options: ScrollIntoViewOptions) => void } | null;
+};
+
+export function scrollToDemoTarget(root: ScrollRoot, id: unknown): boolean {
+  if (typeof id !== "string") return false;
+  const target = root.getElementById(id);
+  if (target === null) return false;
+  target.scrollIntoView({ block: "start" });
+  return true;
+}
+
+export const demoScrollTarget = (): Promise<unknown> => invoke("demo_scroll_to");

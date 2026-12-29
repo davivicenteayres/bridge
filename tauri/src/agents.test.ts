@@ -15,6 +15,7 @@ import {
   shownValues,
   shownWords,
   taskWords,
+  shownTint,
 } from "./agents.ts";
 
 const line = {
@@ -290,4 +291,23 @@ test("an idle list redraws at most once a minute, so the running time moves with
   expect(lookKey(answer, minute)).toBe(lookKey(answer, minute + 59_999));
   expect(lookKey(answer, minute + 60_000)).not.toBe(lookKey(answer, minute));
   expect(lookKey({ ...answer, problem: "x" }, minute)).not.toBe(lookKey(answer, minute));
+});
+
+test("every state's pill has its own color in the page, and the failed one is red", async () => {
+  const css = await Bun.file(new URL("./style.css", import.meta.url)).text();
+  const states = [
+    "working",
+    "waiting",
+    "needsYou",
+    "asleep",
+    "stopped",
+    "failed",
+    "unknown",
+  ] as const;
+  for (const state of states) {
+    const rule = new RegExp(`\\.pill\\.${shownTint(state)}[ ,][^}]*background:`);
+    expect([state, rule.test(css)]).toEqual([state, true]);
+  }
+  expect(shownTint("failed")).toBe("red");
+  expect(css).toMatch(/\.pill\.red \{\s*color: var\(--red-text\);/);
 });

@@ -8,6 +8,10 @@ let sections = ["agents", "bridge", "presets", "requests", "history", "settings"
 let themes = ["light", "dark"]
 let glasses = ["mica", "acrylic"]
 let glassSections = ["agents", "settings"]
+let themed = [
+    ("agents", "dark", "nocturne-rose"), ("agents", "light", "sunlit-parchment"), ("settings", "dark", "nocturne-rose"),
+    ("agents", "dark", "cathode-amber"), ("agents", "dark", "ember-hollow"), ("agents", "light", "silver-point-light"),
+]
 let height = 800
 let gap = 24
 let header = 56
@@ -104,8 +108,11 @@ do {
 var problems: [String] = []
 var looks: [String: Look] = [:]
 var made: [String] = []
-func makePair(section: String, theme: String, windows: String, label: String, name: String, title: String, glass: String? = nil) {
-    let sides = [("Mac", "\(macFolder)/bridge-mac-\(section)-\(theme)-\(sha).png"), (label, "\(windowsFolder)/\(windows)")]
+func makePair(
+    section: String, theme: String, palette: String? = nil, windows: String, label: String, name: String, title: String, glass: String? = nil
+) {
+    let colors = palette.map { "-\($0)" } ?? ""
+    let sides = [("Mac", "\(macFolder)/bridge-mac-\(section)-\(theme)\(colors)-\(sha).png"), (label, "\(windowsFolder)/\(windows)")]
     var images: [CGImage] = []
     for (side, path) in sides {
         guard let image = load(path) else {
@@ -120,7 +127,7 @@ func makePair(section: String, theme: String, windows: String, label: String, na
             problems.append(
                 "o print do \(side) da aba \(section) no \(theme) é de uma cor só (média \(String(format: "%.2f", seen.mean))): a tela não foi gravada?")
         }
-        looks["\(side) \(section) \(theme)"] = seen
+        looks["\(side) \(section) \(theme)\(colors)"] = seen
         images.append(image)
     }
     guard images.count == 2 else { return }
@@ -138,6 +145,9 @@ for theme in themes {
             section: section, theme: theme, windows: "bridge-windows-\(section)-\(theme)-\(sha).png", label: "Windows",
             name: "pair-\(section)-\(theme)-\(sha).png", title: "\(section) · \(themeWord)")
     }
+    makePair(
+        section: "appearance", theme: theme, windows: "bridge-windows-appearance-\(theme)-\(sha).png", label: "Windows",
+        name: "pair-appearance-\(theme)-\(sha).png", title: "aparência, os temas \(theme == "dark" ? "escuros" : "claros")")
     for glass in glasses {
         for section in glassSections {
             makePair(
@@ -146,6 +156,11 @@ for theme in themes {
                 title: "\(section) · \(themeWord)", glass: glass == "mica" ? "Mica" : "Acrylic")
         }
     }
+}
+for (section, theme, palette) in themed {
+    makePair(
+        section: section, theme: theme, palette: palette, windows: "bridge-windows-\(section)-\(theme)-\(palette)-\(sha).png",
+        label: "Windows", name: "pair-\(section)-\(theme)-\(palette)-\(sha).png", title: "\(section) · \(palette)")
 }
 for side in ["Mac", "Windows"] + glasses.map({ "Windows \($0)" }) {
     for section in sections {

@@ -61,6 +61,11 @@ fn start_menu() -> bool {
     bridge_core::demo::wants_demo_menu(std::env::args())
 }
 
+#[tauri::command]
+fn demo_scroll_to() -> Option<String> {
+    bridge_core::demo::demo_scroll_to(std::env::args())
+}
+
 fn home() -> Option<String> {
     std::env::var(match Computer::current() {
         Computer::Windows => "USERPROFILE",
@@ -167,7 +172,13 @@ fn main() -> ExitCode {
     }) {
         bridge_core::log::write(Level::Info, Area::App, &line);
     }
-    let demo_runner = demo.then(|| bridge_core::demo::demo_runner(Computer::current(), demo_count));
+    let demo_runner = demo.then(|| {
+        bridge_core::demo::demo_runner(
+            Computer::current(),
+            demo_count,
+            bridge_core::demo::wants_demo_failed(std::env::args()),
+        )
+    });
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::logging_to(log.log()),
@@ -308,15 +319,6 @@ fn main() -> ExitCode {
             {
                 eprintln!("não trouxe a janela da demonstração pra frente: {why}");
             }
-            if let Some(theme) = bridge_core::demo::demo_theme(std::env::args())
-                && let Some(window) = app.get_webview_window("main")
-                && let Err(why) = window.set_theme(Some(match theme {
-                    bridge_core::demo::DemoTheme::Light => tauri::Theme::Light,
-                    bridge_core::demo::DemoTheme::Dark => tauri::Theme::Dark,
-                }))
-            {
-                eprintln!("a demonstração não trocou o tema da janela: {why}");
-            }
             if demo_tray_ask {
                 tray::ask_from_tray(app.handle());
             }
@@ -362,6 +364,7 @@ fn main() -> ExitCode {
             start_sheet,
             demo_free,
             start_menu,
+            demo_scroll_to,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,

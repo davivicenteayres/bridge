@@ -53,6 +53,13 @@ import Testing
         #expect(sessions[3].kind == .interactive)
     }
 
+    @Test func onlyTheFailedFlagTurnsTheSleepingSessionIntoAFailedOne() {
+        #expect(story.told(by: ["KiwiBridge", "--demo"]) == story)
+        let failed = story.told(by: ["KiwiBridge", "--demo", "--demo-failed"])
+        #expect(failed.sessions(on: .windows, now: now).map(\.shown) == [.working, .needsYou, .failed, .waiting])
+        #expect(failed.mac == story.mac)
+    }
+
     @Test func theMacSessionsShowAsTheEloSendsThem() {
         let sessions = story.sessions(on: .mac, now: now)
         #expect(sessions.map(\.shown) == [.waiting, .working])
