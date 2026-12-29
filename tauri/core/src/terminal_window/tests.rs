@@ -343,9 +343,9 @@ fn anything_else_is_refused_before_looking_at_the_desktop() {
         (mac, ONLY_ON_WINDOWS.to_owned()),
         (
             ask(&list, "9e0f1a2b & calc"),
-            "Sessão inválida: 9e0f1a2b & calc".to_owned(),
+            "Agente inválido: 9e0f1a2b & calc".to_owned(),
         ),
-        (ask(&list, "--help"), "Sessão inválida: --help".to_owned()),
+        (ask(&list, "--help"), "Agente inválido: --help".to_owned()),
         (ask(&list, BACKGROUND), SESSION_GONE.to_owned()),
         (
             ask(&list, "0123abcd-0000-4000-8000-000000000009"),

@@ -19,6 +19,12 @@ function Icon({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+const speech = (
+  <>
+    <path d="M2.4 3.4h11.2v7.4H7.4l-2.8 2.4v-2.4H2.4Z" />
+    <path d="M5.3 7.1h.01M8 7.1h.01M10.7 7.1h.01" />
+  </>
+);
 const play = <path d="M5 3.2v9.6l7.6-4.8Z" fill="currentColor" />;
 const hourglass = (
   <path d="M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3.2 5 2.9 5 5.5s-5 2.3-5 5.5M10.5 2.5c0 3.2-5 2.9-5 5.5s5 2.3 5 5.5" />
@@ -40,6 +46,7 @@ const question = (
 );
 
 const shownShapes: Record<Shown, { name: string; shape: ReactNode }> = {
+  ready: { name: "speech", shape: speech },
   working: { name: "play", shape: play },
   waiting: { name: "hourglass", shape: hourglass },
   needsYou: { name: "exclamation", shape: exclamation },

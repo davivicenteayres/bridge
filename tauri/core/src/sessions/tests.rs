@@ -94,7 +94,7 @@ fn start_in(folder: &str) -> SessionStart {
     SessionStart {
         name: "side-project-b1".to_owned(),
         folder: folder.to_owned(),
-        prompt: "entre no canal".to_owned(),
+        prompt: Some("entre no canal".to_owned()),
         options: strings(&["--model", "opus"]),
     }
 }
@@ -178,7 +178,7 @@ async fn a_list_that_fails_says_why_in_plain_words() {
     let (sessions, _) = mac(|_| CommandResult::failure(2, "\n  boom: algo quebrou\nmais"));
     assert_eq!(
         sessions.list().await.problem.as_deref(),
-        Some("A lista de sessões saiu com erro 2: boom: algo quebrou")
+        Some("A lista de agentes saiu com erro 2: boom: algo quebrou")
     );
     let (sessions, _) = mac(|_| CommandResult::success("oi"));
     assert_eq!(
@@ -191,7 +191,7 @@ async fn a_list_that_fails_says_why_in_plain_words() {
     });
     assert_eq!(
         sessions.list().await.problem.as_deref(),
-        Some("A lista de sessões passou do tempo.")
+        Some("A lista de agentes passou do tempo.")
     );
 }
 
@@ -227,7 +227,7 @@ async fn starting_on_the_mac_runs_claude_in_the_folder_with_the_preset_options()
 async fn starting_on_windows_runs_claude_directly_and_arguments_arrive_untouched() {
     let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
     let mut request = start_in("C:\\Users\\dev\\code\\side-project");
-    request.prompt = "diga \"oi\" pro canal\ne siga".to_owned();
+    request.prompt = Some("diga \"oi\" pro canal\ne siga".to_owned());
     sessions.start(&request).await.unwrap();
     let call = &runner.calls()[0];
     assert_eq!(call.executable, "C:\\bin\\claude.exe");
@@ -272,7 +272,7 @@ async fn no_id_in_the_output_and_a_missing_folder_are_errors() {
     assert_eq!(
         sessions.start(&start_in("/tmp/x")).await,
         Err(SessionError::Failed(
-            "Abrir a sessão: o Claude Code não disse qual sessão abriu.".to_owned()
+            "Abrir o agente: o Claude Code não disse qual agente abriu.".to_owned()
         ))
     );
     let (sessions, _) = mac(|_| CommandResult::failure(FOLDER_MISSING, ""));
@@ -341,7 +341,7 @@ async fn bad_names_folders_prompts_and_options_never_reach_claude() {
         long_prompt.as_str(),
     ] {
         let mut request = start_in("/tmp/x");
-        request.prompt = prompt.to_owned();
+        request.prompt = Some(prompt.to_owned());
         assert!(
             matches!(
                 sessions.start(&request).await,
@@ -449,7 +449,7 @@ async fn a_timeout_is_a_success_only_if_the_session_shows_up_alive() {
     assert_eq!(
         sessions.start(&start_in("/private/tmp/work")).await,
         Err(SessionError::Failed(
-            "Abrir a sessão passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."
+            "Abrir o agente passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
                 .to_owned()
         ))
     );
@@ -510,7 +510,7 @@ async fn a_live_session_is_never_resumed() {
     assert_eq!(error, SessionError::StillRunning(WIN_SESSION.to_owned()));
     assert_eq!(
         error.to_string(),
-        format!("A sessão {WIN_SESSION} ainda está rodando: retomar agora criaria uma cópia.")
+        format!("O agente {WIN_SESSION} ainda está rodando: retomar agora criaria uma cópia.")
     );
     assert_eq!(runner.calls().len(), 1);
 }
@@ -562,7 +562,7 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
         .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "A sessão não voltou: o Claude Code marcou a sessão como falha."
+        "O agente não voltou: o Claude Code marcou o agente como falha."
     );
 
     let quick = SessionsConfig {
@@ -574,7 +574,7 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
     assert_eq!(
         sessions.resume(&resume_of(WIN_SESSION, None)).await,
         Err(SessionError::NotBack(
-            "ela não ficou de pé depois de retomar".to_owned()
+            "ele não ficou de pé depois de retomar".to_owned()
         ))
     );
     assert_eq!(runner.calls().iter().filter(|c| is_list(c)).count(), 6);
@@ -586,7 +586,7 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
             .resume(&resume_of(WIN_SESSION, None))
             .await,
         Err(SessionError::NotBack(
-            "ela não apareceu na lista depois de retomar".to_owned()
+            "ele não apareceu na lista depois de retomar".to_owned()
         ))
     );
 }
@@ -696,7 +696,7 @@ async fn a_list_failure_or_a_bad_id_stops_the_resume() {
             .resume(&resume_of(WIN_SESSION, Some("/tmp/x")))
             .await,
         Err(SessionError::Failed(
-            "A lista de sessões saiu com erro 1: sem daemon".to_owned()
+            "A lista de agentes saiu com erro 1: sem daemon".to_owned()
         ))
     );
     assert_eq!(runner.calls().len(), 1);
@@ -733,7 +733,7 @@ async fn stopping_one_and_stopping_all() {
     assert_eq!(
         sessions.stop("5af853de").await,
         Err(SessionError::Failed(
-            "Parar a sessão saiu com erro 1: No session matching".to_owned()
+            "Parar o agente saiu com erro 1: No session matching".to_owned()
         ))
     );
 }
@@ -760,7 +760,7 @@ async fn only_a_session_that_stopped_leaves_the_list() {
     assert_eq!(
         sessions.remove("5af853de").await,
         Err(SessionError::Invalid(
-            "A sessão 5af853de ainda está rodando: ela só sai da lista depois de parar.".to_owned()
+            "O agente 5af853de ainda está rodando: ele só sai da lista depois de parar.".to_owned()
         ))
     );
     assert_eq!(runner.calls().len(), 1);
@@ -802,7 +802,7 @@ fn the_name_comes_from_the_shortcut_and_the_folder_and_skips_the_ones_in_use() {
         suggest_name("b1", "/Users/dev/code/side-project", &taken),
         "b1-side-project-3"
     );
-    assert_eq!(suggest_name("", "", &[]), "sessao");
+    assert_eq!(suggest_name("", "", &[]), "agente");
     assert_eq!(suggest_name("ação", "/x/çã", &[]), "a--o---");
     assert_eq!(
         suggest_name("b1", &format!("/x/{}", "p".repeat(80)), &[])
@@ -824,20 +824,20 @@ fn new_session(name: &str) -> NewSession {
     NewSession {
         folder: "  /Users/dev/code/side-project ".to_owned(),
         name: format!(" {name} "),
-        invite: "\nkiwi join abc\n".to_owned(),
+        message: "kiwi join abc".to_owned(),
         options: strings(&["--model", "opus"]),
     }
 }
 
 #[test]
-fn the_invite_is_the_first_prompt_and_the_options_go_as_given() {
+fn the_message_is_the_first_prompt_and_the_options_go_as_given() {
     let start = request(&new_session("side-project-b2"), &listed(&[MAC_WORKING])).unwrap();
     assert_eq!(
         start,
         SessionStart {
             name: "side-project-b2".to_owned(),
             folder: "/Users/dev/code/side-project".to_owned(),
-            prompt: "kiwi join abc".to_owned(),
+            prompt: Some("kiwi join abc".to_owned()),
             options: strings(&["--model", "opus"]),
         }
     );
@@ -855,7 +855,7 @@ fn a_name_of_a_live_session_is_refused_and_one_that_sleeps_or_runs_in_a_terminal
 }
 
 #[test]
-fn a_list_that_could_not_be_read_or_a_missing_folder_or_invite_starts_nothing() {
+fn a_list_that_could_not_be_read_or_a_missing_folder_starts_nothing() {
     let unread = SessionList {
         computer: Computer::Mac,
         sessions: Vec::new(),
@@ -868,9 +868,22 @@ fn a_list_that_could_not_be_read_or_a_missing_folder_or_invite_starts_nothing() 
     let mut no_folder = new_session("x");
     no_folder.folder = "  ".to_owned();
     assert_eq!(request(&no_folder, &unread), Err(Refusal::NoFolder));
-    let mut no_invite = new_session("x");
-    no_invite.invite = " \n ".to_owned();
-    assert_eq!(request(&no_invite, &listed(&[])), Err(Refusal::NoInvite));
+}
+
+#[tokio::test]
+async fn an_empty_message_opens_the_session_without_a_first_message_on_both_computers() {
+    let mut no_message = new_session("side-project-b1");
+    no_message.message = " \n ".to_owned();
+    let mut start = request(&no_message, &listed(&[])).unwrap();
+    assert_eq!(start.prompt, None);
+    let expected = ["--bg", "--name", "side-project-b1", "--model", "opus"];
+    let (sessions, runner) = mac(|_| CommandResult::success(STARTED));
+    sessions.start(&start).await.unwrap();
+    assert_eq!(claude_arguments(&runner.calls()[0]), expected);
+    start.folder = "C:\\Users\\dev\\code\\side-project".to_owned();
+    let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
+    sessions.start(&start).await.unwrap();
+    assert_eq!(runner.calls()[0].arguments, expected);
 }
 
 fn failed(why: &str) -> SessionError {
@@ -880,10 +893,10 @@ fn failed(why: &str) -> SessionError {
 #[test]
 fn only_the_right_errors_ask_for_a_person_step() {
     let untrusted =
-        failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run claude in /x first");
+        failed("Abrir o agente saiu com erro 1: Workspace not trusted. Run claude in /x first");
     assert_eq!(person_step(&untrusted), Some(PersonStep::TrustFolder));
     let home =
-        failed("Abrir a sessão saiu com erro 1: not trusted: the home directory can't be trusted");
+        failed("Abrir o agente saiu com erro 1: not trusted: the home directory can't be trusted");
     assert_eq!(person_step(&home), None);
     assert!(explain(&home, Computer::Windows).contains("pasta pessoal do Windows"));
     let bypass = failed("erro 1: accept the disclaimer for --dangerously-skip-permissions first");
@@ -1044,7 +1057,7 @@ async fn a_model_out_of_the_list_is_refused_with_a_reason_and_nothing_runs() {
             mcp_config: None,
             folder: "/Users/dev/code/side-project",
             name: "x",
-            invite: "convite",
+            message: "convite",
             accepts: HashSet::new(),
         },
     )
@@ -1147,14 +1160,14 @@ fn opening(start: CommandResult) -> (Sessions, Arc<FakeRunner>) {
     })
 }
 
-fn ask<'a>(preset: &'a Preset, name: &'a str, invite: &'a str) -> OpenAsk<'a> {
+fn ask<'a>(preset: &'a Preset, name: &'a str, message: &'a str) -> OpenAsk<'a> {
     OpenAsk {
         models: &MODELS,
         preset,
         mcp_config: None,
         folder: " C:\\Users\\dev\\code\\side-project ",
         name,
-        invite,
+        message,
         accepts: HashSet::new(),
     }
 }
@@ -1176,7 +1189,8 @@ async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_
     assert_eq!(
         outcome,
         OpenOutcome::Started {
-            name: "side-project-b1".to_owned()
+            name: "side-project-b1".to_owned(),
+            short_id: "7c5dcf5d".to_owned(),
         }
     );
     let calls = started_args(&runner);
@@ -1222,21 +1236,15 @@ async fn without_a_name_it_takes_the_suggested_one_and_skips_a_live_one() {
 }
 
 #[tokio::test]
-async fn a_missing_invite_or_a_taken_name_starts_nothing() {
+async fn a_taken_name_starts_nothing() {
     let preset = builder();
     let (sessions, runner) = opening(CommandResult::success(STARTED));
-    for (name, invite, why) in [
-        ("b1", " \n", "Cole o convite do canal"),
-        (
-            "Side-Project-Rev",
-            "kiwi join abc",
-            "Já existe uma sessão rodando com o nome Side-Project-Rev",
+    match open(&sessions, ask(&preset, "Side-Project-Rev", "")).await {
+        OpenOutcome::Refused { why } => assert!(
+            why.starts_with("Já existe um agente rodando com o nome Side-Project-Rev"),
+            "{why}"
         ),
-    ] {
-        match open(&sessions, ask(&preset, name, invite)).await {
-            OpenOutcome::Refused { why: said } => assert!(said.starts_with(why), "{said}"),
-            other => panic!("{other:?}"),
-        }
+        other => panic!("{other:?}"),
     }
     assert!(started_args(&runner).is_empty());
 }
@@ -1332,7 +1340,7 @@ fn the_outcome_goes_to_the_screen_in_camel_case() {
         r#"{"outcome":"needsPerson","step":"acceptBypass","tried":true,"command":null}"#
     );
     let asked: OpenRequest = serde_json::from_str(
-        r#"{"presetId":"builder","folder":"C:\\x","name":"","invite":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
+        r#"{"presetId":"builder","folder":"C:\\x","name":"","message":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
     )
     .unwrap();
     assert_eq!(
@@ -1341,8 +1349,23 @@ fn the_outcome_goes_to_the_screen_in_camel_case() {
             preset_id: "builder".to_owned(),
             folder: "C:\\x".to_owned(),
             name: String::new(),
-            invite: "kiwi join abc".to_owned(),
+            message: "kiwi join abc".to_owned(),
             accepting: vec![PersonStep::TrustFolder, PersonStep::AcceptBypass],
         }
     );
+}
+
+#[tokio::test]
+async fn a_message_claude_would_run_is_refused_here_too_and_nothing_starts() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    for message in ["/rename x", "\n!ls", "- x", "a\u{202E}b"] {
+        match open(&sessions, ask(&preset, "b1", message)).await {
+            OpenOutcome::Refused { why } => {
+                assert_eq!(crate::elo::message_problem(message.trim()), Some(why));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(started_args(&runner).is_empty());
 }

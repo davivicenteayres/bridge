@@ -5,13 +5,11 @@ mod approvals_tests;
 mod approver;
 mod client;
 mod command;
-mod invite;
-#[cfg(test)]
-mod invite_tests;
 mod lines;
 mod link;
 #[cfg(test)]
 mod link_tests;
+mod message;
 mod moves;
 #[cfg(test)]
 mod moves_tests;
@@ -29,7 +27,7 @@ pub use approval::{HEADER, signed_text};
 pub use approvals::{
     ApprovalCard, ApprovalChanges, Approvals, BUSY, BUSY_LINE, CANCELED, DemoHello, EXPIRED,
     EXPIRED_LINE, HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE,
-    REFUSED, REFUSED_LINE, STOPPED, SignFailure, Signer, asked_line, demo_ask,
+    REFUSED, REFUSED_LINE, STOPPED, SignFailure, Signer, asked_line, demo_ask, demo_start_ask,
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{
@@ -37,16 +35,15 @@ pub use client::{
     MacHello, PING_EVERY, Progress, QUIET, REPLACED, Replace, VERSION, connect, connect_within,
     text_to_sign,
 };
-pub use command::{Command, Join, NoArgs, Pair, Request, Session, Sessions, Start, sha256_hex};
-pub use invite::{InviteProblem, is_invite, is_nick, join_from_pasted};
-
+pub use command::{Command, NoArgs, Pair, Request, Session, Sessions, Start, sha256_hex};
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
+pub use message::{MAX_MESSAGE, Message, message_problem};
 pub use moves::{
     APPROVE_WITHIN, Asked, BATCH_ACTION, DemoMover, LATE_LINE, LINK_DOWN, MAX_BATCH, MOVING,
     MacMove, MacMover, MoveGate, MoveKind, MoveOutcome, MoveResult, MoveStep, MoveTurn,
-    MoverFuture, NONCE_LIFE, NOT_SIGNABLE, agents_in, batch_outcomes, batch_title, numbered,
-    result_line, run_move, run_move_within, run_moves,
+    MoverFuture, NONCE_LIFE, NOT_SIGNABLE, OLD_MAC, agents_in, batch_outcomes, batch_title,
+    numbered, result_line, run_move, run_move_within, run_moves,
 };
 pub use pair::{key_digest, pair_code};
 pub use pairing::{

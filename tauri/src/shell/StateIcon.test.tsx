@@ -3,7 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Shown } from "../agents.ts";
 import { ReturnIcon, ShownIcon } from "./StateIcon.tsx";
 
-const every: Shown[] = ["working", "waiting", "needsYou", "asleep", "stopped", "failed", "unknown"];
+const every: Shown[] = [
+  "ready",
+  "working",
+  "waiting",
+  "needsYou",
+  "asleep",
+  "stopped",
+  "failed",
+  "unknown",
+];
 
 test("each state has its own icon, the SF Symbol the Mac uses, hidden from the screen reader", () => {
   const names = every.map((shown) => {
@@ -11,7 +20,16 @@ test("each state has its own icon, the SF Symbol the Mac uses, hidden from the s
     expect(svg).toContain('aria-hidden="true"');
     return /class="state-icon ([a-z-]+)"/.exec(svg)?.[1];
   });
-  expect(names).toEqual(["play", "hourglass", "exclamation", "moon", "stop", "cross", "question"]);
+  expect(names).toEqual([
+    "speech",
+    "play",
+    "hourglass",
+    "exclamation",
+    "moon",
+    "stop",
+    "cross",
+    "question",
+  ]);
 });
 
 test("in the history, voltou and sem sinal are a filled circle, and esperando the hourglass", () => {

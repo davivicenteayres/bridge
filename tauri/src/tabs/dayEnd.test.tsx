@@ -38,7 +38,7 @@ function plain(html: string): string {
 test("the card counts both sides and says the terminal ones stay", () => {
   expect(dayEndHeadline(both)).toBe("4 agentes rodando");
   expect(dayEndDetail(both)).toBe(
-    'Mac: 1 · Windows: 3. "Desligar tudo" estaciona cada um num ponto seguro, e "Retomar" traz de volta. A aberta num terminal fica como está.',
+    'Mac: 1 · Windows: 3. "Desligar tudo" estaciona cada um num ponto seguro, e "Retomar" traz de volta. O aberto num terminal fica como está.',
   );
   expect(offButton(both)).toBe("Desligar tudo");
   expect(canTurnOff(both)).toBe(true);
@@ -70,9 +70,9 @@ test("the confirmation names each side, warns about the Hello and has Cancelar i
     [
       "No Mac: @exp.",
       "No Windows: @b1, @b2, web-server-rev, e o Windows fica livre.",
-      "São as sessões em segundo plano (claude --bg), inclusive as do Channels.",
-      "Ficam ligadas as abertas num terminal: notas.",
-      'O assento de cada uma no canal fica guardado e volta no "Retomar".',
+      "São os agentes em segundo plano (claude --bg), inclusive as do Channels.",
+      "Ficam ligados os abertos num terminal: notas.",
+      'O assento de cada um no canal fica guardado e volta no "Retomar".',
       "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum.",
     ].join("\n\n"),
   );

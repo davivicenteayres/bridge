@@ -4,8 +4,8 @@ use crate::log::is_session_id;
 use crate::sessions::{Kind, Session, SessionList};
 
 pub const ONLY_ON_WINDOWS: &str = "Ir pro terminal por aqui é só no Windows.";
-pub const SESSION_GONE: &str = "Essa sessão fechou.";
-pub const NOT_FOUND: &str = "Não achei a janela do terminal dessa sessão. Se o Windows Terminal é o terminal padrão e esse terminal foi aberto pelo Iniciar, a Bridge ainda não chega nele.";
+pub const SESSION_GONE: &str = "Esse agente fechou.";
+pub const NOT_FOUND: &str = "Não achei a janela do terminal desse agente. Se o Windows Terminal é o terminal padrão e esse terminal foi aberto pelo Iniciar, a Bridge ainda não chega nele.";
 pub const NOT_IN_FRONT: &str =
     "O Windows não deixou o terminal vir pra frente: ele está piscando na barra de tarefas.";
 
@@ -276,7 +276,7 @@ pub fn go_to_terminal(ask: &WindowAsk<'_>, desktop: &dyn Desktop) -> Result<Stri
         return Err(ONLY_ON_WINDOWS.to_owned());
     }
     if !is_session_id(ask.session_id) {
-        return Err(format!("Sessão inválida: {}", ask.session_id));
+        return Err(format!("Agente inválido: {}", ask.session_id));
     }
     if let Some(problem) = &ask.list.problem {
         return Err(problem.clone());

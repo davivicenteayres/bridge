@@ -26,7 +26,7 @@ public enum SettingsTexts {
     public static let eloPairTitle = "A Bridge do Windows quer controlar este Mac"
 
     public static let eloPair =
-        "Com essa chave, o Windows pode abrir e parar sessões, desligar tudo e mover agentes deste Mac, sempre com o Windows Hello."
+        "Com essa chave, o Windows pode abrir e parar agentes, desligar tudo e mover agentes deste Mac, sempre com o Windows Hello."
 
     public static let eloPairCheck = "Confira se o Windows mostra o mesmo código. Se não for igual, recuse."
 
@@ -34,7 +34,7 @@ public enum SettingsTexts {
         "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows."
 
     public static let terminal =
-        "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`."
+        "Os agentes em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`."
 
     public static let log = "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
 

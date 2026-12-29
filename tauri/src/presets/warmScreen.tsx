@@ -1,5 +1,6 @@
 import { startTransition, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { draftKeeper } from "./drafts.ts";
 import { PresetsScreen } from "./PresetsScreen.tsx";
 import type { PresetActions, PresetsState } from "./presets.ts";
 
@@ -59,7 +60,12 @@ export function hiddenRender(screen: ReactNode, committed: () => void): () => vo
 
 export const hiddenMount: Mount = (presets, onMac, committed) =>
   hiddenRender(
-    <PresetsScreen presets={presets} actions={restingActions} onMac={onMac} />,
+    <PresetsScreen
+      presets={presets}
+      actions={restingActions}
+      onMac={onMac}
+      keeper={draftKeeper()}
+    />,
     committed,
   );
 

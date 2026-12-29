@@ -73,17 +73,17 @@ test("the progress follows the plan, step by step, and ends with the message", (
     { kind: "step", step: "listSessions", state: { is: "running", text: null } },
     { kind: "step", step: "listSessions", state: { is: "done", text: "1 rodando, 0 dormindo" } },
     { kind: "output", step: "waitTurns", text: "ainda trabalhando: b1" },
-    { kind: "finished", ok: true, message: "O Windows está livre · 1 sessão guardada" },
+    { kind: "finished", ok: true, message: "O Windows está livre · 1 agente guardado" },
   ];
   const progress = events.reduce(advance, startProgress);
   expect(progress.lines.map((line) => [line.title, line.state?.is ?? null, line.outputs])).toEqual([
-    ["Ver as sessões abertas", "done", []],
+    ["Ver os agentes abertos", "done", []],
     ["Esperar os turnos acabarem", null, ["ainda trabalhando: b1"]],
   ]);
   expect(progress.lines[0]?.state?.text).toBe("1 rodando, 0 dormindo");
   expect(progress.finished).toEqual({
     ok: true,
-    message: "O Windows está livre · 1 sessão guardada",
+    message: "O Windows está livre · 1 agente guardado",
   });
 });
 
@@ -105,7 +105,7 @@ test("the confirmation says the same as the Mac Bridge", () => {
     "3 agentes ficam estacionados agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.",
   );
   expect(parkedLine({ free: true, parked: 2, problem: null, turnWaitMinutes: 3 })).toBe(
-    "O Windows está livre · 2 sessões guardadas.",
+    "O Windows está livre · 2 agentes guardados.",
   );
   expect(parkedLine({ free: true, parked: 0, problem: null, turnWaitMinutes: 3 })).toBe(
     "O Windows está livre.",

@@ -6,9 +6,9 @@ public enum AutoAccept {
     public static let question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
 
     public static let explanation = [
-        "O Claude Code faz duas perguntas antes de abrir certas sessões em segundo plano, e a Bridge pode responder sim por você.",
+        "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você.",
         "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
-        "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todas as sessões ⚡ daquele computador: elas rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
+        "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todos os agentes ⚡ daquele computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
         "Com o sim, a Bridge aceita os dois sozinha, no Mac e no Windows. Com o não, ela mostra um botão a cada vez, e você decide na hora.",
     ]
 
@@ -62,6 +62,11 @@ public enum AutoAccept {
         pidfile=$(/usr/bin/mktemp -t kb-accept) || exit 5
         finish() {
           local n=0 pid=$(<$pidfile)
+          while [[ $pid != <-> ]] && (( ++n <= 10 )); do
+            /bin/sleep 0.1
+            pid=$(<$pidfile)
+          done
+          n=0
           $screen -S $name -p 0 -X stuff $'\003' >/dev/null 2>&1
           /bin/sleep 0.2
           $screen -S $name -p 0 -X stuff $'\003' >/dev/null 2>&1
@@ -77,6 +82,13 @@ public enum AutoAccept {
         trap finish EXIT
         trap 'exit 7' TERM INT HUP
         $screen -c /dev/null -U -dmS $name -- /bin/sh -c 'echo $$ > "$0"; exec "$@"' $pidfile "$@" || exit 5
+        up=0
+        until $screen -S $name -p 0 -X hardcopy $dump >/dev/null 2>&1; do
+          pid=$(<$pidfile)
+          [[ $pid == <-> ]] && ! kill -0 $pid 2>/dev/null && exit 5
+          (( ++up > 50 )) && exit 5
+          /bin/sleep 0.1
+        done
         look() {
           : > $dump
           if ! $screen -S $name -p 0 -X hardcopy $dump >/dev/null 2>&1; then

@@ -1459,10 +1459,9 @@ dialog > .window-buttons {
 }
 
 .free-menu .button-icon {
-  width: 16px;
-  height: 11px;
+  width: 15px;
+  height: 15px;
   flex: none;
-  fill: currentColor;
 }
 
 .free-menu .menu-arrow {
@@ -1573,6 +1572,29 @@ dialog > .window-buttons {
   font-weight: 600;
 }
 
+.approval-message {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow-y: auto;
+  border-radius: var(--corner-control);
+  background: var(--fill);
+  font: inherit;
+  font-size: var(--text-callout);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.approval-message::-webkit-scrollbar {
+  width: 10px;
+}
+
+.approval-message::-webkit-scrollbar-thumb {
+  border-radius: var(--corner-control);
+  background: var(--tertiary);
+}
+
 .approval-detail ul {
   margin: 4px 0 0;
   padding-left: 18px;
@@ -1603,10 +1625,10 @@ dialog > .window-buttons {
 }
 
 .history-icon {
-  width: 18px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  fill: var(--purple);
+  color: var(--purple);
 }
 
 .history-summary {

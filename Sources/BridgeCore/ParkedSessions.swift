@@ -119,9 +119,9 @@ public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvert
 
     public var description: String {
         switch self {
-        case .windowsSilent(let why): "O Windows não respondeu, então não sei como está o modo jogo lá (\(why))."
-        case .unreadable(let path): "Não consegui ler o diário do modo jogo (\(path)); nada foi retomado."
-        case .unwritable(let path): "Não consegui gravar o diário do modo jogo (\(path))."
+        case .windowsSilent(let why): "O Windows não respondeu, então não sei quem está estacionado lá (\(why))."
+        case .unreadable(let path): "Não consegui ler o diário de quem está estacionado (\(path)); nada foi retomado."
+        case .unwritable(let path): "Não consegui gravar o diário de quem está estacionado (\(path))."
         }
     }
 }
@@ -148,7 +148,7 @@ extension BackgroundSessions {
     public func bindSeat(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError? {
         guard let token = seat.token, CrossingAgent.isToken(token) else { return .invalid("Assento de @\(seat.handle) sem token.") }
         if let problem = Self.seatProblem(seat) ?? folderProblem(folder) { return .invalid(problem) }
-        guard Self.isValidSessionID(sessionID) else { return .invalid("Sessão inválida: \(sessionID)") }
+        guard Self.isValidSessionID(sessionID) else { return .invalid("Agente inválido: \(sessionID)") }
         let arguments = ["-c", seat.channel, "--as", seat.handle, "seat", "bind", "--harness", "claude", "--session", sessionID]
         return Self.error(
             await run(.kiwi, arguments, in: folder, seatToken: token, timeout: config.stopTimeout), doing: "Devolver o assento de @\(seat.handle)",

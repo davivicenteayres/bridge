@@ -18,12 +18,12 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
     public var title: String {
         switch self {
         case .reachWindows: "Alcançar o Windows"
-        case .listSessions: "Ver as sessões abertas"
+        case .listSessions: "Ver os agentes abertos"
         case .waitTurns: "Esperar os turnos acabarem"
         case .holdSeats: "Segurar os assentos no canal"
-        case .stopSessions: "Parar as sessões"
+        case .stopSessions: "Parar os agentes"
         case .stopSupervisor: "Liberar a memória do Windows"
-        case .resumeSessions: "Retomar as sessões"
+        case .resumeSessions: "Retomar os agentes"
         case .releaseSeats: "Devolver os assentos no canal"
         }
     }
@@ -76,17 +76,17 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
-    static let resumeOpening = "O Windows voltou do modo jogo."
-    static let noKiwi = "Sem kiwi no Windows: nada acorda as sessões paradas."
+    static let resumeOpening = "O Windows voltou ao trabalho."
+    static let noKiwi = "Sem kiwi no Windows: nada acorda os agentes parados."
 
     func toCode() async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-        guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar o modo jogo") }
+        guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
         let loaded: ParkedSessions?
         do { loaded = try await store.load() } catch { return fail(.resumeSessions, error.description) }
         guard let parked = loaded, !parked.sessions.isEmpty else {
-            emit(.step(.resumeSessions, .skipped("Nada guardado do modo jogo")))
-            emit(.step(.releaseSeats, .skipped("Nada guardado do modo jogo")))
+            emit(.step(.resumeSessions, .skipped("Nenhum agente estava estacionado")))
+            emit(.step(.releaseSeats, .skipped("Nenhum agente estava estacionado")))
             do { try await store.clear() } catch { return fail(.releaseSeats, error.description) }
             recordHistory { try $0.closeOpen(at: Date()) }
             return (true, "O Windows voltou ao trabalho")
@@ -113,7 +113,7 @@ struct ModeRun: Sendable {
                     back.append(session)
                 }
             case .success:
-                emit(.output(.resumeSessions, "retomada: \(label)"))
+                emit(.output(.resumeSessions, "retomado: \(label)"))
                 back.append(session)
             case .failure(.stillRunning):
                 emit(.output(.resumeSessions, "já estava rodando: \(label)"))
@@ -145,13 +145,13 @@ struct ModeRun: Sendable {
             return (false, error.description)
         }
         if Task.isCancelled { return (false, "Cancelado") }
-        if !left.isEmpty { return (false, "\(left.count) sessão(ões) não voltaram; ficam guardadas pra tentar de novo") }
-        return (true, "O Windows voltou ao trabalho: \(back.count) sessão(ões) retomadas")
+        if !left.isEmpty { return (false, "\(left.count) agente(s) não voltaram; ficam guardados pra tentar de novo") }
+        return (true, "O Windows voltou ao trabalho: \(back.count) agente(s) retomados")
     }
 
     func toGame(now: Bool) async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-        guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar o modo jogo") }
+        guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
 
         emit(.step(.listSessions, .running))
         let list = await sessions.list()
@@ -177,7 +177,7 @@ struct ModeRun: Sendable {
         if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
 
         if alive.isEmpty {
-            emit(.step(.stopSessions, .skipped("Nenhuma sessão rodando")))
+            emit(.step(.stopSessions, .skipped("Nenhum agente rodando")))
         } else {
             emit(.step(.stopSessions, .running))
             var problems: [String] = []
@@ -185,7 +185,7 @@ struct ModeRun: Sendable {
                 guard let shortID = session.shortID else { continue }
                 if let error = await sessions.stop(shortID) { problems.append("\(session.name ?? shortID): \(error)") }
             }
-            emit(.step(.stopSessions, problems.isEmpty ? .done("\(alive.count) paradas") : .warning(problems.joined(separator: "; "))))
+            emit(.step(.stopSessions, problems.isEmpty ? .done("\(alive.count) parados") : .warning(problems.joined(separator: "; "))))
         }
 
         let done = parked
@@ -195,7 +195,7 @@ struct ModeRun: Sendable {
         if let error = await sessions.stopAll() { return fail(.stopSupervisor, error.description) }
         emit(.step(.stopSupervisor, .done(nil)))
 
-        var message = "O Windows está livre · \(parked.sessions.count) sessão(ões) guardadas"
+        var message = "O Windows está livre · \(parked.sessions.count) agente(s) guardados"
         if let m = await bridge.status().windowsMemory { message += " · \(Self.gb(m.freeBytes)) livres de \(Self.gb(m.totalBytes))" }
         return (true, message)
     }
@@ -207,7 +207,7 @@ struct ModeRun: Sendable {
         }
         let watched = Set(alive.compactMap(\.sessionID))
         guard !watched.isEmpty else {
-            emit(.step(.waitTurns, .skipped("Nenhuma sessão rodando")))
+            emit(.step(.waitTurns, .skipped("Nenhum agente rodando")))
             return
         }
         emit(.step(.waitTurns, .running))
@@ -230,7 +230,7 @@ struct ModeRun: Sendable {
     func holdSeats(of open: [BackgroundSession], in start: ParkedSessions, store: any ParkedJournal) async -> ParkedSessions {
         var parked = start
         guard !open.isEmpty else {
-            emit(.step(.holdSeats, .skipped("Nenhuma sessão aberta")))
+            emit(.step(.holdSeats, .skipped("Nenhum agente aberto")))
             return parked
         }
         emit(.step(.holdSeats, .running))
@@ -241,7 +241,7 @@ struct ModeRun: Sendable {
             emit(.step(.holdSeats, .skipped(Self.noKiwi)))
             return parked
         case .failure(let error):
-            emit(.step(.holdSeats, .warning("Não li os assentos (\(error)): o canal pode acordar as sessões paradas.")))
+            emit(.step(.holdSeats, .warning("Não li os assentos (\(error)): o canal pode acordar os agentes parados.")))
             return parked
         }
         var held = 0
@@ -263,9 +263,9 @@ struct ModeRun: Sendable {
             }
         }
         if !problems.isEmpty {
-            emit(.step(.holdSeats, .warning(problems.joined(separator: "; ") + " (o canal pode acordar essas sessões)")))
+            emit(.step(.holdSeats, .warning(problems.joined(separator: "; ") + " (o canal pode acordar esses agentes)")))
         } else {
-            emit(.step(.holdSeats, held == 0 ? .skipped("Nenhuma sessão com assento no canal") : .done("\(held) segurados")))
+            emit(.step(.holdSeats, held == 0 ? .skipped("Nenhum agente com assento no canal") : .done("\(held) segurados")))
         }
         return parked
     }
@@ -298,13 +298,13 @@ struct ModeRun: Sendable {
                 try await store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
             }
         } catch {
-            return (false, "Cancelado, mas não regravei o diário do modo jogo: \(error)")
+            return (false, "Cancelado, mas não regravei o diário de quem está estacionado: \(error)")
         }
         guard problems.isEmpty else {
             emit(.step(.holdSeats, .warning(problems.joined(separator: "; "))))
-            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: o modo código devolve")
+            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: religar o Windows devolve")
         }
-        return (false, "Cancelado: nenhuma sessão foi parada")
+        return (false, "Cancelado: nenhum agente foi parado")
     }
 
     func recordHistory(_ write: (GameHistoryStore) throws -> Void) {
@@ -313,7 +313,7 @@ struct ModeRun: Sendable {
             try write(store)
         } catch {
             // O histórico só mostra o que aconteceu: falhar ao gravá-lo não desfaz nem trava a troca de modo.
-            emit(.output(.stopSupervisor, "não gravei o histórico do modo jogo: \(error)"))
+            emit(.output(.stopSupervisor, "não gravei o histórico: \(error)"))
         }
     }
 

@@ -16,6 +16,7 @@ pub mod instance;
 pub mod log;
 pub mod mac_view;
 mod models;
+mod opened_presets;
 mod parked;
 mod preset_choices;
 mod presets;
@@ -49,6 +50,7 @@ pub use history::{
 };
 pub use history_screen::{HistoryCard, HistoryLine, HistoryScreen, read_history};
 pub use models::{ClaudeModel, ClaudeModels, ModelList};
+pub use opened_presets::OpenedPresets;
 pub use parked::{
     PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };

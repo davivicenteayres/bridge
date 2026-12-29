@@ -71,6 +71,7 @@ pub struct LogHint {
     pub area: Option<Area>,
     pub expected: Vec<i32>,
     pub routine: bool,
+    pub hides_output: bool,
 }
 
 pub struct BridgeLog {
@@ -148,8 +149,12 @@ impl BridgeLog {
             }
             return;
         }
-        let why =
-            text::first_line(&result.stderr).map_or_else(String::new, |line| format!(": {line}"));
+        let reason = if ran.hint.hides_output {
+            text::kind(&result.stderr).map(str::to_owned)
+        } else {
+            text::first_line(&result.stderr)
+        };
+        let why = reason.map_or_else(String::new, |line| format!(": {line}"));
         if !result.timed_out && ran.hint.expected.contains(&result.exit_code) {
             if !ran.hint.routine {
                 let code = result.exit_code;
@@ -356,7 +361,7 @@ mod tests {
         SessionStart {
             name: "side-project-b1".to_owned(),
             folder: folder.to_owned(),
-            prompt: INVITE.to_owned(),
+            prompt: Some(INVITE.to_owned()),
             options: vec!["--model".to_owned(), "opus".to_owned()],
         }
     }
@@ -546,6 +551,39 @@ mod tests {
             lines.iter().all(|line| line.contains(" → 0 em ")),
             "{lines:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_claude_error_that_repeats_the_message_never_reaches_the_file() {
+        for said in [
+            "error: unknown command 'segredo marcado da rodada'",
+            "error: 'segredo'",
+        ] {
+            let written = Written::new("/Users/dev");
+            for (computer, claude, folder) in [
+                (Computer::Mac, "/opt/claude", "/Users/dev/code/x"),
+                (
+                    Computer::Windows,
+                    "C:\\Users\\dev\\bin\\claude.exe",
+                    "C:\\Users\\dev\\code\\x",
+                ),
+            ] {
+                let host =
+                    ClaudeHost::new(computer, Some(claude.to_owned())).with_folder_check(|_| true);
+                let sessions = Sessions::new(
+                    host,
+                    written.runner(move |_| CommandResult::failure(1, said.to_owned())),
+                );
+                let start = SessionStart {
+                    prompt: Some("segredo marcado da rodada".to_owned()),
+                    ..start_with_invite(folder)
+                };
+                sessions.start(&start).await.unwrap_err();
+            }
+            let all = written.lines().join("\n");
+            assert!(!all.contains("segredo"), "{all}");
+            assert!(all.contains("‹motivo fora do log›"), "{all}");
+        }
     }
 
     #[tokio::test]

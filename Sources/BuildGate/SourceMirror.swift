@@ -71,7 +71,7 @@ public struct SourceMirror: SourceFetching {
         public var description: String {
             switch self {
             case .windowsUnreachable:
-                "o Windows não respondeu pelo ssh (desligado, fora da rede ou em modo jogo), então não dá pra pegar o código. Peça de novo quando ele voltar."
+                "o Windows não respondeu pelo ssh (desligado, fora da rede ou com os agentes estacionados), então não dá pra pegar o código. Peça de novo quando ele voltar."
             case .fetchFailed(let d): "não consegui trazer o repo do Windows: \(d)"
             case .commitNotFound: "esse commit não está em nenhum branch do repo no Windows (fez commit? está num branch?)"
             case .gitFailed(let d): "git falhou no Mac: \(d)"

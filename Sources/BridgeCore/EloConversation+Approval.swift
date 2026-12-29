@@ -11,6 +11,7 @@ extension EloOut {
         var nonce: String
         var summary: [String]
         var signed: [String]
+        var message: String?
     }
 }
 
@@ -38,7 +39,7 @@ extension EloConversation {
         case .success(let checked):
             guard let body = EloApproval.body(asked, checked: checked) else { return EloOut.failure(id, .badArgs) }
             let nonce = nonces.issue(for: body, at: now())
-            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text)))
+            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text), message: checked.message))
         }
     }
 

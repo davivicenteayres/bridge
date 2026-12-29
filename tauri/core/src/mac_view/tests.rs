@@ -312,11 +312,11 @@ fn the_age_reads_like_the_mac_ponte() {
 #[test]
 fn the_session_problem_from_the_mac_reaches_the_card() {
     let mut read = reading();
-    read.sessions.problem = Some("Não consegui listar as sessões.".to_owned());
+    read.sessions.problem = Some("Não consegui listar os agentes.".to_owned());
     let view = super::view_of(&read, Link::Live, None, None, 0, Stamp::now());
     assert_eq!(
         view.problem.as_deref(),
-        Some("Não consegui listar as sessões.")
+        Some("Não consegui listar os agentes.")
     );
 }
 

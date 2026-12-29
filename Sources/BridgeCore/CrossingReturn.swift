@@ -60,7 +60,7 @@ extension CrossingAgent {
     public var returnPrompt: String {
         """
         A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
-        O código chegou como estava, com as mudanças ainda sem commit. Teu assento no canal já está ligado a esta sessão, \
+        O código chegou como estava, com as mudanças ainda sem commit. Teu assento no canal já está ligado a este agente, \
         como \(handle): não precisa de `kiwi join`. Continue de onde parou; caminhos do Mac nas mensagens \
         recentes agora ficam nesta pasta.
         """

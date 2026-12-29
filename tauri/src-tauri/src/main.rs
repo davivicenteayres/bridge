@@ -152,7 +152,8 @@ fn main() -> ExitCode {
     };
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
-    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args())
+        || bridge_core::demo::wants_demo_approval_message(std::env::args());
     let demo_build_alert = bridge_core::demo::wants_demo_build_alert(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
@@ -173,11 +174,13 @@ fn main() -> ExitCode {
         bridge_core::log::write(Level::Info, Area::App, &line);
     }
     let demo_runner = demo.then(|| {
-        bridge_core::demo::demo_runner(
-            Computer::current(),
-            demo_count,
-            bridge_core::demo::wants_demo_failed(std::env::args()),
-        )
+        let tale = bridge_core::demo::demo_tale(std::env::args());
+        if tale == bridge_core::demo::DemoTale::Ready
+            && let Err(why) = bridge_core::demo::prepare_demo_ready()
+        {
+            eprintln!("a demonstração não preparou o agente pronto: {why}");
+        }
+        bridge_core::demo::demo_runner(Computer::current(), demo_count, tale)
     });
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
@@ -303,6 +306,9 @@ fn main() -> ExitCode {
             });
             app.manage(bridge_core::ClaudeModels::at(
                 data.join("KiwiBridge").join("models.json"),
+            ));
+            app.manage(bridge_core::OpenedPresets::at(
+                data.join("KiwiBridge").join("opened-presets.json"),
             ));
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(

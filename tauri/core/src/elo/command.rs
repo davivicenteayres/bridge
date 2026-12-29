@@ -1,28 +1,10 @@
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::message::Message;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoArgs {}
-
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Join {
-    pub code: String,
-    pub nick: String,
-    pub invite: String,
-}
-
-impl std::fmt::Debug for Join {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Join")
-            .field("code", &self.code)
-            .field("nick", &self.nick)
-            .field(
-                "invite",
-                &format_args!("‹{} caracteres›", self.invite.chars().count()),
-            )
-            .finish()
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Start {
@@ -30,7 +12,8 @@ pub struct Start {
     pub project: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    pub join: Join,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -151,15 +134,13 @@ impl Command {
         let mut lines = match self {
             Self::SessionStart(start) => {
                 let mut lines = vec![
-                    ("join.code".to_owned(), start.join.code.clone()),
-                    (
-                        "join.invite.sha256".to_owned(),
-                        sha256_hex(&start.join.invite),
-                    ),
-                    ("join.nick".to_owned(), start.join.nick.clone()),
                     ("preset".to_owned(), start.preset.clone()),
                     ("project".to_owned(), start.project.clone()),
                 ];
+                lines.push(start.message.as_ref().map_or_else(
+                    || ("message".to_owned(), "none".to_owned()),
+                    |message| ("message.sha256".to_owned(), sha256_hex(message.text())),
+                ));
                 if let Some(name) = &start.name {
                     lines.push(("name".to_owned(), name.clone()));
                 }

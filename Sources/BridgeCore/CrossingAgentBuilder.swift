@@ -51,13 +51,15 @@ public struct CrossingAgentBuilder: Sendable {
     let windows: WindowsBridge
     var macKiwiConfig: URL
     var folders: ProjectFoldersStore
+    var opened: OpenedPresets
 
     public init(
-        windows: WindowsBridge, folders: ProjectFoldersStore = ProjectFoldersStore(),
+        windows: WindowsBridge, folders: ProjectFoldersStore = ProjectFoldersStore(), opened: OpenedPresets = OpenedPresets(),
         macKiwiConfig: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".kiwi/config.json")
     ) {
         self.windows = windows
         self.folders = folders
+        self.opened = opened
         self.macKiwiConfig = macKiwiConfig
     }
 
@@ -79,7 +81,8 @@ public struct CrossingAgentBuilder: Sendable {
         return root.channels.first { $0.value.value?.roomId == roomId }?.key
     }
 
-    public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset]) -> Preset? {
+    public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset], opened: [String: String]) -> Preset? {
+        if let id = OpenedPresets.preset(of: agent.claudeSessionID, in: opened), let preset = presets.first(where: { $0.id == id }) { return preset }
         if let first = agent.sessionName?.split(separator: "-").first.map({ $0.lowercased() }) {
             let bare = String(first.reversed().drop(while: { $0.isASCII && $0.isNumber }).reversed())
             for word in [first, bare] where !word.isEmpty {
@@ -103,7 +106,7 @@ public struct CrossingAgentBuilder: Sendable {
         guard let seat else {
             return .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels"))
         }
-        guard let preset = Self.preset(for: agent, seat: seat, among: presets) else { return .failure(Self.noPreset) }
+        guard let preset = Self.preset(for: agent, seat: seat, among: presets, opened: opened.load()) else { return .failure(Self.noPreset) }
         let channel: WindowsCommands.Channel
         do { channel = try await windowsChannel(seat.channel) } catch { return .failure(error) }
         let macAlias = Self.macAlias(roomId: channel.roomId, config: try? Data(contentsOf: macKiwiConfig)) ?? seat.channel

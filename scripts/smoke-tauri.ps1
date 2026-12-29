@@ -467,7 +467,10 @@ function Invoke-Named($page, [string]$name) {
   $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Named $app $name)) }
   $pressing = Wait-Page $app $ready "antes de apertar '$name'" -Visible
   if (-not $pressing.Ready) { Fail-Page $pressing "a janela dizia '$name', mas a acessibilidade não achou esse botão à vista em $LoadSeconds s. O que ela diz: $($pressing.Texts -join ' | ')" }
-  $found.Button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  $press = $null
+  if ($found.Button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return }
+  if ($found.Button.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return }
+  throw "o botão '$name' não aceita ser apertado pela acessibilidade."
 }
 
 function Get-WebViewCount {
@@ -523,7 +526,7 @@ try {
   Save-Screen (Join-Path $shots "bridge-windows-$sha.png")
   if ($texts -notcontains "Agentes") { Fail-Page $page "a janela não abriu na aba 'Agentes'. O que ela diz: $($texts -join ' | '). A página: $story" }
   if ($texts -notcontains $wanted) { Fail-Page $page "a janela não diz '$wanted'. O que ela diz: $($texts -join ' | ')" }
-  if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar a sessão '$session'. O que ela diz: $($texts -join ' | ')" }
+  if ($Demo -and $texts -notcontains $session) { throw "na demonstração, a aba Agentes devia mostrar o agente '$session'. O que ela diz: $($texts -join ' | ')" }
   if ($Demo -and $texts -notcontains $demoWord) { throw "na demonstração, o rodapé devia dizer '$demoWord'. O que a janela diz: $($texts -join ' | ')" }
   if ($accent -notmatch "#[0-9a-f]{6} no claro e #[0-9a-f]{6} no escuro") { throw "a Bridge devia ler a cor de destaque do Windows. O log diz: $(if ($accent) { $accent } else { $noAccent })" }
   if ($Demo -and $texts -notcontains $footer) { throw "na demonstração, o rodapé devia dizer '$footer' (o elo de exemplo está ligado). O que a janela diz: $($texts -join ' | ')" }
@@ -600,7 +603,7 @@ if ($Demo) {
   }
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
-    $title = "Nova sess$([char]0xE3)o no Windows"
+    $title = "Novo agente no Windows"
     $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-new-session" -Visible
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
@@ -612,13 +615,39 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  $readyApp = Open-Bridge @("--demo", "--section", "agents", "--demo-ready")
+  try {
+    $page = Wait-Page $readyApp { param($seen) $seen -contains "pronto" } "com --demo-ready"
+    Save-Screen (Join-Path $shots "bridge-windows-ready-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-ready, um agente devia dizer 'pronto'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
+  }
+  $drafting = Open-Bridge @("--demo", "--section", "presets")
+  try {
+    $page = Wait-Page $drafting { param($seen) $seen -contains "Duplicar" } "antes de mexer no preset"
+    $button = [System.Windows.Automation.ControlType]::Button
+    $effort = @("baixo", "extra", "alto" | Where-Object { $null -ne (Find-Kind $drafting $_ $button) })[0]
+    if ($null -eq $effort) { Fail-Page $page "a aba Presets devia ter os botões do Esforço. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $effort
+    $tab = Find-Kind $drafting "Agentes" ([System.Windows.Automation.ControlType]::TabItem)
+    $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $title = "Descartar o que voc$([char]0xEA) mudou?"
+    $page = Wait-Page $drafting { param($seen) $seen -contains $title } "depois de sair dos Presets com um rascunho" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-presets-leave-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "sair dos Presets com um rascunho devia perguntar '$title'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $drafting.HasExited) { & taskkill /PID $drafting.Id /T /F | Out-Null }
+  }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {
     $item = "Copiar a pasta"
     $page = Wait-Page $menu { param($seen) $seen -contains $item } "com --demo-menu"
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-menu-$sha.png")
-    if ($texts -notcontains $item) { Fail-Page $page "com --demo-menu, a primeira sessão devia abrir o menu com '$item'. O que ela diz: $($texts -join ' | ')" }
+    if ($texts -notcontains $item) { Fail-Page $page "com --demo-menu, o primeiro agente devia abrir o menu com '$item'. O que ela diz: $($texts -join ' | ')" }
   }
   finally {
     if (-not $menu.HasExited) { & taskkill /PID $menu.Id /T /F | Out-Null }
@@ -724,7 +753,7 @@ if ($Demo) {
       }
       $box = if ($page.Ready) { Set-ShotFrame $themed "com --demo-palette $palette ($side)" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-agents-$side-$palette-$sha.png") $box
-      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'$(if ($close) { " e uma sess$([char]0xE3)o 'falhou'" }). O que ela diz: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'$(if ($close) { " e um agente 'falhou'" }). O que ela diz: $($page.Texts -join ' | ')" }
       if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette ($side), o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
     }
     finally {
@@ -797,6 +826,21 @@ if ($Demo) {
   finally {
     if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
   }
+  $long = Open-Bridge @("--demo", "--demo-approval-message", "--section", "bridge")
+  try {
+    Start-Sleep -Seconds 6
+    if ($long.HasExited) { Stop-Exited $long "na demonstração, o app fechou sozinho com a mensagem inicial no cartão de aprovação" }
+    $title = "Abrir um agente Builder em side-project no Mac"
+    $page = Wait-Page $long { param($seen) $seen -contains $title } "com --demo-approval-message" -Visible
+    $said = $page.Texts
+    Save-Screen (Join-Path $shots "bridge-windows-approval-message-$sha.png")
+    if ($said -notcontains $title -or ($said -join "`n") -notmatch "Fim da mensagem") {
+      Fail-Page $page "com --demo-approval-message, o cartão devia trazer '$title' e a mensagem inicial até o fim. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $long.HasExited) { & taskkill /PID $long.Id /T /F | Out-Null }
+  }
   $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
@@ -831,8 +875,8 @@ if ($Demo) {
   $sheet = Open-Bridge @("--demo", "--demo-start", "--section", "agents")
   try {
     Start-Sleep -Seconds 6
-    if ($sheet.HasExited) { Stop-Exited $sheet "na demonstração, o app fechou sozinho com a folha Nova sessão no Mac" }
-    $title = "Nova sessão no Mac"
+    if ($sheet.HasExited) { Stop-Exited $sheet "na demonstração, o app fechou sozinho com a folha Novo agente no Mac" }
+    $title = "Novo agente no Mac"
     $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-start" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-start-$sha.png")
@@ -864,7 +908,7 @@ if ($Demo) {
     Save-Screen (Join-Path $shots "bridge-windows-refresh-$sha.png")
     if (-not $back) { throw "depois do clique, o 'Atualizar' devia voltar a ficar ligado em 5 s." }
     $macSession = "web-server-exp"
-    $unlinked = "As sess$([char]0xF5)es do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
+    $unlinked = "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
     if ($said -notcontains $session -or $said -notcontains $macSession -or $said -contains $unlinked) {
       throw "depois do Atualizar, a aba Agentes devia seguir com '$session' no Windows e '$macSession' no Mac. O que ela diz: $($said -join ' | ')"
     }
@@ -889,14 +933,14 @@ if ($Demo) {
   }
   $ending = Open-Bridge @("--demo", "--section", "agents")
   try {
-    $isStop = { param($name) $name -like "Parar a sess$([char]0xE3)o *" -and $name -notlike "* no Mac" -and $name -notlike "*[?]" }
+    $isStop = { param($name) $name -like "Parar o agente *" -and $name -notlike "* no Mac" -and $name -notlike "*[?]" }
     $page = Wait-Page $ending { param($seen) @($seen | Where-Object { & $isStop $_ }).Count -gt 0 } "antes do Parar"
-    if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar a sessão …' numa sessão do Windows. O que ela diz: $($page.Texts -join ' | ')" }
+    if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar o agente …' num agente do Windows. O que ela diz: $($page.Texts -join ' | ')" }
     $stop = @($page.Texts | Where-Object { & $isStop $_ })[0]
     Invoke-Named $page $stop
-    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar a sess$([char]0xE3)o *[?]" }).Count -gt 0 } "depois do Parar" -Visible
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar o agente *[?]" }).Count -gt 0 } "depois do Parar" -Visible
     Save-Screen (Join-Path $shots "bridge-windows-end-$sha.png")
-    if (-not $page.Ready) { Fail-Page $page "o 'Parar' devia abrir o cartão vermelho 'Parar a sessão …?'. O que ela diz: $($page.Texts -join ' | ')" }
+    if (-not $page.Ready) { Fail-Page $page "o 'Parar' devia abrir o cartão vermelho 'Parar o agente …?'. O que ela diz: $($page.Texts -join ' | ')" }
   }
   finally {
     if (-not $ending.HasExited) { & taskkill /PID $ending.Id /T /F | Out-Null }
@@ -955,7 +999,7 @@ if ($Demo) {
   }
   if ($wrong.ExitCode -eq 0) { throw "um --section desconhecido devia sair com erro, e saiu com 0." }
   Test-ReopenAfterKill @("--demo") "demo" @(0, 0.5, 2) 2
-  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Nova sessão, do menu da sessão, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Nova sessão no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build, do cartão do Parar e do Apagar um preset em $shots, e um --section desconhecido sai com erro."
+  Write-Output "tirei um print de cada aba da demonstração, no claro e no escuro, da folha Novo agente, do menu do agente, da Ponte aberta pelo Liberar da bandeja, do cartão de aprovação, da pergunta da primeira abertura, da folha Novo agente no Mac, da aba Agentes depois do Atualizar, da espera do Liberar e do clique no aviso de build, do cartão do Parar e do Apagar um preset em $shots, e um --section desconhecido sai com erro."
 }
 
 if ($Demo) {

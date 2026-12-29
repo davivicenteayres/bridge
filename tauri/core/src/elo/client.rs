@@ -14,6 +14,7 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 use super::approval::signed_text;
 use super::command::{Command, NoArgs, Pair};
 use super::lines::{LineError, MAX_LINE, ascii_json, read_line};
+use super::message::Message;
 use super::pair::pair_code;
 
 pub const VERSION: u32 = 1;
@@ -48,6 +49,8 @@ pub struct Challenge {
     pub nonce: String,
     pub summary: Vec<String>,
     pub signed: Vec<String>,
+    #[serde(default)]
+    pub message: Option<Message>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

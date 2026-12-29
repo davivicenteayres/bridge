@@ -65,12 +65,15 @@ pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use super::super::command::{Join, NoArgs, Park, Request, Session, Sessions, Start};
+    use super::super::command::{NoArgs, Park, Request, Session, Sessions, Start};
+    use super::super::message::Message;
 
     use super::*;
 
     const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
     const NONCE: &str = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA";
+
+    const MESSAGE: &str = "Oi! 👋 Confere o teste\ne me diz: \"passou\"?";
 
     fn stop() -> Command {
         Command::SessionStop(Session {
@@ -118,26 +121,42 @@ mod tests {
     }
 
     #[test]
-    fn a_start_sorts_its_args_by_the_bytes_of_the_name_and_signs_only_the_hash_of_the_invite() {
+    fn a_start_sorts_its_args_by_the_bytes_of_the_name_and_signs_only_the_hash_of_the_message() {
         let mut start = Start {
             preset: "builder".to_owned(),
             project: "work/side-project".to_owned(),
             name: Some("b1-side-project".to_owned()),
-            join: Join {
-                code: "kc-abc-def".to_owned(),
-                nick: "b1".to_owned(),
-                invite: "eyJyb29tIjoieCJ9".to_owned(),
-            },
+            message: Some(Message::new(MESSAGE)),
         };
         let text = signed_text(&Command::SessionStart(start.clone()), &[], NONCE).unwrap();
         assert_eq!(text, include_str!("signed-start.txt"));
-        assert!(!text.contains("eyJyb29tIjoieCJ9"));
+        assert!(!text.contains("Confere"));
         start.name = None;
         assert!(
             !signed_text(&Command::SessionStart(start), &[], NONCE)
                 .unwrap()
                 .contains("name:")
         );
+    }
+
+    #[test]
+    fn a_start_without_a_message_signs_that_there_is_none() {
+        let start = Start {
+            preset: "builder".to_owned(),
+            project: "work/side-project".to_owned(),
+            name: Some("b1-side-project".to_owned()),
+            message: None,
+        };
+        let command = Command::SessionStart(start);
+        assert_eq!(
+            signed_text(&command, &[], NONCE).unwrap(),
+            include_str!("signed-start-no-message.txt")
+        );
+        assert_eq!(
+            serde_json::to_string(&command).unwrap(),
+            r#"{"action":"session.start","args":{"preset":"builder","project":"work/side-project","name":"b1-side-project"}}"#
+        );
+        assert!(signed_text(&command, &["message:other".to_owned()], NONCE).is_none());
     }
 
     #[test]
@@ -259,11 +278,7 @@ mod tests {
             preset: "builder".to_owned(),
             project: "work/side-project".to_owned(),
             name: None,
-            join: Join {
-                code: "kc-abc-def".to_owned(),
-                nick: "b1".to_owned(),
-                invite: "eyJyb29tIjoieCJ9".to_owned(),
-            },
+            message: Some(Message::new(MESSAGE)),
         };
         let text = signed_text(
             &Command::SessionStart(start),
