@@ -56,7 +56,7 @@ pub fn open_attach(
         return Err(ONLY_ON_WINDOWS.to_owned());
     }
     if !is_attach_id(ask.short_id) {
-        return Err(format!("Agente inválida: {}", ask.short_id));
+        return Err(format!("Agente inválido: {}", ask.short_id));
     }
     if let Some(problem) = &ask.list.problem {
         return Err(problem.clone());
@@ -203,11 +203,11 @@ mod tests {
             (mac, ONLY_ON_WINDOWS.to_owned()),
             (
                 ask(&list, &free, "4c86d518 & calc"),
-                "Agente inválida: 4c86d518 & calc".to_owned(),
+                "Agente inválido: 4c86d518 & calc".to_owned(),
             ),
             (
                 ask(&list, &free, "--help"),
-                "Agente inválida: --help".to_owned(),
+                "Agente inválido: --help".to_owned(),
             ),
             (
                 ask(&list, &free, "0123abcd"),

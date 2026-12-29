@@ -135,6 +135,7 @@ public enum EloSessionRules {
         case .nameTaken(let name): nameTaken(name)
         case .listUnread: listUnread
         case .noFolder: Elo.Failure.badArgs
+        case .badMessage(let why): Elo.Failure(.badArgs, why)
         case .modelGone(let why): Elo.Failure(.failed, why)
         }
     }

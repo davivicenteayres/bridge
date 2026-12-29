@@ -74,6 +74,31 @@ pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
     }
 }
 
+pub fn demo_start_ask(deadline: Instant) -> ApprovalAsk {
+    let mut message = String::from("Oi! Revisa o projeto e me diz o que falta.\n");
+    for step in 1..=20 {
+        message.push_str(&format!(
+            "\n{step}. Confere a parte {step} e anota o que achar."
+        ));
+    }
+    message.push_str("\n\nFim da mensagem.");
+    ApprovalAsk {
+        action: "session.start",
+        agents: 1,
+        what: "Abrir um agente Builder em side-project no Mac".to_owned(),
+        summary: vec![
+            "Nome: b1-side-project".to_owned(),
+            format!(
+                "Com mensagem inicial, de {} caracteres",
+                message.chars().count()
+            ),
+        ],
+        message: Some(Message::new(message)),
+        text: "kiwibridge-elo-action-v1\naction:session.start\nnonce:demonstracao\n".to_owned(),
+        deadline,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalCard {

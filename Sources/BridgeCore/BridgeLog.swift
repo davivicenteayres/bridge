@@ -13,12 +13,10 @@ public enum LogLevel: String, Sendable {
 public struct LogContext: Sendable {
     public var area: LogArea
     public var text: String
-    public var arguments: [String]
 
-    public init(_ area: LogArea, _ text: String, arguments: [String] = []) {
+    public init(_ area: LogArea, _ text: String) {
         self.area = area
         self.text = text
-        self.arguments = arguments
     }
 }
 
@@ -31,6 +29,8 @@ public struct BridgeLog: Sendable {
 
     @TaskLocal public static var expected: Set<Int32> = []
 
+    @TaskLocal static var hidesOutput = false
+
     public static let notFound: Set<Int32> = [1]
     public static let noSuchObject: Set<Int32> = [1, 128]
 
@@ -38,8 +38,8 @@ public struct BridgeLog: Sendable {
         await $expected.withValue(codes) { await body() }
     }
 
-    public static func doing<T: Sendable>(_ area: LogArea, _ text: String, arguments: [String] = [], _ body: () async -> T) async -> T {
-        await $context.withValue(LogContext(area, text, arguments: arguments)) { await body() }
+    public static func doing<T: Sendable>(_ area: LogArea, _ text: String, _ body: () async -> T) async -> T {
+        await $context.withValue(LogContext(area, text)) { await body() }
     }
 
     private static let active = Mutex<BridgeLog?>(nil)
@@ -97,7 +97,7 @@ public struct BridgeLog: Sendable {
             write(.debug, area, "\(line)\(input) → 0 em \(time)")
             return
         }
-        let why = LogText.reason(result.stderr, arguments: arguments + (context?.arguments ?? [])).map { ": \($0)" } ?? ""
+        let why = (Self.hidesOutput ? LogText.kind(result.stderr) : LogText.firstLine(result.stderr)).map { ": \($0)" } ?? ""
         if !result.timedOut, Self.expected.contains(result.exitCode) {
             write(.debug, area, "\(line)\(input) → \(result.exitCode) em \(time) (esperado)\(why)")
             return
@@ -204,21 +204,13 @@ public enum LogText {
         return line.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
     }
 
-    static let echoWindow = 12
-
-    static func reason(_ stderr: String, arguments: [String]) -> String? {
-        guard let line = firstLine(stderr) else { return nil }
-        return arguments.contains { echoes($0, in: line) } ? "‹motivo com um argumento, \(line.count) caracteres›" : line
-    }
-
-    static func echoes(_ argument: String, in line: String) -> Bool {
-        guard !isFlag(argument), !isPath(argument), !isSessionID(argument) else { return false }
-        let words = Array(argument)
-        guard words.count > echoWindow else { return words.count == echoWindow && line.contains(argument) }
-        let said = Array(line)
-        guard said.count >= echoWindow else { return false }
-        let windows = Set((0...(said.count - echoWindow)).map { String(said[$0..<($0 + echoWindow)]) })
-        return (0...(words.count - echoWindow)).contains { windows.contains(String(words[$0..<($0 + echoWindow)])) }
+    static func kind(_ stderr: String) -> String? {
+        guard firstLine(stderr) != nil else { return nil }
+        let error = SessionError.failed(stderr)
+        if SessionLaunch.needsBypassAccept(error) { return "aviso do modo sem confirmação não aceito" }
+        if SessionLaunch.isHomeFolder(error) { return "pasta pessoal, sem confiança guardada" }
+        if SessionLaunch.needsTrust(error) { return "pasta não confiada" }
+        return "‹motivo fora do log›"
     }
 
     static func isFlag(_ s: String) -> Bool {

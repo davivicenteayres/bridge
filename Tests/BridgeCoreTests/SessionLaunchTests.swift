@@ -31,6 +31,14 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         #expect(SessionLaunch.clean("---") == "agente")
     }
 
+    @Test(arguments: ["/rename x", "\n!ls", "- x", "a\u{202E}b", String(repeating: "a", count: 4001)])
+    func aMessageClaudeWouldRunOrNobodyCanReadIsRefusedHereToo(message: String) throws {
+        let why = try #require(Elo.messageProblem(message))
+        let result = SessionLaunch.request(new(message: message), among: list(), mcpConfig: nil, models: .inCode)
+        #expect(result == .failure(.badMessage(why)))
+        #expect("\(SessionLaunch.Refusal.badMessage(why))" == why)
+    }
+
     @Test func theMessageIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
         let start = try SessionLaunch.request(
             new(message: "Entre no canal: convite de exemplo"), among: list(), mcpConfig: "/Users/dev/.claude/ccd-mcp.json",

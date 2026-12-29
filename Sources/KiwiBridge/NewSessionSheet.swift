@@ -180,7 +180,7 @@ struct NewSessionSheet: View {
         let chosen = name.trimmingCharacters(in: .whitespaces)
         let new = NewSession(
             device: device, preset: preset, folder: path, name: chosen.isEmpty ? suggested : chosen,
-            message: message.trimmingCharacters(in: .whitespacesAndNewlines))
+            message: message.replacing("\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
         starting = true
         problem = nil
         Task {

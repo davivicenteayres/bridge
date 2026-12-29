@@ -39,7 +39,7 @@ public struct CrossingAgent: Sendable, Codable, Equatable {
         if !CrossingAgent.isName(handle) { return "Nome de agente inválido: \(handle)" }
         if !CrossingAgent.isName(windowsAlias) || !CrossingAgent.isName(macAlias) { return "Canal inválido" }
         if !CrossingAgent.isToken(roomId) || !CrossingAgent.isToken(channelCode) { return "Canal inválido" }
-        if !WindowsBridge.isValidSessionID(sessionID) { return "Agente inválida: \(sessionID)" }
+        if !WindowsBridge.isValidSessionID(sessionID) { return "Agente inválido: \(sessionID)" }
         if windowsFolder == nil, pid <= 1 { return "Processo inválido" }
         if !AgentNames.isValidProject(project) { return "Projeto inválido: \(project)" }
         if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return "Pasta do Mac inválida: \(macFolder)" }

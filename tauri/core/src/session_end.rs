@@ -162,7 +162,7 @@ impl Kiwi {
         let path = self.path.as_deref()?;
         if !checks::is_valid_session_id(session_id) {
             return Some(SessionError::Invalid(format!(
-                "Agente inválida: {session_id}"
+                "Agente inválido: {session_id}"
             )));
         }
         let arguments = seat_arguments(

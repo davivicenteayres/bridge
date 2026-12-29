@@ -168,7 +168,7 @@ public struct NativeCrossingOps: CrossingOps {
         switch seat?.session {
         case a.sessionID?: return
         case let other?: throw .failed(.holdSeat, "\(why) (o assento está com outro agente: \(other))")
-        case nil: throw .failed(.holdSeat, "\(why) (o assento \(a.handle) não está com agente nenhumo no Windows)")
+        case nil: throw .failed(.holdSeat, "\(why) (o assento \(a.handle) não está com agente nenhum no Windows)")
         }
     }
 

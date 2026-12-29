@@ -471,7 +471,7 @@ extension SessionStart {
     @Test(arguments: ["", "-h", "a b", "x;rm", String(repeating: "a", count: 65)])
     func badSessionIDsNeverRun(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in Sample.list() }
-        #expect(await bg.resume(SessionResume(sessionID: id, message: "oi")) == .failure(.invalid("Agente inválida: \(id)")))
+        #expect(await bg.resume(SessionResume(sessionID: id, message: "oi")) == .failure(.invalid("Agente inválido: \(id)")))
         #expect(runner.recorded.isEmpty)
     }
 }
@@ -497,7 +497,7 @@ extension SessionStart {
     @Test(arguments: ["", "-h", "a b", "x;rm", "--any"])
     func badIDsNeverRun(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
-        #expect(await bg.stop(id) == .invalid("Agente inválida: \(id)"))
+        #expect(await bg.stop(id) == .invalid("Agente inválido: \(id)"))
         #expect(runner.recorded.isEmpty)
     }
 }

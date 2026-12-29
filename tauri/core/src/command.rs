@@ -143,6 +143,12 @@ impl CommandRequest {
     }
 
     #[must_use]
+    pub const fn hiding_its_output(mut self) -> Self {
+        self.log.hides_output = true;
+        self
+    }
+
+    #[must_use]
     pub const fn as_routine(mut self) -> Self {
         self.log.routine = true;
         self

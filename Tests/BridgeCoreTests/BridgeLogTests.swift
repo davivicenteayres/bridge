@@ -70,9 +70,26 @@ private func contents(_ folder: URL) -> String {
             }
         }
         #expect(!contents(folder).contains("segredo"))
-        #expect(contents(folder).contains("‹motivo com um argumento"))
+        #expect(contents(folder).contains("‹motivo fora do log›"))
         #expect(LogText.command("claude", ["--bg", "--name", "x", "~/segredo"], home: "/Users/dev") == "claude --bg --name ‹1› ‹9›")
-        #expect(LogText.reason("Workspace not trusted", arguments: ["--model", "opus"]) == "Workspace not trusted")
+        #expect(LogText.kind("Workspace not trusted. Run `claude`") == "pasta não confiada")
+        #expect(LogText.kind("--bg with bypassPermissions requires accepting the disclaimer first") == "aviso do modo sem confirmação não aceito")
+        #expect(LogText.kind(" \n") == nil)
+    }
+
+    @Test(arguments: ["é 1234", "oi 1234\nresto", "1234"]) func aShortMessageAlsoStaysOut(message: String) async throws {
+        let (log, folder) = try tempLog()
+        var config = BackgroundSessionsConfig()
+        config.macClaudePath = "/opt/claude"
+        let said = CommandResult(exitCode: 1, stderr: "error: bad '\(message.split(separator: "\n")[0])'")
+        let runner = LoggedRunner(CallRunner { _ in said }, log: log)
+        for device in [SessionDevice.mac, .windows] {
+            let path = device == .mac ? FileManager.default.temporaryDirectory.path : "C:\\Users\\dev\\x"
+            _ = await BackgroundSessions(device: device, config: config, runner: runner)
+                .start(SessionStart(name: "b1", folder: path, prompt: message))
+        }
+        #expect(!contents(folder).contains("1234"))
+        #expect(contents(folder).components(separatedBy: "‹motivo fora do log›").count == 3)
     }
 
     @Test func aCrossingErrorWithTheTokenIsScrubbed() throws {

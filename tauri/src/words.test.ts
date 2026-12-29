@@ -17,7 +17,7 @@ test("no screen of the app says sessão: people see agents", () => {
       if (!files.test(name)) continue;
       read.push(name);
       const text = readFileSync(join(root, folder, name), "utf8");
-      if (/sess(ão|ões)/iu.test(text)) said.push(join(folder, name));
+      if (/sess(ão|ões)|nenhumo|agentes? inválidas?/iu.test(text)) said.push(join(folder, name));
     }
   }
   expect(read.length).toBeGreaterThan(80);
