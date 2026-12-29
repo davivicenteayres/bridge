@@ -172,3 +172,12 @@ O dono abriu a fase da "cara do Mac" (#2818) com um documento de sugestões, esc
 | Molas com quique (`.snappy`, `.bouncy`) no aperto e nas abas | Só a `.smooth`, sem quique | É a curva que a Bridge do Mac usa (T7830, #174) |
 | Um módulo de mola em JavaScript | `linear()` no CSS | Chega na mesma curva sem biblioteca e sem `requestAnimationFrame` (#7830, #174) |
 | Medir a fluidez pelo DevTools, com a CPU reduzida 4× | Medida de dentro da página, na demonstração, sem reduzir a CPU | O WebView2 não abriu a porta de depuração no CI, e o runner, sem GPU e com 2 núcleos, já é a máquina fraca (#7532, #7577) |
+
+Diferente do documento, sem decisão escrita (o dono julga no lado a lado, #12174):
+
+| O documento sugeria | O que está hoje |
+|---|---|
+| Comparar 2 ou 3 fontes lado a lado com o Mac | Só a `Segoe UI Variable`, sem comparação registrada |
+| Avaliar se a refração na borda do vidro vale o custo | Sem refração, e sem avaliação registrada |
+| Letras um pouco mais juntas em todo o texto | Só no título da página |
+| Vermelho `#ff453a` no escuro | `#ff6b6b` |
