@@ -8,6 +8,8 @@ import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
 import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
+import { asksBefore, drafts } from "./presets/drafts.ts";
+import { LeaveDrafts } from "./presets/LeaveDrafts.tsx";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
 import { coreSettings, firstAsk, problemOf, type FirstAsk } from "./settings/settings.ts";
 import { Footer } from "./shell/Footer.tsx";
@@ -80,7 +82,15 @@ export function Shell({
   const [open, setOpen] = useState(() => opening(start, focus !== null));
   if (start !== open.start) setOpen(arrived(open, start));
   const tab = open.tab;
-  const setTab = useCallback((next: TabId) => setOpen((now) => chose(now, next)), []);
+  const [leaving, setLeaving] = useState<TabId | null>(null);
+  const setTab = useCallback((next: TabId) => {
+    setLeaving(null);
+    setOpen((now) => chose(now, next));
+  }, []);
+  const choose = useCallback(
+    (next: TabId) => (asksBefore(tab, next, drafts) ? setLeaving(next) : setTab(next)),
+    [tab, setTab],
+  );
   const [followed, setFollowed] = useState(focus?.at ?? 0);
   if (focus && focus.at !== followed) {
     setFollowed(focus.at);
@@ -102,15 +112,15 @@ export function Shell({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (covered) return;
+      if (covered || leaving !== null) return;
       const next = tabForKeys(event, mac);
       if (!next) return;
       event.preventDefault();
-      setTab(next);
+      choose(next);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, covered, setTab]);
+  }, [mac, covered, leaving, choose]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
   const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
@@ -118,7 +128,7 @@ export function Shell({
     <div className="shell">
       <div className="frame" inert={covered}>
         <WindowRow own={ownFrame}>
-          <Tabs selected={tab} onSelect={setTab} badges={{ requests: waiting }} />
+          <Tabs selected={tab} onSelect={choose} badges={{ requests: waiting }} />
           <RefreshButton />
           {ownFrame ? <WindowCorner /> : null}
         </WindowRow>
@@ -127,6 +137,16 @@ export function Shell({
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
+      {leaving !== null && !covered ? (
+        <LeaveDrafts
+          name={drafts.read()?.name ?? ""}
+          onStay={() => setLeaving(null)}
+          onLeave={() => {
+            drafts.keep(null);
+            setTab(leaving);
+          }}
+        />
+      ) : null}
       {covered ? (
         <div className="over" ref={cover}>
           <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
