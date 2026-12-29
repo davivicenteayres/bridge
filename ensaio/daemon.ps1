@@ -67,7 +67,9 @@ Write-Host "    assento: $seatBad"
 Write-Host "--- 2. daemon ligado sem ps no PATH (o contorno)"
 Stop-Process -Id $one[0].ProcessId -Force
 Start-Sleep 3
-Invoke-Kiwi $clean @("-c", "test", "--as", "claude", "status") | Write-Host
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.kiwi\bin" | Out-Null
+Copy-Item -LiteralPath $kiwi -Destination "$env:USERPROFILE\.kiwi\bin\kiwi.exe"
+& powershell -NoProfile -File ensaio\linha.ps1 | Write-Host
 Start-Sleep 5
 $two = @(Get-Daemon)
 Write-Host "    daemons: $($two.ProcessId -join ', ')"
