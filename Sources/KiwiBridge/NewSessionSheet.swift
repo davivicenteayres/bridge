@@ -187,10 +187,25 @@ struct NewSessionSheet: View {
             async let models: Void = model.refreshModels()
             choices = await model.folderChoices(on: computer)
             await models
+            guard model.isDemo, CommandLine.arguments.contains("--demo-folder-list") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            Self.openFolderList()
         }
     }
 
     private func shown(_ path: String) -> String { computer == .mac ? Format.homeRelative(path) : path }
+
+    private static func openFolderList() {
+        func lists(in view: NSView) -> [NSPopUpButton] {
+            (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(lists)
+        }
+        let all = NSApp.windows.compactMap(\.contentView).flatMap(lists)
+        guard let list = all.first(where: { $0.titleOfSelectedItem?.hasPrefix("Pasta padrão") == true }) else {
+            FileHandle.standardError.write(Data("demo: a lista de pastas não apareceu; vi \(all.map { $0.titleOfSelectedItem ?? "sem título" })\n".utf8))
+            return
+        }
+        list.performClick(nil)
+    }
 
     private func chooseFolder() {
         let panel = NSOpenPanel()

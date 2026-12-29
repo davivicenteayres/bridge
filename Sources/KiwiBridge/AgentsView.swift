@@ -62,6 +62,9 @@ struct AgentsView: View {
         }
         .task {
             presets = model.loadPresets().presets
+            let args = CommandLine.arguments
+            guard model.isDemo, let at = args.firstIndex(of: "--demo-new-agent") else { return }
+            opening = args.dropFirst(at + 1).first.flatMap(Computer.init(rawValue:))
         }
         .sheet(item: $opening) { computer in
             NewSessionSheet(computer: computer)
