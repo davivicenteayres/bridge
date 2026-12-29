@@ -284,7 +284,7 @@ jobs:
     name: prints / pairs
     needs: [mac, tauri]
     if: ${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri.result == 'success' }}
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -300,9 +300,11 @@ jobs:
         with:
           name: tauri-windows-window-${{ env.SMOKE_SHA }}
           path: prints/windows
+      - name: what joins the prints and writes the titles
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends python3-pil fonts-liberation
       - name: the Mac and the Windows side by side, light and dark
         id: pairs_made
-        run: swift scripts/side-by-side.swift prints/mac prints/windows prints/pairs "${SMOKE_SHA:0:7}"
+        run: /usr/bin/python3 scripts/side-by-side.py prints/mac prints/windows prints/pairs "${SMOKE_SHA:0:7}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: pairs
         if: always() && (steps.pairs_made.outcome == 'success' || steps.pairs_made.outcome == 'failure')
