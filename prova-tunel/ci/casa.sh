@@ -71,7 +71,7 @@ kill -0 "${pids[0]}" || { echo "o servidor de passagem não abriu:"; cat relay.l
 common=(--relay https://203.0.113.1 --raiz raiz.pem)
 "$bin" chave --key mac.bin > lista
 "$bin" chave --key fora.bin >> lista
-at win "$bin" atende "${common[@]}" --cifra so-pq --lista lista --saida win.json --segundos 900 > atende.log 2>&1 &
+at win "$bin" atende "${common[@]}" --cifra so-pq --lista lista --saida win.json --segundos 1100 > atende.log 2>&1 &
 pids+=($!)
 for _ in $(seq 1 30); do [ -s win.json ] && break; sleep 1; done
 [ -s win.json ] || { cat atende.log relay.log; exit 1; }
@@ -109,10 +109,25 @@ at mac ip route replace default via 192.168.50.1
 echo "-- voltou pra sala"
 wait $watcher || { echo "FALHOU a troca de rede"; failed=1; }
 
+echo
+echo "== sem rede por 60 s: a ligação cai, religa e lê o grupo outra vez"
+at mac "$bin" vigia "${common[@]}" --outro win.json --key mac.bin --cifra so-pq --segundos 100 &
+watcher=$!
+sleep 10
+at mac ip link set wifi down
+echo "-- sem rede"
+sleep 60
+at mac ip link set wifi up
+at mac ip route replace default via 192.168.50.1
+echo "-- com rede"
+wait $watcher || { echo "FALHOU a religação"; failed=1; }
+
 for name in sala outra; do
   router $name --random-fully
   at $name conntrack -F 2>/dev/null || true
 done
+echo "(espero 45 s: o quarto refaz a ligação ao servidor depois de mexer no roteador)"
+sleep 45
 run "roteadores que trocam a porta a cada destino" fora liga "${common[@]}" --outro win.json --key fora.bin --cifra so-pq
 
 echo

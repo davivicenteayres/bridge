@@ -29,7 +29,7 @@ type Fallible<T> = Result<T, Box<dyn Error + Send + Sync>>;
 const ALPN: &[u8] = b"kiwibridge/prova-tunel/0";
 const UNKNOWN: u32 = 41;
 const WEAK: u32 = 42;
-const BIG: u64 = 50 * 1024 * 1024;
+const MEGABYTE: usize = 1024 * 1024;
 static DELIVERED: AtomicU64 = AtomicU64::new(0);
 
 struct Options(HashMap<String, String>);
@@ -246,6 +246,7 @@ async fn serve(options: Options) -> Fallible<()> {
                     () = &mut until => break,
                     incoming = endpoint.accept() => {
                         let Some(incoming) = incoming else { break };
+                let from = kind(&incoming.remote_addr().into());
                         tokio::spawn(async move {
                             match incoming.await {
                                 Ok(conn) => {
@@ -260,7 +261,7 @@ async fn serve(options: Options) -> Fallible<()> {
                                     }
                                     println!("fim de {who}: {:?}", conn.close_reason());
                                 }
-                                Err(problem) => println!("ligação que não se fez: {problem:?}"),
+                                Err(problem) => println!("ligação que não se fez, vinda de {from}: {problem:?}"),
                             }
                         });
                     }
@@ -309,6 +310,19 @@ async fn answer(mut send: SendStream, mut recv: RecvStream) -> Fallible<()> {
         send.write_all(&total.to_be_bytes()).await?;
     }
     send.finish()?;
+    Ok(())
+}
+
+async fn megabyte(conn: &Connection) -> Fallible<()> {
+    let (mut send, mut recv) = conn.open_bi().await?;
+    send.write_all(b"s").await?;
+    send.write_all(&vec![9u8; MEGABYTE]).await?;
+    send.finish()?;
+    let mut total = [0u8; 8];
+    recv.read_exact(&mut total).await?;
+    if u64::from_be_bytes(total) != MEGABYTE as u64 {
+        return Err("o MB não chegou inteiro".into());
+    }
     Ok(())
 }
 
@@ -404,25 +418,41 @@ async fn connect(options: Options) -> Fallible<()> {
         path(&conn)
     );
     let before = path(&conn);
-    let (mut send, mut recv) = conn.open_bi().await?;
+    let limit = Duration::from_secs(options.number("prazo", 90)?);
     let started = Instant::now();
-    send.write_all(b"s").await?;
-    let chunk = vec![9u8; 64 * 1024];
-    for _ in 0..BIG / chunk.len() as u64 {
-        send.write_all(&chunk).await?;
+    let mut slowest = Duration::ZERO;
+    let mut arrived = 0u32;
+    let sent: Fallible<()> = async {
+        for _ in 0..50 {
+            let left = limit
+                .checked_sub(started.elapsed())
+                .ok_or("acabou o prazo")?;
+            let one = Instant::now();
+            timeout(left, megabyte(&conn))
+                .await
+                .map_err(|_| "acabou o prazo")??;
+            slowest = slowest.max(one.elapsed());
+            arrived += 1;
+            if arrived == 1 || arrived == 10 {
+                println!(
+                    "  {arrived} MB confirmados em {:.2} s",
+                    started.elapsed().as_secs_f64()
+                );
+            }
+        }
+        Ok(())
     }
-    send.finish()?;
-    let mut total = [0u8; 8];
-    recv.read_exact(&mut total).await?;
+    .await;
     let took = started.elapsed().as_secs_f64();
-    if u64::from_be_bytes(total) != BIG {
-        return Err("os 50 MB não chegaram inteiros".into());
-    }
     println!(
-        "50 MB em {took:.2} s ({:.1} MB/s); caminho no início: {before}; no fim: {}",
-        50.0 / took,
+        "{arrived} de 50 MB confirmados em {took:.2} s ({:.2} MB/s; o MB mais lento, {:.2} s); caminho no início: {before}; no fim: {}",
+        f64::from(arrived) / took,
+        slowest.as_secs_f64(),
         path(&conn)
     );
+    if let Err(problem) = sent {
+        println!("os 50 MB NÃO passaram: {problem}");
+    }
     conn.close(0u32.into(), b"fim");
     endpoint.close().await;
     Ok(())

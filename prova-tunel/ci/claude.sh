@@ -24,7 +24,7 @@ timeout 30 claude agents --json < /dev/null | tee "$HOME/agentes.json"; echo "sa
 id=$(jq -r '[.[]? | select(.name == "com-mentira") | .sessionId][0] // empty' "$HOME/agentes.json")
 echo "sessão: ${id:-nenhuma}"
 if [ -n "$id" ]; then
-  timeout 60 script -qec "claude --resume $id --bg -- SEGUNDA-MENSAGEM" /dev/null < /dev/null | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -20
+  timeout 60 script -qec "claude --resume $id --bg -- SEGUNDA-MENSAGEM" /dev/null < <(sleep 40) | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -20
   sleep 10
   timeout 30 claude agents --json < /dev/null
   timeout 30 claude logs "${id:0:8}" < /dev/null | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -30
