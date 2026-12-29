@@ -23,12 +23,25 @@ sleep 10
 timeout 30 claude agents --json < /dev/null | tee "$HOME/agentes.json"; echo "saída $?"
 id=$(jq -r '[.[]? | select(.name == "com-mentira") | .sessionId][0] // empty' "$HOME/agentes.json")
 echo "sessão: ${id:-nenhuma}"
-if [ -n "$id" ]; then
-  timeout 60 script -qec "claude --resume $id --bg -- SEGUNDA-MENSAGEM" /dev/null < <(sleep 40) | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -20
+clean() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'; }
+try() {
+  local name=$1 before=$2 agent
+  echo
+  echo "== mensagem a um agente já aberto: $name"
+  timeout 60 claude --bg --name "$name" --model haiku "PRIMEIRA-MENSAGEM" < /dev/null > /dev/null
   sleep 10
-  timeout 30 claude agents --json < /dev/null
-  timeout 30 claude logs "${id:0:8}" < /dev/null | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -30
-  timeout 30 claude stop "${id:0:8}" < /dev/null; echo "parar: saída $?"
-fi
+  agent=$(timeout 30 claude agents --json < /dev/null | jq -r --arg name "$name" '[.[]? | select(.name == $name) | .sessionId][0] // empty')
+  timeout 30 script -qec "$before claude --resume $agent --bg -- SEGUNDA-MENSAGEM" /dev/null < <(sleep 40) > "$HOME/$name.out"
+  clean < "$HOME/$name.out" | grep -aoE 'Sent your prompt[^;]*|started a copy as [0-9a-f]+|No conversation[^.]*' | head -3
+  sleep 5
+  echo "agentes abertos agora: $(timeout 30 claude agents --json < /dev/null | jq length)"
+  timeout 30 claude agents --json < /dev/null | jq -r '.[].id' | while read -r one; do timeout 30 claude stop "$one" < /dev/null > /dev/null; done
+}
+timeout 30 claude stop "${id:0:8}" < /dev/null; echo "parar: saída $?"
+echo "CI=${CI:-} TERM=${TERM:-sem TERM}"
+try como-esta ""
+try com-tamanho "stty rows 40 cols 200;"
+try com-term "stty rows 40 cols 200; TERM=xterm-256color"
+try sem-ci "stty rows 40 cols 200; env -u CI -u GITHUB_ACTIONS TERM=xterm-256color"
 echo "== o que o servidor de mentira viu"
 cat "$HOME/mentira.log"
