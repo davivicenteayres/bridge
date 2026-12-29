@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::autostart::starts_in_the_tray;
 use crate::computer::Computer;
 
@@ -28,6 +30,31 @@ pub struct Alone {
 pub enum Opening {
     First(Alone),
     Second(Option<String>),
+    StillClosing,
+}
+
+pub const CLOSING_PATIENCE: Duration = Duration::from_secs(15);
+
+pub const STILL_CLOSING: &str = "A Bridge que você fechou ainda não terminou de sair, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.";
+
+/// Tells the next openings that this one is on its way out, so they wait for the place instead of
+/// calling a window that is already gone.
+#[derive(Default)]
+pub struct ClosingNotice {
+    #[cfg(windows)]
+    signal: Option<bridge_win_sys::ClosingSignal>,
+}
+
+impl ClosingNotice {
+    pub fn tell(&self) -> Option<String> {
+        #[cfg(windows)]
+        if let Some(signal) = &self.signal {
+            return signal.tell().err().map(|why| {
+                format!("Não deu pra avisar que a Bridge está fechando: {why}. Aberta de novo agora, ela pode não aparecer.")
+            });
+        }
+        None
+    }
 }
 
 impl Alone {
@@ -36,6 +63,16 @@ impl Alone {
             #[cfg(windows)]
             first: None,
             trouble,
+        }
+    }
+
+    pub fn closing_notice(&self) -> ClosingNotice {
+        ClosingNotice {
+            #[cfg(windows)]
+            signal: self
+                .first
+                .as_ref()
+                .and_then(|first| first.closing_signal().ok()),
         }
     }
 
@@ -65,7 +102,8 @@ pub fn open<A: AsRef<str>>(demo: bool, arguments: impl IntoIterator<Item = A>) -
 fn claim<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> Opening {
     use bridge_win_sys::{BRIDGE_INSTANCE, Instance, claim_instance};
 
-    match claim_instance(BRIDGE_INSTANCE) {
+    match claim_instance(BRIDGE_INSTANCE, CLOSING_PATIENCE) {
+        Ok(Instance::StillClosing) => Opening::StillClosing,
         Ok(Instance::First(first)) => Opening::First(Alone {
             first: Some(first),
             trouble: None,
@@ -133,5 +171,13 @@ mod tests {
             Opening::First(_)
         ));
         assert!(!called.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_demonstration_has_nobody_to_tell_that_it_is_closing() {
+        let Opening::First(alone) = open(true, ["bridge", "--demo"]) else {
+            panic!("a demonstração devia abrir");
+        };
+        assert_eq!(alone.closing_notice().tell(), None);
     }
 }

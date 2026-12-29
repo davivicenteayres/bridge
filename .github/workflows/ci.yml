@@ -341,7 +341,7 @@ jobs:
           - name: 5 sessions in the tray
             args: -Only bandeja
           - name: glass
-            args: -Glass mica,acrylic -Samples 1
+            args: -Glass mica,acrylic
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
