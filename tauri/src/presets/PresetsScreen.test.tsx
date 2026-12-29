@@ -32,7 +32,7 @@ test("the list shows every preset with its line and marks, and the first one ope
   const text = plain(page);
   expect(text).toContain("Builder");
   expect(text).toContain("Docs");
-  expect(text).toContain("Opus 5.5 · médio · 200 mil");
+  expect(text).toContain("Opus 5.6 · médio · 200 mil");
   expect(page).toContain('<svg class="symbol-icon boltFill"');
   expect(page).toContain('<svg class="symbol-icon lockFill"');
   expect(page).not.toMatch(/[⚡🔒＋]/u);

@@ -120,7 +120,7 @@ test("the words are the ones of the Mac sheet", () => {
 test("the preset line says model, effort and window, with ⚡ when it acts alone", () => {
   expect(presetLabel(builder)).toBe("Builder  ⚡");
   expect(presetLabel(reviewer)).toBe("Reviewer");
-  expect(startsWith(builder, choices)).toBe("Opus 5.5 · esforço médio · janela 200 mil");
+  expect(startsWith(builder, choices)).toBe("Opus 5.6 · esforço médio · janela 200 mil");
   expect(firstPreset([reviewer, builder])).toBe("builder");
   expect(firstPreset([reviewer])).toBe("reviewer");
   expect(firstPreset([])).toBe("");
@@ -182,7 +182,7 @@ test("the sheet shows the fields, the chosen preset and the suggested name", () 
     "Builder ⚡",
     "Reviewer",
     "Começa com",
-    "Opus 5.5 · esforço médio · janela 200 mil",
+    "Opus 5.6 · esforço médio · janela 200 mil",
     "Age sem pedir confirmação",
     "Pasta",
     "Nome",

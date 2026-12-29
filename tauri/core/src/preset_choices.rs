@@ -92,8 +92,8 @@ mod tests {
         assert_eq!(choices.efforts.len(), PresetEffort::ALL.len());
         assert_eq!(choices.roles.len(), AgentRole::ALL.len());
         assert_eq!(choices.lean_tools.len(), PresetTools::LEAN_LIST.len());
-        assert_eq!(choices.models[0].id, "claude-opus-5-5");
-        assert_eq!(choices.models[0].label, "Opus 5.5");
+        assert_eq!(choices.models[0].id, "claude-opus-5-6");
+        assert_eq!(choices.models[0].label, "Opus 5.6");
     }
 
     #[test]
