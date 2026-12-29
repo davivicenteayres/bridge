@@ -591,6 +591,47 @@ function Test-QuitAndReopen([int]$time) {
   }
 }
 
+function Test-WaitForTheOld {
+  $sign = "Fechar a janela"
+  $realLog = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
+  $made = $false
+  $place = [System.Threading.Mutex]::new($true, "Local\kiwibridge-uma-so-lugar", [ref]$made)
+  if (-not $made) { throw "o lugar da Bridge já tinha dono antes do teste da espera." }
+  $notice = [System.Threading.EventWaitHandle]::new($true, [System.Threading.EventResetMode]::ManualReset, "Local\kiwibridge-uma-so-fechando")
+  $held = $true
+  $late = $null
+  $new = $null
+  try {
+    $notice.Set() | Out-Null
+    $late = Open-Bridge
+    $page = Wait-Page $late { param($seen) @($seen | Where-Object { $_.Contains("terminou de sair") }).Count -gt 0 } "com uma Bridge que não acaba de fechar" $false
+    if (-not $page.Ready) { Fail-Page $page "passado o prazo, a Bridge nova devia mostrar a mensagem de que a antiga ainda não terminou de sair. O que ela diz: $($page.Texts -join ' | ')" }
+    Save-Screen (Join-Path $shots "bridge-windows-still-closing-$sha.png")
+    Write-Output "com a antiga presa no fechar, a nova mostrou a mensagem em $($page.Waited) s."
+    $late.Refresh()
+    $late.CloseMainWindow() | Out-Null
+    if (-not $late.WaitForExit(5000)) { throw "fechada a mensagem, a Bridge nova devia sair." }
+
+    $asked = Get-Date
+    $new = Open-Bridge
+    Start-Sleep -Seconds 3
+    if ($new.HasExited) { Stop-Exited $new "com a antiga fechando, a Bridge nova devia esperar, e saiu" }
+    if (@(Get-LinesSince $realLog $asked).Count -gt 0) { throw "com a antiga fechando, a Bridge nova devia esperar antes de abrir, e já escreveu no log." }
+    $place.ReleaseMutex()
+    $held = $false
+    $freed = Get-Date
+    $page = Wait-Page $new { param($seen) $seen -contains $sign } "depois de a antiga sair" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "com o lugar livre, a Bridge que esperava devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
+    Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
+  }
+  finally {
+    foreach ($one in @($late, $new)) { if ($null -ne $one -and -not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null } }
+    if ($held) { $place.ReleaseMutex() }
+    $place.Dispose()
+    $notice.Dispose()
+  }
+}
+
 $app = if ($Demo) { Open-Bridge @("--demo") } else { Open-Bridge }
 try {
   for ($i = 1; $i -le $Seconds; $i++) {
@@ -1218,6 +1259,7 @@ if ($Tray) {
     if (-not $open.WaitForExit(10000)) { throw "a Bridge de verdade (pid $($open.Id)) não fechou em 10 s." }
   }
   foreach ($time in 1..2) { Test-QuitAndReopen $time }
+  Test-WaitForTheOld
   $stopped = Count-Log "parou: a janela"
   $hidden = Open-Bridge @("--na-bandeja")
   try {
