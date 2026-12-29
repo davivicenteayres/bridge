@@ -5,28 +5,16 @@ on:
 permissions:
   contents: read
 jobs:
-  volta:
+  pasta:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          path: bridge
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: kiwi-init/channels
-          ref: v2026.12.12
-          persist-credentials: false
-          path: channels
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      - name: volta
+      - name: sshd local
+        shell: powershell
+        run: ./ensaio/sshd.ps1
+      - name: apelido
         shell: bash
-        working-directory: channels
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bun install --frozen-lockfile >/dev/null 2>&1 || bun install >/dev/null 2>&1
-          mkdir ../kiwi && gh release download v2026.12.12 -R kiwi-init/channels -p kiwi-windows-x64.exe -D ../kiwi
-          cp ../bridge/scripts/ensaio-volta.ts test/ensaio-volta.ts
-          KIWI_EXE="$(cygpath -w "$(cd ../kiwi && pwd)/kiwi-windows-x64.exe")" bun test/ensaio-volta.ts
+        run: bash ensaio/apelido.sh
