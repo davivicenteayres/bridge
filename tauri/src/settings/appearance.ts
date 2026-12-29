@@ -221,4 +221,16 @@ export function scrollToDemoTarget(root: ScrollRoot, id: unknown): boolean {
   return true;
 }
 
+export type ResizeSource = {
+  addEventListener: (type: "resize", listener: () => void) => void;
+  removeEventListener: (type: "resize", listener: () => void) => void;
+};
+
+export function holdDemoTarget(root: ScrollRoot, sizes: ResizeSource, id: unknown): () => void {
+  if (!scrollToDemoTarget(root, id)) return () => {};
+  const again = () => void scrollToDemoTarget(root, id);
+  sizes.addEventListener("resize", again);
+  return () => sizes.removeEventListener("resize", again);
+}
+
 export const demoScrollTarget = (): Promise<unknown> => invoke("demo_scroll_to");

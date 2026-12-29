@@ -106,7 +106,7 @@ test("click to frame counts the first frame that shows the change, timed after i
   expect(clickToFrame([{ shown: true, at: 99.6 }], 100)).toBe(0);
 });
 
-test("the page walks the same route the core accepts, through Presets and back to Agents", () => {
+test("the page walks the same route the core accepts, through Presets, a theme and back to Agents", () => {
   const core = readFileSync(new URL("../../core/src/trace.rs", import.meta.url), "utf8");
   const block = core.slice(
     core.indexOf("pub const ROUTE"),
@@ -114,9 +114,11 @@ test("the page walks the same route the core accepts, through Presets and back t
   );
   const names = [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   expect(names).toEqual([...ROUTE_STEPS]);
-  expect(ROUTE_STEPS.slice(-3)).toEqual([
+  expect(ROUTE_STEPS.slice(-5)).toEqual([
     "aba Presets",
     "escolher outro preset",
+    "aba Ajustes",
+    "escolher um tema",
     "voltar à aba Agentes",
   ]);
 });

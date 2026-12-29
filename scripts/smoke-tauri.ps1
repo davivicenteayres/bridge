@@ -154,6 +154,19 @@ function Read-Window([IntPtr]$handle, [switch]$Visible) {
   return @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
 }
 
+function Get-FadedNames([System.Diagnostics.Process]$app, [string]$title, [string[]]$names) {
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+  $boxes = @($window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+      ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; Box = $_.Current.BoundingRectangle } })
+  $panel = $boxes | Where-Object { $_.Name -eq $title -and -not $_.Box.IsEmpty } | Sort-Object { $_.Box.Height } -Descending | Select-Object -First 1
+  if ($null -eq $panel -or $panel.Box.Height -lt 200) { throw "a acessibilidade devia dar a área que rola da aba '$title', pra saber onde o esmaecido começa, e a maior caixa com esse nome é '$($panel.Box)'." }
+  return @($names | Where-Object {
+      $name = $_
+      $mine = @($boxes | Where-Object { $_.Name -ceq $name })
+      $mine.Count -eq 0 -or @($mine | Where-Object { -not (Test-ClearOfFade $_.Box $panel.Box 24) }).Count -gt 0
+    })
+}
+
 function Get-PageProcesses([int]$appId) {
   $all = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'")
   $ours = @{ $appId = $true }
@@ -683,6 +696,9 @@ if ($Demo) {
       $box = if ($page.Ready) { Set-ShotFrame $plain "na grade '$grid' com os $($names.Count) temas" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-appearance-$side-$sha.png") $box
       if (-not $page.Ready) { Fail-Page $page "com --demo-scroll-to appearance-$side, a grade '$grid' devia estar inteira à vista, de '$first' a '$last'. O que se vê: $($page.Texts -join ' | ')" }
+      $faded = @(Get-FadedNames $plain "Ajustes" $names)
+      if ($faded.Count -gt 0) { throw "no print da grade '$grid', os $($names.Count) temas deviam estar inteiros fora do esmaecido, e estes não estão: $($faded -join ', ')." }
+      Write-Host "a grade '$grid' está inteira no print, com os $($names.Count) temas fora do esmaecido."
     }
     finally {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }

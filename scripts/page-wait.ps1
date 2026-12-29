@@ -33,6 +33,12 @@ function Test-OnScreen($offscreen, $box, $frame) {
   return $box.Left -ge $frame.Left - 1 -and $box.Top -ge $frame.Top - 1 -and $box.Right -le $frame.Right + 1 -and $box.Bottom -le $frame.Bottom + 1
 }
 
+function Test-ClearOfFade($box, $panel, [double]$fade) {
+  if ($box -isnot [System.Windows.Rect] -or $panel -isnot [System.Windows.Rect]) { return $false }
+  if ($box.IsEmpty -or $panel.IsEmpty -or $box.Width -le 0 -or $box.Height -le 0) { return $false }
+  return $box.Top -ge $panel.Top + $fade - 1 -and $box.Bottom -le $panel.Bottom - $fade + 1
+}
+
 function Wait-Page([System.Diagnostics.Process]$app, [scriptblock]$ready, [string]$what, [bool]$inDemo = $true, [switch]$Visible) {
   $clock = [System.Diagnostics.Stopwatch]::StartNew()
   $texts = @()

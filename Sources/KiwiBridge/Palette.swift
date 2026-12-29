@@ -161,7 +161,7 @@ struct ThemeLine: View {
 
     var body: some View {
         if let line = palette.line {
-            Divider().overlay(line)
+            Rectangle().fill(line).frame(height: 1)
         } else {
             Divider()
         }

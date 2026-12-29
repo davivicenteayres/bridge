@@ -66,8 +66,23 @@ Test-Seen $false "sem retângulo" $false ([System.Windows.Rect]::Empty)
 Test-Seen $false "a UIA não respondeu se está fora da tela (elemento que sumiu no meio da leitura)" $null ([System.Windows.Rect]::new(400, 300, 120, 32))
 Test-Seen $false "a UIA não deu o retângulo" $false $null
 
+$panel = [System.Windows.Rect]::new(100, 160, 900, 580)
+function Test-Clear([bool]$want, [string]$what, $box) {
+  $got = Test-ClearOfFade $box $panel 24
+  if ($got -ne $want) {
+    Write-Output "  - fora do esmaecido devia dar '$want' e deu '$got': $what"
+    $script:failed++
+  }
+}
+Test-Clear $true "um tema no meio da grade" ([System.Windows.Rect]::new(200, 400, 160, 100))
+Test-Clear $true "um tema que acaba onde o esmaecido de baixo começa" ([System.Windows.Rect]::new(200, 616, 160, 100))
+Test-Clear $false "a última fileira por baixo do esmaecido, como no print da grade clara" ([System.Windows.Rect]::new(200, 640, 160, 100))
+Test-Clear $false "um tema por baixo do esmaecido de cima" ([System.Windows.Rect]::new(200, 170, 160, 100))
+Test-Clear $false "um tema fora da área que rola, sem retângulo" ([System.Windows.Rect]::Empty)
+Test-Clear $false "a UIA não deu o retângulo" $null
+
 if ($failed -gt 0) {
   Write-Output "test-page-wait: $failed caso(s) errado(s)."
   exit 1
 }
-Write-Output "test-page-wait: a espera da página lê só as linhas do bridge.log depois da própria abertura, em UTC, e diz quantas vezes a Bridge pediu o endereço de novo e se o vigia desistiu; nas folhas e confirmações, só vale o que está à vista (não fora da tela e inteiro dentro da janela)."
+Write-Output "test-page-wait: a espera da página lê só as linhas do bridge.log depois da própria abertura, em UTC, e diz quantas vezes a Bridge pediu o endereço de novo e se o vigia desistiu; nas folhas e confirmações, só vale o que está à vista (não fora da tela e inteiro dentro da janela), e nas grades de temas, só o que está fora do esmaecido."

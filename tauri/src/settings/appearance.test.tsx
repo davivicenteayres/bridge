@@ -8,6 +8,7 @@ import {
   gridID,
   paintText,
   paintTheme,
+  holdDemoTarget,
   scrollToDemoTarget,
   parseAppearance,
   textSizes,
@@ -247,6 +248,26 @@ test("the demo scrolls to the top of the grid it was asked for, and to nothing e
     ["appearance-dark", { block: "start" }],
     ["appearance-light", { block: "start" }],
   ]);
+});
+
+test("the demo keeps the grid at the top when the window changes size, and only in the demo", () => {
+  let scrolled = 0;
+  const root = {
+    getElementById: (id: string) =>
+      id === gridID("light") ? { scrollIntoView: () => void (scrolled += 1) } : null,
+  };
+  const listeners = new Set<() => void>();
+  const sizes = {
+    addEventListener: (_type: "resize", listener: () => void) => void listeners.add(listener),
+    removeEventListener: (_type: "resize", listener: () => void) => void listeners.delete(listener),
+  };
+  holdDemoTarget(root, sizes, null)();
+  expect([scrolled, listeners.size]).toEqual([0, 0]);
+  const letGo = holdDemoTarget(root, sizes, gridID("light"));
+  for (const listener of listeners) listener();
+  expect([scrolled, listeners.size]).toEqual([2, 1]);
+  letGo();
+  expect(listeners.size).toBe(0);
 });
 
 test("the smoke asks for the same grids the page and the Mac name", () => {
