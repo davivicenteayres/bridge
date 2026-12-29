@@ -303,7 +303,7 @@ public actor EloConversation {
             return EloOut.ok(id, EloOut.StuckCrossings(crossings: await mac.stuck().map { EloOut.Stuck($0, now: at) }))
         case .macSettings:
             return EloOut.ok(id, EloOut.Settings(await mac.settings(), windowsHello: keys.key(named: EloOut.WindowsHello.keyName)))
-        case .macPresets, .sessionStart, .sessionStop:
+        case .macPresets, .sessionStart, .sessionStop, .sessionMessage:
             return await sessionsAnswer(request, approved: approved)
         case .eloChallenge(let asked):
             return await challenge(id, asked)

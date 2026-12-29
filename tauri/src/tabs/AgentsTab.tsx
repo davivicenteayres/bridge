@@ -48,6 +48,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
 import { sheetTexts } from "../sessions/newSession.ts";
+import { sendToMac } from "../sessions/message.ts";
 import { MessageBalloon } from "../sessions/MessageBalloon.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 
@@ -546,6 +547,8 @@ const readOnly: AgentActions = {
   cancel: nothing,
 };
 
+const macMessages: AgentActions = { ...readOnly, send: sendToMac };
+
 const noneBusy: ReadonlySet<string> = new Set();
 
 export function seeOnly(lines: AgentLine[]): AgentLine[] {
@@ -665,7 +668,7 @@ export function AwayCard({
             computer={computer}
             busy={noneBusy}
             notes={{}}
-            actions={readOnly}
+            actions={moves.can("message") ? macMessages : readOnly}
             extraFor={stop}
             copies={false}
           />

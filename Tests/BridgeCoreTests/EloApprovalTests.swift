@@ -54,6 +54,12 @@ import Testing
         #expect(!shared.contains("/Users"))
     }
 
+    @Test func aMessageSignsItsAgentAndItsHashLikeTheWindows() throws {
+        let shared = try String(
+            contentsOf: Self.sharedStart.deletingLastPathComponent().appending(path: "signed-message.txt"), encoding: .utf8)
+        #expect(Self.text(.sessionMessage(Elo.Said(session: Self.session, message: Self.message))) == shared)
+    }
+
     @Test func aStartWithoutAMessageSignsThatThereIsNoneLikeTheWindows() throws {
         let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project")
         let shared = try String(

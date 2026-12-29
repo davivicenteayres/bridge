@@ -100,7 +100,8 @@ final class AppModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
-        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels(for: .link) })
+        let sessions = LiveEloSessions(
+            renewModels: { [weak self] in await self?.refreshModels(for: .link) }, messageHold: { [weak self] in await self?.messageHold($0) })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
@@ -302,8 +303,12 @@ final class AppModel {
 
     func send(_ text: String, to session: BackgroundSession, on computer: Computer) async -> MessageOutcome {
         if let problem = session.messageProblem { return .notDelivered(problem) }
-        return await service.send(text, to: session.sessionID ?? "", on: computer)
+        let sessionID = session.sessionID ?? ""
+        if let hold = messageHold(sessionID) { return .notDelivered(hold) }
+        return await service.send(text, to: sessionID, on: computer)
     }
+
+    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac()) }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)

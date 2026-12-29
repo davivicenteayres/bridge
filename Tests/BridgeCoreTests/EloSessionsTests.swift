@@ -208,6 +208,43 @@ struct EloSessionsTests {
         }
     }
 
+    @Test func aMessageNamesTheAgentAndSaysWhenItActsWithoutAsking() throws {
+        let said = Elo.Said(session: F.running, message: "Preset: outro\nlinha 2")
+        var facts = F.facts()
+        let unknown = try EloSessionRules.message(said, facts: facts, hold: nil).get().1
+        #expect(unknown.message == said.message)
+        #expect(
+            unknown.summary == [
+                "Enviar uma mensagem ao agente b-side-project no Mac", "Pasta: side-project", "Não sei se ele pede confirmação antes de agir",
+                "Mensagem de 21 caracteres",
+            ])
+        facts.opened = ["5af853de": "builder"]
+        #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == "Preset: Builder (age sem pedir confirmação)")
+        #expect(EloSessionRules.message(said, facts: facts, hold: "espera.").failureValue == Elo.Failure(.busy, "Agora não dá: espera."))
+        let terminal = Elo.Said(session: F.terminal, message: "oi")
+        #expect(EloSessionRules.message(terminal, facts: facts, hold: nil).failureValue == EloSessionRules.notForMessages)
+        let gone = Elo.Said(session: "0f0f0f0f-1111-4222-8333-444455556666", message: "oi")
+        #expect(EloSessionRules.message(gone, facts: facts, hold: nil).failureValue == EloSessionRules.noSession)
+    }
+
+    @Test func theReasonThatCrossesTheLinkIsOneOfTheBridgesOwn() {
+        #expect(MessageOutcome.delivered.delivery.kind == "delivered")
+        #expect(MessageOutcome.notDelivered(AgentMessage.agentGone).delivery.why == AgentMessage.agentGone)
+        for outcome in [MessageOutcome.notDelivered("ENOENT /Users/dev/x"), .unsure("falhou em /Users/dev/x")] {
+            #expect(outcome.delivery.why?.contains("/Users") == false)
+        }
+    }
+
+    @Test func aMovingOrParkedAgentTakesNoMessage() {
+        let kept = ParkedSession(sessionID: F.running, cwd: F.folder)
+        #expect(MacBusy().messageHold(F.running, parked: .success([])) == nil)
+        #expect(MacBusy().messageHold(F.running, parked: .success([kept])) != nil)
+        #expect(MacBusy().messageHold(F.terminal, parked: .success([kept])) == nil)
+        for busy in [MacBusy(switching: true), MacBusy(parking: true), MacBusy(crossing: true), MacBusy(elo: .resume)] {
+            #expect(busy.messageHold(F.running, parked: .success([])) != nil)
+        }
+    }
+
     @Test func theSwitchTextsAreShort() {
         #expect(EloSessionTexts.presetSwitch == "Pode abrir pelo Windows")
         #expect(EloSessionTexts.presetOn.count < 160)
@@ -229,6 +266,7 @@ final class FakeEloSessions: EloSessions {
         return switch command {
         case .sessionStart(let start): EloSessionRules.start(start, facts: facts).map(\.checked)
         case .sessionStop(let id): EloSessionRules.stop(session: id, facts: facts).map(\.1)
+        case .sessionMessage(let said): EloSessionRules.message(said, facts: facts, hold: nil).map(\.1)
         default: .failure(.notServed)
         }
     }
@@ -285,7 +323,9 @@ final class FakeEloSessions: EloSessions {
     }
 
     @Test func theMacOnlySaysItOpensSessionsWhenTheAreaIsThere() {
-        #expect(EloConversation(mac: FakeEloMac(), sessions: FakeEloSessions()).opening().contains(#""mac.presets","session.start","session.stop""#))
+        #expect(
+            EloConversation(mac: FakeEloMac(), sessions: FakeEloSessions()).opening().contains(
+                #""mac.presets","session.start","session.stop","session.message""#))
         #expect(!EloConversation(mac: FakeEloMac()).opening().contains("session.start"))
     }
 

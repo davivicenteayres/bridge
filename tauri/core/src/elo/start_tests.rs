@@ -1,8 +1,10 @@
 use super::message::Message;
 use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
+use super::say::{NOT_THERE, plan_message};
 use super::start::{
     BAD_NAME, EXPIRED, NO_START, NOT_OFFERED, OPENED, REFUSED, StartAsked, answer_of, plan_start,
 };
+use crate::agents::{AgentLine, Shown};
 use crate::mac_view::{Link, MacPreset, MacSettings, MacView, ProjectFolder};
 
 const MESSAGE: &str = "  Confere o teste\n";
@@ -218,4 +220,43 @@ fn a_debug_print_of_the_start_never_shows_the_message() {
         planned.kind.what(None),
         "Abrir um agente em work/side-project no Mac"
     );
+}
+
+#[test]
+fn a_message_is_planned_only_for_a_background_agent_the_mac_shows() {
+    let there = "5af853de-38d0-483b-94c0-0f58eb87dc79".to_owned();
+    let mut view = view();
+    view.background.push(AgentLine {
+        id: there.clone(),
+        label: "b1".to_owned(),
+        folder: String::new(),
+        folder_name: "side-project".to_owned(),
+        short_id: None,
+        session_id: Some(there.clone()),
+        shown: Shown::Working,
+        in_terminal: false,
+        can_resume: false,
+        end_action: None,
+        attach_command: None,
+        resume_command: None,
+        opens_terminal: false,
+        goes_to_terminal: false,
+        parked: None,
+        running_since_ms: None,
+        role: None,
+        seat: None,
+    });
+    let planned = plan_message(&view, &there, "Confere o teste").unwrap();
+    assert!(planned.offered(&["session.message".to_owned()]));
+    assert_eq!(
+        planned.what(Some("b1")),
+        "Enviar uma mensagem pra b1 no Mac"
+    );
+    assert_eq!(
+        plan_message(&view, "5af853de-38d0-483b-94c0-0f58eb87dc00", "oi"),
+        Err(NOT_THERE.to_owned())
+    );
+    for refused in ["/clear", "!ls", "-p", " \n"] {
+        assert!(plan_message(&view, &there, refused).is_err());
+    }
 }

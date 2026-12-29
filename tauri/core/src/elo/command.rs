@@ -29,6 +29,12 @@ pub struct Session {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Said {
+    pub session: String,
+    pub message: Message,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Sessions {
     pub sessions: Vec<String>,
 }
@@ -74,6 +80,8 @@ pub enum Command {
     SessionStart(Start),
     #[serde(rename = "session.stop")]
     SessionStop(Session),
+    #[serde(rename = "session.message")]
+    SessionMessage(Said),
     #[serde(rename = "mac.park")]
     MacPark(Park),
     #[serde(rename = "mac.resume")]
@@ -106,6 +114,7 @@ impl Command {
             Self::EloPair(_) => "elo.pair",
             Self::SessionStart(_) => "session.start",
             Self::SessionStop(_) => "session.stop",
+            Self::SessionMessage(_) => "session.message",
             Self::MacPark(_) => "mac.park",
             Self::MacResume(_) => "mac.resume",
             Self::CrossingToWindows(_) => "crossing.toWindows",
@@ -121,6 +130,7 @@ impl Command {
             self,
             Self::SessionStart(_)
                 | Self::SessionStop(_)
+                | Self::SessionMessage(_)
                 | Self::MacPark(_)
                 | Self::MacResume(_)
                 | Self::CrossingToWindows(_)
@@ -153,6 +163,10 @@ impl Command {
             Self::SessionStop(s) | Self::CrossingToWindows(s) | Self::CrossingToMac(s) => {
                 vec![("session".to_owned(), s.session.clone())]
             }
+            Self::SessionMessage(said) => vec![
+                ("session".to_owned(), said.session.clone()),
+                ("message.sha256".to_owned(), sha256_hex(said.message.text())),
+            ],
             Self::BuildApprove(r) | Self::BuildDeny(r) => {
                 vec![("request".to_owned(), r.request.clone())]
             }

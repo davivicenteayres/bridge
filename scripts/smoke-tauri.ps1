@@ -929,6 +929,22 @@ if ($Demo) {
   finally {
     if (-not $looked.HasExited) { & taskkill /PID $looked.Id /T /F | Out-Null }
   }
+  foreach ($to in @(@($session, "windows"), @("web-server-exp", "mac"))) {
+    $talk = Open-Bridge @("--demo", "--section", "agents")
+    try {
+      $write = "Enviar mensagem ao agente $($to[0])"
+      $page = Wait-Page $talk { param($seen) $seen -contains $write } "antes do balão de mensagem" -Visible
+      if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão '$write'. O que ela diz: $($page.Texts -join ' | ')" }
+      Invoke-Named $page $write
+      $title = "Mensagem pra $($to[0])"
+      $page = Wait-Page $talk { param($seen) $seen -contains $title } "com o balão de mensagem" -Visible
+      Save-Screen (Join-Path $shots "bridge-windows-message-$($to[1])-$sha.png")
+      if (-not $page.Ready) { Fail-Page $page "o botão '$write' devia abrir o balão '$title'. O que ela diz: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $talk.HasExited) { & taskkill /PID $talk.Id /T /F | Out-Null }
+    }
+  }
   $alerted = Open-Bridge @("--demo", "--demo-build-alert", "--section", "agents")
   try {
     Start-Sleep -Seconds 6

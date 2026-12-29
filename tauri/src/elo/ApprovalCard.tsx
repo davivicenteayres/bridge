@@ -48,12 +48,12 @@ export function ApprovalCard({
       {card.message !== null ? (
         <div className="approval-detail">
           <small className="secondary">
-            {approvalTexts.message(Array.from(card.message).length)}
+            {approvalTexts.message(card.action, Array.from(card.message).length)}
           </small>
           <pre
             className="approval-message"
             tabIndex={0}
-            aria-label={approvalTexts.message(Array.from(card.message).length)}
+            aria-label={approvalTexts.message(card.action, Array.from(card.message).length)}
           >
             {card.message}
           </pre>

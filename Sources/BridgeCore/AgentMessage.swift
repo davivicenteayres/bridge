@@ -6,6 +6,18 @@ public enum MessageOutcome: Sendable, Equatable {
     case needsAnswer
     case notDelivered(String)
     case unsure(String)
+
+    static let toldOnTheMac = "o motivo está na Bridge do Mac: tenta por lá."
+
+    var delivery: (kind: String, why: String?) {
+        switch self {
+        case .delivered: ("delivered", nil)
+        case .queued: ("queued", nil)
+        case .needsAnswer: ("needsAnswer", nil)
+        case .notDelivered(let why): ("notDelivered", AgentMessage.plainReasons.contains(why) ? why : Self.toldOnTheMac)
+        case .unsure(let why): ("unsure", AgentMessage.plainReasons.contains(why) ? why : "a resposta do Claude Code não foi clara.")
+        }
+    }
 }
 
 public enum AgentMessage {
@@ -15,6 +27,19 @@ public enum AgentMessage {
     static let shellPath = "/bin/zsh"
     static let noTerminalCode: Int32 = 5
     static let tooLongCode: Int32 = 4
+    static let asCommand = "o Claude Code leria essa mensagem como um comando."
+    static let claudeRefused = "o Claude Code recusou a mensagem."
+    static let noConversation = "o Claude Code não achou mais essa conversa."
+    static let noTerminal = "não consegui abrir o terminal invisível."
+    static let notConfirmed = "o Claude Code não confirmou."
+    static let agentGone = "não achei mais esse agente."
+    static let inTerminal = "esse agente está aberto num terminal."
+    static let timedOut = "o Claude Code passou do tempo."
+    static let whoWoke = "o Claude Code não disse qual agente acordou."
+    static let copyStopped = "o Claude Code abriu uma cópia do agente em vez de acordar ele. Parei a cópia."
+    static let plainReasons: Set<String> = [
+        asCommand, claudeRefused, noConversation, noTerminal, notConfirmed, agentGone, inTerminal, timedOut, whoWoke, copyStopped,
+    ]
 
     static let script = #"""
         limit=$1
@@ -106,13 +131,13 @@ public enum AgentMessage {
         if said.contains("Sent your prompt to the background session") { return busy ? .queued : .delivered }
         if said.contains("prompt was not sent to it") {
             if said.contains("waiting on your answer") { return .needsAnswer }
-            if said.contains("would run as a command") { return .notDelivered("o Claude Code leria essa mensagem como um comando.") }
-            return .notDelivered("o Claude Code recusou a mensagem.")
+            if said.contains("would run as a command") { return .notDelivered(asCommand) }
+            return .notDelivered(claudeRefused)
         }
-        if said.contains("No conversation found") { return .notDelivered("o Claude Code não achou mais essa conversa.") }
-        if result.exitCode == noTerminalCode { return .notDelivered("não consegui abrir o terminal invisível.") }
+        if said.contains("No conversation found") { return .notDelivered(noConversation) }
+        if result.exitCode == noTerminalCode { return .notDelivered(noTerminal) }
         if result.exitCode == WindowsBridge.sshConnectionFailed { return .unsure("a conexão com o Windows caiu.") }
-        return .unsure("o Claude Code não confirmou.")
+        return .unsure(notConfirmed)
     }
 }
 
@@ -150,9 +175,9 @@ extension BackgroundSessions {
         let listed = await list()
         if let problem = listed.problem { return .notDelivered(problem) }
         guard let session = listed.sessions.first(where: { $0.sessionID?.lowercased() == sessionID.lowercased() }) else {
-            return .notDelivered("não achei mais esse agente.")
+            return .notDelivered(AgentMessage.agentGone)
         }
-        guard session.kind == .background else { return .notDelivered("esse agente está aberto num terminal.") }
+        guard session.kind == .background else { return .notDelivered(AgentMessage.inTerminal) }
         if let problem = folderProblem(session.cwd) { return .notDelivered(problem) }
         return session.isAlive ? await type(text, to: sessionID, in: session) : await wake(sessionID, with: text, in: session.cwd)
     }
@@ -182,15 +207,15 @@ extension BackgroundSessions {
             return .notDelivered("a mensagem ficou grande demais pro Windows.")
         }
         let result = await claude(arguments, in: folder, timeout: config.startTimeout)
-        if result.timedOut { return .unsure("o Claude Code passou do tempo.") }
+        if result.timedOut { return .unsure(AgentMessage.timedOut) }
         if let error = Self.error(result, doing: "Acordar o agente", folder: folder) {
             return error == .unreachable ? .unsure(error.description) : .notDelivered("o Claude Code não acordou o agente (erro \(result.exitCode)).")
         }
-        guard let started = Self.parseStarted(result.stdout) else { return .unsure("o Claude Code não disse qual agente acordou.") }
+        guard let started = Self.parseStarted(result.stdout) else { return .unsure(AgentMessage.whoWoke) }
         if sessionID.lowercased().hasPrefix(started.shortID.lowercased()) { return .delivered }
         if let error = await stop(started.shortID) {
             return .notDelivered("o Claude Code abriu uma cópia (\(started.shortID)), e ela não parou: \(error)")
         }
-        return .notDelivered("o Claude Code abriu uma cópia do agente em vez de acordar ele. Parei a cópia.")
+        return .notDelivered(AgentMessage.copyStopped)
     }
 }

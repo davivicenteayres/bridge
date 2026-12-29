@@ -35,14 +35,19 @@ export function unsure(why: string): MessageAnswer {
   };
 }
 
-export const sendMessage: SendMessage = async (sessionId, text) => {
-  try {
-    const answer = parseAnswer(await invoke("send_message", { sessionId, text }));
-    return answer ?? unsure("o núcleo respondeu num formato que a tela não conhece.");
-  } catch {
-    return unsure("o núcleo não respondeu.");
-  }
-};
+function sender(command: string): SendMessage {
+  return async (sessionId, text) => {
+    try {
+      const answer = parseAnswer(await invoke(command, { sessionId, text }));
+      return answer ?? unsure("o núcleo respondeu num formato que a tela não conhece.");
+    } catch {
+      return unsure("o núcleo não respondeu.");
+    }
+  };
+}
+
+export const sendMessage = sender("send_message");
+export const sendToMac = sender("mac_message");
 
 export function sendsNow(event: {
   key: string;

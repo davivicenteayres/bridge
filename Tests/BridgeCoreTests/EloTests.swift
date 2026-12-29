@@ -113,6 +113,16 @@ struct FakeEloMac: EloMac {
         #expect(Elo.parse(#"{"elo":1,"type":"request","id":"r 1","action":"mac.status","args":{}}"#) == .invalid(id: nil, Elo.Failure.badID))
         #expect(Elo.parse(#"{"elo":1,"type":"request","action":"mac.status","args":{}}"#) == .invalid(id: nil, Elo.Failure.badID))
         #expect(Self.failure(Self.request("session.stop", #"{"session":"5af853de"}"#)) == .badArgs)
+        #expect(
+            Self.command(Self.request("session.message", #"{"session":"\#(Self.session)","message":"oi"}"#))
+                == .sessionMessage(Elo.Said(session: Self.session, message: "oi")))
+        for args in [
+            #"{"session":"\#(Self.session)"}"#, #"{"message":"oi"}"#, #"{"session":"x","message":"oi"}"#,
+            #"{"session":"\#(Self.session)","message":"/clear"}"#, #"{"session":"\#(Self.session)","message":" "}"#,
+            #"{"session":"\#(Self.session)","message":"oi","x":"y"}"#,
+        ] {
+            #expect(Self.failure(Self.request("session.message", args)) == .badArgs)
+        }
         #expect(Self.failure(Self.request("session.stop", #"{"session":"--help"}"#)) == .badArgs)
         #expect(Self.failure(Self.request("build.deny", #"{"request":"a/b"}"#)) == .badArgs)
     }

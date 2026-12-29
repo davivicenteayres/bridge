@@ -7,6 +7,7 @@ use serde_json::value::RawValue;
 use super::command::Park;
 use super::*;
 use crate::log::Level;
+use crate::sessions::Tone;
 
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
 
@@ -68,6 +69,9 @@ impl MacMover for FakeMac {
             signed: vec!["mac:side-project-b1".to_owned()],
             message: match command {
                 Command::SessionStart(start) => self.echo.clone().or_else(|| start.message.clone()),
+                Command::SessionMessage(said) => {
+                    self.echo.clone().or_else(|| Some(said.message.clone()))
+                }
                 _ => None,
             },
         })))
@@ -1162,4 +1166,66 @@ async fn only_the_old_generic_refusal_of_a_start_says_the_mac_is_out_of_date() {
             MoveOutcome::Failed(expected.to_owned())
         );
     }
+}
+
+#[tokio::test]
+async fn a_message_is_only_delivered_when_the_mac_says_so() {
+    let said = MacMove::Message(Said {
+        session: SESSION.to_owned(),
+        message: Message::new("Preset: outro\nlinha 2"),
+    });
+    let approver = FakeApprover::answering(signed());
+    let failure = Failure {
+        code: "busy".to_owned(),
+        message: "Agora não dá: espera.".to_owned(),
+    };
+    for (answer, tone, expected) in [
+        (Ok(r#"{"delivery":"delivered"}"#), Tone::Good, "Entregue."),
+        (Ok(r#"{"delivery":"queued"}"#), Tone::Waiting, "Na fila"),
+        (
+            Ok(r#"{"delivery":"needsAnswer"}"#),
+            Tone::Bad,
+            "Não entregue: ele está esperando",
+        ),
+        (
+            Ok(r#"{"delivery":"notDelivered","note":"o motivo."}"#),
+            Tone::Bad,
+            "Não entregue: o motivo.",
+        ),
+        (
+            Ok(r#"{"delivery":"unsure","note":"o motivo."}"#),
+            Tone::Waiting,
+            "Não sei se chegou: o motivo.",
+        ),
+        (Ok("{}"), Tone::Waiting, "Não sei se chegou"),
+        (
+            Err(EloError::Refused(failure)),
+            Tone::Bad,
+            "Não entregue: Agora não dá",
+        ),
+        (Err(EloError::Closed), Tone::Waiting, "Não sei se chegou"),
+        (Err(EloError::TimedOut), Tone::Waiting, "Não sei se chegou"),
+    ] {
+        let mut mac = FakeMac::serving(&["session.message"]);
+        mac.answer = answer.map(str::to_owned);
+        let outcome = run_move(&mac, &approver, "x".to_owned(), &said, |_| {}).await;
+        let shown = outcome_of(outcome).answer();
+        assert_eq!(shown.tone, tone, "{}", shown.says);
+        assert!(shown.says.starts_with(expected), "{}", shown.says);
+        assert_eq!(mac.sent().len(), 2);
+    }
+    let mut mac = FakeMac::serving(&["session.message"]);
+    mac.echo = Some(Message::new("outra coisa"));
+    let outcome = run_move(&mac, &approver, "x".to_owned(), &said, |_| {}).await;
+    assert_eq!(outcome, MoveOutcome::Failed(NOT_SIGNABLE.to_owned()));
+    let refusing = FakeApprover::answering(ApprovalAnswer::Refused);
+    for (mac, approver) in [
+        (FakeMac::serving(&["session.stop"]), &approver),
+        (FakeMac::serving(&["session.message"]), &refusing),
+    ] {
+        let outcome = run_move(&mac, approver, "x".to_owned(), &said, |_| {}).await;
+        assert_eq!(outcome_of(outcome).answer().tone, Tone::Bad);
+        assert!(!mac.sent().contains(&"session.message".to_owned()));
+    }
+    assert!(approver.asked().iter().all(|ask| ask.message.is_some()));
 }

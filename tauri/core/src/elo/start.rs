@@ -118,7 +118,7 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
         MoveOutcome::NotOffered => StartAnswer::problem(NO_START),
         MoveOutcome::Refused => StartAnswer::problem(REFUSED),
         MoveOutcome::Expired => StartAnswer::problem(EXPIRED),
-        MoveOutcome::Failed(why) => StartAnswer::problem(why),
+        MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => StartAnswer::problem(why),
         MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(UNKNOWN_ANSWER),
     }
 }

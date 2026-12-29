@@ -84,7 +84,7 @@ pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use super::super::command::{NoArgs, Park, Request, Session, Sessions, Start};
+    use super::super::command::{NoArgs, Park, Request, Said, Session, Sessions, Start};
     use super::super::message::Message;
 
     use super::*;
@@ -108,6 +108,20 @@ mod tests {
                 "kiwibridge-elo-action-v1\naction:session.stop\nsession:{SESSION}\nnonce:{NONCE}\n"
             )
         );
+    }
+
+    #[test]
+    fn a_message_signs_its_agent_and_its_hash_like_the_mac_from_the_shared_vector() {
+        let said = Command::SessionMessage(Said {
+            session: SESSION.to_owned(),
+            message: Message::new(MESSAGE),
+        });
+        assert_eq!(
+            signed_text(&said, &[], NONCE).unwrap(),
+            include_str!("signed-message.txt")
+        );
+        assert!(said.changes_the_mac());
+        assert!(!format!("{said:?}").contains("Confere"));
     }
 
     #[test]

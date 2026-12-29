@@ -16,10 +16,8 @@ export const approvalTexts = {
   why: "Pedido pelo elo. Aprove só se foi você que pediu.",
   confirms: "Você também aprova:",
   macSays: "O que o Mac diz que vai acontecer:",
-  message: (characters: number) =>
-    characters === 1
-      ? "Mensagem inicial, 1 caractere:"
-      : `Mensagem inicial, ${characters} caracteres:`,
+  message: (action: string, characters: number) =>
+    `${action === "session.start" ? "Mensagem inicial" : "Mensagem"}, ${characters === 1 ? "1 caractere" : `${characters} caracteres`}:`,
   signing: "Esperando o Windows Hello…",
   approve: "Aprovar com o Windows Hello",
   refuse: "Recusar",

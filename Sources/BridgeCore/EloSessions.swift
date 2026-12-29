@@ -44,11 +44,13 @@ extension EloOut {
         public var shortID: String?
         public var name: String?
         public var note: String?
+        public var delivery: String?
 
-        public init(shortID: String?, name: String?, note: String? = nil) {
+        public init(shortID: String?, name: String?, note: String? = nil, delivery: String? = nil) {
             self.shortID = shortID
             self.name = name
             self.note = note
+            self.delivery = delivery
         }
     }
 }
@@ -67,15 +69,17 @@ public struct EloSessionFacts: Sendable {
     public var presets: [Preset]
     public var projects: [String: String]
     public var sessions: BackgroundSessionList
+    public var opened: [String: String]
     public var standard: Result<StandardFolder, DefaultFolderProblem>
 
     public init(
-        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList,
+        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList, opened: [String: String] = [:],
         standard: Result<StandardFolder, DefaultFolderProblem> = .failure(.unreadable(.mac))
     ) {
         self.presets = presets
         self.projects = projects
         self.sessions = sessions
+        self.opened = opened
         self.standard = standard
     }
 }
@@ -176,6 +180,28 @@ public enum EloSessionRules {
         return .success((session, Elo.Checked(summary: summary)))
     }
 
+    static let notForMessages = Elo.Failure(.notAllowed, "Pelo Windows só dá pra mandar mensagem a um agente em segundo plano.")
+
+    static func power(of session: BackgroundSession, facts: EloSessionFacts) -> String {
+        let id = session.sessionID.flatMap { OpenedPresets.preset(of: $0, in: facts.opened) }
+        guard let preset = facts.presets.first(where: { $0.id == id }) else { return "Não sei se ele pede confirmação antes de agir" }
+        return "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : "")
+    }
+
+    public static func message(_ said: Elo.Said, facts: EloSessionFacts, hold: String?) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
+        guard let session = facts.sessions.sessions.first(where: { $0.sessionID == said.session }) else {
+            if facts.sessions.problem != nil { return .failure(Elo.Failure(.failed, Elo.sessionsUnread)) }
+            return .failure(noSession)
+        }
+        guard session.kind == .background else { return .failure(notForMessages) }
+        if let hold { return .failure(Elo.Failure(.busy, "Agora não dá: \(hold)")) }
+        let summary = [
+            "Enviar uma mensagem ao agente \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))", power(of: session, facts: facts),
+            "Mensagem de \(said.message.unicodeScalars.count) caracteres",
+        ]
+        return .success((session, Elo.Checked(summary: summary, message: said.message)))
+    }
+
     public static func failure(_ refusal: SessionLaunch.Refusal) -> Elo.Failure {
         switch refusal {
         case .nameTaken(let name): nameTaken(name)
@@ -223,13 +249,15 @@ public struct LiveEloSessions: EloSessions {
     let trust: ClaudeTrust
     let background: @Sendable () -> BackgroundSessions
     let renewModels: @Sendable () async -> Void
+    let messageHold: @Sendable (String) async -> String?
 
     public init(
         presetStore: PresetStore = PresetStore(), folders: ProjectFoldersStore = ProjectFoldersStore(),
         opened: OpenedPresets = OpenedPresets(), standard: DefaultFolderStore = DefaultFolderStore(), used: OpenedFolders = OpenedFolders(),
         trust: ClaudeTrust = ClaudeTrust(),
         background: @escaping @Sendable () -> BackgroundSessions = { BackgroundSessions(device: .mac) },
-        renewModels: @escaping @Sendable () async -> Void = {}
+        renewModels: @escaping @Sendable () async -> Void = {},
+        messageHold: @escaping @Sendable (String) async -> String? = { _ in nil }
     ) {
         self.presetStore = presetStore
         self.folders = folders
@@ -239,6 +267,7 @@ public struct LiveEloSessions: EloSessions {
         self.trust = trust
         self.background = background
         self.renewModels = renewModels
+        self.messageHold = messageHold
     }
 
     public func presets() async -> [Preset] {
@@ -248,7 +277,8 @@ public struct LiveEloSessions: EloSessions {
 
     func facts() async -> EloSessionFacts {
         EloSessionFacts(
-            presets: await presets(), projects: folders.load(), sessions: await background().list(), standard: standardFolder())
+            presets: await presets(), projects: folders.load(), sessions: await background().list(), opened: opened.load(),
+            standard: standardFolder())
     }
 
     func standardFolder() -> Result<StandardFolder, DefaultFolderProblem> {
@@ -265,6 +295,8 @@ public struct LiveEloSessions: EloSessions {
         switch command {
         case .sessionStart(let start): EloSessionRules.start(start, facts: await facts()).map(\.checked)
         case .sessionStop(let id): EloSessionRules.stop(session: id, facts: await facts()).map(\.1)
+        case .sessionMessage(let said):
+            EloSessionRules.message(said, facts: await facts(), hold: await messageHold(said.session)).map(\.1)
         default: .failure(.notServed)
         }
     }
@@ -307,6 +339,14 @@ public struct LiveEloSessions: EloSessions {
             let note = EloSessionRules.stopNote(outcome, session: session)
             if case .failed = outcome.state { return .failure(Elo.Failure(.failed, note)) }
             return .success(EloOut.SessionDone(shortID: session.shortID, name: session.name, note: note))
+        case .sessionMessage(let said):
+            let session: BackgroundSession
+            switch EloSessionRules.message(said, facts: facts, hold: await messageHold(said.session)) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let value): session = value.0
+            }
+            let delivery = await background().send(said.message, to: said.session).delivery
+            return .success(EloOut.SessionDone(shortID: session.shortID, name: session.name, note: delivery.why, delivery: delivery.kind))
         default:
             return .failure(.notServed)
         }

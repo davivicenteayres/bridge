@@ -445,6 +445,7 @@ fn main() -> ExitCode {
             elo::elo_answer,
             mac_moves::mac_moves_offered,
             mac_moves::mac_move,
+            mac_moves::mac_message,
             mac_moves::mac_start,
             build_alert::watch_build_focus,
         ])

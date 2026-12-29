@@ -7,6 +7,7 @@ export type MoveKind =
   | "toWindows"
   | "toMac"
   | "stop"
+  | "message"
   | "park"
   | "parkNow"
   | "resume"
@@ -30,6 +31,7 @@ export const actionOf: Record<MoveKind, string> = {
   toWindows: "crossing.toWindows",
   toMac: "crossing.toMac",
   stop: "session.stop",
+  message: "session.message",
   park: "mac.park",
   parkNow: "mac.park",
   resume: "mac.resume",
@@ -58,6 +60,7 @@ const doneWords: Record<MoveKind, (count: number) => string> = {
   toWindows: (count) => (count === 1 ? "Veio pra cá." : `Os ${count} vieram pra cá.`),
   toMac: () => "Foi pro Mac.",
   stop: () => "Parou no Mac.",
+  message: () => "Mensagem enviada.",
   park: () => "O Mac desligou tudo.",
   parkNow: () => "O Mac desligou tudo, sem esperar.",
   resume: () => "O Mac religou.",

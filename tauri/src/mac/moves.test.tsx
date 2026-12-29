@@ -429,3 +429,16 @@ test("the Mac's sessions seen from the Windows carry no running time", () => {
   expect(html).toContain("session-row");
   expect(html).not.toContain("session-running");
 });
+
+test("a message goes only to a background agent of a Mac that takes messages", () => {
+  const mac = view({
+    background: [line({ label: "web-server-exp" })],
+    inTerminal: [line({ id: "t", label: "aba", inTerminal: true })],
+  });
+  const card = (kinds: MoveKind[]) =>
+    renderToStaticMarkup(<AwayCard computer="mac" mac={mac} moves={moves({}, kinds)} />);
+  const page = card(["message"]);
+  expect(page).toContain("Enviar mensagem ao agente web-server-exp");
+  expect(page).not.toContain("Enviar mensagem ao agente aba");
+  expect(card(everything)).not.toContain("Enviar mensagem");
+});

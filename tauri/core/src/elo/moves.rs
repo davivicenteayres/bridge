@@ -10,7 +10,7 @@ use super::approval::confirms;
 use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Park, Request, Session, Sessions, Start};
+use super::command::{Command, NoArgs, Park, Request, Said, Session, Sessions, Start};
 use super::message::Message;
 use crate::demo::DemoAnswered;
 use crate::log::Level;
@@ -25,6 +25,7 @@ pub enum MacMove {
     ToWindows { session: String },
     ToMac { session: String },
     Stop { session: String },
+    Message(Said),
     Park,
     ParkNow,
     Resume,
@@ -42,6 +43,7 @@ impl MacMove {
             Self::ToWindows { session: id } => Command::CrossingToWindows(session(id)),
             Self::ToMac { session: id } => Command::CrossingToMac(session(id)),
             Self::Stop { session: id } => Command::SessionStop(session(id)),
+            Self::Message(said) => Command::SessionMessage(said.clone()),
             Self::Park => Command::MacPark(Park { now: None }),
             Self::ParkNow => Command::MacPark(Park { now: Some(true) }),
             Self::Resume => Command::MacResume(NoArgs {}),
@@ -108,6 +110,7 @@ impl MacMove {
             Self::ToWindows { .. } => format!("Trazer {who} pra cá"),
             Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
             Self::Stop { .. } => format!("Parar {who} no Mac"),
+            Self::Message(_) => format!("Enviar uma mensagem pra {who} no Mac"),
             Self::Park => "Desligar tudo no Mac".to_owned(),
             Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
@@ -174,6 +177,7 @@ impl MacMover for DemoMover {
             "crossing.toMac",
             BATCH_ACTION,
             "session.stop",
+            "session.message",
             "mac.park",
             "mac.resume",
             "build.pending",
@@ -192,6 +196,7 @@ impl MacMover for DemoMover {
             Command::CrossingToWindowsBatch(_) => "Os agentes saem do Mac e abrem no Windows.",
             Command::CrossingToMac(_) => "O agente sai do Windows e abre no Mac.",
             Command::SessionStop(_) => "O agente para no Mac.",
+            Command::SessionMessage(_) => "O agente do Mac recebe a mensagem.",
             Command::MacPark(Park { now: Some(true) }) => {
                 "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
             }
@@ -239,7 +244,9 @@ impl MacMover for DemoMover {
                 });
             }
         }
-        let answer = if sessions.is_empty() {
+        let answer = if matches!(command, Command::SessionMessage(_)) {
+            Ok(r#"{"delivery":"delivered"}"#.to_owned())
+        } else if sessions.is_empty() {
             Ok("{}".to_owned())
         } else {
             serde_json::to_string(&DemoBatch {
@@ -277,6 +284,7 @@ pub enum MoveOutcome {
     Refused,
     Expired,
     Failed(String),
+    Unanswered(String),
     NotTried,
     Unread,
 }
@@ -331,6 +339,7 @@ const OLD_BAD_ARGS: &str = "Os dados do pedido não têm a forma dessa ação.";
 const fn message_of(command: &Command) -> Option<&Message> {
     match command {
         Command::SessionStart(start) => start.message.as_ref(),
+        Command::SessionMessage(said) => Some(&said.message),
         _ => None,
     }
 }
@@ -369,6 +378,7 @@ pub fn agents_in(command: &Command) -> usize {
         Command::CrossingToWindowsBatch(Sessions { sessions }) => sessions.len(),
         Command::SessionStart(_)
         | Command::SessionStop(_)
+        | Command::SessionMessage(_)
         | Command::CrossingToWindows(_)
         | Command::CrossingToMac(_) => 1,
         Command::MacStatus(_)
@@ -516,6 +526,10 @@ async fn run_command_within(
     );
     match result {
         Ok(answer) => MoveOutcome::Done(answer.get().to_owned()),
+        Err(error @ EloError::Refused(_)) => MoveOutcome::Failed(words(error)),
+        Err(error) if matches!(command, Command::SessionMessage(_)) => {
+            MoveOutcome::Unanswered(words(error))
+        }
         Err(error) => MoveOutcome::Failed(words(error)),
     }
 }
@@ -705,7 +719,7 @@ impl From<MoveOutcome> for MoveResult {
             MoveOutcome::NotOffered => Self::NotOffered,
             MoveOutcome::Refused => Self::Refused,
             MoveOutcome::Expired => Self::Expired,
-            MoveOutcome::Failed(why) => Self::Failed { why },
+            MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => Self::Failed { why },
             MoveOutcome::NotTried => Self::NotTried,
             MoveOutcome::Unread => Self::Unread,
         }

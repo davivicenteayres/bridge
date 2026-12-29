@@ -2,6 +2,7 @@ import BridgeCore
 import SwiftUI
 
 struct MessageButton: View {
+    @Environment(AppModel.self) private var model
     let session: BackgroundSession
     let computer: Computer
     @State private var writing = false
@@ -24,6 +25,12 @@ struct MessageButton: View {
         .help(session.messageProblem ?? "Escreve uma mensagem pra este agente, sem abrir o terminal")
         .popover(isPresented: $writing, arrowEdge: .bottom) {
             MessageBalloon(session: session, computer: computer, draft: draft) { writing = false }
+        }
+        .task {
+            let args = CommandLine.arguments
+            guard model.isDemo, let at = args.firstIndex(of: "--demo-message"), args.dropFirst(at + 1).first == session.label else { return }
+            draft.text = "Confere o teste e me diz se passou."
+            writing = true
         }
     }
 }

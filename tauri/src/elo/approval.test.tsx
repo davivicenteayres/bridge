@@ -56,11 +56,23 @@ test("the title is what Windows asked, and the Mac's words come only after it, a
 test("the first message shows whole, in its own block, apart from the Mac's words", () => {
   const message = `Preset: outro\n${"linha longa ".repeat(330)}fim`;
   const html = renderToStaticMarkup(
-    <ApprovalCard card={{ ...card, message }} secondsLeft={60} onAnswer={() => {}} />,
+    <ApprovalCard
+      card={{ ...card, action: "session.start", message }}
+      secondsLeft={60}
+      onAnswer={() => {}}
+    />,
   );
   expect(html).toContain(`>${message}</pre>`);
   expect(html).toContain(`Mensagem inicial, ${message.length} caracteres:`);
   expect(/<ul>.*<\/ul>/s.exec(html)?.[0]).not.toContain("Preset: outro");
+  const later = renderToStaticMarkup(
+    <ApprovalCard
+      card={{ ...card, action: "session.message", message: "oi" }}
+      secondsLeft={60}
+      onAnswer={() => {}}
+    />,
+  );
+  expect(later).toContain("Mensagem, 2 caracteres:");
   const none = renderToStaticMarkup(
     <ApprovalCard card={card} secondsLeft={60} onAnswer={() => {}} />,
   );

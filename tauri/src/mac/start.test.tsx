@@ -120,7 +120,7 @@ test("each problem is said in the sheet, the core's one first", () => {
   expect(formProblem(firstForm(live))).toBeNull();
   expect(formProblem({ ...filled, name: "a b" })).toBe(startTexts.badName);
   expect(plain(card({ ...filled, name: "a b" }))).toContain(startTexts.badName);
-  const core = "A mensagem inicial passou de 4000 caracteres.";
+  const core = "A mensagem passou de 4000 caracteres.";
   expect(plain(card(filled, { opening: false, problem: core }))).toContain(core);
 });
 
