@@ -300,6 +300,11 @@ final class AppModel {
         return sessions(on: computer)?.sessions.first { $0.sessionID == agent.claudeSessionID }
     }
 
+    func send(_ text: String, to session: BackgroundSession, on computer: Computer) async -> MessageOutcome {
+        if let problem = session.messageProblem { return .notDelivered(problem) }
+        return await service.send(text, to: session.sessionID ?? "", on: computer)
+    }
+
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
         sessionNotice = SessionEnd.notice(outcome, session: session, on: computer.device)
