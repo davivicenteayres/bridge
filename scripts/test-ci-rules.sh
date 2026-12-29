@@ -88,6 +88,7 @@ grep -q 'trace-tauri.ps1' <<<"$tauri_job" || broken "o trace de fluidez do Windo
 grep -q 'scripts/size-tauri.ps1' <<<"$tauri_job" || broken "o tamanho do instalador e da pasta instalada passa pela régua no tauri / windows"
 grep -q 'scripts/test-ruler.ps1' <<<"$tauri_job" || broken "o teste da régua roda no tauri / windows"
 [ "$ci_ok_needs" = "    needs: [changes, static, mac, tauri, prints]" ] || broken "o ci-ok espera só changes, static, mac, tauri e prints: $ci_ok_needs"
+[ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 prints_job=$(job prints)
 grep -q 'needs: \[mac, tauri\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
 grep -qF "    if: \${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri.result == 'success' }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063)"
