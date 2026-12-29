@@ -56,7 +56,8 @@ Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier
 Write-Host "--- 1. daemon ligado com o usr\bin do Git no PATH (como hoje)"
 Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "status") | Write-Host
 Start-Sleep 5
-$one = Get-Daemon
+$one = @(Get-Daemon)
+Write-Host "    daemons: $($one.ProcessId -join ', ')"
 Test-Case ($one.Count -eq 1) "um daemon de pé"
 $bad = Measure-Ps $one[0].ProcessId 90
 Test-Case ($bad.Ps -ge 15) "o defeito aparece: $($bad.Ps) ps.exe em 90 s"
@@ -68,7 +69,8 @@ Stop-Process -Id $one[0].ProcessId -Force
 Start-Sleep 3
 Invoke-Kiwi $clean @("-c", "test", "--as", "claude", "status") | Write-Host
 Start-Sleep 5
-$two = Get-Daemon
+$two = @(Get-Daemon)
+Write-Host "    daemons: $($two.ProcessId -join ', ')"
 Test-Case ($two.Count -eq 1 -and $two[0].ProcessId -ne $one[0].ProcessId) "um daemon novo de pé"
 $good = Measure-Ps $two[0].ProcessId 90
 Test-Case ($good.Any -eq 0) "nenhum processo aberto pelo daemon em 90 s"
@@ -81,7 +83,8 @@ Write-Host "--- 3. depois, o agente usa o kiwi com o Git no PATH"
 Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "status") | Out-Null
 Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "send", "teste") | Write-Host
 Start-Sleep 3
-$three = Get-Daemon
+$three = @(Get-Daemon)
+Write-Host "    daemons: $($three.ProcessId -join ', ')"
 Test-Case ($three.Count -eq 1 -and $three[0].ProcessId -eq $two[0].ProcessId) "o mesmo daemon continua, sem outro no lugar"
 $after = Measure-Ps $three[0].ProcessId 90
 Test-Case ($after.Any -eq 0) "e continua sem abrir processo"
