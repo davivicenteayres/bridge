@@ -212,8 +212,8 @@ struct StatusFooter: View {
                     .imageScale(.small)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
-                    .foregroundStyle(Color(hex: 0xC4B5FD))
-                    .background(Color(hex: 0xC4B5FD).opacity(0.14), in: .capsule)
+                    .foregroundStyle(.channels)
+                    .background(.channels.opacity(0.14), in: .capsule)
                     .help("O Kiwi Channels diz a tarefa e o estado de cada agente. Sem ele, a Bridge funciona igual, só sem essas colunas.")
             }
         }
