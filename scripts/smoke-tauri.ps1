@@ -467,7 +467,10 @@ function Invoke-Named($page, [string]$name) {
   $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Named $app $name)) }
   $pressing = Wait-Page $app $ready "antes de apertar '$name'" -Visible
   if (-not $pressing.Ready) { Fail-Page $pressing "a janela dizia '$name', mas a acessibilidade não achou esse botão à vista em $LoadSeconds s. O que ela diz: $($pressing.Texts -join ' | ')" }
-  $found.Button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  $press = $null
+  if ($found.Button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return }
+  if ($found.Button.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return }
+  throw "o botão '$name' não aceita ser apertado pela acessibilidade."
 }
 
 function Get-WebViewCount {
