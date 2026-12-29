@@ -443,6 +443,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
+ "bridge-win-sys",
  "iroh",
  "noq",
  "rustls",
@@ -455,6 +456,7 @@ dependencies = [
 name = "bridge-win-sys"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "tokio",
  "windows",
  "windows-sys 0.61.2",

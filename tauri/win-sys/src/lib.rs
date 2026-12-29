@@ -3,6 +3,8 @@ mod accent;
 #[cfg(windows)]
 mod children;
 #[cfg(windows)]
+mod chip;
+#[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
 mod file;
@@ -29,6 +31,8 @@ mod system_menu;
 pub use accent::{AccentRead, accent_tones};
 #[cfg(windows)]
 pub use children::wait_for_children;
+#[cfg(windows)]
+pub use chip::{ChipError, ChipKey, ORDER_KEY};
 #[cfg(windows)]
 pub use desktop::{
     DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
