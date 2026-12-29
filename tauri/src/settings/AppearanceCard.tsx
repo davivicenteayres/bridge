@@ -13,6 +13,12 @@ import {
   textSizes,
   themeBook,
   themeItems,
+  modeChoice,
+  motionChoice,
+  paintThenSave,
+  textSizeChoice,
+  themeChoice,
+  type AppearanceChoice,
   type AppearanceSource,
   type AppearanceState,
   type AppearanceView,
@@ -233,39 +239,19 @@ export function AppearanceCard({
     };
   }, [source]);
 
-  function save(saving: () => Promise<AppearanceView>) {
+  function choose(choiceFrom: (now: AppearanceView) => AppearanceChoice | null) {
     if (state.state !== "read" || state.saving) return;
-    const before = state.view;
-    setState({ state: "read", view: before, saving: true, problem: null });
-    saving().then(
-      (view) => {
-        setState({ state: "read", view, saving: false, problem: null });
-        onChosen(view);
-      },
-      (error: unknown) =>
-        setState({ state: "read", view: before, saving: false, problem: problemOf(error) }),
-    );
+    const choice = choiceFrom(state.view);
+    if (choice !== null) void paintThenSave(state.view, choice, setState, onChosen);
   }
 
   return (
     <AppearanceCardView
       state={state}
-      onMode={(mode) => {
-        if (state.state === "read" && state.view.mode !== mode) save(() => source.chooseMode(mode));
-      }}
-      onTheme={(side, id) => {
-        const now =
-          state.state === "read" ? (side === "dark" ? state.view.dark : state.view.light) : null;
-        if (state.state === "read" && (now ?? "bridge") !== id)
-          save(() => source.chooseTheme(side, id));
-      }}
-      onTextSize={(id) => {
-        if (state.state === "read" && state.view.size !== id) save(() => source.chooseTextSize(id));
-      }}
-      onMotion={(motion) => {
-        if (state.state === "read" && state.view.motion !== motion)
-          save(() => source.chooseMotion(motion));
-      }}
+      onMode={(mode) => choose((now) => modeChoice(source, now, mode))}
+      onTheme={(side, id) => choose((now) => themeChoice(source, now, side, id))}
+      onTextSize={(id) => choose((now) => textSizeChoice(source, now, id))}
+      onMotion={(motion) => choose((now) => motionChoice(source, now, motion))}
     />
   );
 }

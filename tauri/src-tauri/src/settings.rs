@@ -78,7 +78,14 @@ impl SettingsFile {
     }
 
     pub fn choose_theme(&self, side: ThemeSide, id: Option<String>) -> Result<Settings, String> {
-        self.store().set_theme(side, id).map_err(|e| e.to_string())
+        let started = std::time::Instant::now();
+        let saved = self.store().set_theme(side, id).map_err(|e| e.to_string());
+        bridge_core::log::write(
+            bridge_core::log::Level::Info,
+            bridge_core::log::Area::App,
+            &format!("Guardar o tema levou {} ms.", started.elapsed().as_millis()),
+        );
+        saved
     }
 
     pub fn set_mode(&self, mode: AppearanceMode) -> Result<Settings, String> {

@@ -761,7 +761,7 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
 
 ## W10. Memória e CPU
 
-O CI já pesa a demonstração (`scripts/weigh-tauri.ps1`, no `tauri / windows`, #104, T4725). Aqui o peso é o da Bridge instalada, com
+O CI já pesa a demonstração (`scripts/weigh-tauri.ps1`, no `tauri / weigh`, #104, T4725). Aqui o peso é o da Bridge instalada, com
 sessões de verdade.
 
 1. 🔑 **Parada:** a Bridge instalada aberta na aba Agentes, sem sessão de teste. No PowerShell, com o
@@ -792,7 +792,7 @@ com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os n
 
 ## W11. O vidro da janela (T7711)
 
-O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / windows`: "weigh the demo with
+O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / weigh glass` e `tauri / smoke`: "weigh the demo with
 each window glass" e "trace the smoothness with the Mica/Acrylic glass", com os números no log e o
 `numeros.json` de cada um no artefato `tauri-windows-trace-<sha>`), e monta o Mac ao lado de cada vidro
 (`pair-glass-<vidro>-<aba>-<tema>-<sha>.png`, no artefato `prints-pairs-<sha>`). Aqui é o Windows de

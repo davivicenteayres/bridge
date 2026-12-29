@@ -2,14 +2,14 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
+parts="tauri-build tauri-checks tauri-smoke tauri-weigh"
 needs() {
-  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" '{
+  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg parts "$parts" '{
     changes: {result: $changes, outputs: (if $decided == "" then {} else {tauri: $decided} end)},
     mac: {result: $mac, outputs: {prints: "success"}},
     prints: {result: $prints, outputs: {}},
-    static: {result: "success", outputs: {}},
-    tauri: {result: $tauri, outputs: {}}
-  }'
+    static: {result: "success", outputs: {}}
+  } + ([$parts | split(" ")[] | {(.): {result: $tauri, outputs: {}}}] | add)'
 }
 ok() {
   local want=$1 what=$2 json=$3
@@ -39,6 +39,12 @@ ok falha "os pares do Mac e do Windows falharam" "$(needs success true success s
 ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
 ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
 ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
+for part in $parts; do
+  for result in failure cancelled skipped; do
+    ok falha "só o $part deu $result" "$(needs success true success | jq --arg part "$part" --arg result "$result" '.[$part].result = $result')"
+  done
+  ok falha "falta o $part" "$(needs success true success | jq --arg part "$part" 'del(.[$part])')"
+done
 ok falha "falta um job" "$(needs success true success | jq 'del(.mac)')"
 ok falha "os dois jobs antigos no lugar do mac" "$(needs success true success | jq '.unit = .mac | .app = .mac | del(.mac)')"
 ok falha "job a mais" "$(needs success true success | jq '.novo = {result: "success", outputs: {}}')"
@@ -59,7 +65,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
@@ -76,22 +82,46 @@ broken() {
   echo "  - $1"
   failed=$((failed + 1))
 }
-tauri_job=$(job tauri)
 ci_ok_needs=$(job ci-ok | grep -m1 'needs:')
-[ "$(grep -c '          - name: ' <<<"$tauri_job")" = 1 ] || broken "a Bridge em Tauri é só do Windows (#6614): o tauri tem uma entrada só, a do Windows"
-grep -q 'os: windows-latest' <<<"$tauri_job" || broken "o tauri / windows roda no windows-latest"
-grep -qE 'xcode-27|macos-latest|bundle: app' <<<"$tauri_job" && broken "a Bridge em Tauri não é montada no macOS (#6614)"
-grep -qE '^  tauri-macos' "$yml" && broken "não há job de Tauri no macOS (#6614)"
-grep -q 'smoke-tauri.ps1' <<<"$tauri_job" || broken "o smoke do Windows continua no tauri / windows"
-grep -q 'weigh-tauri.ps1' <<<"$tauri_job" || broken "a pesagem do Windows fica no tauri / windows"
-grep -q 'trace-tauri.ps1' <<<"$tauri_job" || broken "o trace de fluidez do Windows fica no tauri / windows"
-grep -q 'scripts/size-tauri.ps1' <<<"$tauri_job" || broken "o tamanho do instalador e da pasta instalada passa pela régua no tauri / windows"
-grep -q 'scripts/test-ruler.ps1' <<<"$tauri_job" || broken "o teste da régua roda no tauri / windows"
-[ "$ci_ok_needs" = "    needs: [changes, static, mac, tauri, prints]" ] || broken "o ci-ok espera só changes, static, mac, tauri e prints: $ci_ok_needs"
+for part in $parts; do
+  body=$(job "$part")
+  grep -q '^    runs-on: windows-latest$' <<<"$body" || broken "o $part roda no windows-latest: a Bridge em Tauri é só do Windows (#6614)"
+  grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$body" || broken "o $part só é pulado quando o PR não mexe no tauri"
+  grep -q 'continue-on-error' <<<"$body" && broken "nenhum passo do $part esconde a falha com continue-on-error"
+done
+for part in tauri-smoke tauri-weigh; do
+  grep -q '^    needs: \[changes, tauri-build\]$' <<<"$(job "$part")" || broken "o $part usa o app que o tauri-build montou"
+  grep -q 'tauri build' <<<"$(job "$part")" && broken "o $part não monta o app de novo: mede o mesmo que os outros"
+done
+grep -qE '^  tauri-macos|bundle: app' "$yml" && broken "não há job de Tauri no macOS (#6614)"
+in_job() {
+  grep -qF -- "$2" <<<"$(job "$1")" || broken "falta no $1: $2"
+}
+in_job tauri-build "run: bun run tauri build --bundles nsis"
+for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 \
+  "bun run check" "cargo fmt --all --check" "cargo clippy --workspace --all-targets --locked -- -D warnings" "cargo test --workspace --locked"; do
+  in_job tauri-checks "run: $run"
+done
+for run in "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh tauri/target/release/bundle/nsis tauri/target/installer" ./scripts/size-tauri.ps1; do
+  in_job tauri-smoke "run: $run"
+done
+in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
+weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
+[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Glass mica,acrylic -Samples 1|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja e com cada vidro, cada um na sua máquina: $weighed"
+in_job tauri-smoke "uses: oven-sh/setup-bun@"
+for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMotion"; do
+  in_job tauri-smoke "run: ./scripts/trace-tauri.ps1 $run"
+done
+[ "$(job tauri-weigh | grep '^        run: ' | head -1)" = "        run: ./scripts/warm-tauri.ps1" ] || broken "o tauri-weigh abre o app uma vez antes de medir: a primeira abertura da máquina não conta (T12911)"
+traced=$(job tauri-smoke | grep -oE '^        run: ./scripts/(smoke|trace)-tauri.ps1.*' | sed 's#^        run: ./scripts/##' | tr '\n' '|')
+[ "$traced" = "smoke-tauri.ps1 10 -Demo -Tray|trace-tauri.ps1 -WarmUp -TurnOnMotion|trace-tauri.ps1 -TurnOnMotion|trace-tauri.ps1 -Glass mica -TurnOnMotion|trace-tauri.ps1 -Glass acrylic -TurnOnMotion|" ] || broken "depois do smoke vem um trace de aquecimento, um só, e os três que contam: a primeira passagem de uma máquina é lenta (T12911): $traced"
+grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
+grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
+[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri e prints: $ci_ok_needs"
 [ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 prints_job=$(job prints)
-grep -q 'needs: \[mac, tauri\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
-grep -qF "    if: \${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri.result == 'success' }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063)"
+grep -q 'needs: \[mac, tauri-smoke\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
+grep -qF "    if: \${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri-smoke.result == 'success' }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063)"
 grep -q 'side-by-side.py' <<<"$prints_job" || broken "o prints / pairs monta os pares com o scripts/side-by-side.py"
 
 on_xcode=$(awk '/^  [a-z-]+:$/ { name = $1; sub(":", "", name) } /^    runs-on: xcode-27$/ { print name }' "$yml" | sort | tr '\n' ' ')

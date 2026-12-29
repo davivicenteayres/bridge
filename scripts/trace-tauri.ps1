@@ -2,13 +2,14 @@ param(
   [int]$WaitSeconds = 120,
   [ValidateSet("", "mica", "acrylic")]
   [string]$Glass = "",
-  [switch]$TurnOnMotion
+  [switch]$TurnOnMotion,
+  [switch]$WarmUp
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "glass-line.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
-$out = if ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
+$out = if ($WarmUp) { Join-Path $root "tauri\target\trace-warm" } elseif ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
 if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
 }
@@ -63,10 +64,12 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   }
   if (-not $found) { throw "em $WaitSeconds s a página não escreveu a linha 'Fluidez:' no log. O fim dele:`n$(Get-Tail)" }
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")
+  Select-String -LiteralPath $log -SimpleMatch "Guardar o tema levou" | ForEach-Object { Write-Output $_.Line }
   Push-Location (Join-Path $root "tauri")
   try {
     $judgeArgs = @((Join-Path $out "bridge.log"), (Join-Path $out "numeros.json"))
     if ($TurnOnMotion) { $judgeArgs += "--needs-motion" }
+    if ($WarmUp) { $judgeArgs += "--warm-up" }
     $judgeArgs += @("--glass", $(if ($Glass) { $Glass } else { "nenhum" }))
     & bun trace/judge.ts @judgeArgs
     $code = $LASTEXITCODE
@@ -75,7 +78,8 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   }
   if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge$(if ($Glass) { " com o vidro $Glass" }) (saída $code): o motivo está nas linhas acima." }
   $which = if ($Glass) { " com o vidro $Glass" } else { "" }
-  Write-Output "o trace de fluidez passou$($which): a página mediu a si mesma na demonstração e escreveu os números no log. O numeros.json está em $out."
+  if ($WarmUp) { Write-Output "o trace de aquecimento percorreu o roteiro inteiro. Os tempos dele não reprovam e estão no resumo do run." }
+  else { Write-Output "o trace de fluidez passou$($which): a página mediu a si mesma na demonstração e escreveu os números no log. O numeros.json está em $out." }
 } finally {
   if ($null -ne $app -and -not $app.HasExited) {
     & taskkill /PID $app.Id /T /F | Out-Null
