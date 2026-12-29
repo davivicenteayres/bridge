@@ -1,29 +1,20 @@
 name: ensaio
 on:
   push:
-    branches: [ensaio-troca]
+    branches: [ensaio-pasta]
 permissions:
   contents: read
 jobs:
-  daemon:
+  pasta:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: kiwi e bun
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download kiwi-win-2026.12.10-local-9986e8f -R "$GITHUB_REPOSITORY" -D kiwi
-          (cd kiwi && sha256sum -c --ignore-missing SHA256SUMS)
-          git init -q channels && cd channels
-          git fetch -q --depth 1 https://github.com/kiwi-init/channels.git refs/tags/v2026.12.12
-          git checkout -q FETCH_HEAD
-          npm install -g bun@1.4.4
-          bun install --frozen-lockfile
-      - name: ensaio
+      - name: sshd local
         shell: powershell
-        run: ./ensaio/daemon.ps1
+        run: ./ensaio/sshd.ps1
+      - name: ensaio
+        shell: bash
+        run: bash ensaio/pasta.sh
