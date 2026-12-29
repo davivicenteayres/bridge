@@ -4,23 +4,37 @@ on:
     branches: [ensaio-pasta]
 permissions:
   contents: read
+  actions: read
 jobs:
-  pasta:
+  passo:
     runs-on: windows-latest
     timeout-minutes: 15
+    env:
+      SMOKE_SHA: eb42da315cc172a0bc7d4c9bc0bd4af01ae56bdc
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: sshd local
-        shell: powershell
-        run: ./ensaio/sshd.ps1
-      - name: ensaio
-        shell: bash
-        run: bash ensaio/assento.sh
-      - name: claude de mentira
-        shell: powershell
-        run: ./ensaio/claude-falso.ps1
-      - name: nomes
-        shell: bash
-        run: bash ensaio/nomes.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-installer-eb42da315cc172a0bc7d4c9bc0bd4af01ae56bdc
+          path: instalador
+          run-id: 52545913920
+          github-token: ${{ github.token }}
+      - name: instala
+        shell: pwsh
+        run: |
+          $to = Join-Path $PWD "tauri\target\release"
+          New-Item -ItemType Directory -Force $to | Out-Null
+          $setup = (Get-ChildItem instalador -Filter *.exe -Recurse | Select-Object -First 1).FullName
+          Start-Process -FilePath $setup -ArgumentList "/S", "/D=$to" -Wait
+          Get-ChildItem $to | Format-Table Name, Length
+      - name: passo
+        shell: pwsh
+        run: ./scripts/ensaio-passo.ps1 10 -Demo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: passo
+          path: tauri/target/smoke
+          retention-days: 3
