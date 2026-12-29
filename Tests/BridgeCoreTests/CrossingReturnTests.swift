@@ -96,7 +96,8 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let events = ReturnEvents()
         let result = await engine.sendBack(returningAgent.sessionID) { events.add($0) }
         guard case .failure(.failedBack) = result else { Issue.record("expected a failed step: \(result)"); return }
-        let after = Array(ops.calls.drop { $0 != failing }.dropFirst())
+        var after = Array(ops.calls.drop { $0 != failing }.dropFirst())
+        if let first = after.firstIndex(of: "alive?") { after = after.prefix(first) + ["alive?"] + after.drop { $0 == "alive?" } }
         #expect(after == undo)
         #expect(ops.cancelledCalls.isEmpty)
 
@@ -146,7 +147,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         }
         let result = await task.value
         guard case .failure(.cancelled) = result else { Issue.record("\(result)"); return }
-        #expect(ops.calls == ["versions", "backPreflight", "alive?"])
+        #expect(ops.calls == ["versions", "backPreflight"])
         #expect(store.load(returningAgent.sessionID)?.phase == .arrived)
     }
 

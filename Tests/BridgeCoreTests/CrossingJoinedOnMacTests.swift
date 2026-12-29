@@ -88,12 +88,51 @@ import Testing
             record.back?.joined = Self.joined
             record.back?.done = [.preflight]
             record.back?.macSeatToken = Self.token
+            record.back?.pauseAsked = true
             try store.save(record)
             ops.state.withLock { $0.aliveOnMac = alive }
             _ = await engine.recover()
-            #expect(ops.calls == expected)
+            #expect(ops.calls.filter { $0 != "alive?" } == expected.filter { $0 != "alive?" } && ops.calls.first == "alive?")
             #expect(store.load(id)?.phase == .arrived)
         }
+    }
+
+    @Test func aCancelInTheMiddleOfThePauseLeavesTheAgentAliveWithItsSeat() async throws {
+        for (dying, restarts) in [([true, true, false], true), ([nil, false], true), ([], false)] as [([Bool?], Bool)] {
+            let (store, dir) = try tempCrossingStore()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let ops = FakeCrossingOps()
+            let (engine, id) = try await arrivedLoose(ops, store)
+            ops.state.withLock {
+                $0.dying = dying
+                $0.onPause = { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+            let result = await Task { await engine.sendBack(id) }.value
+            #expect(result.failureValue == .cancelled)
+            let undo = ops.calls.drop { $0 != "pauseMac" }.dropFirst().filter { $0 != "alive?" }
+            #expect(Array(undo) == (restarts ? ["startStayed"] : []) + ["bindMac:\(Self.token)"])
+            #expect(ops.cancelledCalls.allSatisfy { $0 == "pauseMac" }, "o desfazer não corre na tarefa cancelada: \(ops.cancelledCalls)")
+            #expect(store.load(id)?.phase == .arrived)
+        }
+    }
+
+    @Test func whoBroughtASeatAndJoinedASecondChannelIsRefusedBothWays() async throws {
+        let world = try await NativeWorld()
+        let (engine, dir) = try world.engine()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let id = world.agent.sessionID, handle = world.agent.handle
+        world.windows.state.withLock { $0.seatList = Self.seats(id, ["side-project", "team"]) }
+        #expect(await engine.cross(world.agent).failureValue == .refused(NativeCrossingOps.manyChannels(handle, on: .windows), twin: false))
+        #expect(!world.windows.log.contains { $0.contains("seat hold") || $0.hasPrefix("stop") })
+
+        world.windows.state.withLock { $0.seatList = Self.seats(id, ["side-project"]) }
+        _ = try await engine.cross(world.agent).get()
+        world.mac.state.withLock { $0.seats = Self.seats(id, ["side-project", "team"]) }
+        #expect(await engine.sendBack(id).failureValue == .refused(NativeCrossingOps.manyChannels(handle, on: .mac), twin: false))
+        #expect(!world.mac.log.contains("mac seat hold") && !world.mac.log.contains("mac stop"))
     }
 
     @Test func aBridgeThatFellBeforeTheJoinWasSeenUndoesEverything() async throws {
@@ -138,8 +177,8 @@ import Testing
         return (world, engine, dir)
     }
 
-    static func seats(_ session: String, _ channels: [String]) -> String {
-        let list = channels.map { #"{"channel":"\#($0)","handle":"b7","folder":"/x","session":"\#(session)","running":true}"# }
+    static func seats(_ session: String, _ channels: [String], handle: String = "b7") -> String {
+        let list = channels.map { #"{"channel":"\#($0)","handle":"\#(handle)","folder":"/x","session":"\#(session)","running":true}"# }
         return #"{"version":1,"seats":[\#(list.joined(separator: ","))]}"#
     }
 
@@ -186,7 +225,7 @@ import Testing
             return why
         }
         world.mac.state.withLock { $0.seats = Self.seats(id, ["team", "outro"]) }
-        #expect(await refusal() == NativeCrossingOps.manyChannels(handle))
+        #expect(await refusal() == NativeCrossingOps.manyChannels(handle, on: .mac))
         world.mac.state.withLock { $0.seats = Self.seats(id, ["sumido"]) }
         #expect(await refusal() == NativeCrossingOps.unknownChannel(handle))
         world.mac.state.withLock { $0.seats = "oi" }
@@ -203,8 +242,11 @@ import Testing
             try? FileManager.default.removeItem(atPath: world.root)
             try? FileManager.default.removeItem(at: dir)
         }
-        for (room, alias) in [(nil, "team"), ("beefbeefbeef", "team"), ("0123456789ab", "team-beef")] as [(String?, String)] {
-            world.windows.state.withLock { $0.room = room }
+        for (rooms, alias) in [
+            ([:], "team"), (["team": "beefbeefbeef"], "team"), (["team": "0123456789ab"], "team-beef"),
+            (["equipe": "beefbeefbeef"], "equipe"), (["team": "0123456789ab", "equipe": "beefbeefbeef"], "equipe"),
+        ] {
+            world.windows.state.withLock { $0.rooms = rooms }
             let joined = try #require(try await world.ops.joinedSeat(world.agent))
             #expect(joined.seat.windowsAlias == alias && joined.seat.macAlias == "team")
             #expect(joined.files.map(\.windowsPath) == [Self.key, ".kiwi/cursors/\(alias)/b7", ".kiwi/cursors/\(alias)/b7.seen"])

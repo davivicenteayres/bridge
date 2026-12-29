@@ -1,6 +1,9 @@
 import Foundation
 
 extension CrossingEngine {
+    static let dyingTime: Duration = .seconds(10)
+    static let dyingPoll: Duration = .milliseconds(500)
+
     public func sendBack(_ sessionID: String, onEvent: (@Sendable (ReturnEvent) -> Void)? = nil) async -> Result<CrossingRecord, CrossingError> {
         let onEvent = CrossingLog.loggedReturn(store.load(sessionID)?.agent.handle ?? sessionID, onEvent)
         guard !busy.contains(sessionID), var record = store.load(sessionID) else {
@@ -53,7 +56,7 @@ extension CrossingEngine {
         }
         var going = r
         going.back = WayBack(startedAt: now())
-        if home.seat == nil { going.back!.joined = try await ops.joinedSeat(home) }
+        going.back!.joined = try await ops.joinedSeat(home)
         let a = going.traveller
         if let problem = a.problem { throw .refused(problem, twin: false) }
         if a.seat != nil {
@@ -61,7 +64,7 @@ extension CrossingEngine {
             if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: false) }
         }
         try await ops.returnPreflight(going)
-        if home.seat == nil, try await ops.joinedSeat(home) != going.back!.joined {
+        if try await ops.joinedSeat(home) != going.back!.joined {
             throw .refused("O \(home.handle) entrou ou saiu de um canal agora há pouco. Tente de novo.", twin: false)
         }
 
@@ -77,12 +80,9 @@ extension CrossingEngine {
 
         try await backStep(.stopOnMac, &r, onEvent) { r in
             if a.seat != nil { r.back!.macSeatToken = try await self.ops.holdSeatOnMac(a) }
+            r.back!.pauseAsked = true
             try? self.store.save(r)
-            do { try await self.ops.pauseOnMac(r) } catch {
-                if let token = r.back!.macSeatToken { try? await self.ops.bindSeatOnMac(a, token: token) }
-                r.back!.macSeatToken = nil
-                throw error
-            }
+            try await self.ops.pauseOnMac(r)
         }
         try await backStep(.commitWork, &r, onEvent) { r in r.back!.code = try await self.ops.commitOnMac(a) }
         try await backStep(.sendCode, &r, onEvent) { r in r.back!.windowsCheckout = try await self.ops.sendCode(a, r.back!.code!) }
@@ -154,7 +154,9 @@ extension CrossingEngine {
                     break
                 case .stopOnMac:
                     let started: Result<String?, CrossingError>
-                    do { started = .success(try await resumeOnMac(a, midway: running == .stopOnMac)) } catch { started = .failure(error) }
+                    do { started = .success(try await resumeOnMac(a, midway: running == .stopOnMac, asked: back.pauseAsked == true)) } catch {
+                        started = .failure(error)
+                    }
                     if let token = back.macSeatToken {
                         try await ops.bindSeatOnMac(a, token: token)
                         back.macSeatToken = nil
@@ -192,13 +194,17 @@ extension CrossingEngine {
         return problems
     }
 
-    private func resumeOnMac(_ a: CrossingAgent, midway: Bool) async throws(CrossingError) -> String? {
+    private func resumeOnMac(_ a: CrossingAgent, midway: Bool, asked: Bool) async throws(CrossingError) -> String? {
         if midway {
-            switch await ops.aliveOnMac(a) {
-            case true?: return nil
-            case nil: throw .failedBack(.stopOnMac, "não consegui ver se o \(a.handle) ainda roda no Mac")
-            case false?: break
+            guard asked else { return nil }
+            let deadline = clock.now() + Self.dyingTime
+            var alive = await ops.aliveOnMac(a)
+            while alive != false, clock.now() < deadline {
+                await clock.sleep(Self.dyingPoll)
+                alive = await ops.aliveOnMac(a)
             }
+            if alive == true { return nil }
+            if alive == nil { throw .failedBack(.stopOnMac, "não consegui ver se o \(a.handle) ainda roda no Mac") }
         }
         return try await ops.startOnMac(a, prompt: a.stayedPrompt)
     }

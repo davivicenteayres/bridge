@@ -33,7 +33,7 @@ final class FakeNativeWindows: NativeWindows {
         var seatList: String?
         var hasKiwi = true
         var usedKiwi: Bool? = false
-        var room: String?
+        var rooms: [String: String] = [:]
         var joinsOnResume = false
     }
 
@@ -67,8 +67,8 @@ final class FakeNativeWindows: NativeWindows {
 
     func usedKiwi() async -> Bool? { state.withLock { $0.usedKiwi } }
 
-    func channel(_ alias: String) async -> Result<WindowsCommands.Channel?, CrossingAgentProblem> {
-        .success(state.withLock { $0.room }.map { WindowsCommands.Channel(code: "mc2-outro", roomId: $0) })
+    func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
+        .success(CrossingSeat.alias(of: room, or: alias, among: state.withLock { $0.rooms }))
     }
 
     func realGit(_ arguments: [String]) async -> CommandResult {
@@ -314,6 +314,11 @@ struct NativeWorld {
         agent.macFolder = "\(root)/mac-repo"
         agent.windowsFolder = nativeFolder
         agent.preset = Preset.builtIns.first
+        if hasKiwi {
+            windows.state.withLock {
+                $0.seatList = CrossingJoinedOnMacTests.seats(crossingAgent.sessionID, ["side-project"], handle: "b1")
+            }
+        }
         if !hasKiwi {
             agent.seat = nil
             agent.tab = "revisão de textos"
@@ -497,7 +502,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         let result = await engine.cross(world.agent)
         #expect(result.failureValue == .refused("O Mac já tem uma cópia da conversa \(crossingAgent.sessionID): nunca duas cópias.", twin: false))
-        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat hold") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
         #expect(FileManager.default.contents(atPath: other) == Data("antiga".utf8))
     }
 
@@ -525,7 +530,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
             return
         }
         #expect(why.hasPrefix("A pasta do Mac é de outro repo"))
-        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat hold") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
     }
 
     @Test func aShallowCloneIsRefusedWithItsReason() async throws {

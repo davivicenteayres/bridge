@@ -17,6 +17,8 @@ final class FakeCrossingOps: CrossingOps {
         var seatProblems: [String?] = []
         var joined: [JoinedSeat?] = []
         var seatOnWindows = true
+        var dying: [Bool?] = []
+        var onPause: (@Sendable () -> Void)?
     }
     let state = Mutex(State())
     var calls: [String] { state.withLock { $0.calls } }
@@ -55,7 +57,8 @@ final class FakeCrossingOps: CrossingOps {
         return Self.files.filter { agent.seat != nil || $0.kind == .conversation }
     }
     func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat? {
-        state.withLock { s in
+        guard agent.seat == nil else { return nil }
+        return state.withLock { s in
             s.calls.append("joined?")
             return s.joined.count > 1 ? s.joined.removeFirst() : s.joined.first ?? nil
         }
@@ -73,7 +76,8 @@ final class FakeCrossingOps: CrossingOps {
     }
     func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) { try call("bindMac:\(token)") }
     func seatProblem(_ agent: CrossingAgent) async -> String? {
-        state.withLock { s in
+        guard agent.seat == nil else { return nil }
+        return state.withLock { s in
             s.calls.append("seated?")
             return s.seatProblems.isEmpty ? nil : s.seatProblems.removeFirst()
         }
@@ -125,13 +129,17 @@ final class FakeCrossingOps: CrossingOps {
     func aliveOnMac(_ agent: CrossingAgent) async -> Bool? {
         state.withLock { s in
             s.calls.append("alive?")
-            return s.aliveOnMac
+            return s.dying.isEmpty ? s.aliveOnMac : s.dying.removeFirst()
         }
     }
     func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation? { state.withLock { $0.relation } }
 
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { try call("backPreflight") }
-    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) { try call("pauseMac") }
+    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) {
+        state.withLock { $0.onPause }?()
+        try call("pauseMac")
+        if Task.isCancelled { throw .cancelled }
+    }
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
         try call("commitMac")
         return CodeSnapshot(branch: "t1-x", base: String(repeating: "c", count: 40), wip: String(repeating: "d", count: 40))

@@ -10,8 +10,16 @@ extension NativeCrossingOps {
         "O \(handle) acabou de entrar num canal do Channels. Espere a tela atualizar e tente de novo."
     }
 
-    static func manyChannels(_ handle: String) -> String {
-        "O \(handle) está em mais de um canal do Channels no Mac, e a Bridge só sabe levar um. Deixe ele em um só antes de mandar."
+    static func manyChannels(_ handle: String, on device: SessionDevice) -> String {
+        "O \(handle) está em mais de um canal do Channels no \(device.label), e a Bridge só sabe levar um. Deixe ele em um só e tente de novo."
+    }
+
+    static func otherChannel(_ handle: String) -> String {
+        "O \(handle) entrou no Mac num canal diferente do que trouxe do Windows, e a Bridge só sabe levar um. Deixe ele só no canal que trouxe e tente de novo."
+    }
+
+    static func inManyChannels(_ seats: [ChannelSeat], _ session: String) -> Bool {
+        Set(seats.filter { $0.session == session }.map(\.channel)).count > 1
     }
 
     static func unknownChannel(_ handle: String) -> String {
@@ -45,6 +53,7 @@ extension NativeCrossingOps {
     public func seatProblem(_ a: CrossingAgent) async -> String? {
         switch await seats(on: .windows) {
         case .unknown(let why): why
+        case .seats(let seats) where a.seat != nil: Self.inManyChannels(seats, a.sessionID) ? Self.manyChannels(a.handle, on: .windows) : nil
         case .seats(let seats): seats.contains { $0.session == a.sessionID || ($0.running && $0.pid == a.pid) } ? Self.joinedLate(a.handle) : nil
         }
     }
@@ -61,16 +70,20 @@ extension NativeCrossingOps {
         case .seats(let seats): mine = seats.filter { $0.session == a.sessionID }
         }
         guard let first = mine.first else { return nil }
-        guard mine.count == 1 else { throw .refused(Self.manyChannels(a.handle), twin: false) }
-        guard let room = Self.room(first.channel, config: FileManager.default.contents(atPath: macSide.onMac(".kiwi/config.json"))) else {
+        if Self.inManyChannels(mine, a.sessionID) { throw .refused(Self.manyChannels(a.handle, on: .mac), twin: false) }
+        let found = Self.room(first.channel, config: FileManager.default.contents(atPath: macSide.onMac(".kiwi/config.json")))
+        if let brought = a.seat {
+            if let found, found.roomId != brought.roomId { throw .refused(Self.otherChannel(a.handle), twin: false) }
+            return nil
+        }
+        guard let room = found else {
             throw .refused(Self.unknownChannel(a.handle), twin: false)
         }
-        let there: WindowsCommands.Channel?
-        switch await windows.channel(first.channel) {
+        let windowsAlias: String
+        switch await windows.alias(ofRoom: room.roomId, or: first.channel) {
         case .failure(let problem): throw .refused("Não consegui olhar o canal no Windows: \(problem)", twin: false)
-        case .success(let found): there = found
+        case .success(let alias): windowsAlias = alias
         }
-        let windowsAlias = CrossingSeat.freeAlias(first.channel, roomId: room.roomId, takenBy: there?.roomId)
         let seat = CrossingSeat(channelCode: room.code, roomId: room.roomId, windowsAlias: windowsAlias, macAlias: first.channel)
         var traveller = a
         traveller.handle = first.handle

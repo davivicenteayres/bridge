@@ -146,6 +146,31 @@ public struct WindowsCommands: Sendable {
         return .success(Channel(code: code, roomId: roomId))
     }
 
+    public func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
+        struct Job: Encodable {
+            var op = "alias"
+            var room: String
+            var alias: String
+        }
+        guard CrossingAgent.isToken(room), CrossingAgent.isName(alias) else {
+            return .failure(CrossingAgentProblem(.windows, "o canal dele no Mac tem um nome ou uma sala inválida"))
+        }
+        let r = await send(Job(room: room, alias: alias), timeout: timeout)
+        if r.exitCode == Self.noChannel { return .success(alias) }
+        guard r.succeeded else {
+            return .failure(CrossingAgentProblem(.windows, "não consegui ler o Channels do Windows (\(MacCrossingSide.why(r)))"))
+        }
+        let values = PowerShell.keyValues(r.stdout)
+        if let known = values["known"] {
+            guard CrossingAgent.isName(known) else { return .failure(CrossingAgentProblem(.windows, "o canal dele no Windows tem um nome inválido")) }
+            return .success(known)
+        }
+        guard let taken = values["taken"] else {
+            return .failure(CrossingAgentProblem(.windows, "o Channels do Windows respondeu num formato que não conheço"))
+        }
+        return .success(CrossingSeat.alias(of: room, or: alias, among: [alias: taken]))
+    }
+
     func send<J: Encodable>(_ job: J, timeout: Duration) async -> CommandResult {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -230,7 +255,7 @@ public struct WindowsCommands: Sendable {
             'tip=' + $tip.out.Trim()
             'excluded=' + $not.Count
           }
-          'channel' {
+          { $_ -in 'channel', 'alias' } {
             $path = Join-Path $env:USERPROFILE '.kiwi\\config.json'
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { exit 3 }
             try {
@@ -244,7 +269,18 @@ public struct WindowsCommands: Sendable {
             }
             if (-not ($cfg -is [Collections.IDictionary])) { [Console]::Error.WriteLine('config.json do kiwi ilegível'); exit 6 }
             $channels = $cfg['channels']
-            if (-not ($channels -is [Collections.IDictionary]) -or -not $channels.ContainsKey($job.alias)) { exit 3 }
+            if (-not ($channels -is [Collections.IDictionary])) { exit 3 }
+            if ($job.op -eq 'alias') {
+              foreach ($name in ($channels.Keys | Sort-Object)) {
+                $c = $channels[$name]
+                if ($c -is [Collections.IDictionary] -and $c['roomId'] -ceq $job.room) { 'known=' + $name; exit 0 }
+              }
+              if (-not $channels.ContainsKey($job.alias)) { exit 3 }
+              $c = $channels[$job.alias]
+              'taken=' + $(if ($c -is [Collections.IDictionary]) { $c['roomId'] } else { '?' })
+              exit 0
+            }
+            if (-not $channels.ContainsKey($job.alias)) { exit 3 }
             $c = $channels[$job.alias]
             if (-not ($c -is [Collections.IDictionary])) { exit 3 }
             'code=' + $c['code']

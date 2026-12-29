@@ -120,9 +120,9 @@ public actor CrossingEngine {
             let versions = try await ops.kiwiVersions()
             if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
         }
-        try await stillSeatless(a)
+        try await checkSeats(a)
         r.files = try await ops.preflight(a)
-        try await stillSeatless(a)
+        try await checkSeats(a)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
 
@@ -149,8 +149,8 @@ public actor CrossingEngine {
         await arrive(&r, onEvent)
     }
 
-    func stillSeatless(_ a: CrossingAgent) async throws(CrossingError) {
-        guard a.seat == nil, let why = await ops.seatProblem(a) else { return }
+    func checkSeats(_ a: CrossingAgent) async throws(CrossingError) {
+        guard let why = await ops.seatProblem(a) else { return }
         throw .refused(why, twin: false)
     }
 
