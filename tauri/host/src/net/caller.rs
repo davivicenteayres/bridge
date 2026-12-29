@@ -1,8 +1,8 @@
-use iroh::endpoint::{Connection, RecvStream};
+use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connection, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::time::timeout;
 
-use super::{ALPN, Answer, PATIENCE, Said, machine_of, stays_in};
+use super::{ALPN, ASK_NUMBER, Answer, PATIENCE, machine_of, stays_in};
 use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
 use crate::peers::MachineId;
 
@@ -16,7 +16,8 @@ pub trait OrderSigner {
 pub enum CallError {
     ForeignRelay,
     Late,
-    Unreachable(String),
+    Unreachable,
+    Distrusted,
     Closed(Option<u32>),
     NotSigned,
     NotUnderstood,
@@ -26,7 +27,6 @@ pub struct Caller {
     connection: Connection,
     here: MachineId,
     there: MachineId,
-    nonce: Nonce,
 }
 
 impl Caller {
@@ -42,7 +42,7 @@ impl Caller {
         let connection = timeout(PATIENCE, endpoint.connect(address, ALPN))
             .await
             .map_err(|_| CallError::Late)?
-            .map_err(|why| CallError::Unreachable(format!("{why:?}")))?;
+            .map_err(|why| why_not(&why))?;
         let heard = timeout(PATIENCE, connection.accept_uni())
             .await
             .map_err(|_| CallError::Late)?;
@@ -50,44 +50,49 @@ impl Caller {
             Ok(mut stream) => read(&connection, &mut stream).await?,
             Err(_) => return Err(closed(&connection)),
         };
-        if greeting.answer != Answer::Ready {
+        if greeting != Answer::Ready {
             return Err(CallError::NotUnderstood);
         }
         Ok(Self {
             here: machine_of(endpoint),
             connection,
             there,
-            nonce: greeting.next,
         })
     }
 
-    pub async fn see(&mut self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
-        let text = signed_text(self.here, self.there, Action::See, &self.nonce);
+    pub async fn see(&self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
+        let nonce = self.number().await?;
+        let text = signed_text(self.here, self.there, Action::See, &nonce);
         let signature = signer.sign(&text).ok_or(CallError::NotSigned)?;
         self.send(&Order {
             to: self.there,
             action: Action::See,
-            nonce: self.nonce,
+            nonce,
             signature: Base64Bytes(signature),
         })
         .await
     }
 
-    pub async fn send(&mut self, order: &Order) -> Result<Answer, CallError> {
+    pub async fn number(&self) -> Result<Nonce, CallError> {
+        match self.ask(ASK_NUMBER).await? {
+            Answer::Number(nonce) => Ok(nonce),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn send(&self, order: &Order) -> Result<Answer, CallError> {
         let bytes = serde_json::to_vec(order).map_err(|_| CallError::NotUnderstood)?;
+        self.ask(&bytes).await
+    }
+
+    async fn ask(&self, bytes: &[u8]) -> Result<Answer, CallError> {
         let Ok((mut send, mut recv)) = self.connection.open_bi().await else {
             return Err(closed(&self.connection));
         };
-        if send.write_all(&bytes).await.is_err() || send.finish().is_err() {
+        if send.write_all(bytes).await.is_err() || send.finish().is_err() {
             return Err(closed(&self.connection));
         }
-        let said = read(&self.connection, &mut recv).await?;
-        self.nonce = said.next;
-        Ok(said.answer)
-    }
-
-    pub const fn nonce(&self) -> Nonce {
-        self.nonce
+        read(&self.connection, &mut recv).await
     }
 
     pub const fn connection(&self) -> &Connection {
@@ -95,7 +100,7 @@ impl Caller {
     }
 }
 
-async fn read(connection: &Connection, stream: &mut RecvStream) -> Result<Said, CallError> {
+async fn read(connection: &Connection, stream: &mut RecvStream) -> Result<Answer, CallError> {
     let bytes = timeout(PATIENCE, stream.read_to_end(MAX_ANSWER_BYTES))
         .await
         .map_err(|_| CallError::Late)?
@@ -110,4 +115,18 @@ pub(super) fn closed(connection: &Connection) -> CallError {
         }
         _ => None,
     })
+}
+
+const fn why_not(why: &ConnectError) -> CallError {
+    match why {
+        ConnectError::Connect {
+            source: ConnectWithOptsError::LocallyRejected { .. },
+            ..
+        }
+        | ConnectError::Connecting {
+            source: ConnectingError::LocallyRejected { .. },
+            ..
+        } => CallError::Distrusted,
+        _ => CallError::Unreachable,
+    }
 }

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
-use bridge_host::desk::Desk;
+use bridge_host::desk::{Desk, NONCE_LIFE};
 use bridge_host::net::{Answer, Caller, Guests, Host, OrderSigner, secured};
 use bridge_host::peers::{MachineId, OrderKey, Peers};
 use iroh::endpoint::Builder;
@@ -101,11 +101,14 @@ async fn call(address: &str, folder: &str) -> Fallible<()> {
         guests.clone(),
     ))
     .await?;
-    let mut caller = Caller::dial(&known, address.clone(), &relays())
+    let caller = Caller::dial(&known, address.clone(), &relays())
         .await
         .map_err(|why| format!("{why:?}"))?;
     let seen = caller.see(&key).await;
     println!("signed see: {seen:?}");
+    tokio::time::sleep(NONCE_LIFE + Duration::from_secs(5)).await;
+    let late = caller.see(&key).await;
+    println!("signed see on a line older than a number: {late:?}");
     let forged = caller.see(&stranger).await;
     println!("signed by another key: {forged:?}");
     let line = caller.connection().clone();
@@ -123,7 +126,9 @@ async fn call(address: &str, folder: &str) -> Fallible<()> {
     let outside = Caller::dial(&unknown, address, &relays()).await.err();
     println!("a machine outside the list: {outside:?}");
     unknown.close().await;
-    let is_right = matches!((&seen, &again), (Ok(Answer::Seen(_)), Ok(Answer::Seen(_))))
+    let is_right = [&seen, &late, &again]
+        .iter()
+        .all(|answer| matches!(answer, Ok(Answer::Seen(_))))
         && forged == Ok(Answer::Refused)
         && outside == Some(bridge_host::net::CallError::Closed(Some(41)));
     if is_right {

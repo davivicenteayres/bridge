@@ -20,14 +20,16 @@ mod tests;
 
 pub use caller::{CallError, Caller, OrderSigner};
 pub use host::{Host, Journal};
-pub use tally::{TELL_EVERY, Tally};
+pub use tally::{Refused, TELL_EVERY, Tally};
 
 pub const ALPN: &[u8] = b"kiwibridge/host/1";
 pub const UNKNOWN_MACHINE: u32 = 41;
 pub const WEAK_GROUP: u32 = 42;
 pub const NOT_AN_ORDER: u32 = 43;
 pub const FORGOTTEN: u32 = 44;
+pub const NEWER_LINE: u32 = 45;
 pub const PATIENCE: Duration = Duration::from_secs(10);
+const ASK_NUMBER: &[u8] = b"number";
 const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,15 +43,10 @@ pub struct Seen {
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
     Ready,
+    Number(Nonce),
     Seen(Seen),
+    Expired,
     Refused,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Said {
-    answer: Answer,
-    next: Nonce,
 }
 
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
