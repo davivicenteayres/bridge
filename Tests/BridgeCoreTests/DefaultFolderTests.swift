@@ -81,9 +81,9 @@ private let device = SessionDevice.windows
         let folder = try store.ready()
         #expect(store.trustable(known: place.known))
 
-        try Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/notas.txt"))
+        try Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/.DS_Store"))
         #expect(store.trustable(known: place.known))
-        for name in [".claude", ".mcp.json", "CLAUDE.md", "claude.md"] {
+        for name in [".claude", ".mcp.json", "CLAUDE.md", ".git", "notas.txt"] {
             let file = URL(fileURLWithPath: "\(folder)/\(name)")
             try Data("x".utf8).write(to: file)
             #expect(!store.trustable(known: place.known), "\(name)")
@@ -162,9 +162,12 @@ private let device = SessionDevice.windows
         let cases: [(CommandResult, DefaultFolderProblem)] = [
             (CommandResult(exitCode: 255), .silent), (CommandResult(exitCode: -1, timedOut: true), .silent),
             (said(["folder": folder], exit: 5), .gone(folder, .windows)), (said(["folder": folder], exit: 6), .notMade(folder, .windows)),
+            (said(["folder": "C:\\x\u{202E}y"], exit: 5), .gone(nil, .windows)), (said([:], exit: 6), .notMade(nil, .windows)),
             (CommandResult(exitCode: 4), .unreadable(.windows)), (said(["folder": "Bridge", "home": #"C:\Users\dev"#]), .unreadable(.windows)),
             (CommandResult(exitCode: 0), .unreadable(.windows)),
         ]
         for (result, problem) in cases { #expect(WindowsDefaultFolder.seen(result) == .failure(problem)) }
+        #expect(DefaultFolderProblem.gone(nil, .windows).description == "A pasta padrão do Windows não existe mais. Troque nos Ajustes de lá.")
+        #expect(DefaultFolderProblem.gone(folder, .windows).description.hasPrefix(#"A pasta padrão do Windows, D:\agentes, não existe"#))
     }
 }

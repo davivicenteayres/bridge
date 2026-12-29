@@ -84,7 +84,11 @@ impl DefaultFolder {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err(UNREADABLE.to_owned()),
         };
-        let saved: Saved = serde_json::from_slice(&text).map_err(|_| UNREADABLE.to_owned())?;
+        let text = text.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&text);
+        let saved: Saved =
+            serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(text)
+                .and_then(|fields| serde_json::from_value(fields.into()))
+                .map_err(|_| UNREADABLE.to_owned())?;
         match saved.folder {
             Some(folder) if folder_problem(self.computer, &folder).is_some() => {
                 Err(UNREADABLE.to_owned())

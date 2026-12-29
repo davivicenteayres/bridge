@@ -78,11 +78,32 @@ fn the_whole_home_and_the_whole_disk_are_refused() {
 }
 
 #[test]
+fn an_empty_object_means_the_factory_folder_with_or_without_the_mark_of_the_encoding() {
+    let place = Place::new("empty-object");
+    let folder = place.folder();
+    std::fs::create_dir_all(place.0.join("data")).unwrap();
+    for text in ["{}", r#"{"folder":null}"#, "\u{FEFF}{}"] {
+        std::fs::write(&folder.path, text).unwrap();
+        assert_eq!(folder.folder(), folder.factory());
+    }
+}
+
+#[test]
 fn a_file_nobody_can_read_is_not_taken_for_the_factory_folder() {
     let place = Place::new("unread");
     let folder = place.folder();
     std::fs::create_dir_all(place.0.join("data")).unwrap();
-    for text in ["{", r#"{"folder":"Bridge"}"#, r#"{"folder":7}"#] {
+    for text in [
+        "",
+        " ",
+        "{",
+        "[]",
+        "null",
+        "5",
+        r#"["C:\\x"]"#,
+        r#"{"folder":"Bridge"}"#,
+        r#"{"folder":7}"#,
+    ] {
         std::fs::write(&folder.path, text).unwrap();
         assert_eq!(folder.ready().unwrap_err(), UNREADABLE);
         assert_eq!(folder.view().problem.as_deref(), Some(UNREADABLE));

@@ -101,7 +101,8 @@ public enum Elo {
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && (project.map(Elo.isProject) ?? true) && (name.map(Elo.isName) ?? true) && (message.map { Elo.messageProblem($0) == nil } ?? true)
+            Elo.isName(preset) && (project.map(Elo.isProject) ?? true) && (name.map(Elo.isName) ?? true)
+                && (message.map { Elo.messageProblem($0) == nil } ?? true)
         }
     }
 

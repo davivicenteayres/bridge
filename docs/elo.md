@@ -125,7 +125,7 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
     - é a pasta de fábrica, e não uma escolhida nos Ajustes;
     - ainda não existe, ou foi a Bridge deste Mac que a criou. Ao criar, ela anota no `default-folder.json` a identidade da pasta (volume, inode e data de criação) e confere essa identidade, não o nome: uma `~/Bridge` que já existia, ou que foi apagada e refeita por outro programa, não herda nada;
     - é uma pasta de verdade (não um atalho) e é do usuário;
-    - não tem `.claude`, `.mcp.json` nem `CLAUDE.md`, que ganhariam poder com a confiança.
+    - está vazia (o `.DS_Store` do Finder não conta): nada que já esteja lá ganha poder com a confiança, nem um `.claude`, nem um `.git/config`.
   - Fora disso não há linha, e o aviso segue o caminho de sempre: a resposta da primeira abertura, ou `needs_person`. Sem a linha assinada, o `run` não aceita a confiança por causa do Windows Hello.
   - **O aviso do ⚡ não entra nisso.** Se os dois aparecerem, a pasta é confiada e o ⚡ volta `needs_person`.
 - `name` segue a regra de hoje (letras, números, `.`, `-`, `_`; sem repetir o de uma sessão rodando). Sem `name`, o Mac escolhe como a folha do app (atalho do preset e um número, como `b-1`, pulando os agentes que rodam ou dormem), mostra no `summary` e põe no texto assinado como `mac.name` (§5), e a sessão abre com esse nome: o portão passa ao `run` o que aprovou, e o `run` não escolhe outro. Se uma sessão tomou o nome depois do portão, a resposta é `not_allowed` ("Já existe uma sessão rodando com o nome…"), e nada abre.

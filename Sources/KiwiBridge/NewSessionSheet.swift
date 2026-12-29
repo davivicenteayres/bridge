@@ -97,6 +97,12 @@ struct NewSessionSheet: View {
                                 }
                             }
                         }
+                        if let unread = choices?.problem {
+                            Label(unread, systemImage: "exclamationmark.triangle.fill")
+                                .scaledFont(.callout)
+                                .foregroundStyle(.decide)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 LabeledContent("Nome") {

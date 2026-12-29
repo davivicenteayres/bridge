@@ -2,15 +2,15 @@ import Foundation
 
 public enum DefaultFolderProblem: Error, Sendable, Equatable, CustomStringConvertible {
     case unreadable(SessionDevice)
-    case gone(String, SessionDevice)
-    case notMade(String, SessionDevice)
+    case gone(String?, SessionDevice)
+    case notMade(String?, SessionDevice)
     case silent
 
     public var description: String {
         switch self {
         case .unreadable(let device): "Não consegui ler qual é a pasta padrão do \(device.label). Escolha de novo nos Ajustes de lá."
-        case .gone(let folder, let device): "A pasta padrão do \(device.label), \(folder), não existe mais. Troque nos Ajustes de lá."
-        case .notMade(let folder, let device): "Não consegui criar a pasta padrão do \(device.label), \(folder)."
+        case .gone(let folder, let device): "A pasta padrão do \(device.label)\(folder.map { ", \($0)," } ?? "") não existe mais. Troque nos Ajustes de lá."
+        case .notMade(let folder, let device): "Não consegui criar a pasta padrão do \(device.label)\(folder.map { ", \($0)" } ?? "")."
         case .silent: SessionError.unreachable.description
         }
     }
@@ -113,8 +113,6 @@ public struct DefaultFolderStore: Sendable {
         return await sessions.accept(.trustFolder, in: folder) == .accepted
     }
 
-    static let powerful: Set<String> = [".claude", ".mcp.json", "claude.md", "claude.local.md"]
-
     public func trustable(known: ClaudeTrust = ClaudeTrust()) -> Bool {
         guard let saved = try? saved(), saved.folder == nil, !known.trusts(factory) else { return false }
         guard let found = try? FileManager.default.attributesOfItem(atPath: factory) else {
@@ -124,7 +122,7 @@ public struct DefaultFolderStore: Sendable {
             (found[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
             let inside = try? FileManager.default.contentsOfDirectory(atPath: factory)
         else { return false }
-        return !inside.contains { Self.powerful.contains($0.lowercased()) }
+        return inside.allSatisfy { $0 == ".DS_Store" }
     }
 }
 
@@ -269,8 +267,8 @@ public struct WindowsDefaultFolder: Sendable {
         if result.timedOut || result.exitCode == WindowsBridge.sshConnectionFailed { return .failure(.silent) }
         switch result.exitCode {
         case 0: break
-        case gone: return .failure(.gone(folder ?? "", .windows))
-        case notMade: return .failure(.notMade(folder ?? "", .windows))
+        case gone: return .failure(.gone(folder.flatMap { isShowable($0) ? $0 : nil }, .windows))
+        case notMade: return .failure(.notMade(folder.flatMap { isShowable($0) ? $0 : nil }, .windows))
         default: return .failure(.unreadable(.windows))
         }
         guard let folder, isShowable(folder), let home = text("home") else { return .failure(.unreadable(.windows)) }
@@ -295,7 +293,9 @@ public struct WindowsDefaultFolder: Sendable {
         $chosen = $false
         $p = Join-Path $dir 'default-folder.json'
         if (Test-Path -LiteralPath $p -PathType Leaf) {
-          try { $saved = ([IO.File]::ReadAllText($p) | ConvertFrom-Json).folder } catch { exit 4 }
+          try { $json = [IO.File]::ReadAllText($p) | ConvertFrom-Json } catch { exit 4 }
+          if ($null -eq $json -or $json.GetType().Name -ne 'PSCustomObject') { exit 4 }
+          $saved = $json.folder
           if ($null -ne $saved) {
             if ($saved -isnot [string] -or $saved -notmatch '^[A-Za-z]:[\\\\/]') { exit 4 }
             $folder = $saved
