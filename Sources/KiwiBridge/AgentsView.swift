@@ -524,6 +524,7 @@ struct SessionStateBadge: View {
 
     private var symbol: String {
         switch shown {
+        case .ready: "ellipsis.bubble"
         case .working: "play.fill"
         case .waiting: "hourglass"
         case .needsYou: "exclamationmark"
@@ -539,12 +540,13 @@ struct SessionStateBadge: View {
         case .working: palette[.live]
         case .needsYou: palette[.decide]
         case .failed: palette[.alert]
-        case .waiting, .asleep, .stopped, .unknown: .secondary
+        case .ready, .waiting, .asleep, .stopped, .unknown: .secondary
         }
     }
 
     private var stateHelp: String {
         switch shown {
+        case .ready: "Aberto, esperando a primeira mensagem."
         case .working: "Está no meio de um turno."
         case .waiting: "Terminou o turno e espera a próxima mensagem."
         case .needsYou: "Parou numa pergunta ou num pedido de permissão. Abra o agente pra responder."

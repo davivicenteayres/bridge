@@ -274,7 +274,7 @@ final class AppModel {
     }
 
     func preset(of agent: Agent, on computer: Computer, among presets: [Preset]) -> Preset? {
-        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets)
+        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets, opened: isDemo ? [:] : OpenedPresets().load())
     }
 
     func switchMode(to target: ModeTarget) {
@@ -384,6 +384,7 @@ final class AppModel {
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
+                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id) }
                 sessionsRead[computer] = nil
                 sessionNotice = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
                 Task { await refresh() }

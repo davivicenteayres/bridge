@@ -78,55 +78,30 @@ public enum Elo {
         static let notGreeted = Failure(.badMessage, "Falta a apresentação do Windows.")
     }
 
-    public struct Join: Sendable, Equatable, Decodable {
-        public var code: String
-        public var nick: String
-        public var invite: String
-
-        public init(code: String, nick: String, invite: String) {
-            self.code = code
-            self.nick = nick
-            self.invite = invite
-        }
-
-        public init(from decoder: any Decoder) throws {
-            try Strict.only(["code", "nick", "invite"], in: decoder)
-            let c = try decoder.container(keyedBy: Strict.Key.self)
-            code = try c.decode(String.self, forKey: "code")
-            nick = try c.decode(String.self, forKey: "nick")
-            invite = try c.decode(String.self, forKey: "invite")
-        }
-
-        var isWellFormed: Bool {
-            CrossingAgent.isToken(code) && nick.wholeMatch(of: /[a-z0-9-]{1,32}/) != nil
-                && invite.wholeMatch(of: /[A-Za-z0-9_-]{1,4096}/) != nil
-        }
-    }
-
     public struct Start: Sendable, Equatable, Decodable {
         public var preset: String
         public var project: String
         public var name: String?
-        public var join: Join?
+        public var message: String?
 
-        public init(preset: String, project: String, name: String? = nil, join: Join? = nil) {
+        public init(preset: String, project: String, name: String? = nil, message: String? = nil) {
             self.preset = preset
             self.project = project
             self.name = name
-            self.join = join
+            self.message = message
         }
 
         public init(from decoder: any Decoder) throws {
-            try Strict.only(["preset", "project", "name", "join"], in: decoder)
+            try Strict.only(["preset", "project", "name", "message"], in: decoder)
             let c = try decoder.container(keyedBy: Strict.Key.self)
             preset = try c.decode(String.self, forKey: "preset")
             project = try c.decode(String.self, forKey: "project")
             name = try c.decodeIfPresent(String.self, forKey: "name")
-            join = c.contains("join") ? try c.decode(Join.self, forKey: "join") : nil
+            message = c.contains("message") ? try c.decode(String.self, forKey: "message") : nil
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && (join?.isWellFormed ?? true)
+            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && (message.map { Elo.messageProblem($0) == nil } ?? true)
         }
     }
 
@@ -284,7 +259,7 @@ public enum Elo {
             return .invalid(id: id, .notJSON)
         }
         guard let action = Action(rawValue: head.action) else { return .invalid(id: id, .unknown) }
-        guard let command = command(action, data, decoder) else { return .invalid(id: id, .badArgs) }
+        guard let command = command(action, data, decoder) else { return .invalid(id: id, startRefusal(action, data, decoder) ?? .badArgs) }
         let approval: Approval?
         do {
             approval = try decoder.decode(ApprovalField.self, from: data).approval

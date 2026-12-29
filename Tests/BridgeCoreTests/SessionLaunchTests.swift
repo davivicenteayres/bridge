@@ -10,10 +10,10 @@ private func live(_ name: String, pid: Int? = 4242, kind: BackgroundSession.Kind
         startedAt: Date(timeIntervalSince1970: 0))
 }
 
-private func new(name: String = "b1-side-project", folder: String = "/Users/dev/code/side-project", invite: String = "Entre no canal: convite de exemplo")
+private func new(name: String = "b1-side-project", folder: String = "/Users/dev/code/side-project", message: String = "Entre no canal: convite de exemplo")
     -> NewSession
 {
-    NewSession(device: .mac, preset: builder, folder: folder, name: name, invite: invite)
+    NewSession(device: .mac, preset: builder, folder: folder, name: name, message: message)
 }
 
 private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) -> BackgroundSessionList {
@@ -31,9 +31,9 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         #expect(SessionLaunch.clean("---") == "agente")
     }
 
-    @Test func theInviteIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
+    @Test func theMessageIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
         let start = try SessionLaunch.request(
-            new(invite: "  Entre no canal: convite de exemplo\n"), among: list(), mcpConfig: "/Users/dev/.claude/ccd-mcp.json",
+            new(message: "Entre no canal: convite de exemplo"), among: list(), mcpConfig: "/Users/dev/.claude/ccd-mcp.json",
             models: .inCode
         )
         .get()
@@ -74,7 +74,7 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
 
     @Test func noFolderStartsNothingAndNoInviteOpensWithoutAMessage() throws {
         #expect(SessionLaunch.request(new(folder: "  "), among: list(), mcpConfig: nil, models: .inCode) == .failure(.noFolder))
-        #expect(try SessionLaunch.request(new(invite: " \n "), among: list(), mcpConfig: nil, models: .inCode).get().prompt == nil)
+        #expect(try SessionLaunch.request(new(message: " \n "), among: list(), mcpConfig: nil, models: .inCode).get().prompt == nil)
     }
 
     @Test func onlyTheNotTrustedErrorAsksForTrust() {

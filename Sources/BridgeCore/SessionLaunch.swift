@@ -5,14 +5,14 @@ public struct NewSession: Sendable, Equatable {
     public var preset: Preset
     public var folder: String
     public var name: String
-    public var invite: String
+    public var message: String
 
-    public init(device: SessionDevice, preset: Preset, folder: String, name: String, invite: String) {
+    public init(device: SessionDevice, preset: Preset, folder: String, name: String, message: String) {
         self.device = device
         self.preset = preset
         self.folder = folder
         self.name = name
-        self.invite = invite
+        self.message = message
     }
 }
 
@@ -60,7 +60,7 @@ public enum SessionLaunch {
     {
         let sessions = list.sessions
         let folder = new.folder.trimmingCharacters(in: .whitespaces)
-        let invite = new.invite.trimmingCharacters(in: .whitespacesAndNewlines)
+        let blank = new.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let name = new.name.trimmingCharacters(in: .whitespaces)
         guard !folder.isEmpty else { return .failure(.noFolder) }
         if let problem = list.problem { return .failure(.listUnread(problem)) }
@@ -68,7 +68,7 @@ public enum SessionLaunch {
         let models = models.opening(on: new.device)
         if let problem = models.problem(new.preset.model) { return .failure(.modelGone(problem)) }
         let options = options(for: new.preset, mcpConfig: mcpConfig, models: models)
-        return .success(SessionStart(name: name, folder: folder, prompt: invite.isEmpty ? nil : invite, options: options))
+        return .success(SessionStart(name: name, folder: folder, prompt: blank ? nil : new.message, options: options))
     }
 
     public static func options(for preset: Preset, mcpConfig: String?, models: ModelList) -> [String] {

@@ -94,5 +94,97 @@
  {
   "message": "oi\udb40\uddef",
   "ok": false
+ },
+ {
+  "message": "oi\u034f",
+  "ok": false
+ },
+ {
+  "message": "oi\u115f",
+  "ok": false
+ },
+ {
+  "message": "oi\u1160",
+  "ok": false
+ },
+ {
+  "message": "oi\u17b4",
+  "ok": false
+ },
+ {
+  "message": "oi\u17b5",
+  "ok": false
+ },
+ {
+  "message": "oi\u180b",
+  "ok": false
+ },
+ {
+  "message": "oi\u180d",
+  "ok": false
+ },
+ {
+  "message": "oi\u180f",
+  "ok": false
+ },
+ {
+  "message": "oi\u2800",
+  "ok": false
+ },
+ {
+  "message": "oi\u3164",
+  "ok": false
+ },
+ {
+  "message": "oi\uffa0",
+  "ok": false
+ },
+ {
+  "message": "oi\ufe00",
+  "ok": false
+ },
+ {
+  "message": "oi\ufe0d",
+  "ok": false
+ },
+ {
+  "message": "oi\ufe0e",
+  "ok": true
+ },
+ {
+  "message": "/context",
+  "ok": false
+ },
+ {
+  "message": "!ls",
+  "ok": false
+ },
+ {
+  "message": " /context",
+  "ok": false
+ },
+ {
+  "message": "e\u0301 e \u00e9",
+  "ok": true
+ },
+ {
+  "message": " /rename x",
+  "ok": false
+ },
+ {
+  "message": "\n!x",
+  "ok": false
+ },
+ {
+  "message": "  -p",
+  "ok": false
+ },
+ {
+  "message": "veja /tmp e corra!",
+  "ok": true
+ },
+ {
+  "message": "Oi! \ud83d\udc4b Confere o teste\ne me diz: \"passou\"?",
+  "ok": true
  }
 ]

@@ -2,10 +2,11 @@ import Foundation
 
 extension BackgroundSession {
     public enum Shown: Sendable, Equatable {
-        case working, waiting, needsYou, asleep, stopped, failed, unknown
+        case ready, working, waiting, needsYou, asleep, stopped, failed, unknown
 
         public var title: String {
             switch self {
+            case .ready: "pronto"
             case .working: "trabalhando"
             case .waiting: "esperando"
             case .needsYou: "precisa de você"
@@ -21,6 +22,7 @@ extension BackgroundSession {
         switch state {
         case .failed: .failed
         case .stopped: .stopped
+        case .fresh: .ready
         case .working: isAlive ? .working : .asleep
         case .blocked: isAlive ? .needsYou : .asleep
         case .done: isAlive ? .waiting : .asleep

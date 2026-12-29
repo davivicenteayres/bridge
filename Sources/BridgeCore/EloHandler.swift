@@ -56,6 +56,7 @@ public enum EloOut {
                 }
             state =
                 switch session.shown {
+                case .ready: "ready"
                 case .working: "working"
                 case .waiting: "waiting"
                 case .needsYou: "needsYou"

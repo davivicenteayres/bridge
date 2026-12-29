@@ -26,7 +26,7 @@ public struct BackgroundSession: Sendable, Equatable {
     }
 
     public enum State: Sendable, Equatable {
-        case working, blocked, done, failed, stopped, other(String)
+        case fresh, working, blocked, done, failed, stopped, other(String)
 
         init(_ raw: String) {
             switch raw {
@@ -178,6 +178,7 @@ public enum SessionError: Error, Sendable, Equatable, CustomStringConvertible {
 
 public struct BackgroundSessionsConfig: Sendable {
     public var macClaudePath: String = BackgroundSessionsConfig.findClaude()
+    public var macJobs: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/jobs")
     public var macKiwiPath: String = LocalChannels.findKiwi() ?? "kiwi"
     public var listTimeout: Duration = .seconds(15)
     public var startTimeout: Duration = .seconds(90)
@@ -218,14 +219,14 @@ public struct BackgroundSessions: Sendable {
     ]
 
     public func list() async -> BackgroundSessionList {
-        let result = await claude(["agents", "--json", "--all"], in: nil, timeout: config.listTimeout)
+        let result = await claude(Self.listArguments, in: nil, timeout: config.listTimeout)
         if let error = Self.error(result, doing: "A lista de agentes") {
             return BackgroundSessionList(device: device, problem: error.description)
         }
         guard let sessions = Self.parseList(result.stdout) else {
             return BackgroundSessionList(device: device, problem: "O Claude Code do \(device.label) respondeu num formato que não conheço.")
         }
-        return BackgroundSessionList(device: device, sessions: sessions)
+        return BackgroundSessionList(device: device, sessions: markFresh(sessions, output: result.stdout))
     }
 
     public func start(_ request: SessionStart) async -> Result<StartedSession, SessionError> {
@@ -333,9 +334,11 @@ public struct BackgroundSessions: Sendable {
         case .mac:
             guard seatToken == nil else { return CommandResult(exitCode: -1, stderr: "o token do assento só vai pro kiwi") }
             return await bridge.runner.run(
-                "/bin/zsh", ["-l", "-c", Self.macScript, "kb-claude", folder ?? "~", config.macClaudePath] + arguments, timeout: timeout)
+                "/bin/zsh", ["-l", "-c", Self.macScript, "kb-claude", folder ?? "~", config.macClaudePath] + arguments.map(Self.macWord), timeout: timeout)
         case .windows:
-            guard let job = Self.windowsJob(program, commandLine: Self.windowsCommandLine(arguments), folder: folder, seatToken: seatToken) else {
+            let firsts = program == .claude && arguments == Self.listArguments
+            guard let job = Self.windowsJob(program, commandLine: Self.windowsCommandLine(arguments), folder: folder, seatToken: seatToken, firsts: firsts)
+            else {
                 return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows")
             }
             return await bridge.ssh(bridge.config.windowsHost, Self.windowsCommand, stdin: job, timeout: timeout)
@@ -344,16 +347,19 @@ public struct BackgroundSessions: Sendable {
 
     static let windowsCommand = PowerShell.commandLine(windowsScript)
 
-    static func windowsJob(_ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil) -> Data? {
+    static func windowsJob(_ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil, firsts: Bool = false) -> Data? {
         struct Job: Encodable {
             var exe: Program
             var cmdline: String
             var dir: String?
             var token: String?
+            var firsts: Bool?
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken)) else { return nil }
+        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken, firsts: firsts ? true : nil)) else {
+            return nil
+        }
         return Data((json.base64EncodedString() + "\n").utf8)
     }
 
@@ -361,8 +367,20 @@ public struct BackgroundSessions: Sendable {
         dir=$1; shift
         [ "$dir" = "~" ] && dir=$HOME
         cd -- "$dir" 2>/dev/null || exit 126
-        exec "$@"
+        words=()
+        for word in "$@"; do
+          case $word in
+            kb64:*) word=$(printf %s "${word#kb64:}" | /usr/bin/base64 -D; printf x); word=${word%x} ;;
+          esac
+          words+=("$word")
+        done
+        exec "${words[@]}"
         """#
+
+    static func macWord(_ argument: String) -> String {
+        let plain = argument.utf8.allSatisfy { $0 < 0x80 } && !argument.hasPrefix("kb64:")
+        return plain ? argument : "kb64:" + Data(argument.utf8).base64EncodedString()
+    }
 
     static let macKiwiScript = #"""
         dir=$1; shift
@@ -408,6 +426,13 @@ public struct BackgroundSessions: Sendable {
         $err = $p.StandardError.ReadToEndAsync()
         $out = $p.StandardOutput.ReadToEnd()
         $p.WaitForExit()
+        if ($job.firsts) {
+          $first = @(Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.claude\\jobs') -Directory -ErrorAction SilentlyContinue | Where-Object {
+            $state = Join-Path $_.FullName 'state.json'
+            try { ($_.Name -cmatch '^[0-9a-f]{8}$') -and ((Get-Content -LiteralPath $state -Raw -Encoding UTF8 | ConvertFrom-Json).needs -ceq '\(firstNeed)') } catch { $false }
+          } | ForEach-Object { $_.Name })
+          [Console]::Out.Write('\(freshPrefix)' + ($first -join ',') + "`n")
+        }
         [Console]::Out.Write($out)
         [Console]::Error.Write($err.Result)
         exit $p.ExitCode

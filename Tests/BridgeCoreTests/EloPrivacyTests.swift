@@ -95,7 +95,7 @@ struct PathyMac: EloMac {
             shortID: "5af853de", sessionID: PathyMac.sessionID, name: "hidden-project-b1", cwd: folder,
             kind: .background, state: .working, pid: 4242, status: .busy, startedAt: Date(timeIntervalSince1970: 1_797_268_338))
         return EloSessionFacts(
-            presets: [], projects: [:], channels: [:],
+            presets: [], projects: [:],
             sessions: BackgroundSessionList(device: .mac, sessions: problem == nil ? [session] : [], problem: problem))
     }
 
