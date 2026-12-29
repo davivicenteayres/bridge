@@ -111,8 +111,10 @@ public actor CrossingEngine {
         onEvent?(.step(.preflight))
         if let problem = a.problem { throw .refused(problem, twin: false) }
         if a.neverLeaves { throw .refused("O projeto \(a.project) está marcado \"nunca sai daqui\": os agentes dele não mudam de computador.", twin: false) }
-        let versions = try await ops.kiwiVersions()
-        if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
+        if a.seat != nil {
+            let versions = try await ops.kiwiVersions()
+            if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
+        }
         r.files = try await ops.preflight(a)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
@@ -173,6 +175,10 @@ public actor CrossingEngine {
         _ body: (inout CrossingRecord) async throws -> Void
     ) async throws(CrossingError) {
         if Task.isCancelled { throw .cancelled }
+        if r.agent.seat == nil, name.needsSeat {
+            r.done.append(name)
+            return
+        }
         onEvent?(.step(name))
         do {
             try store.save(r)
@@ -194,10 +200,11 @@ public actor CrossingEngine {
     private func waitForSeat(_ a: CrossingAgent) async throws(CrossingError) {
         let deadline = clock.now() + seatTimeout
         while clock.now() < deadline {
-            if await ops.seatBound(a) { return }
+            if a.seat == nil ? await ops.aliveOnMac(a) == true : await ops.seatBound(a) { return }
             if Task.isCancelled { throw .cancelled }
             await clock.sleep(seatPoll)
         }
+        guard a.seat != nil else { throw .failed(.waitForSeat, "o agente não apareceu ligado no Mac em \(Int(seatTimeout.seconds)) s") }
         throw .failed(.waitForSeat, "o agente não voltou ao canal no Mac em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
     }
 
@@ -223,7 +230,7 @@ public actor CrossingEngine {
             return ([why], nil, [])
         }
         for name in steps {
-            onEvent?(.undoing(name))
+            if a.seat != nil || !name.needsSeat { onEvent?(.undoing(name)) }
             do {
                 switch name {
                 case .preflight, .waitForSeat, .releaseWindows:
@@ -335,9 +342,6 @@ public actor CrossingEngine {
         }
         if w < minimumKiwi || m < minimumKiwi {
             return "O kiwi precisa ser \(minimumKiwi) ou mais novo nos dois computadores (Windows: \(w), Mac: \(m))."
-        }
-        if w != m {
-            return "O kiwi está em versões diferentes (Windows: \(w), Mac: \(m)): atualize os dois pra mover o mesmo agente."
         }
         return nil
     }

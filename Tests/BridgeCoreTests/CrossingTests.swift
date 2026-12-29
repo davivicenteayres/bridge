@@ -130,7 +130,8 @@ final class Events: Sendable {
 }
 
 let crossingAgent = CrossingAgent(
-    handle: "b1", channelCode: "mc2-abcDEF_123-xyz", roomId: "a0b7a4006390", windowsAlias: "side-project", macAlias: "side-project",
+    handle: "b1",
+    seat: CrossingSeat(channelCode: "mc2-abcDEF_123-xyz", roomId: "a0b7a4006390", windowsAlias: "side-project", macAlias: "side-project"),
     sessionID: "7f3c2a10-0000-4000-8000-0000000000b1", pid: 2101, project: "side-project", macFolder: "/Users/dev/code/side-project",
     tab: "b1")
 
@@ -260,7 +261,8 @@ let forward = [
 
     @Test(arguments: [
         (("2026.12.8", "2026.12.8"), true),
-        (("2026.12.9", "2026.12.10"), true),
+        (("2026.12.8", "2026.12.12"), true),
+        (("2026.12.10", "2026.12.12"), false),
         (("kiwi ?", "2026.12.9"), true),
         (("2026.12.9", "2026.12.9"), false),
         (("2027.1.2", "2027.1.2"), false),
@@ -327,7 +329,7 @@ let forward = [
     }
 
     @Test func noCrossingMessageAssumesATask() {
-        let messages = [crossingAgent.arrivalPrompt, crossingAgent.returnPrompt, crossingAgent.stayedPrompt, NativeCrossingOps.stayedMessage]
+        let messages = [crossingAgent.arrivalPrompt, crossingAgent.returnPrompt, crossingAgent.stayedPrompt, NativeCrossingOps.stayedMessage(crossingAgent)]
         for message in messages {
             #expect(!message.contains("tarefa"), "\(message)")
             #expect(message.contains("continue de onde parou") || message.contains("Continue de onde parou"), "\(message)")

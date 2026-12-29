@@ -257,7 +257,7 @@ extension NativeWorld {
         world.windows.state.withLock { $0.session.pid = nil }
         try await world.ops.restartAgent(world.agent)
         let resumed = world.windows.state.withLock { $0.resumedWith }
-        #expect(resumed == ["--name", world.agent.tab, NativeCrossingOps.stayedMessage])
+        #expect(resumed == ["--name", world.agent.tab, NativeCrossingOps.stayedMessage(world.agent)])
     }
 
     @Test func aCopyFromTheUndoIsStoppedByItsOwnIdAndTheOriginalStays() async throws {

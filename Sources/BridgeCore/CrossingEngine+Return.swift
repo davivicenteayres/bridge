@@ -47,11 +47,14 @@ extension CrossingEngine {
         guard a.preset != nil else {
             throw .refused("Não sei com que preset o \(a.handle) rodava no Windows, então não consigo reabrir ele lá.", twin: false)
         }
-        guard let token = r.seatToken else {
+        let token = r.seatToken
+        if a.seat != nil, token == nil {
             throw .refused("O diário da travessia não tem o token do assento do Windows: sem ele, o \(a.handle) não volta ao canal lá.", twin: false)
         }
-        let versions = try await ops.kiwiVersions()
-        if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: false) }
+        if a.seat != nil {
+            let versions = try await ops.kiwiVersions()
+            if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: false) }
+        }
         try await ops.returnPreflight(r)
 
         r.phase = .returning
@@ -65,7 +68,7 @@ extension CrossingEngine {
         onEvent?(.stepDone(.preflight))
 
         try await backStep(.stopOnMac, &r, onEvent) { r in
-            r.back!.macSeatToken = try await self.ops.holdSeatOnMac(a)
+            if a.seat != nil { r.back!.macSeatToken = try await self.ops.holdSeatOnMac(a) }
             try? self.store.save(r)
             do { try await self.ops.pauseOnMac(r) } catch {
                 if let token = r.back!.macSeatToken { try? await self.ops.bindSeatOnMac(a, token: token) }
@@ -83,7 +86,7 @@ extension CrossingEngine {
                 }
             }
         }
-        try await backStep(.bindSeat, &r, onEvent) { _ in try await self.ops.giveSeatBack(a, token: token) }
+        try await backStep(.bindSeat, &r, onEvent) { _ in if let token { try await self.ops.giveSeatBack(a, token: token) } }
         try await backStep(.startOnWindows, &r, onEvent) { _ in try await self.ops.startOnWindows(a) }
 
         return await finishBack(r, onEvent)
@@ -103,6 +106,10 @@ extension CrossingEngine {
         _ body: (inout CrossingRecord) async throws -> Void
     ) async throws(CrossingError) {
         if Task.isCancelled { throw .cancelled }
+        if r.agent.seat == nil, name.needsSeat {
+            r.back!.done.append(name)
+            return
+        }
         onEvent?(.step(name))
         do {
             try await body(&r)
@@ -129,7 +136,7 @@ extension CrossingEngine {
         let steps = Array((back.done + partial).reversed())
         if steps.contains(.moveConversation), let why = await undoBlocker(r) { return [why] }
         for name in steps {
-            onEvent?(.undoing(name))
+            if a.seat != nil || !name.needsSeat { onEvent?(.undoing(name)) }
             do {
                 switch name {
                 case .preflight, .cleanUp:
@@ -154,6 +161,7 @@ extension CrossingEngine {
                         try? store.save(r)
                     }
                 case .bindSeat:
+                    guard a.seat != nil else { break }
                     r.seatToken = try await ops.holdSeat(a)
                     try? store.save(r)
                 case .startOnWindows:

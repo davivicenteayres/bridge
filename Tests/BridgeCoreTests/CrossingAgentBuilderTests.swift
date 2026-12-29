@@ -167,7 +167,8 @@ private func tempURL(_ name: String) -> URL {
         #expect(
             crossing
                 == CrossingAgent(
-                    handle: "b1", channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe",
+                    handle: "b1",
+                    seat: CrossingSeat(channelCode: "mc2-CODE_1", roomId: "room0123", windowsAlias: "team", macAlias: "equipe"),
                     sessionID: sessionID, pid: 0, project: "work/web-server", macFolder: "/Users/dev/src/web-server",
                     tab: "b1-web-server", preset: Preset.builtIns[1], neverLeaves: false, windowsFolder: #"C:\Users\dev\code\work\web-server"#))
         #expect(crossing.problem == nil)
@@ -193,8 +194,8 @@ private func tempURL(_ name: String) -> URL {
 
         let (b, noSeatFake) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
         #expect(
-            await b.build(agent(), seat: nil, presets: [], stayHere: StayHereList())
-                == .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels")))
+            await b.build(agent(tab: "foo"), seat: nil, presets: [], stayHere: StayHereList())
+                == .failure(CrossingAgentBuilder.noPreset))
         #expect(noSeatFake.recorded.isEmpty)
         let (gone, _) = try builder(CommandResult(exitCode: 3), folders: ["work/web-server": "/x/web-server"])
         #expect(

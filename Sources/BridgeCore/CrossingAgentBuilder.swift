@@ -94,6 +94,13 @@ public struct CrossingAgentBuilder: Sendable {
         return presets.first { $0.id == builtIn?.id } ?? builtIn
     }
 
+    private func crossingSeat(_ seat: ChannelSeat?) async throws(CrossingAgentProblem) -> CrossingSeat? {
+        guard let seat else { return nil }
+        let channel = try await windowsChannel(seat.channel)
+        let macAlias = Self.macAlias(roomId: channel.roomId, config: try? Data(contentsOf: macKiwiConfig)) ?? seat.channel
+        return CrossingSeat(channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias)
+    }
+
     public func build(_ agent: Agent, seat: ChannelSeat?, presets: [Preset], stayHere: StayHereList) async -> Result<CrossingAgent, CrossingAgentProblem> {
         guard !agent.claudeSessionID.isEmpty, WindowsBridge.isValidSessionID(agent.claudeSessionID) else {
             return .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele"))
@@ -103,15 +110,11 @@ public struct CrossingAgentBuilder: Sendable {
                 CrossingAgentProblem(
                     .noMacFolder(project: agent.project), "o projeto \(agent.project) ainda não tem pasta no Mac (escolha em Ajustes)"))
         }
-        guard let seat else {
-            return .failure(CrossingAgentProblem(.notMovable, "ele não está num canal do Channels"))
-        }
         guard let preset = Self.preset(for: agent, seat: seat, among: presets, opened: opened.load()) else { return .failure(Self.noPreset) }
-        let channel: WindowsCommands.Channel
-        do { channel = try await windowsChannel(seat.channel) } catch { return .failure(error) }
-        let macAlias = Self.macAlias(roomId: channel.roomId, config: try? Data(contentsOf: macKiwiConfig)) ?? seat.channel
+        let place: CrossingSeat?
+        do { place = try await crossingSeat(seat) } catch { return .failure(error) }
         let crossing = CrossingAgent(
-            handle: seat.handle, channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias,
+            handle: seat?.handle ?? agent.sessionName ?? agent.name, seat: place,
             sessionID: agent.claudeSessionID, pid: agent.pid, project: agent.project, macFolder: macFolder,
             tab: agent.sessionName ?? agent.name, preset: preset,
             neverLeaves: stayHere.covering(macPath: macFolder) != nil, windowsFolder: agent.isWindowsPath ? agent.cwd : nil)

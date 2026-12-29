@@ -98,8 +98,9 @@ extension DemoService {
     func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
         .success(
             CrossingAgent(
-                handle: seat?.handle ?? agent.name, channelCode: "demo", roomId: "demo", windowsAlias: seat?.channel ?? "demo",
-                macAlias: seat?.channel ?? "demo", sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
+                handle: seat?.handle ?? agent.name,
+                seat: seat.map { CrossingSeat(channelCode: "demo", roomId: "demo", windowsAlias: $0.channel, macAlias: $0.channel) },
+                sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
                 macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name))
     }
 
@@ -112,7 +113,7 @@ extension DemoService {
             let fails = n == 2 && CommandLine.arguments.contains("--demo-fail")
             var done: [CrossingStep] = []
             var stopped: CrossingError?
-            for step in CrossingStep.allCases {
+            for step in CrossingStep.steps(of: agent) {
                 continuation.yield(.step(step))
                 if stalls, step == .moveConversation {
                     while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
@@ -208,7 +209,8 @@ extension DemoService {
     func stuckCrossings() async -> [CrossingRecord] {
         guard CommandLine.arguments.contains("--demo-stuck"), await !state.leftStuck else { return [] }
         let agent = CrossingAgent(
-            handle: "b2", channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "kiwi-channels", macAlias: "kiwi-channels",
+            handle: "b2",
+            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "kiwi-channels", macAlias: "kiwi-channels"),
             sessionID: "e2674301-0000-4000-8000-000000000000", pid: 2290, project: "kiwi-channels", macFolder: "/Users/dev/code/kiwi-channels",
             tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSinceNow: -600))

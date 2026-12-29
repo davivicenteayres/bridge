@@ -96,7 +96,7 @@ extension AppModel {
                 crossingCancel = handle.cancel
                 if crossing?.cancelling == true { handle.cancel() }
                 for await event in handle.events {
-                    apply(event, to: agent)
+                    apply(event, to: agent, as: move)
                 }
                 crossingCancel = nil
                 if crossing?.states[agent.id] != .arrived { stopped = true }
@@ -111,9 +111,9 @@ extension AppModel {
         }
     }
 
-    private func apply(_ event: CrossingEvent, to agent: PonteAgent) {
+    private func apply(_ event: CrossingEvent, to agent: PonteAgent, as move: CrossingAgent) {
         switch event {
-        case .step(let step): crossing?.states[agent.id] = .crossing(step.title)
+        case .step(let step): crossing?.states[agent.id] = .crossing(step.title(for: move))
         case .stepDone: break
         case .undoing: crossing?.states[agent.id] = .returning
         case .arrived: crossing?.states[agent.id] = .arrived

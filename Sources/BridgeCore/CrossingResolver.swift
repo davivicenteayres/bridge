@@ -52,6 +52,7 @@ public enum WindowsSeatsRead: Sendable, Equatable {
     public static func from(_ result: Result<[ChannelSeat], SessionError>) -> WindowsSeatsRead {
         switch result {
         case .success(let seats): .read(ChannelSeats(seats: seats))
+        case .failure(.claudeMissing): .read(ChannelSeats(seats: []))
         case .failure(let error): .unreadable(error.description)
         }
     }

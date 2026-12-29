@@ -12,6 +12,12 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
     case startOnWindows
     case cleanUp
 
+    var needsSeat: Bool { [.moveKey, .moveCursor, .bindSeat].contains(self) }
+
+    public static func steps(of agent: CrossingAgent) -> [ReturnStep] {
+        agent.seat == nil ? allCases.filter { !$0.needsSeat } : allCases
+    }
+
     public var title: String {
         switch self {
         case .preflight: "Conferindo os dois computadores"
@@ -60,8 +66,7 @@ extension CrossingAgent {
     public var returnPrompt: String {
         """
         A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
-        O código chegou como estava, com as mudanças ainda sem commit. Teu assento no canal já está ligado a este agente, \
-        como \(handle): não precisa de `kiwi join`. Continue de onde parou; caminhos do Mac nas mensagens \
+        O código chegou como estava, com as mudanças ainda sem commit. \(seatIsBack)Continue de onde parou; caminhos do Mac nas mensagens \
         recentes agora ficam nesta pasta.
         """
     }
@@ -69,8 +74,15 @@ extension CrossingAgent {
     public var stayedPrompt: String {
         """
         A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em \(macFolder), \
-        com o código como estava. Rode daqui `\(rejoinCommand)` pra retomar teu assento no canal como \(handle), \
-        exatamente assim, sem `--invite`, e continue de onde parou.
+        com o código como estava. \(rejoinFirst)Continue de onde parou.
         """
+    }
+
+    private var seatIsBack: String {
+        seat == nil ? "" : "Teu assento no canal já está ligado a este agente, como \(handle): não precisa de `kiwi join`. "
+    }
+
+    private var rejoinFirst: String {
+        rejoinCommand.map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
     }
 }

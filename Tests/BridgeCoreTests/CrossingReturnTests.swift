@@ -182,7 +182,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         store.delete(crossingAgent.sessionID)
 
         _ = try await arrived(ops, backEngine(ops, store))
-        ops.state.withLock { $0.versions = ("2026.12.9", "2026.12.20") }
+        ops.state.withLock { $0.versions = ("2026.12.8", "2026.12.20") }
         guard case .failure(.refused(_, twin: false)) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else {
             Issue.record("not refused"); return
         }
@@ -231,7 +231,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let p = returningAgent.returnPrompt
         #expect(p.contains("~/code/side-project"))
         #expect(p.contains("não precisa de `kiwi join`"))
-        #expect(returningAgent.stayedPrompt.contains("`kiwi join \(returningAgent.channelCode) --as \(returningAgent.handle)`"))
+        #expect(returningAgent.stayedPrompt.contains("`kiwi join \(returningAgent.seat!.channelCode) --as \(returningAgent.handle)`"))
     }
 }
 

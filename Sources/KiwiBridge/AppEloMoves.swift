@@ -121,16 +121,16 @@ final class AppEloMoves: EloMoveTarget {
             return .failure(EloMoves.crossingRefused)
         }
         defer { finish(shown, on: model) }
-        let total = CrossingStep.allCases.count
+        let total = CrossingStep.steps(of: agent).count
         var done = 0
         for await event in model.service.cross(agent).events {
             switch event {
             case .step(let step):
-                progress(EloProgress(step: step.title, done: done, of: total))
-                mark(shown, .crossing(step.title), on: model)
+                progress(EloProgress(step: step.title(for: agent), done: done, of: total))
+                mark(shown, .crossing(step.title(for: agent)), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                progress(EloProgress(step: "desfazendo: \(step.title(for: agent))", done: done, of: total))
                 mark(shown, .returning, on: model)
             case .arrived(let record):
                 mark(shown, .arrived, problems: record.warnings, on: model)
@@ -148,7 +148,7 @@ final class AppEloMoves: EloMoveTarget {
     ) async -> Result<EloMoved, Elo.Failure> {
         let shown = show(model.migrated.first { $0.record.agent.sessionID == session }?.agent, .toWindows, on: model)
         defer { finish(shown, on: model) }
-        let total = ReturnStep.allCases.count
+        let total = CrossingStore().load(session).map { ReturnStep.steps(of: $0.agent).count } ?? ReturnStep.allCases.count
         var done = 0
         for await event in model.service.sendBack(session).events {
             switch event {
