@@ -115,19 +115,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  tauri:
-    name: tauri / ${{ matrix.name }}
+  tauri-build:
+    name: tauri / build
     needs: changes
     if: needs.changes.outputs.tauri == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: windows
-            os: windows-latest
-            bundle: nsis
+    runs-on: windows-latest
+    timeout-minutes: 30
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
@@ -148,7 +141,52 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             tauri/target
-          key: tauri-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+          key: tauri-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - name: toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo clippy --version
+          cargo fmt --version
+          bun --version
+      - name: packages
+        run: bun install --frozen-lockfile
+      - name: build the app
+        run: bun run tauri build --bundles nsis
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tauri-windows-app-${{ env.SMOKE_SHA }}
+          path: |
+            tauri/target/release/bridge.exe
+            tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  tauri-checks:
+    name: tauri / checks
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: tauri-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
       - name: toolchain
         run: |
           rustup toolchain install
@@ -157,31 +195,25 @@ jobs:
           cargo fmt --version
           bun --version
       - name: known advisories and licenses of every crate
-        if: runner.os == 'Windows'
         working-directory: .
         run: scripts/ci-cargo-deny.sh
       - name: the weigh judges by the median of 3
-        if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/test-weigh.ps1
       - name: the ruler takes memory and size up to +25% and says by how much
-        if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/test-ruler.ps1
       - name: a measure with a glass only counts when the window took that glass
-        if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/test-glass-line.ps1
       - name: the page wait reads only the log lines of its own opening
-        if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/test-page-wait.ps1
       - name: the window cleanup only touches windows inside CI
-        if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/test-windows-clear.ps1
@@ -197,15 +229,32 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
-      - name: build the app
-        run: bun run tauri build --bundles ${{ matrix.bundle }}
+
+  tauri-smoke:
+    name: tauri / smoke
+    needs: [changes, tauri-build]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-app-${{ env.SMOKE_SHA }}
+          path: tauri/target/release
       - name: leave a print from an old build, for the smoke to clear
-        if: runner.os == 'Windows'
         working-directory: .
         run: mkdir -p tauri/target/smoke && echo old > tauri/target/smoke/bridge-old-build.png
       - name: open the app on Windows, read the window and close it
         id: smoke_windows
-        if: runner.os == 'Windows'
         shell: pwsh
         working-directory: .
         run: ./scripts/smoke-tauri.ps1 10 -Demo -Tray
@@ -239,51 +288,84 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/size-tauri.ps1
-      - name: weigh the app on Windows, idle, with 5 sessions and with 5 sessions in the tray
-        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
+        with:
+          name: tauri-windows-window-${{ env.SMOKE_SHA }}
+          path: tauri/target/smoke
+          if-no-files-found: ignore
+          retention-days: 7
+
+  tauri-weigh:
+    name: tauri / weigh ${{ matrix.name }}
+    needs: [changes, tauri-build]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: idle
+            args: -Only 0
+          - name: 5 sessions
+            args: -Only 5
+          - name: 5 sessions in the tray
+            args: -Only bandeja
+          - name: glass
+            args: -Glass mica,acrylic -Samples 1
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-app-${{ env.SMOKE_SHA }}
+          path: tauri/target/release
+      - name: weigh the app on Windows, alone in its machine
         shell: pwsh
-        working-directory: .
-        run: ./scripts/weigh-tauri.ps1
+        run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}
+
+  tauri-trace:
+    name: tauri / trace
+    needs: [changes, tauri-build]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-app-${{ env.SMOKE_SHA }}
+          path: tauri/target/release
       - name: trace the smoothness of the demo on Windows, measured by the page itself
         id: trace
-        if: runner.os == 'Windows'
         shell: pwsh
-        working-directory: .
         run: ./scripts/trace-tauri.ps1 -TurnOnMotion
-      - name: weigh the demo with each window glass, one measure per glass
-        if: runner.os == 'Windows'
-        shell: pwsh
-        working-directory: .
-        run: ./scripts/weigh-tauri.ps1 -Glass mica,acrylic -Samples 1
       - name: trace the smoothness with the Mica glass
-        if: runner.os == 'Windows'
         shell: pwsh
-        working-directory: .
         run: ./scripts/trace-tauri.ps1 -Glass mica -TurnOnMotion
       - name: trace the smoothness with the Acrylic glass
-        if: runner.os == 'Windows'
         shell: pwsh
-        working-directory: .
         run: ./scripts/trace-tauri.ps1 -Glass acrylic -TurnOnMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:
-          name: tauri-${{ matrix.name }}-trace-${{ env.SMOKE_SHA }}
+          name: tauri-windows-trace-${{ env.SMOKE_SHA }}
           path: tauri/target/trace
-          if-no-files-found: ignore
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
-        with:
-          name: tauri-${{ matrix.name }}-window-${{ env.SMOKE_SHA }}
-          path: tauri/target/smoke
           if-no-files-found: ignore
           retention-days: 7
 
   prints:
     name: prints / pairs
-    needs: [mac, tauri]
-    if: ${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri.result == 'success' }}
+    needs: [mac, tauri-smoke]
+    if: ${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri-smoke.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 10
     env:
@@ -324,7 +406,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, static, mac, tauri, prints]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-smoke, tauri-weigh, tauri-trace, prints]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
