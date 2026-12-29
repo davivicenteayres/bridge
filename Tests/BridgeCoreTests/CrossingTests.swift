@@ -15,6 +15,10 @@ final class FakeCrossingOps: CrossingOps {
         var relation: ConversationRelation?
         var commitWarning: String?
         var seatProblems: [String?] = []
+        var joined: [JoinedSeat?] = []
+        var seatOnWindows = true
+        var dying: [Bool?] = []
+        var onPause: (@Sendable () -> Void)?
     }
     let state = Mutex(State())
     var calls: [String] { state.withLock { $0.calls } }
@@ -50,11 +54,31 @@ final class FakeCrossingOps: CrossingOps {
     }
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
         try call("preflight")
-        return Self.files
+        return Self.files.filter { agent.seat != nil || $0.kind == .conversation }
     }
-    func seatProblem(_ agent: CrossingAgent, on device: SessionDevice) async -> String? {
+    func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat? {
+        guard agent.seat == nil else { return nil }
+        return state.withLock { s in
+            s.calls.append("joined?")
+            return s.joined.count > 1 ? s.joined.removeFirst() : s.joined.first ?? nil
+        }
+    }
+    func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool {
         state.withLock { s in
-            s.calls.append("seated?\(device.rawValue)")
+            s.calls.append("winSeat?")
+            return s.seatOnWindows
+        }
+    }
+    func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? {
+        guard agent.joinedOnMac else { return nil }
+        try call("holdMac:\(agent.handle)")
+        return "tok-mac-0123456789abcdef"
+    }
+    func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) { try call("bindMac:\(token)") }
+    func seatProblem(_ agent: CrossingAgent) async -> String? {
+        guard agent.seat == nil else { return nil }
+        return state.withLock { s in
+            s.calls.append("seated?")
             return s.seatProblems.isEmpty ? nil : s.seatProblems.removeFirst()
         }
     }
@@ -105,13 +129,17 @@ final class FakeCrossingOps: CrossingOps {
     func aliveOnMac(_ agent: CrossingAgent) async -> Bool? {
         state.withLock { s in
             s.calls.append("alive?")
-            return s.aliveOnMac
+            return s.dying.isEmpty ? s.aliveOnMac : s.dying.removeFirst()
         }
     }
     func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation? { state.withLock { $0.relation } }
 
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { try call("backPreflight") }
-    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) { try call("pauseMac") }
+    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) {
+        state.withLock { $0.onPause }?()
+        try call("pauseMac")
+        if Task.isCancelled { throw .cancelled }
+    }
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
         try call("commitMac")
         return CodeSnapshot(branch: "t1-x", base: String(repeating: "c", count: 40), wip: String(repeating: "d", count: 40))
@@ -330,7 +358,7 @@ let forward = [
     @Test func arrivalPromptTellsTheAgentWhereItIsAndHowToRejoin() {
         let prompt = crossingAgent.arrivalPrompt
         #expect(prompt.contains("/Users/dev/code/side-project"))
-        #expect(prompt.contains("`kiwi join mc2-abcDEF_123-xyz --as b1`"))
+        #expect(prompt.contains("`kiwi join mc2-abcDEF_123-xyz side-project --as b1`"))
         #expect(prompt.contains("sem `--invite`"))
         #expect(prompt.contains("como b1"))
     }

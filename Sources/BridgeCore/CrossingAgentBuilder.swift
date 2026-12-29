@@ -77,11 +77,11 @@ public struct CrossingAgentBuilder: Sendable {
         }
     }
 
-    static func macAlias(roomId: String, config: Data?) -> String? {
+    static func macAlias(roomId: String, or alias: String, config: Data?) -> String {
         struct Channel: Decodable { let roomId: String? }
         struct Root: Decodable { let channels: [String: Lenient<Channel>] }
-        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return nil }
-        return root.channels.first { $0.value.value?.roomId == roomId }?.key
+        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return alias }
+        return CrossingSeat.alias(of: roomId, or: alias, among: root.channels.compactMapValues { $0.value?.roomId })
     }
 
     public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset], opened: [String: String]) -> Preset? {
@@ -100,7 +100,7 @@ public struct CrossingAgentBuilder: Sendable {
     private func crossingSeat(_ seat: ChannelSeat?) async throws(CrossingAgentProblem) -> CrossingSeat? {
         guard let seat else { return nil }
         let channel = try await windowsChannel(seat.channel)
-        let macAlias = Self.macAlias(roomId: channel.roomId, config: try? Data(contentsOf: macKiwiConfig)) ?? seat.channel
+        let macAlias = Self.macAlias(roomId: channel.roomId, or: seat.channel, config: try? Data(contentsOf: macKiwiConfig))
         return CrossingSeat(channelCode: channel.code, roomId: channel.roomId, windowsAlias: seat.channel, macAlias: macAlias)
     }
 

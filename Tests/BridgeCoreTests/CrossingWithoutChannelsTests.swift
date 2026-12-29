@@ -144,7 +144,7 @@ import Testing
                 $0.usedKiwi = used
                 $0.seatList = list
             }
-            return await world.ops.seatProblem(agent, on: .windows)
+            return await world.ops.seatProblem(agent)
         }
         #expect(await answer(kiwi: false, used: false) == nil)
         #expect(await answer(kiwi: false, used: true) == NativeCrossingOps.lostKiwi(on: .windows))
@@ -153,26 +153,8 @@ import Testing
         #expect(await answer(kiwi: true, used: true, list: "oi")?.contains("formato que não conheço") == true)
         #expect(await answer(kiwi: true, used: true, list: Self.listed("outra")) == nil)
         for list in [Self.listed(agent.sessionID), Self.listed("outra", pid: agent.pid)] {
-            #expect(await answer(kiwi: true, used: true, list: list) == NativeCrossingOps.joinedLate(agent.handle, on: .windows))
+            #expect(await answer(kiwi: true, used: true, list: list) == NativeCrossingOps.joinedLate(agent.handle))
         }
-    }
-
-    @Test func whoJoinedAChannelAfterArrivingStaysOnTheMac() async throws {
-        let world = try await NativeWorld(hasKiwi: false)
-        let (engine, dir) = try world.engine()
-        defer {
-            try? FileManager.default.removeItem(atPath: world.root)
-            try? FileManager.default.removeItem(at: dir)
-        }
-        _ = try await engine.cross(world.agent).get()
-        world.mac.state.withLock { $0.hasKiwi = true }
-        let back = await engine.sendBack(world.agent.sessionID)
-        #expect(back.failureValue == .refused(NativeCrossingOps.joinedLate(world.agent.handle, on: .mac), twin: false))
-        #expect(!world.mac.log.contains("mac stop") && FileManager.default.fileExists(atPath: world.macConversation))
-
-        world.mac.state.withLock { $0.hasKiwi = false }
-        try FileManager.default.createDirectory(atPath: "\(world.mac.home)/.kiwi/identities", withIntermediateDirectories: true)
-        #expect(await world.ops.seatProblem(world.agent, on: .mac) == NativeCrossingOps.lostKiwi(on: .mac))
     }
 
     @Test func anEmptyAgentStaysAndDoesNotHoldTheOthers() throws {

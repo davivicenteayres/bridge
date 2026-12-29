@@ -6,6 +6,11 @@ public struct CrossingSeat: Sendable, Codable, Equatable {
     public var windowsAlias: String
     public var macAlias: String
 
+    static func alias(of roomId: String, or alias: String, among rooms: [String: String]) -> String {
+        if let known = rooms.filter({ $0.value == roomId }).keys.min() { return known }
+        return rooms[alias] == nil ? alias : "\(alias.prefix(27))-\(roomId.prefix(4))"
+    }
+
     public init(channelCode: String, roomId: String, windowsAlias: String, macAlias: String) {
         self.channelCode = channelCode
         self.roomId = roomId
@@ -26,6 +31,7 @@ public struct CrossingAgent: Sendable, Equatable {
     public var neverLeaves: Bool
     public var windowsFolder: String?
     public var filesStay: Bool
+    var joinedOnMac = false
 
     public init(
         handle: String, seat: CrossingSeat?,
@@ -62,7 +68,11 @@ public struct CrossingAgent: Sendable, Equatable {
 
     public var sessionName: String? { BackgroundSessions.keptNameProblem(tab) == nil ? tab : nil }
 
-    public var rejoinCommand: String? { seat.map { "kiwi join \($0.channelCode) --as \(handle)" } }
+    public var rejoinCommand: String? { rejoinCommand(\.macAlias) }
+
+    func rejoinCommand(_ alias: KeyPath<CrossingSeat, String>) -> String? {
+        seat.map { "kiwi join \($0.channelCode) \($0[keyPath: alias]) --as \(handle)" }
+    }
 
     static func isName(_ s: String) -> Bool {
         !s.isEmpty && s.count <= 64 && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }
@@ -271,6 +281,17 @@ extension CrossingRecord {
         guard let macHandle, !macHandle.isEmpty else { return false }
         return here.block == Agent.macSessionPrefix + macHandle
     }
+
+    public var traveller: CrossingAgent {
+        guard let joined = back?.joined else { return agent }
+        var traveller = agent
+        traveller.handle = joined.handle
+        traveller.seat = joined.seat
+        traveller.joinedOnMac = true
+        return traveller
+    }
+
+    var backFiles: [CrossingFile] { files + (back?.joined?.files ?? []) }
 
     public static func migrated(_ macAgents: [Agent], arrived: [CrossingRecord]) -> [(agent: Agent, record: CrossingRecord)] {
         macAgents.compactMap { here in arrived.first { $0.brought(here) }.map { (here, $0) } }

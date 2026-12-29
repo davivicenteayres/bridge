@@ -14,14 +14,14 @@ extension NativeCrossingOps {
     static func trimmed(_ r: CommandResult) -> String { r.stdout.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     public func returnPreflight(_ r: CrossingRecord) async throws(CrossingError) {
-        let a = r.agent
+        let a = r.traveller
         guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta do agente no Windows.", twin: false) }
         let fm = FileManager.default
-        for file in r.files where !file.optional && !fm.fileExists(atPath: file.macPath) {
+        for file in r.backFiles where !file.optional && !fm.fileExists(atPath: file.macPath) {
             throw .refused("Não achei no Mac \(MacCrossingSide.what(file.kind)) do \(a.handle) (\(file.macPath)).", twin: false)
         }
         let branch = a.filesStay ? nil : try await macBranch(a)
-        for file in r.files where file.kind == .key || file.kind == .conversation {
+        for file in r.backFiles where file.kind == .key || file.kind == .conversation {
             switch await windows.info(file.windowsPath) {
             case .failure(let problem): throw .refused("Não consegui olhar o Windows: \(problem)", twin: false)
             case .success(.some): throw .refused("O Windows já tem \(MacCrossingSide.what(file.kind)) do \(a.handle): nunca duas cópias.", twin: false)

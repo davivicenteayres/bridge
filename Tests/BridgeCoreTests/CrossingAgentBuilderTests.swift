@@ -92,21 +92,26 @@ private func tempURL(_ name: String) -> URL {
 
     @Test func theWindowsScriptReadsKeysCaseSensitiveAndSaysNothingElse() throws {
         let script = WindowsCommands.script
-        let start = try #require(script.range(of: "\n  'channel' {"))
+        let start = try #require(script.range(of: "\n  { $_ -in 'channel', 'alias' } {"))
         let end = script.range(of: "\n  '", range: start.upperBound..<script.endIndex)?.lowerBound ?? script.endIndex
         let branch = String(script[start.upperBound..<end])
         #expect(branch.contains("JavaScriptSerializer") && !branch.contains("ConvertFrom-Json"))
         #expect(branch.contains("$channels.ContainsKey($job.alias)"))
         let printed = branch.split(separator: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("'") }
-        #expect(printed.map { $0.trimmingCharacters(in: .whitespaces) } == ["'code=' + $c['code']", "'room=' + $c['roomId']"])
+        #expect(
+            printed.map { $0.trimmingCharacters(in: .whitespaces) } == [
+                "'taken=' + $(if ($c -is [Collections.IDictionary]) { $c['roomId'] } else { '?' })", "'code=' + $c['code']", "'room=' + $c['roomId']",
+            ])
+        #expect(branch.contains("{ 'known=' + $name; exit 0 }"))
         #expect(!branch.contains("$_") && branch.contains("config.json do kiwi ilegível"))
     }
 
     @Test func macAliasBySameRoom() {
         let mac = Data(#"{"channels":{"equipe":{"roomId":"room0123","code":"x"}}}"#.utf8)
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: mac) == "equipe")
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", config: mac) == nil)
-        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", config: nil) == nil)
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", or: "team", config: mac) == "equipe")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", or: "team", config: mac) == "team")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room9999", or: "equipe", config: mac) == "equipe-room", "o nome já é de outra sala")
+        #expect(CrossingAgentBuilder.macAlias(roomId: "room0123", or: "team", config: nil) == "team")
     }
 
     @Test func presetFromTheShortcutThenTheSeatRole() {

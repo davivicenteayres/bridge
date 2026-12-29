@@ -155,11 +155,11 @@ final class AppEloMoves: EloMoveTarget {
         for await event in model.service.sendBack(session).events {
             switch event {
             case .step(let step):
-                progress(EloProgress(step: step.title, done: done, of: total))
+                progress(EloProgress(step: step.title, done: done, of: max(total, done + 1)))
                 mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: max(total, done + 1)))
                 mark(shown, .returning, on: model)
             case .back(let record, let warnings):
                 mark(shown, .arrived, problems: warnings, on: model)

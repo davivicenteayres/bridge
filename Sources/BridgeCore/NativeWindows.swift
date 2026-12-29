@@ -3,6 +3,7 @@ import Foundation
 public protocol NativeWindows: Sendable {
     func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult
     func usedKiwi() async -> Bool?
+    func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem>
     func git(_ arguments: [String], in folder: String) async -> CommandResult
     func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult
     func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult
@@ -36,6 +37,10 @@ public struct LiveNativeWindows: NativeWindows {
     }
 
     public func usedKiwi() async -> Bool? { await commands.usedKiwi() }
+
+    public func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
+        await commands.alias(ofRoom: room, or: alias)
+    }
 
     public func git(_ arguments: [String], in folder: String) async -> CommandResult {
         await commands.run(.git, arguments, in: folder)

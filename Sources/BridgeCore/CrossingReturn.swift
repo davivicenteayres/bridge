@@ -16,7 +16,9 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
 
     var needsFiles: Bool { [.commitWork, .sendCode].contains(self) }
 
-    func applies(to agent: CrossingAgent) -> Bool { (agent.seat != nil || !needsSeat) && !(agent.filesStay && needsFiles) }
+    func applies(to agent: CrossingAgent) -> Bool {
+        (agent.seat != nil || !needsSeat) && !(agent.filesStay && needsFiles) && !(self == .bindSeat && agent.joinedOnMac)
+    }
 
     public static func steps(of agent: CrossingAgent) -> [ReturnStep] { allCases.filter { $0.applies(to: agent) } }
 
@@ -45,12 +47,26 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
     }
 }
 
+public struct JoinedSeat: Sendable, Codable, Equatable {
+    public var handle: String
+    public var seat: CrossingSeat
+    public var files: [CrossingFile]
+
+    public init(handle: String, seat: CrossingSeat, files: [CrossingFile]) {
+        self.handle = handle
+        self.seat = seat
+        self.files = files
+    }
+}
+
 public struct WayBack: Sendable, Codable, Equatable {
+    public var joined: JoinedSeat?
     public var done: [ReturnStep] = []
     public var code: CodeSnapshot?
     public var windowsCheckout: MacCheckout?
     public var moved: [CrossingFile.Kind] = []
     public var macSeatToken: String?
+    var pauseAsked: Bool?
     public var startedAt: Date
 
     public init(startedAt: Date = Date()) { self.startedAt = startedAt }
@@ -88,10 +104,13 @@ extension CrossingAgent {
     }
 
     private var seatIsBack: String {
-        seat == nil ? "" : "Teu assento no canal já está ligado a este agente, como \(handle): não precisa de `kiwi join`. "
+        if joinedOnMac { return rejoinFirst(\.windowsAlias) }
+        return seat == nil ? "" : "Teu assento no canal já está ligado a este agente, como \(handle): não precisa de `kiwi join`. "
     }
 
-    var rejoinFirst: String {
-        rejoinCommand.map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
+    var rejoinFirst: String { rejoinFirst(\.macAlias) }
+
+    private func rejoinFirst(_ alias: KeyPath<CrossingSeat, String>) -> String {
+        rejoinCommand(alias).map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
     }
 }
