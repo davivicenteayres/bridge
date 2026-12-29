@@ -49,13 +49,23 @@ final class GateModel {
     private var started = false
     private let builds: BuildApprovals?
 
-    init(demo: Bool, builds: BuildApprovals? = nil) {
+    static let nobodyAsks = State.notConfigured("nenhum projeto pede builds a este Mac.")
+
+    static func stateWithout(_ config: Result<GateConfig, any Error>) -> State? {
+        switch config {
+        case .success(let read): read.channels.isEmpty ? nobodyAsks : nil
+        case .failure(CocoaError.fileReadNoSuchFile): nobodyAsks
+        case .failure(let error): .notConfigured("Não consegui ler o gate.json: \(error.localizedDescription)")
+        }
+    }
+
+    init(demo: Bool, channels: Bool = DemoService.hasChannels, builds: BuildApprovals? = nil) {
         isDemo = demo
         self.builds = builds
         if demo {
             store = nil
-            activity = DemoGate.history()
-            state = .listening(DemoGate.serving)
+            activity = channels ? DemoGate.history() : GateActivity()
+            state = channels ? .listening(DemoGate.serving) : Self.nobodyAsks
             enabled = true
         } else {
             let store = GateActivityStore()
@@ -74,13 +84,13 @@ final class GateModel {
         return [
             SetupItem(
                 title: "Usuário kiwibuild e runner", detail: "scripts/install-build-gate.sh (pede a senha de admin)",
-                done: fm.fileExists(atPath: SudoBuildExecutor().runner)),
+                done: !isDemo && fm.fileExists(atPath: SudoBuildExecutor().runner)),
             SetupItem(
                 title: "Lista de comandos", detail: CommandCatalog.defaultPath,
-                done: fm.fileExists(atPath: CommandCatalog.defaultPath)),
+                done: !isDemo && fm.fileExists(atPath: CommandCatalog.defaultPath)),
             SetupItem(
                 title: "O gate num canal", detail: GateConfig.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
-                done: fm.fileExists(atPath: GateConfig.url.path)),
+                done: !isDemo && fm.fileExists(atPath: GateConfig.url.path)),
         ]
     }
 
@@ -99,20 +109,9 @@ final class GateModel {
         retryTask?.cancel()
         retryTask = nil
 
-        let config: GateConfig
-        do {
-            config = try GateConfig.load()
-        } catch CocoaError.fileReadNoSuchFile {
-            state = .notConfigured("nenhum projeto pede builds a este Mac.")
-            return
-        } catch {
-            state = .notConfigured("Não consegui ler o gate.json: \(error.localizedDescription)")
-            return
-        }
-        guard !config.channels.isEmpty else {
-            state = .notConfigured("nenhum projeto pede builds a este Mac.")
-            return
-        }
+        let read = Result { try GateConfig.load() }
+        if let without = Self.stateWithout(read) { state = without }
+        guard case .success(let config) = read, !config.channels.isEmpty else { return }
 
         switch GateLock.acquire(owner: "Bridge") {
         case .success(let l):

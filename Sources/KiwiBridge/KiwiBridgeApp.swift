@@ -14,6 +14,10 @@ struct KiwiBridgeApp: App {
 
     static let demoColors: ThemeChoice? = isDemo ? ThemeChoice.demo(CommandLine.arguments) : nil
 
+    static let leastWidth = 900.0
+
+    static let wantsLeast = isDemo && CommandLine.arguments.contains("--demo-narrow")
+
     static let demoText = TextChoice.demo(CommandLine.arguments, book: Themed.sizes)
 
     init() {
@@ -29,6 +33,7 @@ struct KiwiBridgeApp: App {
     var body: some Scene {
         Window("Bridge", id: "main") {
             RootView()
+                .frame(minWidth: Self.leastWidth, minHeight: 480)
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
@@ -56,7 +61,7 @@ struct KiwiBridgeApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1120, height: 720)
+        .defaultSize(width: Self.wantsLeast ? Self.leastWidth : 1120, height: 720)
         .windowToolbarStyle(.unified)
 
         MenuBarExtra {

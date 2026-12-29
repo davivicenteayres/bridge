@@ -37,7 +37,7 @@ open "build/Bridge.app" --args --demo --section bridge --demo-bring
 
 - `--section agents|bridge|presets|requests|history|settings` abre numa aba.
 - Na Ponte: `--demo-bring`, `--demo-send`, `--demo-cancel`, `--demo-fail`, `--demo-stall`, `--demo-offline`, `--demo-battery`, `--demo-no-monitor`, `--demo-stuck` (uma travessia presa, com o botão "Devolver ao Windows").
-- Agentes: `--demo-no-channels` (sem o Channels).
+- Agentes: `--demo-no-channels` (sem o Channels, também nos Pedidos), `--demo-narrow` (a janela no tamanho mínimo) e `--demo-new-agent mac|windows` (abre a folha "Novo agente").
 - Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
 - `--demo-switch` toca a troca de modo do Windows.
 - `--demo-pair` abre o cartão "A Bridge do Windows quer controlar este Mac", com um código de mentira. Aceitar na demonstração não pede o Touch ID e grava numa pasta temporária. `--demo-keys` mostra uma chave registrada nos Ajustes (com `--demo-pair`, o cartão diz que substitui essa chave). `--demo-pair-clash` mostra o cartão de dois pedidos ao mesmo tempo.
