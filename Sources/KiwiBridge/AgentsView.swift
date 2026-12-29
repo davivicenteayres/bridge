@@ -64,6 +64,7 @@ struct AgentsView: View {
             presets = model.loadPresets().presets
             let args = CommandLine.arguments
             guard model.isDemo, let at = args.firstIndex(of: "--demo-new-agent") else { return }
+            for _ in 0..<40 where model.macAgents == nil || model.windowsSessions == nil { try? await Task.sleep(for: .milliseconds(100)) }
             opening = args.dropFirst(at + 1).first.flatMap(Computer.init(rawValue:))
         }
         .sheet(item: $opening) { computer in

@@ -635,6 +635,7 @@ if ($Demo) {
     [void](Test-SnapOverlay $sheet "com a folha '$title' aberta" "bridge-windows-snap-hover-sheet-$sha.png")
     Open-List $page "Pasta"
     Save-Screen (Join-Path $shots "bridge-windows-new-session-folders-$sha.png")
+    Set-Pointer 0 0
   }
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }

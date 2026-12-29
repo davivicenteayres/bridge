@@ -40,6 +40,9 @@ struct KiwiBridgeApp: App {
                 .task {
                     model.startPolling()
                     gate.start()
+                    if Self.wantsLeast, let window = NSApp.windows.first(where: { $0.title == "Bridge" }) {
+                        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: Self.leastWidth, height: window.frame.height)), display: true)
+                    }
                     if model.isDemo, CommandLine.arguments.contains("--demo-switch") {
                         try? await Task.sleep(for: .seconds(1))
                         model.switchMode(to: .game(now: false))
@@ -61,7 +64,7 @@ struct KiwiBridgeApp: App {
                     }
                 }
         }
-        .defaultSize(width: Self.wantsLeast ? Self.leastWidth : 1120, height: 720)
+        .defaultSize(width: 1120, height: 720)
         .windowToolbarStyle(.unified)
 
         MenuBarExtra {

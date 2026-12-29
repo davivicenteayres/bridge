@@ -56,6 +56,10 @@ shoot() {
     echo "prints-app: na aba $section ($theme$extra), $fits O print sairia cortado." >&2
     exit 1
   fi
+  if [[ $extra == *--demo-narrow* && $fits != *", 900×"* ]]; then
+    echo "prints-app: com --demo-narrow, a janela devia ter 900 de largura, e $fits" >&2
+    exit 1
+  fi
   if [ -n "$list" ] && ! "$tools/open-list" "$pid" "$list"; then
     echo "prints-app: na aba $section ($theme$extra), a lista que começa com '$list' devia abrir com um clique." >&2
     exit 1
