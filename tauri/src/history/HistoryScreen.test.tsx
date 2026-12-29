@@ -82,9 +82,7 @@ test("with nothing yet the page says the Windows was never freed, and how it get
   const empty: HistoryState = { state: "seen", history: { sessions: [], problems: [] }, now };
   const mac = plain(render(empty, true));
   expect(mac).toContain("O Windows ainda não foi liberado nenhuma vez");
-  expect(mac).toContain(
-    "Aparece aqui cada vez que ele for liberado.",
-  );
+  expect(mac).toContain("Aparece aqui cada vez que ele for liberado.");
   const windows = plain(render(empty, false));
   expect(windows).toContain("O Windows ainda não foi liberado nenhuma vez");
   expect(windows).toContain("Aparece aqui cada vez que ele for liberado pela Bridge.");
