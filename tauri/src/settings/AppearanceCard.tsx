@@ -9,7 +9,7 @@ import {
   gridID,
   modes,
   motions,
-  scrollToDemoTarget,
+  holdDemoTarget,
   textSizes,
   themeBook,
   themeItems,
@@ -204,10 +204,18 @@ export function AppearanceCard({
 
   useEffect(() => {
     if (!read) return;
+    let current = true;
+    let letGo = () => {};
     scrollTarget().then(
-      (id) => scrollToDemoTarget(document, id),
-      () => false,
+      (id) => {
+        if (current) letGo = holdDemoTarget(document, window, id);
+      },
+      () => {},
     );
+    return () => {
+      current = false;
+      letGo();
+    };
   }, [read, scrollTarget]);
 
   useEffect(() => {

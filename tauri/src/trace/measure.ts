@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { motionIsReduced } from "../design/motion.ts";
 import type { WarmSpan } from "../presets/warmScreen.tsx";
+import { gridID } from "../settings/appearance.ts";
 
 export type StepTime = {
   step: string;
@@ -252,6 +253,33 @@ function otherPreset(): Step {
   };
 }
 
+const themeName = (choice: Element) =>
+  choice.querySelector(":scope > span:last-of-type")?.textContent ?? "";
+
+function gridInUse(): HTMLElement | null {
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return document.getElementById(gridID(dark ? "dark" : "light"));
+}
+
+function otherTheme(): Step {
+  let wanted = "";
+  return {
+    step: "escolher um tema",
+    target: () => {
+      const choice = gridInUse()?.querySelector<HTMLElement>(
+        '.theme-choice[aria-pressed="false"]:not(:disabled)',
+      );
+      wanted = choice ? themeName(choice) : "";
+      return choice && wanted !== "" ? choice : null;
+    },
+    done: () => {
+      const pressed = gridInUse()?.querySelector('.theme-choice[aria-pressed="true"]');
+      const painted = document.documentElement.dataset["theme"] !== undefined;
+      return painted && pressed instanceof Element && themeName(pressed) === wanted;
+    },
+  };
+}
+
 const approvalCard = () => document.querySelector("section.approval");
 const waitingRequest = () => document.querySelector(".card.request-build:not(.leaving)");
 
@@ -291,6 +319,8 @@ const ROUTE: Step[] = [
   },
   tab("presets", "Presets", "aba Presets", () => document.querySelector(".preset-card") !== null),
   otherPreset(),
+  tab("settings", "Ajustes", "aba Ajustes", () => document.querySelector(".theme-choice") !== null),
+  otherTheme(),
   tab(
     "agents",
     "Agentes",

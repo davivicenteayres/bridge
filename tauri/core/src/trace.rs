@@ -6,7 +6,7 @@ use crate::glass::Glass;
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 12] = [
+pub const ROUTE: [&str; 14] = [
     "aba Ponte",
     "aba Pedidos",
     "negar o pedido",
@@ -18,6 +18,8 @@ pub const ROUTE: [&str; 12] = [
     "Cancelar",
     "aba Presets",
     "escolher outro preset",
+    "aba Ajustes",
+    "escolher um tema",
     "voltar à aba Agentes",
 ];
 const MAX_MS: u32 = 60_000;
@@ -358,12 +360,14 @@ mod tests {
     }
 
     #[test]
-    fn the_route_goes_through_presets_and_comes_back_to_agents() {
+    fn the_route_goes_through_presets_and_a_theme_and_comes_back_to_agents() {
         assert_eq!(
             ROUTE[9..],
             [
                 "aba Presets",
                 "escolher outro preset",
+                "aba Ajustes",
+                "escolher um tema",
                 "voltar à aba Agentes"
             ]
         );
