@@ -87,7 +87,7 @@ Test-Case ($busy.Any -eq 0) "nada aberto pelo daemon em 60 s, com os agentes cha
 Set-Content $stop x
 $agents | Wait-Process -Timeout 40 -ErrorAction SilentlyContinue
 Write-Host "    chamadas: $((Get-Content $calls | Group-Object | Sort-Object Count -Descending | Select-Object -First 6 | ForEach-Object { "$($_.Count)x [$($_.Name)]" }) -join ' ; ')"
-$last = @(Get-Content $calls | Select-Object -Last 5)
+$last = @(Get-Content $calls | Where-Object { $_.Trim() } | Select-Object -Last 5)
 Test-Case (@($last | Where-Object { $_ -like "0 *" }).Count -eq 5) "as ultimas chamadas dos agentes funcionam"
 
 Write-Host "--- 3. depois da troca"

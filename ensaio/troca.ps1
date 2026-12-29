@@ -13,7 +13,7 @@
     if (Test-Path $novo) { Move-Item $novo $exe }
     $meu = Start-Process $exe daemon -WindowStyle Hidden -PassThru
     Start-Sleep 10
-    $vivos = Hubs
+    $vivos = @(Hubs)
     $ok = $vivos.Count -eq 1 -and $vivos[0].ProcessId -eq $meu.Id
   }
   "kiwi $(& $exe --version) | daemon certo: $ok"
