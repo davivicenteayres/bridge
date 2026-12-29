@@ -324,7 +324,7 @@ só então para.
    `claude agents`). A aba Histórico tem uma entrada aberta.
 4. 🔑 **"Religar o Windows":** o `b1` volta com `claude --resume <id> --bg`, com o **mesmo** id e o
    preset dele, e só depois o assento é devolvido. O recado do `--resume` conta que ele foi
-   estacionado ("O Windows voltou do modo jogo…", no `claude attach` dele). Ele responde à mensagem
+   estacionado ("O Windows voltou ao trabalho…", no `claude attach` dele). Ele responde à mensagem
    do passo 3 com o mesmo `@nome`. O `windows-parked.json` some e a entrada do Histórico fecha.
 5. **O mesmo no Mac:** o "Desligar tudo" e o "Retomar" do passo 7, com as sessões `--bg` do Mac.
 → caixa **"Desligar e retomar as sessões de um dispositivo pela Bridge (o novo modo jogo)…"**.

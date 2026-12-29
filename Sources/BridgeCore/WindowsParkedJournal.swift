@@ -7,7 +7,7 @@ public struct WindowsParkedJournal: ParkedJournal {
         case file(Data)
     }
 
-    public static let place = "o diário do modo jogo no Windows"
+    public static let place = "o diário de quem está estacionado no Windows"
     static let stillThere: Int32 = 7
 
     let bridge: WindowsBridge
@@ -57,18 +57,18 @@ public struct WindowsParkedJournal: ParkedJournal {
     func migrate(_ parked: ParkedSessions, from legacy: ParkedSessionsStore) async -> Bool {
         guard let data = parked.encoded() else { return false }
         if let problem = await write(data) {
-            BridgeLog.write(.error, .ponte, "O diário do modo jogo ficou no Mac: \(problem.description)")
+            BridgeLog.write(.error, .ponte, "O diário de quem está estacionado ficou no Mac: \(problem.description)")
             return false
         }
         guard case .success(.file(let back)) = await read(), ParkedSessions.decoded(back) == parked else {
-            BridgeLog.write(.error, .ponte, "O diário do modo jogo ficou no Mac: a cópia no Windows não confere.")
+            BridgeLog.write(.error, .ponte, "O diário de quem está estacionado ficou no Mac: a cópia no Windows não confere.")
             return false
         }
         do {
             try legacy.clear()
         } catch {
             // The copy on the Windows is already right; the Mac file only goes stale and is ignored while the Windows one exists.
-            BridgeLog.write(.error, .ponte, "O diário do modo jogo já está no Windows, mas o do Mac não saiu: \(error.description)")
+            BridgeLog.write(.error, .ponte, "O diário de quem está estacionado já está no Windows, mas o do Mac não saiu: \(error.description)")
         }
         return true
     }
@@ -95,7 +95,7 @@ public struct WindowsParkedJournal: ParkedJournal {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
-        return await BridgeLog.doing(.ponte, "diário do modo jogo no Windows: \(job["op"] ?? "?")") {
+        return await BridgeLog.doing(.ponte, "diário de quem está estacionado no Windows: \(job["op"] ?? "?")") {
             await bridge.ssh(bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
         }
     }

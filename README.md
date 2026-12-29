@@ -3,7 +3,7 @@
 O app instalado se chama **Bridge** (o repo continua Kiwi Bridge). App nativo do macOS que controla, do Mac, um Windows e os agentes de código (sessões do Claude Code em segundo plano) que rodam nele, e leva esses agentes de um computador pro outro sem perder a conversa, o código ou o lugar deles no [Kiwi Channels](https://channels.kiwiinit.com).
 
 - **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Agente" abre um preset como sessão em segundo plano (`claude --bg`), sem janela; "Abrir no terminal" mostra uma do Mac no terminal padrão. Cada sessão em segundo plano pode ser parada pela linha dela. As sessões do Mac abertas num terminal aparecem só pra ver.
-- **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (pra jogar, por exemplo); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
+- **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (o computador fica só pra você); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
 - **Presets:** os papéis do `ccd` (lead, builder, revisor…) com modelo, esforço, ferramentas e permissões, editáveis.
 - **Pedidos:** builds que um agente pede pelo Channels rodam no Mac só depois da digital (Touch ID), como um usuário separado e com uma lista fechada de comandos.
 - **Histórico** e **Ajustes**.

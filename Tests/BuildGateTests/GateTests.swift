@@ -196,7 +196,7 @@ struct Harness {
         defer { h.cleanup() }
         #expect(await h.service.handle(message(), in: channel) == .refused("gameMode"))
         #expect(h.auth.asked.isEmpty)
-        #expect(h.transport.replies.first?.text.contains("modo jogo") == true)
+        #expect(h.transport.replies.first?.text.contains("fora da rede") == true)
     }
 
     @Test func commitNotOnWindows() async throws {

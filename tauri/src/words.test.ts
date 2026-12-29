@@ -9,7 +9,7 @@ const places = [
   { folder: "src-tauri/src", files: /\.rs$/ },
 ];
 
-test("no screen of the app says sessão: people see agents", () => {
+test("no screen of the app says sessão or speaks of games", () => {
   const read: string[] = [];
   const said: string[] = [];
   for (const { folder, files } of places) {
@@ -17,7 +17,12 @@ test("no screen of the app says sessão: people see agents", () => {
       if (!files.test(name)) continue;
       read.push(name);
       const text = readFileSync(join(root, folder, name), "utf8");
-      if (/sess(ão|ões)|nenhumo|agentes? inválidas?/iu.test(text)) said.push(join(folder, name));
+      if (
+        /sess(ão|ões)|nenhumo|agentes? inválidas?|modo (jogo|código)|\bjog(o|os|a|ar|ando)\b|gamecontroller/iu.test(
+          text,
+        )
+      )
+        said.push(join(folder, name));
     }
   }
   expect(read.length).toBeGreaterThan(80);

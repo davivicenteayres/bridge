@@ -1,5 +1,5 @@
 import { Glass, Page } from "../shell/Glass.tsx";
-import { Controller } from "../shell/Icons.tsx";
+import { PauseCircle } from "../shell/Icons.tsx";
 import { ReturnIcon } from "../shell/StateIcon.tsx";
 import {
   stateWords,
@@ -34,7 +34,7 @@ function Card({ card, now }: { card: HistoryCard; now: Date }) {
   return (
     <Glass className="history-card" label={title}>
       <header className="history-head">
-        <Controller className="history-icon" />
+        <PauseCircle className="history-icon" />
         <b>{title}</b>
         <span className={`history-summary ${summaryTint(card)}`}>{summaryOf(card)}</span>
       </header>
@@ -75,9 +75,7 @@ export function HistoryScreen({ history, onMac }: { history: HistoryState; onMac
         <Glass className="history-empty" label="O Windows ainda não foi liberado nenhuma vez">
           <b>O Windows ainda não foi liberado nenhuma vez</b>
           {onMac ? (
-            <p className="secondary">
-              Aparece aqui cada vez que ele for liberado pelo app ou pelo <code>kb-mode game</code>.
-            </p>
+            <p className="secondary">Aparece aqui cada vez que ele for liberado.</p>
           ) : (
             <p className="secondary">Aparece aqui cada vez que ele for liberado pela Bridge.</p>
           )}

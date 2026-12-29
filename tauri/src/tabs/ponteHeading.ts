@@ -55,7 +55,7 @@ export function ponteHeading({
   if (here > 0) {
     return {
       title: "Seus agentes estão aqui, no Windows",
-      line: "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+      line: "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
     };
   }
   if (there > 0) {

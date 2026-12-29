@@ -1459,10 +1459,9 @@ dialog > .window-buttons {
 }
 
 .free-menu .button-icon {
-  width: 16px;
-  height: 11px;
+  width: 15px;
+  height: 15px;
   flex: none;
-  fill: currentColor;
 }
 
 .free-menu .menu-arrow {
@@ -1626,10 +1625,10 @@ dialog > .window-buttons {
 }
 
 .history-icon {
-  width: 18px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  fill: var(--purple);
+  color: var(--purple);
 }
 
 .history-summary {

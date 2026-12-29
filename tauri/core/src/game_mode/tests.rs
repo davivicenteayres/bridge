@@ -444,7 +444,7 @@ async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_th
         Some(r"C:\Users\dev\code\side-project")
     );
     assert!(resumed[0].arguments.last().is_some_and(|m| {
-        m.starts_with("O Windows voltou do modo jogo. O seu assento no canal volta")
+        m.starts_with("O Windows voltou ao trabalho. O seu assento no canal volta")
     }));
     assert!(
         resumed[1]
@@ -774,7 +774,7 @@ async fn a_broken_journal_resumes_nothing_and_is_kept() -> Result<(), Box<dyn st
     fs::write(setup.store.path(), "{")?;
     let (ok, events) = run(&setup, ModeTarget::Code).await;
     assert!(!ok);
-    assert!(finished(&events).starts_with("Não consegui ler o diário do modo jogo"));
+    assert!(finished(&events).starts_with("Não consegui ler o diário de quem está estacionado"));
     assert_eq!(fs::read_to_string(setup.store.path())?, "{");
     assert!(setup.runner.calls().is_empty());
     let (ok, _) = run(&setup, GAME).await;
@@ -796,7 +796,9 @@ async fn with_nothing_parked_coming_back_only_closes_the_history() {
     assert_eq!(finished(&events), "O Windows voltou ao trabalho");
     assert_eq!(
         last_state(&events, ModeStep::ResumeSessions),
-        Some(StepState::Skipped("Nada guardado do modo jogo".to_owned()))
+        Some(StepState::Skipped(
+            "Nenhum agente estava estacionado".to_owned()
+        ))
     );
     assert!(setup.runner.calls().is_empty());
 }

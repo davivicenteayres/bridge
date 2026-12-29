@@ -387,7 +387,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func noStoreRefuses() async {
         let sim = WindowsSim(sessions: [rev])
         let events = await collect(sim.bridge(store: nil).switchMode(to: .game(now: false)))
-        #expect(events.last == .finished(ok: false, message: "Esta Bridge não tem onde guardar o modo jogo"))
+        #expect(events.last == .finished(ok: false, message: "Esta Bridge não tem onde guardar os agentes estacionados"))
         #expect(sim.log.isEmpty)
     }
 
@@ -447,8 +447,8 @@ func position(_ log: [String], _ prefix: String) -> Int {
         _ = await collect(sim.bridge(store: store).switchMode(to: .code))
         let seated = try #require(sim.log.first { $0.hasPrefix("claude --resume aa11bb22-") })
         let seatless = try #require(sim.log.first { $0.hasPrefix("claude --resume ee55ff66-") })
-        #expect(seated.contains("--bg O Windows voltou do modo jogo. O seu assento no canal volta em instantes"))
-        #expect(seatless.contains("--bg O Windows voltou do modo jogo. "))
+        #expect(seated.contains("--bg O Windows voltou ao trabalho. O seu assento no canal volta em instantes"))
+        #expect(seatless.contains("--bg O Windows voltou ao trabalho. "))
         #expect(!seatless.contains("assento") && !seatless.contains("kiwi") && !seatless.contains("canal"))
     }
 
@@ -539,7 +539,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func nothingParked() async throws {
         let sim = WindowsSim(sessions: [])
         let events = await collect(sim.bridge(store: try tempParkedStore()).switchMode(to: .code))
-        #expect(finalStates(events)[.resumeSessions] == .skipped("Nada guardado do modo jogo"))
+        #expect(finalStates(events)[.resumeSessions] == .skipped("Nenhum agente estava estacionado"))
         #expect(events.last == .finished(ok: true, message: "O Windows voltou ao trabalho"))
     }
 
@@ -550,7 +550,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let sim = WindowsSim(sessions: [])
         let events = await collect(sim.bridge(store: store).switchMode(to: .code))
         guard case .failed(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should fail"); return }
-        #expect(why.hasPrefix("Não consegui ler o diário do modo jogo"))
+        #expect(why.hasPrefix("Não consegui ler o diário de quem está estacionado"))
         #expect(sim.log.isEmpty)
         #expect(store.exists)
     }

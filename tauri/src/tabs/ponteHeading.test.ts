@@ -46,12 +46,12 @@ test("each state of the Ponte has its own title and line, as the Mac's does", ()
     [
       { here: 2 },
       "Seus agentes estão aqui, no Windows",
-      "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+      "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
     ],
     [
       { here: 2, there: 3 },
       "Seus agentes estão aqui, no Windows",
-      "Quando for jogar, libere o Windows: quem está aqui fica estacionado.",
+      "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
     ],
     [
       { there: 2 },

@@ -15,8 +15,8 @@ if json {
 
     switch status.mode {
     case .offline: print("Windows: fora do ar")
-    case .code: print("Windows: modo código")
-    case .game: print("Windows: modo jogo (agentes guardados)")
+    case .code: print("Windows: trabalhando")
+    case .game: print("Windows: livre (agentes estacionados)")
     case .unknown: print("Windows: não sei o modo")
     }
     if let m = status.windowsMemory { print("Windows: \(gb(m.freeBytes)) livres de \(gb(m.totalBytes))") }

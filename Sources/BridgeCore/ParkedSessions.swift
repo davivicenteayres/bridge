@@ -119,9 +119,9 @@ public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvert
 
     public var description: String {
         switch self {
-        case .windowsSilent(let why): "O Windows não respondeu, então não sei como está o modo jogo lá (\(why))."
-        case .unreadable(let path): "Não consegui ler o diário do modo jogo (\(path)); nada foi retomado."
-        case .unwritable(let path): "Não consegui gravar o diário do modo jogo (\(path))."
+        case .windowsSilent(let why): "O Windows não respondeu, então não sei quem está estacionado lá (\(why))."
+        case .unreadable(let path): "Não consegui ler o diário de quem está estacionado (\(path)); nada foi retomado."
+        case .unwritable(let path): "Não consegui gravar o diário de quem está estacionado (\(path))."
         }
     }
 }

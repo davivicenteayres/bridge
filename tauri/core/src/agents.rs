@@ -572,10 +572,7 @@ mod tests {
     #[test]
     fn the_parked_words_stay_screen_words() {
         for text in [super::PARKED_NOTE, super::PARKED_UNKNOWN] {
-            assert!(
-                !text.contains("modo jogo") && !text.contains("diário"),
-                "{text}"
-            );
+            assert!(!text.contains("diário"), "{text}");
         }
     }
 

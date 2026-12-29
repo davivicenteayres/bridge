@@ -97,7 +97,7 @@ struct KiwiBridgeApp: App {
     private var menuBarSymbol: String {
         switch model.mode {
         case .code: "point.3.filled.connected.trianglepath.dotted"
-        case .game: "gamecontroller"
+        case .game: "pause.circle"
         case .offline, .unknown, nil: "point.3.connected.trianglepath.dotted"
         }
     }

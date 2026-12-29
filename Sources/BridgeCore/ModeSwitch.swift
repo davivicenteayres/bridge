@@ -76,17 +76,17 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
-    static let resumeOpening = "O Windows voltou do modo jogo."
+    static let resumeOpening = "O Windows voltou ao trabalho."
     static let noKiwi = "Sem kiwi no Windows: nada acorda os agentes parados."
 
     func toCode() async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-        guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar o modo jogo") }
+        guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
         let loaded: ParkedSessions?
         do { loaded = try await store.load() } catch { return fail(.resumeSessions, error.description) }
         guard let parked = loaded, !parked.sessions.isEmpty else {
-            emit(.step(.resumeSessions, .skipped("Nada guardado do modo jogo")))
-            emit(.step(.releaseSeats, .skipped("Nada guardado do modo jogo")))
+            emit(.step(.resumeSessions, .skipped("Nenhum agente estava estacionado")))
+            emit(.step(.releaseSeats, .skipped("Nenhum agente estava estacionado")))
             do { try await store.clear() } catch { return fail(.releaseSeats, error.description) }
             recordHistory { try $0.closeOpen(at: Date()) }
             return (true, "O Windows voltou ao trabalho")
@@ -151,7 +151,7 @@ struct ModeRun: Sendable {
 
     func toGame(now: Bool) async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-        guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar o modo jogo") }
+        guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
 
         emit(.step(.listSessions, .running))
         let list = await sessions.list()
@@ -298,11 +298,11 @@ struct ModeRun: Sendable {
                 try await store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
             }
         } catch {
-            return (false, "Cancelado, mas não regravei o diário do modo jogo: \(error)")
+            return (false, "Cancelado, mas não regravei o diário de quem está estacionado: \(error)")
         }
         guard problems.isEmpty else {
             emit(.step(.holdSeats, .warning(problems.joined(separator: "; "))))
-            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: o modo código devolve")
+            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: religar o Windows devolve")
         }
         return (false, "Cancelado: nenhum agente foi parado")
     }
@@ -313,7 +313,7 @@ struct ModeRun: Sendable {
             try write(store)
         } catch {
             // O histórico só mostra o que aconteceu: falhar ao gravá-lo não desfaz nem trava a troca de modo.
-            emit(.output(.stopSupervisor, "não gravei o histórico do modo jogo: \(error)"))
+            emit(.output(.stopSupervisor, "não gravei o histórico: \(error)"))
         }
     }
 

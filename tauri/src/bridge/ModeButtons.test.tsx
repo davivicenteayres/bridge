@@ -168,8 +168,11 @@ test("the end says how it went, and a problem is said in red", () => {
     '<p class="problem" role="status">Cancelado',
   );
   expect(
-    controls({ state: "unreadable", problem: "Não consegui ler o diário do modo jogo (x)." }),
-  ).toContain('<p class="problem">Não consegui ler o diário do modo jogo (x).</p>');
+    controls({
+      state: "unreadable",
+      problem: "Não consegui ler o diário de quem está estacionado (x).",
+    }),
+  ).toContain('<p class="problem">Não consegui ler o diário de quem está estacionado (x).</p>');
   expect(controls({ state: "reading" })).toContain("Vendo se o Windows está livre…");
 });
 

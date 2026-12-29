@@ -19,7 +19,7 @@ mod day_end;
 
 pub use day_end::{DayEnd, DayEndAsk, DayEndStep, MacSide, end_the_day};
 
-pub const RESUME_OPENING: &str = "O Windows voltou do modo jogo.";
+pub const RESUME_OPENING: &str = "O Windows voltou ao trabalho.";
 pub const NO_KIWI: &str = "Sem kiwi no Windows: nada acorda os agentes parados.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -395,7 +395,7 @@ impl GameMode {
         if let Err(error) = write(history) {
             emit(ModeEvent::Output {
                 step: ModeStep::StopSupervisor,
-                text: format!("não gravei o histórico do modo jogo: {error}"),
+                text: format!("não gravei o histórico: {error}"),
             });
         }
     }
@@ -735,7 +735,7 @@ impl GameMode {
         if let Err(error) = saved {
             return (
                 false,
-                format!("Cancelado, mas não regravei o diário do modo jogo: {error}"),
+                format!("Cancelado, mas não regravei o diário de quem está estacionado: {error}"),
             );
         }
         if !problems.is_empty() {
@@ -760,7 +760,7 @@ impl GameMode {
             Err(error) => return Self::fail(emit, ModeStep::ResumeSessions, error.to_string()),
         };
         let Some(parked) = loaded.filter(|p| !p.sessions.is_empty()) else {
-            let nothing = "Nada guardado do modo jogo".to_owned();
+            let nothing = "Nenhum agente estava estacionado".to_owned();
             emit(ModeEvent::Step {
                 step: ModeStep::ResumeSessions,
                 state: StepState::Skipped(nothing.clone()),
