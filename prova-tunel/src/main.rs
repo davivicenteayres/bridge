@@ -243,29 +243,49 @@ async fn serve(options: Options) -> Fallible<()> {
     tokio::pin!(until);
     loop {
         tokio::select! {
-            () = &mut until => break,
-            incoming = endpoint.accept() => {
-                let Some(incoming) = incoming else { break };
-                tokio::spawn(async move {
-                    match incoming.await {
-                        Ok(conn) => {
-                            let who = conn.remote_id().fmt_short().to_string();
-                            while let Ok((send, recv)) = conn.accept_bi().await {
-                                tokio::spawn(answer(send, recv));
-                            }
-                            println!("fim de {who}: {:?}", conn.close_reason());
-                        }
-                        Err(problem) => println!("ligação que não se fez: {problem:?}"),
-                    }
-                });
-            }
+                    () = &mut until => break,
+                    incoming = endpoint.accept() => {
+                        let Some(incoming) = incoming else { break };
+                        tokio::spawn(async move {
+                            match incoming.await {
+                                Ok(conn) => {
+                                    let who = conn.remote_id().fmt_short().to_string();
+        println!("{who}: quadros de dados recebidos antes do \"pode falar\": {}", conn.stats().frame_rx.stream);
+        if let Err(problem) = say_go(&conn).await {
+            println!("{who}: não consegui dizer \"pode falar\": {problem}");
+            return;
         }
+                                    while let Ok((send, recv)) = conn.accept_bi().await {
+                                        tokio::spawn(answer(send, recv));
+                                    }
+                                    println!("fim de {who}: {:?}", conn.close_reason());
+                                }
+                                Err(problem) => println!("ligação que não se fez: {problem:?}"),
+                            }
+                        });
+                    }
+                }
     }
     println!(
         "total entregue ao programa: {} bytes",
         DELIVERED.load(Ordering::SeqCst)
     );
     endpoint.close().await;
+    Ok(())
+}
+
+async fn say_go(conn: &Connection) -> Fallible<()> {
+    let mut send = conn.open_uni().await?;
+    send.write_all(b"pode falar").await?;
+    send.finish()?;
+    Ok(())
+}
+
+async fn hear_go(conn: &Connection) -> Fallible<()> {
+    let mut recv = conn.accept_uni().await?;
+    if recv.read_to_end(16).await? != b"pode falar" {
+        return Err("o outro lado não disse \"pode falar\"".into());
+    }
     Ok(())
 }
 
@@ -329,6 +349,15 @@ async fn reach(options: &Options) -> Fallible<(Endpoint, Connection)> {
         path(&conn),
         group(&conn)
     );
+    if options.get("codigo").is_none() {
+        timeout(Duration::from_secs(10), hear_go(&conn))
+            .await
+            .map_err(|_| "o outro lado não disse \"pode falar\" em 10 s")??;
+        println!(
+            "o outro lado leu o grupo, aceitou e disse \"pode falar\" em {} ms",
+            started.elapsed().as_millis()
+        );
+    }
     Ok((endpoint, conn))
 }
 
@@ -453,7 +482,18 @@ async fn watch(options: Options) -> Fallible<()> {
             stream = None;
             dials += 1;
             match timeout(Duration::from_secs(10), endpoint.connect(addr, ALPN)).await {
-                Ok(Ok(next)) => conn = next,
+                Ok(Ok(next))
+                    if timeout(Duration::from_secs(10), hear_go(&next))
+                        .await
+                        .is_ok_and(|heard| heard.is_ok()) =>
+                {
+                    println!(
+                        "+{:.1} s: religado; grupo lido outra vez: {:?}",
+                        start.elapsed().as_secs_f64(),
+                        group(&next)
+                    );
+                    conn = next
+                }
                 other => {
                     println!(
                         "+{:.1} s: ainda não ({})",

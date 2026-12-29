@@ -15,6 +15,8 @@ trap 'kill $fake' EXIT
 sleep 1
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8123 ANTHROPIC_API_KEY=chave-de-mentira CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 timeout 60 claude -p --model haiku "PRIMEIRA-MENSAGEM" < /dev/null; echo "claude -p: saída $?"
+echo "== confiar na pasta, pela tela do próprio Claude, num terminal invisível"
+python3 "$here/confia.py"; echo "confiar: saída $?"
 timeout 60 claude --bg --name com-mentira --model haiku "PRIMEIRA-MENSAGEM" < /dev/null; echo "claude --bg: saída $?"
 sleep 10
 timeout 30 claude agents --json < /dev/null | tee "$HOME/agentes.json"; echo "saída $?"
