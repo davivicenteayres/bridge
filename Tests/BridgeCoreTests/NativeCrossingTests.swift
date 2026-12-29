@@ -32,6 +32,7 @@ final class FakeNativeWindows: NativeWindows {
         var bindRefusal: String?
         var seatList: String?
         var hasKiwi = true
+        var usedKiwi: Bool? = false
     }
 
     let disk: String
@@ -61,6 +62,8 @@ final class FakeNativeWindows: NativeWindows {
         default: return CommandResult(exitCode: 0)
         }
     }
+
+    func usedKiwi() async -> Bool? { state.withLock { $0.usedKiwi } }
 
     func realGit(_ arguments: [String]) async -> CommandResult {
         await LimitedRunner().run("/usr/bin/env", gitEnv(["-C", repo] + arguments), timeout: .seconds(30))
@@ -298,6 +301,8 @@ struct NativeWorld {
         agent.preset = Preset.builtIns.first
         if !hasKiwi {
             agent.seat = nil
+            agent.tab = "revisão de textos"
+            agent.handle = agent.tab
             windows.state.withLock { $0.hasKiwi = false }
             mac.state.withLock { $0.hasKiwi = false }
         }

@@ -55,7 +55,9 @@ extension CrossingEngine {
             let versions = try await ops.kiwiVersions()
             if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: false) }
         }
+        try await stillSeatless(a, on: .mac)
         try await ops.returnPreflight(r)
+        try await stillSeatless(a, on: .mac)
 
         r.phase = .returning
         r.back = WayBack(startedAt: now())

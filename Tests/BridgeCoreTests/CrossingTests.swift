@@ -14,6 +14,7 @@ final class FakeCrossingOps: CrossingOps {
         var aliveOnMac: Bool? = true
         var relation: ConversationRelation?
         var commitWarning: String?
+        var seatProblems: [String?] = []
     }
     let state = Mutex(State())
     var calls: [String] { state.withLock { $0.calls } }
@@ -50,6 +51,12 @@ final class FakeCrossingOps: CrossingOps {
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
         try call("preflight")
         return Self.files
+    }
+    func seatProblem(_ agent: CrossingAgent, on device: SessionDevice) async -> String? {
+        state.withLock { s in
+            s.calls.append("seated?\(device.rawValue)")
+            return s.seatProblems.isEmpty ? nil : s.seatProblems.removeFirst()
+        }
     }
     func holdSeat(_ agent: CrossingAgent) async throws(CrossingError) -> String {
         try call("hold", .holdSeat)

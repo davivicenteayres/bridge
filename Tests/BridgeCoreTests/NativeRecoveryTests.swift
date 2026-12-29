@@ -308,7 +308,7 @@ extension NativeWorld {
 
     @Test func aTabThatIsNotASessionNameIsLeftOut() {
         var agent = crossingAgent
-        agent.tab = "_rascunho"
+        agent.tab = "--rascunho"
         #expect(agent.problem == nil)
         #expect(agent.sessionName == nil)
         #expect(crossingAgent.sessionName == crossingAgent.tab)

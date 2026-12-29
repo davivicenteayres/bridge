@@ -3,6 +3,7 @@ import Foundation
 public protocol CrossingOps: Sendable {
     func kiwiVersions() async throws(CrossingError) -> (windows: String, mac: String)
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile]
+    func seatProblem(_ agent: CrossingAgent, on device: SessionDevice) async -> String?
 
     func holdSeat(_ agent: CrossingAgent) async throws(CrossingError) -> String
     func giveSeatBack(_ agent: CrossingAgent, token: String) async throws(CrossingError)
@@ -115,7 +116,9 @@ public actor CrossingEngine {
             let versions = try await ops.kiwiVersions()
             if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
         }
+        try await stillSeatless(a, on: .windows)
         r.files = try await ops.preflight(a)
+        try await stillSeatless(a, on: .windows)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
 
@@ -137,6 +140,11 @@ public actor CrossingEngine {
         try await step(.startOnMac, &r, onEvent) { r in r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt) }
         try await step(.waitForSeat, &r, onEvent) { _ in try await self.waitForSeat(a) }
         await arrive(&r, onEvent)
+    }
+
+    func stillSeatless(_ a: CrossingAgent, on device: SessionDevice) async throws(CrossingError) {
+        guard a.seat == nil, let why = await ops.seatProblem(a, on: device) else { return }
+        throw .refused(why, twin: false)
     }
 
     private func arrive(_ r: inout CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async {

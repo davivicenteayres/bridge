@@ -112,6 +112,17 @@ public struct WindowsCommands: Sendable {
         }
     }
 
+    public func usedKiwi() async -> Bool? {
+        struct Job: Encodable { var op = "identities" }
+        let r = await send(Job(), timeout: timeout)
+        guard r.succeeded else { return nil }
+        switch PowerShell.keyValues(r.stdout)["identities"] {
+        case "1": return true
+        case "0": return false
+        default: return nil
+        }
+    }
+
     public struct Channel: Sendable, Equatable {
         public var code: String
         public var roomId: String
@@ -274,6 +285,10 @@ public struct WindowsCommands: Sendable {
           }
           'alive' {
             if (Get-Process -Id ([int]$job.pid) -ErrorAction SilentlyContinue) { 'alive=1' } else { 'alive=0' }
+          }
+          'identities' {
+            $kept = Join-Path $env:USERPROFILE '.kiwi\\identities'
+            if (Test-Path -LiteralPath $kept) { 'identities=1' } else { 'identities=0' }
           }
           default { [Console]::Error.WriteLine('pedido desconhecido'); exit 2 }
         }

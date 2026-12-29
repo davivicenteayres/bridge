@@ -247,7 +247,7 @@ public struct BackgroundSessions: Sendable {
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid("Agente inválido: \(request.sessionID)")) }
-        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.nameProblem) {
+        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
         }
         let listed = await list()
@@ -531,6 +531,11 @@ public struct BackgroundSessions: Sendable {
 
     static func nameProblem(_ name: String) -> String? {
         isValidShortID(name) ? nil : "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
+    }
+
+    static func keptNameProblem(_ name: String) -> String? {
+        let blank = name.trimmingCharacters(in: .whitespaces).isEmpty
+        return blank || name.count > 200 || name.hasPrefix("-") || hasControl(name, allowing: []) ? "Nome de agente inválido." : nil
     }
 
     func folderProblem(_ folder: String) -> String? { Self.folderProblem(folder, on: device) }

@@ -34,8 +34,9 @@ import Testing
         #expect(back.failureValue == nil, "\(String(describing: back.failureValue))")
         #expect(FileManager.default.contents(atPath: world.windows.path(nativeConversation)) == NativeWorld.conversationBytes)
         #expect(!FileManager.default.fileExists(atPath: world.macConversation))
-        #expect(world.windows.log.filter { $0.hasPrefix("kiwi") }.isEmpty)
-        #expect(!world.mac.log.contains("mac kiwi"))
+        #expect(Set(world.windows.log.filter { $0.hasPrefix("kiwi") }) == ["kiwi seat list"])
+        #expect(world.mac.state.withLock { $0.resumedWith }.contains("revisão de textos"), "o nome livre vai junto")
+        #expect(world.windows.state.withLock { $0.resumedWith }.contains("revisão de textos"), "e volta junto")
     }
 
     @Test func aCrossingWithoutASeatThatFailsPutsTheWindowsBack() async throws {
@@ -50,7 +51,7 @@ import Testing
         guard case .failed(.startOnMac, _) = result.failureValue else { Issue.record("\(result)"); return }
         #expect(world.onWindows(nativeConversation) && !FileManager.default.fileExists(atPath: world.macConversation))
         #expect(world.windows.state.withLock { $0.session.pid } == 5151)
-        #expect(world.windows.log.filter { $0.hasPrefix("kiwi") }.isEmpty)
+        #expect(Set(world.windows.log.filter { $0.hasPrefix("kiwi") }) == ["kiwi seat list"])
         #expect(CrossingStore(folder: dir.appending(path: "crossings")).all().isEmpty)
     }
 
@@ -116,5 +117,88 @@ import Testing
     @Test func aWindowsWithoutKiwiHasNoSeatsAndOneThatFailsStillHoldsEveryoneBack() {
         #expect(WindowsSeatsRead.from(.failure(.claudeMissing)) == .off)
         #expect(WindowsSeatsRead.from(.failure(.failed("x"))).refusal != nil)
+    }
+
+    static func listed(_ session: String, pid: Int = 1) -> String {
+        #"{"version":1,"seats":[{"channel":"side-project","handle":"b1","folder":"C:\\x","session":"\#(session)","pid":\#(pid),"running":true}]}"#
+    }
+
+    @Test func aSeatThatShowsUpAtTheLastMomentStopsTheCrossingBeforeAnythingChanges() async throws {
+        for problems in [["entrou"], [nil, "entrou"]] as [[String?]] {
+            let (store, dir) = try tempCrossingStore()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let ops = FakeCrossingOps()
+            ops.state.withLock { $0.seatProblems = problems }
+            #expect(await engine(ops, store).cross(Self.noSeat()).failureValue == .refused("entrou", twin: false))
+            #expect(!ops.calls.contains("stop") && !ops.calls.contains("restart") && store.all().isEmpty)
+        }
+    }
+
+    @Test func onTheWindowsOnlyAComputerThatNeverHadTheKiwiGoesWithoutASeat() async throws {
+        let world = try await NativeWorld(hasKiwi: false)
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let agent = world.agent
+        func answer(kiwi: Bool, used: Bool?, list: String? = nil) async -> String? {
+            world.windows.state.withLock {
+                $0.hasKiwi = kiwi
+                $0.usedKiwi = used
+                $0.seatList = list
+            }
+            return await world.ops.seatProblem(agent, on: .windows)
+        }
+        #expect(await answer(kiwi: false, used: false) == nil)
+        #expect(await answer(kiwi: false, used: true) == NativeCrossingOps.lostKiwi(on: .windows))
+        #expect(await answer(kiwi: false, used: nil)?.hasPrefix("Não consegui ler os assentos") == true)
+        #expect(await answer(kiwi: true, used: true)?.hasPrefix("Não consegui ler os assentos") == true)
+        #expect(await answer(kiwi: true, used: true, list: "oi")?.contains("formato que não conheço") == true)
+        #expect(await answer(kiwi: true, used: true, list: Self.listed("outra")) == nil)
+        for list in [Self.listed(agent.sessionID), Self.listed("outra", pid: agent.pid)] {
+            #expect(await answer(kiwi: true, used: true, list: list) == NativeCrossingOps.joinedLate(agent.handle, on: .windows))
+        }
+    }
+
+    @Test func whoJoinedAChannelAfterArrivingStaysOnTheMac() async throws {
+        let world = try await NativeWorld(hasKiwi: false)
+        let (engine, dir) = try world.engine()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        _ = try await engine.cross(world.agent).get()
+        world.mac.state.withLock { $0.hasKiwi = true }
+        let back = await engine.sendBack(world.agent.sessionID)
+        #expect(back.failureValue == .refused(NativeCrossingOps.joinedLate(world.agent.handle, on: .mac), twin: false))
+        #expect(!world.mac.log.contains("mac stop") && FileManager.default.fileExists(atPath: world.macConversation))
+
+        world.mac.state.withLock { $0.hasKiwi = false }
+        try FileManager.default.createDirectory(atPath: "\(world.mac.home)/.kiwi/identities", withIntermediateDirectories: true)
+        #expect(await world.ops.seatProblem(world.agent, on: .mac) == NativeCrossingOps.lostKiwi(on: .mac))
+    }
+
+    @Test func anEmptyAgentStaysAndDoesNotHoldTheOthers() throws {
+        func ponte(_ name: String, _ shown: BackgroundSession.Shown) -> PonteAgent {
+            var agent = Agent(
+                pid: 1, block: "win-bg:\(name)", claudeSessionID: name, cwd: nativeFolder, args: "", sessionName: name)
+            agent.shown = shown
+            return PonteAgent(agent: agent)
+        }
+        let plan = CrossingPlan.make(agents: [ponte("a", .working), ponte("vazio", .ready), ponte("c", .working)])
+        #expect(plan.coming.map(\.name) == ["a", "c"])
+        #expect(plan.buttonTitle == "Trazer 2 pra cá")
+        #expect(plan.stayLines() == ["O vazio fica no Windows: \(PonteAgent.nothingToBring)"])
+    }
+
+    @Test func kiwi20261210OnTheWindowsAnd20261212OnTheMacCrossWithAChannel() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps(versions: ("2026.12.10", "2026.12.12"))
+        _ = try await engine(ops, store).cross(crossingAgent).get()
+        #expect(ops.calls.contains("hold") && !ops.calls.contains { $0.hasPrefix("seated?") })
+    }
+
+    @Test func aKeptNameMayHaveSpacesButNeverLooksLikeAnOption() {
+        for good in ["revisão de textos", "b-1"] { #expect(BackgroundSessions.keptNameProblem(good) == nil) }
+        for bad in ["", "  ", "--print", "a\nb", String(repeating: "a", count: 201)] { #expect(BackgroundSessions.keptNameProblem(bad) != nil) }
+        #expect(BackgroundSessions.nameProblem("revisão de textos") != nil)
     }
 }

@@ -58,7 +58,7 @@ public struct CrossingAgent: Sendable, Equatable {
         return nil
     }
 
-    public var sessionName: String? { BackgroundSessions.nameProblem(tab) == nil ? tab : nil }
+    public var sessionName: String? { BackgroundSessions.keptNameProblem(tab) == nil ? tab : nil }
 
     public var rejoinCommand: String? { seat.map { "kiwi join \($0.channelCode) --as \(handle)" } }
 

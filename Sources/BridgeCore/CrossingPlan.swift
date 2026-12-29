@@ -14,6 +14,8 @@ public struct PonteAgent: Sendable, Equatable, Identifiable {
     public var id: String { agent.id }
     public var name: String { agent.name }
     public var role: AgentRole? { agent.role ?? seat?.agentRole }
+    public static let nothingToBring = "ainda não recebeu nenhuma mensagem, então não tem o que levar"
+    var stays: String? { cannotMove ?? (agent.shown == .ready ? Self.nothingToBring : nil) }
     public var isIdle: Bool { seat?.state == .idle }
 
     var priority: (Int, Int) {
@@ -50,7 +52,7 @@ public struct CrossingPlan: Sendable, Equatable {
 
         var able: [PonteAgent] = []
         for agent in agents {
-            if let why = agent.cannotMove {
+            if let why = agent.stays {
                 staying.append(Staying(agent: agent, reason: .cannot(why)))
             } else {
                 able.append(agent)
