@@ -539,12 +539,13 @@ function Wait-Closed([System.Diagnostics.Process]$app, [IntPtr]$window, [string]
 
 function Test-QuitAndReopen([int]$time) {
   $realLog = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
+  $sign = "Fechar a janela"
   $started = @()
   $old = Open-Bridge
   $started += $old
   try {
-    $page = Wait-Page $old { param($seen) $seen -contains "Agentes" } "antes do 'Sair' da bandeja" $false
-    if (-not $page.Ready) { Fail-Page $page "a Bridge de verdade devia mostrar 'Agentes' antes do 'Sair'. O que ela diz: $($page.Texts -join ' | ')" }
+    $page = Wait-Page $old { param($seen) $seen -contains $sign } "antes do 'Sair' da bandeja" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "a Bridge de verdade devia mostrar o botão '$sign' antes do 'Sair'. O que ela diz: $($page.Texts -join ' | ')" }
     $old.Refresh()
     $window = $old.MainWindowHandle
     $bar = [Smoke.Snap]::FindWindow("tray_icon_app", [IntPtr]::Zero)
@@ -571,8 +572,8 @@ function Test-QuitAndReopen([int]$time) {
     $left = @($new | Where-Object { $_.HasExited })
     if ($kept.Count -ne 1) { throw "aberta duas vezes logo depois do 'Sair', devia ficar uma Bridge, e ficaram $($kept.Count). $(($new | ForEach-Object { Get-Stderr $_ }) -join "`n")" }
     if ($left[0].ExitCode -ne 0) { Stop-Exited $left[0] "das duas abertas logo depois do 'Sair', a que não ficou devia sair com 0" }
-    $page = Wait-Page $kept[0] { param($seen) $seen -contains "Agentes" } "aberta logo depois do 'Sair'" $false -Visible
-    if (-not $page.Ready) { Fail-Page $page "aberta logo depois do 'Sair', a Bridge devia aparecer com a aba 'Agentes'. O que ela diz: $($page.Texts -join ' | ')" }
+    $page = Wait-Page $kept[0] { param($seen) $seen -contains $sign } "aberta logo depois do 'Sair'" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "aberta logo depois do 'Sair', a Bridge devia aparecer com o botão '$sign'. O que ela diz: $($page.Texts -join ' | ')" }
     $said = @(Get-LinesSince $realLog $asked)
     $opened = @($said | Where-Object { $_.Contains("abriu (pid") })
     $lost = @($said | Where-Object { $_.Contains("A abertura anterior") })
