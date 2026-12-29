@@ -7,7 +7,7 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 
 use super::{
-    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NOT_AN_ORDER, OrderSigner,
+    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NOT_AN_ORDER, OrderSigner, Tally,
     UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
 };
 use crate::desk::Desk;
@@ -59,7 +59,7 @@ impl House {
         peers.add(id_of(&mac), OrderKey::new(point).unwrap());
         let identity = SecretKey::generate();
         let there = id_of(&identity);
-        let host = Host::new(Desk::new(there, peers));
+        let host = Host::new(Desk::new(there, peers), Box::new(|_: &str| {}));
         let endpoint = at_home(secured(identity, &[], host.guests())).await;
         let address = EndpointAddr::from_parts(
             endpoint.id(),
@@ -210,7 +210,10 @@ async fn the_dialer_reads_the_group_too_and_says_nothing_over_a_weak_one() {
 #[tokio::test]
 async fn a_host_cuts_a_weak_group_with_its_own_code() {
     let (mac, there) = (SecretKey::generate(), SecretKey::generate());
-    let host = Host::new(Desk::new(id_of(&there), Peers::default()));
+    let host = Host::new(
+        Desk::new(id_of(&there), Peers::default()),
+        Box::new(|_: &str| {}),
+    );
     let builder = secured(there.clone(), &[], host.guests());
     let endpoint = at_home(builder.crypto_provider(old_cipher())).await;
     let address = EndpointAddr::from_parts(
@@ -257,4 +260,38 @@ async fn a_relay_outside_the_list_is_never_dialed() {
     let refused = Caller::dial(&endpoint, address, &[ours]).await.err();
     assert_eq!(refused, Some(CallError::ForeignRelay));
     assert_eq!(machine_of(&endpoint), id_of(&house.mac));
+}
+
+#[tokio::test]
+async fn every_line_that_fails_is_counted_by_why_and_never_by_address() {
+    let house = House::new().await;
+    let endpoint = house.door(SecretKey::generate()).await;
+    assert!(house.call(&endpoint).await.is_err());
+    let TransportAddr::Ip(door) = house.address.addrs.first().unwrap() else {
+        panic!("the house only has an IP address");
+    };
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for number in 0..64u8 {
+        let mut packet = vec![number.wrapping_mul(37); 1200];
+        packet[..5].copy_from_slice(&[0xC0, 0, 0, 0, 1]);
+        packet[5..14].copy_from_slice(&[8, number, 2, 3, 4, 5, 6, 7, 8]);
+        packet[14..18].copy_from_slice(&[0, 0, 0x44, 0x9E]);
+        socket.send_to(&packet, door).await.unwrap();
+    }
+    let mut seen = Tally::default();
+    for _ in 0..100 {
+        let more = house.host.guests().take_missed();
+        seen.strangers += more.strangers;
+        seen.unproven += more.unproven;
+        if seen.unproven > 0 && seen.strangers > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(seen.strangers, 1);
+    assert!(seen.unproven > 0, "{seen:?}");
+    let line = seen.line().unwrap();
+    assert!(line.contains("1 de computador fora da lista"), "{line}");
+    assert!(!line.contains("127.0.0.1"));
+    assert_eq!(Tally::default().line(), None);
 }

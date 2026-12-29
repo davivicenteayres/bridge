@@ -3,16 +3,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use iroh::Endpoint;
-use iroh::endpoint::{Connection, Incoming};
+use iroh::endpoint::{ConnectingError, Connection, Incoming};
 use tokio::sync::Semaphore;
-use tokio::time::timeout;
+use tokio::time::{MissedTickBehavior, interval, timeout};
 
-use super::{Answer, FORGOTTEN, Guests, NOT_AN_ORDER, PATIENCE, Said, Seen, held, peer_of};
+use super::{
+    Answer, FORGOTTEN, Guests, NOT_AN_ORDER, PATIENCE, Said, Seen, TELL_EVERY, held, peer_of,
+};
 use crate::desk::{Desk, Line, Moment};
 use crate::order::{Action, MAX_ORDER_BYTES, Order};
 use crate::peers::MachineId;
 
 const MAX_LINES: usize = 32;
+
+pub type Journal = Box<dyn Fn(&str) + Send + Sync>;
 
 pub struct Host {
     desk: Mutex<Desk>,
@@ -20,16 +24,18 @@ pub struct Host {
     open: Mutex<BTreeMap<u64, Connection>>,
     count: AtomicU64,
     room: Arc<Semaphore>,
+    journal: Journal,
 }
 
 impl Host {
-    pub fn new(desk: Desk) -> Arc<Self> {
+    pub fn new(desk: Desk, journal: Journal) -> Arc<Self> {
         Arc::new(Self {
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
             count: AtomicU64::new(0),
             room: Arc::new(Semaphore::new(MAX_LINES)),
+            journal,
         })
     }
 
@@ -38,8 +44,19 @@ impl Host {
     }
 
     pub async fn serve(self: Arc<Self>, endpoint: Endpoint) {
-        while let Some(incoming) = endpoint.accept().await {
+        let mut tick = interval(TELL_EVERY);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            let incoming = tokio::select! {
+                incoming = endpoint.accept() => incoming,
+                _ = tick.tick() => {
+                    self.tell_missed();
+                    continue;
+                }
+            };
+            let Some(incoming) = incoming else { break };
             let Ok(place) = Arc::clone(&self.room).try_acquire_owned() else {
+                self.guests.miss(|tally| &mut tally.full);
                 incoming.refuse();
                 continue;
             };
@@ -48,6 +65,13 @@ impl Host {
                 host.attend(incoming).await;
                 drop(place);
             });
+        }
+        self.tell_missed();
+    }
+
+    fn tell_missed(&self) {
+        if let Some(line) = self.guests.take_missed().line() {
+            (self.journal)(&line);
         }
     }
 
@@ -62,8 +86,18 @@ impl Host {
     }
 
     async fn attend(&self, incoming: Incoming) {
-        let Ok(Ok(connection)) = timeout(PATIENCE, incoming).await else {
-            return;
+        let connection = match timeout(PATIENCE, incoming).await {
+            Ok(Ok(connection)) => connection,
+            Ok(Err(why)) => {
+                if !matches!(why, ConnectingError::LocallyRejected { .. }) {
+                    self.guests.miss(|tally| &mut tally.unproven);
+                }
+                return;
+            }
+            Err(_) => {
+                self.guests.miss(|tally| &mut tally.late);
+                return;
+            }
         };
         let line = Line {
             peer: peer_of(&connection),

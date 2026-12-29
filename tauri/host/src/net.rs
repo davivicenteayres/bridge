@@ -14,11 +14,13 @@ use crate::peers::MachineId;
 
 mod caller;
 mod host;
+mod tally;
 #[cfg(test)]
 mod tests;
 
 pub use caller::{CallError, Caller, OrderSigner};
-pub use host::Host;
+pub use host::{Host, Journal};
+pub use tally::{TELL_EVERY, Tally};
 
 pub const ALPN: &[u8] = b"kiwibridge/host/1";
 pub const UNKNOWN_MACHINE: u32 = 41;
@@ -55,19 +57,35 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Guests(Arc<Mutex<BTreeSet<MachineId>>>);
+pub struct Guests {
+    machines: Arc<Mutex<BTreeSet<MachineId>>>,
+    missed: Arc<Mutex<Tally>>,
+}
 
 impl Guests {
     pub fn new(machines: impl IntoIterator<Item = MachineId>) -> Self {
-        Self(Arc::new(Mutex::new(machines.into_iter().collect())))
+        Self {
+            machines: Arc::new(Mutex::new(machines.into_iter().collect())),
+            missed: Arc::default(),
+        }
     }
 
     pub fn has(&self, machine: MachineId) -> bool {
-        held(&self.0).contains(&machine)
+        held(&self.machines).contains(&machine)
+    }
+
+    fn miss(&self, count: impl FnOnce(&mut Tally) -> &mut u32) {
+        let mut tally = held(&self.missed);
+        let one = count(&mut tally);
+        *one = one.saturating_add(1);
+    }
+
+    pub fn take_missed(&self) -> Tally {
+        std::mem::take(&mut held(&self.missed))
     }
 
     pub fn remove(&self, machine: MachineId) {
-        held(&self.0).remove(&machine);
+        held(&self.machines).remove(&machine);
     }
 }
 
@@ -77,12 +95,14 @@ struct Gate(Guests);
 impl EndpointHooks for Gate {
     async fn after_handshake<'a>(&'a self, line: &'a Connection) -> AfterHandshakeOutcome {
         if group_of(line) != Some(GROUP) {
+            self.0.miss(|tally| &mut tally.weak);
             return AfterHandshakeOutcome::Reject {
                 error_code: WEAK_GROUP.into(),
                 reason: b"weak group".to_vec(),
             };
         }
         if !self.0.has(peer_of(line)) {
+            self.0.miss(|tally| &mut tally.strangers);
             return AfterHandshakeOutcome::Reject {
                 error_code: UNKNOWN_MACHINE.into(),
                 reason: b"unknown machine".to_vec(),

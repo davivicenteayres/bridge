@@ -66,7 +66,10 @@ async fn host(address: &str, seconds: u64, callers: &[String]) -> Fallible<()> {
         peers.add(MachineId::new(id), key);
     }
     let identity = SecretKey::generate();
-    let host = Host::new(Desk::new(id_of(&identity), peers));
+    let host = Host::new(
+        Desk::new(id_of(&identity), peers),
+        Box::new(|line| println!("{line}")),
+    );
     let endpoint = open(secured(identity, &relays(), host.guests())).await?;
     fs::write(address, serde_json::to_string(&endpoint.addr())?)?;
     println!("the host is up on {}", std::env::consts::OS);
@@ -75,6 +78,7 @@ async fn host(address: &str, seconds: u64, callers: &[String]) -> Fallible<()> {
         Arc::clone(&host).serve(endpoint.clone()),
     );
     println!("the host stopped by itself: {}", served.await.is_ok());
+    println!("missed: {:?}", host.guests().take_missed());
     endpoint.close().await;
     Ok(())
 }
