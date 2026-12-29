@@ -3,13 +3,12 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
 needs() {
-  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg unit "${4:-success}" --arg prints "${5:-$3}" '{
-    app: {result: "success", outputs: {}},
+  jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" '{
     changes: {result: $changes, outputs: (if $decided == "" then {} else {tauri: $decided} end)},
+    mac: {result: $mac, outputs: {prints: "success"}},
     prints: {result: $prints, outputs: {}},
     static: {result: "success", outputs: {}},
-    tauri: {result: $tauri, outputs: {}},
-    unit: {result: $unit, outputs: {}}
+    tauri: {result: $tauri, outputs: {}}
   }'
 }
 ok() {
@@ -31,14 +30,17 @@ ok falha "pulado e o changes não disse nada" "$(needs success "" skipped)"
 ok falha "o tauri falhou" "$(needs success true failure)"
 ok falha "o tauri foi cancelado" "$(needs success true cancelled)"
 ok falha "o tauri falhou num PR sem tauri" "$(needs success false failure)"
-ok falha "o test / unit falhou" "$(needs success false skipped failure)"
-ok falha "o test / unit foi pulado" "$(needs success false skipped skipped)"
+for result in failure skipped cancelled; do
+  ok falha "o mac / tests and app deu $result num PR sem tauri" "$(needs success false skipped "$result")"
+  ok falha "o mac / tests and app deu $result e o resto passou, com os pares" "$(needs success true success "$result" success)"
+done
 ok falha "o changes foi pulado" "$(needs skipped false skipped)"
 ok falha "os pares do Mac e do Windows falharam" "$(needs success true success success failure)"
 ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
 ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
 ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
-ok falha "falta um job" "$(needs success true success | jq 'del(.unit)')"
+ok falha "falta um job" "$(needs success true success | jq 'del(.mac)')"
+ok falha "os dois jobs antigos no lugar do mac" "$(needs success true success | jq '.unit = .mac | .app = .mac | del(.mac)')"
 ok falha "job a mais" "$(needs success true success | jq '.novo = {result: "success", outputs: {}}')"
 ok falha "lista vazia" "{}"
 ok falha "não é JSON" "isto não é json"
@@ -85,11 +87,39 @@ grep -q 'weigh-tauri.ps1' <<<"$tauri_job" || broken "a pesagem do Windows fica n
 grep -q 'trace-tauri.ps1' <<<"$tauri_job" || broken "o trace de fluidez do Windows fica no tauri / windows"
 grep -q 'scripts/size-tauri.ps1' <<<"$tauri_job" || broken "o tamanho do instalador e da pasta instalada passa pela régua no tauri / windows"
 grep -q 'scripts/test-ruler.ps1' <<<"$tauri_job" || broken "o teste da régua roda no tauri / windows"
-[ "$ci_ok_needs" = "    needs: [changes, static, unit, app, tauri, prints]" ] || broken "o ci-ok espera só changes, static, unit, app, tauri e prints: $ci_ok_needs"
+[ "$ci_ok_needs" = "    needs: [changes, static, mac, tauri, prints]" ] || broken "o ci-ok espera só changes, static, mac, tauri e prints: $ci_ok_needs"
 prints_job=$(job prints)
-grep -q 'needs: \[app, tauri\]' <<<"$prints_job" || broken "o prints / pairs espera o app (os prints do Mac) e o tauri (os do Windows)"
+grep -q 'needs: \[mac, tauri\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
+grep -qF "    if: \${{ !cancelled() && needs.mac.outputs.prints == 'success' && needs.tauri.result == 'success' }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063)"
 grep -q 'side-by-side.swift' <<<"$prints_job" || broken "o prints / pairs monta os pares com o scripts/side-by-side.swift"
-grep -q 'prints-app.sh' <<<"$(job app)" || broken "o build / app grava os prints do Mac (scripts/prints-app.sh)"
+
+on_xcode=$(awk '/^  [a-z-]+:$/ { name = $1; sub(":", "", name) } /^    runs-on: xcode-27$/ { print name }' "$yml" | sort | tr '\n' ' ')
+[ "$on_xcode" = "mac " ] || broken "um job só usa o xcode-27, que quase não tem vaga: o mac / tests and app (T12063): $on_xcode"
+grep -q '^    runs-on: ubuntu-latest$' <<<"$(job static)" || broken "o repo / static roda num Linux, que tem vaga (T12023)"
+grep -q 'swift' <<<"$(job static)" && broken "o repo / static não usa Swift: o que precisa dele fica no mac / tests and app (T12023)"
+grep -q '^    runs-on: macos-26$' <<<"$(job prints)" || broken "o prints / pairs roda no macos-26, porque usa o CoreGraphics (T12023)"
+mac_job=$(job mac)
+[ "$(grep -c 'DEVELOPER_DIR:' "$yml")" = 1 ] && grep -qE '^      DEVELOPER_DIR: /Applications/Xcode_[0-9.]+\.app/Contents/Developer$' <<<"$mac_job" || broken "o DEVELOPER_DIR vale só no mac / tests and app, e fixa o Xcode"
+grep -qF '      prints: ${{ steps.prints_mac.outcome }}' <<<"$mac_job" || broken "o mac / tests and app diz ao prints / pairs se gravou os prints"
+grep -q 'continue-on-error' <<<"$mac_job" && broken "nenhum passo do mac / tests and app esconde a falha com continue-on-error"
+mac_step() {
+  local after=$1 run=$2 got
+  got=$(awk -v run="        run: $run" '
+    /^      - / { cond = "" }
+    /^        if: / { cond = $0; sub("^        if: ", "", cond) }
+    $0 == run { print cond; exit }' <<<"$mac_job")
+  [ "$got" = "\${{ !cancelled() && steps.$after.outcome == 'success' }}" ] || broken "o passo '$run' do mac / tests and app roda sempre que o $after passou, mesmo com outro passo vermelho: '$got'"
+}
+mac_step toolchain "swift format lint --strict -r Sources Tests"
+mac_step toolchain scripts/test-format-rule.sh
+mac_step toolchain scripts/check-privileged-deps.sh
+mac_step toolchain "swift build"
+mac_step build "swift test"
+mac_step toolchain "scripts/smoke-app.sh 10"
+mac_step app scripts/prints-app.sh
+for id in toolchain build app prints_mac; do
+  [ "$(grep -c "^        id: $id\$" <<<"$mac_job")" = 1 ] || broken "o mac / tests and app tem um passo só com o id $id"
+done
 
 pack() {
   local want=$1 what=$2
