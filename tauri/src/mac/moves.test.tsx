@@ -407,7 +407,7 @@ test("the choice says what stops and what stays, and both kinds ask the Mac for 
   expect(parkMessage(2, 1, 180)).toStartWith("Os 2 agentes em segundo plano do Mac param");
   expect(parkMessage(2, 1, 180)).toContain("O aberto num terminal fica ligado.");
   expect(parkMessage(1, 3, 180)).toStartWith(
-    "O agente em segundo plano do Mac para, e o assento dele",
+    "O agente em segundo plano do Mac para, e volta de onde parou",
   );
   expect(parkMessage(1, 3, 180)).toContain("Os 3 abertos num terminal ficam ligados.");
   expect(parkMessage(1, 0, 180)).not.toContain("terminal");

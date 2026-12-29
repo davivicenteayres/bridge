@@ -70,9 +70,9 @@ test("the confirmation names each side, warns about the Hello and has Cancelar i
     [
       "No Mac: @exp.",
       "No Windows: @b1, @b2, web-server-rev, e o Windows fica livre.",
-      "São os agentes em segundo plano (claude --bg), inclusive as do Channels.",
+      "São os agentes em segundo plano (claude --bg).",
       "Ficam ligados os abertos num terminal: notas.",
-      'O assento de cada um no canal fica guardado e volta no "Retomar".',
+      'O "Retomar" traz cada um de volta de onde parou.',
       "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum.",
     ].join("\n\n"),
   );

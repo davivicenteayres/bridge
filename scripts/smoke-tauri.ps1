@@ -612,6 +612,19 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  foreach ($section in @("agents", "bridge", "presets", "settings")) {
+    $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
+    try {
+      $page = Wait-Page $alone { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-no-channels, na aba '$section'"
+      Save-Screen (Join-Path $shots "bridge-windows-$section-sem-channels-$sha.png")
+      if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
+      $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
+      if ($said.Count -gt 0) { Fail-Page $page "sem o Channels, a aba '$section' ainda fala dele: $($said -join ' | ')" }
+    }
+    finally {
+      if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
+    }
+  }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {
     $item = "Copiar a pasta"

@@ -79,8 +79,8 @@ export function parkMessage(
 ): string {
   const parts = [
     background === 1
-      ? "O agente em segundo plano do Mac para, e o assento dele no canal fica guardado pra religar."
-      : `Os ${background} agentes em segundo plano do Mac param, e o assento de cada um no canal fica guardado pra religar.`,
+      ? "O agente em segundo plano do Mac para, e volta de onde parou quando você religar."
+      : `Os ${background} agentes em segundo plano do Mac param, e cada um volta de onde parou quando você religar.`,
   ];
   if (inTerminal > 0) {
     parts.push(

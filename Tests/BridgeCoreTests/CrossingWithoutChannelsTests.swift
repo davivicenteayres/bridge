@@ -114,7 +114,7 @@ import Testing
     }
 
     @Test func aWindowsWithoutKiwiHasNoSeatsAndOneThatFailsStillHoldsEveryoneBack() {
-        #expect(WindowsSeatsRead.from(.failure(.claudeMissing)) == .read(ChannelSeats(seats: [])))
+        #expect(WindowsSeatsRead.from(.failure(.claudeMissing)) == .off)
         #expect(WindowsSeatsRead.from(.failure(.failed("x"))).refusal != nil)
     }
 }

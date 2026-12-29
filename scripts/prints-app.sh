@@ -81,6 +81,9 @@ shoot agents light "bridge-mac-agents-light-sunlit-parchment-$sha.png" --demo-co
 shoot agents dark "bridge-mac-agents-dark-cathode-amber-$sha.png" --demo-color-theme cathode-amber --demo-failed
 shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-theme ember-hollow --demo-failed
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
+for section in agents bridge presets requests settings; do
+  shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
+done
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose --demo-scroll-to appearance-dark
 shoot settings dark "bridge-mac-appearance-dark-$sha.png" --demo-scroll-to appearance-dark
 shoot settings light "bridge-mac-appearance-light-$sha.png" --demo-scroll-to appearance-light

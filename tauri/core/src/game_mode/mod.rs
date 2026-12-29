@@ -65,11 +65,11 @@ impl ModeStep {
         match self {
             Self::ListSessions => "Ver os agentes abertos",
             Self::WaitTurns => "Esperar os turnos acabarem",
-            Self::HoldSeats => "Segurar os assentos no canal",
+            Self::HoldSeats => "Impedir que acordem sozinhos",
             Self::StopSessions => "Parar os agentes",
             Self::StopSupervisor => "Liberar a memória do Windows",
             Self::ResumeSessions => "Retomar os agentes",
-            Self::ReleaseSeats => "Devolver os assentos no canal",
+            Self::ReleaseSeats => "Soltar os agentes segurados",
         }
     }
 
@@ -665,7 +665,7 @@ impl GameMode {
                 problems.join("; ")
             ))
         } else if held == 0 {
-            StepState::Skipped("Nenhum agente com assento no canal".to_owned())
+            StepState::Skipped("Nada acorda os agentes parados.".to_owned())
         } else {
             StepState::Done(Some(format!("{held} segurados")))
         };
@@ -858,7 +858,7 @@ impl GameMode {
         if seated.is_empty() {
             emit(ModeEvent::Step {
                 step: ModeStep::ReleaseSeats,
-                state: StepState::Skipped("Nenhum assento segurado".to_owned()),
+                state: StepState::Skipped("Nenhum agente segurado".to_owned()),
             });
         } else {
             emit(ModeEvent::Step {

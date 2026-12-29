@@ -6,9 +6,16 @@ import { usePresets } from "../presets/presets.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 import type { Demo } from "../shell/places.ts";
 
-export function LivePresetsTab({ here }: { here: Here }) {
+export function LivePresetsTab({ here, channels }: { here: Here; channels: boolean }) {
   const { presets, actions } = usePresets();
-  return <PresetsScreen presets={presets} actions={actions} onMac={hereComputer(here) === "mac"} />;
+  return (
+    <PresetsScreen
+      presets={presets}
+      actions={actions}
+      onMac={hereComputer(here) === "mac"}
+      channels={channels}
+    />
+  );
 }
 
 export function PresetsTab({ demo }: { demo: Demo }) {

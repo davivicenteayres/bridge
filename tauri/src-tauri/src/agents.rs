@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
-use bridge_core::demo::{self, DEMO_KIWI};
+use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
@@ -71,7 +71,7 @@ impl Agents {
     pub fn demo(runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
-            kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            kiwi: Kiwi::new(demo::demo_kiwi(std::env::args()), runner),
             demo: true,
             launcher: Arc::new(NoTerminal),
             desktop: Arc::new(demo::DemoDesktop),

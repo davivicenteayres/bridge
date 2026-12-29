@@ -346,6 +346,15 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
+pub const DEMO_NO_CHANNELS_FLAG: &str = "--demo-no-channels";
+
+pub fn demo_kiwi<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    arguments
+        .into_iter()
+        .all(|argument| argument.as_ref() != DEMO_NO_CHANNELS_FLAG)
+        .then(|| DEMO_KIWI.to_owned())
+}
+
 pub const DEMO_FREE_FLAG: &str = "--demo-free";
 
 pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
@@ -1393,6 +1402,12 @@ mod tests {
         let b2 = ago(&shown.background[1], after).expect("b2 is running");
         assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
         assert_eq!(shown.background[2].running_since_ms, None);
+    }
+
+    #[test]
+    fn the_demo_has_the_channels_unless_the_flag_takes_it_away() {
+        assert_eq!(demo_kiwi(["bridge", "--demo"]).as_deref(), Some(DEMO_KIWI));
+        assert_eq!(demo_kiwi(["bridge", "--demo", "--demo-no-channels"]), None);
     }
 
     #[tokio::test]

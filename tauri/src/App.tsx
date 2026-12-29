@@ -36,12 +36,14 @@ import { SettingsTab } from "./tabs/SettingsTab.tsx";
 function Content({
   tab,
   here,
+  channels,
   link,
   marked,
   asks,
 }: {
   tab: TabId;
   here: Here;
+  channels: boolean;
   link: EloLinkState | null;
   marked: string | null;
   asks: TrayAsks;
@@ -52,7 +54,7 @@ function Content({
     case "bridge":
       return <LiveBridgeTab here={here} demo={demo} asks={asks} />;
     case "presets":
-      return <LivePresetsTab here={here} />;
+      return <LivePresetsTab here={here} channels={channels} />;
     case "requests":
       return <LiveRequestsTab marked={marked} />;
     case "history":
@@ -133,7 +135,14 @@ export function Shell({
           {ownFrame ? <WindowCorner /> : null}
         </WindowRow>
         <main className="scroll" role="tabpanel" aria-label={title}>
-          <Content tab={tab} here={here} link={link} marked={focus?.request ?? null} asks={asks} />
+          <Content
+            tab={tab}
+            here={here}
+            channels={status.channels}
+            link={link}
+            marked={focus?.request ?? null}
+            asks={asks}
+          />
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
       </div>
