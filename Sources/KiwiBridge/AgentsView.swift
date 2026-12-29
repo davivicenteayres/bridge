@@ -319,8 +319,11 @@ struct AgentRow: View {
                 .accessibilityLabel("Ir pro terminal")
                 .help("Traz pra frente a janela e a aba do terminal onde esse agente roda")
             }
-            if let session = model.session(of: agent, on: computer), SessionEnd.canEnd(session) {
-                EndSessionButton(session: session, computer: computer, seat: seat)
+            if let session = model.session(of: agent, on: computer) {
+                MessageButton(session: session, computer: computer)
+                if SessionEnd.canEnd(session) {
+                    EndSessionButton(session: session, computer: computer, seat: seat)
+                }
             }
         }
     }
@@ -437,6 +440,7 @@ struct SessionRow: View {
             .disabled(session.attachID == nil)
             .accessibilityLabel(openLabel)
             .help(openHelp)
+            MessageButton(session: session, computer: computer)
             if SessionEnd.canEnd(session) {
                 EndSessionButton(session: session, computer: computer, seat: model.seat(of: session, on: computer))
             }

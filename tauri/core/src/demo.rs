@@ -19,7 +19,7 @@ use crate::mac_view::{
     MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
-use crate::sessions::Sessions;
+use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
 
@@ -450,7 +450,7 @@ fn demo_sessions_at(computer: Computer, runner: Arc<dyn CommandRunner>, home: &P
     if home.is_dir() {
         host.home = home.to_str().map(str::to_owned);
     }
-    Sessions::new(host, runner)
+    Sessions::new(host, runner).with_typer(Arc::new(SaysSent))
 }
 
 pub fn demo_game_mode(

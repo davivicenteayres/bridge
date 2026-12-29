@@ -6,8 +6,8 @@ use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
-    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
-    Sessions, Woken,
+    self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
+    Session, SessionResume, Sessions, Woken,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
@@ -200,6 +200,20 @@ pub async fn end_agent(
         &session,
         agents.sessions.computer(),
     ))
+}
+
+#[tauri::command]
+pub async fn send_message(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    session_id: String,
+    text: String,
+) -> Result<MessageAnswer, String> {
+    Ok(match refuse_parked(&game, Some(&session_id)) {
+        Err(why) => MessageOutcome::NotDelivered(why),
+        Ok(()) => agents.sessions.send(&text, &session_id).await,
+    }
+    .answer())
 }
 
 #[tauri::command]

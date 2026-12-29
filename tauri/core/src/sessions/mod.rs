@@ -2,6 +2,7 @@ mod accept;
 pub(crate) mod checks;
 mod fresh;
 mod launch;
+mod message;
 mod pty;
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,9 @@ pub use launch::{
     NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
     powershell_command, request, suggest_name, suggested_name,
+};
+pub use message::{
+    MessageAnswer, MessageOutcome, MessageTyper, PtyTyper, SaysSent, Tone, TypeFuture,
 };
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
 
@@ -249,6 +253,7 @@ pub struct Sessions {
     host: ClaudeHost,
     runner: Arc<dyn CommandRunner>,
     accepter: Arc<dyn WarningAccepter>,
+    typer: Arc<dyn MessageTyper>,
     config: SessionsConfig,
 }
 
@@ -258,6 +263,7 @@ impl Sessions {
             host,
             runner,
             accepter: Arc::new(NoAccepter),
+            typer: Arc::new(PtyTyper),
             config: SessionsConfig::default(),
         }
     }
@@ -271,6 +277,12 @@ impl Sessions {
     #[must_use]
     pub fn with_accepter(mut self, accepter: Arc<dyn WarningAccepter>) -> Self {
         self.accepter = accepter;
+        self
+    }
+
+    #[must_use]
+    pub fn with_typer(mut self, typer: Arc<dyn MessageTyper>) -> Self {
+        self.typer = typer;
         self
     }
 
