@@ -61,6 +61,16 @@ struct Tone: ShapeStyle {
     }
 }
 
+struct ChannelsTint: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        Color(hex: environment.colorScheme == .dark ? 0xC4B5FD : 0x6D4FC9)
+    }
+}
+
+extension ShapeStyle where Self == ChannelsTint {
+    static var channels: ChannelsTint { ChannelsTint() }
+}
+
 extension ShapeStyle where Self == Tone {
     static var live: Tone { Tone(name: .live) }
     static var decide: Tone { Tone(name: .decide) }

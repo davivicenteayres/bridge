@@ -176,11 +176,11 @@ O dono abriu a fase da "cara do Mac" (#2818) com um documento de sugestões, esc
 | Mola ao abrir e fechar painel | A folha, a confirmação e o cartão por cima abrem e fecham de uma vez | Cada um perdia 9 a 10 quadros, e efeito que engasga sai (#8013, #8232, #174) |
 | Medir a fluidez pelo DevTools, com a CPU reduzida 4× | Medida de dentro da página, na demonstração, sem reduzir a CPU | O WebView2 não abriu a porta de depuração no CI, e o runner, sem GPU e com 2 núcleos, já é a máquina fraca (#7532, #7577) |
 
-Diferente do documento, sem decisão escrita (o dono julga no lado a lado, #12174):
+Diferente do documento, e o dono aceitou como está: viu os quatro pontos com o Mac e o Windows lado a lado, e disse que é o mesmo produto (#12257, #12436):
 
-| O documento sugeria | O que está hoje |
+| O documento sugeria | O que ficou |
 |---|---|
-| Comparar 2 ou 3 fontes lado a lado com o Mac | Só a `Segoe UI Variable`, sem comparação registrada |
-| Avaliar se a refração na borda do vidro vale o custo | Sem refração, e sem avaliação registrada |
+| Comparar 2 ou 3 fontes lado a lado com o Mac | Só a `Segoe UI Variable` |
+| Avaliar se a refração na borda do vidro vale o custo | Sem refração |
 | Letras um pouco mais juntas em todo o texto | Só no título da página |
 | Vermelho `#ff453a` no escuro | `#ff6b6b` |
