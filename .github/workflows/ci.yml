@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Rodar também o job do Mac. Sem ele é um ensaio, que não vale pra merge
+        type: boolean
+        default: true
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -51,6 +56,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           FROM: ${{ github.event.pull_request.base.sha || github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REHEARSAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac }}
         run: |
           mac=$(scripts/ci-mac-decide.sh "$EVENT" "$FROM" "$HEAD_SHA")
           echo "mac=$mac" >> "$GITHUB_OUTPUT"
@@ -482,7 +488,7 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
 
   ci-ok:
-    name: ci-ok
+    name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
     needs: [changes, static, mac, tauri-build, tauri-checks, tauri-smoke, tauri-weigh, prints, host]
     if: always()
     runs-on: ubuntu-latest

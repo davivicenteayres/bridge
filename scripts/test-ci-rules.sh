@@ -141,6 +141,10 @@ grep -qE '^  tauri-macos|bundle: app' "$yml" && broken "não há job de Tauri no
 in_job() {
   grep -qF -- "$2" <<<"$(job "$1")" || broken "falta no $1: $2"
 }
+rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
+in_job changes "REHEARSAL: \${{ $rehearsal }}"
+in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
+[ "$(grep -A7 '^  workflow_dispatch:$' "$yml" | grep -c '^        default: true$')" = 1 ] || broken "sem dizer nada, o pedido à mão roda o Mac"
 mac_body=$(job mac)
 grep -q '^    needs: changes$' <<<"$mac_body" && grep -q "^    if: needs.changes.outputs.mac == 'true'$" <<<"$mac_body" || broken "o mac / tests and app só é pulado quando o changes diz que não precisa (T13062)"
 grep -A1 'steps.tree.outputs.tree' <<<"$mac_body" | grep -q 'mac-tree.txt' || broken "o mac / tests and app deixa a prova mac-tree-<árvore> do que passou (T13062)"
@@ -313,6 +317,10 @@ in_repo rm -q tauri/a.rs
 in_repo commit -qm apaga
 decide true "a comparação é com a prova, de uma vez" push "$(in_repo rev-parse HEAD)"
 decide true "pedido à mão, antes de instalar" workflow_dispatch "$first"
+REHEARSAL=false decide true "pedido à mão, com o Mac" workflow_dispatch "$first"
+REHEARSAL=true decide false "um ensaio pedido à mão, sem Mac" workflow_dispatch "$first"
+REHEARSAL=true decide true "só o pedido à mão pode ser ensaio: num push, não" push "$after"
+REHEARSAL=true decide true "nem num PR" pull_request "$windows" "$moved"
 decide true "um evento que ninguém previu" schedule "$first"
 decide true "um commit que não existe" push 0000000000000000000000000000000000000000
 

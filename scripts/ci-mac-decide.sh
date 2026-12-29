@@ -27,5 +27,9 @@ case $event in
     fi
     why true "desde o ${commit:0:7}, o último que passou no Mac, mudou algo que o Mac lê ou pode ler: ele roda."
     ;;
+  workflow_dispatch)
+    [ "${REHEARSAL:-}" != true ] || why false "ensaio pedido à mão, sem Mac: não vale pra merge."
+    why true "pedido à mão: o Mac roda."
+    ;;
   *) why true "evento '$event': o Mac roda." ;;
 esac
