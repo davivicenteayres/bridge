@@ -108,7 +108,7 @@ extension CrossingEngine {
         _ body: (inout CrossingRecord) async throws -> Void
     ) async throws(CrossingError) {
         if Task.isCancelled { throw .cancelled }
-        if r.agent.seat == nil, name.needsSeat {
+        if !name.applies(to: r.agent) {
             r.back!.done.append(name)
             return
         }
@@ -138,7 +138,7 @@ extension CrossingEngine {
         let steps = Array((back.done + partial).reversed())
         if steps.contains(.moveConversation), let why = await undoBlocker(r) { return [why] }
         for name in steps {
-            if a.seat != nil || !name.needsSeat { onEvent?(.undoing(name)) }
+            if name.applies(to: a) { onEvent?(.undoing(name)) }
             do {
                 switch name {
                 case .preflight, .cleanUp:

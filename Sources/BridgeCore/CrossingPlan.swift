@@ -4,11 +4,13 @@ public struct PonteAgent: Sendable, Equatable, Identifiable {
     public var agent: Agent
     public var seat: ChannelSeat?
     public var cannotMove: String?
+    public var filesStay: Bool
 
-    public init(agent: Agent, seat: ChannelSeat? = nil, cannotMove: String? = nil) {
+    public init(agent: Agent, seat: ChannelSeat? = nil, cannotMove: String? = nil, filesStay: Bool = false) {
         self.agent = agent
         self.seat = seat
         self.cannotMove = cannotMove
+        self.filesStay = filesStay
     }
 
     public var id: String { agent.id }
@@ -79,6 +81,14 @@ public struct CrossingPlan: Sendable, Equatable {
         case 1: "Trazer o \(coming[0].name) pra cá"
         default: "Trazer \(coming.count) pra cá"
         }
+    }
+
+    public var filesLine: String? { Self.filesLine(coming.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem") }
+
+    public static func filesLine(_ names: [String], on origin: String, verb: String) -> String? {
+        guard !names.isEmpty else { return nil }
+        let owners = names.count == 1 ? "do \(names[0])" : names.dropLast().map { "do \($0)" }.joined(separator: ", ") + " e do \(names[names.count - 1])"
+        return "Os arquivos \(owners) ficam no \(origin). Só a conversa \(verb)."
     }
 
     public func stayLines(other: String = "Windows") -> [String] {

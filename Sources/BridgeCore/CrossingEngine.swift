@@ -183,7 +183,7 @@ public actor CrossingEngine {
         _ body: (inout CrossingRecord) async throws -> Void
     ) async throws(CrossingError) {
         if Task.isCancelled { throw .cancelled }
-        if r.agent.seat == nil, name.needsSeat {
+        if !name.applies(to: r.agent) {
             r.done.append(name)
             return
         }
@@ -238,7 +238,7 @@ public actor CrossingEngine {
             return ([why], nil, [])
         }
         for name in steps {
-            if a.seat != nil || !name.needsSeat { onEvent?(.undoing(name)) }
+            if name.applies(to: a) { onEvent?(.undoing(name)) }
             do {
                 switch name {
                 case .preflight, .waitForSeat, .releaseWindows:

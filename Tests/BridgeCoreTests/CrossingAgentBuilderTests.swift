@@ -182,6 +182,32 @@ private func tempURL(_ name: String) -> URL {
         #expect(try await b.build(agent(), seat: seat, presets: Preset.builtIns, stayHere: stay).get().neverLeaves)
     }
 
+    @Test func whoLivesInTheDefaultFolderGoesToTheOneOnTheMacWithNothingSetUp() async throws {
+        func b64(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+        let answer = CommandResult(exitCode: 0, stdout: "folder=\(b64(#"C:\Users\dev\Bridge"#))\r\nhome=\(b64(#"C:\Users\dev"#))\r\n")
+        var (b, _) = try builder(answer, folders: [:])
+        b.standard = DefaultFolderStore(url: tempURL("default-folder.json"), home: URL(fileURLWithPath: "/Users/dev"))
+        let crossing = try await b.build(
+            agent(cwd: #"C:\Users\dev\Bridge"#), seat: nil, presets: Preset.builtIns, stayHere: StayHereList()
+        ).get()
+        #expect(crossing.filesStay && crossing.macFolder == "/Users/dev/Bridge" && crossing.problem == nil)
+        #expect(crossing.windowsFolder == #"C:\Users\dev\Bridge"#)
+
+        for elsewhere in [#"C:\Users\dev\Bridge\dentro"#, #"C:\Users\dev\code\web-server"#] {
+            let result = await b.build(agent(cwd: elsewhere), seat: nil, presets: Preset.builtIns, stayHere: StayHereList())
+            guard case .failure(let why) = result, case .noMacFolder = why.kind else { Issue.record("\(result)"); continue }
+        }
+
+        var stay = StayHereList()
+        stay.add("/Users/dev/Bridge")
+        #expect(
+            try await b.build(agent(cwd: #"C:\Users\dev\Bridge"#), seat: nil, presets: Preset.builtIns, stayHere: stay).get().neverLeaves)
+
+        try b.folders.set("Bridge", macFolder: "/Users/dev/src/Bridge")
+        let mapped = try await b.build(agent(cwd: #"C:\Users\dev\Bridge"#), seat: nil, presets: Preset.builtIns, stayHere: StayHereList()).get()
+        #expect(!mapped.filesStay && mapped.macFolder == "/Users/dev/src/Bridge", "a pasta escolhida em Ajustes vence")
+    }
+
     @Test func saysWhyItCantMove() async throws {
         let (noFolder, fake) = try builder(seatAnswer, folders: [:])
         let missing = await noFolder.build(agent(), seat: seat, presets: [], stayHere: StayHereList())
@@ -190,7 +216,7 @@ private func tempURL(_ name: String) -> URL {
                 == .failure(
                     CrossingAgentProblem(
                         .noMacFolder(project: "work/web-server"), "o projeto work/web-server ainda não tem pasta no Mac (escolha em Ajustes)")))
-        #expect(fake.recorded.isEmpty)
+        #expect(fake.recorded.count == 1, "só olha se é a pasta padrão")
 
         let (b, noSeatFake) = try builder(seatAnswer, folders: ["work/web-server": "/x/web-server"])
         #expect(

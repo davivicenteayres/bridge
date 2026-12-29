@@ -9,8 +9,13 @@ extension AppModel {
     var windowsPonteAgents: [PonteAgent] {
         windowsCrossable.map { agent in
             var cannot: String?
-            if case .failure(let refusal)? = crossingAgents[agent.id] { cannot = refusal.reason }
-            return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot)
+            var filesStay = false
+            switch crossingAgents[agent.id] {
+            case .failure(let refusal)?: cannot = refusal.reason
+            case .success(let found)?: filesStay = found.filesStay
+            case nil: break
+            }
+            return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot, filesStay: filesStay)
         }
     }
 
@@ -62,7 +67,8 @@ extension AppModel {
             if case .success? = crossingAgents[agent.id] { true } else { false }
         }
         guard !coming.isEmpty else { return }
-        let consent = BringConsent(agents: coming)
+        let store = DefaultFolderStore()
+        let consent = BringConsent(agents: coming, trustsFolder: !isDemo && coming.contains(where: \.filesStay) && store.trustable())
         bringNotice = nil
         bringAsk = consent
         Task {
@@ -75,6 +81,12 @@ extension AppModel {
             guard busy.canCross, liveRefusal == nil else {
                 bringNotice = "Outra coisa começou enquanto o Touch ID esperava. Ninguém saiu do Windows."
                 return
+            }
+            if consent.trustsFolder {
+                guard store.trustable(), let folder = try? store.ready(), await store.trustNow(folder) else {
+                    bringNotice = BringConsent.notTrusted
+                    return
+                }
             }
             crossing = CrossingRun(agents: coming)
             var stopped = false

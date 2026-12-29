@@ -432,6 +432,7 @@ struct BridgeColumn: View {
         ForEach(plan.stayLines(), id: \.self) { line in
             note(line)
         }
+        if let files = plan.filesLine, model.bringAsk == nil { note(files) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
             note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
         }
@@ -453,6 +454,7 @@ struct BridgeColumn: View {
                     }
                 }
             }
+            ForEach(ask.warnings, id: \.self) { note($0) }
             note(ask.footnote)
         }
         .padding(14)
@@ -564,6 +566,9 @@ struct BridgeColumn: View {
             eloWorking(line)
         } else {
             note("Leva menos de 1 minuto. Cada um continua de onde parou.")
+        }
+        if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", verb: "vai") {
+            note(files)
         }
         if let line = MacCard.stayLine(model.macTerminalAgents.map(\.name)) {
             note(line)

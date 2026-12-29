@@ -101,7 +101,8 @@ extension DemoService {
                 handle: seat?.handle ?? agent.name,
                 seat: seat.map { CrossingSeat(channelCode: "demo", roomId: "demo", windowsAlias: $0.channel, macAlias: $0.channel) },
                 sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
-                macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name))
+                macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name,
+                filesStay: seat == nil && CommandLine.arguments.contains("--demo-default-folder")))
     }
 
     func cross(_ agent: CrossingAgent) -> CrossingHandle {

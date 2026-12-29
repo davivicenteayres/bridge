@@ -13,13 +13,15 @@ public protocol OwnerCheck: Sendable {
 
 public struct BringConsent: Sendable, Equatable {
     public let agents: [PonteAgent]
+    public let trustsFolder: Bool
 
-    public init(agents: [PonteAgent]) {
+    public init(agents: [PonteAgent], trustsFolder: Bool = false) {
         self.agents = agents
+        self.trustsFolder = trustsFolder
     }
 
     public var reason: String {
-        "trazer \(agents.count) \(agents.count == 1 ? "agente" : "agentes") do Windows pro Mac"
+        "trazer \(agents.count) \(agents.count == 1 ? "agente" : "agentes") do Windows pro Mac\(trustsFolder ? " e confiar na pasta padrão do Mac" : "")"
     }
 
     public var title: String { "Confirme com o Touch ID" }
@@ -29,6 +31,13 @@ public struct BringConsent: Sendable, Equatable {
     }
 
     public var footnote: String { "Uma confirmação vale pra todos. Se cancelar, ninguém sai do Windows." }
+
+    public static let trustLine = "Você também aprova: confiar na pasta padrão do Mac, daqui em diante."
+    public static let notTrusted = "O Claude não aceitou confiar na pasta padrão do Mac. Ninguém saiu do Windows."
+
+    public var warnings: [String] {
+        [CrossingPlan.filesLine(agents.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem"), trustsFolder ? Self.trustLine : nil].compactMap { $0 }
+    }
 
     public static func notice(_ answer: OwnerAnswer) -> String? {
         switch answer {

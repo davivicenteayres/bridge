@@ -14,9 +14,11 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
 
     var needsSeat: Bool { [.moveKey, .moveCursor, .bindSeat].contains(self) }
 
-    public static func steps(of agent: CrossingAgent) -> [ReturnStep] {
-        agent.seat == nil ? allCases.filter { !$0.needsSeat } : allCases
-    }
+    var needsFiles: Bool { [.commitWork, .sendCode].contains(self) }
+
+    func applies(to agent: CrossingAgent) -> Bool { (agent.seat != nil || !needsSeat) && !(agent.filesStay && needsFiles) }
+
+    public static func steps(of agent: CrossingAgent) -> [ReturnStep] { allCases.filter { $0.applies(to: agent) } }
 
     public var title: String {
         switch self {
@@ -64,11 +66,18 @@ public enum ReturnEvent: Sendable, Equatable {
 
 extension CrossingAgent {
     public var returnPrompt: String {
-        """
-        A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
-        O código chegou como estava, com as mudanças ainda sem commit. \(seatIsBack)Continue de onde parou; caminhos do Mac nas mensagens \
-        recentes agora ficam nesta pasta.
-        """
+        if filesStay {
+            return """
+                A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? project). Só a conversa voltou: os arquivos \
+                feitos no Mac ficaram lá, em \(macFolder), e os daqui estão como você deixou. \(seatIsBack)Continue de onde parou, e se precisar \
+                de um arquivo de lá, avise.
+                """
+        }
+        return """
+            A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
+            O código chegou como estava, com as mudanças ainda sem commit. \(seatIsBack)Continue de onde parou; caminhos do Mac nas mensagens \
+            recentes agora ficam nesta pasta.
+            """
     }
 
     public var stayedPrompt: String {
@@ -82,7 +91,7 @@ extension CrossingAgent {
         seat == nil ? "" : "Teu assento no canal já está ligado a este agente, como \(handle): não precisa de `kiwi join`. "
     }
 
-    private var rejoinFirst: String {
+    var rejoinFirst: String {
         rejoinCommand.map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
     }
 }

@@ -5,6 +5,8 @@ public struct NativeCrossingOps: CrossingOps {
     let macSide: MacCrossingSide
     let macSessions: BackgroundSessions
     let scratch: String
+    var standard = DefaultFolderStore()
+    var trust = ClaudeTrust()
     var stopTries = 20
     var stopStep: Duration = .milliseconds(500)
 
@@ -82,12 +84,7 @@ public struct NativeCrossingOps: CrossingOps {
         guard found.kind == .background else { throw .refused("O agente \(a.sessionID) não é de segundo plano (claude --bg).", twin: false) }
         guard Self.sameFolder(found.cwd, folder) else { throw .refused("O agente \(a.sessionID) roda em outra pasta no Windows.", twin: false) }
 
-        let head = await windows.git(["symbolic-ref", "-q", "--short", "HEAD"], in: folder)
-        if head.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe no Windows.", twin: false) }
-        let branch = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard head.succeeded, MacCrossingSide.isBranch(branch) else {
-            throw .refused("O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.", twin: false)
-        }
+        let branch = a.filesStay ? nil : try await windowsBranch(folder)
 
         let conversation = Self.conversationPath(a, folder: folder)
         if let seat = a.seat {
@@ -105,8 +102,13 @@ public struct NativeCrossingOps: CrossingOps {
         }
 
         try await macSide.macChecks(a)
-        if let why = await sameRepoProblem(a, folder: folder, destination: "do Mac") { throw .refused(why, twin: false) }
-        if let why = await branchProblem(a, folder: folder, branch: branch) { throw .refused(why, twin: false) }
+        if let branch {
+            try await macSide.cleanRepo(a)
+            if let why = await sameRepoProblem(a, folder: folder, destination: "do Mac") { throw .refused(why, twin: false) }
+            if let why = await branchProblem(a, folder: folder, branch: branch) { throw .refused(why, twin: false) }
+        } else {
+            try readyStandard(a)
+        }
 
         let talk = CrossingFile(
             kind: .conversation, windowsPath: conversation,
@@ -121,6 +123,27 @@ public struct NativeCrossingOps: CrossingOps {
             CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macCursor, optional: true),
             CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macCursor + ".seen", optional: true),
         ]
+    }
+
+    func windowsBranch(_ folder: String) async throws(CrossingError) -> String {
+        let head = await windows.git(["symbolic-ref", "-q", "--short", "HEAD"], in: folder)
+        if head.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe no Windows.", twin: false) }
+        let branch = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard head.succeeded, MacCrossingSide.isBranch(branch) else {
+            throw .refused("O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.", twin: false)
+        }
+        return branch
+    }
+
+    static let standardMoved = "A pasta padrão do Mac mudou agora há pouco. Tente de novo."
+    static let standardUntrusted =
+        "O Claude ainda não confia na pasta padrão do Mac. Abra um agente nela uma vez e diga que confia, ou traga este pela Bridge do Mac."
+
+    func readyStandard(_ a: CrossingAgent) throws(CrossingError) {
+        let folder: String
+        do { folder = try standard.ready() } catch { throw .refused(error.description, twin: false) }
+        guard folder == a.macFolder else { throw .refused(Self.standardMoved, twin: false) }
+        guard trust.trusts(folder) || macSessions.config.accepts.contains(.trustFolder) else { throw .refused(Self.standardUntrusted, twin: false) }
     }
 
     static func roots(_ r: CommandResult) -> Set<String>? {

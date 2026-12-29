@@ -20,10 +20,12 @@ final class AppEloMoves: EloMoveTarget {
             guard let record = await model.service.arrivedCrossings().first(where: { $0.agent.sessionID == session }) else {
                 return .failure(EloMoves.notHere(move))
             }
-            return .success(EloMoveSubject(name: record.agent.handle, project: record.agent.project, macFolder: record.agent.macFolder))
+            return .success(
+                EloMoveSubject(name: record.agent.handle, project: record.agent.project, macFolder: record.agent.macFolder, filesStay: record.agent.filesStay))
         case .toMac:
             switch await crossingAgent(move) {
-            case .found(let agent): return .success(EloMoveSubject(name: agent.handle, project: agent.project, macFolder: agent.macFolder))
+            case .found(let agent):
+                return .success(EloMoveSubject(name: agent.handle, project: agent.project, macFolder: agent.macFolder, filesStay: agent.filesStay))
             case .gone: return .failure(EloMoves.notHere(move))
             case .refused(let windowsAgent, let reason):
                 let shown = show(windowsAgent, .toMac, on: model)

@@ -65,11 +65,13 @@ public struct EloMoveSubject: Sendable, Equatable {
     public var name: String
     public var project: String
     public var macFolder: String?
+    public var filesStay: Bool
 
-    public init(name: String, project: String, macFolder: String?) {
+    public init(name: String, project: String, macFolder: String?, filesStay: Bool = false) {
         self.name = name
         self.project = project
         self.macFolder = macFolder
+        self.filesStay = filesStay
     }
 }
 
@@ -122,8 +124,9 @@ public struct EloMoves: Sendable {
             case .failure(let failure): return .failure(failure)
             }
             if let refusal = stayHereRefusal(subject) { return .failure(refusal) }
-            let way = move == .toWindows(session: session) ? "do Mac pro Windows" : "do Windows pro Mac"
-            return .success(["\(subject.name) (\(subject.project)) vai \(way)."])
+            let toWindows = move == .toWindows(session: session)
+            let files = subject.filesStay ? " Só a conversa: os arquivos ficam no \(toWindows ? "Mac" : "Windows")." : ""
+            return .success(["\(subject.name) (\(subject.project)) vai \(toWindows ? "do Mac pro Windows" : "do Windows pro Mac").\(files)"])
         }
     }
 

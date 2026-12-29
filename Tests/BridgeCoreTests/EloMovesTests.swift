@@ -169,6 +169,19 @@ final class FakeMoveTarget: EloMoveTarget {
         #expect(target.runs.isEmpty)
     }
 
+    @Test func theWindowsCardSaysBeforeTheHelloThatTheFilesStay() async {
+        var loose = Self.subject
+        loose.filesStay = true
+        let target = FakeMoveTarget(onMac: [Self.session: loose], onWindows: [Self.session: loose])
+        let moves = EloMoves(target: target, liveCrossing: { true }, stayHere: { StayHereList() })
+        #expect(
+            await moves.check(.toMac(session: Self.session))
+                == .success(["b1 (side-project) vai do Windows pro Mac. Só a conversa: os arquivos ficam no Windows."]))
+        #expect(
+            await moves.check(.toWindows(session: Self.session))
+                == .success(["b1 (side-project) vai do Mac pro Windows. Só a conversa: os arquivos ficam no Mac."]))
+    }
+
     @Test func aCrossingThatPassesTheLocksRuns() async throws {
         let target = FakeMoveTarget(onWindows: [Self.session: Self.subject])
         let moves = EloMoves(target: target, liveCrossing: { true }, stayHere: { StayHereList() })

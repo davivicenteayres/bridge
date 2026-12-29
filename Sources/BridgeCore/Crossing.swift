@@ -25,11 +25,12 @@ public struct CrossingAgent: Sendable, Equatable {
     public var preset: Preset?
     public var neverLeaves: Bool
     public var windowsFolder: String?
+    public var filesStay: Bool
 
     public init(
         handle: String, seat: CrossingSeat?,
         sessionID: String, pid: Int, project: String, macFolder: String, tab: String, preset: Preset? = nil,
-        neverLeaves: Bool = false, windowsFolder: String? = nil
+        neverLeaves: Bool = false, windowsFolder: String? = nil, filesStay: Bool = false
     ) {
         self.handle = handle
         self.seat = seat
@@ -41,6 +42,7 @@ public struct CrossingAgent: Sendable, Equatable {
         self.preset = preset
         self.neverLeaves = neverLeaves
         self.windowsFolder = windowsFolder
+        self.filesStay = filesStay
     }
 
     public var problem: String? {
@@ -51,7 +53,7 @@ public struct CrossingAgent: Sendable, Equatable {
         }
         if !WindowsBridge.isValidSessionID(sessionID) { return "Agente inválido: \(sessionID)" }
         if windowsFolder == nil, pid <= 1 { return "Processo inválido" }
-        if !AgentNames.isValidProject(project) { return "Projeto inválido: \(project)" }
+        if filesStay ? WindowsCommands.hasControl(project) : !AgentNames.isValidProject(project) { return "Projeto inválido: \(project)" }
         if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return "Pasta do Mac inválida: \(macFolder)" }
         if tab.isEmpty || WindowsCommands.hasControl(tab) { return "Aba inválida: \(tab)" }
         if let windowsFolder, let problem = WindowsCommands.folderProblem(windowsFolder) { return problem }
@@ -71,6 +73,12 @@ public struct CrossingAgent: Sendable, Equatable {
     }
 
     public var arrivalPrompt: String {
+        if filesStay {
+            return """
+                A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder). Só a conversa veio: os arquivos ficaram no Windows\
+                \(windowsFolder.map { ", em \($0)," } ?? "") e não estão aqui. \(rejoinFirst)Continue de onde parou, e se precisar de um arquivo de lá, avise.
+                """
+        }
         guard let rejoinCommand else {
             return """
                 A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
@@ -90,7 +98,7 @@ public struct CrossingAgent: Sendable, Equatable {
 
 extension CrossingAgent: Codable {
     enum CodingKeys: String, CodingKey {
-        case handle, channelCode, roomId, windowsAlias, macAlias, sessionID, pid, project, macFolder, tab, preset, neverLeaves, windowsFolder
+        case handle, channelCode, roomId, windowsAlias, macAlias, sessionID, pid, project, macFolder, tab, preset, neverLeaves, windowsFolder, filesStay
     }
 
     public init(from decoder: any Decoder) throws {
@@ -101,7 +109,8 @@ extension CrossingAgent: Codable {
             sessionID: try c.decode(String.self, forKey: .sessionID), pid: try c.decode(Int.self, forKey: .pid),
             project: try c.decode(String.self, forKey: .project), macFolder: try c.decode(String.self, forKey: .macFolder),
             tab: try c.decode(String.self, forKey: .tab), preset: try c.decodeIfPresent(Preset.self, forKey: .preset),
-            neverLeaves: try c.decode(Bool.self, forKey: .neverLeaves), windowsFolder: try c.decodeIfPresent(String.self, forKey: .windowsFolder))
+            neverLeaves: try c.decode(Bool.self, forKey: .neverLeaves), windowsFolder: try c.decodeIfPresent(String.self, forKey: .windowsFolder),
+            filesStay: try c.decodeIfPresent(Bool.self, forKey: .filesStay) ?? false)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -116,6 +125,7 @@ extension CrossingAgent: Codable {
         try c.encodeIfPresent(preset, forKey: .preset)
         try c.encode(neverLeaves, forKey: .neverLeaves)
         try c.encodeIfPresent(windowsFolder, forKey: .windowsFolder)
+        if filesStay { try c.encode(filesStay, forKey: .filesStay) }
     }
 }
 
@@ -134,9 +144,11 @@ public enum CrossingStep: String, Sendable, Codable, CaseIterable {
 
     var needsSeat: Bool { [.holdSeat, .moveKey, .moveCursor].contains(self) }
 
-    public static func steps(of agent: CrossingAgent) -> [CrossingStep] {
-        agent.seat == nil ? allCases.filter { !$0.needsSeat } : allCases
-    }
+    var needsFiles: Bool { [.commitWork, .bringCode].contains(self) }
+
+    func applies(to agent: CrossingAgent) -> Bool { (agent.seat != nil || !needsSeat) && !(agent.filesStay && needsFiles) }
+
+    public static func steps(of agent: CrossingAgent) -> [CrossingStep] { allCases.filter { $0.applies(to: agent) } }
 
     public func title(for agent: CrossingAgent) -> String {
         self == .waitForSeat && agent.seat == nil ? "Conferindo se ele voltou" : title
