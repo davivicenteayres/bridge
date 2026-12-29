@@ -1,12 +1,21 @@
 import Foundation
 
 extension NativeCrossingOps {
-    static func joinedLate(_ handle: String, on device: SessionDevice) -> String {
-        switch device {
-        case .windows: "O \(handle) acabou de entrar num canal do Channels. Espere a tela atualizar e tente de novo."
-        case .mac:
-            "O \(handle) entrou num canal do Channels depois que veio pra cá, e a Bridge não sabe levar esse lugar pro Windows. Tire ele do canal antes de mandar."
-        }
+    enum SeatLookup: Equatable {
+        case seats([ChannelSeat])
+        case unknown(String)
+    }
+
+    static func joinedLate(_ handle: String) -> String {
+        "O \(handle) acabou de entrar num canal do Channels. Espere a tela atualizar e tente de novo."
+    }
+
+    static func manyChannels(_ handle: String) -> String {
+        "O \(handle) está em mais de um canal do Channels no Mac, e a Bridge só sabe levar um. Deixe ele em um só antes de mandar."
+    }
+
+    static func unknownChannel(_ handle: String) -> String {
+        "Não achei no kiwi do Mac a sala do canal do \(handle), então não sei levar esse lugar pro Windows."
     }
 
     static func lostKiwi(on device: SessionDevice) -> String {
@@ -17,20 +26,69 @@ extension NativeCrossingOps {
         "Não consegui ler os assentos do \(device.label) (\(why)), então não sei se esse agente está num canal. Tente de novo daqui a pouco."
     }
 
-    public func seatProblem(_ a: CrossingAgent, on device: SessionDevice) async -> String? {
+    func seats(on device: SessionDevice) async -> SeatLookup {
         let r =
             device == .windows
             ? await windows.kiwi(ChannelSeats.arguments, in: nil, token: nil) : await macSide.local(macSide.mac.kiwi, ChannelSeats.arguments)
-        if let listed = ChannelSeats.parse(r) {
-            let mine = listed.seats.contains { $0.session == a.sessionID || (device == .windows && $0.running && $0.pid == a.pid) }
-            return mine ? Self.joinedLate(a.handle, on: device) : nil
-        }
+        if let listed = ChannelSeats.parse(r) { return .seats(listed.seats) }
         let missing = device == .windows ? r.exitCode == WindowsCommands.programMissing : !FileManager.default.fileExists(atPath: macSide.mac.kiwi)
-        guard missing else { return Self.unreadSeats(on: device, r.succeeded ? "formato que não conheço" : MacCrossingSide.why(r)) }
+        guard missing else { return .unknown(Self.unreadSeats(on: device, r.succeeded ? "formato que não conheço" : MacCrossingSide.why(r))) }
         switch device == .windows ? await windows.usedKiwi() : FileManager.default.fileExists(atPath: macSide.onMac(".kiwi/identities")) {
-        case false?: return nil
-        case true?: return Self.lostKiwi(on: device)
-        case nil: return Self.unreadSeats(on: device, "o Windows não respondeu")
+        case false?: return .seats([])
+        case true?: return .unknown(Self.lostKiwi(on: device))
+        case nil: return .unknown(Self.unreadSeats(on: device, "o Windows não respondeu"))
         }
+    }
+
+    public func seatProblem(_ a: CrossingAgent) async -> String? {
+        switch await seats(on: .windows) {
+        case .unknown(let why): why
+        case .seats(let seats): seats.contains { $0.session == a.sessionID || ($0.running && $0.pid == a.pid) } ? Self.joinedLate(a.handle) : nil
+        }
+    }
+
+    public func seatBoundOnWindows(_ a: CrossingAgent) async -> Bool {
+        guard case .seats(let seats) = await seats(on: .windows) else { return false }
+        return seats.contains { $0.handle == a.handle && $0.session == a.sessionID && !$0.stale }
+    }
+
+    public func joinedSeat(_ a: CrossingAgent) async throws(CrossingError) -> JoinedSeat? {
+        let mine: [ChannelSeat]
+        switch await seats(on: .mac) {
+        case .unknown(let why): throw .refused(why, twin: false)
+        case .seats(let seats): mine = seats.filter { $0.session == a.sessionID }
+        }
+        guard let first = mine.first else { return nil }
+        guard mine.count == 1 else { throw .refused(Self.manyChannels(a.handle), twin: false) }
+        guard let room = Self.room(first.channel, config: FileManager.default.contents(atPath: macSide.onMac(".kiwi/config.json"))) else {
+            throw .refused(Self.unknownChannel(a.handle), twin: false)
+        }
+        let seat = CrossingSeat(channelCode: room.code, roomId: room.roomId, windowsAlias: first.channel, macAlias: first.channel)
+        var traveller = a
+        traveller.handle = first.handle
+        traveller.seat = seat
+        if let problem = traveller.problem { throw .refused(problem, twin: false) }
+        let key = macSide.keyPath(traveller, seat)
+        var files = [CrossingFile(kind: .key, windowsPath: key, macPath: macSide.onMac(key))]
+        switch await windows.channel(first.channel) {
+        case .failure(let problem): throw .refused("Não consegui olhar o canal no Windows: \(problem)", twin: false)
+        case .success(let there?) where there.roomId != room.roomId: break
+        case .success:
+            let cursor = macSide.cursorPath(first.channel, traveller)
+            files += [
+                CrossingFile(kind: .cursor, windowsPath: cursor, macPath: macSide.onMac(cursor), optional: true),
+                CrossingFile(kind: .seen, windowsPath: cursor + ".seen", macPath: macSide.onMac(cursor + ".seen"), optional: true),
+            ]
+        }
+        return JoinedSeat(handle: first.handle, seat: seat, files: files)
+    }
+
+    static func room(_ alias: String, config: Data?) -> WindowsCommands.Channel? {
+        struct Channel: Decodable { var roomId: String?; var code: String? }
+        struct Root: Decodable { var channels: [String: Lenient<Channel>] }
+        guard let config, let root = JSONDecoder.lenient(Root.self, from: config), let found = root.channels[alias]?.value,
+            let code = found.code, let roomId = found.roomId
+        else { return nil }
+        return WindowsCommands.Channel(code: code, roomId: roomId)
     }
 }

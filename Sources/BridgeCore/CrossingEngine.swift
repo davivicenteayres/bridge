@@ -3,7 +3,7 @@ import Foundation
 public protocol CrossingOps: Sendable {
     func kiwiVersions() async throws(CrossingError) -> (windows: String, mac: String)
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile]
-    func seatProblem(_ agent: CrossingAgent, on device: SessionDevice) async -> String?
+    func seatProblem(_ agent: CrossingAgent) async -> String?
 
     func holdSeat(_ agent: CrossingAgent) async throws(CrossingError) -> String
     func giveSeatBack(_ agent: CrossingAgent, token: String) async throws(CrossingError)
@@ -30,6 +30,8 @@ public protocol CrossingOps: Sendable {
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 
+    func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat?
+    func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError)
     func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
     func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError)
@@ -116,9 +118,9 @@ public actor CrossingEngine {
             let versions = try await ops.kiwiVersions()
             if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
         }
-        try await stillSeatless(a, on: .windows)
+        try await stillSeatless(a)
         r.files = try await ops.preflight(a)
-        try await stillSeatless(a, on: .windows)
+        try await stillSeatless(a)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
 
@@ -142,8 +144,8 @@ public actor CrossingEngine {
         await arrive(&r, onEvent)
     }
 
-    func stillSeatless(_ a: CrossingAgent, on device: SessionDevice) async throws(CrossingError) {
-        guard a.seat == nil, let why = await ops.seatProblem(a, on: device) else { return }
+    func stillSeatless(_ a: CrossingAgent) async throws(CrossingError) {
+        guard a.seat == nil, let why = await ops.seatProblem(a) else { return }
         throw .refused(why, twin: false)
     }
 
@@ -214,6 +216,16 @@ public actor CrossingEngine {
         }
         guard a.seat != nil else { throw .failed(.waitForSeat, "o agente não apareceu ligado no Mac em \(Int(seatTimeout.seconds)) s") }
         throw .failed(.waitForSeat, "o agente não voltou ao canal no Mac em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
+    }
+
+    func waitForWindowsSeat(_ a: CrossingAgent) async throws(CrossingError) {
+        let deadline = clock.now() + seatTimeout
+        while clock.now() < deadline {
+            if await ops.seatBoundOnWindows(a) { return }
+            if Task.isCancelled { throw .cancelled }
+            await clock.sleep(seatPoll)
+        }
+        throw .failedBack(.startOnWindows, "o agente não voltou ao canal no Windows em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
     }
 
     private func undo(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {

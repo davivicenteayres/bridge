@@ -26,6 +26,7 @@ public struct CrossingAgent: Sendable, Equatable {
     public var neverLeaves: Bool
     public var windowsFolder: String?
     public var filesStay: Bool
+    var joinedOnMac = false
 
     public init(
         handle: String, seat: CrossingSeat?,
@@ -266,6 +267,17 @@ extension CrossingRecord {
         guard let macHandle, !macHandle.isEmpty else { return false }
         return here.block == Agent.macSessionPrefix + macHandle
     }
+
+    public var traveller: CrossingAgent {
+        guard let joined = back?.joined else { return agent }
+        var traveller = agent
+        traveller.handle = joined.handle
+        traveller.seat = joined.seat
+        traveller.joinedOnMac = true
+        return traveller
+    }
+
+    var backFiles: [CrossingFile] { files + (back?.joined?.files ?? []) }
 
     public static func migrated(_ macAgents: [Agent], arrived: [CrossingRecord]) -> [(agent: Agent, record: CrossingRecord)] {
         macAgents.compactMap { here in arrived.first { $0.brought(here) }.map { (here, $0) } }
