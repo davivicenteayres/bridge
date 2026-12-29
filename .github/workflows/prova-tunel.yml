@@ -135,50 +135,18 @@ jobs:
           path: prova-tunel/fim.txt
           retention-days: 1
 
-  casa:
-    name: casa com dois roteadores, simulada
+  parado:
+    name: parado, sem ninguém a ligar
     needs: monta
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - *checkout
-      - run: |
-          ci/espera.sh programa-linux
-          chmod +x $(find recebido -type f \( -name prova-tunel -o -name iroh-relay \))
-          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends conntrack >/dev/null
-          sudo ci/casa.sh "$(find recebido -name prova-tunel -type f)" "$(find recebido -name iroh-relay -type f)"
-
-  instalador:
-    name: instalador do Windows com o programa dentro
-    runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - name: programa enxuto
-        run: |
-          cp ../tauri/rust-toolchain.toml . && rustup toolchain install
-          sed -i 's/features = \["tls-aws-lc-rs", "portmapper", "unstable-net-report"\]/features = ["tls-aws-lc-rs", "unstable-net-report"]/' Cargo.toml
-          printf 'lto = "fat"\ncodegen-units = 1\npanic = "abort"\nopt-level = "z"\n' > extra
-          sed -i '/^lto = "thin"/d' Cargo.toml && cat extra >> Cargo.toml
-          cargo build --release
-          ls -l target/release/prova-tunel.exe
-      - name: instaladores
-        working-directory: tauri
-        run: |
-          bun install --frozen-lockfile
-          bun run tauri build --bundles nsis
-          ls -l target/release/bundle/nsis/*-setup.exe
-          cp ../prova-tunel/target/release/prova-tunel.exe src-tauri/bridge-net.exe
-          bun run tauri build --bundles nsis --config '{"bundle":{"resources":["bridge-net.exe"]}}'
-          ls -l target/release/bundle/nsis/*-setup.exe
-      - name: memória do enxuto, parado
-        run: |
-          ./target/release/prova-tunel.exe atende --saida endereco.json --segundos 240 &
-          sleep 65
-          powershell -c "Get-Process prova-tunel | Format-List WorkingSet64,PrivateMemorySize64,CPU"
-          kill %1; wait || true
+      - run: |
+          ci/espera.sh programa-linux
+          cp "$(find recebido/programa-linux -name prova-tunel)" . && chmod +x prova-tunel
+          CASO=com-servidor ./prova-tunel atende --saida a.json --segundos 420 &
+          CASO=sem-servidor ./prova-tunel atende --saida b.json --relay nenhum --segundos 420 &
+          wait

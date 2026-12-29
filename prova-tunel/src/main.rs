@@ -223,6 +223,18 @@ fn kind(addr: &TransportAddr) -> String {
     }
 }
 
+fn origin(addr: &TransportAddr, servers: &[std::net::IpAddr], asked: &str) -> String {
+    let TransportAddr::Ip(addr) = addr else {
+        return String::new();
+    };
+    let ip = addr.ip().to_canonical();
+    if servers.contains(&ip) {
+        format!(", SERVIDOR DO IROH, porta {} [{asked}]", addr.port())
+    } else {
+        format!(", outro computador, porta {} [{asked}]", addr.port())
+    }
+}
+
 fn path(conn: &Connection) -> String {
     conn.paths()
         .iter()
@@ -239,6 +251,15 @@ async fn serve(options: Options) -> Fallible<()> {
         addr.addrs.iter().map(kind).collect::<Vec<_>>().join(", ")
     );
     std::fs::write(options.need("saida")?, serde_json::to_string(&addr)?)?;
+    let mut servers = Vec::new();
+    for host in ["use1-1", "usw1-1", "euc1-1", "aps1-1"] {
+        if let Ok(found) = tokio::net::lookup_host(format!("{host}.relay.n0.iroh.link:443")).await {
+            servers.extend(found.map(|addr| addr.ip()));
+        }
+    }
+    println!("servidores públicos do iroh conhecidos: {} endereços", servers.len());
+    let asked = std::env::var("CASO").unwrap_or_default();
+    let born = Instant::now();
     let until = tokio::time::sleep(Duration::from_secs(options.number("segundos", 600)?));
     tokio::pin!(until);
     loop {
@@ -246,7 +267,7 @@ async fn serve(options: Options) -> Fallible<()> {
                     () = &mut until => break,
                     incoming = endpoint.accept() => {
                         let Some(incoming) = incoming else { break };
-                let from = kind(&incoming.remote_addr().into());
+                let remote = incoming.remote_addr().into(); let from = format!("{}{}", kind(&remote), origin(&remote, &servers, &asked));
                         tokio::spawn(async move {
                             match incoming.await {
                                 Ok(conn) => {
@@ -261,7 +282,7 @@ async fn serve(options: Options) -> Fallible<()> {
                                     }
                                     println!("fim de {who}: {:?}", conn.close_reason());
                                 }
-                                Err(problem) => println!("ligação que não se fez, vinda de {from}: {problem:?}"),
+                                Err(problem) => println!("+{:.0} s: ligação que não se fez, vinda de {from}: {problem:?}", born.elapsed().as_secs_f64()),
                             }
                         });
                     }
