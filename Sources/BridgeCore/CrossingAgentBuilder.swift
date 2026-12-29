@@ -81,8 +81,7 @@ public struct CrossingAgentBuilder: Sendable {
         struct Channel: Decodable { let roomId: String? }
         struct Root: Decodable { let channels: [String: Lenient<Channel>] }
         guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return alias }
-        if let known = root.channels.first(where: { $0.value.value?.roomId == roomId }) { return known.key }
-        return CrossingSeat.freeAlias(alias, roomId: roomId, takenBy: root.channels[alias]?.value?.roomId)
+        return CrossingSeat.alias(of: roomId, or: alias, among: root.channels.compactMapValues { $0.value?.roomId })
     }
 
     public static func preset(for agent: Agent, seat: ChannelSeat?, among presets: [Preset], opened: [String: String]) -> Preset? {

@@ -6,9 +6,9 @@ public struct CrossingSeat: Sendable, Codable, Equatable {
     public var windowsAlias: String
     public var macAlias: String
 
-    static func freeAlias(_ alias: String, roomId: String, takenBy other: String?) -> String {
-        guard let other, other != roomId else { return alias }
-        return "\(alias.prefix(27))-\(roomId.prefix(4))"
+    static func alias(of roomId: String, or alias: String, among rooms: [String: String]) -> String {
+        if let known = rooms.filter({ $0.value == roomId }).keys.min() { return known }
+        return rooms[alias] == nil ? alias : "\(alias.prefix(27))-\(roomId.prefix(4))"
     }
 
     public init(channelCode: String, roomId: String, windowsAlias: String, macAlias: String) {
