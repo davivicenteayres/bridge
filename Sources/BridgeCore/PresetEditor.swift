@@ -38,6 +38,13 @@ public struct PresetEditor: Sendable, Equatable {
         draft = chosen
     }
 
+    public mutating func refresh(_ list: [Preset]) {
+        guard hasChanges, list.contains(where: { $0.id == selectedID }) else { return reload(list) }
+        presets = list
+    }
+
+    public mutating func discard() { draft = saved }
+
     public func needsConfirmation(skipPermissions on: Bool) -> Bool {
         on && !draft.skipPermissions
     }

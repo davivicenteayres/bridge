@@ -7,6 +7,7 @@ import Observation
 final class AppModel {
     let service: any BridgeService
     let isDemo: Bool
+    var presetEditor = PresetEditor(presets: Preset.builtIns)
 
     private(set) var status: BridgeStatus?
     private(set) var macSeats: ChannelSeats?
