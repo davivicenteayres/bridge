@@ -79,11 +79,11 @@ test("the sessions of this computer show with their state and buttons", () => {
   );
   const text = plain(page);
   expect(text).toContain("Em segundo plano");
-  expect(text).toContain("Abertas num terminal");
+  expect(text).toContain("Abertos num terminal");
   expect(text).toContain("2 agentes no Windows.");
-  expect(text).toMatch(/Windows\s+· 2 sessões · 1 num terminal/);
+  expect(text).toMatch(/Windows\s+· 2 agentes · 1 num terminal/);
   expect(text).not.toContain("torre");
-  expect(text).toMatch(/Mac\s+As sessões do Mac aparecem aqui/);
+  expect(text).toMatch(/Mac\s+Os agentes do Mac aparecem aqui/);
   expect(text).toContain("trabalhando");
   expect(text).toContain("dormindo");
   expect(text).toContain("no terminal");
@@ -100,17 +100,17 @@ test("the sessions of this computer show with their state and buttons", () => {
   expect(page.match(/title="Tirar da lista"/g)?.length).toBe(1);
   expect(page.match(/title="Retomar"/g)?.length).toBe(1);
   expect(page).toContain(
-    'aria-label="Tirar da lista a sessão web-server-rev" title="Tirar da lista"',
+    'aria-label="Tirar da lista o agente web-server-rev" title="Tirar da lista"',
   );
   expect(page).toContain(
-    'aria-label="Mais opções da sessão side-project-b1" aria-haspopup="menu" aria-expanded="false">⋯</button>',
+    'aria-label="Mais opções do agente side-project-b1" aria-haspopup="menu" aria-expanded="false">⋯</button>',
   );
   expect(page.match(/aria-haspopup="menu"/g)?.length).toBe(3);
   expect(page).not.toContain(">Copiar comando<");
   expect(page).not.toContain('role="menu"');
   expect(text.indexOf("Windows")).toBeLessThan(text.indexOf("Mac"));
   expect(text).toContain("você está aqui");
-  expect(page).toMatch(/<svg class="symbol-icon plus"[^>]*>.*?<\/svg> Sessão</);
+  expect(page).toMatch(/<svg class="symbol-icon plus"[^>]*>.*?<\/svg> Agente</);
   expect(page).not.toMatch(/[⚡🔒＋]/u);
 });
 
@@ -121,12 +121,12 @@ test("a button for a session being changed waits, and a note says how it went", 
       actions={nothing}
       agents={seen([line({ shown: "asleep", canResume: true })])}
       busy={new Set(["a-1"])}
-      notes={{ "a-1": { text: "Não achei a sessão a-1.", problem: true } }}
+      notes={{ "a-1": { text: "Não achei o agente a-1.", problem: true } }}
     />,
   );
-  expect(page).toMatch(/aria-label="Retomar a sessão [^"]+" title="Retomar" disabled="">/);
-  expect(page).toMatch(/aria-label="Parar a sessão [^"]+" title="Parar" disabled="">/);
-  expect(page).toContain('<p class="session-note problem">Não achei a sessão a-1.</p>');
+  expect(page).toMatch(/aria-label="Retomar o agente [^"]+" title="Retomar" disabled="">/);
+  expect(page).toMatch(/aria-label="Parar o agente [^"]+" title="Parar" disabled="">/);
+  expect(page).toContain('<p class="session-note problem">Não achei o agente a-1.</p>');
 });
 
 test("a parked session says who brings it back, with no Retomar or Parar", () => {
@@ -147,8 +147,8 @@ test("a parked session says who brings it back, with no Retomar or Parar", () =>
 });
 
 test("looking, an empty list, a problem and a failure each say so", () => {
-  expect(render({ state: "looking" })).toContain("Olhando as sessões…");
-  expect(render(seen([]))).toContain("Nenhuma sessão aqui.");
+  expect(render({ state: "looking" })).toContain("Olhando os agentes…");
+  expect(render(seen([]))).toContain("Nenhum agente aqui.");
   expect(
     render({
       state: "seen",
@@ -171,7 +171,7 @@ test("the other computer waits for the link, without made-up sessions", () => {
     renderToStaticMarkup(<AgentsTab here={windows} actions={nothing} agents={seen([])} />),
   );
   expect(text).toContain(
-    "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
+    "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
   );
   expect(text).not.toContain("exp");
 });
@@ -179,16 +179,16 @@ test("the other computer waits for the link, without made-up sessions", () => {
 const asking: Asking = {
   line: line({}),
   confirmation: {
-    title: "Parar a sessão side-project-b1?",
+    title: "Parar o agente side-project-b1?",
     action: "Parar",
     message:
-      "A sessão para no Windows e sai da lista. O assento de @b1 no canal side-project fica livre.",
+      "O agente para no Windows e sai da lista. O assento de @b1 no canal side-project fica livre.",
   },
 };
 
 test("the confirmation says what happens to the seat and offers Cancelar first", () => {
   const card = renderToStaticMarkup(<EndCard asking={asking} actions={nothing} />);
-  expect(plain(card)).toContain("Parar a sessão side-project-b1?");
+  expect(plain(card)).toContain("Parar o agente side-project-b1?");
   expect(plain(card)).toContain("O assento de @b1 no canal side-project fica livre.");
   expect(card.indexOf(">Cancelar<")).toBeLessThan(card.indexOf(">Parar<"));
   expect(card).toContain('<button type="button" class="capsule danger">Parar</button>');
@@ -212,20 +212,20 @@ test("how a stop went stays on the card after the line leaves the list", () => {
       actions={nothing}
       agents={seen([])}
       notice={{
-        text: "A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.",
+        text: "O agente side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.",
         problem: false,
       }}
     />,
   );
   expect(page).toContain(
-    '<p class="session-notice" role="status">A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.</p>',
+    '<p class="session-notice" role="status">O agente side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.</p>',
   );
   const stuck = renderToStaticMarkup(
     <AgentsTab
       here={windows}
       actions={nothing}
       agents={seen([])}
-      notice={{ text: "O assento de @b1 ficou segurado, sem sessão.", problem: true }}
+      notice={{ text: "O assento de @b1 ficou segurado, sem agente.", problem: true }}
     />,
   );
   expect(stuck).toContain('class="session-notice problem"');
@@ -235,7 +235,7 @@ test("a session with a channels seat shows its character, @name, task and when i
   const seat = {
     handle: "wren",
     channel: "side-project",
-    task: { id: "T7", title: "Lista de sessões" },
+    task: { id: "T7", title: "Lista de agentes" },
     needsPerson: false,
     waiting: null,
   };
@@ -272,7 +272,7 @@ test("a session with a channels seat shows its character, @name, task and when i
   expect(page).toContain('<span class="secondary session-role">Reviewer</span>');
   expect(page).toContain('<span class="secondary session-role">–</span>');
   expect(page).toContain(
-    '<span class="session-task" title="T7 · Lista de sessões">Lista de sessões</span>',
+    '<span class="session-task" title="T7 · Lista de agentes">Lista de agentes</span>',
   );
   expect(page).toContain('<span class="session-task secondary">sem tarefa</span>');
   expect(page).toMatch(
@@ -283,12 +283,12 @@ test("a session with a channels seat shows its character, @name, task and when i
   expect(page.match(/session-role/g)?.length).toBe(3);
 });
 
-test("+ Sessão opens the sheet when the tab has somewhere to open it", () => {
+test("+ Agente opens the sheet when the tab has somewhere to open it", () => {
   const off = renderToStaticMarkup(
     <AgentsTab here={windows} agents={seen([])} actions={nothing} />,
   );
   expect(off).toMatch(
-    /<button type="button" class="capsule add" disabled=""><svg class="symbol-icon plus"[^>]*>.*?<\/svg> Sessão<\/button>/,
+    /<button type="button" class="capsule add" disabled=""><svg class="symbol-icon plus"[^>]*>.*?<\/svg> Agente<\/button>/,
   );
   const on = renderToStaticMarkup(
     <AgentsTab
@@ -300,7 +300,7 @@ test("+ Sessão opens the sheet when the tab has somewhere to open it", () => {
     />,
   );
   expect(on).toMatch(
-    /<button type="button" class="capsule add"><svg class="symbol-icon plus"[^>]*>.*?<\/svg> Sessão<\/button>/,
+    /<button type="button" class="capsule add"><svg class="symbol-icon plus"[^>]*>.*?<\/svg> Agente<\/button>/,
   );
   expect(on).toContain("folha aberta");
   expect(on).not.toContain("Chega na próxima versão");
@@ -318,9 +318,9 @@ test("a session that opens in the terminal has the button beside the menu", () =
     />,
   );
   expect(page).toContain(
-    '<button type="button" class="capsule icon-only" aria-label="Abrir a sessão side-project-b1 no terminal do Windows" title="Abrir no terminal"><svg class="action-icon terminal"',
+    '<button type="button" class="capsule icon-only" aria-label="Abrir o agente side-project-b1 no terminal do Windows" title="Abrir no terminal"><svg class="action-icon terminal"',
   );
-  expect(page).not.toContain("Abrir a sessão web-server-rev no terminal");
+  expect(page).not.toContain("Abrir o agente web-server-rev no terminal");
   expect(page.match(/title="Abrir no terminal"/g)?.length).toBe(1);
   expect(page.match(/aria-haspopup="menu"/g)?.length).toBe(2);
 });
@@ -343,7 +343,7 @@ test("a session open in a terminal on Windows has the button that goes to its te
     />,
   );
   expect(page).toContain(
-    '<button type="button" class="capsule icon-only" aria-label="Ir pro terminal da sessão exp no Windows" title="Ir pro terminal"><svg class="action-icon terminal"',
+    '<button type="button" class="capsule icon-only" aria-label="Ir pro terminal do agente exp no Windows" title="Ir pro terminal"><svg class="action-icon terminal"',
   );
   expect(page.match(/title="Ir pro terminal"/g)?.length).toBe(1);
 });
@@ -399,7 +399,7 @@ test("the ⋯ menu lists the copies like the Mac's, each with what it copies", (
   expect(items).toEqual([
     ["Copiar comando de abrir", "claude attach 4c86d518"],
     ["Copiar a pasta", "C:\\Users\\dev\\code\\side-project"],
-    ["Copiar sessão do Claude", "a-1"],
+    ["Copiar o id da conversa", "a-1"],
     ["Copiar comando de retomar", "claude --resume a-1"],
   ]);
   const closed = renderToStaticMarkup(

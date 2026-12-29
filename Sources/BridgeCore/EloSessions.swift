@@ -3,7 +3,7 @@ import Foundation
 public enum EloSessionTexts {
     public static let presetSwitch = "Pode abrir pelo Windows"
     public static let presetOn =
-        "A Bridge do Windows pode abrir uma sessão com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello."
+        "A Bridge do Windows pode abrir um agente com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello."
     public static let presetOff = "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello."
 }
 
@@ -53,28 +53,16 @@ extension EloOut {
     }
 }
 
-public struct KnownChannel: Sendable, Equatable {
-    public var roomId: String
-    public var title: String
-
-    public init(roomId: String, title: String) {
-        self.roomId = roomId
-        self.title = title
-    }
-}
-
 public struct EloSessionFacts: Sendable {
     public var presets: [Preset]
     public var projects: [String: String]
-    public var channels: [String: KnownChannel]
     public var sessions: BackgroundSessionList
 
     public init(
-        presets: [Preset], projects: [String: String], channels: [String: KnownChannel], sessions: BackgroundSessionList
+        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList
     ) {
         self.presets = presets
         self.projects = projects
-        self.channels = channels
         self.sessions = sessions
     }
 }
@@ -88,17 +76,14 @@ public enum EloSessionRules {
     static let unknownPreset = Elo.Failure(.notFound, "Esse preset não existe neste Mac.")
     static let presetClosed = Elo.Failure(.notAllowed, "Esse preset não pode ser aberto pelo Windows.")
     static let projectOutside = Elo.Failure(.notAllowed, "Esse projeto não está nas Pastas dos projetos do Mac.")
-    static let unknownChannel = Elo.Failure(.notAllowed, "O kiwi do Mac não conhece esse canal.")
-    static let badInvite = Elo.Failure(.badArgs, "O convite não tem a forma de um convite do kiwi.")
-    static let otherRoom = Elo.Failure(.notAllowed, "Esse convite é de outro canal.")
-    static let noSession = Elo.Failure(.notFound, "Essa sessão não está na lista do Mac.")
-    static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar uma sessão em segundo plano.")
-    public static let needsPerson = Elo.Failure(.needsPerson, "Essa sessão precisa de você no Mac pra aceitar o aviso.")
+    static let noSession = Elo.Failure(.notFound, "Esse agente não está na lista do Mac.")
+    static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar um agente em segundo plano.")
+    public static let needsPerson = Elo.Failure(.needsPerson, "Esse agente precisa de você no Mac pra aceitar o aviso.")
 
-    static let listUnread = Elo.Failure(.failed, "Não consegui conferir as sessões que já rodam no Mac, então não abri nada.")
+    static let listUnread = Elo.Failure(.failed, "Não consegui conferir os agentes que já rodam no Mac, então não abri nada.")
 
     static func nameTaken(_ name: String) -> Elo.Failure {
-        Elo.Failure(.notAllowed, "Já existe uma sessão rodando com o nome \(name) no Mac.")
+        Elo.Failure(.notAllowed, "Já existe um agente rodando com o nome \(name) no Mac.")
     }
 
     public static let chosenName = "mac.name"
@@ -110,23 +95,6 @@ public enum EloSessionRules {
         return named
     }
 
-    public static func joinLine(_ join: Elo.Join) -> String {
-        "kiwi join \(join.code) --nick \(join.nick) --invite \(join.invite)"
-    }
-
-    public static func inviteRoom(_ invite: String) -> String? {
-        struct Invite: Decodable {
-            let what: String
-            let room: String
-        }
-        var base64 = invite.replacing("-", with: "+").replacing("_", with: "/")
-        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-        guard let data = Data(base64Encoded: base64), let decoded = try? JSONDecoder().decode(Invite.self, from: data),
-            decoded.what == "kiwi-invite", CrossingAgent.isToken(decoded.room)
-        else { return nil }
-        return decoded.room
-    }
-
     static func shown(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }))
     }
@@ -135,23 +103,20 @@ public enum EloSessionRules {
         guard let preset = facts.presets.first(where: { $0.id == start.preset }) else { return .failure(unknownPreset) }
         guard preset.openFromOutside else { return .failure(presetClosed) }
         guard let folder = facts.projects[start.project], Elo.isFolder(folder) else { return .failure(projectOutside) }
-        guard let channel = facts.channels[start.join.code] else { return .failure(unknownChannel) }
-        guard let room = inviteRoom(start.join.invite) else { return .failure(badInvite) }
-        guard room == channel.roomId else { return .failure(otherRoom) }
         if facts.sessions.problem != nil { return .failure(listUnread) }
         let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
         let name = start.name ?? SessionLaunch.suggestName(preset: preset, folder: folder, taken: taken)
         if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
         let summary = [
-            "Abrir uma sessão no Mac",
+            "Abrir um agente no Mac",
             "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
             "Pasta do projeto: \(shown(start.project))",
             "Nome: \(name)",
-            "Canal: \(shown(channel.title)), como @\(start.join.nick)",
+            start.message.map { "Com mensagem inicial, de \($0.unicodeScalars.count) caracteres" } ?? "Sem mensagem inicial: o agente abre e espera",
         ]
-        let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, invite: joinLine(start.join))
+        let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, message: start.message ?? "")
         let chosen = start.name == nil ? [Elo.Line(chosenName, name)] : []
-        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen)))
+        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen, message: start.message)))
     }
 
     public static func stop(session id: String, facts: EloSessionFacts) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
@@ -160,7 +125,7 @@ public enum EloSessionRules {
             return .failure(noSession)
         }
         guard SessionEnd.canEnd(session) else { return .failure(notBackground) }
-        let verb = session.isAlive ? "Parar a sessão" : "Tirar da lista a sessão"
+        let verb = session.isAlive ? "Parar o agente" : "Tirar da lista o agente"
         let summary = ["\(verb) \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))"]
         return .success((session, Elo.Checked(summary: summary)))
     }
@@ -169,19 +134,19 @@ public enum EloSessionRules {
         switch refusal {
         case .nameTaken(let name): nameTaken(name)
         case .listUnread: listUnread
-        case .noFolder, .noInvite: Elo.Failure.badArgs
+        case .noFolder: Elo.Failure.badArgs
         case .modelGone(let why): Elo.Failure(.failed, why)
         }
     }
 
-    static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu a sessão no Mac.")
+    static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu o agente no Mac.")
 
     public static func stopNote(_ outcome: SessionEnd.Outcome, session: BackgroundSession) -> String {
         var text =
             switch outcome.state {
-            case .removed: "A sessão \(session.label) saiu da lista do Mac."
-            case .stoppedButListed: "A sessão \(session.label) parou, mas continua na lista do Mac."
-            case .failed: "Não parei a sessão \(session.label) no Mac."
+            case .removed: "O agente \(session.label) saiu da lista do Mac."
+            case .stoppedButListed: "O agente \(session.label) parou, mas continua na lista do Mac."
+            case .failed: "Não parei o agente \(session.label) no Mac."
             }
         if let handle = outcome.freedSeat { text += " O assento de @\(handle) ficou livre." }
         if outcome.seatProblem != nil { text += " O assento do Channels ficou segurado: veja na Bridge do Mac." }
@@ -205,19 +170,19 @@ public enum EloSessionRules {
 public struct LiveEloSessions: EloSessions {
     let presetStore: PresetStore
     let folders: ProjectFoldersStore
-    let kiwiConfig: URL
+    let opened: OpenedPresets
     let background: @Sendable () -> BackgroundSessions
     let renewModels: @Sendable () async -> Void
 
     public init(
         presetStore: PresetStore = PresetStore(), folders: ProjectFoldersStore = ProjectFoldersStore(),
-        kiwiConfig: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".kiwi/config.json"),
+        opened: OpenedPresets = OpenedPresets(),
         background: @escaping @Sendable () -> BackgroundSessions = { BackgroundSessions(device: .mac) },
         renewModels: @escaping @Sendable () async -> Void = {}
     ) {
         self.presetStore = presetStore
         self.folders = folders
-        self.kiwiConfig = kiwiConfig
+        self.opened = opened
         self.background = background
         self.renewModels = renewModels
     }
@@ -227,26 +192,9 @@ public struct LiveEloSessions: EloSessions {
         return (try? presetStore.load()) ?? Preset.builtIns
     }
 
-    static func channels(in config: Data?) -> [String: KnownChannel] {
-        struct Channel: Decodable {
-            let code: String?
-            let roomId: String?
-            let title: String?
-        }
-        struct Root: Decodable { let channels: [String: Lenient<Channel>] }
-        guard let config, let root = JSONDecoder.lenient(Root.self, from: config) else { return [:] }
-        var known: [String: KnownChannel] = [:]
-        for (alias, entry) in root.channels {
-            guard let channel = entry.value, let code = channel.code, let roomId = channel.roomId, CrossingAgent.isToken(code) else { continue }
-            known[code] = KnownChannel(roomId: roomId, title: channel.title ?? alias)
-        }
-        return known
-    }
-
     func facts() async -> EloSessionFacts {
         EloSessionFacts(
-            presets: await presets(), projects: folders.load(),
-            channels: Self.channels(in: try? Data(contentsOf: kiwiConfig)), sessions: await background().list())
+            presets: await presets(), projects: folders.load(), sessions: await background().list())
     }
 
     public func check(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
@@ -272,7 +220,9 @@ public struct LiveEloSessions: EloSessions {
             case .success(let value): request = value
             }
             switch await background().start(request) {
-            case .success(let started): return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: nil))
+            case .success(let started):
+                opened.remember(started.shortID, preset: planned.new.preset.id)
+                return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: nil))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
             }
         case .sessionStop(let id):

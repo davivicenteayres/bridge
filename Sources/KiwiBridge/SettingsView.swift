@@ -17,7 +17,7 @@ struct SettingsView: View {
 
             AppearanceCard()
 
-            SettingsCard("Sessões") {
+            SettingsCard("Agentes") {
                 SettingsToggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone, disabled: model.isDemo) {
                     Text(SettingsTexts.sessions)
                     Button("Saiba mais") { showsAutoAccept = true }

@@ -43,6 +43,7 @@ impl MacMover for FakeMac {
             nonce: "A".repeat(43),
             summary: vec!["Desligar tudo no Mac".to_owned()],
             signed: Vec::new(),
+            message: None,
         })))
     }
 

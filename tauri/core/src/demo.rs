@@ -1539,7 +1539,7 @@ mod tests {
                     (
                         "side-project-b1",
                         Some("b1"),
-                        Some("Lista de sessões"),
+                        Some("Lista de agentes"),
                         false
                     ),
                     ("side-project-b2", Some("b2"), Some("Escolher o nome"), true),
@@ -1565,7 +1565,7 @@ mod tests {
             .start(&SessionStart {
                 name: "b-web-server".to_owned(),
                 folder: folder.to_owned(),
-                prompt: "kiwi join abc".to_owned(),
+                prompt: Some("kiwi join abc".to_owned()),
                 options: vec!["--model".to_owned(), "claude-opus-5-6".to_owned()],
             })
             .await
@@ -1584,7 +1584,7 @@ mod tests {
             .start(&SessionStart {
                 name: "b-web-server-2".to_owned(),
                 folder: folder.to_owned(),
-                prompt: "kiwi join abc".to_owned(),
+                prompt: Some("kiwi join abc".to_owned()),
                 options: Vec::new(),
             })
             .await

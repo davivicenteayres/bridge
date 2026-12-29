@@ -56,6 +56,25 @@ private func contents(_ folder: URL) -> String {
         #expect(text.contains("token ‹\(seatToken.count) caracteres› recusado"))
     }
 
+    @Test func aClaudeErrorThatRepeatsTheMessageNeverReachesTheFile() async throws {
+        let (log, folder) = try tempLog()
+        let work = FileManager.default.temporaryDirectory
+        var config = BackgroundSessionsConfig()
+        config.macClaudePath = "/opt/claude"
+        for said in ["error: unknown command 'segredo marcado da rodada'", "error: 'segredo marc…'"] {
+            let runner = LoggedRunner(CallRunner { _ in CommandResult(exitCode: 1, stderr: said) }, log: log)
+            for device in [SessionDevice.mac, .windows] {
+                let path = device == .mac ? work.path : "C:\\Users\\dev\\x"
+                _ = await BackgroundSessions(device: device, config: config, runner: runner)
+                    .start(SessionStart(name: "b1", folder: path, prompt: "segredo marcado da rodada"))
+            }
+        }
+        #expect(!contents(folder).contains("segredo"))
+        #expect(contents(folder).contains("‹motivo com um argumento"))
+        #expect(LogText.command("claude", ["--bg", "--name", "x", "~/segredo"], home: "/Users/dev") == "claude --bg --name ‹1› ‹9›")
+        #expect(LogText.reason("Workspace not trusted", arguments: ["--model", "opus"]) == "Workspace not trusted")
+    }
+
     @Test func aCrossingErrorWithTheTokenIsScrubbed() throws {
         let (log, folder) = try tempLog()
         let (level, line) = CrossingLog.line(

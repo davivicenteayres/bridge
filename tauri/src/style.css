@@ -1573,6 +1573,20 @@ dialog > .window-buttons {
   font-weight: 600;
 }
 
+.approval-message {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: var(--corner-control);
+  background: var(--fill);
+  font: inherit;
+  font-size: var(--text-callout);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .approval-detail ul {
   margin: 4px 0 0;
   padding-left: 18px;

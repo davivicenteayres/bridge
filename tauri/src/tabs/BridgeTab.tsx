@@ -108,7 +108,7 @@ export function macPlace(mac: MacView): MacPlace {
   };
 }
 
-export const looking = "Olhando as sessões…";
+export const looking = "Olhando os agentes…";
 
 const notSeen: AgentsState = { state: "looking" };
 
@@ -121,7 +121,10 @@ const macNotSeen: MacPlace = {
 export function isOnThePonte(line: AgentLine): boolean {
   return (
     !line.inTerminal &&
-    (line.shown === "working" || line.shown === "waiting" || line.shown === "needsYou")
+    (line.shown === "ready" ||
+      line.shown === "working" ||
+      line.shown === "waiting" ||
+      line.shown === "needsYou")
   );
 }
 

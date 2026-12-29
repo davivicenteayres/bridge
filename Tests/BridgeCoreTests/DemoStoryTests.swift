@@ -72,7 +72,7 @@ import Testing
         #expect(windows.map(\.handle) == ["b1", "b2"])
         #expect(windows[1].needsPerson)
         #expect(windows[1].gate?.ask == 31)
-        #expect(windows[0].task == ChannelSeat.Task(id: "T7", title: "Lista de sessões"))
+        #expect(windows[0].task == ChannelSeat.Task(id: "T7", title: "Lista de agentes"))
         let mac = story.seats(on: .mac)
         #expect(mac.map(\.handle) == ["exp"])
         #expect(mac[0].role == "explorer")

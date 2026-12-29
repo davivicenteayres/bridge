@@ -20,12 +20,12 @@ export const stepValues = [
 export type Step = (typeof stepValues)[number];
 
 export const stepTitles: Record<Step, string> = {
-  listSessions: "Ver as sessões abertas",
+  listSessions: "Ver os agentes abertos",
   waitTurns: "Esperar os turnos acabarem",
   holdSeats: "Segurar os assentos no canal",
-  stopSessions: "Parar as sessões",
+  stopSessions: "Parar os agentes",
   stopSupervisor: "Liberar a memória do Windows",
-  resumeSessions: "Retomar as sessões",
+  resumeSessions: "Retomar os agentes",
   releaseSeats: "Devolver os assentos no canal",
 };
 
@@ -182,7 +182,7 @@ export function freeMessage(
 export function parkedLine(mode: WindowsMode): string {
   return mode.parked === 0
     ? "O Windows está livre."
-    : `O Windows está livre · ${plural(mode.parked, "sessão guardada", "sessões guardadas")}.`;
+    : `O Windows está livre · ${plural(mode.parked, "agente guardado", "agentes guardados")}.`;
 }
 
 export type ModeSource = {

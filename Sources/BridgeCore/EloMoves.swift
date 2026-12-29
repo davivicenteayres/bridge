@@ -104,12 +104,12 @@ public struct EloMoves: Sendable {
         switch move {
         case .park(let now):
             let n = await target.parkCount()
-            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há sessão rodando no Mac pra desligar.")) }
+            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há agente rodando no Mac pra desligar.")) }
             if now { return .success(["Desligar agora no Mac: \(Self.sessions(n)) param já, sem esperar um ponto seguro."]) }
             return .success(["Desligar tudo no Mac: \(Self.sessions(n)) param num ponto seguro."])
         case .resume:
             let n = await target.resumeCount()
-            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há sessão desligada no Mac pra religar.")) }
+            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há agente desligado no Mac pra religar.")) }
             return .success(["Religar o Mac: \(Self.sessions(n)) voltam de onde pararam."])
         case .toWindows(let session), .toMac(let session):
             guard WindowsBridge.isValidSessionID(session) else { return .failure(.badArgs) }
@@ -208,12 +208,12 @@ public struct EloMoves: Sendable {
     }
 
     public static func notHere(_ move: EloMove) -> Elo.Failure {
-        if case .toMac = move { return Elo.Failure(.notFound, "Essa sessão não está no Windows agora.") }
-        return Elo.Failure(.notFound, "Essa sessão não está no Mac agora.")
+        if case .toMac = move { return Elo.Failure(.notFound, "Esse agente não está no Windows agora.") }
+        return Elo.Failure(.notFound, "Esse agente não está no Mac agora.")
     }
 
     static func sessions(_ n: Int) -> String {
-        n == 1 ? "1 sessão" : "\(n) sessões"
+        n == 1 ? "1 agente" : "\(n) agentes"
     }
 }
 
@@ -298,7 +298,7 @@ final class EloHeartbeat: Sendable {
 }
 
 public struct EloParkProgress: Sendable {
-    public static let stopping = "desligando as sessões"
+    public static let stopping = "desligando os agentes"
 
     public let of: Int
     public private(set) var done = 0
@@ -315,7 +315,7 @@ public struct EloParkProgress: Sendable {
         switch waiting.count {
         case 0: nil
         case 1: "esperando o turno de \(name(waiting[0]))"
-        default: "esperando o turno de \(waiting.count) sessões"
+        default: "esperando o turno de \(waiting.count) agentes"
         }
     }
 

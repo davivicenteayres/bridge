@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use bridge_core::OpenedPresets;
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
@@ -82,7 +83,7 @@ impl Agents {
 
     async fn session(&self, game: &WindowsGameMode, short_id: &str) -> Result<Session, String> {
         if !agents::is_attach_id(short_id) {
-            return Err(format!("Sessão inválida: {short_id}"));
+            return Err(format!("Agente inválida: {short_id}"));
         }
         let listed = self.sessions.list().await;
         if let Some(problem) = listed.problem {
@@ -91,7 +92,7 @@ impl Agents {
         let session = session_end::find(&listed, short_id)
             .filter(|session| session_end::can_end(session))
             .cloned()
-            .ok_or_else(|| format!("Não achei a sessão {short_id} na lista."))?;
+            .ok_or_else(|| format!("Não achei o agente {short_id} na lista."))?;
         refuse_parked(game, session.session_id.as_deref())?;
         Ok(session)
     }
@@ -218,7 +219,7 @@ pub async fn resume_agent(
             short_id,
             problem: Some(error),
         }))) => Err(format!(
-            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+            "O agente já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
         )),
         Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
@@ -231,12 +232,13 @@ pub async fn open_session(
     presets: State<'_, Presets>,
     settings: State<'_, SettingsFile>,
     models: State<'_, ClaudeModels>,
+    opened: State<'_, OpenedPresets>,
     ask: OpenRequest,
 ) -> Result<OpenOutcome, String> {
     let preset = presets.find(&ask.preset_id)?;
     let mut accepts = settings.accepted_steps();
     accepts.extend(ask.accepting);
-    Ok(sessions::open(
+    let outcome = sessions::open(
         &agents.sessions,
         OpenAsk {
             preset: &preset,
@@ -244,11 +246,18 @@ pub async fn open_session(
             mcp_config: agents.mcp_config.as_deref(),
             folder: &ask.folder,
             name: &ask.name,
-            invite: &ask.invite,
+            message: &ask.message,
             accepts,
         },
     )
-    .await)
+    .await;
+    if let OpenOutcome::Started { short_id, .. } = &outcome {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        opened.remember(short_id, &preset.id, now.as_secs_f64());
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]

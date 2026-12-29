@@ -72,7 +72,7 @@ import Testing
         let outcome = try await end("aa11bb22", on: sim)
         guard case .failed(.failed(let why)) = outcome.state else { Issue.record("should fail: \(outcome)"); return }
         #expect(why.hasPrefix("Não consegui segurar o assento de @b1"))
-        #expect(why.hasSuffix("A sessão não parou."))
+        #expect(why.hasSuffix("O agente não parou."))
         #expect(!sim.log.contains { $0.hasPrefix("claude stop") || $0.hasPrefix("claude rm") })
         #expect(sim.sessions.first?.alive == true)
     }
@@ -102,7 +102,7 @@ import Testing
     @Test func whenTheStopFailsTheSeatGoesBackToTheSession() async throws {
         let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
         sim.set { $0.failStop = true }
-        #expect(try await end("aa11bb22", on: sim) == .failed(.failed("Parar a sessão saiu com erro 1: stop refused")))
+        #expect(try await end("aa11bb22", on: sim) == .failed(.failed("Parar o agente saiu com erro 1: stop refused")))
         #expect(
             Array(Self.steps(sim.log).suffix(2)) == [
                 "claude stop aa11bb22",
@@ -115,7 +115,7 @@ import Testing
         sim.set { $0.refuseRm = true }
         #expect(
             try await end("aa11bb22", on: sim)
-                == SessionEnd.Outcome(.stoppedButListed("Tirar a sessão da lista saiu com erro 1: worktree has unpushed commits"), freedSeat: "b1"))
+                == SessionEnd.Outcome(.stoppedButListed("Tirar o agente da lista saiu com erro 1: worktree has unpushed commits"), freedSeat: "b1"))
         #expect(Self.steps(sim.log).last == "kiwi -c side-project --as b1 seat release [token tok-b1-0123456789abcdef]")
     }
 
@@ -123,7 +123,7 @@ import Testing
         let sim = WindowsSim(sessions: [sleepy], seats: ["ee55ff66": "b2"])
         sim.set { $0.refuseRm = true }
         #expect(
-            try await end("ee55ff66", on: sim) == .failed(.failed("Tirar a sessão da lista saiu com erro 1: worktree has unpushed commits")))
+            try await end("ee55ff66", on: sim) == .failed(.failed("Tirar o agente da lista saiu com erro 1: worktree has unpushed commits")))
         #expect(!sim.log.contains { $0.hasPrefix("claude stop") || $0.contains("seat release") })
         #expect(Self.steps(sim.log).last?.hasPrefix("kiwi -c side-project --as b2 seat bind") == true)
     }
@@ -143,7 +143,7 @@ import Testing
         #expect(outcome.freedSeat == nil)
         #expect(
             outcome.seatProblem
-                == "O assento de @b1 ficou segurado, sem sessão (Soltar o assento de @b1 saiu com erro 1: release refused). "
+                == "O assento de @b1 ficou segurado, sem agente (Soltar o assento de @b1 saiu com erro 1: release refused). "
                 + #"Pra soltar, rode no PowerShell do Windows: & "$env:USERPROFILE\.kiwi\bin\kiwi.exe" -c side-project --as b1 seat release --stale --force"#)
     }
 
@@ -160,14 +160,14 @@ import Testing
     func aSessionWithoutABackgroundIdNeverRuns(session: BackgroundSession) async {
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
         #expect(!SessionEnd.canEnd(session))
-        #expect(await bg.end(session) == .failed(.invalid("Essa sessão não tem um id que a Bridge reconheça.")))
+        #expect(await bg.end(session) == .failed(.invalid("Esse agente não tem um id que a Bridge reconheça.")))
         #expect(runner.recorded.isEmpty)
     }
 
     @Test(arguments: ["", "-h", "a b", "x;rm", "--any"])
     func badIDsAreNeverRemoved(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
-        #expect(await bg.remove(id) == .invalid("Sessão inválida: \(id)"))
+        #expect(await bg.remove(id) == .invalid("Agente inválida: \(id)"))
         #expect(runner.recorded.isEmpty)
     }
 
@@ -183,16 +183,16 @@ import Testing
     @Test func theConfirmationSaysTheSeatIsFreedAndNotWoken() {
         let seat = ChannelSeat(channel: "side-project", handle: "wren", folder: "/Users/dev/code/side-project", pid: 4242)
         let asked = SessionEnd.confirmation(Self.session(), on: .windows, seat: seat)
-        #expect(asked.title == "Parar a sessão side-project-b1?")
+        #expect(asked.title == "Parar o agente side-project-b1?")
         #expect(asked.action == "Parar")
         #expect(asked.message.contains("para no Windows"))
         #expect(asked.message.contains("o worktree sai junto"))
-        #expect(asked.message.contains("O assento de @wren no canal side-project fica livre, e o canal não acorda a sessão."))
+        #expect(asked.message.contains("O assento de @wren no canal side-project fica livre, e o canal não acorda o agente."))
     }
 
     @Test func withoutASeatTheConfirmationDoesNotTalkAboutOne() {
         let asked = SessionEnd.confirmation(Self.session(pid: nil), on: .mac)
-        #expect(asked.title == "Tirar da lista a sessão side-project-b1?")
+        #expect(asked.title == "Tirar da lista o agente side-project-b1?")
         #expect(asked.action == "Tirar da lista")
         #expect(asked.message.contains("já não está rodando no Mac"))
         #expect(!asked.message.contains("assento"))
@@ -200,13 +200,13 @@ import Testing
 
     @Test func theNoticeTellsWhatHappened() {
         let session = Self.session()
-        #expect(SessionEnd.notice(.removed, session: session, on: .mac) == "A sessão side-project-b1 saiu da lista do Mac.")
+        #expect(SessionEnd.notice(.removed, session: session, on: .mac) == "O agente side-project-b1 saiu da lista do Mac.")
         #expect(
             SessionEnd.notice(SessionEnd.Outcome(.removed, freedSeat: "wren"), session: session, on: .mac)
-                == "A sessão side-project-b1 saiu da lista do Mac. O assento de @wren ficou livre.")
+                == "O agente side-project-b1 saiu da lista do Mac. O assento de @wren ficou livre.")
         #expect(
             SessionEnd.notice(SessionEnd.Outcome(.stoppedButListed("x")), session: session, on: .mac)
-                == "A sessão side-project-b1 parou, mas continua na lista: x")
-        #expect(SessionEnd.notice(.failed(.unreachable), session: session, on: .windows).hasPrefix("Não parei a sessão side-project-b1: Não alcancei"))
+                == "O agente side-project-b1 parou, mas continua na lista: x")
+        #expect(SessionEnd.notice(.failed(.unreachable), session: session, on: .windows).hasPrefix("Não parei o agente side-project-b1: Não alcancei"))
     }
 }

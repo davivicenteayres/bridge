@@ -110,19 +110,35 @@ private func tempURL(_ name: String) -> URL {
     }
 
     @Test func presetFromTheShortcutThenTheSeatRole() {
-        #expect(CrossingAgentBuilder.preset(for: agent(), seat: nil, among: Preset.builtIns)?.id == "builder")
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: "rev-web-server"), seat: nil, among: Preset.builtIns)?.id == "reviewer")
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: "b-web-server"), seat: nil, among: Preset.builtIns)?.id == "builder")
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: "REV2-web-server"), seat: nil, among: Preset.builtIns)?.id == "reviewer")
+        #expect(CrossingAgentBuilder.preset(for: agent(), seat: nil, among: Preset.builtIns, opened: [:])?.id == "builder")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "rev-web-server"), seat: nil, among: Preset.builtIns, opened: [:])?.id == "reviewer")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "b-web-server"), seat: nil, among: Preset.builtIns, opened: [:])?.id == "builder")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "REV2-web-server"), seat: nil, among: Preset.builtIns, opened: [:])?.id == "reviewer")
         var reviewer = seat
         reviewer.role = "reviewer"
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: "web-server"), seat: reviewer, among: Preset.builtIns)?.id == "reviewer")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "web-server"), seat: reviewer, among: Preset.builtIns, opened: [:])?.id == "reviewer")
         var mine = Preset.builtIns[1]
         mine.id = "mine"
         mine.shortcut = "zz"
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: "zz-web-server"), seat: reviewer, among: Preset.builtIns + [mine])?.id == "mine")
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: "web-server"), seat: seat, among: Preset.builtIns) == nil)
-        #expect(CrossingAgentBuilder.preset(for: agent(tab: nil), seat: nil, among: Preset.builtIns) == nil)
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "zz-web-server"), seat: reviewer, among: Preset.builtIns + [mine], opened: [:])?.id == "mine")
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: "web-server"), seat: seat, among: Preset.builtIns, opened: [:]) == nil)
+        #expect(CrossingAgentBuilder.preset(for: agent(tab: nil), seat: nil, among: Preset.builtIns, opened: [:]) == nil)
+    }
+
+    @Test func theRecordedPresetWinsOverTheNameAndTheSeat() throws {
+        let store = OpenedPresets(url: tempURL("opened.json"))
+        #expect(store.load().isEmpty)
+        let short = String(sessionID.prefix(8))
+        #expect(store.remember(short, preset: "reviewer"))
+        #expect(!store.remember("../x", preset: "reviewer"))
+        #expect(CrossingAgentBuilder.preset(for: agent(), seat: seat, among: Preset.builtIns, opened: store.load())?.id == "reviewer")
+        store.remember(short, preset: "gone")
+        #expect(CrossingAgentBuilder.preset(for: agent(), seat: nil, among: Preset.builtIns, opened: store.load())?.id == "builder")
+        for n in 0..<(OpenedPresets.kept + 3) {
+            store.remember(String(format: "%08x", n), preset: "lead", at: Date(timeIntervalSinceNow: Double(n)))
+        }
+        #expect(store.load().count == OpenedPresets.kept)
+        #expect(store.load()[short] == nil)
     }
 
     @Test func guessesBySameFolderName() {
@@ -139,7 +155,10 @@ private func tempURL(_ name: String) -> URL {
         let macConfig = tempURL("config.json")
         try Data(#"{"channels":{"equipe":{"roomId":"room0123"}}}"#.utf8).write(to: macConfig)
         let fake = FakeRunner(["windows": answer])
-        return (CrossingAgentBuilder(windows: WindowsBridge(runner: fake), folders: store, macKiwiConfig: macConfig), fake)
+        return (
+            CrossingAgentBuilder(
+                windows: WindowsBridge(runner: fake), folders: store, opened: OpenedPresets(url: tempURL("opened.json")), macKiwiConfig: macConfig), fake
+        )
     }
 
     @Test func buildsEverythingTheEngineNeeds() async throws {

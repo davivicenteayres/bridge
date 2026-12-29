@@ -304,6 +304,9 @@ fn main() -> ExitCode {
             app.manage(bridge_core::ClaudeModels::at(
                 data.join("KiwiBridge").join("models.json"),
             ));
+            app.manage(bridge_core::OpenedPresets::at(
+                data.join("KiwiBridge").join("opened-presets.json"),
+            ));
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(
                 demo,

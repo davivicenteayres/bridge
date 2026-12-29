@@ -211,7 +211,7 @@ final class FakeMac: CommandRunner {
             return CommandResult(exitCode: 0)
         }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
-        let claude = Array(arguments.dropFirst(6))
+        let claude = arguments.dropFirst(6).map(plainWord)
         switch claude.first {
         case "agents":
             let line =
@@ -446,7 +446,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         var elsewhere = world.agent
         elsewhere.windowsFolder = "C:\\Users\\dev\\code\\other"
-        await #expect(throws: CrossingError.refused("A sessão \(crossingAgent.sessionID) roda em outra pasta no Windows.", twin: false)) {
+        await #expect(throws: CrossingError.refused("O agente \(crossingAgent.sessionID) roda em outra pasta no Windows.", twin: false)) {
             _ = try await world.ops.preflight(elsewhere)
         }
         var none = world.agent
@@ -558,4 +558,9 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         await #expect(throws: CrossingError.self) { _ = try await world.ops.moveToWindows(file) }
         #expect(FileManager.default.fileExists(atPath: world.macConversation))
     }
+}
+
+private func plainWord(_ argument: String) -> String {
+    guard argument.hasPrefix("kb64:"), let data = Data(base64Encoded: String(argument.dropFirst(5))) else { return argument }
+    return String(decoding: data, as: UTF8.self)
 }

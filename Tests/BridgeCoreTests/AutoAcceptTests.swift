@@ -110,7 +110,7 @@ private let fakePrompt = #"""
 
 private func runScript(
     for step: SessionLaunch.PersonStep = .trustFolder, prompt mode: String, saying yes: String = "Yes, I trust this folder",
-    moveWaits: String = AutoAccept.moveWaits
+    moveWaits: String = AutoAccept.moveWaits, deafFor deaf: Int = 0
 ) async throws -> (outcome: AutoAccept.Outcome, marked: Bool) {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kb-accept-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -118,11 +118,24 @@ private func runScript(
     let prompt = folder.appending(path: "prompt.zsh")
     let marker = folder.appending(path: "accepted")
     try Data(fakePrompt.utf8).write(to: prompt)
-    let result = await ProcessRunner().run(
-        AutoAccept.shellPath,
-        AutoAccept.arguments(
-            for: step, settle: "0.6", moveWaits: moveWaits, command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes]),
-        timeout: .seconds(60))
+    var arguments = AutoAccept.arguments(
+        for: step, settle: "0.6", moveWaits: moveWaits, command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes])
+    if deaf > 0 {
+        let screen = folder.appending(path: "screen")
+        let lines = """
+            #!/bin/sh
+            case "$*" in *hardcopy*)
+              echo x >> '\(folder.path)/asked'
+              [ "$(wc -l < '\(folder.path)/asked')" -gt \(deaf) ] || exit 1 ;;
+            esac
+            exec /usr/bin/screen "$@"
+
+            """
+        try Data(lines.utf8).write(to: screen)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: screen.path)
+        arguments[2] = arguments[2].replacingOccurrences(of: "screen=/usr/bin/screen", with: "screen='\(screen.path)'")
+    }
+    let result = await ProcessRunner().run(AutoAccept.shellPath, arguments, timeout: .seconds(60))
     return (AutoAccept.outcome(result), FileManager.default.fileExists(atPath: marker.path))
 }
 
@@ -166,6 +179,11 @@ private func runScript(
                 "/Users/dev/code/side-project", "/Users/dev/.local/bin/claude", "--settings", #"{"disableAllHooks":true}"#,
             ])
         #expect(!calls[1].arguments.contains { $0.contains("convite") })
+    }
+
+    @Test func aTerminalThatTakesAMomentToAnswerIsWaitedForInsteadOfReadAsClosed() async throws {
+        let run = try await runScript(prompt: "plain", deafFor: 3)
+        #expect(run.outcome == .accepted && run.marked)
     }
 
     @Test func withoutTheYesNothingIsAcceptedAndTheErrorComesBack() async {

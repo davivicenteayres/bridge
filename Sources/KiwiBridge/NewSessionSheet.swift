@@ -12,7 +12,7 @@ struct NewSessionSheet: View {
     @State private var presetID = Preset.builtIns[1].id
     @State private var folder = ""
     @State private var name = ""
-    @State private var invite = ""
+    @State private var message = ""
     @State private var starting = false
     @State private var problem: String?
     @State private var step: SessionLaunch.PersonStep?
@@ -48,7 +48,7 @@ struct NewSessionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Nova sessão no \(computer.name)").scaledFont(.title2) { $0.bold() }
+                Text("Novo agente no \(computer.name)").scaledFont(.title2) { $0.bold() }
                 Text("Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.").foregroundStyle(.secondary)
             }
 
@@ -86,13 +86,14 @@ struct NewSessionSheet: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 260)
                 }
-                LabeledContent("Convite do canal") {
+                LabeledContent("Mensagem inicial") {
                     VStack(alignment: .leading, spacing: 4) {
-                        TextEditor(text: $invite)
+                        TextEditor(text: $message)
+                            .accessibilityLabel("Mensagem inicial, opcional")
                             .scaledFont(.callout)
                             .frame(height: 84)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                        Text("É a primeira coisa que a sessão lê. A Bridge não guarda o convite.")
+                        Text("Opcional. Vazia, o agente abre e espera.")
                             .scaledFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -177,7 +178,9 @@ struct NewSessionSheet: View {
         guard let preset else { return }
         let accepting = accepting
         let chosen = name.trimmingCharacters(in: .whitespaces)
-        let new = NewSession(device: device, preset: preset, folder: path, name: chosen.isEmpty ? suggested : chosen, invite: invite)
+        let new = NewSession(
+            device: device, preset: preset, folder: path, name: chosen.isEmpty ? suggested : chosen,
+            message: message.trimmingCharacters(in: .whitespacesAndNewlines))
         starting = true
         problem = nil
         Task {

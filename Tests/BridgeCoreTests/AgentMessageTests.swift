@@ -40,7 +40,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         let text = "-p linha \"um\"\n$HOME `ls` 'ção' 🙂 \\n\n"
         #expect(await mac(runner).send(text, to: macID) == .delivered)
         let command = try typed(runner)
-        #expect(command.suffix(4) == ["--resume", macID, "--", text])
+        #expect(command.suffix(4) == ["--resume", macID, "--", BackgroundSessions.macWord(text)])
         #expect(!command.contains("--bg"))
     }
 
@@ -167,7 +167,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         defer { for file in [claude, got, got.appendingPathExtension("pid")] { try? FileManager.default.removeItem(at: file) } }
         let text = "um \"dois\" 'três'\n$HOME `ls` $(ls) 🙂 \\ \\n ; * ?\n\n"
         let start = ContinuousClock.now
-        let result = await run([claude.path, got.path, text])
+        let result = await run(AgentMessage.macCommand([got.path, text], folder: "/private/tmp", claudePath: claude.path))
         #expect(AgentMessage.outcome(result, busy: false) == .delivered)
         #expect(ContinuousClock.now - start < .seconds(10))
         #expect(try String(contentsOf: got, encoding: .utf8) == text)

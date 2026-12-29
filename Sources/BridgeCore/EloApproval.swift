@@ -17,10 +17,12 @@ extension Elo {
     public struct Checked: Sendable, Equatable {
         public var summary: [String]
         public var signed: [Line]
+        public var message: String?
 
-        public init(summary: [String], signed: [Line] = []) {
+        public init(summary: [String], signed: [Line] = [], message: String? = nil) {
             self.summary = summary
             self.signed = signed
+            self.message = message
         }
     }
 }
@@ -35,13 +37,8 @@ public enum EloApproval {
         switch command {
         case .sessionStart(let start):
             lines =
-                [
-                    Elo.Line("join.code", start.join.code),
-                    Elo.Line("join.invite.sha256", sha256Hex(start.join.invite)),
-                    Elo.Line("join.nick", start.join.nick),
-                    Elo.Line("preset", start.preset),
-                    Elo.Line("project", start.project),
-                ] + (start.name.map { [Elo.Line("name", $0)] } ?? [])
+                [Elo.Line("preset", start.preset), Elo.Line("project", start.project)] + [messageLine(start.message)]
+                + (start.name.map { [Elo.Line("name", $0)] } ?? [])
         case .sessionStop(let session), .crossingToWindows(let session), .crossingToMac(let session):
             lines = [Elo.Line("session", session)]
         case .crossingToWindowsBatch(let sessions):
@@ -55,6 +52,10 @@ public enum EloApproval {
             lines = []
         }
         return lines.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+    }
+
+    static func messageLine(_ message: String?) -> Elo.Line {
+        message.map { Elo.Line("message.sha256", sha256Hex($0)) } ?? Elo.Line("message", "none")
     }
 
     public static func body(_ command: Elo.Command, checked: Elo.Checked) -> String? {

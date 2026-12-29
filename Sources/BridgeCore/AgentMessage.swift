@@ -67,7 +67,7 @@ public enum AgentMessage {
     }
 
     static func macCommand(_ arguments: [String], folder: String, claudePath: String) -> [String] {
-        ["/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-claude", folder, claudePath] + arguments
+        ["/bin/zsh", "-l", "-c", BackgroundSessions.macScript, "kb-claude", folder, claudePath] + arguments.map(BackgroundSessions.macWord)
     }
 
     static let windowsScript = #"""
