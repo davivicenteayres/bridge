@@ -95,6 +95,7 @@ shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
 for section in agents bridge presets requests history settings; do
   shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
 done
+shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow

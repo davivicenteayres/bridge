@@ -403,12 +403,15 @@ pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) 
 }
 
 pub const DEMO_READY_FLAG: &str = "--demo-ready";
+pub const DEMO_NAMES_FLAG: &str = "--demo-names";
+const ALIKE_NAME: &str = "loja-de-bicicletas-painel-b";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoTale {
     Usual,
     Failed,
     Ready,
+    Names,
 }
 
 pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoTale {
@@ -418,6 +421,8 @@ pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoT
         DemoTale::Failed
     } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_READY_FLAG) {
         DemoTale::Ready
+    } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_NAMES_FLAG) {
+        DemoTale::Names
     } else {
         DemoTale::Usual
     }
@@ -429,6 +434,7 @@ pub fn demo_runner(computer: Computer, count: usize, tale: DemoTale) -> Arc<dyn 
         DemoTale::Usual => runner,
         DemoTale::Failed => runner.with_failed(),
         DemoTale::Ready => runner.with_ready(),
+        DemoTale::Names => runner.with_alike_names(),
     })
 }
 
@@ -978,6 +984,21 @@ impl DemoRunner {
         }
     }
 
+    #[must_use]
+    pub fn with_alike_names(self) -> Self {
+        let mut sessions = self
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (index, session) in sessions.iter_mut().enumerate() {
+            session.name = format!("{ALIKE_NAME}{}", index + 1);
+        }
+        Self {
+            computer: self.computer,
+            sessions: Mutex::new(sessions),
+        }
+    }
+
     fn every_session() -> Vec<DemoSession> {
         demo_story()
             .windows
@@ -1503,6 +1524,28 @@ mod tests {
         let b2 = ago(&shown.background[1], after).expect("b2 is running");
         assert!(b2.0 >= (2 * 60 + 5) * 60_000 && b2.0 < (2 * 60 + 6) * 60_000);
         assert_eq!(shown.background[2].running_since_ms, None);
+    }
+
+    #[test]
+    fn the_names_flag_gives_the_agents_names_that_only_differ_at_the_end() {
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-names"]),
+            DemoTale::Names
+        );
+        assert_eq!(demo_tale(["bridge", "--demo-names"]), DemoTale::Usual);
+        let runner = DemoRunner::with_sessions(Computer::Windows, DEMO_SESSIONS_DEFAULT);
+        let sessions = runner
+            .with_alike_names()
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (index, session) in sessions.iter().enumerate() {
+            assert_eq!(
+                session.name,
+                format!("loja-de-bicicletas-painel-b{}", index + 1)
+            );
+        }
+        assert!(sessions.len() >= 3);
     }
 
     #[test]

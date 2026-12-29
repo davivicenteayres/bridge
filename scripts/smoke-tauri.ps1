@@ -785,6 +785,16 @@ if ($Demo) {
       if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
     }
   }
+  $alike = Open-Bridge @("--demo", "--section", "bridge", "--demo-names", "--demo-no-channels")
+  try {
+    $names = @(1, 2, 4 | ForEach-Object { "loja-de-bicicletas-painel-b$_" })
+    $page = Wait-Page $alike { param($seen) @($names | Where-Object { $seen -notcontains $_ }).Count -eq 0 } "com --demo-names, na aba Ponte"
+    Save-Screen (Join-Path $shots "bridge-windows-bridge-names-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-names, a Ponte devia dizer os nomes inteiros $($names -join ', '). O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $alike.HasExited) { & taskkill /PID $alike.Id /T /F | Out-Null }
+  }
   $readyApp = Open-Bridge @("--demo", "--section", "agents", "--demo-ready")
   try {
     $page = Wait-Page $readyApp { param($seen) $seen -contains "pronto" } "com --demo-ready"

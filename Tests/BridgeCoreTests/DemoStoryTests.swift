@@ -67,6 +67,12 @@ import Testing
         #expect(ready.mac == story.mac)
     }
 
+    @Test func theNamesFlagGivesTheWindowsAgentsNamesThatOnlyDifferAtTheEnd() {
+        let alike = story.told(by: ["KiwiBridge", "--demo", "--demo-names"])
+        #expect(alike.agents(on: .windows, now: now).map(\.name) == ["1", "2", "5"].map { "loja-de-bicicletas-painel-b" + $0 })
+        #expect(alike.mac == story.mac)
+    }
+
     @Test func theMacSessionsShowAsTheEloSendsThem() {
         let sessions = story.sessions(on: .mac, now: now)
         #expect(sessions.map(\.shown) == [.waiting, .working])
