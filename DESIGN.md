@@ -170,7 +170,8 @@ O dono abriu a fase da "cara do Mac" (#2818) com um documento de sugestões, esc
 | Cartões translúcidos (10% no escuro, 55% no claro) | Quase opacos (86% e 97%), com borda | É como os cartões do Mac aparecem nos prints (T8283, #190) |
 | `backdrop-filter` em toda superfície de vidro | Só nos cartões que flutuam por cima do conteúdo, e em nenhum com Mica ou Acrylic | Nos cartões ele quase não aparecia e custava 12 a 13 quadros perdidos no roteiro, contra 2 sem ele (T10813, #223) |
 | Molas com quique (`.snappy`, `.bouncy`) no aperto e nas abas | Só a `.smooth`, sem quique | É a curva que a Bridge do Mac usa (T7830, #174) |
-| Um módulo de mola em JavaScript | `linear()` no CSS | Chega na mesma curva sem biblioteca e sem `requestAnimationFrame` (#7830, #174) |
+| Um módulo de mola em JavaScript | `linear()` no CSS | Chega na mesma curva sem biblioteca e sem `requestAnimationFrame` (T7830, #174) |
+| Mola ao abrir e fechar painel | A folha, a confirmação e o cartão por cima abrem e fecham de uma vez | Cada um perdia 9 a 10 quadros, e efeito que engasga sai (#8013, #8232, #174) |
 | Medir a fluidez pelo DevTools, com a CPU reduzida 4× | Medida de dentro da página, na demonstração, sem reduzir a CPU | O WebView2 não abriu a porta de depuração no CI, e o runner, sem GPU e com 2 núcleos, já é a máquina fraca (#7532, #7577) |
 
 Diferente do documento, sem decisão escrita (o dono julga no lado a lado, #12174):
