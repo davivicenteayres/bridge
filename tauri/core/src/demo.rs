@@ -312,7 +312,19 @@ pub fn demo_webview_dir() -> PathBuf {
 pub const FORGET_TRIES: u32 = 15;
 pub const FORGET_WAIT: Duration = Duration::from_millis(200);
 
+pub const WEBVIEW_PATIENCE: Duration = Duration::from_secs(5);
+
+fn wait_for_the_webview() {
+    #[cfg(windows)]
+    match bridge_win_sys::wait_for_children("msedgewebview2.exe", WEBVIEW_PATIENCE) {
+        Ok(alive) if alive.is_empty() => {}
+        Ok(alive) => eprintln!("o WebView2 ainda está de pé (pid {alive:?})"),
+        Err(why) => eprintln!("não deu pra esperar o WebView2 sair: {why}"),
+    }
+}
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
+    wait_for_the_webview();
     forget_demo_data_with(
         folder,
         |path| std::fs::remove_dir_all(path),

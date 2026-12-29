@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -99,7 +99,7 @@ impl AppRunMarker {
 pub struct AppLog {
     log: Arc<BridgeLog>,
     marker: Option<AppRunMarker>,
-    closing: Mutex<bool>,
+    closing: Mutex<Option<Instant>>,
 }
 
 impl AppLog {
@@ -120,7 +120,7 @@ impl AppLog {
         Self {
             log,
             marker,
-            closing: Mutex::new(false),
+            closing: Mutex::new(None),
         }
     }
 
@@ -130,10 +130,10 @@ impl AppLog {
 
     pub fn closing(&self, reason: &str, level: Level) -> bool {
         let mut closing = self.closing.lock().unwrap_or_else(PoisonError::into_inner);
-        if *closing {
+        if closing.is_some() {
             return false;
         }
-        *closing = true;
+        *closing = Some(Instant::now());
         let reason = self.log.clean(reason);
         self.log
             .write(level, Area::App, &format!("Fechando: {reason}."));
@@ -157,7 +157,12 @@ impl AppLog {
     }
 
     pub fn closed(&self) {
-        self.log.write(Level::Info, Area::App, "Fechou.");
+        let asked = *self.closing.lock().unwrap_or_else(PoisonError::into_inner);
+        let line = asked.map_or_else(
+            || "Fechou.".to_owned(),
+            |asked| format!("Fechou em {} ms.", asked.elapsed().as_millis()),
+        );
+        self.log.write(Level::Info, Area::App, &line);
         if let Some(marker) = &self.marker {
             marker.closed();
         }
@@ -340,13 +345,16 @@ mod tests {
         assert!(app.closing("sinal SIGTERM", Level::Info));
         assert!(!app.closing("sair", Level::Info));
         app.closed();
-        assert_eq!(
-            lines(&folder),
-            [
-                "info app: Bridge 0.1.0 no Mac abriu (pid 100).",
-                "info app: Fechando: sinal SIGTERM.",
-                "info app: Fechou.",
-            ]
+        let lines = lines(&folder);
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert_eq!(lines[0], "info app: Bridge 0.1.0 no Mac abriu (pid 100).");
+        assert_eq!(lines[1], "info app: Fechando: sinal SIGTERM.");
+        let took = lines[2]
+            .strip_prefix("info app: Fechou em ")
+            .and_then(|rest| rest.strip_suffix(" ms."));
+        assert!(
+            took.is_some_and(|ms| ms.parse::<u64>().is_ok()),
+            "{lines:?}"
         );
         assert!(!AppRunMarker::new(&folder).path().exists());
         fs::remove_dir_all(folder).ok();

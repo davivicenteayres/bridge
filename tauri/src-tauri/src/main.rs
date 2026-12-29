@@ -4,6 +4,7 @@ mod accent;
 mod agents;
 mod appearance;
 mod build_alert;
+mod closing;
 mod elo;
 mod frame;
 mod game_mode;
@@ -24,10 +25,12 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
-use bridge_core::instance::Opening;
+use bridge_core::instance::{Opening, STILL_CLOSING};
 use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
 use tauri::webview::PageLoadEvent;
+
+use crate::closing::Closing;
 
 #[tauri::command]
 fn this_computer() -> Computer {
@@ -114,7 +117,7 @@ fn log_panics(log: &Arc<AppLog>) {
 }
 
 #[cfg(unix)]
-fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
+fn close_on_signals(app: tauri::AppHandle, closing: Arc<Closing>) {
     use tokio::signal::unix::{SignalKind, signal};
 
     drop(tauri::async_runtime::spawn(async move {
@@ -130,13 +133,13 @@ fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
             _ = interrupt.recv() => "SIGINT",
             _ = hangup.recv() => "SIGHUP",
         };
-        log.closing(&format!("sinal {name}"), Level::Info);
+        closing.begin(&format!("sinal {name}"), Level::Info);
         app.exit(0);
     }));
 }
 
 #[cfg(not(unix))]
-fn close_on_signals(_app: tauri::AppHandle, _log: Arc<AppLog>) {}
+fn close_on_signals(_app: tauri::AppHandle, _closing: Arc<Closing>) {}
 
 fn main() -> ExitCode {
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
@@ -163,11 +166,20 @@ fn main() -> ExitCode {
             eprintln!("{why}");
             return ExitCode::FAILURE;
         }
+        Opening::StillClosing => {
+            eprintln!("{STILL_CLOSING}");
+            #[cfg(windows)]
+            if !bridge_core::autostart::starts_in_the_tray(std::env::args()) {
+                bridge_win_sys::show_message("Bridge", STILL_CLOSING);
+            }
+            return ExitCode::FAILURE;
+        }
     };
     let left = demo.then(bridge_core::demo::clear_left_demo_data);
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
+    let closing = Arc::new(Closing::new(Arc::clone(&log), alone.closing_notice()));
     if let Some(line) = left.as_ref().and_then(|left| {
         bridge_core::demo::left_folder_line(left, &bridge_core::demo::demo_data_dir())
     }) {
@@ -186,7 +198,8 @@ fn main() -> ExitCode {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::logging_to(log.log()),
     };
-    let in_setup = Arc::clone(&log);
+    let in_setup = Arc::clone(&closing);
+    let setup_log = Arc::clone(&log);
     let place = log_place::LogPlace::new(log.log(), home().as_deref().unwrap_or_default(), demo);
     let elo = if demo {
         elo::Elo::demo()
@@ -205,14 +218,14 @@ fn main() -> ExitCode {
                     Ok(data) => data,
                     Err(why) => {
                         let why = format!("A Bridge não achou a pasta de dados: {why}");
-                        in_setup.closing(&why, Level::Error);
+                        in_setup.begin(&why, Level::Error);
                         eprintln!("{why}");
                         app.handle().exit(1);
                         return Ok(());
                     }
                 }
             };
-            let log = in_setup.log();
+            let log = setup_log.log();
             let settings_file = if demo {
                 settings::SettingsFile::for_demo(data.clone(), demo_ask)
             } else {
@@ -265,7 +278,7 @@ fn main() -> ExitCode {
                     window::watch_page_start(app, opened);
                 }
                 Err(why) => {
-                    in_setup.closing(&why, Level::Error);
+                    in_setup.begin(&why, Level::Error);
                     eprintln!("{why}");
                     app.handle().exit(1);
                     return Ok(());
@@ -343,6 +356,7 @@ fn main() -> ExitCode {
             );
         })
         .on_window_event(tray::on_window_event)
+        .manage(Arc::clone(&closing))
         .manage(agents)
         .manage(place)
         .manage(elo)
@@ -425,8 +439,8 @@ fn main() -> ExitCode {
     let app = match built {
         Ok(app) => app,
         Err(error) => {
-            log.closing(&format!("a Bridge não abriu: {error}"), Level::Error);
-            log.closed();
+            closing.begin(&format!("a Bridge não abriu: {error}"), Level::Error);
+            closing.end();
             eprintln!("a Bridge não abriu: {error}");
             return ExitCode::FAILURE;
         }
@@ -435,8 +449,8 @@ fn main() -> ExitCode {
     let code = app.run_return(move |_, event| match event {
         tauri::RunEvent::ExitRequested { .. } => asked = true,
         tauri::RunEvent::Exit => {
-            log.closing(exit_reason(Computer::current(), asked), Level::Info);
-            log.closed();
+            closing.begin(exit_reason(Computer::current(), asked), Level::Info);
+            closing.end();
             if demo {
                 log.release();
                 let folder = bridge_core::demo::demo_data_dir();
