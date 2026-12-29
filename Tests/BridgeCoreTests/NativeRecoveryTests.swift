@@ -211,7 +211,7 @@ extension NativeWorld {
     @Test func aSeatWithAnotherSessionOrNoneIsStillAProblem() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
-        for (session, says) in [("11111111-0000-4000-8000-000000000002", "outro agente"), (nil, "não está com agente nenhumo")] {
+        for (session, says) in [("11111111-0000-4000-8000-000000000002", "outro agente"), (nil, "não está com agente nenhum")] {
             world.windows.state.withLock { s in
                 s.bindRefusal = Self.refusal
                 s.seatList = Self.seats(session: session)

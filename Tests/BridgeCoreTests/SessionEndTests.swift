@@ -167,7 +167,7 @@ import Testing
     @Test(arguments: ["", "-h", "a b", "x;rm", "--any"])
     func badIDsAreNeverRemoved(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
-        #expect(await bg.remove(id) == .invalid("Agente inválida: \(id)"))
+        #expect(await bg.remove(id) == .invalid("Agente inválido: \(id)"))
         #expect(runner.recorded.isEmpty)
     }
 

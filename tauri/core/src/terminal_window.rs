@@ -276,7 +276,7 @@ pub fn go_to_terminal(ask: &WindowAsk<'_>, desktop: &dyn Desktop) -> Result<Stri
         return Err(ONLY_ON_WINDOWS.to_owned());
     }
     if !is_session_id(ask.session_id) {
-        return Err(format!("Agente inválida: {}", ask.session_id));
+        return Err(format!("Agente inválido: {}", ask.session_id));
     }
     if let Some(problem) = &ask.list.problem {
         return Err(problem.clone());

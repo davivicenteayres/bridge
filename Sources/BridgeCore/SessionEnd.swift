@@ -90,7 +90,7 @@ extension ChannelSeats {
 
 extension BackgroundSessions {
     public func remove(_ id: String) async -> SessionError? {
-        guard Self.isValidShortID(id) else { return .invalid("Agente inválida: \(id)") }
+        guard Self.isValidShortID(id) else { return .invalid("Agente inválido: \(id)") }
         return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: "Tirar o agente da lista")
     }
 

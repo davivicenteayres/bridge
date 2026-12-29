@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Kind, Session, SessionError, SessionList, SessionStart, Sessions, checks};
 use crate::computer::Computer;
+use crate::elo::message_problem;
 use crate::models::ModelList;
 use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 
@@ -18,6 +19,7 @@ pub struct NewSession {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     NoFolder,
+    BadMessage(String),
     ListUnread(String),
     NameTaken(String),
 }
@@ -26,6 +28,7 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NoFolder => f.write_str("Escolha a pasta do projeto."),
+            Self::BadMessage(why) => f.write_str(why),
             Self::ListUnread(why) => write!(
                 f,
                 "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: {why}"
@@ -101,6 +104,10 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     if folder.is_empty() {
         return Err(Refusal::NoFolder);
     }
+    let blank = new.message.trim().is_empty();
+    if !blank && let Some(problem) = message_problem(&new.message) {
+        return Err(Refusal::BadMessage(problem));
+    }
     if let Some(problem) = &list.problem {
         return Err(Refusal::ListUnread(problem.clone()));
     }
@@ -113,7 +120,7 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     Ok(SessionStart {
         name: name.to_owned(),
         folder: folder.to_owned(),
-        prompt: (!new.message.trim().is_empty()).then(|| new.message.clone()),
+        prompt: (!blank).then(|| new.message.clone()),
         options: new.options.clone(),
     })
 }

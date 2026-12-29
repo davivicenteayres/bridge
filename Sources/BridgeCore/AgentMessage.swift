@@ -181,7 +181,7 @@ extension BackgroundSessions {
         if device == .windows, Self.windowsCommandLine(arguments).utf16.count > Self.maxWindowsCommandLine {
             return .notDelivered("a mensagem ficou grande demais pro Windows.")
         }
-        let result = await claude(arguments, in: folder, timeout: config.startTimeout, hidingLast: true)
+        let result = await claude(arguments, in: folder, timeout: config.startTimeout)
         if result.timedOut { return .unsure("o Claude Code passou do tempo.") }
         if let error = Self.error(result, doing: "Acordar o agente", folder: folder) {
             return error == .unreachable ? .unsure(error.description) : .notDelivered("o Claude Code não acordou o agente (erro \(result.exitCode)).")

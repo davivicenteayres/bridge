@@ -1,3 +1,4 @@
+use crate::sessions::{SessionError, is_home_folder, needs_bypass_accept, needs_trust};
 use std::time::Duration;
 
 const PERSON: &str = "‹pessoa›";
@@ -86,29 +87,18 @@ pub fn duration(elapsed: Duration) -> String {
     format!("{:.1} s", elapsed.as_secs_f64())
 }
 
-const ECHO_WINDOW: usize = 12;
-
-pub fn reason(stderr: &str, arguments: &[String]) -> Option<String> {
-    let line = first_line(stderr)?;
-    if arguments.iter().any(|argument| echoes(argument, &line)) {
-        return Some(format!(
-            "‹motivo com um argumento, {} caracteres›",
-            line.chars().count()
-        ));
-    }
-    Some(line)
-}
-
-fn echoes(argument: &str, line: &str) -> bool {
-    if is_flag(argument) || is_path(argument) || is_session_id(argument) {
-        return false;
-    }
-    let words: Vec<char> = argument.chars().collect();
-    let said: Vec<char> = line.chars().collect();
-    let windows: std::collections::HashSet<&[char]> = said.windows(ECHO_WINDOW).collect();
-    words
-        .windows(ECHO_WINDOW)
-        .any(|window| windows.contains(window))
+pub fn kind(stderr: &str) -> Option<&'static str> {
+    first_line(stderr)?;
+    let error = SessionError::Failed(stderr.to_owned());
+    Some(if needs_bypass_accept(&error) {
+        "aviso do modo sem confirmação não aceito"
+    } else if is_home_folder(&error) {
+        "pasta pessoal, sem confiança guardada"
+    } else if needs_trust(&error) {
+        "pasta não confiada"
+    } else {
+        "‹motivo fora do log›"
+    })
 }
 
 pub fn first_line(text: &str) -> Option<String> {
@@ -396,6 +386,21 @@ mod tests {
 
     fn arguments(list: &[&str]) -> Vec<String> {
         list.iter().map(|text| (*text).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_kind_of_an_error_never_repeats_its_words() {
+        for (said, kind) in [
+            ("error: bad '1234'", Some("‹motivo fora do log›")),
+            ("Workspace not trusted. Run it", Some("pasta não confiada")),
+            (
+                "--bg with bypassPermissions requires accepting the disclaimer first",
+                Some("aviso do modo sem confirmação não aceito"),
+            ),
+            (" \n", None),
+        ] {
+            assert_eq!(super::kind(said), kind);
+        }
     }
 
     #[test]

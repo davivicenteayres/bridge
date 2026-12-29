@@ -71,6 +71,7 @@ pub struct LogHint {
     pub area: Option<Area>,
     pub expected: Vec<i32>,
     pub routine: bool,
+    pub hides_output: bool,
 }
 
 pub struct BridgeLog {
@@ -148,8 +149,12 @@ impl BridgeLog {
             }
             return;
         }
-        let why = text::reason(&result.stderr, &ran.arguments)
-            .map_or_else(String::new, |line| format!(": {line}"));
+        let reason = if ran.hint.hides_output {
+            text::kind(&result.stderr).map(str::to_owned)
+        } else {
+            text::first_line(&result.stderr)
+        };
+        let why = reason.map_or_else(String::new, |line| format!(": {line}"));
         if !result.timed_out && ran.hint.expected.contains(&result.exit_code) {
             if !ran.hint.routine {
                 let code = result.exit_code;
@@ -552,7 +557,7 @@ mod tests {
     async fn a_claude_error_that_repeats_the_message_never_reaches_the_file() {
         for said in [
             "error: unknown command 'segredo marcado da rodada'",
-            "error: 'segredo marc…'",
+            "error: 'segredo'",
         ] {
             let written = Written::new("/Users/dev");
             for (computer, claude, folder) in [
@@ -577,7 +582,7 @@ mod tests {
             }
             let all = written.lines().join("\n");
             assert!(!all.contains("segredo"), "{all}");
-            assert!(all.contains("‹motivo com um argumento"), "{all}");
+            assert!(all.contains("‹motivo fora do log›"), "{all}");
         }
     }
 

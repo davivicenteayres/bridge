@@ -19,6 +19,7 @@ public struct NewSession: Sendable, Equatable {
 public enum SessionLaunch {
     public enum Refusal: Error, Sendable, Equatable, CustomStringConvertible {
         case noFolder
+        case badMessage(String)
         case listUnread(String)
         case nameTaken(String)
         case modelGone(String)
@@ -26,6 +27,7 @@ public enum SessionLaunch {
         public var description: String {
             switch self {
             case .noFolder: "Escolha a pasta do projeto."
+            case .badMessage(let why): why
             case .listUnread(let why): "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: \(why)"
             case .nameTaken(let name): "Já existe um agente rodando com o nome \(name) nesse computador. Escolha outro nome."
             case .modelGone(let why): why
@@ -63,6 +65,7 @@ public enum SessionLaunch {
         let blank = new.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let name = new.name.trimmingCharacters(in: .whitespaces)
         guard !folder.isEmpty else { return .failure(.noFolder) }
+        if !blank, let problem = Elo.messageProblem(new.message) { return .failure(.badMessage(problem)) }
         if let problem = list.problem { return .failure(.listUnread(problem)) }
         if liveNames(in: sessions).contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(.nameTaken(name)) }
         let models = models.opening(on: new.device)

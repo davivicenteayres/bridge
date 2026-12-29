@@ -1577,7 +1577,7 @@ dialog > .window-buttons {
   margin: 4px 0 0;
   padding: 8px 10px;
   max-height: 180px;
-  overflow: auto;
+  overflow-y: auto;
   border-radius: var(--corner-control);
   background: var(--fill);
   font: inherit;
@@ -1585,6 +1585,15 @@ dialog > .window-buttons {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+.approval-message::-webkit-scrollbar {
+  width: 10px;
+}
+
+.approval-message::-webkit-scrollbar-thumb {
+  border-radius: var(--corner-control);
+  background: var(--tertiary);
 }
 
 .approval-detail ul {

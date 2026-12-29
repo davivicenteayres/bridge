@@ -369,7 +369,7 @@ impl Sessions {
     pub async fn resume(&self, request: &SessionResume) -> Result<StartedSession, SessionError> {
         if !checks::is_valid_session_id(&request.session_id) {
             return Err(SessionError::Invalid(format!(
-                "Agente inválida: {}",
+                "Agente inválido: {}",
                 request.session_id
             )));
         }
@@ -492,7 +492,7 @@ impl Sessions {
 
     pub async fn stop(&self, id: &str) -> Result<(), SessionError> {
         if !checks::is_valid_short_id(id) {
-            return Err(SessionError::Invalid(format!("Agente inválida: {id}")));
+            return Err(SessionError::Invalid(format!("Agente inválido: {id}")));
         }
         let result = self
             .claude(
@@ -507,7 +507,7 @@ impl Sessions {
 
     pub async fn remove(&self, id: &str) -> Result<(), SessionError> {
         if !checks::is_valid_short_id(id) {
-            return Err(SessionError::Invalid(format!("Agente inválida: {id}")));
+            return Err(SessionError::Invalid(format!("Agente inválido: {id}")));
         }
         let listed = self.list().await;
         if let Some(problem) = listed.problem {
@@ -643,6 +643,8 @@ impl Sessions {
                 };
                 let request = if arguments.first() == Some(&"agents") {
                     request.as_routine()
+                } else if arguments.contains(&"--bg") {
+                    request.hiding_its_output()
                 } else {
                     request
                 };

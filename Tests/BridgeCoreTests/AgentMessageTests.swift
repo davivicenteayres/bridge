@@ -141,7 +141,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         }
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         let written = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
-        #expect(written.contains("‹mensagem›"))
+        #expect(written.contains("claude --resume"))
         #expect(!written.contains("zq71"))
     }
 }

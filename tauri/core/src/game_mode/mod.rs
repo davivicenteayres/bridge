@@ -236,7 +236,7 @@ impl SeatKeeper {
         }
         if !is_valid_session_id(session_id) {
             return Err(SessionError::Invalid(format!(
-                "Agente inválida: {session_id}"
+                "Agente inválido: {session_id}"
             )));
         }
         let arguments = [

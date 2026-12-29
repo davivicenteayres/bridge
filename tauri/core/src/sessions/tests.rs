@@ -1354,3 +1354,18 @@ fn the_outcome_goes_to_the_screen_in_camel_case() {
         }
     );
 }
+
+#[tokio::test]
+async fn a_message_claude_would_run_is_refused_here_too_and_nothing_starts() {
+    let preset = builder();
+    let (sessions, runner) = opening(CommandResult::success(STARTED));
+    for message in ["/rename x", "\n!ls", "- x", "a\u{202E}b"] {
+        match open(&sessions, ask(&preset, "b1", message)).await {
+            OpenOutcome::Refused { why } => {
+                assert_eq!(crate::elo::message_problem(message.trim()), Some(why));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert!(started_args(&runner).is_empty());
+}

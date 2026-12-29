@@ -11,7 +11,8 @@ import Testing
             for case let file as URL in files where ["swift", "json", "plist", "strings"].contains(file.pathExtension) {
                 read += 1
                 let text = try String(contentsOf: file, encoding: .utf8)
-                if text.range(of: "sess(ão|ões)", options: [.regularExpression, .caseInsensitive]) != nil { said.append(file.lastPathComponent) }
+                let wrong = "sess(ão|ões)|nenhumo|agentes? inválidas?"
+                if text.range(of: wrong, options: [.regularExpression, .caseInsensitive]) != nil { said.append(file.lastPathComponent) }
             }
         }
         #expect(read > 80)

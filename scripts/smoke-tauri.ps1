@@ -797,6 +797,21 @@ if ($Demo) {
   finally {
     if (-not $card.HasExited) { & taskkill /PID $card.Id /T /F | Out-Null }
   }
+  $long = Open-Bridge @("--demo", "--demo-approval-message", "--section", "bridge")
+  try {
+    Start-Sleep -Seconds 6
+    if ($long.HasExited) { Stop-Exited $long "na demonstração, o app fechou sozinho com a mensagem inicial no cartão de aprovação" }
+    $title = "Abrir um agente Builder em side-project no Mac"
+    $page = Wait-Page $long { param($seen) $seen -contains $title } "com --demo-approval-message" -Visible
+    $said = $page.Texts
+    Save-Screen (Join-Path $shots "bridge-windows-approval-message-$sha.png")
+    if ($said -notcontains $title -or ($said -join "`n") -notmatch "Fim da mensagem") {
+      Fail-Page $page "com --demo-approval-message, o cartão devia trazer '$title' e a mensagem inicial até o fim. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $long.HasExited) { & taskkill /PID $long.Id /T /F | Out-Null }
+  }
   $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6

@@ -83,7 +83,7 @@ impl Agents {
 
     async fn session(&self, game: &WindowsGameMode, short_id: &str) -> Result<Session, String> {
         if !agents::is_attach_id(short_id) {
-            return Err(format!("Agente inválida: {short_id}"));
+            return Err(format!("Agente inválido: {short_id}"));
         }
         let listed = self.sessions.list().await;
         if let Some(problem) = listed.problem {
