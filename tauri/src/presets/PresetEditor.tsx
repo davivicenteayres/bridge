@@ -21,7 +21,7 @@ import {
 
 export const outsideTexts = {
   name: "Pode abrir pelo Windows",
-  on: "A Bridge do Windows pode abrir um agente com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello.",
+  on: "A Bridge do Windows pode abrir um agente com este preset neste Mac, na pasta padrão ou numa das Pastas dos projetos, depois do seu Windows Hello.",
   off: "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello.",
 } as const;
 

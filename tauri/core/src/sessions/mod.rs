@@ -21,6 +21,7 @@ use crate::computer::Computer;
 use crate::models::{self, ModelList};
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
+pub use checks::folder_problem;
 pub use launch::{
     NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
@@ -568,6 +569,11 @@ impl Sessions {
             result = self.attempt(arguments, folder, what, opened).await;
         }
         result
+    }
+
+    pub async fn trust(&self, folder: &str) -> bool {
+        checks::folder_problem(self.computer(), folder).is_none()
+            && self.accepter.accept(PersonStep::TrustFolder, folder).await
     }
 
     async fn attempt(

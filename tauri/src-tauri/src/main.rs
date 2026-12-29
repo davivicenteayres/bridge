@@ -308,6 +308,29 @@ fn main() -> ExitCode {
             app.manage(bridge_core::OpenedPresets::at(
                 data.join("KiwiBridge").join("opened-presets.json"),
             ));
+            let bridge_folder = data.join("KiwiBridge");
+            let here = Computer::current();
+            let standard = bridge_folder.join("default-folder.json");
+            let standard = if demo {
+                bridge_core::DefaultFolder::for_demo(
+                    standard,
+                    here,
+                    bridge_core::demo::demo_home(here).to_owned(),
+                )
+            } else {
+                bridge_core::DefaultFolder::at(
+                    standard,
+                    here,
+                    bridge_core::ClaudeHost::detect().home,
+                )
+            };
+            app.manage(agents::Folders {
+                standard,
+                opened: bridge_core::OpenedFolders::at(
+                    bridge_folder.join("opened-folders.json"),
+                    here,
+                ),
+            });
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(
                 demo,
@@ -376,6 +399,9 @@ fn main() -> ExitCode {
             agents::resume_agent,
             agents::open_session,
             agents::new_session_name,
+            agents::folder_choices,
+            agents::default_folder,
+            agents::choose_default_folder,
             game_mode::windows_mode,
             mac_view::mac_view,
             mac_view::look_at_mac,

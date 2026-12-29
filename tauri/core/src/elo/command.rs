@@ -9,7 +9,8 @@ pub struct NoArgs {}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Start {
     pub preset: String,
-    pub project: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -135,7 +136,10 @@ impl Command {
             Self::SessionStart(start) => {
                 let mut lines = vec![
                     ("preset".to_owned(), start.preset.clone()),
-                    ("project".to_owned(), start.project.clone()),
+                    start.project.as_ref().map_or_else(
+                        || ("folder".to_owned(), "default".to_owned()),
+                        |project| ("project".to_owned(), project.clone()),
+                    ),
                 ];
                 lines.push(start.message.as_ref().map_or_else(
                     || ("message".to_owned(), "none".to_owned()),

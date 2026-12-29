@@ -1097,7 +1097,7 @@ fn park_resume_and_builds_carry_no_agent_count() {
 fn start(message: Option<&str>) -> MacMove {
     MacMove::Start(super::command::Start {
         preset: "builder".to_owned(),
-        project: "side-project".to_owned(),
+        project: Some("side-project".to_owned()),
         name: None,
         message: message.map(Message::new),
     })

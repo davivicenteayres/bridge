@@ -38,7 +38,7 @@ test("the list shows every preset with its line and marks, and the first one ope
   expect(page).not.toMatch(/[⚡🔒＋]/u);
   expect(page).toContain('title="Pode abrir pelo Windows"');
   expect(text).toContain("Escreve código e roda testes");
-  expect(text).toContain("os agentes viram b1, b2, b3…");
+  expect(text).toContain("os agentes viram b-1, b-2, b-3…");
   expect(text).not.toContain("não salvo");
   expect(text).not.toContain("Voltar ao ccd");
   expect(text).not.toContain("Apagar");
@@ -60,7 +60,7 @@ test("a preset you made can be deleted, not reset", () => {
 test("the Windows switch shows only on the Mac", () => {
   const onMac = render({ state: "seen", presets: [mine], choices }, true);
   expect(onMac).toContain('aria-label="Pode abrir pelo Windows"');
-  expect(plain(onMac)).toContain("neste Mac, numa das Pastas dos projetos");
+  expect(plain(onMac)).toContain("neste Mac, na pasta padrão ou numa das Pastas dos projetos");
   const onWindows = render({ state: "seen", presets: [mine], choices }, false);
   expect(onWindows).not.toContain('aria-label="Pode abrir pelo Windows"');
   expect(onWindows).not.toContain("Pelo Windows");

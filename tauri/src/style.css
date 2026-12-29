@@ -1854,3 +1854,19 @@ dialog > .window-buttons {
   pointer-events: none;
   contain: strict;
 }
+
+.folder-row .mono,
+.folder-row input {
+  overflow-wrap: anywhere;
+}
+
+.folder-row input {
+  width: 100%;
+}
+
+.folder-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

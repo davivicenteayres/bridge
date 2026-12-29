@@ -258,7 +258,7 @@ struct PresetsView: View {
         let s = editor.draft.shortcut
         if s.isEmpty { return "sem atalho" }
         if s == "lead" { return "o lead é um só" }
-        return "os agentes viram \(s)1, \(s)2, \(s)3…"
+        return "os agentes viram \(s)-1, \(s)-2, \(s)-3…"
     }
 
     private func row<Content: View>(_ title: String, _ hint: String? = nil, divider: Bool = true, @ViewBuilder content: () -> Content) -> some View {

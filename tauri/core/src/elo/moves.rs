@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
+use super::approval::confirms;
 use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
@@ -113,11 +114,18 @@ impl MacMove {
             Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
             Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
             Self::Start(start) => match name {
-                Some(preset) => format!("Abrir um agente {preset} em {} no Mac", start.project),
-                None => format!("Abrir um agente em {} no Mac", start.project),
+                Some(preset) => format!("Abrir um agente {preset} {}", place_of(start)),
+                None => format!("Abrir um agente {}", place_of(start)),
             },
         }
     }
+}
+
+fn place_of(start: &Start) -> String {
+    start.project.as_ref().map_or_else(
+        || "na pasta padrão do Mac".to_owned(),
+        |project| format!("em {project} no Mac"),
+    )
 }
 
 #[derive(Debug, Default)]
@@ -481,6 +489,7 @@ async fn run_command_within(
         agents: agents_in(&command),
         what,
         summary: challenge.summary.clone(),
+        confirms: confirms(&challenge.signed),
         message: challenge.message.clone(),
         text,
         deadline,

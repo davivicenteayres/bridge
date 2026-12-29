@@ -376,6 +376,13 @@ pub fn demo_runner(computer: Computer, count: usize, failed: bool) -> Arc<dyn Co
     Arc::new(if failed { runner.with_failed() } else { runner })
 }
 
+pub const fn demo_home(computer: Computer) -> &'static str {
+    match computer {
+        Computer::Windows => "C:\\Users\\dev",
+        Computer::Mac => "/Users/dev",
+    }
+}
+
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
     let host = ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
     Sessions::new(host, runner)
@@ -764,6 +771,7 @@ impl DemoMac {
                     .into_iter()
                     .map(|(project, folder)| ProjectFolder { project, folder })
                     .collect(),
+                default_folder: Some("Bridge".to_owned()),
                 windows_hello: Some(WindowsHello {
                     registered: false,
                     sha256: None,

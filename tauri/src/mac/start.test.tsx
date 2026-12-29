@@ -23,6 +23,7 @@ const live: MacView = {
   seen: "agora",
   settings: {
     windowsHello: null,
+    defaultFolder: null,
     liveCrossing: true,
     stayHere: [],
     projectFolders: [
@@ -61,7 +62,13 @@ test("the button shows only with a live link, a preset the Mac opens from outsid
   expect(
     canStart({
       ...live,
-      settings: { windowsHello: null, liveCrossing: true, stayHere: [], projectFolders: [] },
+      settings: {
+        windowsHello: null,
+        defaultFolder: null,
+        liveCrossing: true,
+        stayHere: [],
+        projectFolders: [],
+      },
     }),
   ).toBe(false);
 });
@@ -85,6 +92,7 @@ test("the sheet never shows a Mac path, only the project", () => {
     ...live,
     settings: {
       windowsHello: null,
+      defaultFolder: null,
       liveCrossing: true,
       stayHere: [],
       projectFolders: [{ project: "side-project", folder: "side-project" }],
@@ -205,4 +213,18 @@ test("a form with a problem never reaches the Mac", async () => {
   expect(asked).toBe(0);
   expect((await startOutcome({ ...filled, message: " " }, counting)).sheet).toBe(false);
   expect(asked).toBe(1);
+});
+
+test("the standard folder of the Mac comes first, and an old Mac does not offer it", () => {
+  const mac: MacView = {
+    ...live,
+    settings: live.settings && { ...live.settings, projectFolders: [], defaultFolder: "Bridge" },
+  };
+  expect(canStart(mac)).toBe(true);
+  const form = firstForm(mac);
+  expect(form.project).toBe("");
+  expect(offered(mac, form)).toBe(true);
+  expect(plain(card(form, idle, mac))).toContain("Pasta padrão (Bridge)");
+  expect(offered(live, form)).toBe(false);
+  expect(plain(card(firstForm(live)))).not.toContain("Pasta padrão");
 });

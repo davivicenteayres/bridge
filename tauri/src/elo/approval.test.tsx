@@ -10,6 +10,7 @@ const card: Approval = {
   action: "mac.park",
   what: "Desligar tudo no Mac",
   summary: ["Estaciona 2 agentes: @b1 e @rev."],
+  confirms: [],
   message: null,
   secondsLeft: 108,
   signing: false,
@@ -85,4 +86,17 @@ test("the card covers the app like the first question does", () => {
   expect(html).toContain('role="dialog"');
   expect(html).toContain("Aprovar com o Windows Hello");
   expect(html).toContain('inert=""');
+});
+
+test("what the Windows signs besides the action is said apart from what the Mac says", () => {
+  const trust = "Confiar na pasta padrão do Mac, daqui em diante";
+  const page = (confirms: string[]) =>
+    text(
+      renderToStaticMarkup(
+        <ApprovalCard card={{ ...card, confirms }} secondsLeft={90} onAnswer={() => {}} />,
+      ),
+    );
+  expect(page([trust])).toContain(`${approvalTexts.confirms} ${trust} ${approvalTexts.macSays}`);
+  expect(page([])).not.toContain(approvalTexts.confirms);
+  expect(parseApproval({ ...card, confirms: undefined })).toBeNull();
 });

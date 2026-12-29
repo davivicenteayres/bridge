@@ -26,6 +26,7 @@ fn view() -> MacView {
                 project: "work/side-project".to_owned(),
                 folder: "side-project".to_owned(),
             }],
+            default_folder: Some("Bridge".to_owned()),
             windows_hello: None,
         }),
         builds: None,
@@ -44,7 +45,7 @@ fn view() -> MacView {
 fn asked() -> StartAsked {
     StartAsked {
         preset: "builder".to_owned(),
-        project: "work/side-project".to_owned(),
+        project: Some("work/side-project".to_owned()),
         name: None,
         message: Some(MESSAGE.to_owned()),
     }
@@ -58,7 +59,7 @@ fn an_offered_preset_and_project_become_the_start_with_the_exact_message() {
         panic!("a start move");
     };
     assert_eq!(start.preset, "builder");
-    assert_eq!(start.project, "work/side-project");
+    assert_eq!(start.project.as_deref(), Some("work/side-project"));
     assert_eq!(start.name, None);
     assert_eq!(start.message, Some(Message::new(MESSAGE)));
     assert_eq!(
@@ -101,6 +102,27 @@ fn a_typed_name_goes_trimmed_and_an_empty_one_stays_automatic() {
 }
 
 #[test]
+fn without_a_project_the_agent_opens_in_the_standard_folder_when_the_mac_has_one() {
+    let standard = StartAsked {
+        project: None,
+        ..asked()
+    };
+    let planned = plan_start(&view(), &standard).expect("the start is planned");
+    assert_eq!(
+        planned.kind.what(Some(&planned.preset_name)),
+        "Abrir um agente Builder na pasta padrão do Mac"
+    );
+    let mut old = view();
+    if let Some(settings) = old.settings.as_mut() {
+        settings.default_folder = None;
+    }
+    assert_eq!(
+        plan_start(&old, &standard).err().as_deref(),
+        Some(NOT_OFFERED)
+    );
+}
+
+#[test]
 fn only_what_the_mac_offered_is_asked() {
     let cases = [
         StartAsked {
@@ -108,11 +130,11 @@ fn only_what_the_mac_offered_is_asked() {
             ..asked()
         },
         StartAsked {
-            project: "/Users/dev/code/side-project".to_owned(),
+            project: Some("/Users/dev/code/side-project".to_owned()),
             ..asked()
         },
         StartAsked {
-            project: "side-project".to_owned(),
+            project: Some("side-project".to_owned()),
             ..asked()
         },
     ];
