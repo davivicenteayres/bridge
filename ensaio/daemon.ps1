@@ -1,11 +1,13 @@
 ﻿$ErrorActionPreference = "Stop"
-$kiwi = (Resolve-Path "kiwi\kiwi-windows-x64.exe").Path
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.kiwi\bin" | Out-Null
+$kiwi = "$env:USERPROFILE\.kiwi\bin\kiwi.exe"
+Copy-Item "kiwi\kiwi-windows-x64.exe" $kiwi
 $root = Join-Path $env:RUNNER_TEMP "ensaio"
-$env:KIWI_HOME = Join-Path $root "home"
+$env:KIWI_HOME = "$env:USERPROFILE\.kiwi"
 $env:RELAY_DATA = Join-Path $root "relay"
 $env:SEAT_FOLDER = Join-Path $root "projeto"
 $env:READY = Join-Path $root "pronto.txt"
-New-Item -ItemType Directory -Path $env:KIWI_HOME, $env:RELAY_DATA, $env:SEAT_FOLDER | Out-Null
+New-Item -ItemType Directory -Force -Path $env:KIWI_HOME, $env:RELAY_DATA, $env:SEAT_FOLDER | Out-Null
 $gitBin = "C:\Program Files\Git\usr\bin"
 $failed = 0
 function Test-Case([bool]$ok, [string]$what) {
@@ -53,43 +55,53 @@ function Get-Seat {
 }
 Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier nasceu
 
-Write-Host "--- 1. daemon ligado com o usr\bin do Git no PATH (como hoje)"
-Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "status") | Write-Host
-Start-Sleep 5
-$one = @(Get-Daemon)
-Write-Host "    daemons: $($one.ProcessId -join ', ')"
-Test-Case ($one.Count -eq 1) "um daemon de pé"
-$bad = Measure-Ps $one[0].ProcessId 90
-Test-Case ($bad.Ps -ge 15) "o defeito aparece: $($bad.Ps) ps.exe em 90 s"
-$seatBad = Get-Seat
-Write-Host "    assento: $seatBad"
-
-Write-Host "--- 2. daemon ligado sem ps no PATH (o contorno)"
-Stop-Process -Id $one[0].ProcessId -Force
-Start-Sleep 3
-New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.kiwi\bin" | Out-Null
-Copy-Item -LiteralPath $kiwi -Destination "$env:USERPROFILE\.kiwi\bin\kiwi.exe"
+Write-Host "--- 1. como esta hoje: 2026.12.10 com o contorno"
+Write-Host "    versao: $(& $kiwi --version)"
 & powershell -NoProfile -File ensaio\linha.ps1 | Write-Host
-Start-Sleep 5
-$two = @(Get-Daemon)
-Write-Host "    daemons: $($two.ProcessId -join ', ')"
-Test-Case ($two.Count -eq 1 -and $two[0].ProcessId -ne $one[0].ProcessId) "um daemon novo de pé"
-$good = Measure-Ps $two[0].ProcessId 90
-Test-Case ($good.Any -eq 0) "nenhum processo aberto pelo daemon em 90 s"
-$seatGood = Get-Seat
-Write-Host "    assento: $seatGood"
-Test-Case ($seatGood -eq $seatBad) "o assento é lido igual com e sem o ps"
-Test-Case ($seatGood -like '*"running":true*') "o assento aparece rodando"
+Start-Sleep 8
+Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "status") | Write-Host
+$one = @(Get-Daemon)
+Test-Case ($one.Count -eq 1) "um daemon antigo de pe ($($one.ProcessId -join ', '))"
+$seatOld = Get-Seat
+Write-Host "    assento: $seatOld"
 
-Write-Host "--- 3. depois, o agente usa o kiwi com o Git no PATH"
-Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "status") | Out-Null
-Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "send", "teste") | Write-Host
-Start-Sleep 3
+Write-Host "--- 2. a colagem, com um agente chamando o kiwi sem parar"
+$env:Path = $withGit
+$stop = Join-Path $root "pare.txt"
+$calls = Join-Path $root "chamadas.txt"
+$noisy = "Set-Location '$env:SEAT_FOLDER'; while (-not (Test-Path '$stop')) { try { `$o = & '$kiwi' -c test --as claude status 2>&1 | Out-String; Add-Content '$calls' `"`$LASTEXITCODE `$((`$o -split '\n')[0])`" } catch { Add-Content '$calls' 'sem kiwi' }; Start-Sleep -Milliseconds 200 }"
+$agents = @(1..3 | ForEach-Object { Start-Process powershell -ArgumentList "-NoProfile", "-EncodedCommand", ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($noisy))) -PassThru -WindowStyle Hidden })
+Start-Sleep 5
+$text = [IO.File]::ReadAllText((Resolve-Path ensaio\troca.ps1))
+$paste = Join-Path $root "colagem.txt"
+[IO.File]::WriteAllText($paste, $text + "`nexit`n", (New-Object Text.UTF8Encoding($false)))
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$said = cmd /c "powershell -NoProfile -NoLogo -Command - < `"$paste`" 2>&1" | Out-String
+Write-Host $said
+Write-Host "    levou $([int]$clock.Elapsed.TotalSeconds) s"
+Test-Case ($said -like "*kiwi 2026.12.12 | daemon certo: True*") "a colagem diz a versao e o daemon certo"
+$two = @(Get-Daemon)
+Test-Case ($two.Count -eq 1 -and $two[0].ProcessId -ne $one[0].ProcessId) "um daemon novo so ($($two.ProcessId -join ', '))"
+$busy = Measure-Ps $two[0].ProcessId 60
+Test-Case ($busy.Any -eq 0) "nada aberto pelo daemon em 60 s, com os agentes chamando"
+Set-Content $stop x
+$agents | Wait-Process -Timeout 40 -ErrorAction SilentlyContinue
+Write-Host "    chamadas: $((Get-Content $calls | Group-Object | Sort-Object Count -Descending | Select-Object -First 6 | ForEach-Object { "$($_.Count)x [$($_.Name)]" }) -join ' ; ')"
+$last = @(Get-Content $calls | Select-Object -Last 5)
+Test-Case (@($last | Where-Object { $_ -like "0 *" }).Count -eq 5) "as ultimas chamadas dos agentes funcionam"
+
+Write-Host "--- 3. depois da troca"
+$seatNew = Get-Seat
+Write-Host "    assento: $seatNew"
+Test-Case ($seatNew -eq $seatOld) "o assento do agente e o mesmo"
+Invoke-Kiwi $withGit @("-c", "test", "--as", "claude", "send", "depois da troca") | Write-Host
+Test-Case ($LASTEXITCODE -eq 0) "o agente manda mensagem no canal"
 $three = @(Get-Daemon)
-Write-Host "    daemons: $($three.ProcessId -join ', ')"
-Test-Case ($three.Count -eq 1 -and $three[0].ProcessId -eq $two[0].ProcessId) "o mesmo daemon continua, sem outro no lugar"
-$after = Measure-Ps $three[0].ProcessId 90
-Test-Case ($after.Any -eq 0) "e continua sem abrir processo"
+Test-Case ($three.Count -eq 1 -and $three[0].ProcessId -eq $two[0].ProcessId) "o mesmo daemon continua"
+$after = Measure-Ps $two[0].ProcessId 60
+Test-Case ($after.Any -eq 0) "e continua sem abrir processo em 60 s"
+$old = @(Get-ChildItem "$env:USERPROFILE\.kiwi\bin\antes-*.exe")
+Test-Case ($old.Count -eq 1) "o kiwi antigo ficou guardado"
 
 Unregister-Event -SourceIdentifier nasceu
 Get-Daemon | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }

@@ -1,7 +1,7 @@
 name: ensaio
 on:
   push:
-    branches: [ensaio-daemon]
+    branches: [ensaio-troca]
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
           gh release download kiwi-win-2026.12.10-local-9986e8f -R "$GITHUB_REPOSITORY" -D kiwi
           (cd kiwi && sha256sum -c --ignore-missing SHA256SUMS)
           git init -q channels && cd channels
-          git fetch -q --depth 1 https://github.com/kiwi-init/channels.git 9986e8fdca3ac8a8a3f9dd3363467ddad5f6ddb0
+          git fetch -q --depth 1 https://github.com/kiwi-init/channels.git refs/tags/v2026.12.12
           git checkout -q FETCH_HEAD
           npm install -g bun@1.4.4
           bun install --frozen-lockfile
