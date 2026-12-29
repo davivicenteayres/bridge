@@ -104,7 +104,8 @@ async fn call(address: &str, folder: &str) -> Fallible<()> {
     println!("signed see: {seen:?}");
     let forged = caller.see(&stranger).await;
     println!("signed by another key: {forged:?}");
-    let mut paths = caller.connection().paths_stream();
+    let line = caller.connection().clone();
+    let mut paths = line.paths_stream();
     let direct = timeout(
         Duration::from_secs(20),
         paths.wait_any(|path| path.is_selected() && path.is_ip()),
