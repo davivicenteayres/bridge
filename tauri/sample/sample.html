@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR" data-motion="completo">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bridge: amostra da animação</title>
+    <!-- css -->
+  </head>
+  <body class="sample">
+    <main>
+      <header>
+        <h1>Amostra da animação</h1>
+        <p class="secondary">Clica em tudo, devagar e depressa. Nada aqui mexe na sua Bridge.</p>
+      </header>
+
+      <section class="sample-knobs">
+        <div>
+          <strong>Quique</strong>
+          <span class="segmented" data-choice="quique">
+            <button type="button" value="menos" aria-pressed="false">Menos</button>
+            <button type="button" value="proposto" aria-pressed="true">Proposto</button>
+            <button type="button" value="mais" aria-pressed="false">Mais</button>
+          </span>
+        </div>
+        <div>
+          <strong>Luz</strong>
+          <span class="segmented" data-choice="luz">
+            <button type="button" value="menos" aria-pressed="false">Menos</button>
+            <button type="button" value="proposto" aria-pressed="true">Proposta</button>
+            <button type="button" value="mais" aria-pressed="false">Mais</button>
+          </span>
+        </div>
+        <div>
+          <strong>Modo</strong>
+          <span class="segmented" data-choice="modo">
+            <button type="button" value="dark" aria-pressed="true">Escuro</button>
+            <button type="button" value="light" aria-pressed="false">Claro</button>
+          </span>
+        </div>
+        <div>
+          <strong>Movimento</strong>
+          <span class="segmented" data-choice="movimento">
+            <button type="button" value="completo" aria-pressed="true">Completo</button>
+            <button type="button" value="reduzido" aria-pressed="false">Reduzido</button>
+          </span>
+        </div>
+      </section>
+
+      <section>
+        <h2>1. A marca que desliza</h2>
+        <p class="secondary">Troca de aba no meio do caminho: ela vira dali, sem pulo.</p>
+        <div class="tabs sample-strip" data-slide>
+          <span class="sample-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <button type="button" class="tab" aria-pressed="true">Agentes</button>
+          <button type="button" class="tab" aria-pressed="false">Ponte</button>
+          <button type="button" class="tab" aria-pressed="false">Presets</button>
+          <button type="button" class="tab" aria-pressed="false">Pedidos</button>
+          <button type="button" class="tab" aria-pressed="false">Histórico</button>
+          <button type="button" class="tab" aria-pressed="false">Ajustes</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>2. O toque e a luz nos botões</h2>
+        <p class="secondary">Segura um botão e solta. A luz sai do ponto do clique.</p>
+        <div class="sample-row">
+          <button type="button" class="capsule">Cancelar</button>
+          <button type="button" class="capsule primary">Aprovar</button>
+          <button type="button" class="capsule danger">Parar</button>
+          <button type="button" class="capsule primary big">Trazer 3 pra cá</button>
+          <button type="button" class="capsule" disabled>Desligado</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>3. O toque e a luz nos cartões</h2>
+        <p class="secondary">Cartão grande cede menos que botão pequeno.</p>
+        <div class="sample-cards">
+          <button type="button" class="preset-card" aria-pressed="true">
+            <span><strong>Builder</strong><br /><small>Opus 5.6, esforço alto</small></span>
+          </button>
+          <button type="button" class="preset-card" aria-pressed="false">
+            <span><strong>Reviewer</strong><br /><small>Opus 5.6, esforço máximo</small></span>
+          </button>
+          <button type="button" class="preset-new">Novo preset</button>
+        </div>
+      </section>
+
+      <p class="secondary">
+        Pra responder, basta dizer: quique (menos, proposto ou mais) e luz (menos, proposta ou
+        mais).
+      </p>
+    </main>
+    <!-- js -->
+  </body>
+</html>

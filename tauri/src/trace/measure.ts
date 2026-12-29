@@ -351,6 +351,20 @@ function frameCheck(shown: () => boolean): Promise<FrameCheck> {
   );
 }
 
+function press(target: HTMLElement): void {
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      isPrimary: true,
+      button: 0,
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+    }),
+  );
+  target.click();
+}
+
 async function untilShown(shown: () => boolean, clicked: number): Promise<number | null> {
   const checks: FrameCheck[] = [];
   while (performance.now() - clicked < STEP_SECONDS * 1000) {
@@ -405,7 +419,7 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: 
       const target = each.target();
       if (!target) throw new StepFailed({ at: "step", index });
       const clicked = performance.now();
-      const scriptMs = await timeClick(() => target.click());
+      const scriptMs = await timeClick(() => press(target));
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
       const settledMs = await untilSettled(clicked);

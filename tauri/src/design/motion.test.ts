@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { PRESSABLE } from "./light.ts";
 
 const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8").replaceAll(
   "\r\n",
@@ -52,15 +53,16 @@ test("the curve is SwiftUI's .smooth: a critically damped spring, from 0 to 1, w
   }
 });
 
-test("every motion runs on the curve and a duration token, never a loose number", () => {
+test("every motion runs on the curve or on a spring, with its own time, never a loose number", () => {
   const moving = [...declarations("transition"), ...declarations("animation")].filter(
     (each) => each !== "none !important",
   );
   expect(moving.length).toBeGreaterThanOrEqual(3);
   for (const each of moving) {
     for (const part of each.split(",")) {
-      expect(part).toContain("var(--smooth)");
-      expect(part).toMatch(/var\(--smooth-[a-z]+\)/);
+      expect(part).toMatch(
+        /var\(--smooth-[a-z]+\) var\(--smooth\)|var\(--spring-([a-z]+)-time\) var\(--spring-\1\)/,
+      );
       expect(part).not.toMatch(/\d(m?s)\b|ease|cubic-bezier|infinite/);
     }
   }
@@ -100,7 +102,7 @@ test("the Motion of the Appearance set to Reduced turns them off too, the same w
 
 test("the smoke waits out the longest motion before each print, so the pairs compare still screens", () => {
   const longest = Math.max(
-    ...[...tokens.matchAll(/--smooth-[a-z]+:\s*([\d.]+)s;/g)].map(
+    ...[...tokens.matchAll(/--(?:smooth|spring)-[a-z-]+:\s*([\d.]+)s;/g)].map(
       (match) => Number(match[1]) * 1000,
     ),
   );
@@ -150,7 +152,8 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
       selector === ".card.request-build > .request-body" ||
       selector === ".card.request-build.leaving" ||
       selector === ".tab::before" ||
-      selector === ".capsule" ||
+      selector === ".light > span" ||
+      PRESSABLE.some((each) => selector === each || selector === `${each}:active:not(:disabled)`) ||
       selector === ".switch::after";
     expect({ selector, inside }).toEqual({ selector, inside: true });
   }
