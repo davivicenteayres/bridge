@@ -11,7 +11,7 @@ use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 pub struct NewSession {
     pub folder: String,
     pub name: String,
-    pub invite: String,
+    pub message: String,
     pub options: Vec<String>,
 }
 
@@ -97,7 +97,6 @@ pub fn live_names(sessions: &[Session]) -> Vec<String> {
 
 pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Refusal> {
     let folder = new.folder.trim_matches([' ', '\t']);
-    let invite = new.invite.trim();
     let name = new.name.trim_matches([' ', '\t']);
     if folder.is_empty() {
         return Err(Refusal::NoFolder);
@@ -114,7 +113,7 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     Ok(SessionStart {
         name: name.to_owned(),
         folder: folder.to_owned(),
-        prompt: (!invite.is_empty()).then(|| invite.to_owned()),
+        prompt: (!new.message.trim().is_empty()).then(|| new.message.clone()),
         options: new.options.clone(),
     })
 }
@@ -200,7 +199,7 @@ pub struct OpenRequest {
     pub preset_id: String,
     pub folder: String,
     pub name: String,
-    pub invite: String,
+    pub message: String,
     pub accepting: Vec<PersonStep>,
 }
 
@@ -210,7 +209,7 @@ pub struct OpenAsk<'a> {
     pub mcp_config: Option<&'a str>,
     pub folder: &'a str,
     pub name: &'a str,
-    pub invite: &'a str,
+    pub message: &'a str,
     pub accepts: HashSet<PersonStep>,
 }
 
@@ -219,6 +218,8 @@ pub struct OpenAsk<'a> {
 pub enum OpenOutcome {
     Started {
         name: String,
+        #[serde(skip)]
+        short_id: String,
     },
     NeedsPerson {
         step: PersonStep,
@@ -254,7 +255,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     let new = NewSession {
         folder: folder.to_owned(),
         name,
-        invite: ask.invite.to_owned(),
+        message: ask.message.trim().to_owned(),
         options: options(ask.preset, ask.mcp_config, ask.models),
     };
     let start = match request(&new, &listed) {
@@ -269,7 +270,8 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     let tried = ask.accepts.clone();
     match sessions.accepting(ask.accepts).start(&start).await {
         Ok(started) => OpenOutcome::Started {
-            name: started.name.unwrap_or(started.short_id),
+            name: started.name.unwrap_or_else(|| started.short_id.clone()),
+            short_id: started.short_id,
         },
         Err(error) => match person_step(&error) {
             Some(step) => OpenOutcome::NeedsPerson {

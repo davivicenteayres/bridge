@@ -67,20 +67,13 @@ export function StartCard({
           onChange={(event) => onChange({ ...form, name: event.target.value })}
         />
       </Field>
-      <Field label={startTexts.nick}>
-        <input
-          value={form.nick}
-          placeholder={startTexts.nickHint}
-          onChange={(event) => onChange({ ...form, nick: event.target.value })}
-        />
-      </Field>
-      <Field label={startTexts.invite}>
+      <Field label={startTexts.message}>
         <textarea
-          value={form.invite}
+          value={form.message}
           spellCheck={false}
-          onChange={(event) => onChange({ ...form, invite: event.target.value })}
+          onChange={(event) => onChange({ ...form, message: event.target.value })}
         />
-        <span className="tertiary">{startTexts.inviteNote}</span>
+        <span className="tertiary">{startTexts.messageNote}</span>
       </Field>
       {problem ? (
         <p className="session-notice problem" role="status">

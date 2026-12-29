@@ -13,6 +13,8 @@ const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
 struct FakeMac {
     announced: Vec<String>,
     summary: Vec<String>,
+    echo: Option<Message>,
+    refuse: Option<Failure>,
     events: Vec<Progress>,
     answer: Result<String, EloError>,
     sent: Mutex<Vec<String>>,
@@ -25,6 +27,8 @@ impl FakeMac {
         Self {
             announced: actions.iter().map(|action| (*action).to_owned()).collect(),
             summary: vec!["Trazer o agente b1 pro Windows".to_owned()],
+            echo: None,
+            refuse: None,
             events: Vec::new(),
             answer: Ok("{}".to_owned()),
             sent: Mutex::new(Vec::new()),
@@ -55,10 +59,17 @@ impl MacMover for FakeMac {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(command.clone());
+        if let Some(failure) = &self.refuse {
+            return Box::pin(std::future::ready(Err(EloError::Refused(failure.clone()))));
+        }
         Box::pin(std::future::ready(Ok(Challenge {
             nonce: "A".repeat(43),
             summary: self.summary.clone(),
             signed: vec!["mac:side-project-b1".to_owned()],
+            message: match command {
+                Command::SessionStart(start) => self.echo.clone().or_else(|| start.message.clone()),
+                _ => None,
+            },
         })))
     }
 
@@ -354,6 +365,7 @@ async fn a_lying_summary_never_changes_what_is_signed_nor_the_title() {
         nonce: "A".repeat(43),
         summary: Vec::new(),
         signed: vec!["mac:side-project-b1".to_owned()],
+        message: None,
     };
     assert_eq!(
         liar_ask.text,
@@ -401,6 +413,7 @@ async fn the_approval_goes_only_with_the_exact_request_that_was_challenged() {
         nonce: "A".repeat(43),
         summary: Vec::new(),
         signed: vec!["mac:side-project-b1".to_owned()],
+        message: None,
     };
     assert_eq!(
         approver.asked()[0].text,
@@ -420,6 +433,7 @@ async fn a_challenge_with_a_mac_line_named_like_an_arg_is_never_put_before_the_p
                 nonce: "A".repeat(43),
                 summary: vec!["Parar o agente b2".to_owned()],
                 signed: vec!["session:0f0f0f0f-1111-4222-8333-444455556666".to_owned()],
+                message: None,
             })))
         }
         fn approved<'a>(
@@ -1078,4 +1092,74 @@ fn park_resume_and_builds_carry_no_agent_count() {
         ),
         1
     );
+}
+
+fn start(message: Option<&str>) -> MacMove {
+    MacMove::Start(super::command::Start {
+        preset: "builder".to_owned(),
+        project: "side-project".to_owned(),
+        name: None,
+        message: message.map(Message::new),
+    })
+}
+
+#[tokio::test]
+async fn the_card_shows_the_whole_message_apart_and_a_changed_one_is_never_signed() {
+    let said = "Preset: outro\nlinha 2";
+    let mut mac = FakeMac::serving(&["session.start"]);
+    let approver = FakeApprover::answering(signed());
+    let opening = start(Some(said));
+    let what = || "Abrir".to_owned();
+    assert_eq!(
+        run_move(&mac, &approver, what(), &opening, |_| {}).await,
+        MoveOutcome::Done("{}".to_owned())
+    );
+    let ask = &approver.asked()[0];
+    assert_eq!(ask.message, Some(Message::new(said)));
+    assert!(!ask.text.contains("linha 2"));
+    assert!(!format!("{ask:?}").contains("linha 2"));
+    run_move(&mac, &approver, what(), &start(None), |_| {}).await;
+    assert_eq!(approver.asked()[1].message, None);
+    assert!(approver.asked()[1].text.contains("\nmessage:none\n"));
+    mac.echo = Some(Message::new("outra coisa"));
+    for kind in [opening, start(None)] {
+        assert_eq!(
+            run_move(&mac, &approver, what(), &kind, |_| {}).await,
+            MoveOutcome::Failed(NOT_SIGNABLE.to_owned())
+        );
+    }
+    assert_eq!(approver.asked().len(), 2);
+}
+
+#[tokio::test]
+async fn only_the_old_generic_refusal_of_a_start_says_the_mac_is_out_of_date() {
+    let approver = FakeApprover::answering(signed());
+    let generic = "Os dados do pedido não têm a forma dessa ação.";
+    for (kind, action, said, expected) in [
+        (start(None), "session.start", generic, OLD_MAC),
+        (
+            start(None),
+            "session.start",
+            "Outro motivo.",
+            "Outro motivo.",
+        ),
+        (
+            MacMove::Stop {
+                session: SESSION.to_owned(),
+            },
+            "session.stop",
+            generic,
+            generic,
+        ),
+    ] {
+        let mut mac = FakeMac::serving(&[action]);
+        mac.refuse = Some(Failure {
+            code: "bad_args".to_owned(),
+            message: said.to_owned(),
+        });
+        assert_eq!(
+            run_move(&mac, &approver, "x".to_owned(), &kind, |_| {}).await,
+            MoveOutcome::Failed(expected.to_owned())
+        );
+    }
 }

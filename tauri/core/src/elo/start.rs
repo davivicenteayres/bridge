@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::command::Start;
-use super::invite::join_from_pasted;
+use super::message::{Message, message_problem};
 use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
 use crate::mac_view::MacView;
 
@@ -16,8 +16,7 @@ pub struct StartAsked {
     pub preset: String,
     pub project: String,
     pub name: Option<String>,
-    pub nick: Option<String>,
-    pub pasted: String,
+    pub message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -71,20 +70,19 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
     if name.is_some_and(|typed| !is_name(typed)) {
         return Err(BAD_NAME.to_owned());
     }
-    let join = if asked.pasted.trim().is_empty() {
-        None
-    } else {
-        Some(
-            join_from_pasted(&asked.pasted, asked.nick.as_deref())
-                .map_err(|problem| problem.words())?,
-        )
-    };
+    let message = asked
+        .message
+        .as_deref()
+        .filter(|typed| !typed.trim().is_empty());
+    if let Some(problem) = message.and_then(message_problem) {
+        return Err(problem);
+    }
     Ok(Planned {
         kind: MacMove::Start(Start {
             preset: preset.id.clone(),
             project: asked.project.clone(),
             name: name.map(str::to_owned),
-            join,
+            message: message.map(Message::new),
         }),
         preset_name: preset.name.clone(),
     })

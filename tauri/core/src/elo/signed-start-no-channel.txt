@@ -1,7 +1,0 @@
-kiwibridge-elo-action-v1
-action:session.start
-join:none
-name:b1-side-project
-preset:builder
-project:work/side-project
-nonce:q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA

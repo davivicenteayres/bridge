@@ -34,8 +34,8 @@ const live: MacView = {
   stuck: [],
 };
 
-const pasted = "kiwi join kc-abc-def --nick b1 --invite eyJyb29tIjoieCJ9";
-const filled: StartForm = { ...firstForm(live), invite: pasted };
+const said = "Confere o teste";
+const filled: StartForm = { ...firstForm(live), message: said };
 const idle: StartState = { opening: false, problem: null };
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -71,12 +71,12 @@ test("the sheet starts on the first preset and project, with the name automatic"
     preset: "builder",
     project: "side-project",
     name: "",
-    nick: "",
-    invite: "",
+    message: "",
   });
   const html = plain(card(firstForm(live)));
-  for (const words of [startTexts.title, "Builder", "work/web-server", startTexts.inviteNote])
+  for (const words of [startTexts.title, "Builder", "work/web-server", startTexts.messageNote])
     expect(html).toContain(words);
+  expect(html).not.toMatch(/canal|convite/i);
   expect(card(firstForm(live))).toContain('placeholder="automático"');
 });
 
@@ -94,7 +94,7 @@ test("the sheet never shows a Mac path, only the project", () => {
   expect(card(filled)).not.toContain("folder");
 });
 
-test("Abrir waits for a good name and nick, and the invite may stay empty", () => {
+test("Abrir waits for a good name, and the message may stay empty", () => {
   const disabled = (form: StartForm) =>
     /<button[^>]*disabled=""[^>]*>Abrir<\/button>/.test(card(form));
   expect(disabled(firstForm(live))).toBe(false);
@@ -103,7 +103,6 @@ test("Abrir waits for a good name and nick, and the invite may stay empty", () =
   expect(disabled({ ...filled, name: ".hidden" })).toBe(true);
   expect(disabled({ ...filled, name: "a/b" })).toBe(true);
   expect(disabled({ ...filled, name: "b1-side-project" })).toBe(false);
-  expect(disabled({ ...filled, nick: "B1" })).toBe(true);
   expect(disabled({ ...filled, preset: "plan" })).toBe(true);
   expect(disabled({ ...filled, project: "elsewhere" })).toBe(true);
   expect(card(filled, { opening: true, problem: null })).toMatch(/disabled=""[^>]*>Abrir</);
@@ -113,8 +112,7 @@ test("each problem is said in the sheet, the core's one first", () => {
   expect(formProblem(firstForm(live))).toBeNull();
   expect(formProblem({ ...filled, name: "a b" })).toBe(startTexts.badName);
   expect(plain(card({ ...filled, name: "a b" }))).toContain(startTexts.badName);
-  expect(formProblem({ ...filled, nick: "b_1" })).toBe(startTexts.badNick);
-  const core = "O código do canal no convite não está certo.";
+  const core = "A mensagem inicial passou de 4000 caracteres.";
   expect(plain(card(filled, { opening: false, problem: core }))).toContain(core);
 });
 
@@ -205,6 +203,6 @@ test("a form with a problem never reaches the Mac", async () => {
     note: null,
   });
   expect(asked).toBe(0);
-  expect((await startOutcome({ ...filled, invite: " " }, counting)).sheet).toBe(false);
+  expect((await startOutcome({ ...filled, message: " " }, counting)).sheet).toBe(false);
   expect(asked).toBe(1);
 });

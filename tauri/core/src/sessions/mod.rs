@@ -1,5 +1,6 @@
 mod accept;
 pub(crate) mod checks;
+mod fresh;
 mod launch;
 mod pty;
 #[cfg(test)]
@@ -46,6 +47,7 @@ impl From<&str> for Kind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
+    Fresh,
     Working,
     Blocked,
     Done,
@@ -306,7 +308,7 @@ impl Sessions {
         match checks::parse_list(&result.stdout) {
             Some(sessions) => SessionList {
                 computer,
-                sessions,
+                sessions: fresh::marked(sessions, self.host.home.as_deref()),
                 problem: None,
             },
             None => SessionList {

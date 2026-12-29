@@ -232,11 +232,7 @@ async fn text_that_is_not_ascii_goes_escaped_and_stays_the_same_json() {
         preset: "builder".to_owned(),
         project: "work/código".to_owned(),
         name: None,
-        join: Some(Join {
-            code: "kc-a".to_owned(),
-            nick: "b1".to_owned(),
-            invite: "x".to_owned(),
-        }),
+        message: Some(Message::new("olá")),
     });
     let mac_side = async {
         let line = mac.hear().await;

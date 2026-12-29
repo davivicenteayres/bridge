@@ -33,6 +33,20 @@ export function ApprovalCard({
           </ul>
         </div>
       ) : null}
+      {card.message !== null ? (
+        <div className="approval-detail">
+          <small className="secondary">
+            {approvalTexts.message(Array.from(card.message).length)}
+          </small>
+          <pre
+            className="approval-message"
+            tabIndex={0}
+            aria-label={approvalTexts.message(Array.from(card.message).length)}
+          >
+            {card.message}
+          </pre>
+        </div>
+      ) : null}
       <small className="secondary">
         {card.signing ? approvalTexts.signing : leftLine(secondsLeft)}
       </small>

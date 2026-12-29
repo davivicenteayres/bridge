@@ -495,6 +495,7 @@ pub fn ago(seconds: i64) -> String {
 
 fn shown(state: &str) -> Shown {
     match state {
+        "ready" => Shown::Ready,
         "working" => Shown::Working,
         "waiting" => Shown::Waiting,
         "needsYou" => Shown::NeedsYou,
@@ -608,7 +609,10 @@ fn card_agent(session: &MacSession, seats: &[MacSeat]) -> MacCardAgent {
 
 fn is_on_the_ponte(session: &MacSession) -> bool {
     session.kind == "background"
-        && matches!(session.state.as_str(), "working" | "waiting" | "needsYou")
+        && matches!(
+            session.state.as_str(),
+            "ready" | "working" | "waiting" | "needsYou"
+        )
 }
 
 fn view_of(

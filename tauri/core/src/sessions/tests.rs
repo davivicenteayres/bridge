@@ -824,13 +824,13 @@ fn new_session(name: &str) -> NewSession {
     NewSession {
         folder: "  /Users/dev/code/side-project ".to_owned(),
         name: format!(" {name} "),
-        invite: "\nkiwi join abc\n".to_owned(),
+        message: "kiwi join abc".to_owned(),
         options: strings(&["--model", "opus"]),
     }
 }
 
 #[test]
-fn the_invite_is_the_first_prompt_and_the_options_go_as_given() {
+fn the_message_is_the_first_prompt_and_the_options_go_as_given() {
     let start = request(&new_session("side-project-b2"), &listed(&[MAC_WORKING])).unwrap();
     assert_eq!(
         start,
@@ -871,10 +871,10 @@ fn a_list_that_could_not_be_read_or_a_missing_folder_starts_nothing() {
 }
 
 #[tokio::test]
-async fn an_empty_invite_opens_the_session_without_a_first_message_on_both_computers() {
-    let mut no_invite = new_session("side-project-b1");
-    no_invite.invite = " \n ".to_owned();
-    let mut start = request(&no_invite, &listed(&[])).unwrap();
+async fn an_empty_message_opens_the_session_without_a_first_message_on_both_computers() {
+    let mut no_message = new_session("side-project-b1");
+    no_message.message = " \n ".to_owned();
+    let mut start = request(&no_message, &listed(&[])).unwrap();
     assert_eq!(start.prompt, None);
     let expected = ["--bg", "--name", "side-project-b1", "--model", "opus"];
     let (sessions, runner) = mac(|_| CommandResult::success(STARTED));
@@ -1057,7 +1057,7 @@ async fn a_model_out_of_the_list_is_refused_with_a_reason_and_nothing_runs() {
             mcp_config: None,
             folder: "/Users/dev/code/side-project",
             name: "x",
-            invite: "convite",
+            message: "convite",
             accepts: HashSet::new(),
         },
     )
@@ -1160,14 +1160,14 @@ fn opening(start: CommandResult) -> (Sessions, Arc<FakeRunner>) {
     })
 }
 
-fn ask<'a>(preset: &'a Preset, name: &'a str, invite: &'a str) -> OpenAsk<'a> {
+fn ask<'a>(preset: &'a Preset, name: &'a str, message: &'a str) -> OpenAsk<'a> {
     OpenAsk {
         models: &MODELS,
         preset,
         mcp_config: None,
         folder: " C:\\Users\\dev\\code\\side-project ",
         name,
-        invite,
+        message,
         accepts: HashSet::new(),
     }
 }
@@ -1189,7 +1189,8 @@ async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_
     assert_eq!(
         outcome,
         OpenOutcome::Started {
-            name: "side-project-b1".to_owned()
+            name: "side-project-b1".to_owned(),
+            short_id: "7c5dcf5d".to_owned(),
         }
     );
     let calls = started_args(&runner);
@@ -1235,21 +1236,15 @@ async fn without_a_name_it_takes_the_suggested_one_and_skips_a_live_one() {
 }
 
 #[tokio::test]
-async fn a_missing_invite_or_a_taken_name_starts_nothing() {
+async fn a_taken_name_starts_nothing() {
     let preset = builder();
     let (sessions, runner) = opening(CommandResult::success(STARTED));
-    for (name, invite, why) in [
-        ("b1", " \n", "Cole o convite do canal"),
-        (
-            "Side-Project-Rev",
-            "kiwi join abc",
-            "Já existe um agente rodando com o nome Side-Project-Rev",
+    match open(&sessions, ask(&preset, "Side-Project-Rev", "")).await {
+        OpenOutcome::Refused { why } => assert!(
+            why.starts_with("Já existe um agente rodando com o nome Side-Project-Rev"),
+            "{why}"
         ),
-    ] {
-        match open(&sessions, ask(&preset, name, invite)).await {
-            OpenOutcome::Refused { why: said } => assert!(said.starts_with(why), "{said}"),
-            other => panic!("{other:?}"),
-        }
+        other => panic!("{other:?}"),
     }
     assert!(started_args(&runner).is_empty());
 }
@@ -1345,7 +1340,7 @@ fn the_outcome_goes_to_the_screen_in_camel_case() {
         r#"{"outcome":"needsPerson","step":"acceptBypass","tried":true,"command":null}"#
     );
     let asked: OpenRequest = serde_json::from_str(
-        r#"{"presetId":"builder","folder":"C:\\x","name":"","invite":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
+        r#"{"presetId":"builder","folder":"C:\\x","name":"","message":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
     )
     .unwrap();
     assert_eq!(
@@ -1354,7 +1349,7 @@ fn the_outcome_goes_to_the_screen_in_camel_case() {
             preset_id: "builder".to_owned(),
             folder: "C:\\x".to_owned(),
             name: String::new(),
-            invite: "kiwi join abc".to_owned(),
+            message: "kiwi join abc".to_owned(),
             accepting: vec![PersonStep::TrustFolder, PersonStep::AcceptBypass],
         }
     );

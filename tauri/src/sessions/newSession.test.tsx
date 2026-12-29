@@ -95,9 +95,7 @@ test("the words are the ones of the Mac sheet", () => {
   expect(sheetTexts.folderHint("mac")).toBe("/caminho/do/projeto");
   expect(sheetTexts.nameHint("")).toBe("automático");
   expect(sheetTexts.nameHint("b-side-project")).toBe("automático (b-side-project)");
-  expect(sheetTexts.inviteNote).toBe(
-    "É a primeira coisa que o agente lê. A Bridge não guarda o convite.",
-  );
+  expect(sheetTexts.messageNote).toBe("Opcional. Vazia, o agente abre e espera.");
   expect(acceptButton("trustFolder")).toBe("Confiar na pasta e abrir");
   expect(acceptButton("acceptBypass")).toBe("Aceitar o modo sem confirmação e abrir");
   expect(acceptWhy("trustFolder", "windows")).toStartWith(
@@ -186,8 +184,8 @@ test("the sheet shows the fields, the chosen preset and the suggested name", () 
     "Age sem pedir confirmação",
     "Pasta",
     "Nome",
-    "Convite do canal",
-    "A Bridge não guarda o convite.",
+    "Mensagem inicial",
+    "Opcional. Vazia, o agente abre e espera.",
     "Cancelar",
     "Abrir",
   ]) {

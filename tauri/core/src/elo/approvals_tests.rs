@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use super::message::Message;
 use super::*;
 use crate::log::{Level, Note};
 
@@ -28,6 +29,7 @@ fn ask(within: Duration) -> ApprovalAsk {
         agents: 2,
         what: "Desligar tudo no Mac".to_owned(),
         summary: vec!["Isto aqui o Mac diz.".to_owned()],
+        message: None,
         text: "kiwibridge-elo-action-v1\naction:mac.park\nnonce:abc\n".to_owned(),
         deadline: Instant::now() + within,
     }
@@ -210,12 +212,13 @@ fn the_screen_gets_the_card_in_camel_case() {
         action: "mac.park".to_owned(),
         what: "Desligar tudo no Mac".to_owned(),
         summary: vec![],
+        message: Some(Message::new("a\nb")),
         seconds_left: 90,
         signing: false,
     };
     assert_eq!(
         serde_json::to_string(&card).unwrap(),
-        r#"{"id":3,"action":"mac.park","what":"Desligar tudo no Mac","summary":[],"secondsLeft":90,"signing":false}"#
+        r#"{"id":3,"action":"mac.park","what":"Desligar tudo no Mac","summary":[],"message":"a\nb","secondsLeft":90,"signing":false}"#
     );
 }
 

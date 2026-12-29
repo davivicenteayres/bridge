@@ -10,6 +10,7 @@ import {
   seatTitle,
   agentsLine,
   sessionCount,
+  shownHint,
   shownTint,
   shownWords,
   taskWords,
@@ -208,7 +209,7 @@ function Row({
                 precisa de você
               </span>
             ) : (
-              <span className={`pill ${shownTint(line.shown)}`}>
+              <span className={`pill ${shownTint(line.shown)}`} title={shownHint(line.shown)}>
                 <ShownIcon shown={line.shown} />
                 {shownWords(line.shown)}
               </span>

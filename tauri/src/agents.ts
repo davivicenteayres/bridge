@@ -7,6 +7,7 @@ import { documentPage, lookWhileShown, type Page } from "./shell/looking.ts";
 import { useRefresh } from "./shell/refresh.ts";
 
 export const shownValues = [
+  "ready",
   "working",
   "waiting",
   "needsYou",
@@ -260,6 +261,7 @@ export function moodOf(shown: Shown): Mood {
       return "working";
     case "needsYou":
       return "needsYou";
+    case "ready":
     case "asleep":
     case "stopped":
     case "failed":
@@ -270,6 +272,8 @@ export function moodOf(shown: Shown): Mood {
 
 export function shownWords(shown: Shown): string {
   switch (shown) {
+    case "ready":
+      return "pronto";
     case "working":
       return "trabalhando";
     case "waiting":
@@ -287,6 +291,10 @@ export function shownWords(shown: Shown): string {
   }
 }
 
+export function shownHint(shown: Shown): string | undefined {
+  return shown === "ready" ? "Aberto, esperando a primeira mensagem." : undefined;
+}
+
 export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
   switch (shown) {
     case "working":
@@ -295,6 +303,7 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
       return "orange";
     case "failed":
       return "red";
+    case "ready":
     case "waiting":
     case "asleep":
     case "stopped":

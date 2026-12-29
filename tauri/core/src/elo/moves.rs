@@ -10,6 +10,7 @@ use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
 use super::command::{Command, NoArgs, Park, Request, Session, Sessions, Start};
+use super::message::Message;
 use crate::demo::DemoAnswered;
 use crate::log::Level;
 
@@ -199,6 +200,7 @@ impl MacMover for DemoMover {
                 "Demonstração: nada muda no Mac.".to_owned(),
             ],
             signed: Vec::new(),
+            message: message_of(command).cloned(),
         })))
     }
 
@@ -313,6 +315,28 @@ pub const LINK_DOWN: &str = "O elo com o Mac caiu.";
 pub const NO_ANSWER: &str = "O Mac não respondeu a tempo.";
 pub const UNKNOWN_ANSWER: &str = "O Mac respondeu num formato que esta Bridge não conhece.";
 pub const NOT_SIGNABLE: &str = "O Mac mandou uma aprovação que esta Bridge não sabe assinar.";
+
+pub const OLD_MAC: &str =
+    "A Bridge do Mac está desatualizada. Atualize lá pra abrir um agente daqui.";
+const OLD_BAD_ARGS: &str = "Os dados do pedido não têm a forma dessa ação.";
+
+const fn message_of(command: &Command) -> Option<&Message> {
+    match command {
+        Command::SessionStart(start) => start.message.as_ref(),
+        _ => None,
+    }
+}
+
+fn challenge_words(command: &Command, error: EloError) -> String {
+    match (command, &error) {
+        (Command::SessionStart(_), EloError::Refused(failure))
+            if failure.code == "bad_args" && failure.message == OLD_BAD_ARGS =>
+        {
+            OLD_MAC.to_owned()
+        }
+        _ => words(error),
+    }
+}
 
 fn words(error: EloError) -> String {
     match error {
@@ -442,8 +466,11 @@ async fn run_command_within(
     let command = command.clone();
     let challenge = match mover.challenge(&command).await {
         Ok(challenge) => challenge,
-        Err(error) => return MoveOutcome::Failed(words(error)),
+        Err(error) => return MoveOutcome::Failed(challenge_words(&command, error)),
     };
+    if challenge.message.as_ref() != message_of(&command) {
+        return MoveOutcome::Failed(NOT_SIGNABLE.to_owned());
+    }
     let deadline = Instant::now() + within;
     let text = match text_to_sign(&command, &challenge) {
         Ok(text) => text,
@@ -454,6 +481,7 @@ async fn run_command_within(
         agents: agents_in(&command),
         what,
         summary: challenge.summary.clone(),
+        message: challenge.message.clone(),
         text,
         deadline,
     };

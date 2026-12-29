@@ -121,7 +121,10 @@ const macNotSeen: MacPlace = {
 export function isOnThePonte(line: AgentLine): boolean {
   return (
     !line.inTerminal &&
-    (line.shown === "working" || line.shown === "waiting" || line.shown === "needsYou")
+    (line.shown === "ready" ||
+      line.shown === "working" ||
+      line.shown === "waiting" ||
+      line.shown === "needsYou")
   );
 }
 

@@ -49,6 +49,7 @@ pub struct ShellStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Shown {
+    Ready,
     Working,
     Waiting,
     NeedsYou,
@@ -63,6 +64,7 @@ pub fn shown(session: &Session) -> Shown {
     match session.state {
         Some(State::Failed) => Shown::Failed,
         Some(State::Stopped) => Shown::Stopped,
+        Some(State::Fresh) => Shown::Ready,
         Some(State::Working) if alive => Shown::Working,
         Some(State::Blocked) if alive => Shown::NeedsYou,
         Some(State::Done) if alive => Shown::Waiting,
@@ -302,6 +304,7 @@ mod tests {
     #[test]
     fn the_state_reads_like_the_mac_bridge() {
         let cases = [
+            (Some(State::Fresh), Some(10), Shown::Ready),
             (Some(State::Working), Some(10), Shown::Working),
             (Some(State::Blocked), Some(10), Shown::NeedsYou),
             (Some(State::Done), Some(10), Shown::Waiting),

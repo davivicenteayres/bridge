@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use bridge_core::OpenedPresets;
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo::{self, DEMO_KIWI};
 use bridge_core::log::{BridgeLog, LoggingRunner};
@@ -231,12 +232,13 @@ pub async fn open_session(
     presets: State<'_, Presets>,
     settings: State<'_, SettingsFile>,
     models: State<'_, ClaudeModels>,
+    opened: State<'_, OpenedPresets>,
     ask: OpenRequest,
 ) -> Result<OpenOutcome, String> {
     let preset = presets.find(&ask.preset_id)?;
     let mut accepts = settings.accepted_steps();
     accepts.extend(ask.accepting);
-    Ok(sessions::open(
+    let outcome = sessions::open(
         &agents.sessions,
         OpenAsk {
             preset: &preset,
@@ -244,11 +246,18 @@ pub async fn open_session(
             mcp_config: agents.mcp_config.as_deref(),
             folder: &ask.folder,
             name: &ask.name,
-            invite: &ask.invite,
+            message: &ask.message,
             accepts,
         },
     )
-    .await)
+    .await;
+    if let OpenOutcome::Started { short_id, .. } = &outcome {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        opened.remember(short_id, &preset.id, now.as_secs_f64());
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]

@@ -61,8 +61,8 @@ export const sheetTexts = {
     computer === "mac" ? "/caminho/do/projeto" : "C:\\caminho\\do\\projeto",
   name: "Nome",
   nameHint: (suggested: string) => (suggested === "" ? "automático" : `automático (${suggested})`),
-  invite: "Convite do canal",
-  inviteNote: "É a primeira coisa que o agente lê. A Bridge não guarda o convite.",
+  message: "Mensagem inicial",
+  messageNote: "Opcional. Vazia, o agente abre e espera.",
   cancel: "Cancelar",
   open: "Abrir",
   again: "Tentar de novo",
@@ -130,7 +130,7 @@ export type Sheet = {
   presetId: string;
   folder: string;
   name: string;
-  invite: string;
+  message: string;
   suggested: string;
   accepting: PersonStep[];
   opening: boolean;
@@ -144,7 +144,7 @@ export const emptySheet: Sheet = {
   presetId: "",
   folder: "",
   name: "",
-  invite: "",
+  message: "",
   suggested: "",
   accepting: [],
   opening: false,
@@ -185,7 +185,7 @@ export type SheetCalls = {
     presetId: string;
     folder: string;
     name: string;
-    invite: string;
+    message: string;
     accepting: PersonStep[];
   }) => Promise<unknown>;
   copy: (text: string) => Promise<void>;
@@ -202,7 +202,7 @@ export const sheetCalls: SheetCalls = {
 
 export type SheetActions = {
   choose: (presetId: string) => void;
-  type: (field: "folder" | "name" | "invite", value: string) => void;
+  type: (field: "folder" | "name" | "message", value: string) => void;
   open: () => void;
   accept: (step: PersonStep) => void;
   copy: () => void;
@@ -287,7 +287,7 @@ export function useNewSession(
           presetId: now.presetId,
           folder: now.folder,
           name: now.name,
-          invite: now.invite,
+          message: now.message,
           accepting: now.accepting,
         })
         .then(

@@ -51,8 +51,11 @@ pub fn command(executable: &str, arguments: &[String], home: &str) -> String {
     let mut parts = vec![program_name(executable).to_owned()];
     let mut words = 0;
     let mut saw_flag = false;
-    for argument in arguments {
-        if is_flag(argument) {
+    let opens = arguments.iter().any(|argument| argument == "--bg");
+    for (at, argument) in arguments.iter().enumerate() {
+        if opens && at + 1 == arguments.len() && !is_flag(argument) {
+            parts.push(format!("‹{}›", argument.chars().count()));
+        } else if is_flag(argument) {
             parts.push(match argument.split_once('=') {
                 Some((name, _)) => format!("{name}=‹…›"),
                 None => argument.clone(),
@@ -81,6 +84,31 @@ pub fn duration(elapsed: Duration) -> String {
         return format!("{} ms", (elapsed.as_secs_f64() * 1000.0).round());
     }
     format!("{:.1} s", elapsed.as_secs_f64())
+}
+
+const ECHO_WINDOW: usize = 12;
+
+pub fn reason(stderr: &str, arguments: &[String]) -> Option<String> {
+    let line = first_line(stderr)?;
+    if arguments.iter().any(|argument| echoes(argument, &line)) {
+        return Some(format!(
+            "‹motivo com um argumento, {} caracteres›",
+            line.chars().count()
+        ));
+    }
+    Some(line)
+}
+
+fn echoes(argument: &str, line: &str) -> bool {
+    if is_flag(argument) || is_path(argument) || is_session_id(argument) {
+        return false;
+    }
+    let words: Vec<char> = argument.chars().collect();
+    let said: Vec<char> = line.chars().collect();
+    let windows: std::collections::HashSet<&[char]> = said.windows(ECHO_WINDOW).collect();
+    words
+        .windows(ECHO_WINDOW)
+        .any(|window| windows.contains(window))
 }
 
 pub fn first_line(text: &str) -> Option<String> {

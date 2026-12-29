@@ -12,6 +12,7 @@ import {
   runningWords,
   agentsLine,
   sessionCount,
+  shownHint,
   shownValues,
   shownWords,
   taskWords,
@@ -68,6 +69,7 @@ test("the answer from the core is checked before it becomes a type", () => {
 
 test("every state has the Mac Bridge's word and a face", () => {
   expect(shownValues.map(shownWords)).toEqual([
+    "pronto",
     "trabalhando",
     "esperando",
     "precisa de você",
@@ -78,6 +80,10 @@ test("every state has the Mac Bridge's word and a face", () => {
   ]);
   expect(moodOf("needsYou")).toBe("needsYou");
   expect(moodOf("asleep")).toBe("resting");
+  expect(moodOf("ready")).toBe("resting");
+  expect(shownTint("ready")).toBe("gray");
+  expect(shownHint("ready")).toBe("Aberto, esperando a primeira mensagem.");
+  expect(shownHint("needsYou")).toBeUndefined();
   expect(moodOf("working")).toBe("working");
 });
 

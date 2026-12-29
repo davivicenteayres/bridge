@@ -150,6 +150,7 @@ test("only a background session in the middle of its work is on the Ponte", () =
   expect(isOnThePonte(line({ shown: "working" }))).toBe(true);
   expect(isOnThePonte(line({ shown: "waiting" }))).toBe(true);
   expect(isOnThePonte(line({ shown: "needsYou" }))).toBe(true);
+  expect(isOnThePonte(line({ shown: "ready" }))).toBe(true);
   for (const shown of ["asleep", "stopped", "failed", "unknown"] as const) {
     expect(isOnThePonte(line({ shown }))).toBe(false);
   }
