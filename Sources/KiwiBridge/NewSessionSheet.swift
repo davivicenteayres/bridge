@@ -10,7 +10,10 @@ struct NewSessionSheet: View {
     @State private var presets: [Preset] = []
     @State private var presetProblem: String?
     @State private var presetID = Preset.builtIns[1].id
+    @State private var place = Place.standard
+    @State private var choices: FolderChoices?
     @State private var folder = ""
+    @State private var askedFolder = ""
     @State private var name = ""
     @State private var message = ""
     @State private var starting = false
@@ -22,27 +25,26 @@ struct NewSessionSheet: View {
     @State private var triedHere = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
 
+    private enum Place: Hashable {
+        case standard
+        case used(String)
+        case other
+    }
+
     private var preset: Preset? { presets.first { $0.id == presetID } }
     private var device: SessionDevice { computer == .mac ? .mac : .windows }
 
     private func modelLabel(_ preset: Preset) -> String { model.models.opening(on: device).label(preset.model) }
 
     private var path: String {
+        if case .used(let used) = place { return used }
         let typed = folder.trimmingCharacters(in: .whitespaces)
         return computer == .mac ? (typed as NSString).expandingTildeInPath : typed
     }
 
-    private var accepting: Set<SessionLaunch.PersonStep> {
-        var steps: Set<SessionLaunch.PersonStep> = []
-        if acceptedBypass { steps.insert(.acceptBypass) }
-        if trustedFolder == path { steps.insert(.trustFolder) }
-        return steps
-    }
-
     private var suggested: String {
         guard let preset else { return "" }
-        let taken = SessionLaunch.liveNames(in: model.sessions(on: computer)?.sessions ?? [])
-        return SessionLaunch.suggestName(preset: preset, folder: folder.trimmingCharacters(in: .whitespaces), taken: taken)
+        return SessionLaunch.suggestName(preset: preset, taken: SessionLaunch.usedNames(in: model.sessions(on: computer)?.sessions ?? []))
     }
 
     var body: some View {
@@ -72,12 +74,28 @@ struct NewSessionSheet: View {
                     }
                 }
                 LabeledContent("Pasta") {
-                    HStack {
-                        TextField("", text: $folder, prompt: Text(computer == .mac ? "/caminho/do/projeto" : #"C:\caminho\do\projeto"#))
-                            .textFieldStyle(.roundedBorder)
-                            .scaledFont(.callout) { $0.monospaced() }
-                        if computer == .mac {
-                            Button("Escolher…", action: chooseFolder)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Picker("Pasta", selection: $place) {
+                            Text(choices?.standard.map { "Pasta padrão (\(shown($0)))" } ?? "Pasta padrão").tag(Place.standard)
+                            if let used = choices?.used, !used.isEmpty {
+                                Section("Já usadas no \(computer.name)") {
+                                    ForEach(used, id: \.self) { Text(shown($0)).tag(Place.used($0)) }
+                                }
+                            }
+                            Divider()
+                            Text("Outra pasta…").tag(Place.other)
+                        }
+                        .labelsHidden()
+                        if place == .other {
+                            HStack {
+                                TextField("", text: $folder, prompt: Text(computer == .mac ? "/caminho/do/projeto" : #"C:\caminho\do\projeto"#))
+                                    .textFieldStyle(.roundedBorder)
+                                    .scaledFont(.callout) { $0.monospaced() }
+                                    .accessibilityLabel("Caminho da pasta")
+                                if computer == .mac {
+                                    Button("Escolher…", action: chooseFolder)
+                                }
+                            }
                         }
                     }
                 }
@@ -108,7 +126,7 @@ struct NewSessionSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.acceptButton) {
                         switch step {
-                        case .trustFolder: trustedFolder = path
+                        case .trustFolder: trustedFolder = askedFolder
                         case .acceptBypass: acceptedBypass = true
                         }
                         start()
@@ -122,7 +140,7 @@ struct NewSessionSheet: View {
                         .foregroundStyle(.decide)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.button(on: device)) {
-                        stepNote = model.open(step, folder: folder.trimmingCharacters(in: .whitespaces), on: computer)
+                        stepNote = model.open(step, folder: askedFolder, on: computer)
                     }
                     .buttonStyle(.glass)
                     if let stepNote {
@@ -160,9 +178,13 @@ struct NewSessionSheet: View {
             presets = loaded.presets
             presetProblem = loaded.problem
             if !presets.contains(where: { $0.id == presetID }), let first = presets.first { presetID = first.id }
-            await model.refreshModels()
+            async let models: Void = model.refreshModels()
+            choices = await model.folderChoices(on: computer)
+            await models
         }
     }
+
+    private func shown(_ path: String) -> String { computer == .mac ? Format.homeRelative(path) : path }
 
     private func chooseFolder() {
         let panel = NSOpenPanel()
@@ -176,7 +198,6 @@ struct NewSessionSheet: View {
 
     private func start() {
         guard let preset else { return }
-        let accepting = accepting
         let chosen = name.trimmingCharacters(in: .whitespaces)
         let new = NewSession(
             device: device, preset: preset, folder: path, name: chosen.isEmpty ? suggested : chosen,
@@ -184,13 +205,14 @@ struct NewSessionSheet: View {
         starting = true
         problem = nil
         Task {
-            let outcome = await model.startSession(new, accepting: accepting)
+            let outcome = await model.startSession(new, onStandard: place == .standard, trusting: trustedFolder, bypass: acceptedBypass)
             starting = false
             switch outcome {
             case .started: dismiss()
-            case .needsPerson(let needed):
+            case .needsPerson(let needed, let asked):
                 if step != needed { stepNote = nil }
-                triedHere = acceptsAlone || accepting.contains(needed)
+                askedFolder = asked
+                triedHere = acceptsAlone || (needed == .trustFolder ? trustedFolder == asked : acceptedBypass)
                 step = needed
             case .refused(let why), .failed(let why):
                 step = nil

@@ -18,11 +18,13 @@ extension Elo {
         public var summary: [String]
         public var signed: [Line]
         public var message: String?
+        public var folder: String?
 
-        public init(summary: [String], signed: [Line] = [], message: String? = nil) {
+        public init(summary: [String], signed: [Line] = [], message: String? = nil, folder: String? = nil) {
             self.summary = summary
             self.signed = signed
             self.message = message
+            self.folder = folder
         }
     }
 }
@@ -37,7 +39,7 @@ public enum EloApproval {
         switch command {
         case .sessionStart(let start):
             lines =
-                [Elo.Line("preset", start.preset), Elo.Line("project", start.project)] + [messageLine(start.message)]
+                [Elo.Line("preset", start.preset), folderLine(start.project), messageLine(start.message)]
                 + (start.name.map { [Elo.Line("name", $0)] } ?? [])
         case .sessionStop(let session), .crossingToWindows(let session), .crossingToMac(let session):
             lines = [Elo.Line("session", session)]
@@ -52,6 +54,10 @@ public enum EloApproval {
             lines = []
         }
         return lines.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+    }
+
+    static func folderLine(_ project: String?) -> Elo.Line {
+        project.map { Elo.Line("project", $0) } ?? Elo.Line("folder", "default")
     }
 
     static func messageLine(_ message: String?) -> Elo.Line {
@@ -91,6 +97,7 @@ public struct EloNonces: Sendable {
     struct Open: Sendable {
         var nonce: String
         var body: String
+        var folder: String?
         var issuedAt: Date
     }
 
@@ -100,10 +107,16 @@ public struct EloNonces: Sendable {
 
     public var count: Int { open.count }
 
-    public mutating func issue(for body: String, at now: Date, nonce: String = EloApproval.newNonce()) -> String {
-        open.append(Open(nonce: nonce, body: body, issuedAt: now))
+    public mutating func issue(for body: String, folder: String? = nil, at now: Date, nonce: String = EloApproval.newNonce()) -> String {
+        open.append(Open(nonce: nonce, body: body, folder: folder, issuedAt: now))
         if open.count > EloApproval.maxOpenNonces { open.removeFirst(open.count - EloApproval.maxOpenNonces) }
         return nonce
+    }
+
+    public mutating func dropIfMoved(_ nonce: String, folder: String?) -> Bool {
+        guard let index = open.firstIndex(where: { $0.nonce == nonce }), open[index].folder != folder else { return false }
+        open.remove(at: index)
+        return true
     }
 
     public mutating func spend(_ nonce: String, for body: String, at now: Date) -> Bool {

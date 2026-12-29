@@ -80,11 +80,11 @@ public enum Elo {
 
     public struct Start: Sendable, Equatable, Decodable {
         public var preset: String
-        public var project: String
+        public var project: String?
         public var name: String?
         public var message: String?
 
-        public init(preset: String, project: String, name: String? = nil, message: String? = nil) {
+        public init(preset: String, project: String? = nil, name: String? = nil, message: String? = nil) {
             self.preset = preset
             self.project = project
             self.name = name
@@ -95,13 +95,13 @@ public enum Elo {
             try Strict.only(["preset", "project", "name", "message"], in: decoder)
             let c = try decoder.container(keyedBy: Strict.Key.self)
             preset = try c.decode(String.self, forKey: "preset")
-            project = try c.decode(String.self, forKey: "project")
+            project = c.contains("project") ? try c.decode(String.self, forKey: "project") : nil
             name = try c.decodeIfPresent(String.self, forKey: "name")
             message = c.contains("message") ? try c.decode(String.self, forKey: "message") : nil
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && (message.map { Elo.messageProblem($0) == nil } ?? true)
+            Elo.isName(preset) && (project.map(Elo.isProject) ?? true) && (name.map(Elo.isName) ?? true) && (message.map { Elo.messageProblem($0) == nil } ?? true)
         }
     }
 

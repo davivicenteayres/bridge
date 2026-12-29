@@ -3,7 +3,7 @@ import Foundation
 public enum EloSessionTexts {
     public static let presetSwitch = "Pode abrir pelo Windows"
     public static let presetOn =
-        "A Bridge do Windows pode abrir um agente com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello."
+        "A Bridge do Windows pode abrir um agente com este preset neste Mac, na pasta padrão ou numa das Pastas dos projetos, depois do seu Windows Hello."
     public static let presetOff = "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello."
 }
 
@@ -53,17 +53,30 @@ extension EloOut {
     }
 }
 
+public struct StandardFolder: Sendable, Equatable {
+    public var path: String
+    public var asksTrust: Bool
+
+    public init(path: String, asksTrust: Bool) {
+        self.path = path
+        self.asksTrust = asksTrust
+    }
+}
+
 public struct EloSessionFacts: Sendable {
     public var presets: [Preset]
     public var projects: [String: String]
     public var sessions: BackgroundSessionList
+    public var standard: Result<StandardFolder, DefaultFolderProblem>
 
     public init(
-        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList
+        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList,
+        standard: Result<StandardFolder, DefaultFolderProblem> = .failure(.unreadable(.mac))
     ) {
         self.presets = presets
         self.projects = projects
         self.sessions = sessions
+        self.standard = standard
     }
 }
 
@@ -76,6 +89,18 @@ public enum EloSessionRules {
     static let unknownPreset = Elo.Failure(.notFound, "Esse preset não existe neste Mac.")
     static let presetClosed = Elo.Failure(.notAllowed, "Esse preset não pode ser aberto pelo Windows.")
     static let projectOutside = Elo.Failure(.notAllowed, "Esse projeto não está nas Pastas dos projetos do Mac.")
+    static let standardMoved = Elo.Failure(.notAllowed, "A pasta padrão do Mac mudou depois do pedido. Peça de novo.")
+    static let standardGone = Elo.Failure(.failed, "A pasta padrão do Mac não existe mais. Troque nos Ajustes de lá.")
+    static let standardUnread = Elo.Failure(.failed, "O Mac não conseguiu ler ou criar a pasta padrão dele. Veja nos Ajustes de lá.")
+    static let trust = Elo.Line("mac.trust", "default-folder")
+
+    static func failure(_ problem: DefaultFolderProblem) -> Elo.Failure {
+        switch problem {
+        case .gone: standardGone
+        case .unreadable, .notMade, .silent: standardUnread
+        }
+    }
+
     static let noSession = Elo.Failure(.notFound, "Esse agente não está na lista do Mac.")
     static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar um agente em segundo plano.")
     public static let needsPerson = Elo.Failure(.needsPerson, "Esse agente precisa de você no Mac pra aceitar o aviso.")
@@ -102,21 +127,42 @@ public enum EloSessionRules {
     public static func start(_ start: Elo.Start, facts: EloSessionFacts) -> Result<Planned, Elo.Failure> {
         guard let preset = facts.presets.first(where: { $0.id == start.preset }) else { return .failure(unknownPreset) }
         guard preset.openFromOutside else { return .failure(presetClosed) }
-        guard let folder = facts.projects[start.project], Elo.isFolder(folder) else { return .failure(projectOutside) }
+        let place: Place
+        switch self.place(start.project, facts: facts) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let found): place = found
+        }
         if facts.sessions.problem != nil { return .failure(listUnread) }
         let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
-        let name = start.name ?? SessionLaunch.suggestName(preset: preset, folder: folder, taken: taken)
+        let name = start.name ?? SessionLaunch.suggestName(preset: preset, taken: SessionLaunch.usedNames(in: facts.sessions.sessions))
         if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
         let summary = [
             "Abrir um agente no Mac",
             "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
-            "Pasta do projeto: \(shown(start.project))",
+            place.summary,
             "Nome: \(name)",
             start.message.map { "Com mensagem inicial, de \($0.unicodeScalars.count) caracteres" } ?? "Sem mensagem inicial: o agente abre e espera",
         ]
-        let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, message: start.message ?? "")
-        let chosen = start.name == nil ? [Elo.Line(chosenName, name)] : []
-        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen, message: start.message)))
+        let new = NewSession(device: .mac, preset: preset, folder: place.folder, name: name, message: start.message ?? "")
+        let signed = (start.name == nil ? [Elo.Line(chosenName, name)] : []) + (place.trust ? [trust] : [])
+        let standard = start.project == nil ? place.folder : nil
+        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: signed, message: start.message, folder: standard)))
+    }
+
+    struct Place {
+        var folder: String
+        var summary: String
+        var trust: Bool
+    }
+
+    static func place(_ project: String?, facts: EloSessionFacts) -> Result<Place, Elo.Failure> {
+        guard let project else {
+            return facts.standard.mapError(failure).map {
+                Place(folder: $0.path, summary: "Pasta padrão do Mac: \(shown(Elo.folderName($0.path)))", trust: $0.asksTrust)
+            }
+        }
+        guard let folder = facts.projects[project], Elo.isFolder(folder) else { return .failure(projectOutside) }
+        return .success(Place(folder: folder, summary: "Pasta do projeto: \(shown(project))", trust: false))
     }
 
     public static func stop(session id: String, facts: EloSessionFacts) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
@@ -158,10 +204,10 @@ public enum EloSessionRules {
         Elo.Failure(.failed, "A pasta do projeto \(shown(project)) não existe no Mac.")
     }
 
-    public static func failure(_ error: SessionError, project: String) -> Elo.Failure {
+    public static func failure(_ error: SessionError, project: String?) -> Elo.Failure {
         guard SessionLaunch.personStep(for: error) == nil else { return needsPerson }
         switch error {
-        case .folderMissing: return folderGone(project)
+        case .folderMissing: return project.map(folderGone) ?? standardGone
         case .claudeMissing: return Elo.Failure(.failed, SessionLaunch.explain(error, on: .mac))
         case .invalid, .unreachable, .stillRunning, .notFound, .timedOut, .failed: return notOpened
         }
@@ -172,18 +218,25 @@ public struct LiveEloSessions: EloSessions {
     let presetStore: PresetStore
     let folders: ProjectFoldersStore
     let opened: OpenedPresets
+    let standard: DefaultFolderStore
+    let used: OpenedFolders
+    let trust: ClaudeTrust
     let background: @Sendable () -> BackgroundSessions
     let renewModels: @Sendable () async -> Void
 
     public init(
         presetStore: PresetStore = PresetStore(), folders: ProjectFoldersStore = ProjectFoldersStore(),
-        opened: OpenedPresets = OpenedPresets(),
+        opened: OpenedPresets = OpenedPresets(), standard: DefaultFolderStore = DefaultFolderStore(), used: OpenedFolders = OpenedFolders(),
+        trust: ClaudeTrust = ClaudeTrust(),
         background: @escaping @Sendable () -> BackgroundSessions = { BackgroundSessions(device: .mac) },
         renewModels: @escaping @Sendable () async -> Void = {}
     ) {
         self.presetStore = presetStore
         self.folders = folders
         self.opened = opened
+        self.standard = standard
+        self.used = used
+        self.trust = trust
         self.background = background
         self.renewModels = renewModels
     }
@@ -195,7 +248,17 @@ public struct LiveEloSessions: EloSessions {
 
     func facts() async -> EloSessionFacts {
         EloSessionFacts(
-            presets: await presets(), projects: folders.load(), sessions: await background().list())
+            presets: await presets(), projects: folders.load(), sessions: await background().list(), standard: standardFolder())
+    }
+
+    func standardFolder() -> Result<StandardFolder, DefaultFolderProblem> {
+        Result { () throws(DefaultFolderProblem) in
+            StandardFolder(path: try standard.folder(), asksTrust: standard.trustable(known: trust))
+        }
+    }
+
+    func trusts(_ planned: EloSessionRules.Planned, approved: Elo.Checked) -> Bool {
+        approved.signed.contains(EloSessionRules.trust) && approved.folder == planned.new.folder && standard.trustable(known: trust)
     }
 
     public func check(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
@@ -215,13 +278,21 @@ public struct LiveEloSessions: EloSessions {
             case .failure(let failure): return .failure(failure)
             case .success(let value): planned = value
             }
+            guard planned.checked.folder == approved.folder else { return .failure(EloSessionRules.standardMoved) }
+            if start.project == nil {
+                do {
+                    guard try standard.ready() == planned.new.folder else { return .failure(EloSessionRules.standardMoved) }
+                } catch { return .failure(EloSessionRules.failure(error)) }
+            }
             let request: SessionStart
             switch SessionLaunch.request(planned.new, among: facts.sessions, mcpConfig: Self.leanToolsFile(), models: ClaudeModels.shared.list) {
             case .failure(let refusal): return .failure(EloSessionRules.failure(refusal))
             case .success(let value): request = value
             }
-            switch await background().start(request) {
+            let steps: Set<SessionLaunch.PersonStep> = trusts(planned, approved: approved) ? [.trustFolder] : []
+            switch await background().accepting(steps).start(request) {
             case .success(let started):
+                if start.project != nil { used.remember(planned.new.folder, on: .mac) }
                 opened.remember(started.shortID, preset: planned.new.preset.id)
                 return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: nil))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))

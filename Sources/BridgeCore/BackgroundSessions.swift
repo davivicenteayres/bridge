@@ -209,6 +209,12 @@ public struct BackgroundSessions: Sendable {
         self.bridge = WindowsBridge(config: bridge, runner: runner)
     }
 
+    func accepting(_ steps: Set<SessionLaunch.PersonStep>) -> BackgroundSessions {
+        var wider = config
+        wider.accepts.formUnion(steps)
+        return BackgroundSessions(device: device, config: wider, bridge: bridge.config, runner: bridge.runner)
+    }
+
     static let macFolderMissing: Int32 = 126
     static let claudeNotFound: Int32 = 127
     static let maxPrompt = 4000
@@ -527,9 +533,11 @@ public struct BackgroundSessions: Sendable {
         isValidShortID(name) ? nil : "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
     }
 
-    func folderProblem(_ folder: String) -> String? {
+    func folderProblem(_ folder: String) -> String? { Self.folderProblem(folder, on: device) }
+
+    static func folderProblem(_ folder: String, on device: SessionDevice) -> String? {
         let bad = "Pasta inválida: \(folder)"
-        guard !folder.isEmpty, folder.count <= 1024, !Self.hasControl(folder, allowing: []) else { return bad }
+        guard !folder.isEmpty, folder.count <= 1024, !hasControl(folder, allowing: []) else { return bad }
         switch device {
         case .mac:
             guard folder.hasPrefix("/") else { return bad }

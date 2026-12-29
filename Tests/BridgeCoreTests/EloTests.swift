@@ -188,6 +188,8 @@ struct FakeEloMac: EloMac {
             let line = Self.request("session.start", #"{"preset":"builder","project":"\#(project)"}"#, extra: Self.approval)
             #expect(Self.failure(line) == .badArgs)
         }
+        #expect(Self.failure(Self.request("session.start", #"{"preset":"builder","project":null}"#, extra: Self.approval)) == .badArgs)
+        #expect(Self.command(Self.request("session.start", #"{"preset":"builder"}"#, extra: Self.approval)) == .sessionStart(Elo.Start(preset: "builder")))
         for project in ["side-project", "work/web-server", "a.b_c"] {
             #expect(Elo.isProject(project))
         }
@@ -329,11 +331,11 @@ struct FakeEloMac: EloMac {
 
     @Test func anUnreadableStayHereListIsLeftOutNotEmpty() async throws {
         var mac = FakeEloMac()
-        mac.macSettings = MacSettings(liveCrossing: false, stayHere: nil, projectFolders: [:])
+        mac.macSettings = MacSettings(liveCrossing: false, stayHere: nil, projectFolders: [:], defaultFolder: "/Users/dev/Bridge")
         let talk = EloConversation(mac: mac, keys: Self.noKeys())
         _ = await talk.receive(Self.hello)
         let settings = try #require(await talk.receive(EloProtocolTests.request("mac.settings", "{}")).lines.first)
-        #expect(settings.contains(#""result":{"liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}}"#))
+        #expect(settings.contains(#""result":{"defaultFolder":"Bridge","liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}}"#))
     }
 
     @Test func aChangeWithoutApprovalIsRefused() async throws {

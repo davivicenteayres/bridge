@@ -25,6 +25,7 @@ struct SettingsView: View {
                         .foregroundStyle(.tint)
                 }
             }
+            DefaultFolderSection()
             SettingsCard("Ponte") {
                 SettingsToggle(
                     "Ponte ao vivo (em teste)", isOn: model.isDemo ? .constant(DemoService.story.liveCrossing) : $liveCrossing,

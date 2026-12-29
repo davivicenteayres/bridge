@@ -5,11 +5,13 @@ public struct MacSettings: Sendable, Equatable {
     public var liveCrossing: Bool
     public var stayHere: [String]?
     public var projectFolders: [String: String]
+    public var defaultFolder: String?
 
-    public init(liveCrossing: Bool, stayHere: [String]?, projectFolders: [String: String]) {
+    public init(liveCrossing: Bool, stayHere: [String]?, projectFolders: [String: String], defaultFolder: String? = nil) {
         self.liveCrossing = liveCrossing
         self.stayHere = stayHere
         self.projectFolders = projectFolders
+        self.defaultFolder = defaultFolder
     }
 }
 
@@ -39,12 +41,14 @@ extension EloOut {
         public var liveCrossing: Bool
         public var stayHere: [String]?
         public var projectFolders: [ProjectFolder]
+        public var defaultFolder: String?
         public var windowsHello: WindowsHello
 
         public init(_ settings: MacSettings, windowsHello: EloKey? = nil) {
             self.windowsHello = WindowsHello(windowsHello)
             liveCrossing = settings.liveCrossing
             stayHere = settings.stayHere.map { paths in paths.map(Self.name).sorted(by: Self.shown) }
+            defaultFolder = settings.defaultFolder.map(Self.name)
             projectFolders = settings.projectFolders
                 .map { ProjectFolder(project: $0.key, folder: Self.name($0.value)) }
                 .sorted { Self.shown($0.project, $1.project) }
