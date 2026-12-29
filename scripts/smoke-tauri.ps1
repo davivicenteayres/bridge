@@ -600,7 +600,7 @@ if ($Demo) {
   }
   $sheet = Open-Bridge @("--demo", "--section", "agents", "--demo-new-session")
   try {
-    $title = "Nova sess$([char]0xE3)o no Windows"
+    $title = "Novo agente no Windows"
     $page = Wait-Page $sheet { param($seen) $seen -contains $title } "com --demo-new-session" -Visible
     $texts = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-new-session-$sha.png")
@@ -724,7 +724,7 @@ if ($Demo) {
       }
       $box = if ($page.Ready) { Set-ShotFrame $themed "com --demo-palette $palette ($side)" } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-agents-$side-$palette-$sha.png") $box
-      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'$(if ($close) { " e uma sess$([char]0xE3)o 'falhou'" }). O que ela diz: $($page.Texts -join ' | ')" }
+      if (-not $page.Ready) { Fail-Page $page "com --demo-palette $palette ($side), a aba Agentes devia mostrar '$here'$(if ($close) { " e um agente 'falhou'" }). O que ela diz: $($page.Texts -join ' | ')" }
       if ($lines.Count -eq 0) { Fail-Page $page "com --demo-palette $palette ($side), o bridge.log devia dizer '$said': o tema tem de estar na página antes do React." }
     }
     finally {
@@ -879,7 +879,7 @@ if ($Demo) {
     Save-Screen (Join-Path $shots "bridge-windows-refresh-$sha.png")
     if (-not $back) { throw "depois do clique, o 'Atualizar' devia voltar a ficar ligado em 5 s." }
     $macSession = "web-server-exp"
-    $unlinked = "As sess$([char]0xF5)es do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
+    $unlinked = "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
     if ($said -notcontains $session -or $said -notcontains $macSession -or $said -contains $unlinked) {
       throw "depois do Atualizar, a aba Agentes devia seguir com '$session' no Windows e '$macSession' no Mac. O que ela diz: $($said -join ' | ')"
     }
@@ -904,12 +904,12 @@ if ($Demo) {
   }
   $ending = Open-Bridge @("--demo", "--section", "agents")
   try {
-    $isStop = { param($name) $name -like "Parar a sess$([char]0xE3)o *" -and $name -notlike "* no Mac" -and $name -notlike "*[?]" }
+    $isStop = { param($name) $name -like "Parar o agente *" -and $name -notlike "* no Mac" -and $name -notlike "*[?]" }
     $page = Wait-Page $ending { param($seen) @($seen | Where-Object { & $isStop $_ }).Count -gt 0 } "antes do Parar"
     if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão 'Parar o agente …' num agente do Windows. O que ela diz: $($page.Texts -join ' | ')" }
     $stop = @($page.Texts | Where-Object { & $isStop $_ })[0]
     Invoke-Named $page $stop
-    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar a sess$([char]0xE3)o *[?]" }).Count -gt 0 } "depois do Parar" -Visible
+    $page = Wait-Page $ending { param($seen) @($seen | Where-Object { $_ -like "Parar o agente *[?]" }).Count -gt 0 } "depois do Parar" -Visible
     Save-Screen (Join-Path $shots "bridge-windows-end-$sha.png")
     if (-not $page.Ready) { Fail-Page $page "o 'Parar' devia abrir o cartão vermelho 'Parar o agente …?'. O que ela diz: $($page.Texts -join ' | ')" }
   }

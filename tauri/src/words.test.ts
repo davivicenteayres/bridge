@@ -28,3 +28,9 @@ test("no screen of the app says sessão or speaks of games", () => {
   expect(read.length).toBeGreaterThan(80);
   expect(said).toEqual([]);
 });
+
+test("the Windows smoke waits for the words the screens say now", () => {
+  const smoke = readFileSync(join(root, "..", "scripts", "smoke-tauri.ps1"), "utf8");
+  expect(smoke).toContain('"Novo agente no Windows"');
+  expect(smoke).not.toMatch(/sess(ão|ões|\$\(\[char\]0x[EF][35]\))/iu);
+});
