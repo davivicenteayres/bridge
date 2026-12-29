@@ -792,7 +792,7 @@ com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os n
 
 ## W11. O vidro da janela (T7711)
 
-O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / weigh glass` e `tauri / trace`: "weigh the demo with
+O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / weigh glass` e `tauri / smoke`: "weigh the demo with
 each window glass" e "trace the smoothness with the Mica/Acrylic glass", com os números no log e o
 `numeros.json` de cada um no artefato `tauri-windows-trace-<sha>`), e monta o Mac ao lado de cada vidro
 (`pair-glass-<vidro>-<aba>-<tema>-<sha>.png`, no artefato `prints-pairs-<sha>`). Aqui é o Windows de

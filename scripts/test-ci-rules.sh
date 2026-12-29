@@ -2,7 +2,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-parts="tauri-build tauri-checks tauri-smoke tauri-weigh tauri-trace"
+parts="tauri-build tauri-checks tauri-smoke tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg parts "$parts" '{
     changes: {result: $changes, outputs: (if $decided == "" then {} else {tauri: $decided} end)},
@@ -89,7 +89,7 @@ for part in $parts; do
   grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$body" || broken "o $part só é pulado quando o PR não mexe no tauri"
   grep -q 'continue-on-error' <<<"$body" && broken "nenhum passo do $part esconde a falha com continue-on-error"
 done
-for part in tauri-smoke tauri-weigh tauri-trace; do
+for part in tauri-smoke tauri-weigh; do
   grep -q '^    needs: \[changes, tauri-build\]$' <<<"$(job "$part")" || broken "o $part usa o app que o tauri-build montou"
   grep -q 'tauri build' <<<"$(job "$part")" && broken "o $part não monta o app de novo: mede o mesmo que os outros"
 done
@@ -108,15 +108,14 @@ done
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
 weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
 [ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Glass mica,acrylic -Samples 1|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja e com cada vidro, cada um na sua máquina: $weighed"
-in_job tauri-trace "uses: oven-sh/setup-bun@"
+in_job tauri-smoke "uses: oven-sh/setup-bun@"
 for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMotion"; do
-  in_job tauri-trace "run: ./scripts/trace-tauri.ps1 $run"
+  in_job tauri-smoke "run: ./scripts/trace-tauri.ps1 $run"
 done
-for part in tauri-weigh tauri-trace; do
-  [ "$(job "$part" | grep '^        run: ' | head -1)" = "        run: ./scripts/warm-tauri.ps1" ] || broken "o $part abre o app uma vez antes de medir: a primeira abertura da máquina não conta (T12911)"
-done
+[ "$(job tauri-weigh | grep '^        run: ' | head -1)" = "        run: ./scripts/warm-tauri.ps1" ] || broken "o tauri-weigh abre o app uma vez antes de medir: a primeira abertura da máquina não conta (T12911)"
+[ "$(job tauri-smoke | grep -oE 'run: ./scripts/(smoke|trace)-tauri.ps1' | uniq | tr '\n' '|')" = "run: ./scripts/smoke-tauri.ps1|run: ./scripts/trace-tauri.ps1|" ] || broken "o trace vem depois do smoke, na mesma máquina: numa que acabou de ligar, os quadros atrasam sem culpa da página (T12911)"
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
-grep -q 'weigh-tauri' <<<"$(job tauri-trace)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
+grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 [ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri e prints: $ci_ok_needs"
 [ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 prints_job=$(job prints)
