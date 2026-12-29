@@ -309,13 +309,17 @@ public struct BackgroundSessions: Sendable {
         case claude, kiwi
     }
 
-    func claude(_ arguments: [String], in folder: String?, timeout: Duration) async -> CommandResult {
-        await run(.claude, arguments, in: folder, timeout: timeout)
+    func claude(_ arguments: [String], in folder: String?, timeout: Duration, hidingLast: Bool = false) async -> CommandResult {
+        await run(.claude, arguments, in: folder, timeout: timeout, hidingLast: hidingLast)
     }
 
-    func run(_ program: Program, _ arguments: [String], in folder: String?, seatToken: String? = nil, timeout: Duration) async -> CommandResult {
+    func run(
+        _ program: Program, _ arguments: [String], in folder: String?, seatToken: String? = nil, timeout: Duration, hidingLast: Bool = false
+    ) async -> CommandResult {
         let area: LogArea = program == .kiwi ? .assentos : .sessoes
-        let text = LogText.command(program.rawValue, arguments, home: NSHomeDirectory()) + " no \(device.label)"
+        let shown = hidingLast ? Array(arguments.dropLast()) : arguments
+        let text =
+            LogText.command(program.rawValue, shown, home: NSHomeDirectory()) + (hidingLast ? " ‹mensagem›" : "") + " no \(device.label)"
         return await BridgeLog.doing(area, text) {
             await runUnlogged(program, arguments, in: folder, seatToken: seatToken, timeout: timeout)
         }
