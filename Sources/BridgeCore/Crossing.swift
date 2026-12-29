@@ -216,6 +216,11 @@ public enum CrossingError: Error, Sendable, Equatable, CustomStringConvertible {
     case failedBack(ReturnStep, String)
     case cancelled
 
+    public var holdsTheOthers: Bool {
+        if case .refused = self { return false }
+        return true
+    }
+
     public var description: String {
         switch self {
         case .refused(let why, _): why
