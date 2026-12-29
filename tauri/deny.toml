@@ -19,8 +19,8 @@ exceptions = [
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "selectors", allow = ["MPL-2.0"] },
     { crate = "foldhash", allow = ["Zlib"] },
-    { crate = "slotmap@=1.1.1", allow = ["Zlib"] },
-    { crate = "webpki-roots@=1.0.12", allow = ["CDLA-Permissive-2.0"] },
+    { crate = "slotmap@1.1.1", allow = ["Zlib"] },
+    { crate = "webpki-roots@1.0.12", allow = ["CDLA-Permissive-2.0"] },
 ]
 
 [licenses.private]

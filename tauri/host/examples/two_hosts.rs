@@ -104,18 +104,21 @@ async fn call(address: &str, folder: &str) -> Fallible<()> {
     println!("signed see: {seen:?}");
     let forged = caller.see(&stranger).await;
     println!("signed by another key: {forged:?}");
-    let direct = caller
-        .connection()
-        .paths()
-        .iter()
-        .any(|path| path.is_selected() && path.is_ip());
-    println!("direct: {direct}");
+    let mut paths = caller.connection().paths_stream();
+    let direct = timeout(
+        Duration::from_secs(20),
+        paths.wait_any(|path| path.is_selected() && path.is_ip()),
+    )
+    .await;
+    println!("direct within 20 s: {}", matches!(direct, Ok(Some(_))));
+    let again = caller.see(&key).await;
+    println!("signed see again: {again:?}");
     known.close().await;
     let unknown = open(secured(SecretKey::generate(), &relays(), guests)).await?;
     let outside = Caller::dial(&unknown, address, &relays()).await.err();
     println!("a machine outside the list: {outside:?}");
     unknown.close().await;
-    let is_right = matches!(seen, Ok(Answer::Seen(_)))
+    let is_right = matches!((&seen, &again), (Ok(Answer::Seen(_)), Ok(Answer::Seen(_))))
         && forged == Ok(Answer::Refused)
         && outside == Some(bridge_host::net::CallError::Closed(Some(41)));
     if is_right {

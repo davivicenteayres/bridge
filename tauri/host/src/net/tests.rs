@@ -201,7 +201,7 @@ async fn the_dialer_reads_the_group_too_and_says_nothing_over_a_weak_one() {
     let dialer = at_home(builder.crypto_provider(both_ciphers())).await;
     let refused = Caller::dial(&dialer, address, &[]).await.err();
     assert!(
-        matches!(&refused, Some(CallError::Unreachable(why)) if why.contains("LocallyRejected")),
+        matches!(&refused, Some(CallError::Unreachable(why)) if why.contains("rejected locally")),
         "{refused:?}"
     );
     assert!(listening.await.unwrap().is_some());
