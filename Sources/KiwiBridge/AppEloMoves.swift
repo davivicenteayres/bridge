@@ -139,7 +139,7 @@ final class AppEloMoves: EloMoveTarget {
                 return .success(.crossed(agent.handle, warnings: record.warnings))
             case .returned(let error, let problems):
                 mark(shown, .returned(error.description), problems: problems, on: model)
-                return .failure(EloMoves.crossingStopped(error))
+                return .failure(EloMoves.untrusted(error, trustable: DefaultFolderStore().trustable()) ?? EloMoves.crossingStopped(error))
             }
         }
         return .failure(Elo.Failure(.failed, "A travessia parou sem dizer como terminou."))

@@ -358,6 +358,13 @@ extension EloMoved {
 extension EloMoves {
     public static let crossingRefused = Elo.Failure(.notAllowed, "O Mac não deixou essa travessia. \(Elo.warningsOnMac)")
 
+    public static func untrusted(_ error: CrossingError, trustable: Bool) -> Elo.Failure? {
+        guard error == .refused(NativeCrossingOps.standardUntrusted, twin: false) else { return nil }
+        let other = trustable ? ", ou traga este pela Bridge do Mac" : ""
+        return Elo.Failure(
+            .notAllowed, "O Claude do Mac ainda não confia na pasta padrão do Mac. No Mac, abra um agente nela uma vez e diga que confia\(other).")
+    }
+
     public static func crossingStopped(_ error: CrossingError) -> Elo.Failure {
         switch error {
         case .refused: crossingRefused

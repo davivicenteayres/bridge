@@ -117,6 +117,42 @@ import Testing
         #expect(asking.warnings.last == BringConsent.trustLine && asking.reason.contains("confiar na pasta padrão do Mac"))
     }
 
+    @Test func whatThePersonApprovedIsWhatHappens() {
+        func ponte(_ name: String, _ filesStay: Bool) -> PonteAgent {
+            PonteAgent(
+                agent: Agent(pid: 1, block: "win-bg:\(name)", claudeSessionID: name, cwd: nativeFolder, args: "", sessionName: name), filesStay: filesStay)
+        }
+        let loose = ponte("a", true), project = ponte("b", false)
+        #expect(BringConsent.asking([loose, project], trustable: { true }).trustsFolder)
+        #expect(!BringConsent.asking([loose], trustable: { false }).trustsFolder)
+        #expect(!BringConsent.asking([project], trustable: { true }).trustsFolder)
+
+        let asked = BringConsent.asking([loose, project], trustable: { true })
+        #expect(asked.refusal(of: loose, trusted: false) == BringConsent.notTrusted)
+        #expect(asked.refusal(of: loose, trusted: true) == nil)
+        #expect(asked.refusal(of: project, trusted: false) == nil, "quem tem git não depende dessa pasta")
+
+        var moved = crossingAgent
+        moved.macFolder = "/Users/dev/outra"
+        var conversationOnly = crossingAgent
+        conversationOnly.filesStay = true
+        #expect(BringConsent.changed(approved: crossingAgent, now: crossingAgent) == nil)
+        for now in [moved, conversationOnly] { #expect(BringConsent.changed(approved: crossingAgent, now: now) == BringConsent.folderChanged) }
+        #expect(BringConsent.changed(approved: conversationOnly, now: crossingAgent) == BringConsent.folderChanged)
+        #expect(BringConsent.changed(approved: nil, now: crossingAgent) == BringConsent.folderChanged)
+
+        #expect(!CrossingError.refused("x", twin: false).holdsTheOthers)
+        #expect(CrossingError.failed(.stopAgent, "x").holdsTheOthers && CrossingError.cancelled.holdsTheOthers)
+    }
+
+    @Test func theWindowsHearsAboutTheTrustWithTheWayOutThatWorks() throws {
+        let error = CrossingError.refused(NativeCrossingOps.standardUntrusted, twin: false)
+        let empty = try #require(EloMoves.untrusted(error, trustable: true)), full = try #require(EloMoves.untrusted(error, trustable: false))
+        #expect(empty.message.contains("pela Bridge do Mac") && !full.message.contains("pela Bridge do Mac"))
+        #expect(!NativeCrossingOps.standardUntrusted.contains("pela Bridge do Mac"))
+        #expect(EloMoves.untrusted(.refused("O b1 trabalha em /Users/dev/x", twin: false), trustable: true) == nil)
+    }
+
     @Test func theDiaryRemembersThatTheFilesStayedAndOldOnesDoNot() throws {
         var agent = crossingAgent
         agent.filesStay = true

@@ -137,7 +137,7 @@ public struct NativeCrossingOps: CrossingOps {
 
     static let standardMoved = "A pasta padrão do Mac mudou agora há pouco. Tente de novo."
     static let standardUntrusted =
-        "O Claude ainda não confia na pasta padrão do Mac. Abra um agente nela uma vez e diga que confia, ou traga este pela Bridge do Mac."
+        "O Claude ainda não confia na pasta padrão do Mac. Abra um agente nela uma vez e diga que confia."
 
     func readyStandard(_ a: CrossingAgent) throws(CrossingError) {
         let folder: String
