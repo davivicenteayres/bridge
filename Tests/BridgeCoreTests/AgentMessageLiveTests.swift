@@ -1,4 +1,5 @@
 import Foundation
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -31,9 +32,8 @@ private let windowsMessage = ProcessInfo.processInfo.environment["BRIDGE_LIVE_WI
         for session in named { print("antes:", session.shortID ?? "?", session.isAlive, String(describing: session.status), String(describing: session.state)) }
         let id = try #require(named.count == 1 ? named[0].sessionID : nil)
         guard parts.count == 2 else { return }
-        let start = ContinuousClock.now
-        let outcome = await sessions.send(parts[1], to: id)
-        print("resultado:", outcome, "em", ContinuousClock.now - start)
+        let (outcome, took) = await WallClock.time { await sessions.send(parts[1], to: id) }
+        print("resultado:", outcome, "em", took)
         #expect(outcome == .delivered || outcome == .queued)
     }
 }

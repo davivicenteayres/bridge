@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -156,20 +157,21 @@ private func typed(_ runner: CallRunner) throws -> [String] {
 
     private func run(_ command: [String], seconds: Int = 20) async -> CommandResult {
         await ProcessRunner().run(
-            AgentMessage.shellPath, AgentMessage.arguments(seconds: seconds), stdin: AgentMessage.input(command), timeout: .seconds(30), onLine: nil)
+            AgentMessage.shellPath, AgentMessage.arguments(seconds: seconds), stdin: AgentMessage.input(command), timeout: .seconds(seconds + 10), onLine: nil)
     }
 
     @Test func theProgramSeesATerminalAndTheExactTextAndIsClosedOnceItConfirms() async throws {
         let got = FileManager.default.temporaryDirectory.appendingPathComponent("kb-got-\(UUID().uuidString)")
         let claude = try fake(
-            #"[[ -t 0 && -t 1 ]] || exit 9; print -rn -- "$2" > "$1"; print $$ > "$1.pid"; print "Sent your prompt to the background session (x); opening it…"; exec /bin/sleep 60"#
+            #"[[ -t 0 && -t 1 ]] || exit 9; print -rn -- "$2" > "$1"; print $$ > "$1.pid"; print "Sent your prompt to the background session (x); opening it…"; exec /bin/sleep \#(WallClock.longerThanSlowRunner)"#
         )
         defer { for file in [claude, got, got.appendingPathExtension("pid")] { try? FileManager.default.removeItem(at: file) } }
         let text = "um \"dois\" 'três'\n$HOME `ls` $(ls) 🙂 \\ \\n ; * ?\n\n"
-        let start = ContinuousClock.now
-        let result = await run(AgentMessage.macCommand([got.path, text], folder: "/private/tmp", claudePath: claude.path))
+        let (result, took) = await WallClock.time {
+            await run(AgentMessage.macCommand([got.path, text], folder: "/private/tmp", claudePath: claude.path), seconds: 600)
+        }
         #expect(AgentMessage.outcome(result, busy: false) == .delivered)
-        #expect(ContinuousClock.now - start < .seconds(10))
+        #expect(took < WallClock.slowRunner)
         #expect(try String(contentsOf: got, encoding: .utf8) == text)
         let raw = try String(contentsOf: got.appendingPathExtension("pid"), encoding: .utf8)
         let pid = try #require(pid_t(raw.trimmingCharacters(in: .whitespacesAndNewlines)))
