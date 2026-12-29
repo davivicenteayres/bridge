@@ -843,7 +843,7 @@ if ($Demo) {
   try {
     Start-Sleep -Seconds 6
     if ($long.HasExited) { Stop-Exited $long "na demonstração, o app fechou sozinho com a mensagem inicial no cartão de aprovação" }
-    $title = "Abrir um agente Builder em side-project no Mac"
+    $title = "Abrir um agente Builder na pasta padrão do Mac"
     $page = Wait-Page $long { param($seen) $seen -contains $title } "com --demo-approval-message" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-approval-message-$sha.png")
