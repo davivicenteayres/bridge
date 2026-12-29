@@ -72,9 +72,9 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         #expect(SessionLaunch.Refusal.listUnread("x").description.contains("não abri nada"))
     }
 
-    @Test func noFolderOrNoInviteStartsNothing() {
+    @Test func noFolderStartsNothingAndNoInviteOpensWithoutAMessage() throws {
         #expect(SessionLaunch.request(new(folder: "  "), among: list(), mcpConfig: nil, models: .inCode) == .failure(.noFolder))
-        #expect(SessionLaunch.request(new(invite: " \n "), among: list(), mcpConfig: nil, models: .inCode) == .failure(.noInvite))
+        #expect(try SessionLaunch.request(new(invite: " \n "), among: list(), mcpConfig: nil, models: .inCode).get().prompt == nil)
     }
 
     @Test func onlyTheNotTrustedErrorAsksForTrust() {

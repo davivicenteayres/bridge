@@ -356,7 +356,7 @@ mod tests {
         SessionStart {
             name: "side-project-b1".to_owned(),
             folder: folder.to_owned(),
-            prompt: INVITE.to_owned(),
+            prompt: Some(INVITE.to_owned()),
             options: vec!["--model".to_owned(), "opus".to_owned()],
         }
     }

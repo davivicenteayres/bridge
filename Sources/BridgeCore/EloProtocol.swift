@@ -107,9 +107,9 @@ public enum Elo {
         public var preset: String
         public var project: String
         public var name: String?
-        public var join: Join
+        public var join: Join?
 
-        public init(preset: String, project: String, name: String? = nil, join: Join) {
+        public init(preset: String, project: String, name: String? = nil, join: Join? = nil) {
             self.preset = preset
             self.project = project
             self.name = name
@@ -122,11 +122,11 @@ public enum Elo {
             preset = try c.decode(String.self, forKey: "preset")
             project = try c.decode(String.self, forKey: "project")
             name = try c.decodeIfPresent(String.self, forKey: "name")
-            join = try c.decode(Join.self, forKey: "join")
+            join = c.contains("join") ? try c.decode(Join.self, forKey: "join") : nil
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && join.isWellFormed
+            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && (join?.isWellFormed ?? true)
         }
     }
 

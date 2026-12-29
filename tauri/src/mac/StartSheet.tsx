@@ -30,7 +30,7 @@ export function StartCard({
   onOpen: () => void;
   onCancel: () => void;
 }) {
-  const problem = state.problem ?? (form.invite.trim() === "" ? null : formProblem(form));
+  const problem = state.problem ?? formProblem(form);
   const ready = !state.opening && formProblem(form) === null && offered(mac, form);
   return (
     <Glass className="ask start" label={startTexts.title}>

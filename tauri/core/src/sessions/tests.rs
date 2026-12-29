@@ -94,7 +94,7 @@ fn start_in(folder: &str) -> SessionStart {
     SessionStart {
         name: "side-project-b1".to_owned(),
         folder: folder.to_owned(),
-        prompt: "entre no canal".to_owned(),
+        prompt: Some("entre no canal".to_owned()),
         options: strings(&["--model", "opus"]),
     }
 }
@@ -227,7 +227,7 @@ async fn starting_on_the_mac_runs_claude_in_the_folder_with_the_preset_options()
 async fn starting_on_windows_runs_claude_directly_and_arguments_arrive_untouched() {
     let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
     let mut request = start_in("C:\\Users\\dev\\code\\side-project");
-    request.prompt = "diga \"oi\" pro canal\ne siga".to_owned();
+    request.prompt = Some("diga \"oi\" pro canal\ne siga".to_owned());
     sessions.start(&request).await.unwrap();
     let call = &runner.calls()[0];
     assert_eq!(call.executable, "C:\\bin\\claude.exe");
@@ -341,7 +341,7 @@ async fn bad_names_folders_prompts_and_options_never_reach_claude() {
         long_prompt.as_str(),
     ] {
         let mut request = start_in("/tmp/x");
-        request.prompt = prompt.to_owned();
+        request.prompt = Some(prompt.to_owned());
         assert!(
             matches!(
                 sessions.start(&request).await,
@@ -837,7 +837,7 @@ fn the_invite_is_the_first_prompt_and_the_options_go_as_given() {
         SessionStart {
             name: "side-project-b2".to_owned(),
             folder: "/Users/dev/code/side-project".to_owned(),
-            prompt: "kiwi join abc".to_owned(),
+            prompt: Some("kiwi join abc".to_owned()),
             options: strings(&["--model", "opus"]),
         }
     );
@@ -855,7 +855,7 @@ fn a_name_of_a_live_session_is_refused_and_one_that_sleeps_or_runs_in_a_terminal
 }
 
 #[test]
-fn a_list_that_could_not_be_read_or_a_missing_folder_or_invite_starts_nothing() {
+fn a_list_that_could_not_be_read_or_a_missing_folder_starts_nothing() {
     let unread = SessionList {
         computer: Computer::Mac,
         sessions: Vec::new(),
@@ -868,9 +868,22 @@ fn a_list_that_could_not_be_read_or_a_missing_folder_or_invite_starts_nothing() 
     let mut no_folder = new_session("x");
     no_folder.folder = "  ".to_owned();
     assert_eq!(request(&no_folder, &unread), Err(Refusal::NoFolder));
-    let mut no_invite = new_session("x");
+}
+
+#[tokio::test]
+async fn an_empty_invite_opens_the_session_without_a_first_message_on_both_computers() {
+    let mut no_invite = new_session("side-project-b1");
     no_invite.invite = " \n ".to_owned();
-    assert_eq!(request(&no_invite, &listed(&[])), Err(Refusal::NoInvite));
+    let mut start = request(&no_invite, &listed(&[])).unwrap();
+    assert_eq!(start.prompt, None);
+    let expected = ["--bg", "--name", "side-project-b1", "--model", "opus"];
+    let (sessions, runner) = mac(|_| CommandResult::success(STARTED));
+    sessions.start(&start).await.unwrap();
+    assert_eq!(claude_arguments(&runner.calls()[0]), expected);
+    start.folder = "C:\\Users\\dev\\code\\side-project".to_owned();
+    let (sessions, runner) = windows(|_| CommandResult::success(STARTED));
+    sessions.start(&start).await.unwrap();
+    assert_eq!(runner.calls()[0].arguments, expected);
 }
 
 fn failed(why: &str) -> SessionError {

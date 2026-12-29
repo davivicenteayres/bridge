@@ -125,10 +125,10 @@ public struct StartedSession: Sendable, Equatable {
 public struct SessionStart: Sendable, Equatable {
     public var name: String
     public var folder: String
-    public var prompt: String
+    public var prompt: String?
     public var options: [String]
 
-    public init(name: String, folder: String, prompt: String, options: [String] = []) {
+    public init(name: String, folder: String, prompt: String? = nil, options: [String] = []) {
         self.name = name
         self.folder = folder
         self.prompt = prompt
@@ -229,12 +229,12 @@ public struct BackgroundSessions: Sendable {
     }
 
     public func start(_ request: SessionStart) async -> Result<StartedSession, SessionError> {
-        if let problem = Self.nameProblem(request.name) ?? folderProblem(request.folder) ?? Self.promptProblem(request.prompt)
+        if let problem = Self.nameProblem(request.name) ?? folderProblem(request.folder) ?? request.prompt.flatMap(Self.promptProblem)
             ?? Self.optionsProblem(request.options)
         {
             return .failure(.invalid(problem))
         }
-        let arguments = ["--bg", "--name", request.name] + request.options + [request.prompt]
+        let arguments = ["--bg", "--name", request.name] + request.options + (request.prompt.map { [$0] } ?? [])
         return await launch(arguments, in: request.folder, doing: "Abrir a sessão") { $0.name == request.name && $0.isAlive }
     }
 

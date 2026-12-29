@@ -71,8 +71,14 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
     if name.is_some_and(|typed| !is_name(typed)) {
         return Err(BAD_NAME.to_owned());
     }
-    let join = join_from_pasted(&asked.pasted, asked.nick.as_deref())
-        .map_err(|problem| problem.words())?;
+    let join = if asked.pasted.trim().is_empty() {
+        None
+    } else {
+        Some(
+            join_from_pasted(&asked.pasted, asked.nick.as_deref())
+                .map_err(|problem| problem.words())?,
+        )
+    };
     Ok(Planned {
         kind: MacMove::Start(Start {
             preset: preset.id.clone(),

@@ -94,10 +94,10 @@ test("the sheet never shows a Mac path, only the project", () => {
   expect(card(filled)).not.toContain("folder");
 });
 
-test("Abrir waits for the invite and a good name and nick", () => {
+test("Abrir waits for a good name and nick, and the invite may stay empty", () => {
   const disabled = (form: StartForm) =>
     /<button[^>]*disabled=""[^>]*>Abrir<\/button>/.test(card(form));
-  expect(disabled(firstForm(live))).toBe(true);
+  expect(disabled(firstForm(live))).toBe(false);
   expect(disabled(filled)).toBe(false);
   expect(disabled({ ...filled, name: "-rf" })).toBe(true);
   expect(disabled({ ...filled, name: ".hidden" })).toBe(true);
@@ -110,8 +110,7 @@ test("Abrir waits for the invite and a good name and nick", () => {
 });
 
 test("each problem is said in the sheet, the core's one first", () => {
-  expect(formProblem(firstForm(live))).toBe(startTexts.noInvite);
-  expect(plain(card(firstForm(live)))).not.toContain(startTexts.noInvite);
+  expect(formProblem(firstForm(live))).toBeNull();
   expect(formProblem({ ...filled, name: "a b" })).toBe(startTexts.badName);
   expect(plain(card({ ...filled, name: "a b" }))).toContain(startTexts.badName);
   expect(formProblem({ ...filled, nick: "b_1" })).toBe(startTexts.badNick);
@@ -200,15 +199,12 @@ test("a form with a problem never reaches the Mac", async () => {
       return Promise.resolve({ opened: true, note: "" });
     },
   };
-  expect(await startOutcome({ ...filled, invite: " " }, counting)).toEqual({
-    sheet: true,
-    problem: startTexts.noInvite,
-    note: null,
-  });
   expect(await startOutcome({ ...filled, name: "-rf" }, counting)).toEqual({
     sheet: true,
     problem: startTexts.badName,
     note: null,
   });
   expect(asked).toBe(0);
+  expect((await startOutcome({ ...filled, invite: " " }, counting)).sheet).toBe(false);
+  expect(asked).toBe(1);
 });

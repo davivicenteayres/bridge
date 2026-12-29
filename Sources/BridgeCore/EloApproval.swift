@@ -35,13 +35,8 @@ public enum EloApproval {
         switch command {
         case .sessionStart(let start):
             lines =
-                [
-                    Elo.Line("join.code", start.join.code),
-                    Elo.Line("join.invite.sha256", sha256Hex(start.join.invite)),
-                    Elo.Line("join.nick", start.join.nick),
-                    Elo.Line("preset", start.preset),
-                    Elo.Line("project", start.project),
-                ] + (start.name.map { [Elo.Line("name", $0)] } ?? [])
+                [Elo.Line("preset", start.preset), Elo.Line("project", start.project)] + joinLines(start.join)
+                + (start.name.map { [Elo.Line("name", $0)] } ?? [])
         case .sessionStop(let session), .crossingToWindows(let session), .crossingToMac(let session):
             lines = [Elo.Line("session", session)]
         case .crossingToWindowsBatch(let sessions):
@@ -55,6 +50,17 @@ public enum EloApproval {
             lines = []
         }
         return lines.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+    }
+
+    public static let noJoin = Elo.Line("join", "none")
+
+    static func joinLines(_ join: Elo.Join?) -> [Elo.Line] {
+        guard let join else { return [noJoin] }
+        return [
+            Elo.Line("join.code", join.code),
+            Elo.Line("join.invite.sha256", sha256Hex(join.invite)),
+            Elo.Line("join.nick", join.nick),
+        ]
     }
 
     public static func body(_ command: Elo.Command, checked: Elo.Checked) -> String? {

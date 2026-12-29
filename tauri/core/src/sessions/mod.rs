@@ -153,7 +153,7 @@ pub struct CopyStop {
 pub struct SessionStart {
     pub name: String,
     pub folder: String,
-    pub prompt: String,
+    pub prompt: Option<String>,
     pub options: Vec<String>,
 }
 
@@ -336,14 +336,14 @@ impl Sessions {
     pub async fn start(&self, request: &SessionStart) -> Result<StartedSession, SessionError> {
         let problem = checks::name_problem(&request.name)
             .or_else(|| checks::folder_problem(self.computer(), &request.folder))
-            .or_else(|| checks::prompt_problem(&request.prompt))
+            .or_else(|| request.prompt.as_deref().and_then(checks::prompt_problem))
             .or_else(|| checks::options_problem(&request.options));
         if let Some(problem) = problem {
             return Err(SessionError::Invalid(problem));
         }
         let mut arguments = vec!["--bg".to_owned(), "--name".to_owned(), request.name.clone()];
         arguments.extend(request.options.iter().cloned());
-        arguments.push(request.prompt.clone());
+        arguments.extend(request.prompt.clone());
         let name = request.name.clone();
         self.launch(
             &arguments,

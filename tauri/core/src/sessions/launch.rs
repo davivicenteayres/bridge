@@ -18,7 +18,6 @@ pub struct NewSession {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     NoFolder,
-    NoInvite,
     ListUnread(String),
     NameTaken(String),
 }
@@ -27,9 +26,6 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NoFolder => f.write_str("Escolha a pasta do projeto."),
-            Self::NoInvite => {
-                f.write_str("Cole o convite do canal: ele é a primeira coisa que a sessão lê.")
-            }
             Self::ListUnread(why) => write!(
                 f,
                 "Não consegui conferir as sessões que já rodam nesse computador, então não abri nada: {why}"
@@ -106,9 +102,6 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     if folder.is_empty() {
         return Err(Refusal::NoFolder);
     }
-    if invite.is_empty() {
-        return Err(Refusal::NoInvite);
-    }
     if let Some(problem) = &list.problem {
         return Err(Refusal::ListUnread(problem.clone()));
     }
@@ -121,7 +114,7 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     Ok(SessionStart {
         name: name.to_owned(),
         folder: folder.to_owned(),
-        prompt: invite.to_owned(),
+        prompt: (!invite.is_empty()).then(|| invite.to_owned()),
         options: new.options.clone(),
     })
 }

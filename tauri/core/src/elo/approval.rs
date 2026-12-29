@@ -123,11 +123,11 @@ mod tests {
             preset: "builder".to_owned(),
             project: "work/side-project".to_owned(),
             name: Some("b1-side-project".to_owned()),
-            join: Join {
+            join: Some(Join {
                 code: "kc-abc-def".to_owned(),
                 nick: "b1".to_owned(),
                 invite: "eyJyb29tIjoieCJ9".to_owned(),
-            },
+            }),
         };
         let text = signed_text(&Command::SessionStart(start.clone()), &[], NONCE).unwrap();
         assert_eq!(text, include_str!("signed-start.txt"));
@@ -138,6 +138,26 @@ mod tests {
                 .unwrap()
                 .contains("name:")
         );
+    }
+
+    #[test]
+    fn a_start_without_a_channel_signs_that_there_is_none() {
+        let start = Start {
+            preset: "builder".to_owned(),
+            project: "work/side-project".to_owned(),
+            name: Some("b1-side-project".to_owned()),
+            join: None,
+        };
+        let command = Command::SessionStart(start);
+        assert_eq!(
+            signed_text(&command, &[], NONCE).unwrap(),
+            include_str!("signed-start-no-channel.txt")
+        );
+        assert_eq!(
+            serde_json::to_string(&command).unwrap(),
+            r#"{"action":"session.start","args":{"preset":"builder","project":"work/side-project","name":"b1-side-project"}}"#
+        );
+        assert!(signed_text(&command, &["join:other".to_owned()], NONCE).is_none());
     }
 
     #[test]
@@ -259,11 +279,11 @@ mod tests {
             preset: "builder".to_owned(),
             project: "work/side-project".to_owned(),
             name: None,
-            join: Join {
+            join: Some(Join {
                 code: "kc-abc-def".to_owned(),
                 nick: "b1".to_owned(),
                 invite: "eyJyb29tIjoieCJ9".to_owned(),
-            },
+            }),
         };
         let text = signed_text(
             &Command::SessionStart(start),

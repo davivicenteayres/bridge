@@ -103,6 +103,16 @@ struct EloSessionsTests {
             ])
     }
 
+    @Test func aStartWithoutAChannelSaysSoAndOpensWithoutAMessage() throws {
+        var start = F.start()
+        start.join = nil
+        let planned = try EloSessionRules.start(start, facts: F.facts()).get()
+        #expect(planned.new.invite.isEmpty)
+        #expect(planned.checked.summary.last == "Canal: nenhum, a sessão abre sem mensagem")
+        start.preset = "nenhum"
+        #expect(throws: Elo.Failure.self) { try EloSessionRules.start(start, facts: F.facts()).get() }
+    }
+
     @Test func eachDoorRefusesWithItsOwnReason() {
         func code(_ start: Elo.Start, _ facts: EloSessionFacts = F.facts()) -> Elo.Failure? {
             guard case .failure(let failure) = EloSessionRules.start(start, facts: facts) else { return nil }

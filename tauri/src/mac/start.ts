@@ -24,7 +24,6 @@ export const startTexts = {
   inviteNote: "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
   open: "Abrir",
   cancel: "Cancelar",
-  noInvite: "Cole o convite do canal.",
   badName:
     "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.",
   badNick: "O apelido usa só letras minúsculas, números e hífen, até 32.",
@@ -59,7 +58,6 @@ export function formProblem(form: StartForm): string | null {
     return startTexts.badName;
   const nick = form.nick.trim();
   if (nick !== "" && !nickPattern.test(nick)) return startTexts.badNick;
-  if (form.invite.trim() === "") return startTexts.noInvite;
   return null;
 }
 

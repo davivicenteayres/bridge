@@ -110,6 +110,8 @@ public enum EloSessionRules {
         return named
     }
 
+    static let noChannel = "Canal: nenhum, a sessão abre sem mensagem"
+
     public static func joinLine(_ join: Elo.Join) -> String {
         "kiwi join \(join.code) --nick \(join.nick) --invite \(join.invite)"
     }
@@ -135,9 +137,13 @@ public enum EloSessionRules {
         guard let preset = facts.presets.first(where: { $0.id == start.preset }) else { return .failure(unknownPreset) }
         guard preset.openFromOutside else { return .failure(presetClosed) }
         guard let folder = facts.projects[start.project], Elo.isFolder(folder) else { return .failure(projectOutside) }
-        guard let channel = facts.channels[start.join.code] else { return .failure(unknownChannel) }
-        guard let room = inviteRoom(start.join.invite) else { return .failure(badInvite) }
-        guard room == channel.roomId else { return .failure(otherRoom) }
+        var channelLine = noChannel
+        if let join = start.join {
+            guard let channel = facts.channels[join.code] else { return .failure(unknownChannel) }
+            guard let room = inviteRoom(join.invite) else { return .failure(badInvite) }
+            guard room == channel.roomId else { return .failure(otherRoom) }
+            channelLine = "Canal: \(shown(channel.title)), como @\(join.nick)"
+        }
         if facts.sessions.problem != nil { return .failure(listUnread) }
         let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
         let name = start.name ?? SessionLaunch.suggestName(preset: preset, folder: folder, taken: taken)
@@ -147,9 +153,9 @@ public enum EloSessionRules {
             "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
             "Pasta do projeto: \(shown(start.project))",
             "Nome: \(name)",
-            "Canal: \(shown(channel.title)), como @\(start.join.nick)",
+            channelLine,
         ]
-        let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, invite: joinLine(start.join))
+        let new = NewSession(device: .mac, preset: preset, folder: folder, name: name, invite: start.join.map(joinLine) ?? "")
         let chosen = start.name == nil ? [Elo.Line(chosenName, name)] : []
         return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: chosen)))
     }
@@ -169,7 +175,7 @@ public enum EloSessionRules {
         switch refusal {
         case .nameTaken(let name): nameTaken(name)
         case .listUnread: listUnread
-        case .noFolder, .noInvite: Elo.Failure.badArgs
+        case .noFolder: Elo.Failure.badArgs
         case .modelGone(let why): Elo.Failure(.failed, why)
         }
     }

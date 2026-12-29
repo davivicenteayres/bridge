@@ -60,14 +60,35 @@ fn an_offered_preset_and_project_become_the_start_with_the_pasted_join() {
     assert_eq!(start.preset, "builder");
     assert_eq!(start.project, "work/side-project");
     assert_eq!(start.name, None);
-    assert_eq!(start.join.code, "kc-abc-def");
-    assert_eq!(start.join.nick, "b1");
+    let join = start.join.as_ref().expect("the pasted join");
+    assert_eq!(join.code, "kc-abc-def");
+    assert_eq!(join.nick, "b1");
     assert_eq!(
         planned.kind.what(Some(&planned.preset_name)),
         "Abrir uma sessão Builder em work/side-project no Mac"
     );
     assert!(planned.kind.offered(&["session.start".to_owned()]));
     assert!(!planned.kind.offered(&["session.stop".to_owned()]));
+}
+
+#[test]
+fn an_empty_invite_starts_without_a_channel_and_a_broken_one_is_still_refused() {
+    for nick in [None, Some("b1".to_owned())] {
+        let empty = StartAsked {
+            nick,
+            pasted: " \n ".to_owned(),
+            ..asked()
+        };
+        let MacMove::Start(start) = plan_start(&view(), &empty).expect("planned").kind else {
+            panic!("a start move");
+        };
+        assert_eq!(start.join, None);
+    }
+    let broken = StartAsked {
+        pasted: "oi".to_owned(),
+        ..asked()
+    };
+    assert!(plan_start(&view(), &broken).is_err());
 }
 
 #[test]

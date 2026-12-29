@@ -129,6 +129,15 @@ struct FakeEloMac: EloMac {
         #expect(Self.failure(Self.request("session.start", prompt, extra: Self.approval)) == .badArgs)
     }
 
+    @Test func aStartMayComeWithoutAJoinButNeverWithAnEmptyOne() {
+        let none = Self.request("session.start", #"{"preset":"builder","project":"x"}"#, extra: Self.approval)
+        #expect(Self.command(none) == .sessionStart(Elo.Start(preset: "builder", project: "x")))
+        for join in ["null", "{}", #""""#] {
+            let line = Self.request("session.start", #"{"preset":"builder","project":"x","join":\#(join)}"#, extra: Self.approval)
+            #expect(Self.failure(line) == .badArgs)
+        }
+    }
+
     @Test func eachJoinPartHasItsShape() {
         for join in [
             #"{"code":"-rf","nick":"b1","invite":"abc"}"#,

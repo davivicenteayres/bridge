@@ -30,7 +30,8 @@ pub struct Start {
     pub project: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    pub join: Join,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join: Option<Join>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -151,15 +152,17 @@ impl Command {
         let mut lines = match self {
             Self::SessionStart(start) => {
                 let mut lines = vec![
-                    ("join.code".to_owned(), start.join.code.clone()),
-                    (
-                        "join.invite.sha256".to_owned(),
-                        sha256_hex(&start.join.invite),
-                    ),
-                    ("join.nick".to_owned(), start.join.nick.clone()),
                     ("preset".to_owned(), start.preset.clone()),
                     ("project".to_owned(), start.project.clone()),
                 ];
+                match &start.join {
+                    Some(join) => lines.extend([
+                        ("join.code".to_owned(), join.code.clone()),
+                        ("join.invite.sha256".to_owned(), sha256_hex(&join.invite)),
+                        ("join.nick".to_owned(), join.nick.clone()),
+                    ]),
+                    None => lines.push(("join".to_owned(), "none".to_owned())),
+                }
                 if let Some(name) = &start.name {
                     lines.push(("name".to_owned(), name.clone()));
                 }

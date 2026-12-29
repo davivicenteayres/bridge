@@ -228,7 +228,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         #expect(
             runner.recorded[0].arguments
                 == ["-l", "-c", BackgroundSessions.macScript, "kb-claude", "/Users/dev/code/side-project", "/opt/claude", "--bg", "--name", "side-project-b1"]
-                + request.options + [request.prompt])
+                + request.options + ["Entre no canal: kiwi join abc"])
     }
 
     @Test func windowsArgumentsSurviveTheCommandLine() async throws {
@@ -238,7 +238,19 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         #expect(await bg.start(win) == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
         let job = try windowsJob(runner.recorded[0])
         #expect(job.dir == win.folder)
-        #expect(windowsArgv(job.cmdline) == ["--bg", "--name", "side-project-b1"] + win.options + [win.prompt])
+        #expect(windowsArgv(job.cmdline) == ["--bg", "--name", "side-project-b1"] + win.options + ["Entre no canal: kiwi join abc"])
+    }
+
+    @Test func withoutAMessageNothingGoesAfterTheOptions() async throws {
+        var quiet = request
+        quiet.prompt = nil
+        let (mac, macRunner) = sessions(.mac) { _ in Sample.started }
+        #expect(await mac.start(quiet) == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
+        #expect(Array(macRunner.recorded[0].arguments.suffix(3 + quiet.options.count)) == ["--bg", "--name", "side-project-b1"] + quiet.options)
+        quiet.folder = #"C:\Users\dev\code\side-project"#
+        let (windows, runner) = sessions(.windows) { _ in Sample.started }
+        #expect(await windows.start(quiet) == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
+        #expect(windowsArgv(try windowsJob(runner.recorded[0]).cmdline) == ["--bg", "--name", "side-project-b1"] + quiet.options)
     }
 
     @Test(arguments: [

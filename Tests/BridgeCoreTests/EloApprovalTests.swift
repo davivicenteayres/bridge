@@ -53,6 +53,14 @@ import Testing
         #expect(!shared.contains("/Users"))
     }
 
+    @Test func aStartWithoutAChannelSignsThatThereIsNoneLikeTheWindows() throws {
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project")
+        let shared = try String(
+            contentsOf: Self.sharedStart.deletingLastPathComponent().appending(path: "signed-start-no-channel.txt"), encoding: .utf8)
+        #expect(Self.text(.sessionStart(start)) == shared)
+        #expect(shared.contains("\njoin:none\n"))
+    }
+
     @Test func aStartSortsItsArgsByTheBytesOfTheNameAndSignsOnlyTheHashOfTheInvite() {
         let join = Elo.Join(code: "kc-abc-def", nick: "b1", invite: "eyJyb29tIjoieCJ9")
         let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", join: join)
