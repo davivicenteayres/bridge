@@ -37,7 +37,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
 @Suite struct AgentMessageTests {
     @Test func anIdleAgentGetsTheExactTextAfterADoubleDash() async throws {
         let runner = CallRunner { isList($0) ? session() : sent }
-        let text = "-p linha \"um\"\n$HOME `ls` 'ção' 🙂 \\n\n"
+        let text = "linha \"um\"\n$HOME `ls` 'ção' 🙂 \\n\n"
         #expect(await mac(runner).send(text, to: macID) == .delivered)
         let command = try typed(runner)
         #expect(command.suffix(4) == ["--resume", macID, "--", BackgroundSessions.macWord(text)])
@@ -86,7 +86,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         #expect(open.recorded.allSatisfy(isList) && gone.recorded.allSatisfy(isList))
     }
 
-    @Test(arguments: ["", " \n", "/compact", "  !ls", "a\u{1B}[2J", String(repeating: "a", count: 4001)])
+    @Test(arguments: ["", " \n", "/compact", "  !ls", "-p oi", "a\u{1B}[2J", String(repeating: "a", count: 4001)])
     func whatClaudeWouldNotTakeIsRefusedBeforeAnything(text: String) async {
         let runner = CallRunner { _ in session() }
         guard case .notDelivered = await mac(runner).send(text, to: macID) else {
@@ -134,7 +134,7 @@ private func typed(_ runner: CallRunner) throws -> [String] {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kb-message-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let log = BridgeLog(file: LogFile(folder: folder), toSystem: false, home: "/Users/dev")
-        for text in ["~/zq71", "--zq71=1", "zq71"] {
+        for text in ["~/zq71", "zq71"] {
             let failed = CommandResult(exitCode: 1, stderr: "error: could not send \(text)")
             let base = CallRunner { isList($0) ? session(pid: pid) : failed }
             _ = await mac(LoggedRunner(base, log: log)).send(text, to: macID)

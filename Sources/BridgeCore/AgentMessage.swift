@@ -9,24 +9,12 @@ public enum MessageOutcome: Sendable, Equatable {
 }
 
 public enum AgentMessage {
-    static let maxScalars = 4000
     static let maxWindowsCommand = 30000
     static let seconds = 20
     static let timeout: Duration = .seconds(40)
     static let shellPath = "/bin/zsh"
     static let noTerminalCode: Int32 = 5
     static let tooLongCode: Int32 = 4
-
-    public static func problem(_ text: String) -> String? {
-        let start = text.drop { $0.isWhitespace }
-        if start.isEmpty { return "A mensagem está vazia." }
-        if text.unicodeScalars.count > maxScalars { return "A mensagem passou de \(maxScalars) caracteres." }
-        if let first = start.first, first == "/" || first == "!" {
-            return "O Claude Code não aceita por aqui uma mensagem que começa com \(first). Usa o terminal do agente."
-        }
-        if BackgroundSessions.hasControl(text, allowing: ["\n", "\t"]) { return "A mensagem tem um caractere de controle." }
-        return nil
-    }
 
     static let script = #"""
         limit=$1
@@ -152,7 +140,7 @@ actor MessageTurns {
 extension BackgroundSessions {
     public func send(_ text: String, to sessionID: String) async -> MessageOutcome {
         guard Self.isValidSessionID(sessionID) else { return .notDelivered("agente inválido.") }
-        if let problem = AgentMessage.problem(text) { return .notDelivered(problem) }
+        if let problem = Elo.messageProblem(text) { return .notDelivered(problem) }
         return await MessageTurns.shared.run("\(device.rawValue) \(sessionID.lowercased())") {
             await BridgeLog.$hidesOutput.withValue(true) { await sendNow(text, to: sessionID) }
         }
