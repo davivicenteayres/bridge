@@ -108,7 +108,7 @@ export function macPlace(mac: MacView): MacPlace {
   };
 }
 
-export const looking = "Olhando as sessões…";
+export const looking = "Olhando os agentes…";
 
 const notSeen: AgentsState = { state: "looking" };
 

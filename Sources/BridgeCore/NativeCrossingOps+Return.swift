@@ -15,7 +15,7 @@ extension NativeCrossingOps {
 
     public func returnPreflight(_ r: CrossingRecord) async throws(CrossingError) {
         let a = r.agent
-        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta da sessão no Windows.", twin: false) }
+        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta do agente no Windows.", twin: false) }
         let fm = FileManager.default
         for file in r.files where !file.optional && !fm.fileExists(atPath: file.macPath) {
             throw .refused("Não achei no Mac \(MacCrossingSide.what(file.kind)) do \(a.handle) (\(file.macPath)).", twin: false)
@@ -74,7 +74,7 @@ extension NativeCrossingOps {
         let listed = await macSessions.list()
         if let problem = listed.problem { throw .failedBack(.stopOnMac, problem) }
         if let found = listed.sessions.first(where: { $0.sessionID == a.sessionID }), let pid = found.pid {
-            guard let shortID = found.shortID else { throw .failedBack(.stopOnMac, "a lista do Mac não trouxe o id curto da sessão") }
+            guard let shortID = found.shortID else { throw .failedBack(.stopOnMac, "a lista do Mac não trouxe o id curto do agente") }
             if let problem = await macSessions.stop(shortID) { throw .failedBack(.stopOnMac, problem.description) }
             var gone = false
             for _ in 0..<stopTries {
@@ -134,7 +134,7 @@ extension NativeCrossingOps {
     }
 
     public func sendCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
-        guard let folder = a.windowsFolder else { throw .failedBack(.sendCode, "não sei a pasta da sessão no Windows") }
+        guard let folder = a.windowsFolder else { throw .failedBack(.sendCode, "não sei a pasta do agente no Windows") }
         let inRef = macSide.incomingRef(a)
         func g(_ arguments: [String]) async -> CommandResult { await windows.git(arguments, in: folder) }
         func drop(_ why: String) async -> CrossingError {
@@ -215,7 +215,7 @@ extension NativeCrossingOps {
 
     public func startOnWindows(_ a: CrossingAgent) async throws(CrossingError) {
         guard let preset = a.preset else { throw .failedBack(.startOnWindows, "não sei o preset do \(a.handle)") }
-        guard let folder = a.windowsFolder else { throw .failedBack(.startOnWindows, "não sei a pasta da sessão no Windows") }
+        guard let folder = a.windowsFolder else { throw .failedBack(.startOnWindows, "não sei a pasta do agente no Windows") }
         let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: .namedByFamily)
         switch await windows.resume(SessionResume(sessionID: a.sessionID, folder: folder, message: a.returnPrompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
@@ -242,14 +242,14 @@ extension NativeCrossingOps {
         let listed = await macSessions.list()
         if let found = listed.sessions.first(where: { $0.sessionID == a.sessionID }) {
             if found.isAlive {
-                warnings.append("O Mac diz que a sessão \(a.sessionID) ainda roda aqui: confira antes de usar o agente no Windows.")
+                warnings.append("O Mac diz que o agente \(a.sessionID) ainda roda aqui: confira antes de usar o agente no Windows.")
             } else if let shortID = found.shortID, BackgroundSessions.isValidShortID(shortID) {
                 let job = macSide.onMac(".claude/jobs/\(shortID)")
                 try? fm.removeItem(atPath: job)
-                if fm.fileExists(atPath: job) { warnings.append("A sessão continua na lista do Mac: apague \(job).") }
+                if fm.fileExists(atPath: job) { warnings.append("O agente continua na lista do Mac: apague \(job).") }
             }
         } else if let problem = listed.problem {
-            warnings.append("Não consegui ver as sessões do Mac (\(problem)): a sessão pode continuar na lista daqui.")
+            warnings.append("Não consegui ver os agentes do Mac (\(problem)): o agente pode continuar na lista daqui.")
         }
 
         if let wip = code.wip {

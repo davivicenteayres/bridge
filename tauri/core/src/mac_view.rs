@@ -23,7 +23,7 @@ pub use over_elo::{CurrentMac, OverElo, mac_source};
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
 pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
 pub const NOT_LINKED: &str =
-    "As sessões do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
+    "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
 pub const LINK_LOST: &str = "O elo com o Mac caiu.";
 pub const NO_ANSWER_YET: &str =
     "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
@@ -511,7 +511,7 @@ fn label(session: &MacSession) -> String {
         .clone()
         .filter(|name| !name.is_empty())
         .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| "sessão".to_owned())
+        .unwrap_or_else(|| "agente".to_owned())
 }
 
 fn seat_of<'a>(session: &MacSession, seats: &'a [MacSeat]) -> Option<&'a MacSeat> {

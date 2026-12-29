@@ -24,7 +24,7 @@ impl FakeMac {
     fn serving(actions: &[&str]) -> Self {
         Self {
             announced: actions.iter().map(|action| (*action).to_owned()).collect(),
-            summary: vec!["Trazer a sessão b1 pro Windows".to_owned()],
+            summary: vec!["Trazer o agente b1 pro Windows".to_owned()],
             events: Vec::new(),
             answer: Ok("{}".to_owned()),
             sent: Mutex::new(Vec::new()),
@@ -299,7 +299,7 @@ async fn the_mac_progress_reaches_the_screen_in_order() {
     };
     mac.events = vec![
         step("esperando o turno de b1", 0),
-        step("desligando as sessões", 1),
+        step("desligando os agentes", 1),
         step("b1 parou", 3),
     ];
     let approver = FakeApprover::answering(signed());
@@ -317,7 +317,7 @@ async fn the_mac_progress_reaches_the_screen_in_order() {
         seen,
         [
             "esperando o turno de b1",
-            "desligando as sessões",
+            "desligando os agentes",
             "b1 parou"
         ]
     );
@@ -418,7 +418,7 @@ async fn a_challenge_with_a_mac_line_named_like_an_arg_is_never_put_before_the_p
         fn challenge<'a>(&'a self, _command: &'a Command) -> MoverFuture<'a, Challenge> {
             Box::pin(std::future::ready(Ok(Challenge {
                 nonce: "A".repeat(43),
-                summary: vec!["Parar a sessão b2".to_owned()],
+                summary: vec!["Parar o agente b2".to_owned()],
                 signed: vec!["session:0f0f0f0f-1111-4222-8333-444455556666".to_owned()],
             })))
         }
@@ -521,7 +521,7 @@ fn what_the_screen_asks_becomes_a_move_only_with_a_session_id_where_one_belongs(
 fn the_card_title_is_said_by_the_windows_and_numbered_in_a_batch() {
     let bring = bring();
     assert_eq!(bring.what(Some("@b1")), "Trazer @b1 pra cá");
-    assert_eq!(bring.what(None), "Trazer a sessão pra cá");
+    assert_eq!(bring.what(None), "Trazer o agente pra cá");
     assert_eq!(MacMove::Park.what(None), "Desligar tudo no Mac");
     assert_eq!(
         MacMove::ParkNow.what(None),
@@ -997,7 +997,7 @@ async fn the_log_gets_the_mac_result_in_fixed_words_after_the_signature_goes() {
     assert_eq!(approver.asked()[0].agents, 1);
     mac.answer = Err(EloError::Refused(Failure {
         code: "not_allowed".to_owned(),
-        message: "A sessão side-project-b1 em /Users/dev não abriu.".to_owned(),
+        message: "O agente side-project-b1 em /Users/dev não abriu.".to_owned(),
     }));
     let approver = FakeApprover::answering(signed());
     run(&mac, &approver).await;

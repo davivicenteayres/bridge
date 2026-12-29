@@ -87,7 +87,7 @@ test("the outcome from the core is read whole, or not at all", () => {
 });
 
 test("the words are the ones of the Mac sheet", () => {
-  expect(sheetTexts.title("windows")).toBe("Nova sessão no Windows");
+  expect(sheetTexts.title("windows")).toBe("Novo agente no Windows");
   expect(sheetTexts.subtitle).toBe(
     "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.",
   );
@@ -96,7 +96,7 @@ test("the words are the ones of the Mac sheet", () => {
   expect(sheetTexts.nameHint("")).toBe("automático");
   expect(sheetTexts.nameHint("b-side-project")).toBe("automático (b-side-project)");
   expect(sheetTexts.inviteNote).toBe(
-    "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
+    "É a primeira coisa que o agente lê. A Bridge não guarda o convite.",
   );
   expect(acceptButton("trustFolder")).toBe("Confiar na pasta e abrir");
   expect(acceptButton("acceptBypass")).toBe("Aceitar o modo sem confirmação e abrir");
@@ -113,7 +113,7 @@ test("the words are the ones of the Mac sheet", () => {
   expect(stepWhy("trustFolder", "windows")).toContain("depois que você aceitar a pasta uma vez");
   expect(copied("acceptBypass")).toContain("saia com /exit");
   expect(sheetTexts.opened("b-side-project", "windows")).toBe(
-    "A sessão b-side-project abriu em segundo plano no Windows.",
+    "O agente b-side-project abriu em segundo plano no Windows.",
   );
 });
 
@@ -176,7 +176,7 @@ test("the sheet draws the bolt as a symbol, and keeps ⚡ only in the preset lis
 test("the sheet shows the fields, the chosen preset and the suggested name", () => {
   const page = card(read({ suggested: "b-side-project", folder: "C:\\code\\side-project" }));
   for (const text of [
-    "Nova sessão no Windows",
+    "Novo agente no Windows",
     "Abre em segundo plano, sem janela.",
     "Preset",
     "Builder ⚡",

@@ -116,7 +116,7 @@ export function CopyMenu({
       <button
         type="button"
         className="capsule"
-        aria-label={`Mais opções da sessão ${line.label}`}
+        aria-label={`Mais opções do agente ${line.label}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={onToggle}
@@ -230,7 +230,7 @@ function Row({
             <IconButton
               icon="resume"
               name="Retomar"
-              aria={`Retomar a sessão ${line.label}`}
+              aria={`Retomar o agente ${line.label}`}
               disabled={busy}
               onClick={() => actions.resume(line)}
             />
@@ -239,7 +239,7 @@ function Row({
             <IconButton
               icon={line.endAction === "Parar" ? "stop" : "remove"}
               name={line.endAction}
-              aria={`${line.endAction} a sessão ${line.label}`}
+              aria={`${line.endAction} o agente ${line.label}`}
               disabled={busy}
               onClick={() => actions.end(line)}
             />
@@ -248,7 +248,7 @@ function Row({
             <IconButton
               icon="terminal"
               name="Abrir no terminal"
-              aria={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
+              aria={`Abrir o agente ${line.label} no terminal do ${computerName(computer)}`}
               disabled={busy}
               onClick={() => actions.terminal(line)}
             />
@@ -257,7 +257,7 @@ function Row({
             <IconButton
               icon="terminal"
               name="Ir pro terminal"
-              aria={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
+              aria={`Ir pro terminal do agente ${line.label} no ${computerName(computer)}`}
               disabled={busy}
               onClick={() => actions.goToTerminal(line)}
             />
@@ -370,7 +370,7 @@ function HereCard({
       ? {
           label: moveTexts.send,
           icon: "toMac",
-          aria: `Mandar a sessão ${line.label} pro Mac`,
+          aria: `Mandar o agente ${line.label} pro Mac`,
           disabled: moves.running,
           onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
         }
@@ -391,7 +391,7 @@ function HereCard({
           disabled={onNew === null}
           onClick={onNew ?? undefined}
         >
-          <SymbolIcon name="plus" /> Sessão
+          <SymbolIcon name="plus" /> Agente
         </button>
       </div>
       {notice ? (
@@ -399,14 +399,14 @@ function HereCard({
           {notice.text}
         </p>
       ) : null}
-      {agents.state === "looking" ? <p className="secondary empty">Olhando as sessões…</p> : null}
+      {agents.state === "looking" ? <p className="secondary empty">Olhando os agentes…</p> : null}
       {agents.state === "failed" ? <p className="problem empty">{agents.why}</p> : null}
       {agents.state === "seen" ? (
         <>
           {agents.view.problem ? <p className="problem empty">{agents.view.problem}</p> : null}
           {!agents.view.problem &&
           agents.view.background.length + agents.view.inTerminal.length === 0 ? (
-            <p className="secondary empty">Nenhuma sessão aqui.</p>
+            <p className="secondary empty">Nenhum agente aqui.</p>
           ) : null}
           <Block
             title="Em segundo plano"
@@ -420,7 +420,7 @@ function HereCard({
             now={agents.now}
           />
           <Block
-            title="Abertas num terminal"
+            title="Abertos num terminal"
             lines={agents.view.inTerminal}
             computer={computer}
             busy={busy}
@@ -552,7 +552,7 @@ export function AwayCard({
       ? {
           label: moveTexts.stop,
           icon: "stop",
-          aria: `Parar a sessão ${line.label} no ${name}`,
+          aria: `Parar o agente ${line.label} no ${name}`,
           disabled: moves.running,
           onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),
         }
@@ -616,7 +616,7 @@ export function AwayCard({
       ) : null}
       {!mac || mac.link === "notLinked" ? (
         <p className="secondary empty">
-          {seen ?? `As sessões do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
+          {seen ?? `Os agentes do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
         </p>
       ) : (
         <>
@@ -629,7 +629,7 @@ export function AwayCard({
             </p>
           ) : null}
           {mac.background.length + mac.inTerminal.length === 0 ? (
-            <p className="secondary empty">Nenhuma sessão no {name}.</p>
+            <p className="secondary empty">Nenhum agente no {name}.</p>
           ) : null}
           <Block
             title="Em segundo plano"
@@ -642,7 +642,7 @@ export function AwayCard({
             copies={false}
           />
           <Block
-            title="Abertas num terminal"
+            title="Abertos num terminal"
             lines={seeOnly(mac.inTerminal)}
             computer={computer}
             busy={noneBusy}

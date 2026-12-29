@@ -16,7 +16,7 @@ impl InviteProblem {
         match self {
             Self::NoJoin => "Cole o convite inteiro do canal, o que tem `kiwi join`.",
             Self::BadCode => "O código do canal no convite não está certo.",
-            Self::NoNick => "Dê um apelido pra sessão no canal.",
+            Self::NoNick => "Dê um apelido pra agente no canal.",
             Self::BadNick => "O apelido usa só letras minúsculas, números e hífen, até 32.",
             Self::NoInvite => "Esse convite não tem o `--invite`.",
             Self::BadInvite => "O `--invite` do convite não está certo.",

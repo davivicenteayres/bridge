@@ -51,7 +51,7 @@ export function parseOutcome(value: unknown): OpenOutcome | null {
 }
 
 export const sheetTexts = {
-  title: (computer: Computer) => `Nova sessão no ${computerName(computer)}`,
+  title: (computer: Computer) => `Novo agente no ${computerName(computer)}`,
   subtitle: "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.",
   preset: "Preset",
   startsWith: "Começa com",
@@ -62,7 +62,7 @@ export const sheetTexts = {
   name: "Nome",
   nameHint: (suggested: string) => (suggested === "" ? "automático" : `automático (${suggested})`),
   invite: "Convite do canal",
-  inviteNote: "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
+  inviteNote: "É a primeira coisa que o agente lê. A Bridge não guarda o convite.",
   cancel: "Cancelar",
   open: "Abrir",
   again: "Tentar de novo",
@@ -70,14 +70,14 @@ export const sheetTexts = {
   loading: "Lendo os presets…",
   copy: "Copiar o comando",
   opened: (name: string, computer: Computer) =>
-    `A sessão ${name} abriu em segundo plano no ${computerName(computer)}.`,
+    `O agente ${name} abriu em segundo plano no ${computerName(computer)}.`,
 } as const;
 
 export function acceptWhy(step: PersonStep, computer: Computer): string {
   const name = computerName(computer);
   return step === "trustFolder"
     ? `O Claude Code ainda não conhece essa pasta no ${name}. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece.`
-    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} ainda não teve o aviso desse modo aceito. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
 }
 
 export function acceptButton(step: PersonStep): string {
@@ -96,13 +96,13 @@ export function stepWhy(step: PersonStep, computer: Computer): string {
   const name = computerName(computer);
   return step === "trustFolder"
     ? `O Claude Code ainda não conhece essa pasta no ${name}. Ele só abre em segundo plano depois que você aceitar a pasta uma vez.`
-    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
 }
 
 export function copied(step: PersonStep): string {
   return step === "trustFolder"
-    ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
-    : "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão.";
+    ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
+    : "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente.";
 }
 
 export const notCopied =

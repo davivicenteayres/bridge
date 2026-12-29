@@ -98,7 +98,7 @@ struct EloSessionsTests {
         #expect(try EloSessionRules.start(F.start(name: "outra"), facts: F.facts()).get().checked.signed.isEmpty)
         #expect(
             planned.checked.summary == [
-                "Abrir uma sessão no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta do projeto: side-project", "Nome: b-side-project-2",
+                "Abrir um agente no Mac", "Preset: Builder (age sem pedir confirmação)", "Pasta do projeto: side-project", "Nome: b-side-project-2",
                 "Canal: side-project, como @b3",
             ])
     }
@@ -108,7 +108,7 @@ struct EloSessionsTests {
         start.join = nil
         let planned = try EloSessionRules.start(start, facts: F.facts()).get()
         #expect(planned.new.invite.isEmpty)
-        #expect(planned.checked.summary.last == "Canal: nenhum, a sessão abre sem mensagem")
+        #expect(planned.checked.summary.last == "Canal: nenhum, o agente abre sem mensagem")
         start.preset = "nenhum"
         #expect(throws: Elo.Failure.self) { try EloSessionRules.start(start, facts: F.facts()).get() }
     }
@@ -156,7 +156,7 @@ struct EloSessionsTests {
     @Test func stoppingOnlyTakesABackgroundSessionThatIsThere() throws {
         let (session, checked) = try EloSessionRules.stop(session: F.running, facts: F.facts()).get()
         #expect(session.name == "b-side-project")
-        #expect(checked.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
+        #expect(checked.summary == ["Parar o agente b-side-project no Mac", "Pasta: side-project"])
         func failure(_ id: String) -> Elo.Failure? {
             guard case .failure(let failure) = EloSessionRules.stop(session: id, facts: F.facts()) else { return nil }
             return failure
@@ -231,7 +231,7 @@ final class FakeEloSessions: EloSessions {
     func run(_ command: Elo.Command, approved: Elo.Checked) async -> Result<EloOut.SessionDone, Elo.Failure> {
         ran.withLock { $0.append(command.action) }
         self.approved.withLock { $0.append(approved) }
-        return .success(EloOut.SessionDone(shortID: "abcd1234", name: "b-side-project-2", note: "A sessão abriu."))
+        return .success(EloOut.SessionDone(shortID: "abcd1234", name: "b-side-project-2", note: "O agente abriu."))
     }
 }
 
@@ -307,7 +307,7 @@ final class FakeEloSessions: EloSessions {
         let talk = try await talk(sessions, key: key)
         let args = Self.startArgs()
         let result = try #require(try await challenge(talk, "session.start", args).result)
-        #expect(result.summary.first == "Abrir uma sessão no Mac")
+        #expect(result.summary.first == "Abrir um agente no Mac")
         #expect(result.summary.last == "Canal: side-project, como @b3")
         #expect(result.summary.contains("Nome: b-side-project-2"))
         #expect(result.signed == ["mac.name:b-side-project-2"])
@@ -368,7 +368,7 @@ final class FakeEloSessions: EloSessions {
         let talk = try await talk(sessions, key: key)
         let args = #"{"session":"\#(F.running)"}"#
         let result = try #require(try await challenge(talk, "session.stop", args).result)
-        #expect(result.summary == ["Parar a sessão b-side-project no Mac", "Pasta: side-project"])
+        #expect(result.summary == ["Parar o agente b-side-project no Mac", "Pasta: side-project"])
         let text = "kiwibridge-elo-action-v1\naction:session.stop\nsession:\(F.running)\nnonce:\(result.nonce)\n"
         let answer = await talk.receive(approved("session.stop", args, nonce: result.nonce, signature: try key.sign(text))).lines.first
         #expect(try EloConversationTests.answer(answer).ok)

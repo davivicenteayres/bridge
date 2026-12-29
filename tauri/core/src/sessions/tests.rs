@@ -178,7 +178,7 @@ async fn a_list_that_fails_says_why_in_plain_words() {
     let (sessions, _) = mac(|_| CommandResult::failure(2, "\n  boom: algo quebrou\nmais"));
     assert_eq!(
         sessions.list().await.problem.as_deref(),
-        Some("A lista de sessões saiu com erro 2: boom: algo quebrou")
+        Some("A lista de agentes saiu com erro 2: boom: algo quebrou")
     );
     let (sessions, _) = mac(|_| CommandResult::success("oi"));
     assert_eq!(
@@ -191,7 +191,7 @@ async fn a_list_that_fails_says_why_in_plain_words() {
     });
     assert_eq!(
         sessions.list().await.problem.as_deref(),
-        Some("A lista de sessões passou do tempo.")
+        Some("A lista de agentes passou do tempo.")
     );
 }
 
@@ -272,7 +272,7 @@ async fn no_id_in_the_output_and_a_missing_folder_are_errors() {
     assert_eq!(
         sessions.start(&start_in("/tmp/x")).await,
         Err(SessionError::Failed(
-            "Abrir a sessão: o Claude Code não disse qual sessão abriu.".to_owned()
+            "Abrir o agente: o Claude Code não disse qual agente abriu.".to_owned()
         ))
     );
     let (sessions, _) = mac(|_| CommandResult::failure(FOLDER_MISSING, ""));
@@ -449,7 +449,7 @@ async fn a_timeout_is_a_success_only_if_the_session_shows_up_alive() {
     assert_eq!(
         sessions.start(&start_in("/private/tmp/work")).await,
         Err(SessionError::Failed(
-            "Abrir a sessão passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."
+            "Abrir o agente passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
                 .to_owned()
         ))
     );
@@ -510,7 +510,7 @@ async fn a_live_session_is_never_resumed() {
     assert_eq!(error, SessionError::StillRunning(WIN_SESSION.to_owned()));
     assert_eq!(
         error.to_string(),
-        format!("A sessão {WIN_SESSION} ainda está rodando: retomar agora criaria uma cópia.")
+        format!("O agente {WIN_SESSION} ainda está rodando: retomar agora criaria uma cópia.")
     );
     assert_eq!(runner.calls().len(), 1);
 }
@@ -562,7 +562,7 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
         .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "A sessão não voltou: o Claude Code marcou a sessão como falha."
+        "O agente não voltou: o Claude Code marcou o agente como falha."
     );
 
     let quick = SessionsConfig {
@@ -574,7 +574,7 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
     assert_eq!(
         sessions.resume(&resume_of(WIN_SESSION, None)).await,
         Err(SessionError::NotBack(
-            "ela não ficou de pé depois de retomar".to_owned()
+            "ele não ficou de pé depois de retomar".to_owned()
         ))
     );
     assert_eq!(runner.calls().iter().filter(|c| is_list(c)).count(), 6);
@@ -586,7 +586,7 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
             .resume(&resume_of(WIN_SESSION, None))
             .await,
         Err(SessionError::NotBack(
-            "ela não apareceu na lista depois de retomar".to_owned()
+            "ele não apareceu na lista depois de retomar".to_owned()
         ))
     );
 }
@@ -696,7 +696,7 @@ async fn a_list_failure_or_a_bad_id_stops_the_resume() {
             .resume(&resume_of(WIN_SESSION, Some("/tmp/x")))
             .await,
         Err(SessionError::Failed(
-            "A lista de sessões saiu com erro 1: sem daemon".to_owned()
+            "A lista de agentes saiu com erro 1: sem daemon".to_owned()
         ))
     );
     assert_eq!(runner.calls().len(), 1);
@@ -733,7 +733,7 @@ async fn stopping_one_and_stopping_all() {
     assert_eq!(
         sessions.stop("5af853de").await,
         Err(SessionError::Failed(
-            "Parar a sessão saiu com erro 1: No session matching".to_owned()
+            "Parar o agente saiu com erro 1: No session matching".to_owned()
         ))
     );
 }
@@ -760,7 +760,7 @@ async fn only_a_session_that_stopped_leaves_the_list() {
     assert_eq!(
         sessions.remove("5af853de").await,
         Err(SessionError::Invalid(
-            "A sessão 5af853de ainda está rodando: ela só sai da lista depois de parar.".to_owned()
+            "O agente 5af853de ainda está rodando: ele só sai da lista depois de parar.".to_owned()
         ))
     );
     assert_eq!(runner.calls().len(), 1);
@@ -802,7 +802,7 @@ fn the_name_comes_from_the_shortcut_and_the_folder_and_skips_the_ones_in_use() {
         suggest_name("b1", "/Users/dev/code/side-project", &taken),
         "b1-side-project-3"
     );
-    assert_eq!(suggest_name("", "", &[]), "sessao");
+    assert_eq!(suggest_name("", "", &[]), "agente");
     assert_eq!(suggest_name("ação", "/x/çã", &[]), "a--o---");
     assert_eq!(
         suggest_name("b1", &format!("/x/{}", "p".repeat(80)), &[])
@@ -893,10 +893,10 @@ fn failed(why: &str) -> SessionError {
 #[test]
 fn only_the_right_errors_ask_for_a_person_step() {
     let untrusted =
-        failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run claude in /x first");
+        failed("Abrir o agente saiu com erro 1: Workspace not trusted. Run claude in /x first");
     assert_eq!(person_step(&untrusted), Some(PersonStep::TrustFolder));
     let home =
-        failed("Abrir a sessão saiu com erro 1: not trusted: the home directory can't be trusted");
+        failed("Abrir o agente saiu com erro 1: not trusted: the home directory can't be trusted");
     assert_eq!(person_step(&home), None);
     assert!(explain(&home, Computer::Windows).contains("pasta pessoal do Windows"));
     let bypass = failed("erro 1: accept the disclaimer for --dangerously-skip-permissions first");
@@ -1243,7 +1243,7 @@ async fn a_missing_invite_or_a_taken_name_starts_nothing() {
         (
             "Side-Project-Rev",
             "kiwi join abc",
-            "Já existe uma sessão rodando com o nome Side-Project-Rev",
+            "Já existe um agente rodando com o nome Side-Project-Rev",
         ),
     ] {
         match open(&sessions, ask(&preset, name, invite)).await {

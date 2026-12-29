@@ -135,9 +135,9 @@ const starting = (over: Partial<MacStarting> = {}): MacStarting => ({
   ...over,
 });
 
-test("the Mac card has + Sessão only when the Mac can open one", () => {
+test("the Mac card has + Agente only when the Mac can open one", () => {
   const button =
-    /<button[^>]*class="capsule add"[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Sessão<\/button>/;
+    /<button[^>]*class="capsule add"[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Agente<\/button>/;
   const open = renderToStaticMarkup(<AwayCard computer="mac" mac={live} start={starting()} />);
   expect(open).toMatch(button);
   expect(open).not.toMatch(/[⚡🔒＋]/u);
@@ -157,15 +157,15 @@ test("the Mac card has + Sessão only when the Mac can open one", () => {
       <AwayCard computer="mac" mac={live} start={starting({ opening: true })} />,
     ),
   ).toMatch(
-    /<button[^>]*disabled=""[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Sessão<\/button>/,
+    /<button[^>]*disabled=""[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Agente<\/button>/,
   );
 });
 
 test("after it opens, the card says so in the Mac's words", () => {
   const html = renderToStaticMarkup(
-    <AwayCard computer="mac" mac={live} start={starting({ note: "A sessão abriu." })} />,
+    <AwayCard computer="mac" mac={live} start={starting({ note: "O agente abriu." })} />,
   );
-  expect(html).toContain('<p class="done-line small" role="status">A sessão abriu.</p>');
+  expect(html).toContain('<p class="done-line small" role="status">O agente abriu.</p>');
 });
 
 const answering = (answer: Awaited<ReturnType<StartSource["start"]>>): StartSource => ({
@@ -173,10 +173,10 @@ const answering = (answer: Awaited<ReturnType<StartSource["start"]>>): StartSour
 });
 
 test("opening closes the sheet; a refusal or a failure keeps it open with the reason", async () => {
-  expect(await startOutcome(filled, answering({ opened: true, note: "A sessão abriu." }))).toEqual({
+  expect(await startOutcome(filled, answering({ opened: true, note: "O agente abriu." }))).toEqual({
     sheet: false,
     problem: null,
-    note: "A sessão abriu.",
+    note: "O agente abriu.",
   });
   expect(
     await startOutcome(filled, answering({ opened: false, note: "Recusado no Mac." })),

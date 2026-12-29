@@ -195,8 +195,8 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
             "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?"
         ),
         (CommandResult(exitCode: 127, stderr: "claude.exe não encontrado"), "Não achei o Claude Code nesse computador."),
-        (CommandResult(exitCode: 15, timedOut: true), "A lista de sessões passou do tempo."),
-        (CommandResult(exitCode: 1, stderr: "error: supervisor did not respond\n"), "A lista de sessões saiu com erro 1: error: supervisor did not respond"),
+        (CommandResult(exitCode: 15, timedOut: true), "A lista de agentes passou do tempo."),
+        (CommandResult(exitCode: 1, stderr: "error: supervisor did not respond\n"), "A lista de agentes saiu com erro 1: error: supervisor did not respond"),
     ])
     func problems(result: CommandResult, problem: String) async {
         let (bg, _) = sessions(.windows) { _ in result }
@@ -272,7 +272,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
 
     @Test func noIdInTheOutputIsAnError() async {
         let (bg, _) = sessions(.mac) { _ in CommandResult(exitCode: 0, stdout: "hello\n") }
-        #expect(await bg.start(request) == .failure(.failed("Abrir a sessão: o Claude Code não disse qual sessão abriu.")))
+        #expect(await bg.start(request) == .failure(.failed("Abrir o agente: o Claude Code não disse qual agente abriu.")))
     }
 
     @Test func missingFolder() async {
@@ -357,7 +357,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         }
         #expect(
             await bg.start(request)
-                == .failure(.failed("Abrir a sessão passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo.")))
+                == .failure(.failed("Abrir o agente passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo.")))
     }
 
     @Test func tooLongForWindows() async {
@@ -471,7 +471,7 @@ extension SessionStart {
     @Test(arguments: ["", "-h", "a b", "x;rm", String(repeating: "a", count: 65)])
     func badSessionIDsNeverRun(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in Sample.list() }
-        #expect(await bg.resume(SessionResume(sessionID: id, message: "oi")) == .failure(.invalid("Sessão inválida: \(id)")))
+        #expect(await bg.resume(SessionResume(sessionID: id, message: "oi")) == .failure(.invalid("Agente inválida: \(id)")))
         #expect(runner.recorded.isEmpty)
     }
 }
@@ -491,13 +491,13 @@ extension SessionStart {
 
     @Test func stopErrors() async {
         let (bg, _) = sessions(.mac) { _ in CommandResult(exitCode: 1, stderr: "no session 4c86d518\n") }
-        #expect(await bg.stop("4c86d518") == .failed("Parar a sessão saiu com erro 1: no session 4c86d518"))
+        #expect(await bg.stop("4c86d518") == .failed("Parar o agente saiu com erro 1: no session 4c86d518"))
     }
 
     @Test(arguments: ["", "-h", "a b", "x;rm", "--any"])
     func badIDsNeverRun(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
-        #expect(await bg.stop(id) == .invalid("Sessão inválida: \(id)"))
+        #expect(await bg.stop(id) == .invalid("Agente inválida: \(id)"))
         #expect(runner.recorded.isEmpty)
     }
 }

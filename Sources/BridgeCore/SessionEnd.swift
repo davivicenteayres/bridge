@@ -39,17 +39,17 @@ public enum SessionEnd {
     public static func confirmation(_ session: BackgroundSession, on device: SessionDevice, seat: ChannelSeat? = nil) -> Confirmation {
         var lines: [String] = []
         if session.isAlive {
-            lines.append("A sessão para no \(device.label) e sai da lista.")
+            lines.append("O agente para no \(device.label) e sai da lista.")
         } else {
-            lines.append("A sessão já não está rodando no \(device.label). Ela sai da lista.")
+            lines.append("O agente já não está rodando no \(device.label). Ele sai da lista.")
         }
-        lines.append("A conversa fica guardada: o claude --resume ainda acha a sessão.")
-        lines.append("Se ela abriu um worktree e não há nada sem push, o worktree sai junto.")
+        lines.append("A conversa fica guardada: dá pra voltar a ela com claude --resume.")
+        lines.append("Se ele abriu um worktree e não há nada sem push, o worktree sai junto.")
         if let seat {
-            lines.append("O assento de @\(seat.handle) no canal \(seat.channel) fica livre, e o canal não acorda a sessão.")
+            lines.append("O assento de @\(seat.handle) no canal \(seat.channel) fica livre, e o canal não acorda o agente.")
         }
         let verb = action(for: session)
-        return Confirmation(title: "\(verb) a sessão \(session.label)?", action: verb, message: lines.joined(separator: " "))
+        return Confirmation(title: "\(verb) o agente \(session.label)?", action: verb, message: lines.joined(separator: " "))
     }
 
     public static func releaseCommand(_ seat: ParkedSeat, on device: SessionDevice) -> String {
@@ -63,16 +63,16 @@ public enum SessionEnd {
 
     static func stuckSeat(_ seat: ParkedSeat, on device: SessionDevice, why: SessionError) -> String {
         let place = device == .windows ? "no PowerShell do Windows" : "no terminal do Mac"
-        return "O assento de @\(seat.handle) ficou segurado, sem sessão (\(why.description)). Pra soltar, rode \(place): "
+        return "O assento de @\(seat.handle) ficou segurado, sem agente (\(why.description)). Pra soltar, rode \(place): "
             + releaseCommand(seat, on: device)
     }
 
     public static func notice(_ outcome: Outcome, session: BackgroundSession, on device: SessionDevice) -> String {
         var text =
             switch outcome.state {
-            case .removed: "A sessão \(session.label) saiu da lista do \(device.label)."
-            case .stoppedButListed(let why): "A sessão \(session.label) parou, mas continua na lista: \(why)"
-            case .failed(let error): "Não parei a sessão \(session.label): \(error.description)"
+            case .removed: "O agente \(session.label) saiu da lista do \(device.label)."
+            case .stoppedButListed(let why): "O agente \(session.label) parou, mas continua na lista: \(why)"
+            case .failed(let error): "Não parei o agente \(session.label): \(error.description)"
             }
         if let handle = outcome.freedSeat { text += " O assento de @\(handle) ficou livre." }
         if let problem = outcome.seatProblem { text += " \(problem)" }
@@ -90,8 +90,8 @@ extension ChannelSeats {
 
 extension BackgroundSessions {
     public func remove(_ id: String) async -> SessionError? {
-        guard Self.isValidShortID(id) else { return .invalid("Sessão inválida: \(id)") }
-        return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: "Tirar a sessão da lista")
+        guard Self.isValidShortID(id) else { return .invalid("Agente inválida: \(id)") }
+        return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: "Tirar o agente da lista")
     }
 
     public func releaseSeat(_ seat: ParkedSeat, in folder: String) async -> SessionError? {
@@ -105,7 +105,7 @@ extension BackgroundSessions {
 
     public func end(_ session: BackgroundSession) async -> SessionEnd.Outcome {
         guard SessionEnd.canEnd(session), let id = session.attachID else {
-            return .failed(.invalid("Essa sessão não tem um id que a Bridge reconheça."))
+            return .failed(.invalid("Esse agente não tem um id que a Bridge reconheça."))
         }
         let held: ParkedSeat?
         switch await holdSeat(of: session) {
@@ -140,7 +140,7 @@ extension BackgroundSessions {
         case .success(let all): seat = ChannelSeats(seats: all).seat(of: session)
         case .failure(.claudeMissing): seat = nil
         case .failure(let error):
-            return .failure(.failed("Não li os assentos do canal (\(error.description)). A sessão não parou, pra o canal não acordá-la depois."))
+            return .failure(.failed("Não li os assentos do canal (\(error.description)). O agente não parou, pra o canal não acordá-lo depois."))
         }
         guard let seat else { return .success(nil) }
         var parked = ParkedSeat(channel: seat.channel, handle: seat.handle)
@@ -149,7 +149,7 @@ extension BackgroundSessions {
             parked.token = token
             return .success(parked)
         case .failure(let error):
-            return .failure(.failed("Não consegui segurar o assento de @\(seat.handle) (\(error.description)). A sessão não parou."))
+            return .failure(.failed("Não consegui segurar o assento de @\(seat.handle) (\(error.description)). O agente não parou."))
         }
     }
 

@@ -9,7 +9,7 @@ const card: Approval = {
   id: 4,
   action: "mac.park",
   what: "Desligar tudo no Mac",
-  summary: ["Estaciona 2 sessões: @b1 e @rev."],
+  summary: ["Estaciona 2 agentes: @b1 e @rev."],
   secondsLeft: 108,
   signing: false,
 };

@@ -72,7 +72,7 @@ test("every state has the Mac Bridge's word and a face", () => {
     "esperando",
     "precisa de você",
     "dormindo",
-    "parada",
+    "parado",
     "falhou",
     "sem estado",
   ]);
@@ -82,11 +82,11 @@ test("every state has the Mac Bridge's word and a face", () => {
 });
 
 test("the card header counts like the Mac: the sessions, then how many are in a terminal", () => {
-  expect(sessionCount(0, 0)).toBe("nenhuma sessão");
-  expect(sessionCount(1, 0)).toBe("1 sessão");
-  expect(sessionCount(3, 0)).toBe("3 sessões");
-  expect(sessionCount(1, 1)).toBe("1 sessão · 1 num terminal");
-  expect(sessionCount(0, 2)).toBe("0 sessões · 2 num terminal");
+  expect(sessionCount(0, 0)).toBe("nenhum agente");
+  expect(sessionCount(1, 0)).toBe("1 agente");
+  expect(sessionCount(3, 0)).toBe("3 agentes");
+  expect(sessionCount(1, 1)).toBe("1 agente · 1 num terminal");
+  expect(sessionCount(0, 2)).toBe("0 agentes · 2 num terminal");
 });
 
 test("the page header says it in one line like the Mac: this computer first, then the other one", () => {
@@ -99,12 +99,12 @@ test("the page header says it in one line like the Mac: this computer first, the
 });
 
 test("the confirmation and the note of a stop are checked too", () => {
-  const asked = { title: "Parar a sessão b1?", action: "Parar", message: "A sessão para no Mac." };
+  const asked = { title: "Parar o agente b1?", action: "Parar", message: "O agente para no Mac." };
   expect(parseConfirmation(asked)).toEqual(asked);
   expect(parseConfirmation({ ...asked, action: 1 })).toBeNull();
   expect(parseConfirmation(null)).toBeNull();
-  expect(parseNote({ text: "A sessão b1 saiu da lista do Mac.", problem: false })).toEqual({
-    text: "A sessão b1 saiu da lista do Mac.",
+  expect(parseNote({ text: "O agente b1 saiu da lista do Mac.", problem: false })).toEqual({
+    text: "O agente b1 saiu da lista do Mac.",
     problem: false,
   });
   expect(parseNote({ text: "x", problem: "no" })).toBeNull();
@@ -114,7 +114,7 @@ test("the confirmation and the note of a stop are checked too", () => {
 const seat = {
   handle: "wren",
   channel: "side-project",
-  task: { id: "T7", title: "Lista de sessões" },
+  task: { id: "T7", title: "Lista de agentes" },
   needsPerson: false,
   waiting: null,
 };
@@ -161,7 +161,7 @@ test("a seat waiting for the person turns the character to needs-you, and no tas
   expect(lineMood(working)).toBe("working");
   expect(lineMood({ ...working, seat: { ...seat, needsPerson: true } })).toBe("needsYou");
   expect(lineMood({ ...working, seat: null })).toBe("working");
-  expect(taskWords(seat)).toBe("Lista de sessões");
+  expect(taskWords(seat)).toBe("Lista de agentes");
   expect(taskWords({ ...seat, task: null })).toBe("sem tarefa");
 });
 
@@ -219,7 +219,7 @@ test("the menu copies only what the line has, and a resume command that is not t
   expect(copyChoices(parsed).map((choice) => choice.label)).toEqual([
     "Copiar comando de abrir",
     "Copiar a pasta",
-    "Copiar sessão do Claude",
+    "Copiar o id da conversa",
     "Copiar comando de retomar",
   ]);
   const bare = { ...parsed, attachCommand: null, sessionId: null, resumeCommand: null };

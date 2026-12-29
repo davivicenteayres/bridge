@@ -8,8 +8,8 @@ use crate::mac_view::MacView;
 pub const NOT_OFFERED: &str = "O Mac não oferece esse preset ou esse projeto pra abrir de fora.";
 pub const BAD_NAME: &str = "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.";
 pub use super::approvals::{EXPIRED, REFUSED};
-pub const NO_START: &str = "O Mac não oferece abrir sessões de fora.";
-pub const OPENED: &str = "A sessão abriu no Mac.";
+pub const NO_START: &str = "O Mac não oferece abrir agentes de fora.";
+pub const OPENED: &str = "O agente abriu no Mac.";
 
 #[derive(Clone, Deserialize)]
 pub struct StartAsked {
@@ -108,7 +108,7 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
                 .filter(|note| !note.trim().is_empty())
                 .or_else(|| {
                     done.and_then(|done| done.name)
-                        .map(|name| format!("A sessão {name} abriu no Mac."))
+                        .map(|name| format!("O agente {name} abriu no Mac."))
                 })
                 .unwrap_or_else(|| OPENED.to_owned());
             StartAnswer { opened: true, note }

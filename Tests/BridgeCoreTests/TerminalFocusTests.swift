@@ -73,7 +73,7 @@ import Testing
         let runner = Self.runner(ps: Self.ps(Self.terminalApp))
         let outcome = await Self.focuser(runner, real: Self.terminalApp).focus(pid: 4242)
         #expect(outcome == .gone)
-        #expect(outcome.says == "Essa sessão fechou.")
+        #expect(outcome.says == "Esse agente fechou.")
         #expect(Self.commands(runner) == ["ps -axo pid=,ppid=,tty=,comm="])
     }
 
@@ -129,7 +129,7 @@ import Testing
         let runner = Self.runner(ps: Self.ps(Self.terminalApp), osascript: CommandResult(exitCode: 0, stdout: "none\n"))
         let outcome = await Self.focuser(runner, real: Self.terminalApp).focus(pid: 712)
         #expect(outcome == .appOnly(.terminal, .tabNotFound))
-        #expect(outcome.says == "Trouxe o Terminal pra frente, mas não achei a aba dessa sessão.")
+        #expect(outcome.says == "Trouxe o Terminal pra frente, mas não achei a aba desse agente.")
     }
 
     @Test func withoutAutomationPermissionTheAppStillComesForward() async {

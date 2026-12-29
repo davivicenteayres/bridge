@@ -446,7 +446,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         var elsewhere = world.agent
         elsewhere.windowsFolder = "C:\\Users\\dev\\code\\other"
-        await #expect(throws: CrossingError.refused("A sessão \(crossingAgent.sessionID) roda em outra pasta no Windows.", twin: false)) {
+        await #expect(throws: CrossingError.refused("O agente \(crossingAgent.sessionID) roda em outra pasta no Windows.", twin: false)) {
             _ = try await world.ops.preflight(elsewhere)
         }
         var none = world.agent

@@ -82,7 +82,7 @@ impl Agents {
 
     async fn session(&self, game: &WindowsGameMode, short_id: &str) -> Result<Session, String> {
         if !agents::is_attach_id(short_id) {
-            return Err(format!("Sessão inválida: {short_id}"));
+            return Err(format!("Agente inválida: {short_id}"));
         }
         let listed = self.sessions.list().await;
         if let Some(problem) = listed.problem {
@@ -91,7 +91,7 @@ impl Agents {
         let session = session_end::find(&listed, short_id)
             .filter(|session| session_end::can_end(session))
             .cloned()
-            .ok_or_else(|| format!("Não achei a sessão {short_id} na lista."))?;
+            .ok_or_else(|| format!("Não achei o agente {short_id} na lista."))?;
         refuse_parked(game, session.session_id.as_deref())?;
         Ok(session)
     }
@@ -218,7 +218,7 @@ pub async fn resume_agent(
             short_id,
             problem: Some(error),
         }))) => Err(format!(
-            "A sessão já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+            "O agente já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
         )),
         Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),

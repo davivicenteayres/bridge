@@ -64,7 +64,7 @@ pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
         agents: 2,
         what: "Desligar tudo no Mac".to_owned(),
         summary: vec![
-            "Estaciona 2 sessões: @b1 e @rev.".to_owned(),
+            "Estaciona 2 agentes: @b1 e @rev.".to_owned(),
             "O Mac fica livre até você religar.".to_owned(),
         ],
         text: "kiwibridge-elo-action-v1\naction:mac.park\nnonce:demonstracao\n".to_owned(),

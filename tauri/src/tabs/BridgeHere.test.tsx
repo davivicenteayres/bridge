@@ -207,12 +207,12 @@ test("while the core is looking the card says so, and a failure is said as a pro
       computer: "windows",
       background: [line({})],
       inTerminal: [],
-      problem: "Não li as sessões do terminal.",
+      problem: "Não li os agentes do terminal.",
     },
     now: 0,
   };
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={partial} />);
-  expect(card(html, "Windows")).toContain("Não li as sessões do terminal.");
+  expect(card(html, "Windows")).toContain("Não li os agentes do terminal.");
   expect(card(html, "Windows")).toContain("work-web-server-b1");
 });
 

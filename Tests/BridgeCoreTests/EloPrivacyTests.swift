@@ -101,7 +101,7 @@ struct PathyMac: EloMac {
 
     @Test func stoppingSaysTheFolderNameAndNeverWhyTheEndWentWrong() throws {
         let (session, checked) = try EloSessionRules.stop(session: PathyMac.sessionID, facts: Self.facts()).get()
-        #expect(checked.summary == ["Parar a sessão hidden-project-b1 no Mac", "Pasta: hidden-project"])
+        #expect(checked.summary == ["Parar o agente hidden-project-b1 no Mac", "Pasta: hidden-project"])
         let outcomes: [SessionEnd.Outcome] = [
             .init(.removed, freedSeat: "warm-koala"),
             .init(.stoppedButListed("o claude rm falhou em \(Self.folder)")),
@@ -110,9 +110,9 @@ struct PathyMac: EloMac {
         ]
         let notes = outcomes.map { EloSessionRules.stopNote($0, session: session) }
         for note in notes { #expect(Self.clean(note), "\(note)") }
-        #expect(notes[0] == "A sessão hidden-project-b1 saiu da lista do Mac. O assento de @warm-koala ficou livre.")
-        #expect(notes[1] == "A sessão hidden-project-b1 parou, mas continua na lista do Mac.")
-        #expect(notes[2] == "Não parei a sessão hidden-project-b1 no Mac. O assento do Channels ficou segurado: veja na Bridge do Mac.")
+        #expect(notes[0] == "O agente hidden-project-b1 saiu da lista do Mac. O assento de @warm-koala ficou livre.")
+        #expect(notes[1] == "O agente hidden-project-b1 parou, mas continua na lista do Mac.")
+        #expect(notes[2] == "Não parei o agente hidden-project-b1 no Mac. O assento do Channels ficou segurado: veja na Bridge do Mac.")
     }
 
     @Test func sessionErrorsAreFixedPhrases() {

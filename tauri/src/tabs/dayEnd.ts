@@ -72,7 +72,7 @@ export function dayEndDetail(facts: DayEndFacts): string {
   const terminal =
     open === 0 || !facts.withMac
       ? ""
-      : ` ${open === 1 ? "A aberta" : `As ${open} abertas`} num terminal ${open === 1 ? "fica como está" : "ficam como estão"}.`;
+      : ` ${open === 1 ? "O aberto" : `Os ${open} abertos`} num terminal ${open === 1 ? "fica como está" : "ficam como estão"}.`;
   const how = facts.withMac
     ? `"Desligar tudo" estaciona cada um num ponto seguro, e "Retomar" traz de volta.`
     : `O Mac não responde: "Liberar só o Windows" desliga só os daqui, e o Mac fica como está.`;
@@ -97,11 +97,11 @@ export function confirmMessage(facts: DayEndFacts): string {
   if (facts.windows.length > 0) {
     parts.push(`No Windows: ${facts.windows.join(", ")}, e o Windows fica livre.`);
   }
-  parts.push("São as sessões em segundo plano (claude --bg), inclusive as do Channels.");
+  parts.push("São os agentes em segundo plano (claude --bg), inclusive as do Channels.");
   if (facts.withMac && facts.macTerminal.length > 0) {
-    parts.push(`Ficam ligadas as abertas num terminal: ${facts.macTerminal.join(", ")}.`);
+    parts.push(`Ficam ligados os abertos num terminal: ${facts.macTerminal.join(", ")}.`);
   }
-  parts.push(`O assento de cada uma no canal fica guardado e volta no "Retomar".`);
+  parts.push(`O assento de cada um no canal fica guardado e volta no "Retomar".`);
   parts.push(
     facts.withMac
       ? "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum."

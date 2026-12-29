@@ -5,7 +5,7 @@ public enum Elo {
         path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
     }
 
-    public static let sessionsUnread = "Não consegui ler as sessões do Mac."
+    public static let sessionsUnread = "Não consegui ler os agentes do Mac."
     public static let historyUnread = "Não consegui ler parte do histórico do Mac."
     public static let warningsOnMac = "Ficaram avisos no Mac: abra a Ponte lá."
 

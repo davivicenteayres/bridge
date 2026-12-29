@@ -10,7 +10,7 @@ extension BackgroundSession {
             case .waiting: "esperando"
             case .needsYou: "precisa de você"
             case .asleep: "dormindo"
-            case .stopped: "parada"
+            case .stopped: "parado"
             case .failed: "falhou"
             case .unknown: "sem estado"
             }
@@ -30,7 +30,7 @@ extension BackgroundSession {
 
     public var label: String {
         if let name, !name.isEmpty { return name }
-        return shortID ?? "sessão"
+        return shortID ?? "agente"
     }
 
     public var folderName: String {
@@ -55,7 +55,7 @@ public enum SessionAttach {
 
         public var description: String {
             switch self {
-            case .notASession: "Essa sessão não tem um id que a Bridge reconheça, então não dá pra abrir."
+            case .notASession: "Esse agente não tem um id que a Bridge reconheça, então não dá pra abrir."
             case .notWritten(let why): "Não consegui gravar o arquivo que abre o terminal: \(why)"
             }
         }

@@ -3,7 +3,7 @@ import Foundation
 public enum EloSessionTexts {
     public static let presetSwitch = "Pode abrir pelo Windows"
     public static let presetOn =
-        "A Bridge do Windows pode abrir uma sessão com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello."
+        "A Bridge do Windows pode abrir um agente com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello."
     public static let presetOff = "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello."
 }
 
@@ -91,14 +91,14 @@ public enum EloSessionRules {
     static let unknownChannel = Elo.Failure(.notAllowed, "O kiwi do Mac não conhece esse canal.")
     static let badInvite = Elo.Failure(.badArgs, "O convite não tem a forma de um convite do kiwi.")
     static let otherRoom = Elo.Failure(.notAllowed, "Esse convite é de outro canal.")
-    static let noSession = Elo.Failure(.notFound, "Essa sessão não está na lista do Mac.")
-    static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar uma sessão em segundo plano.")
-    public static let needsPerson = Elo.Failure(.needsPerson, "Essa sessão precisa de você no Mac pra aceitar o aviso.")
+    static let noSession = Elo.Failure(.notFound, "Esse agente não está na lista do Mac.")
+    static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar um agente em segundo plano.")
+    public static let needsPerson = Elo.Failure(.needsPerson, "Esse agente precisa de você no Mac pra aceitar o aviso.")
 
-    static let listUnread = Elo.Failure(.failed, "Não consegui conferir as sessões que já rodam no Mac, então não abri nada.")
+    static let listUnread = Elo.Failure(.failed, "Não consegui conferir os agentes que já rodam no Mac, então não abri nada.")
 
     static func nameTaken(_ name: String) -> Elo.Failure {
-        Elo.Failure(.notAllowed, "Já existe uma sessão rodando com o nome \(name) no Mac.")
+        Elo.Failure(.notAllowed, "Já existe um agente rodando com o nome \(name) no Mac.")
     }
 
     public static let chosenName = "mac.name"
@@ -110,7 +110,7 @@ public enum EloSessionRules {
         return named
     }
 
-    static let noChannel = "Canal: nenhum, a sessão abre sem mensagem"
+    static let noChannel = "Canal: nenhum, o agente abre sem mensagem"
 
     public static func joinLine(_ join: Elo.Join) -> String {
         "kiwi join \(join.code) --nick \(join.nick) --invite \(join.invite)"
@@ -149,7 +149,7 @@ public enum EloSessionRules {
         let name = start.name ?? SessionLaunch.suggestName(preset: preset, folder: folder, taken: taken)
         if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
         let summary = [
-            "Abrir uma sessão no Mac",
+            "Abrir um agente no Mac",
             "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
             "Pasta do projeto: \(shown(start.project))",
             "Nome: \(name)",
@@ -166,7 +166,7 @@ public enum EloSessionRules {
             return .failure(noSession)
         }
         guard SessionEnd.canEnd(session) else { return .failure(notBackground) }
-        let verb = session.isAlive ? "Parar a sessão" : "Tirar da lista a sessão"
+        let verb = session.isAlive ? "Parar o agente" : "Tirar da lista o agente"
         let summary = ["\(verb) \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))"]
         return .success((session, Elo.Checked(summary: summary)))
     }
@@ -180,14 +180,14 @@ public enum EloSessionRules {
         }
     }
 
-    static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu a sessão no Mac.")
+    static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu o agente no Mac.")
 
     public static func stopNote(_ outcome: SessionEnd.Outcome, session: BackgroundSession) -> String {
         var text =
             switch outcome.state {
-            case .removed: "A sessão \(session.label) saiu da lista do Mac."
-            case .stoppedButListed: "A sessão \(session.label) parou, mas continua na lista do Mac."
-            case .failed: "Não parei a sessão \(session.label) no Mac."
+            case .removed: "O agente \(session.label) saiu da lista do Mac."
+            case .stoppedButListed: "O agente \(session.label) parou, mas continua na lista do Mac."
+            case .failed: "Não parei o agente \(session.label) no Mac."
             }
         if let handle = outcome.freedSeat { text += " O assento de @\(handle) ficou livre." }
         if outcome.seatProblem != nil { text += " O assento do Channels ficou segurado: veja na Bridge do Mac." }

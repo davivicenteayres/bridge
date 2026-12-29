@@ -1539,7 +1539,7 @@ mod tests {
                     (
                         "side-project-b1",
                         Some("b1"),
-                        Some("Lista de sessões"),
+                        Some("Lista de agentes"),
                         false
                     ),
                     ("side-project-b2", Some("b2"), Some("Escolher o nome"), true),

@@ -162,7 +162,7 @@ impl Kiwi {
         let path = self.path.as_deref()?;
         if !checks::is_valid_session_id(session_id) {
             return Some(SessionError::Invalid(format!(
-                "Sessão inválida: {session_id}"
+                "Agente inválida: {session_id}"
             )));
         }
         let arguments = seat_arguments(
@@ -278,21 +278,21 @@ pub fn confirmation(
 ) -> Confirmation {
     let here = computer.name();
     let mut lines = vec![if session.is_alive() {
-        format!("A sessão para no {here} e sai da lista.")
+        format!("O agente para no {here} e sai da lista.")
     } else {
-        format!("A sessão já não está rodando no {here}. Ela sai da lista.")
+        format!("O agente já não está rodando no {here}. Ele sai da lista.")
     }];
-    lines.push("A conversa fica guardada: o claude --resume ainda acha a sessão.".to_owned());
-    lines.push("Se ela abriu um worktree e não há nada sem push, o worktree sai junto.".to_owned());
+    lines.push("A conversa fica guardada: dá pra voltar a ela com claude --resume.".to_owned());
+    lines.push("Se ele abriu um worktree e não há nada sem push, o worktree sai junto.".to_owned());
     if let Some(seat) = seat {
         lines.push(format!(
-            "O assento de @{} no canal {} fica livre, e o canal não acorda a sessão.",
+            "O assento de @{} no canal {} fica livre, e o canal não acorda o agente.",
             seat.handle, seat.channel
         ));
     }
     let verb = action(session);
     Confirmation {
-        title: format!("{verb} a sessão {}?", label(session)),
+        title: format!("{verb} o agente {}?", label(session)),
         action: verb.to_owned(),
         message: lines.join(" "),
     }
@@ -312,7 +312,7 @@ fn stuck_seat(held: &HeldSeat, computer: Computer, why: &SessionError) -> String
         Computer::Windows => "no PowerShell do Windows",
     };
     format!(
-        "O assento de @{} ficou segurado, sem sessão ({why}). Pra soltar, rode {place}: {}",
+        "O assento de @{} ficou segurado, sem agente ({why}). Pra soltar, rode {place}: {}",
         held.handle,
         release_command(&held.channel, &held.handle, computer)
     )
@@ -321,14 +321,14 @@ fn stuck_seat(held: &HeldSeat, computer: Computer, why: &SessionError) -> String
 pub fn notice(outcome: &EndOutcome, session: &Session, computer: Computer) -> String {
     let name = label(session);
     let mut text = match &outcome.state {
-        EndState::Removed => format!("A sessão {name} saiu da lista do {}.", computer.name()),
+        EndState::Removed => format!("O agente {name} saiu da lista do {}.", computer.name()),
         EndState::StoppedButListed(why) => {
-            format!("A sessão {name} parou, mas continua na lista: {why}")
+            format!("O agente {name} parou, mas continua na lista: {why}")
         }
         EndState::Failed(error) if session.is_alive() => {
-            format!("Não parei a sessão {name}: {error}")
+            format!("Não parei o agente {name}: {error}")
         }
-        EndState::Failed(error) => format!("Não tirei a sessão {name} da lista: {error}"),
+        EndState::Failed(error) => format!("Não tirei o agente {name} da lista: {error}"),
     };
     if let Some(handle) = &outcome.freed_seat {
         text.push_str(&format!(" O assento de @{handle} ficou livre."));
@@ -350,7 +350,7 @@ pub async fn seat_of(kiwi: &Kiwi, session: &Session) -> Result<Option<ChannelSea
 pub async fn end(sessions: &Sessions, kiwi: &Kiwi, session: &Session) -> EndOutcome {
     let Some(id) = short_id(session).filter(|_| can_end(session)) else {
         return EndOutcome::failed(SessionError::Invalid(
-            "Essa sessão não tem um id que a Bridge reconheça.".to_owned(),
+            "Esse agente não tem um id que a Bridge reconheça.".to_owned(),
         ));
     };
     let alive = session.is_alive();
@@ -391,13 +391,13 @@ async fn hold_seat(
     alive: bool,
 ) -> Result<Option<HeldSeat>, SessionError> {
     let untouched = if alive {
-        "A sessão não parou"
+        "O agente não parou"
     } else {
-        "A sessão continua na lista"
+        "O agente continua na lista"
     };
     let seat = seat_of(kiwi, session).await.map_err(|error| {
         SessionError::Failed(format!(
-            "Não li os assentos do canal ({error}). {untouched}, pra o canal não acordá-la depois."
+            "Não li os assentos do canal ({error}). {untouched}, pra o canal não acordá-lo depois."
         ))
     })?;
     let Some(seat) = seat else {

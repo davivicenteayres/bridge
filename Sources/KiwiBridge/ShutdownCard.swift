@@ -147,7 +147,7 @@ struct ShutdownCard: View {
             default: "Windows sem resposta"
             }
         let open = model.macTerminalAgents.count
-        let terminal = open == 0 ? "" : " As \(open) abertas num terminal ficam como estão."
+        let terminal = open == 0 ? "" : " Os \(open) abertos num terminal ficam como estão."
         return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta.\(terminal)"
     }
 
@@ -158,11 +158,11 @@ struct ShutdownCard: View {
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
         if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
-        parts.append("São as sessões em segundo plano (claude --bg), inclusive as do Channels.")
+        parts.append("São os agentes em segundo plano (claude --bg), inclusive as do Channels.")
         if !model.macTerminalAgents.isEmpty {
-            parts.append("Ficam ligadas as abertas num terminal: \(names(model.macTerminalAgents)).")
+            parts.append("Ficam ligados os abertos num terminal: \(names(model.macTerminalAgents)).")
         }
-        parts.append("O assento de cada uma no canal fica guardado e volta no \"Retomar\".")
+        parts.append("O assento de cada um no canal fica guardado e volta no \"Retomar\".")
         parts.append(MacParker.turnNote(waitSeconds: Int(MacParker.defaultWaitLimit.components.seconds)))
         return parts.joined(separator: "\n\n")
     }

@@ -136,7 +136,7 @@ impl World {
                 let dies = self.resume_dies.contains(id);
                 let copies = self.resume_copies.contains(id);
                 let Some(live) = self.sessions.iter_mut().find(|l| l.session_id == *id) else {
-                    return CommandResult::failure(1, "sessão desconhecida");
+                    return CommandResult::failure(1, "agente desconhecido");
                 };
                 if dies {
                     live.failed = true;
@@ -345,7 +345,7 @@ async fn freeing_parks_every_open_session_holds_the_seat_and_stops_what_runs() {
     assert!(ok, "{events:?}");
     assert_eq!(
         finished(&events),
-        "O Windows está livre · 2 sessões guardadas"
+        "O Windows está livre · 2 agentes guardados"
     );
     assert_eq!(
         events.first(),
@@ -424,7 +424,7 @@ async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_th
     assert!(ok, "{events:?}");
     assert_eq!(
         finished(&events),
-        "O Windows voltou ao trabalho: 2 sessões retomadas"
+        "O Windows voltou ao trabalho: 2 agentes retomados"
     );
     assert!(!setup.store.exists());
 
@@ -472,7 +472,7 @@ async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_th
         .position(|c| c.arguments.contains(&"bind".to_owned()));
     assert!(
         resumed_at < bound_at,
-        "o assento volta depois da sessão: {calls:?}"
+        "o assento volta depois do agente: {calls:?}"
     );
 
     let history = setup.history.load();
@@ -609,7 +609,7 @@ async fn cancelling_after_the_seat_is_held_gives_it_back_and_stops_nothing() {
     let setup = build(world, true);
     let (ok, events) = run_with(&setup, GAME, &cancel).await;
     assert!(!ok);
-    assert_eq!(finished(&events), "Cancelado: nenhuma sessão foi parada");
+    assert_eq!(finished(&events), "Cancelado: nenhum agente foi parado");
     assert!(events.contains(&ModeEvent::Output {
         step: ModeStep::HoldSeats,
         text: "devolvido: @wren".to_owned()
@@ -641,7 +641,7 @@ async fn a_session_that_does_not_come_back_stays_in_the_journal() {
     assert!(!ok);
     assert_eq!(
         finished(&events),
-        "1 de 2 retomadas; 1 sessão não voltou e fica guardada pra tentar de novo"
+        "1 de 2 retomados; 1 agente não voltou e fica guardado pra tentar de novo"
     );
     let left: Vec<String> = setup
         .store
@@ -652,7 +652,7 @@ async fn a_session_that_does_not_come_back_stays_in_the_journal() {
         .unwrap_or_default();
     assert_eq!(left, [REVIEWER]);
     assert!(
-        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w.starts_with("1 de 2 retomadas; web-server-rev: "))
+        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w.starts_with("1 de 2 retomados; web-server-rev: "))
     );
 }
 
@@ -666,14 +666,14 @@ async fn a_resume_that_exits_well_but_leaves_the_session_failed_does_not_count()
     assert!(!ok);
     assert_eq!(
         finished(&events),
-        "1 de 2 retomadas; 1 sessão não voltou e fica guardada pra tentar de novo"
+        "1 de 2 retomados; 1 agente não voltou e fica guardado pra tentar de novo"
     );
     assert!(events.iter().any(|event| matches!(event,
         ModeEvent::Output { text, .. }
-            if text == "não voltou: web-server-rev: o Claude Code marcou a sessão como falha"
+            if text == "não voltou: web-server-rev: o Claude Code marcou o agente como falha"
     )));
     assert!(
-        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w == "1 de 2 retomadas; web-server-rev não voltou: o Claude Code marcou a sessão como falha")
+        matches!(last_state(&events, ModeStep::ResumeSessions), Some(StepState::Warning(w)) if w == "1 de 2 retomados; web-server-rev não voltou: o Claude Code marcou o agente como falha")
     );
     let left: Vec<String> = setup
         .store
@@ -707,7 +707,7 @@ async fn a_copy_of_a_session_that_is_not_running_is_the_one_that_came_back() {
     let (ok, events) = run(&setup, ModeTarget::Code).await;
     assert!(ok, "{events:?}");
     assert!(events.iter().any(|event| matches!(event,
-        ModeEvent::Output { text, .. } if text == "retomada: side-project-b1"
+        ModeEvent::Output { text, .. } if text == "retomado: side-project-b1"
     )));
     let calls: Vec<Call> = setup.runner.calls().into_iter().skip(before).collect();
     assert!(!words(&calls, CLAUDE).iter().any(|w| w.starts_with("stop")));

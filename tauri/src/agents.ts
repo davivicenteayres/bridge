@@ -279,7 +279,7 @@ export function shownWords(shown: Shown): string {
     case "asleep":
       return "dormindo";
     case "stopped":
-      return "parada";
+      return "parado";
     case "failed":
       return "falhou";
     case "unknown":
@@ -304,9 +304,9 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
 }
 
 export function sessionCount(background: number, terminal: number): string {
-  const sessions = background === 1 ? "1 sessão" : `${background} sessões`;
+  const sessions = background === 1 ? "1 agente" : `${background} agentes`;
   if (terminal > 0) return `${sessions} · ${terminal} num terminal`;
-  return background === 0 ? "nenhuma sessão" : sessions;
+  return background === 0 ? "nenhum agente" : sessions;
 }
 
 export type Tally = { name: string; agents: number };
@@ -327,7 +327,7 @@ export function copyChoices(line: AgentLine): Copy[] {
   const choices: (Copy | null)[] = [
     line.attachCommand ? { label: "Copiar comando de abrir", text: line.attachCommand } : null,
     { label: "Copiar a pasta", text: line.folder },
-    line.sessionId ? { label: "Copiar sessão do Claude", text: line.sessionId } : null,
+    line.sessionId ? { label: "Copiar o id da conversa", text: line.sessionId } : null,
     line.resumeCommand ? { label: "Copiar comando de retomar", text: line.resumeCommand } : null,
   ];
   return choices.filter((choice): choice is Copy => choice !== null);
@@ -411,7 +411,7 @@ export function useAgents(
       if (line.sessionId)
         void act(line, async () => {
           await invoke("resume_agent", { sessionId: line.sessionId });
-          return { text: "Retomada.", problem: false };
+          return { text: "Retomado.", problem: false };
         });
     },
     terminal: (line) => {

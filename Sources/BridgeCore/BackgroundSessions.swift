@@ -118,7 +118,7 @@ public struct StartedSession: Sendable, Equatable {
     public var isCopy: Bool { copyOf != nil }
 
     public func copyNotStopped(_ error: SessionError) -> String {
-        "o Claude abriu uma cópia (\(shortID)) em vez de retomar a sessão, e a cópia não parou: \(error)"
+        "o Claude abriu uma cópia (\(shortID)) em vez de retomar o agente, e a cópia não parou: \(error)"
     }
 }
 
@@ -168,8 +168,8 @@ public enum SessionError: Error, Sendable, Equatable, CustomStringConvertible {
         case .unreachable: "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?"
         case .claudeMissing: "Não achei o Claude Code nesse computador."
         case .folderMissing(let folder): "A pasta \(folder) não existe nesse computador."
-        case .stillRunning(let id): "A sessão \(id) ainda está rodando: retomar agora criaria uma cópia."
-        case .notFound(let id): "Não achei a sessão \(id)."
+        case .stillRunning(let id): "O agente \(id) ainda está rodando: retomar agora criaria uma cópia."
+        case .notFound(let id): "Não achei o agente \(id)."
         case .timedOut(let what): "\(what) passou do tempo."
         case .failed(let why): why
         }
@@ -219,7 +219,7 @@ public struct BackgroundSessions: Sendable {
 
     public func list() async -> BackgroundSessionList {
         let result = await claude(["agents", "--json", "--all"], in: nil, timeout: config.listTimeout)
-        if let error = Self.error(result, doing: "A lista de sessões") {
+        if let error = Self.error(result, doing: "A lista de agentes") {
             return BackgroundSessionList(device: device, problem: error.description)
         }
         guard let sessions = Self.parseList(result.stdout) else {
@@ -235,11 +235,11 @@ public struct BackgroundSessions: Sendable {
             return .failure(.invalid(problem))
         }
         let arguments = ["--bg", "--name", request.name] + request.options + (request.prompt.map { [$0] } ?? [])
-        return await launch(arguments, in: request.folder, doing: "Abrir a sessão") { $0.name == request.name && $0.isAlive }
+        return await launch(arguments, in: request.folder, doing: "Abrir o agente") { $0.name == request.name && $0.isAlive }
     }
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid("Sessão inválida: \(request.sessionID)")) }
+        guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid("Agente inválida: \(request.sessionID)")) }
         if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.nameProblem) {
             return .failure(.invalid(problem))
         }
@@ -252,7 +252,7 @@ public struct BackgroundSessions: Sendable {
         let named = request.name.map { ["--name", $0] } ?? []
         let flags = known == nil ? named + request.options : []
         let arguments = ["--resume", request.sessionID, "--bg"] + flags + [request.message]
-        let result = await launch(arguments, in: folder, doing: "Retomar a sessão") { $0.sessionID == request.sessionID && $0.isAlive }
+        let result = await launch(arguments, in: folder, doing: "Retomar o agente") { $0.sessionID == request.sessionID && $0.isAlive }
         guard case .success(var started) = result else { return result }
         if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {
             started.sessionID = request.sessionID
@@ -264,12 +264,12 @@ public struct BackgroundSessions: Sendable {
     }
 
     public func stop(_ id: String) async -> SessionError? {
-        guard Self.isValidShortID(id) else { return .invalid("Sessão inválida: \(id)") }
-        return Self.error(await claude(["stop", id], in: nil, timeout: config.stopTimeout), doing: "Parar a sessão")
+        guard Self.isValidShortID(id) else { return .invalid("Agente inválida: \(id)") }
+        return Self.error(await claude(["stop", id], in: nil, timeout: config.stopTimeout), doing: "Parar o agente")
     }
 
     public func stopAll() async -> SessionError? {
-        Self.error(await claude(["daemon", "stop", "--any"], in: nil, timeout: config.stopAllTimeout), doing: "Desligar as sessões")
+        Self.error(await claude(["daemon", "stop", "--any"], in: nil, timeout: config.stopAllTimeout), doing: "Desligar os agentes")
     }
 
     func launch(
@@ -296,11 +296,11 @@ public struct BackgroundSessions: Sendable {
             if let session = await list().sessions.first(where: opened), let shortID = session.shortID {
                 return .success(StartedSession(shortID: shortID, name: session.name))
             }
-            return .failure(.failed("\(what) passou do tempo e a sessão não apareceu na lista. Confira a lista antes de tentar de novo."))
+            return .failure(.failed("\(what) passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."))
         }
         if let error = Self.error(result, doing: what, folder: folder) { return .failure(error) }
         guard let started = Self.parseStarted(result.stdout) else {
-            return .failure(.failed("\(what): o Claude Code não disse qual sessão abriu."))
+            return .failure(.failed("\(what): o Claude Code não disse qual agente abriu."))
         }
         return .success(started)
     }
@@ -497,7 +497,7 @@ public struct BackgroundSessions: Sendable {
     }
 
     static func nameProblem(_ name: String) -> String? {
-        isValidShortID(name) ? nil : "Nome de sessão inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
+        isValidShortID(name) ? nil : "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
     }
 
     func folderProblem(_ folder: String) -> String? {
@@ -517,10 +517,10 @@ public struct BackgroundSessions: Sendable {
     }
 
     static func promptProblem(_ prompt: String) -> String? {
-        if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "O recado da sessão está vazio." }
-        if prompt.count > maxPrompt { return "O recado da sessão passou de \(maxPrompt) caracteres." }
-        if prompt.hasPrefix("-") { return "O recado da sessão não pode começar com -." }
-        if hasControl(prompt, allowing: ["\n", "\t"]) { return "O recado da sessão tem um caractere de controle." }
+        if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "O recado do agente está vazio." }
+        if prompt.count > maxPrompt { return "O recado do agente passou de \(maxPrompt) caracteres." }
+        if prompt.hasPrefix("-") { return "O recado do agente não pode começar com -." }
+        if hasControl(prompt, allowing: ["\n", "\t"]) { return "O recado do agente tem um caractere de controle." }
         return nil
     }
 

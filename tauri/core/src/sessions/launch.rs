@@ -28,11 +28,11 @@ impl std::fmt::Display for Refusal {
             Self::NoFolder => f.write_str("Escolha a pasta do projeto."),
             Self::ListUnread(why) => write!(
                 f,
-                "Não consegui conferir as sessões que já rodam nesse computador, então não abri nada: {why}"
+                "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: {why}"
             ),
             Self::NameTaken(name) => write!(
                 f,
-                "Já existe uma sessão rodando com o nome {name} nesse computador. Escolha outro nome."
+                "Já existe um agente rodando com o nome {name} nesse computador. Escolha outro nome."
             ),
         }
     }
@@ -81,7 +81,7 @@ fn clean(text: &str) -> String {
         .take(48)
         .collect();
     if short.is_empty() {
-        "sessao".to_owned()
+        "agente".to_owned()
     } else {
         short
     }
@@ -181,7 +181,7 @@ pub fn needs_bypass_accept(error: &SessionError) -> bool {
 
 pub fn home_folder_text(computer: Computer) -> String {
     format!(
-        "O Claude Code não guarda confiança pra pasta pessoal do {}, então não abre sessão em segundo plano nela. Escolha a pasta de um projeto.",
+        "O Claude Code não guarda confiança pra pasta pessoal do {}, então não abre agente em segundo plano nela. Escolha a pasta de um projeto.",
         computer.name()
     )
 }

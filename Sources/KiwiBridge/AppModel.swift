@@ -222,7 +222,7 @@ final class AppModel {
         var run = ParkRunState(kind: .resume)
         run.rows = parked.map {
             ParkRunState.Row(
-                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "sessão", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
+                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "agente", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
         }
         parkRun = run
         Task {
@@ -341,10 +341,10 @@ final class AppModel {
         case .windows:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
-            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver a sessão \(session.label)."
+            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver o agente \(session.label)."
         case .mac:
             guard !isDemo else {
-                sessionNotice = "Na demonstração nada abre. No app de verdade, a sessão \(session.label) abriria no terminal padrão."
+                sessionNotice = "Na demonstração nada abre. No app de verdade, o agente \(session.label) abriria no terminal padrão."
                 return
             }
             switch service.attachFile(for: id) {
@@ -362,7 +362,7 @@ final class AppModel {
     func goToTerminal(_ agent: Agent) async {
         guard agent.isInTerminal else { return }
         guard !isDemo else {
-            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal dessa sessão viria pra frente."
+            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal desse agente viria pra frente."
             return
         }
         terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
@@ -385,7 +385,7 @@ final class AppModel {
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
                 sessionsRead[computer] = nil
-                sessionNotice = "A sessão \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                sessionNotice = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
                 Task { await refresh() }
                 return .started
             case .failure(let error):

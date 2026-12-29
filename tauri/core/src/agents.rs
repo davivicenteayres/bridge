@@ -161,7 +161,7 @@ pub fn label(session: &Session) -> String {
         .clone()
         .filter(|name| !name.is_empty())
         .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| "sessão".to_owned())
+        .unwrap_or_else(|| "agente".to_owned())
 }
 
 fn line(session: &Session, computer: Computer, seats: Option<&ChannelSeats>) -> AgentLine {

@@ -218,8 +218,8 @@ final class FakeCheck: Sendable {
     func check(_ command: Elo.Command) -> Result<Elo.Checked, Elo.Failure> {
         switch command {
         case .sessionStop(let session):
-            guard known.withLock({ $0.contains(session) }) else { return .failure(Elo.Failure(.notFound, "Não achei a sessão.")) }
-            return .success(Elo.Checked(summary: ["Parar a sessão side-project-b1 no Mac"]))
+            guard known.withLock({ $0.contains(session) }) else { return .failure(Elo.Failure(.notFound, "Não achei o agente.")) }
+            return .success(Elo.Checked(summary: ["Parar o agente side-project-b1 no Mac"]))
         default:
             return .success(Elo.Checked(summary: ["Desligar tudo no Mac"]))
         }
@@ -316,7 +316,7 @@ struct TestHelloKey {
         let line = await challenge(talk)
         let result = try #require(try JSONDecoder().decode(Challenged.self, from: Data(line.utf8)).result)
         #expect(result.nonce.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil)
-        #expect(result.summary == ["Parar a sessão side-project-b1 no Mac"])
+        #expect(result.summary == ["Parar o agente side-project-b1 no Mac"])
     }
 
     @Test func withoutARegisteredKeyThereIsNoChallenge() async throws {

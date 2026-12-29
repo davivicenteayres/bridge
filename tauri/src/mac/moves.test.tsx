@@ -306,8 +306,8 @@ test("on the Mac, the Ponte's button stays as it was", () => {
 
 test("the Mac card in Agentes stops a background session and turns the whole Mac off", () => {
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
-  expect(html).toContain('aria-label="Parar a sessão web-server-exp no Mac"');
-  expect(html).not.toContain("Parar a sessão notas");
+  expect(html).toContain('aria-label="Parar o agente web-server-exp no Mac"');
+  expect(html).not.toContain("Parar o agente notas");
   expect(plain(html)).toContain("Desligar tudo");
   expect(plain(html)).not.toContain("Religar o Mac");
 });
@@ -345,7 +345,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
   const html = renderToStaticMarkup(
     <AgentsTab here={windows} actions={nothing} agents={agents} mac={view()} moves={moves()} />,
   );
-  expect(html).toContain('aria-label="Mandar a sessão side-project-b1 pro Mac"');
+  expect(html).toContain('aria-label="Mandar o agente side-project-b1 pro Mac"');
   const onTheMac = renderToStaticMarkup(
     <AgentsTab
       here={onMac}
@@ -357,7 +357,7 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
   expect(onTheMac).not.toContain("pro Mac");
 });
 
-test("the Mac header's button sits on the right, like + Sessão on the Windows", () => {
+test("the Mac header's button sits on the right, like + Agente on the Windows", () => {
   const html = renderToStaticMarkup(<AwayCard computer="mac" mac={view()} moves={moves()} />);
   expect(html).toMatch(
     /<button[^>]*class="capsule small head-move danger"[^>]*>Desligar tudo<\/button>/,
@@ -404,12 +404,12 @@ test("turning the Mac off asks first, like the Mac: wait for a safe point or sto
 });
 
 test("the choice says what stops and what stays, and both kinds ask the Mac for mac.park", () => {
-  expect(parkMessage(2, 1, 180)).toStartWith("As 2 sessões em segundo plano do Mac param");
-  expect(parkMessage(2, 1, 180)).toContain("A aberta num terminal fica ligada.");
+  expect(parkMessage(2, 1, 180)).toStartWith("Os 2 agentes em segundo plano do Mac param");
+  expect(parkMessage(2, 1, 180)).toContain("O aberto num terminal fica ligado.");
   expect(parkMessage(1, 3, 180)).toStartWith(
-    "A sessão em segundo plano do Mac para, e o assento dela",
+    "O agente em segundo plano do Mac para, e o assento dele",
   );
-  expect(parkMessage(1, 3, 180)).toContain("As 3 abertas num terminal ficam ligadas.");
+  expect(parkMessage(1, 3, 180)).toContain("Os 3 abertos num terminal ficam ligados.");
   expect(parkMessage(1, 0, 180)).not.toContain("terminal");
   expect(parkMessage(1, 0, 180)).toContain('Com "agora", todos param na hora.');
   expect(actionOf.parkNow).toBe("mac.park");

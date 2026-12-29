@@ -101,7 +101,7 @@ impl MacMove {
     }
 
     pub fn what(&self, name: Option<&str>) -> String {
-        let who = name.unwrap_or("a sessão");
+        let who = name.unwrap_or("o agente");
         match self {
             Self::ToWindows { .. } => format!("Trazer {who} pra cá"),
             Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
@@ -112,8 +112,8 @@ impl MacMove {
             Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
             Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
             Self::Start(start) => match name {
-                Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
-                None => format!("Abrir uma sessão em {} no Mac", start.project),
+                Some(preset) => format!("Abrir um agente {preset} em {} no Mac", start.project),
+                None => format!("Abrir um agente em {} no Mac", start.project),
             },
         }
     }
@@ -179,18 +179,18 @@ impl MacMover for DemoMover {
 
     fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
         let summary = match command {
-            Command::CrossingToWindows(_) => "A sessão sai do Mac e abre no Windows.",
-            Command::CrossingToWindowsBatch(_) => "As sessões saem do Mac e abrem no Windows.",
-            Command::CrossingToMac(_) => "A sessão sai do Windows e abre no Mac.",
-            Command::SessionStop(_) => "A sessão para no Mac.",
+            Command::CrossingToWindows(_) => "O agente sai do Mac e abre no Windows.",
+            Command::CrossingToWindowsBatch(_) => "Os agentes saem do Mac e abrem no Windows.",
+            Command::CrossingToMac(_) => "O agente sai do Windows e abre no Mac.",
+            Command::SessionStop(_) => "O agente para no Mac.",
             Command::MacPark(Park { now: Some(true) }) => {
-                "As sessões do Mac param já, sem esperar um ponto seguro, e ficam guardadas pra religar."
+                "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
             }
-            Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
+            Command::MacPark(_) => "Os agentes do Mac param e ficam guardados pra religar.",
             Command::BuildApprove(_) => "O Mac roda o build, e o resultado sai no canal.",
             Command::BuildDeny(_) => "O Mac não roda o build, e o canal fica sabendo.",
-            Command::SessionStart(_) => "Uma sessão nova abre em segundo plano no Mac.",
-            _ => "As sessões guardadas voltam a rodar no Mac.",
+            Command::SessionStart(_) => "Um agente novo abre em segundo plano no Mac.",
+            _ => "Os agentes guardados voltam a rodar no Mac.",
         };
         Box::pin(std::future::ready(Ok(Challenge {
             nonce: "A".repeat(43),

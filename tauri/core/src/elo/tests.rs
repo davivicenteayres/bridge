@@ -161,7 +161,7 @@ async fn the_challenge_the_hello_and_the_approved_request_line_up() {
             )
         );
         mac.say(&format!(
-            r#"{{"elo":1,"type":"response","id":"w-1","ok":true,"result":{{"nonce":"{nonce}","summary":["Parar a sessão b1"],"signed":["mac.name:b1"]}}}}"#
+            r#"{{"elo":1,"type":"response","id":"w-1","ok":true,"result":{{"nonce":"{nonce}","summary":["Parar o agente b1"],"signed":["mac.name:b1"]}}}}"#
         ))
         .await;
         assert_eq!(
@@ -179,7 +179,7 @@ async fn the_challenge_the_hello_and_the_approved_request_line_up() {
     };
     let windows_side = async {
         let challenge = client.challenge(&stop()).await.unwrap();
-        assert_eq!(challenge.summary, ["Parar a sessão b1"]);
+        assert_eq!(challenge.summary, ["Parar o agente b1"]);
         assert_eq!(
             text_to_sign(&stop(), &challenge).unwrap(),
             format!(

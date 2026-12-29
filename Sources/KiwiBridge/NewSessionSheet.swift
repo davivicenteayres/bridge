@@ -48,7 +48,7 @@ struct NewSessionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Nova sessão no \(computer.name)").scaledFont(.title2) { $0.bold() }
+                Text("Novo agente no \(computer.name)").scaledFont(.title2) { $0.bold() }
                 Text("Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.").foregroundStyle(.secondary)
             }
 
@@ -92,7 +92,7 @@ struct NewSessionSheet: View {
                             .scaledFont(.callout)
                             .frame(height: 84)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                        Text("É a primeira coisa que a sessão lê. A Bridge não guarda o convite.")
+                        Text("É a primeira coisa que o agente lê. A Bridge não guarda o convite.")
                             .scaledFont(.caption)
                             .foregroundStyle(.secondary)
                     }

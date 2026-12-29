@@ -11,8 +11,8 @@ export type StartForm = {
 };
 
 export const startTexts = {
-  button: "Sessão",
-  title: "Nova sessão no Mac",
+  button: "Agente",
+  title: "Novo agente no Mac",
   lead: "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora.",
   preset: "Preset",
   project: "Projeto",
@@ -21,13 +21,13 @@ export const startTexts = {
   nick: "Apelido no canal",
   nickHint: "o do convite",
   invite: "Convite do canal",
-  inviteNote: "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
+  inviteNote: "É a primeira coisa que o agente lê. A Bridge não guarda o convite.",
   open: "Abrir",
   cancel: "Cancelar",
   badName:
     "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.",
   badNick: "O apelido usa só letras minúsculas, números e hífen, até 32.",
-  failed: "A Bridge não conseguiu pedir a sessão ao Mac.",
+  failed: "A Bridge não conseguiu pedir o agente ao Mac.",
 };
 
 export function canStart(mac: MacView | null): boolean {

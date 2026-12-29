@@ -65,7 +65,7 @@ fn an_offered_preset_and_project_become_the_start_with_the_pasted_join() {
     assert_eq!(join.nick, "b1");
     assert_eq!(
         planned.kind.what(Some(&planned.preset_name)),
-        "Abrir uma sessão Builder em work/side-project no Mac"
+        "Abrir um agente Builder em work/side-project no Mac"
     );
     assert!(planned.kind.offered(&["session.start".to_owned()]));
     assert!(!planned.kind.offered(&["session.stop".to_owned()]));
@@ -176,12 +176,12 @@ fn a_bad_name_or_invite_is_said_in_words_without_the_invite() {
 #[test]
 fn the_outcome_becomes_the_sheet_answer() {
     let done = answer_of(MoveOutcome::Done(
-        r#"{"shortID":"abcd1234","name":"b-side-project-2","note":"A sessão abriu."}"#.to_owned(),
+        r#"{"shortID":"abcd1234","name":"b-side-project-2","note":"O agente abriu."}"#.to_owned(),
     ));
     assert!(done.opened);
-    assert_eq!(done.note, "A sessão abriu.");
+    assert_eq!(done.note, "O agente abriu.");
     let named = answer_of(MoveOutcome::Done(r#"{"name":"b1-x"}"#.to_owned()));
-    assert_eq!(named.note, "A sessão b1-x abriu no Mac.");
+    assert_eq!(named.note, "O agente b1-x abriu no Mac.");
     assert_eq!(answer_of(MoveOutcome::Done("{}".to_owned())).note, OPENED);
     for (outcome, words) in [
         (MoveOutcome::NotOffered, NO_START),
@@ -206,6 +206,6 @@ fn a_debug_print_of_the_start_never_shows_the_invite() {
     assert!(printed.contains("kc-abc-def"));
     assert_eq!(
         planned.kind.what(None),
-        "Abrir uma sessão em work/side-project no Mac"
+        "Abrir um agente em work/side-project no Mac"
     );
 }

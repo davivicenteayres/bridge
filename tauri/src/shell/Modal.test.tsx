@@ -28,11 +28,11 @@ test("every confirmation and sheet opens through the Modal, which goes to the bo
 test("with no page around, the Modal draws the dialog in place, with the class it was given", () => {
   const html = renderToStaticMarkup(
     <Modal className="ask-dialog sheet-dialog" onCancel={() => undefined}>
-      <p>Parar a sessão side-project-b1?</p>
+      <p>Parar o agente side-project-b1?</p>
     </Modal>,
   );
   expect(html).toBe(
-    '<dialog class="ask-dialog sheet-dialog"><p>Parar a sessão side-project-b1?</p></dialog>',
+    '<dialog class="ask-dialog sheet-dialog"><p>Parar o agente side-project-b1?</p></dialog>',
   );
   expect(renderToStaticMarkup(<Modal onCancel={() => undefined}>x</Modal>)).toBe(
     '<dialog class="ask-dialog">x</dialog>',

@@ -28,7 +28,7 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         #expect(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [name, "\(name)-2"]) == "\(name)-3")
         #expect(SessionLaunch.suggestName(preset: builder, folder: #"C:\Users\dev\code\web server"#, taken: []) == "\(builder.shortcut)-web-server")
         #expect(BackgroundSessions.nameProblem(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/ação & cia", taken: [])) == nil)
-        #expect(SessionLaunch.clean("---") == "sessao")
+        #expect(SessionLaunch.clean("---") == "agente")
     }
 
     @Test func theInviteIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
@@ -78,8 +78,8 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     }
 
     @Test func onlyTheNotTrustedErrorAsksForTrust() {
-        #expect(SessionLaunch.needsTrust(.failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run `claude` in /Users/dev/code once")))
-        #expect(!SessionLaunch.needsTrust(.failed("Abrir a sessão saiu com erro 1: outra coisa")))
+        #expect(SessionLaunch.needsTrust(.failed("Abrir o agente saiu com erro 1: Workspace not trusted. Run `claude` in /Users/dev/code once")))
+        #expect(!SessionLaunch.needsTrust(.failed("Abrir o agente saiu com erro 1: outra coisa")))
         #expect(!SessionLaunch.needsTrust(.claudeMissing))
         #expect(!SessionLaunch.needsTrust(.unreachable))
     }
@@ -114,16 +114,16 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     }
 
     static let bypassRefused = SessionError.failed(
-        "Abrir a sessão saiu com erro 1: --bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively."
+        "Abrir o agente saiu com erro 1: --bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively."
     )
 
     @Test func theBypassDisclaimerErrorAsksThePersonToAcceptItOnce() {
         #expect(SessionLaunch.needsBypassAccept(Self.bypassRefused))
         #expect(SessionLaunch.personStep(for: Self.bypassRefused) == .acceptBypass)
         #expect(
-            SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run `claude` in the folder once")) == .trustFolder)
-        #expect(SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: read the disclaimer in the docs")) == nil)
-        #expect(SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: outra coisa")) == nil)
+            SessionLaunch.personStep(for: .failed("Abrir o agente saiu com erro 1: Workspace not trusted. Run `claude` in the folder once")) == .trustFolder)
+        #expect(SessionLaunch.personStep(for: .failed("Abrir o agente saiu com erro 1: read the disclaimer in the docs")) == nil)
+        #expect(SessionLaunch.personStep(for: .failed("Abrir o agente saiu com erro 1: outra coisa")) == nil)
         #expect(SessionLaunch.personStep(for: .claudeMissing) == nil)
         #expect(SessionLaunch.personStep(for: .unreachable) == nil)
         #expect(!SessionLaunch.needsTrust(Self.bypassRefused))
@@ -166,7 +166,7 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     @Test func theAcceptStepSaysWhatItUnlocks() {
         let why = SessionLaunch.PersonStep.acceptBypass.why(on: .windows)
         #expect(why.contains("sem pedir confirmação"))
-        #expect(why.contains("todas as sessões sem confirmação desse computador"))
+        #expect(why.contains("todos os agentes sem confirmação desse computador"))
         #expect(why.contains("preset sem o ⚡"))
     }
 

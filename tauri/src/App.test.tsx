@@ -111,7 +111,7 @@ test("Ajustes has one card per group, in order, and the connection names the oth
   const groups = [...page.matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1]);
   expect(groups).toEqual([
     "Neste Windows",
-    "Sessões",
+    "Agentes",
     "Ponte",
     "Nunca sai daqui",
     "Pastas dos projetos",
