@@ -15,6 +15,8 @@ final class FakeCrossingOps: CrossingOps {
         var relation: ConversationRelation?
         var commitWarning: String?
         var seatProblems: [String?] = []
+        var joined: [JoinedSeat?] = []
+        var seatOnWindows = true
     }
     let state = Mutex(State())
     var calls: [String] { state.withLock { $0.calls } }
@@ -50,11 +52,29 @@ final class FakeCrossingOps: CrossingOps {
     }
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
         try call("preflight")
-        return Self.files
+        return Self.files.filter { agent.seat != nil || $0.kind == .conversation }
     }
-    func seatProblem(_ agent: CrossingAgent, on device: SessionDevice) async -> String? {
+    func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat? {
         state.withLock { s in
-            s.calls.append("seated?\(device.rawValue)")
+            s.calls.append("joined?")
+            return s.joined.count > 1 ? s.joined.removeFirst() : s.joined.first ?? nil
+        }
+    }
+    func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool {
+        state.withLock { s in
+            s.calls.append("winSeat?")
+            return s.seatOnWindows
+        }
+    }
+    func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? {
+        guard agent.joinedOnMac else { return nil }
+        try call("holdMac:\(agent.handle)")
+        return "tok-mac-0123456789abcdef"
+    }
+    func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) { try call("bindMac:\(token)") }
+    func seatProblem(_ agent: CrossingAgent) async -> String? {
+        state.withLock { s in
+            s.calls.append("seated?")
             return s.seatProblems.isEmpty ? nil : s.seatProblems.removeFirst()
         }
     }

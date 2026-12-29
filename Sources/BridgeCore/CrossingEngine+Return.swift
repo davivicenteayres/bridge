@@ -143,7 +143,7 @@ extension CrossingEngine {
         let a = r.traveller
         var problems: [String] = []
         let running = ReturnStep.allCases.first { !back.done.contains($0) }
-        let partial = running.map { [.preflight, .stopOnMac, .bindSeat, .cleanUp].contains($0) ? [] : [$0] } ?? []
+        let partial = running.map { [.preflight, .bindSeat, .cleanUp].contains($0) ? [] : [$0] } ?? []
         let steps = Array((back.done + partial).reversed())
         if steps.contains(.moveConversation), let why = await undoBlocker(r) { return [why] }
         for name in steps {
@@ -153,13 +153,13 @@ extension CrossingEngine {
                 case .preflight, .cleanUp:
                     break
                 case .stopOnMac:
-                    let started: Result<String, CrossingError>
-                    do { started = .success(try await ops.startOnMac(a, prompt: a.stayedPrompt)) } catch { started = .failure(error) }
+                    let started: Result<String?, CrossingError>
+                    do { started = .success(try await resumeOnMac(a, midway: running == .stopOnMac)) } catch { started = .failure(error) }
                     if let token = back.macSeatToken {
                         try await ops.bindSeatOnMac(a, token: token)
                         back.macSeatToken = nil
                     }
-                    r.macHandle = try started.get()
+                    if let handle = try started.get() { r.macHandle = handle }
                 case .commitWork:
                     if let code = back.code { try await ops.undoCommitOnMac(a, code) }
                 case .sendCode:
@@ -190,6 +190,17 @@ extension CrossingEngine {
         try? store.save(r)
         updateSleep()
         return problems
+    }
+
+    private func resumeOnMac(_ a: CrossingAgent, midway: Bool) async throws(CrossingError) -> String? {
+        if midway {
+            switch await ops.aliveOnMac(a) {
+            case true?: return nil
+            case nil: throw .failedBack(.stopOnMac, "não consegui ver se o \(a.handle) ainda roda no Mac")
+            case false?: break
+            }
+        }
+        return try await ops.startOnMac(a, prompt: a.stayedPrompt)
     }
 
     func recoverReturn(_ record: CrossingRecord) async -> [String] {

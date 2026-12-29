@@ -71,7 +71,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
     }
 
     @Test(arguments: [
-        ("pauseMac", [String]()),
+        ("pauseMac", ["alive?"]),
         ("commitMac", ["startStayed"]),
         ("send", ["undoCommitMac", "startStayed"]),
         ("toWindows:key", ["toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
@@ -146,7 +146,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         }
         let result = await task.value
         guard case .failure(.cancelled) = result else { Issue.record("\(result)"); return }
-        #expect(ops.calls == ["versions", "backPreflight"])
+        #expect(ops.calls == ["versions", "backPreflight", "alive?"])
         #expect(store.load(returningAgent.sessionID)?.phase == .arrived)
     }
 

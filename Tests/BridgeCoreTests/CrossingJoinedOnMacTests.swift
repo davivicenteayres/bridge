@@ -1,0 +1,213 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+@Suite struct CrossingJoinedOnMacTests {
+    static let joined = JoinedSeat(
+        handle: "b7", seat: CrossingSeat(channelCode: "mc2-team_1", roomId: "beefbeefbeef", windowsAlias: "team", macAlias: "team"),
+        files: [
+            CrossingFile(kind: .key, windowsPath: ".kiwi/identities/beefbeefbeef/b7.json", macPath: "/m/b7.json"),
+            CrossingFile(kind: .cursor, windowsPath: ".kiwi/cursors/team/b7", macPath: "/m/cursor", optional: true),
+        ])
+    static let token = "tok-mac-0123456789abcdef"
+
+    func arrivedLoose(_ ops: FakeCrossingOps, _ store: CrossingStore) async throws -> (CrossingEngine, String) {
+        ops.state.withLock { $0.joined = [Self.joined] }
+        let engine = backEngine(ops, store)
+        let agent = CrossingWithoutChannelsTests.noSeat()
+        _ = try await arrived(ops, engine, agent)
+        return (engine, agent.sessionID)
+    }
+
+    @Test func theSeatTakenOnTheMacGoesAlongAndTheAgentJoinsOnArrival() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps()
+        let (engine, id) = try await arrivedLoose(ops, store)
+        #expect(await engine.sendBack(id).failureValue == nil)
+        #expect(
+            ops.calls == [
+                "joined?", "versions", "backPreflight", "joined?", "holdMac:b7", "pauseMac", "commitMac", "send", "toWindows:conversation",
+                "toWindows:key", "toWindows:cursor", "startWin", "winSeat?", "finish",
+            ])
+        #expect(store.load(id) == nil)
+    }
+
+    @Test(arguments: ["pauseMac", "commitMac", "send", "toWindows:conversation", "toWindows:key", "toWindows:cursor", "startWin"])
+    func aFailureAnywhereGivesTheSeatBackToTheMac(_ failing: String) async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps(failing: [failing])
+        let (engine, id) = try await arrivedLoose(ops, store)
+        #expect(await engine.sendBack(id).failureValue != nil)
+        #expect(ops.calls.filter { $0 == "bindMac:\(Self.token)" }.count == 1, "\(ops.calls)")
+        #expect(!ops.calls.contains("finish") && !ops.calls.contains { $0.hasPrefix("giveBack") || $0 == "hold" })
+        let record = try #require(store.load(id))
+        #expect(record.phase == .arrived && record.back == nil && record.agent.seat == nil, "a próxima volta lê o assento de novo")
+    }
+
+    @Test func whoDoesNotJoinOnTheWindowsComesBackWithTheKey() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps()
+        let (engine, id) = try await arrivedLoose(ops, store)
+        ops.state.withLock { $0.seatOnWindows = false }
+        guard case .failedBack(.startOnWindows, let why) = await engine.sendBack(id).failureValue else { Issue.record("devia falhar"); return }
+        #expect(why.contains("não voltou ao canal"))
+        let undo = ops.calls.drop { $0 != "stopWin" }
+        #expect(Array(undo.prefix(3)) == ["stopWin", "toMac:cursor", "toMac:key"], "para no Windows antes de tirar a chave: \(ops.calls)")
+        #expect(Array(undo.suffix(2)) == ["startStayed", "bindMac:\(Self.token)"])
+    }
+
+    @Test func aSeatThatChangesDuringTheCheckStopsNothing() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for answers in [[nil, Self.joined], [Self.joined, nil]] as [[JoinedSeat?]] {
+            let ops = FakeCrossingOps()
+            let (engine, id) = try await arrivedLoose(ops, store)
+            ops.state.withLock { $0.joined = answers }
+            guard case .refused(let why, _) = await engine.sendBack(id).failureValue else { Issue.record("devia recusar"); return }
+            #expect(why.contains("entrou ou saiu de um canal"))
+            #expect(!ops.calls.contains("pauseMac") && !ops.calls.contains("holdMac:b7"))
+            store.delete(id)
+        }
+    }
+
+    @Test func aBridgeThatFellWhilePausingLeavesTheAgentAliveWithItsSeat() async throws {
+        for (alive, expected) in [
+            (true, ["alive?", "bindMac:\(Self.token)"]), (false, ["alive?", "startStayed", "bindMac:\(Self.token)"]),
+        ] {
+            let (store, dir) = try tempCrossingStore()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let ops = FakeCrossingOps()
+            let (engine, id) = try await arrivedLoose(ops, store)
+            var record = try #require(store.load(id))
+            record.phase = .returning
+            record.back = WayBack()
+            record.back?.joined = Self.joined
+            record.back?.done = [.preflight]
+            record.back?.macSeatToken = Self.token
+            try store.save(record)
+            ops.state.withLock { $0.aliveOnMac = alive }
+            _ = await engine.recover()
+            #expect(ops.calls == expected)
+            #expect(store.load(id)?.phase == .arrived)
+        }
+    }
+
+    @Test func aBridgeThatFellBeforeTheJoinWasSeenUndoesEverything() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps()
+        let (engine, id) = try await arrivedLoose(ops, store)
+        var record = try #require(store.load(id))
+        record.phase = .returning
+        record.back = WayBack()
+        record.back?.joined = Self.joined
+        record.back?.done = [.preflight, .stopOnMac, .commitWork, .sendCode, .moveConversation, .moveKey, .moveCursor, .bindSeat]
+        record.back?.moved = [.conversation, .key, .cursor]
+        record.back?.macSeatToken = Self.token
+        try store.save(record)
+        _ = await engine.recover()
+        #expect(ops.calls == ["stopWin", "toMac:cursor", "toMac:key", "toMac:conversation", "startStayed", "bindMac:\(Self.token)"])
+        #expect(store.load(id)?.back == nil)
+    }
+
+    func world() async throws -> (NativeWorld, CrossingEngine, URL) {
+        let world = try await NativeWorld(hasKiwi: false)
+        let (engine, dir) = try world.engine()
+        _ = try await engine.cross(world.agent).get()
+        for (path, text) in [
+            (".kiwi/config.json", #"{"channels":{"team":{"roomId":"beefbeefbeef","code":"mc2-team_1"}}}"#),
+            (".kiwi/identities/beefbeefbeef/b7.json", #"{"key":"secreta"}"#), (".kiwi/cursors/team/b7", "41"),
+        ] {
+            let full = "\(world.mac.home)/\(path)"
+            try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            #expect(FileManager.default.createFile(atPath: full, contents: Data(text.utf8)))
+        }
+        world.mac.state.withLock {
+            $0.hasKiwi = true
+            $0.seats = Self.seats(world.agent.sessionID, ["team"])
+        }
+        world.windows.state.withLock {
+            $0.hasKiwi = true
+            $0.joinsOnResume = true
+            $0.seatList = #"{"version":1,"seats":[]}"#
+        }
+        return (world, engine, dir)
+    }
+
+    static func seats(_ session: String, _ channels: [String]) -> String {
+        let list = channels.map { #"{"channel":"\#($0)","handle":"b7","folder":"/x","session":"\#(session)","running":true}"# }
+        return #"{"version":1,"seats":[\#(list.joined(separator: ","))]}"#
+    }
+
+    static let key = ".kiwi/identities/beefbeefbeef/b7.json"
+
+    @Test func thereAndBackWithTheChannelTakenOnTheMac() async throws {
+        let (world, engine, dir) = try await world()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let back = await engine.sendBack(world.agent.sessionID)
+        #expect(back.failureValue == nil, "\(String(describing: back.failureValue))")
+        #expect(world.onWindows(Self.key) && world.onWindows(".kiwi/cursors/team/b7"))
+        #expect(!FileManager.default.fileExists(atPath: "\(world.mac.home)/\(Self.key)"), "a chave nunca fica nos dois")
+        let resumed = world.windows.state.withLock { $0.resumedWith }
+        #expect(resumed.last?.contains("`kiwi join mc2-team_1 --as b7`") == true)
+        #expect(!(resumed + world.windows.log + world.mac.log).contains { $0.contains("secreta") })
+        #expect(!world.windows.log.contains { $0.contains("seat bind") })
+    }
+
+    @Test func whenTheWindowsFailsTheKeyAndTheSeatStayOnTheMac() async throws {
+        let (world, engine, dir) = try await world()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        world.windows.state.withLock { $0.failsResume = true }
+        #expect(await engine.sendBack(world.agent.sessionID).failureValue != nil)
+        #expect(!world.onWindows(Self.key) && !world.onWindows(".kiwi/cursors/team/b7"))
+        #expect(FileManager.default.contents(atPath: "\(world.mac.home)/\(Self.key)") == Data(#"{"key":"secreta"}"#.utf8))
+        #expect(world.mac.log.last == "mac seat bind +token", "\(world.mac.log)")
+    }
+
+    @Test func whatTheBridgeCannotCarryIsRefusedWithTheReason() async throws {
+        let (world, engine, dir) = try await world()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let id = world.agent.sessionID, handle = world.agent.handle
+        func refusal() async -> String? {
+            guard case .refused(let why, _) = await engine.sendBack(id).failureValue else { return nil }
+            return why
+        }
+        world.mac.state.withLock { $0.seats = Self.seats(id, ["team", "outro"]) }
+        #expect(await refusal() == NativeCrossingOps.manyChannels(handle))
+        world.mac.state.withLock { $0.seats = Self.seats(id, ["sumido"]) }
+        #expect(await refusal() == NativeCrossingOps.unknownChannel(handle))
+        world.mac.state.withLock { $0.seats = "oi" }
+        #expect(await refusal()?.hasPrefix("Não consegui ler os assentos do Mac") == true)
+        world.mac.state.withLock { $0.seats = Self.seats(id, ["team"]) }
+        world.windows.state.withLock { $0.hasKiwi = false }
+        #expect(await refusal() != nil, "sem kiwi no Windows não há canal pra voltar")
+        #expect(!world.mac.log.contains("mac stop") && !world.onWindows(Self.key))
+    }
+
+    @Test func aWindowsWhereThatNameIsAnotherChannelKeepsItsReadPosition() async throws {
+        let (world, _, dir) = try await world()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        func kinds() async throws -> [CrossingFile.Kind]? { try await world.ops.joinedSeat(world.agent)?.files.map(\.kind) }
+        #expect(try await kinds() == [.key, .cursor, .seen])
+        world.windows.state.withLock { $0.room = "beefbeefbeef" }
+        #expect(try await kinds() == [.key, .cursor, .seen])
+        world.windows.state.withLock { $0.room = "0123456789ab" }
+        #expect(try await kinds() == [.key])
+    }
+}

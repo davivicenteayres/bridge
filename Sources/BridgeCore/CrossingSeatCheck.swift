@@ -31,7 +31,9 @@ extension NativeCrossingOps {
             device == .windows
             ? await windows.kiwi(ChannelSeats.arguments, in: nil, token: nil) : await macSide.local(macSide.mac.kiwi, ChannelSeats.arguments)
         if let listed = ChannelSeats.parse(r) { return .seats(listed.seats) }
-        let missing = device == .windows ? r.exitCode == WindowsCommands.programMissing : !FileManager.default.fileExists(atPath: macSide.mac.kiwi)
+        let missing =
+            device == .windows
+            ? r.exitCode == WindowsCommands.programMissing : !r.succeeded && !FileManager.default.fileExists(atPath: macSide.mac.kiwi)
         guard missing else { return .unknown(Self.unreadSeats(on: device, r.succeeded ? "formato que não conheço" : MacCrossingSide.why(r))) }
         switch device == .windows ? await windows.usedKiwi() : FileManager.default.fileExists(atPath: macSide.onMac(".kiwi/identities")) {
         case false?: return .seats([])

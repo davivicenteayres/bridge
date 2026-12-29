@@ -33,6 +33,8 @@ final class FakeNativeWindows: NativeWindows {
         var seatList: String?
         var hasKiwi = true
         var usedKiwi: Bool? = false
+        var room: String?
+        var joinsOnResume = false
     }
 
     let disk: String
@@ -64,6 +66,10 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func usedKiwi() async -> Bool? { state.withLock { $0.usedKiwi } }
+
+    func channel(_ alias: String) async -> Result<WindowsCommands.Channel?, CrossingAgentProblem> {
+        .success(state.withLock { $0.room }.map { WindowsCommands.Channel(code: "mc2-outro", roomId: $0) })
+    }
 
     func realGit(_ arguments: [String]) async -> CommandResult {
         await LimitedRunner().run("/usr/bin/env", gitEnv(["-C", repo] + arguments), timeout: .seconds(30))
@@ -172,6 +178,9 @@ final class FakeNativeWindows: NativeWindows {
             guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
+            if s.joinsOnResume {
+                s.seatList = #"{"version":1,"seats":[{"channel":"team","handle":"b7","folder":"x","session":"\#(request.sessionID)","running":true}]}"#
+            }
             s.running = [5151]
             return .success(StartedSession(shortID: "7f3c2a10"))
         }
@@ -190,6 +199,7 @@ final class FakeMac: CommandRunner {
         var resumedWith: [String] = []
         var resumes = 0
         var hasKiwi = true
+        var seats: String?
     }
 
     let home: String
@@ -212,6 +222,7 @@ final class FakeMac: CommandRunner {
                 return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_macmacmacmacmacmacmacmac\n")
             }
             let bound = state.withLock { $0.alive }
+            if let seats = state.withLock({ $0.seats }) { return CommandResult(exitCode: 0, stdout: seats) }
             let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
             return CommandResult(exitCode: 0, stdout: #"{"version":1,"seats":[\#(bound ? seat : "")]}"#)
         }
