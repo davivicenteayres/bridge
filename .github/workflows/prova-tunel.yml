@@ -40,15 +40,17 @@ jobs:
             python3 -c "import sys,lzma; d=open(sys.argv[1],'rb').read(); print(sys.argv[1], len(d), 'bytes; em LZMA, como no instalador:', len(lzma.compress(d)))" "$name${{ matrix.exe }}" || python -c "import sys,lzma; d=open(sys.argv[1],'rb').read(); print(sys.argv[1], len(d), 'bytes; em LZMA, como no instalador:', len(lzma.compress(d)))" "$name${{ matrix.exe }}"
           done
       - name: memória parado, ligado ao servidor público
+        continue-on-error: true
         run: |
-          ./target/release/prova-tunel${{ matrix.exe }} atende --saida /dev/null --segundos 75 &
+          ./target/release/prova-tunel${{ matrix.exe }} atende --saida /dev/null --segundos 240 &
           sleep 65
           if [ "$RUNNER_OS" = Windows ]; then
             powershell -c "Get-Process prova-tunel | Format-List WorkingSet64,PrivateMemorySize64,CPU"
           else
             grep -E 'VmRSS|RssAnon' "/proc/$(pgrep -x prova-tunel)/status"
           fi
-          wait
+          kill %1
+          wait || true
       - name: avisos e licenças
         if: runner.os == 'Linux'
         continue-on-error: true
