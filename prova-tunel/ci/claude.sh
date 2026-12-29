@@ -17,6 +17,7 @@ export ANTHROPIC_BASE_URL=http://127.0.0.1:8123 ANTHROPIC_API_KEY=chave-de-menti
 timeout 60 claude -p --model haiku "PRIMEIRA-MENSAGEM" < /dev/null; echo "claude -p: saída $?"
 echo "== confiar na pasta, pela tela do próprio Claude, num terminal invisível"
 python3 "$here/confia.py"; echo "confiar: saída $?"
+jq -c '.projects | map_values({hasTrustDialogAccepted})' "$HOME/.claude.json"
 timeout 60 claude --bg --name com-mentira --model haiku "PRIMEIRA-MENSAGEM" < /dev/null; echo "claude --bg: saída $?"
 sleep 10
 timeout 30 claude agents --json < /dev/null | tee "$HOME/agentes.json"; echo "saída $?"

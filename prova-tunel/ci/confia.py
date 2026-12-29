@@ -31,7 +31,7 @@ while time.time() - start < 60:
     flat = re.sub(r"\s+", "", re.sub(r"\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][A-Z0-9]|\x1b\][^\x07]*\x07", "", seen))
     for pattern, keys, name in answers:
         if re.search(pattern, flat):
-            print(f"tela: {name}")
+            print(f"tela: {name}: ...{flat[-700:]}")
             done.add(name)
             seen = ""
             if keys:

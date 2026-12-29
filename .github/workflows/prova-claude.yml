@@ -1,0 +1,24 @@
+name: prova do claude no Linux
+on:
+  push:
+    branches: [ensaio-tunel-claude]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+    working-directory: prova-tunel
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  agente:
+    name: claude --bg no Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358
+      - run: ci/claude.sh
