@@ -18,3 +18,9 @@ jobs:
       - name: ensaio
         shell: bash
         run: bash ensaio/assento.sh
+      - name: claude de mentira
+        shell: powershell
+        run: ./ensaio/claude-falso.ps1
+      - name: nomes
+        shell: bash
+        run: bash ensaio/nomes.sh
