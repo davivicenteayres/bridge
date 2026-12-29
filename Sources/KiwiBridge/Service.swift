@@ -22,6 +22,7 @@ protocol BridgeService: Sendable {
     var presetStore: PresetStore { get }
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
+    func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError>
     func resumeMac() async -> [String: String]
 
     func macPlace() async -> MacPlace
@@ -72,6 +73,8 @@ extension WindowsBridge: BridgeService {
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError> {
         Result { () throws(ParkedSessionsError) in try MacParker().parked() }
     }
+
+    func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError> { await config.parkedOnWindows() }
 
     func resumeMac() async -> [String: String] { await MacParker().resume() }
 
@@ -203,6 +206,8 @@ final class DemoService: BridgeService {
     }
 
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError> { .success(demoParked.withLock { $0 }) }
+
+    func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError> { .success([]) }
 
     func resumeMac() async -> [String: String] {
         try? await Task.sleep(for: .milliseconds(1200))

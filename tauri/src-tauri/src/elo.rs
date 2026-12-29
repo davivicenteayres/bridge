@@ -6,7 +6,7 @@ use bridge_core::autostart::{FIRST_REPORT_LIMIT, NO_REPORT_LINE, PageWaiter, sta
 use bridge_core::demo::DemoAnswered;
 use bridge_core::elo::{
     ApprovalCard, Approvals, Approver, DEMO_CODE, DemoHello, DemoMover, EloLink, EloLinkState,
-    KeyState, MacMover, demo_ask, demo_start_ask,
+    KeyState, MacMover, demo_ask, demo_message_ask, demo_start_ask,
 };
 use bridge_core::log::{self, Area, Level};
 use tauri::ipc::Channel;
@@ -170,6 +170,8 @@ fn show_demo_approval(elo: &Elo, page: Option<PageWaiter>) {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
         let ask = if bridge_core::demo::wants_demo_approval_message(std::env::args()) {
             demo_start_ask(deadline)
+        } else if bridge_core::demo::wants_demo_approval_agent(std::env::args()) {
+            demo_message_ask(deadline)
         } else {
             demo_ask(deadline)
         };

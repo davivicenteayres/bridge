@@ -247,13 +247,13 @@ public struct MacBusy: Sendable, Equatable {
 
     public var canCross: Bool { !crossing && !switching && elo == nil }
     public var canPark: Bool { !parking && !switching && elo == nil }
-    public func messageHold(_ sessionID: String, parked: Result<[ParkedSession], ParkedSessionsError>) -> String? {
+    public func messageHold(_ sessionID: String, parked: Result<[ParkedSession], ParkedSessionsError>, by button: String) -> String? {
         if crossing || parking || switching || elo != nil {
             return "os agentes estão mudando de computador, desligando ou religando. Espera terminar e manda de novo."
         }
-        guard case .success(let kept) = parked else { return "não consegui ler quem o \"Desligar tudo\" guardou." }
+        guard case .success(let kept) = parked else { return "não consegui ler quem o \"\(button)\" guardou." }
         guard kept.contains(where: { $0.sessionID.lowercased() == sessionID.lowercased() }) else { return nil }
-        return "o \"Desligar tudo\" guardou esse agente. Religa antes de mandar."
+        return "o \"\(button)\" guardou esse agente. Religa antes de mandar."
     }
 
     public var canSwitchMode: Bool { !switching && elo == nil }

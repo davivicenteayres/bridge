@@ -38,7 +38,7 @@ extension EloConversation {
             return EloOut.failure(id, failure)
         case .success(let checked):
             guard let body = EloApproval.body(asked, checked: checked) else { return EloOut.failure(id, .badArgs) }
-            let nonce = nonces.issue(for: body, folder: checked.folder, at: now())
+            let nonce = nonces.issue(for: body, folder: checked.folder, holds: checked.holds, at: now())
             return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text), message: checked.message))
         }
     }
@@ -64,7 +64,7 @@ extension EloConversation {
         case .success(let value): checked = value
         }
         guard let body = EloApproval.body(request.command, checked: checked) else { return .failure(.badArgs) }
-        if nonces.dropIfMoved(approval.nonce, folder: checked.folder) { return .failure(EloSessionRules.standardMoved) }
+        if let moved = nonces.dropIfMoved(approval.nonce, checked: checked) { return .failure(moved) }
         guard nonces.spend(approval.nonce, for: body, at: now()) else { return .failure(.badApproval) }
         guard let key = keys.key(named: approval.key), let spki = Data(base64Encoded: key.publicKey),
             let signature = Data(base64Encoded: approval.signature),

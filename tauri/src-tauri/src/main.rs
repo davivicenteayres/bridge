@@ -153,7 +153,8 @@ fn main() -> ExitCode {
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args())
-        || bridge_core::demo::wants_demo_approval_message(std::env::args());
+        || bridge_core::demo::wants_demo_approval_message(std::env::args())
+        || bridge_core::demo::wants_demo_approval_agent(std::env::args());
     let demo_build_alert = bridge_core::demo::wants_demo_build_alert(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {

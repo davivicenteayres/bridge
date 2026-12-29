@@ -854,6 +854,21 @@ if ($Demo) {
   finally {
     if (-not $long.HasExited) { & taskkill /PID $long.Id /T /F | Out-Null }
   }
+  $agentCard = Open-Bridge @("--demo", "--demo-approval-agent", "--section", "agents")
+  try {
+    Start-Sleep -Seconds 6
+    if ($agentCard.HasExited) { Stop-Exited $agentCard "na demonstração, o app fechou sozinho com a mensagem a um agente no cartão de aprovação" }
+    $title = "Enviar uma mensagem pra web-server-exp no Mac"
+    $page = Wait-Page $agentCard { param($seen) $seen -contains $title } "com --demo-approval-agent" -Visible
+    $said = $page.Texts
+    Save-Screen (Join-Path $shots "bridge-windows-approval-agent-$sha.png")
+    if ($said -notcontains $title -or ($said -join "`n") -notmatch "age sem pedir confirma" -or ($said -join "`n") -notmatch "me diz se passou") {
+      Fail-Page $page "com --demo-approval-agent, o cartão devia trazer '$title', o aviso de quem age sem pedir confirmação e a mensagem. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $agentCard.HasExited) { & taskkill /PID $agentCard.Id /T /F | Out-Null }
+  }
   $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6

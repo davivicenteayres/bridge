@@ -7,6 +7,7 @@ public struct NativeCrossingOps: CrossingOps {
     let scratch: String
     var standard = DefaultFolderStore()
     var trust = ClaudeTrust()
+    var opened = OpenedPresets()
     var stopTries = 20
     var stopStep: Duration = .milliseconds(500)
 
@@ -413,6 +414,9 @@ public struct NativeCrossingOps: CrossingOps {
             _ = await macSessions.stop(started.shortID)
             throw .failed(.startOnMac, "o Claude abriu uma cópia da conversa em vez de retomar a mesma")
         case .success(let started):
+            if started.tookOptions, let preset = a.preset {
+                opened.remember(started.shortID, preset: preset.id, skipPermissions: preset.skipPermissions)
+            }
             return started.shortID
         }
     }

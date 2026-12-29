@@ -74,31 +74,36 @@ impl MessageOutcome {
 pub struct SaysSent;
 
 impl MessageTyper for SaysSent {
-    fn type_in(&self, _: CommandRequest) -> TypeFuture<'_> {
-        Box::pin(async { Ok(SENT.to_owned()) })
+    fn type_in(&self, _: CommandRequest, confirmation: String) -> TypeFuture<'_> {
+        Box::pin(async { Ok(confirmation) })
     }
 }
 
 pub type TypeFuture<'a> = Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>>;
 
 pub trait MessageTyper: Send + Sync {
-    fn type_in(&self, request: CommandRequest) -> TypeFuture<'_>;
+    fn type_in(&self, request: CommandRequest, confirmation: String) -> TypeFuture<'_>;
 }
 
 pub struct PtyTyper;
 
 impl MessageTyper for PtyTyper {
-    fn type_in(&self, request: CommandRequest) -> TypeFuture<'_> {
-        Box::pin(async move { hear(&request).await })
+    fn type_in(&self, request: CommandRequest, confirmation: String) -> TypeFuture<'_> {
+        Box::pin(async move { hear(&request, &confirmation).await })
     }
 }
 
-async fn hear(request: &CommandRequest) -> Result<String, String> {
+fn confirmation(session_id: &str) -> String {
+    let short: String = session_id.chars().take(8).collect();
+    format!("{SENT} ({})", short.to_ascii_lowercase())
+}
+
+async fn hear(request: &CommandRequest, confirmation: &str) -> Result<String, String> {
     let mut terminal = PtyTerminal::open(request)?;
     let started = tokio::time::Instant::now();
     loop {
         let said = plain(&terminal.heard());
-        if said.contains(SENT) {
+        if said.contains(confirmation) {
             return Ok(said);
         }
         if !terminal.is_running() {
@@ -152,8 +157,8 @@ pub fn plain(heard: &[u8]) -> String {
     words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub fn outcome(said: &str, busy: bool) -> MessageOutcome {
-    if said.contains(SENT) {
+pub fn outcome(said: &str, session_id: &str, busy: bool) -> MessageOutcome {
+    if said.contains(&confirmation(session_id)) {
         return if busy {
             MessageOutcome::Queued
         } else {
@@ -250,8 +255,8 @@ impl Sessions {
                 );
             }
         };
-        match self.typer.type_in(request).await {
-            Ok(said) => outcome(&said, session.status != Some(Status::Idle)),
+        match self.typer.type_in(request, confirmation(session_id)).await {
+            Ok(said) => outcome(&said, session_id, session.status != Some(Status::Idle)),
             Err(_) => not_delivered("não consegui abrir o terminal invisível."),
         }
     }
@@ -317,7 +322,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{MessageOutcome, MessageTyper, TypeFuture, hear, outcome, plain};
+    use super::{MessageOutcome, MessageTyper, TypeFuture, confirmation, hear, outcome, plain};
     use crate::claude::ClaudeHost;
     use crate::command::{CommandRequest, CommandResult};
     use crate::computer::Computer;
@@ -342,7 +347,7 @@ mod tests {
     }
 
     impl MessageTyper for FakeTyper {
-        fn type_in(&self, request: CommandRequest) -> TypeFuture<'_> {
+        fn type_in(&self, request: CommandRequest, _: String) -> TypeFuture<'_> {
             self.typed.lock().unwrap().push(request);
             Box::pin(async { Ok(self.says.to_owned()) })
         }
@@ -491,13 +496,17 @@ mod tests {
             said,
             "Your prompt was not sent to it: it is waiting on your answer to a question."
         );
-        assert_eq!(outcome(&said, false), MessageOutcome::NeedsAnswer);
+        assert_eq!(outcome(&said, ID, false), MessageOutcome::NeedsAnswer);
     }
 
     fn fake_claude(mode: &str, text: &str, got: &std::path::Path) -> CommandRequest {
         let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests-data");
         let got = got.to_string_lossy().into_owned();
-        let timeout = Duration::from_secs(if mode == "hang" { 8 } else { 60 });
+        let timeout = Duration::from_secs(if matches!(mode, "hang" | "other") {
+            8
+        } else {
+            60
+        });
         if cfg!(windows) {
             let script = data.join("fake-message.ps1").to_string_lossy().into_owned();
             CommandRequest::new(
@@ -531,16 +540,26 @@ mod tests {
             ("sent", MessageOutcome::Delivered),
             ("question", MessageOutcome::NeedsAnswer),
             (
+                "other",
+                MessageOutcome::Unsure("o Claude Code não confirmou.".to_owned()),
+            ),
+            (
                 "hang",
                 MessageOutcome::Unsure("o Claude Code não confirmou.".to_owned()),
             ),
         ] {
             let got =
                 std::env::temp_dir().join(format!("kb-message-{}-{mode}", std::process::id()));
-            let said = hear(&fake_claude(mode, text, &got)).await.unwrap();
+            let said = hear(&fake_claude(mode, text, &got), &confirmation(ID))
+                .await
+                .unwrap();
             let arrived = std::fs::read_to_string(&got).unwrap_or_default();
             std::fs::remove_file(&got).ok();
-            assert_eq!(outcome(&said, false), want, "o terminal disse: {said:?}");
+            assert_eq!(
+                outcome(&said, ID, false),
+                want,
+                "o terminal disse: {said:?}"
+            );
             assert_eq!(arrived, text);
         }
     }

@@ -76,6 +76,24 @@ pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
     }
 }
 
+pub fn demo_message_ask(deadline: Instant) -> ApprovalAsk {
+    ApprovalAsk {
+        action: "session.message",
+        agents: 1,
+        what: "Enviar uma mensagem pra web-server-exp no Mac".to_owned(),
+        summary: vec![
+            "Enviar uma mensagem ao agente web-server-exp no Mac".to_owned(),
+            "Pasta: web-server".to_owned(),
+            "Preset: Explorer (age sem pedir confirmação)".to_owned(),
+            "Mensagem de 35 caracteres".to_owned(),
+        ],
+        confirms: Vec::new(),
+        message: Some(Message::new("Confere o teste e me diz se passou.")),
+        text: "kiwibridge-elo-action-v1\naction:session.message\nnonce:demonstracao\n".to_owned(),
+        deadline,
+    }
+}
+
 pub fn demo_start_ask(deadline: Instant) -> ApprovalAsk {
     let mut message = String::from("Oi! Revisa o projeto e me diz o que falta.\n");
     for step in 1..=20 {

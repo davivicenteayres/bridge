@@ -3,7 +3,11 @@
 print -rn -- "$3" > "$1"
 case $2 in
   sent)
-    print "Sent your prompt to the background session (x); opening it…"
+    print "Sent your prompt to the background session (4c86d518); opening it…"
+    exec /bin/sleep 60
+    ;;
+  other)
+    print "Sent your prompt to the background session (00000000); opening it…"
     exec /bin/sleep 60
     ;;
   question)

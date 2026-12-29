@@ -69,11 +69,11 @@ public struct EloSessionFacts: Sendable {
     public var presets: [Preset]
     public var projects: [String: String]
     public var sessions: BackgroundSessionList
-    public var opened: [String: String]
+    public var opened: [String: OpenedPresets.Entry]
     public var standard: Result<StandardFolder, DefaultFolderProblem>
 
     public init(
-        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList, opened: [String: String] = [:],
+        presets: [Preset], projects: [String: String], sessions: BackgroundSessionList, opened: [String: OpenedPresets.Entry] = [:],
         standard: Result<StandardFolder, DefaultFolderProblem> = .failure(.unreadable(.mac))
     ) {
         self.presets = presets
@@ -180,12 +180,17 @@ public enum EloSessionRules {
         return .success((session, Elo.Checked(summary: summary)))
     }
 
+    static let agentChanged = Elo.Failure(.notAllowed, "O agente mudou depois do pedido. Peça de novo.")
     static let notForMessages = Elo.Failure(.notAllowed, "Pelo Windows só dá pra mandar mensagem a um agente em segundo plano.")
 
     static func power(of session: BackgroundSession, facts: EloSessionFacts) -> String {
-        let id = session.sessionID.flatMap { OpenedPresets.preset(of: $0, in: facts.opened) }
-        guard let preset = facts.presets.first(where: { $0.id == id }) else { return "Não sei se ele pede confirmação antes de agir" }
-        return "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : "")
+        let entry = session.sessionID.flatMap { facts.opened[String($0.prefix(OpenedPresets.idLength))] }
+        let preset = facts.presets.first { $0.id == entry?.preset }.map { "Preset: \(shown($0.name))" }
+        return switch entry?.skipPermissions {
+        case true?: preset.map { "\($0) (age sem pedir confirmação)" } ?? "Age sem pedir confirmação"
+        case false?: preset ?? "Pede confirmação antes de agir"
+        case nil: "Não sei se ele pede confirmação antes de agir"
+        }
     }
 
     public static func message(_ said: Elo.Said, facts: EloSessionFacts, hold: String?) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
@@ -199,7 +204,7 @@ public enum EloSessionRules {
             "Enviar uma mensagem ao agente \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))", power(of: session, facts: facts),
             "Mensagem de \(said.message.unicodeScalars.count) caracteres",
         ]
-        return .success((session, Elo.Checked(summary: summary, message: said.message)))
+        return .success((session, Elo.Checked(summary: summary, message: said.message, holds: summary)))
     }
 
     public static func failure(_ refusal: SessionLaunch.Refusal) -> Elo.Failure {
@@ -277,7 +282,7 @@ public struct LiveEloSessions: EloSessions {
 
     func facts() async -> EloSessionFacts {
         EloSessionFacts(
-            presets: await presets(), projects: folders.load(), sessions: await background().list(), opened: opened.load(),
+            presets: await presets(), projects: folders.load(), sessions: await background().list(), opened: opened.entries(),
             standard: standardFolder())
     }
 
@@ -325,7 +330,7 @@ public struct LiveEloSessions: EloSessions {
             switch await background().accepting(steps).start(request) {
             case .success(let started):
                 if start.project != nil { used.remember(planned.new.folder, on: .mac) }
-                opened.remember(started.shortID, preset: planned.new.preset.id)
+                opened.remember(started.shortID, preset: planned.new.preset.id, skipPermissions: planned.new.preset.skipPermissions)
                 return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: nil))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
             }
@@ -343,7 +348,9 @@ public struct LiveEloSessions: EloSessions {
             let session: BackgroundSession
             switch EloSessionRules.message(said, facts: facts, hold: await messageHold(said.session)) {
             case .failure(let failure): return .failure(failure)
-            case .success(let value): session = value.0
+            case .success(let value):
+                guard value.1.holds == approved.holds else { return .failure(EloSessionRules.agentChanged) }
+                session = value.0
             }
             let delivery = await background().send(said.message, to: said.session).delivery
             return .success(EloOut.SessionDone(shortID: session.shortID, name: session.name, note: delivery.why, delivery: delivery.kind))

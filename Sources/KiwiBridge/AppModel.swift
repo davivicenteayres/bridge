@@ -304,11 +304,18 @@ final class AppModel {
     func send(_ text: String, to session: BackgroundSession, on computer: Computer) async -> MessageOutcome {
         if let problem = session.messageProblem { return .notDelivered(problem) }
         let sessionID = session.sessionID ?? ""
-        if let hold = messageHold(sessionID) { return .notDelivered(hold) }
+        let hold: String?
+        switch computer {
+        case .mac: hold = messageHold(sessionID)
+        case .windows:
+            let parked = await service.parkedWindows()
+            hold = busy.messageHold(sessionID, parked: parked, by: "Liberar o Windows")
+        }
+        if let hold { return .notDelivered(hold) }
         return await service.send(text, to: sessionID, on: computer)
     }
 
-    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac()) }
+    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: "Desligar tudo") }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
@@ -407,7 +414,7 @@ final class AppModel {
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
-                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id) }
+                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id, skipPermissions: new.preset.skipPermissions) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
                 sessionNotice = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."

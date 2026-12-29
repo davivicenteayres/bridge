@@ -106,6 +106,7 @@ public struct StartedSession: Sendable, Equatable {
     public var note: String?
     public var sessionID: String?
     public var copyOf: String?
+    var tookOptions = false
 
     public init(shortID: String, name: String? = nil, note: String? = nil, sessionID: String? = nil, copyOf: String? = nil) {
         self.shortID = shortID
@@ -263,6 +264,7 @@ public struct BackgroundSessions: Sendable {
         guard case .success(var started) = result else { return result }
         if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {
             started.sessionID = request.sessionID
+            started.tookOptions = known == nil
             return .success(started)
         }
         started.copyOf = request.sessionID
