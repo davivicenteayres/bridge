@@ -65,7 +65,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.swift scripts/prints-app.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
@@ -108,8 +108,12 @@ done
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
 weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
 [ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Glass mica,acrylic -Samples 1|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja e com cada vidro, cada um na sua máquina: $weighed"
+in_job tauri-trace "uses: oven-sh/setup-bun@"
 for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMotion"; do
   in_job tauri-trace "run: ./scripts/trace-tauri.ps1 $run"
+done
+for part in tauri-weigh tauri-trace; do
+  [ "$(job "$part" | grep '^        run: ' | head -1)" = "        run: ./scripts/warm-tauri.ps1" ] || broken "o $part abre o app uma vez antes de medir: a primeira abertura da máquina não conta (T12911)"
 done
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 grep -q 'weigh-tauri' <<<"$(job tauri-trace)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
