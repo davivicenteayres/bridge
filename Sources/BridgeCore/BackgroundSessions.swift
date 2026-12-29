@@ -535,7 +535,7 @@ public struct BackgroundSessions: Sendable {
 
     static func keptNameProblem(_ name: String) -> String? {
         let blank = name.trimmingCharacters(in: .whitespaces).isEmpty
-        return blank || name.count > 200 || name.hasPrefix("-") || hasControl(name, allowing: []) ? "Nome de agente inválido." : nil
+        return blank || name.unicodeScalars.count > 200 || name.hasPrefix("-") || hasControl(name, allowing: []) ? "Nome de agente inválido." : nil
     }
 
     func folderProblem(_ folder: String) -> String? { Self.folderProblem(folder, on: device) }

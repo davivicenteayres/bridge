@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use super::checks::{parse_list, parse_started};
+use super::checks::{self, parse_list, parse_started};
 use super::{
     AcceptFuture, CopyStop, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
     Refusal, Session, SessionError, SessionList, SessionResume, SessionStart, Sessions,
@@ -498,6 +498,27 @@ async fn a_known_session_goes_without_name_and_options_and_an_unknown_one_with_b
         Err(SessionError::Invalid(_))
     ));
     assert_eq!(runner.calls().len(), 3);
+
+    let (sessions, runner) = windows(resuming(&[], &[WIN_IDLE], WOKE));
+    request.name = Some("revisão de textos".to_owned());
+    sessions.resume(&request).await.unwrap();
+    assert!(claude_arguments(&runner.calls()[1]).contains(&"revisão de textos".to_owned()));
+}
+
+#[test]
+fn a_kept_name_may_have_spaces_but_never_looks_like_an_option() {
+    for good in [
+        "revisão de textos",
+        "b-1",
+        r#"diz "oi" já"#,
+        &"é".repeat(200),
+    ] {
+        assert_eq!(checks::kept_name_problem(good), None, "{good}");
+    }
+    for bad in ["", "  ", "--print", "a\nb", &"é".repeat(201)] {
+        assert!(checks::kept_name_problem(bad).is_some(), "{bad}");
+    }
+    assert!(checks::name_problem("revisão de textos").is_some());
 }
 
 #[tokio::test]

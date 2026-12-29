@@ -9,7 +9,9 @@ use crate::history::HistoryStore;
 use crate::parked::{ParkedSeat, ParkedSession, ParkedSessions, ParkedStore};
 use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS};
 use crate::session_end::SEAT_TOKEN;
-use crate::sessions::checks::{first_line, folder_problem, is_valid_session_id, is_valid_short_id};
+use crate::sessions::checks::{
+    first_line, folder_problem, is_valid_session_id, is_valid_short_id, kept_name_problem,
+};
 use crate::sessions::{
     CopyStop, Kind, Session, SessionError, SessionResume, Sessions, State, Status, Woken,
 };
@@ -794,7 +796,10 @@ impl GameMode {
                 folder: Some(session.cwd.clone()),
                 message: session.resume_message(RESUME_OPENING),
                 options: Vec::new(),
-                name: session.name.clone().filter(|name| is_valid_short_id(name)),
+                name: session
+                    .name
+                    .clone()
+                    .filter(|name| kept_name_problem(name).is_none()),
             };
             match self.sessions.wake(&request).await {
                 Ok(Woken::AlreadyRunning(copy)) => {

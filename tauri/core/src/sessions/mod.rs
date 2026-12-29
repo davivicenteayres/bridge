@@ -366,7 +366,7 @@ impl Sessions {
         }
         let problem = checks::prompt_problem(&request.message)
             .or_else(|| checks::options_problem(&request.options))
-            .or_else(|| request.name.as_deref().and_then(checks::name_problem));
+            .or_else(|| request.name.as_deref().and_then(checks::kept_name_problem));
         if let Some(problem) = problem {
             return Err(SessionError::Invalid(problem));
         }

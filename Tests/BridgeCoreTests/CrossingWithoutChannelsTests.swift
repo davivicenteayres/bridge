@@ -197,8 +197,8 @@ import Testing
     }
 
     @Test func aKeptNameMayHaveSpacesButNeverLooksLikeAnOption() {
-        for good in ["revisão de textos", "b-1"] { #expect(BackgroundSessions.keptNameProblem(good) == nil) }
-        for bad in ["", "  ", "--print", "a\nb", String(repeating: "a", count: 201)] { #expect(BackgroundSessions.keptNameProblem(bad) != nil) }
+        for good in ["revisão de textos", "b-1", #"diz "oi" já"#, String(repeating: "é", count: 200)] { #expect(BackgroundSessions.keptNameProblem(good) == nil) }
+        for bad in ["", "  ", "--print", "a\nb", String(repeating: "é", count: 201)] { #expect(BackgroundSessions.keptNameProblem(bad) != nil) }
         #expect(BackgroundSessions.nameProblem("revisão de textos") != nil)
     }
 }

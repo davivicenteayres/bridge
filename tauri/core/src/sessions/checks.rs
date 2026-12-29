@@ -125,6 +125,14 @@ pub fn name_problem(name: &str) -> Option<String> {
     })
 }
 
+pub fn kept_name_problem(name: &str) -> Option<String> {
+    let bad = name.trim().is_empty()
+        || name.chars().count() > 200
+        || name.starts_with('-')
+        || has_control(name, &[]);
+    bad.then(|| "Nome de agente inválido.".to_owned())
+}
+
 pub fn folder_problem(computer: Computer, folder: &str) -> Option<String> {
     let bad = Some(format!("Pasta inválida: {folder}"));
     if folder.is_empty() || folder.chars().count() > 1024 || has_control(folder, &[]) {
