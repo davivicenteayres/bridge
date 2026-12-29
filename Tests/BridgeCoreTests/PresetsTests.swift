@@ -38,36 +38,36 @@ func tempPresetStore() -> PresetStore {
     @Test(arguments: ccdPersonas.map(\.id))
     func sameArgumentsAsCcd(id: String) {
         let expected = ccdPersonas.first { $0.id == id }!.args
-        #expect(builtIn(id).arguments(mcpConfig: "MCP") == expected)
+        #expect(builtIn(id).arguments(models: .inCode, mcpConfig: "MCP") == expected)
     }
 
     @Test func extraGoesLast() {
-        let args = builtIn("builder").arguments(mcpConfig: "MCP", extra: ["--resume", "abc"])
+        let args = builtIn("builder").arguments(models: .inCode, mcpConfig: "MCP", extra: ["--resume", "abc"])
         #expect(args.suffix(2) == ["--resume", "abc"])
     }
 
     @Test func askingPresetHasNoSkipFlag() {
         var p = builtIn("builder")
         p.skipPermissions = false
-        #expect(!p.arguments().contains("--dangerously-skip-permissions"))
+        #expect(!p.arguments(models: .inCode).contains("--dangerously-skip-permissions"))
     }
 
     @Test func fullHasNoToolListNorMcp() {
         var p = builtIn("reviewer")
         p.tools = .full
-        let args = p.arguments()
+        let args = p.arguments(models: .inCode)
         #expect(!args.contains("--tools") && !args.contains("--mcp-config") && !args.contains("--strict-mcp-config"))
         #expect(args.contains("--settings"))
-        #expect(!p.shellCommand().contains("jq"))
+        #expect(!p.shellCommand(models: .inCode).contains("jq"))
     }
 
     @Test func extraInstructionsAppendToSystemPrompt() {
         var p = Preset.blank()
         p.extraInstructions = "  Responda em português.\n"
-        let args = p.arguments()
+        let args = p.arguments(models: .inCode)
         #expect(args.suffix(2) == ["--append-system-prompt", "Responda em português."])
         p.extraInstructions = " \n"
-        #expect(!p.arguments().contains("--append-system-prompt"))
+        #expect(!p.arguments(models: .inCode).contains("--append-system-prompt"))
     }
 
     @Test func shellQuote() {
@@ -112,7 +112,7 @@ func tempPresetStore() -> PresetStore {
         var p = builtIn("explorer")
         p.extraInstructions = "Diga \"oi\" e não use $HOME nem `ls`; it's fine."
         let ran = try await TestProcess.run(
-            shell, ["-c", p.shellCommand(extra: ["--resume", "s-1"])],
+            shell, ["-c", p.shellCommand(models: .inCode, extra: ["--resume", "s-1"])],
             environment: ["HOME": home.path, "PATH": "\(bin.path):/opt/homebrew/bin:/usr/bin:/bin"])
         let lines = ran.out
             .split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
@@ -255,9 +255,9 @@ func tempPresetStore() -> PresetStore {
         return store
     }
 
-    @Test func theModelsOfToday() {
-        #expect(PresetModel.allCases.map(\.rawValue) == ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"])
-        #expect(PresetModel.allCases.map(\.label) == ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5.2"])
+    @Test func theModelsInTheCode() {
+        #expect(ModelList.inCode.models.map(\.id) == ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"])
+        #expect(ModelList.inCode.models.map(\.label) == ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5.2"])
     }
 
     @Test(arguments: [("claude-opus-5-5", PresetModel.opus), ("claude-sonnet-5-5", .sonnet)])
@@ -271,7 +271,7 @@ func tempPresetStore() -> PresetStore {
                     extraInstructions: "Seja breve.", skipPermissions: false, channelsRole: "lead", builtIn: true, openFromOutside: true))
         try store.save(lead)
         let text = try String(contentsOf: store.url, encoding: .utf8)
-        #expect(text.contains(model.rawValue) && !text.contains(old))
+        #expect(text.contains("\"model\" : \"\(model.family)\"") && !text.contains(old))
     }
 
     @Test(arguments: [
@@ -282,10 +282,18 @@ func tempPresetStore() -> PresetStore {
         #expect(try Self.store(savedWith: id).load().first?.model == model)
     }
 
-    @Test(arguments: [
-        "claude-saga-1-0", "claude-opusx-5-6", "claude-opus", "claude-opus-", "claude-opus-next", "opus", "gpt-opus-5-6", "",
-    ])
-    func aFamilyTheBridgeDoesNotKnowIsAnErrorNotASwap(id: String) throws {
+    @Test(arguments: ["claude-saga-1-0", "saga"])
+    func aFamilyTheCodeDoesNotKnowStaysInTheFileAndIsNotSwapped(id: String) throws {
+        let store = try Self.store(savedWith: id)
+        let all = try store.load()
+        #expect(all.count == Preset.builtIns.count)
+        #expect(all[0].model == PresetModel(family: "saga"))
+        try store.save(all[1])
+        #expect(try store.load()[0].model == PresetModel(family: "saga"))
+    }
+
+    @Test(arguments: ["claude-opus", "claude-opus-", "claude-opus-next", "gpt-opus-5-6", "Opus", "opus 5", ""])
+    func aModelThatIsNotAFamilyIsAnError(id: String) throws {
         let store = try Self.store(savedWith: id)
         #expect {
             try store.load()

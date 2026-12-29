@@ -28,6 +28,7 @@ final class AppModel {
         return (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
     }
     private(set) var sessionNotice: String?
+    private(set) var models = ModelList.inCode
     private(set) var terminalNotices: [String: String] = [:]
     private var sessionsRead: [Computer: Date] = [:]
     static let sessionsEvery: TimeInterval = 60
@@ -98,7 +99,7 @@ final class AppModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
-        let sessions = LiveEloSessions()
+        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels(for: .link) })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
@@ -120,6 +121,11 @@ final class AppModel {
         guard pollTask == nil else { return }
         setElo(EloSwitch.isOn())
         watchPairings()
+        if !isDemo {
+            ClaudeModels.shared.restore()
+            models = ClaudeModels.shared.list
+            Task { [weak self] in await self?.refreshModels() }
+        }
         pollTask = Task { [weak self] in
             if let self {
                 let recovery = await self.service.recoverCrossings()
@@ -255,6 +261,11 @@ final class AppModel {
         }
     }
 
+    func refreshModels(for asker: ClaudeModels.Asker = .person) async {
+        guard !isDemo else { return }
+        models = await ClaudeModels.shared.refresh(from: BackgroundSessions(device: .mac), for: asker)
+    }
+
     func loadPresets() -> (presets: [Preset], problem: String?) {
         switch service.presets() {
         case .success(let all): (all, nil)
@@ -368,7 +379,7 @@ final class AppModel {
         let computer: Computer = new.device == .mac ? .mac : .windows
         let listed = await service.backgroundSessions(on: computer)
         let tools = new.device == .mac ? service.leanToolsFile() : nil
-        switch SessionLaunch.request(new, among: listed, mcpConfig: tools) {
+        switch SessionLaunch.request(new, among: listed, mcpConfig: tools, models: models) {
         case .failure(let refusal): return .refused(refusal.description)
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {

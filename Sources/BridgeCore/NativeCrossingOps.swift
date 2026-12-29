@@ -365,7 +365,8 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func startOnMac(_ a: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
         let tools = macSide.onMac(".claude/ccd-mcp.json")
-        let options = a.preset.map { SessionLaunch.options(for: $0, mcpConfig: FileManager.default.fileExists(atPath: tools) ? tools : nil) } ?? []
+        let mcpConfig = FileManager.default.fileExists(atPath: tools) ? tools : nil
+        let options = a.preset.map { SessionLaunch.options(for: $0, mcpConfig: mcpConfig, models: ClaudeModels.shared.list) } ?? []
         switch await macSessions.resume(SessionResume(sessionID: a.sessionID, folder: a.macFolder, message: prompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
             throw .failed(.startOnMac, problem.description)

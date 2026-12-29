@@ -4,8 +4,10 @@ import { computerName, type Computer } from "../computer.ts";
 import {
   coreCalls,
   labelOf,
+  modelLabel,
   parseChoices,
   parsePresets,
+  renewedChoices,
   strange,
   why,
   windowText,
@@ -111,7 +113,7 @@ export function presetLabel(preset: Preset): string {
 }
 
 export function startsWith(preset: Preset, choices: Choices): string {
-  return `${labelOf(choices.models, preset.model)} · esforço ${labelOf(choices.efforts, preset.effort)} · janela ${windowText(preset.contextWindow)}`;
+  return `${modelLabel(choices, preset.model)} · esforço ${labelOf(choices.efforts, preset.effort)} · janela ${windowText(preset.contextWindow)}`;
 }
 
 export function firstPreset(presets: Preset[]): string {
@@ -177,6 +179,7 @@ export function accepted(sheet: Sheet, step: PersonStep): Sheet {
 export type SheetCalls = {
   presets: () => Promise<unknown>;
   choices: () => Promise<unknown>;
+  renew: () => Promise<unknown>;
   suggest: (presetId: string, folder: string) => Promise<unknown>;
   open: (ask: {
     presetId: string;
@@ -191,6 +194,7 @@ export type SheetCalls = {
 export const sheetCalls: SheetCalls = {
   presets: coreCalls.list,
   choices: coreCalls.choices,
+  renew: coreCalls.renew,
   suggest: (presetId, folder) => invoke("new_session_name", { presetId, folder }),
   open: (ask) => invoke("open_session", { ask }),
   copy: (text) => navigator.clipboard.writeText(text),
@@ -220,25 +224,35 @@ export function useNewSession(
 
   useEffect(() => {
     let live = true;
-    Promise.all([calls.presets(), calls.choices()]).then(
-      ([list, choices]) => {
-        if (!live) return;
-        const presets = parsePresets(list);
-        const parsed = parseChoices(choices);
+    Promise.all([calls.presets(), calls.choices()])
+      .then(
+        ([list, choices]) => {
+          if (!live) return;
+          const presets = parsePresets(list);
+          const parsed = parseChoices(choices);
+          setSheet((now) =>
+            presets && parsed
+              ? {
+                  ...now,
+                  presets: { state: "read", list: presets, choices: parsed },
+                  presetId: firstPreset(presets),
+                }
+              : { ...now, presets: { state: "failed", why: strange } },
+          );
+        },
+        (error: unknown) => {
+          if (live) setSheet((now) => ({ ...now, presets: { state: "failed", why: why(error) } }));
+        },
+      )
+      .then(() => renewedChoices(calls.renew))
+      .then((renewed) => {
+        if (!live || renewed === null) return;
         setSheet((now) =>
-          presets && parsed
-            ? {
-                ...now,
-                presets: { state: "read", list: presets, choices: parsed },
-                presetId: firstPreset(presets),
-              }
-            : { ...now, presets: { state: "failed", why: strange } },
+          now.presets.state === "read"
+            ? { ...now, presets: { ...now.presets, choices: renewed } }
+            : now,
         );
-      },
-      (error: unknown) => {
-        if (live) setSheet((now) => ({ ...now, presets: { state: "failed", why: why(error) } }));
-      },
-    );
+      });
     return () => {
       live = false;
     };

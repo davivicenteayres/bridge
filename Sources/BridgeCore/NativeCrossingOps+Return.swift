@@ -216,7 +216,7 @@ extension NativeCrossingOps {
     public func startOnWindows(_ a: CrossingAgent) async throws(CrossingError) {
         guard let preset = a.preset else { throw .failedBack(.startOnWindows, "não sei o preset do \(a.handle)") }
         guard let folder = a.windowsFolder else { throw .failedBack(.startOnWindows, "não sei a pasta da sessão no Windows") }
-        let options = SessionLaunch.options(for: preset, mcpConfig: nil)
+        let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: .namedByFamily)
         switch await windows.resume(SessionResume(sessionID: a.sessionID, folder: folder, message: a.returnPrompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
             throw .failedBack(.startOnWindows, problem.description)

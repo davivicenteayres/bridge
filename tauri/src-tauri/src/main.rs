@@ -290,6 +290,9 @@ fn main() -> ExitCode {
             } else {
                 history::History::at(&data, Computer::current())
             });
+            app.manage(bridge_core::ClaudeModels::at(
+                data.join("KiwiBridge").join("models.json"),
+            ));
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(
                 demo,
@@ -376,6 +379,7 @@ fn main() -> ExitCode {
             agents::end_confirmation,
             agents::end_agent,
             presets::preset_choices,
+            presets::renew_models,
             presets::list_presets,
             presets::save_preset,
             presets::create_preset,
