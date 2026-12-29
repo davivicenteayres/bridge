@@ -130,6 +130,16 @@ echo "(espero 45 s: o quarto refaz a ligação ao servidor depois de mexer no ro
 sleep 45
 run "roteadores que trocam a porta a cada destino" fora liga "${common[@]}" --outro win.json --key fora.bin --cifra so-pq
 
+relay_pid=$(ip netns pids rede | while read -r one; do [ "$(cat /proc/$one/comm)" = iroh-relay ] && echo "$one"; done | head -1)
+usage() { echo "servidor de passagem, $1: $(grep VmRSS /proc/$relay_pid/status | tr -s '\t ' ' '); CPU usada: $(awk '{printf "%.2f s", ($14+$15)/100}' /proc/$relay_pid/stat)"; }
+echo
+usage "antes de 1000 MB"
+for _ in $(seq 1 20); do at fora "$bin" liga "${common[@]}" --outro win.json --key fora.bin --cifra so-pq --caminho passagem --voltas 1 | grep -c '^50 de 50 MB' >> passaram; done
+echo "envios inteiros: $(grep -c 1 passaram) de 20"
+usage "depois de 1000 MB"
+for n in $(seq 1 50); do at fora "$bin" atende "${common[@]}" --cifra so-pq --saida "muitos-$n.json" --segundos 45 > /dev/null 2>&1 & done
+sleep 30
+usage "com mais 50 computadores ligados, parados"
 echo
 echo "== o que o quarto viu"
 cat atende.log
