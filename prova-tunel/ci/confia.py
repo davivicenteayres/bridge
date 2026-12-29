@@ -14,7 +14,7 @@ if pid == 0:
     os.execvp("claude", ["claude", "--model", "haiku"])
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 answers = [
-    (r"trustthisfolder|Doyoutrust|trustthefiles", b"\r", "confiar na pasta"),
+    (r"trustthisfolder|Doyoutrust|trustthefiles", b"\x1b[B\r", "confiar na pasta"),
     (r"usethisAPIkey", b"\x1b[A\r", "usar a chave de mentira"),
     (r"Choosethetextstyle|textstylethatlooksbest", b"\r", "tema"),
     (r"PressEntertocontinue", b"\r", "continuar"),
@@ -34,8 +34,9 @@ while time.time() - start < 60:
             print(f"tela: {name}: ...{flat[-700:]}")
             done.add(name)
             seen = ""
-            if keys:
-                os.write(fd, keys)
+            for key in re.findall(rb"\x1b\[.|.", keys or b"", re.S):
+                os.write(fd, key)
+                time.sleep(0.4)
             break
     else:
         if flat:
