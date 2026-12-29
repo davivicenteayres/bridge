@@ -1,7 +1,7 @@
 import Foundation
 
 extension EloConversation {
-    public static let sessionsServed: [Elo.Action] = [.macPresets, .sessionStart, .sessionStop]
+    public static let sessionsServed: [Elo.Action] = [.macPresets, .sessionStart, .sessionStop, .sessionMessage]
 
     func sessionsCheck(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
         guard let sessions else { return .failure(.notServed) }

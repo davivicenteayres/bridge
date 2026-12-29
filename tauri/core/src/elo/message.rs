@@ -64,20 +64,18 @@ pub fn message_problem(message: &str) -> Option<String> {
     };
     if let Some(bad) = message.chars().find(refused) {
         return Some(format!(
-            "A mensagem inicial tem um caractere que não aparece na tela (U+{:04X}). Tire e tente de novo.",
+            "A mensagem tem um caractere que não aparece na tela (U+{:04X}). Tire e tente de novo.",
             u32::from(bad)
         ));
     }
     let Some(first) = message.chars().find(|c| !c.is_whitespace()) else {
-        return Some("A mensagem inicial está em branco.".to_owned());
+        return Some("A mensagem está em branco.".to_owned());
     };
     if message.chars().count() > MAX_MESSAGE {
-        return Some(format!(
-            "A mensagem inicial passou de {MAX_MESSAGE} caracteres."
-        ));
+        return Some(format!("A mensagem passou de {MAX_MESSAGE} caracteres."));
     }
     matches!(first, '-' | '/' | '!').then(|| {
-        "A mensagem inicial não pode começar com -, / nem !: o Claude Code pode ler como comando."
+        "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
             .to_owned()
     })
 }

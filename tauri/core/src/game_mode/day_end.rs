@@ -90,7 +90,7 @@ fn mac_side(outcome: MoveOutcome) -> MacSide {
         MoveOutcome::NotOffered | MoveOutcome::NotTried | MoveOutcome::Unread => MacSide::Failed {
             why: MAC_DOWN.to_owned(),
         },
-        MoveOutcome::Failed(why) => MacSide::Failed { why },
+        MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => MacSide::Failed { why },
     }
 }
 

@@ -21,14 +21,16 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
 }
 
 @Suite struct SessionLaunchTests {
-    @Test func theNameComesFromThePresetAndTheFolderAndSkipsTheOnesInUse() {
-        let name = SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [])
-        #expect(name == "\(builder.shortcut)-side-project")
-        #expect(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [name.uppercased()]) == "\(name)-2")
-        #expect(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [name, "\(name)-2"]) == "\(name)-3")
-        #expect(SessionLaunch.suggestName(preset: builder, folder: #"C:\Users\dev\code\web server"#, taken: []) == "\(builder.shortcut)-web-server")
-        #expect(BackgroundSessions.nameProblem(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/ação & cia", taken: [])) == nil)
+    @Test func theNameComesFromThePresetAndTheFirstFreeNumber() {
+        let name = "\(builder.shortcut)-1"
+        #expect(SessionLaunch.suggestName(preset: builder, taken: []) == name)
+        #expect(SessionLaunch.suggestName(preset: builder, taken: [name.uppercased()]) == "\(builder.shortcut)-2")
+        #expect(SessionLaunch.suggestName(preset: builder, taken: [name, "\(builder.shortcut)-3"]) == "\(builder.shortcut)-2")
+        var odd = builder
+        odd.shortcut = "ação"
+        #expect(BackgroundSessions.nameProblem(SessionLaunch.suggestName(preset: odd, taken: [])) == nil)
         #expect(SessionLaunch.clean("---") == "agente")
+        #expect(SessionLaunch.usedNames(in: [live("a"), live("dorme", pid: nil), live("c", kind: .interactive)]) == ["a", "dorme"])
     }
 
     @Test(arguments: ["/rename x", "\n!ls", "- x", "a\u{202E}b", String(repeating: "a", count: 4001)])

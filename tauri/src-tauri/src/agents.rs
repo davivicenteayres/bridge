@@ -1,18 +1,20 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::OpenedPresets;
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
-use bridge_core::demo::{self, DEMO_KIWI};
+use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
 use bridge_core::sessions::{
-    self, CopyStop, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter, Session, SessionResume,
-    Sessions, Woken,
+    self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
+    Session, SessionResume, Sessions, Woken,
 };
 use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
+use bridge_core::{
+    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, OpenedPresets,
+};
 use tauri::State;
 
 use crate::game_mode::WindowsGameMode;
@@ -69,7 +71,7 @@ impl Agents {
     pub fn demo(runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             sessions: demo::demo_sessions(Computer::current(), runner.clone()),
-            kiwi: Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+            kiwi: Kiwi::new(demo::demo_kiwi(std::env::args()), runner),
             demo: true,
             launcher: Arc::new(NoTerminal),
             desktop: Arc::new(demo::DemoDesktop),
@@ -201,6 +203,20 @@ pub async fn end_agent(
 }
 
 #[tauri::command]
+pub async fn send_message(
+    agents: State<'_, Agents>,
+    game: State<'_, WindowsGameMode>,
+    session_id: String,
+    text: String,
+) -> Result<MessageAnswer, String> {
+    Ok(match refuse_parked(&game, Some(&session_id)) {
+        Err(why) => MessageOutcome::NotDelivered(why),
+        Ok(()) => agents.sessions.send(&text, &session_id).await,
+    }
+    .answer())
+}
+
+#[tauri::command]
 pub async fn resume_agent(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
@@ -226,6 +242,11 @@ pub async fn resume_agent(
     }
 }
 
+pub struct Folders {
+    pub standard: DefaultFolder,
+    pub opened: OpenedFolders,
+}
+
 #[tauri::command]
 pub async fn open_session(
     agents: State<'_, Agents>,
@@ -233,9 +254,18 @@ pub async fn open_session(
     settings: State<'_, SettingsFile>,
     models: State<'_, ClaudeModels>,
     opened: State<'_, OpenedPresets>,
+    folders: State<'_, Folders>,
     ask: OpenRequest,
 ) -> Result<OpenOutcome, String> {
     let preset = presets.find(&ask.preset_id)?;
+    let folder = if ask.standard {
+        match folders.standard.ready() {
+            Ok(folder) => folder,
+            Err(why) => return Ok(OpenOutcome::Refused { why }),
+        }
+    } else {
+        ask.folder.trim().to_owned()
+    };
     let mut accepts = settings.accepted_steps();
     accepts.extend(ask.accepting);
     let outcome = sessions::open(
@@ -244,7 +274,7 @@ pub async fn open_session(
             preset: &preset,
             models: &models.list(),
             mcp_config: agents.mcp_config.as_deref(),
-            folder: &ask.folder,
+            folder: &folder,
             name: &ask.name,
             message: &ask.message,
             accepts,
@@ -256,6 +286,9 @@ pub async fn open_session(
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default();
         opened.remember(short_id, &preset.id, now.as_secs_f64());
+        if !ask.standard {
+            folders.opened.remember(&folder);
+        }
     }
     Ok(outcome)
 }
@@ -265,8 +298,40 @@ pub async fn new_session_name(
     agents: State<'_, Agents>,
     presets: State<'_, Presets>,
     preset_id: String,
-    folder: String,
 ) -> Result<String, String> {
     let preset = presets.find(&preset_id)?;
-    Ok(sessions::suggested_name(&agents.sessions, &preset.shortcut, &folder).await)
+    Ok(sessions::suggested_name(&agents.sessions, &preset.shortcut).await)
+}
+
+#[tauri::command]
+pub async fn folder_choices(
+    agents: State<'_, Agents>,
+    folders: State<'_, Folders>,
+) -> Result<FolderChoices, String> {
+    let listed = agents.sessions.list().await;
+    Ok(bridge_core::folder_choices(
+        &folders.standard,
+        &folders.opened,
+        &listed.sessions,
+    ))
+}
+
+#[tauri::command]
+pub fn default_folder(folders: State<'_, Folders>) -> DefaultFolderView {
+    folders.standard.view()
+}
+
+#[tauri::command]
+pub async fn choose_default_folder(
+    agents: State<'_, Agents>,
+    folders: State<'_, Folders>,
+    folder: Option<String>,
+) -> Result<FolderChosen, String> {
+    folders.standard.choose(folder.as_deref())?;
+    let view = folders.standard.view();
+    let trusted = match &view.folder {
+        Some(folder) if view.chosen && !agents.demo => agents.sessions.trust(folder).await,
+        _ => true,
+    };
+    Ok(FolderChosen { view, trusted })
 }

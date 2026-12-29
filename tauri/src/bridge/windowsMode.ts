@@ -22,11 +22,11 @@ export type Step = (typeof stepValues)[number];
 export const stepTitles: Record<Step, string> = {
   listSessions: "Ver os agentes abertos",
   waitTurns: "Esperar os turnos acabarem",
-  holdSeats: "Segurar os assentos no canal",
+  holdSeats: "Impedir que acordem sozinhos",
   stopSessions: "Parar os agentes",
   stopSupervisor: "Liberar a memória do Windows",
   resumeSessions: "Retomar os agentes",
-  releaseSeats: "Devolver os assentos no canal",
+  releaseSeats: "Soltar os agentes segurados",
 };
 
 export const stateValues = ["running", "done", "skipped", "warning", "failed"] as const;

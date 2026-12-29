@@ -182,7 +182,7 @@ struct PresetsView: View {
                     }
                 }
             }
-            row("Instruções extras", "o que ele ouve ao nascer") {
+            row("Instruções extras", "o que ele ouve ao nascer", divider: model.channelsConnected) {
                 TextEditor(text: $model.presetEditor.draft.extraInstructions)
                     .scaledFont(.body)
                     .scrollContentBackground(.hidden)
@@ -192,14 +192,16 @@ struct PresetsView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                     .accessibilityLabel("Instruções extras")
             }
-            row("No Channels", "opcional", divider: false) {
-                HStack(spacing: 12) {
-                    Picker("No Channels", selection: $model.presetEditor.draft.channelsRole) {
-                        Text("Nenhuma").tag(String?.none)
-                        ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
+            if model.channelsConnected {
+                row("No Channels", "opcional", divider: false) {
+                    HStack(spacing: 12) {
+                        Picker("No Channels", selection: $model.presetEditor.draft.channelsRole) {
+                            Text("Nenhuma").tag(String?.none)
+                            ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
+                        }
+                        .labelsHidden().frame(width: 220)
+                        Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
                     }
-                    .labelsHidden().frame(width: 220)
-                    Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
@@ -258,7 +260,7 @@ struct PresetsView: View {
         let s = editor.draft.shortcut
         if s.isEmpty { return "sem atalho" }
         if s == "lead" { return "o lead é um só" }
-        return "os agentes viram \(s)1, \(s)2, \(s)3…"
+        return "os agentes viram \(s)-1, \(s)-2, \(s)-3…"
     }
 
     private func row<Content: View>(_ title: String, _ hint: String? = nil, divider: Bool = true, @ViewBuilder content: () -> Content) -> some View {

@@ -41,6 +41,9 @@ public enum WindowsSeatsRead: Sendable, Equatable {
         _ agent: Agent, with resolver: (Agent, ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
     ) async -> Result<CrossingAgent, CrossingRefusal> {
         if let refusal { return .failure(refusal) }
+        if let seats, NativeCrossingOps.inManyChannels(seats.seats, agent.claudeSessionID) {
+            return .failure(CrossingRefusal("está em mais de um canal do Channels no Windows, e a Bridge só sabe levar um"))
+        }
         return await resolver(agent, seat(of: agent))
     }
 
@@ -52,6 +55,7 @@ public enum WindowsSeatsRead: Sendable, Equatable {
     public static func from(_ result: Result<[ChannelSeat], SessionError>) -> WindowsSeatsRead {
         switch result {
         case .success(let seats): .read(ChannelSeats(seats: seats))
+        case .failure(.claudeMissing): .off
         case .failure(let error): .unreadable(error.description)
         }
     }

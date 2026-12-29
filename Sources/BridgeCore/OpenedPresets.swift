@@ -1,9 +1,10 @@
 import Foundation
 
 public struct OpenedPresets: Sendable {
-    struct Entry: Codable, Equatable {
-        var preset: String
-        var openedAt: Double
+    public struct Entry: Codable, Sendable, Equatable {
+        public var preset: String
+        public var openedAt: Double
+        public var skipPermissions: Bool?
     }
 
     static let kept = 500
@@ -17,7 +18,7 @@ public struct OpenedPresets: Sendable {
         URL.applicationSupportDirectory.appending(path: "KiwiBridge/opened-presets.json")
     }
 
-    func entries() -> [String: Entry] {
+    public func entries() -> [String: Entry] {
         guard let data = try? Data(contentsOf: url), let map = try? JSONDecoder().decode([String: Entry].self, from: data) else { return [:] }
         return map
     }
@@ -25,10 +26,10 @@ public struct OpenedPresets: Sendable {
     public func load() -> [String: String] { entries().mapValues(\.preset) }
 
     @discardableResult
-    public func remember(_ shortID: String, preset: String, at now: Date = Date()) -> Bool {
+    public func remember(_ shortID: String, preset: String, skipPermissions: Bool? = nil, at now: Date = Date()) -> Bool {
         guard SessionAttach.isShortID(shortID) else { return false }
         var map = entries()
-        map[shortID] = Entry(preset: preset, openedAt: now.timeIntervalSince1970)
+        map[shortID] = Entry(preset: preset, openedAt: now.timeIntervalSince1970, skipPermissions: skipPermissions)
         if map.count > Self.kept {
             let newest = map.sorted { ($0.value.openedAt, $0.key) > ($1.value.openedAt, $1.key) }.prefix(Self.kept)
             map = Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })

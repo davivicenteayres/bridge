@@ -345,6 +345,19 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(ModeStep.plan(for: .game(now: true)) == ModeStep.plan(for: .game(now: false)))
     }
 
+    @Test func anAgentThatNeverGotAMessageIsParkedAndComesBack() async throws {
+        var empty = SimSession.alive("dd77ee88", "vazio")
+        empty.state = "blocked"
+        let sim = WindowsSim(sessions: [empty])
+        let store = try tempParkedStore()
+        _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: false)))
+        #expect(try store.load()?.sessions.map(\.sessionID) == [empty.sessionID])
+        #expect(sim.sessions.filter(\.alive).isEmpty)
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+        #expect(finalStates(events)[.resumeSessions] == .done("1 de 1"))
+        #expect(sim.sessions.filter(\.alive).count == 1 && !store.exists)
+    }
+
     @Test func noKiwiOnWindowsSkipsTheSeats() async throws {
         let sim = WindowsSim(sessions: [rev])
         sim.set { $0.kiwi = CommandResult(exitCode: 127, stderr: "kiwi.exe não encontrado") }

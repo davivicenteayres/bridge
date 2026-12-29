@@ -103,7 +103,9 @@ struct SetupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Pra atender pedidos").scaledFont(.headline)
+            Text("Pra atender pedidos (opcional)").scaledFont(.headline)
+            Text("Só pra quem usa o Kiwi Channels e quer que os agentes peçam builds a este Mac. Sem isso, o resto da Bridge funciona igual.")
+                .scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(Array(gate.setup.enumerated()), id: \.element.id) { i, item in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: item.done ? "checkmark.circle.fill" : "\(i + 1).circle")

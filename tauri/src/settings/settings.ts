@@ -55,6 +55,7 @@ export const texts = {
   noStayHere: "Nenhuma pasta marcada no Mac.",
   stayHereUnread:
     "O Mac não conseguiu ler essa lista. Enquanto isso, nenhum agente muda de computador.",
+  macDefaultFolder: "Pasta padrão dos agentes no Mac",
   noProjectFolders: "Nenhum projeto com pasta escolhida no Mac.",
   thisWindows:
     "O que é da própria Bridge neste Windows, e não muda nada no Mac: quando ela abre e o fundo da janela.",
@@ -241,11 +242,17 @@ function macRows(id: string, settings: MacSettings): Row[] {
       if (settings.stayHere.length === 0) return [{ name: texts.noStayHere, says: [] }];
       return settings.stayHere.map((folder) => ({ name: folder, says: [] }));
     default:
-      if (settings.projectFolders.length === 0) return [{ name: texts.noProjectFolders, says: [] }];
-      return settings.projectFolders.map(({ project, folder }) => ({
-        name: project,
-        says: [folder],
-      }));
+      return [
+        ...(settings.defaultFolder === null
+          ? []
+          : [{ name: texts.macDefaultFolder, says: [settings.defaultFolder] }]),
+        ...(settings.projectFolders.length === 0
+          ? [{ name: texts.noProjectFolders, says: [] }]
+          : settings.projectFolders.map(({ project, folder }) => ({
+              name: project,
+              says: [folder],
+            }))),
+      ];
   }
 }
 

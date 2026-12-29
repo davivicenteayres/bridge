@@ -20,11 +20,11 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
         case .reachWindows: "Alcançar o Windows"
         case .listSessions: "Ver os agentes abertos"
         case .waitTurns: "Esperar os turnos acabarem"
-        case .holdSeats: "Segurar os assentos no canal"
+        case .holdSeats: "Impedir que acordem sozinhos"
         case .stopSessions: "Parar os agentes"
         case .stopSupervisor: "Liberar a memória do Windows"
         case .resumeSessions: "Retomar os agentes"
-        case .releaseSeats: "Devolver os assentos no canal"
+        case .releaseSeats: "Soltar os agentes segurados"
         }
     }
 
@@ -77,7 +77,7 @@ struct ModeRun: Sendable {
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
     static let resumeOpening = "O Windows voltou ao trabalho."
-    static let noKiwi = "Sem kiwi no Windows: nada acorda os agentes parados."
+    static let noKiwi = "Nada acorda os agentes parados."
 
     func toCode() async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
@@ -129,7 +129,7 @@ struct ModeRun: Sendable {
         let seated = back.filter { $0.seat?.token != nil }
         var stillHeld: [ParkedSession] = []
         if seated.isEmpty {
-            emit(.step(.releaseSeats, .skipped("Nenhum assento segurado")))
+            emit(.step(.releaseSeats, .skipped("Nenhum agente segurado")))
         } else {
             emit(.step(.releaseSeats, .running))
             let (failed, seatProblems) = await Task { await releaseSeats(of: seated) }.value
@@ -265,7 +265,7 @@ struct ModeRun: Sendable {
         if !problems.isEmpty {
             emit(.step(.holdSeats, .warning(problems.joined(separator: "; ") + " (o canal pode acordar esses agentes)")))
         } else {
-            emit(.step(.holdSeats, held == 0 ? .skipped("Nenhum agente com assento no canal") : .done("\(held) segurados")))
+            emit(.step(.holdSeats, held == 0 ? .skipped(Self.noKiwi) : .done("\(held) segurados")))
         }
         return parked
     }

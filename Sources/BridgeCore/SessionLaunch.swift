@@ -26,7 +26,7 @@ public enum SessionLaunch {
 
         public var description: String {
             switch self {
-            case .noFolder: "Escolha a pasta do projeto."
+            case .noFolder: "Escolha uma pasta."
             case .badMessage(let why): why
             case .listUnread(let why): "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: \(why)"
             case .nameTaken(let name): "Já existe um agente rodando com o nome \(name) nesse computador. Escolha outro nome."
@@ -35,12 +35,10 @@ public enum SessionLaunch {
         }
     }
 
-    public static func suggestName(preset: Preset, folder: String, taken: [String]) -> String {
-        let last = folder.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
-        let base = clean("\(preset.shortcut)-\(last)")
+    public static func suggestName(preset: Preset, taken: [String]) -> String {
+        let base = clean(preset.shortcut)
         let used = Set(taken.map { $0.lowercased() })
-        guard used.contains(base.lowercased()) else { return base }
-        var n = 2
+        var n = 1
         while used.contains("\(base)-\(n)".lowercased()) { n += 1 }
         return "\(base)-\(n)"
     }
@@ -55,6 +53,10 @@ public enum SessionLaunch {
 
     public static func liveNames(in sessions: [BackgroundSession]) -> [String] {
         sessions.filter { $0.kind == .background && $0.isAlive }.compactMap(\.name)
+    }
+
+    public static func usedNames(in sessions: [BackgroundSession]) -> [String] {
+        sessions.filter { $0.kind == .background && ($0.isAlive || $0.isAsleep) }.compactMap(\.name)
     }
 
     public static func request(_ new: NewSession, among list: BackgroundSessionList, mcpConfig: String?, models: ModelList)

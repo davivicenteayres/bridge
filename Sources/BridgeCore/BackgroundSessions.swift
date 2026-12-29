@@ -106,6 +106,7 @@ public struct StartedSession: Sendable, Equatable {
     public var note: String?
     public var sessionID: String?
     public var copyOf: String?
+    var tookOptions = false
 
     public init(shortID: String, name: String? = nil, note: String? = nil, sessionID: String? = nil, copyOf: String? = nil) {
         self.shortID = shortID
@@ -209,6 +210,12 @@ public struct BackgroundSessions: Sendable {
         self.bridge = WindowsBridge(config: bridge, runner: runner)
     }
 
+    func accepting(_ steps: Set<SessionLaunch.PersonStep>) -> BackgroundSessions {
+        var wider = config
+        wider.accepts.formUnion(steps)
+        return BackgroundSessions(device: device, config: wider, bridge: bridge.config, runner: bridge.runner)
+    }
+
     static let macFolderMissing: Int32 = 126
     static let claudeNotFound: Int32 = 127
     static let maxPrompt = 4000
@@ -241,7 +248,7 @@ public struct BackgroundSessions: Sendable {
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid("Agente inválido: \(request.sessionID)")) }
-        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.nameProblem) {
+        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
         }
         let listed = await list()
@@ -257,6 +264,7 @@ public struct BackgroundSessions: Sendable {
         guard case .success(var started) = result else { return result }
         if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {
             started.sessionID = request.sessionID
+            started.tookOptions = known == nil
             return .success(started)
         }
         started.copyOf = request.sessionID
@@ -527,9 +535,16 @@ public struct BackgroundSessions: Sendable {
         isValidShortID(name) ? nil : "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
     }
 
-    func folderProblem(_ folder: String) -> String? {
+    static func keptNameProblem(_ name: String) -> String? {
+        let blank = name.trimmingCharacters(in: .whitespaces).isEmpty
+        return blank || name.unicodeScalars.count > 200 || name.hasPrefix("-") || hasControl(name, allowing: []) ? "Nome de agente inválido." : nil
+    }
+
+    func folderProblem(_ folder: String) -> String? { Self.folderProblem(folder, on: device) }
+
+    static func folderProblem(_ folder: String, on device: SessionDevice) -> String? {
         let bad = "Pasta inválida: \(folder)"
-        guard !folder.isEmpty, folder.count <= 1024, !Self.hasControl(folder, allowing: []) else { return bad }
+        guard !folder.isEmpty, folder.count <= 1024, !hasControl(folder, allowing: []) else { return bad }
         switch device {
         case .mac:
             guard folder.hasPrefix("/") else { return bad }

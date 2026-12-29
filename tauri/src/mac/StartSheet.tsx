@@ -53,6 +53,9 @@ export function StartCard({
           value={form.project}
           onChange={(event) => onChange({ ...form, project: event.target.value })}
         >
+          {mac.settings?.defaultFolder ? (
+            <option value="">{startTexts.standard(mac.settings.defaultFolder)}</option>
+          ) : null}
           {(mac.settings?.projectFolders ?? []).map((kept) => (
             <option key={kept.project} value={kept.project}>
               {kept.project}

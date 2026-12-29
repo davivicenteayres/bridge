@@ -31,6 +31,10 @@ final class FakeNativeWindows: NativeWindows {
         var resumedWith: [String] = []
         var bindRefusal: String?
         var seatList: String?
+        var hasKiwi = true
+        var usedKiwi: Bool? = false
+        var rooms: [String: String] = [:]
+        var joinsOnResume = false
     }
 
     let disk: String
@@ -49,6 +53,7 @@ final class FakeNativeWindows: NativeWindows {
 
     func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult {
         note("kiwi " + arguments.prefix(2).joined(separator: " ") + (token == nil ? "" : " +token"))
+        guard state.withLock({ $0.hasKiwi }) else { return CommandResult(exitCode: 127, stderr: "kiwi.exe não encontrado") }
         switch Array(arguments.prefix(2)) {
         case ["--version"]: return CommandResult(exitCode: 0, stdout: "2026.12.10\n")
         case ["seat", "hold"]: return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_abcdefghijklmnopqrstuvwxyz\n")
@@ -58,6 +63,12 @@ final class FakeNativeWindows: NativeWindows {
             return state.withLock { $0.seatList }.map { CommandResult(exitCode: 0, stdout: $0) } ?? CommandResult(exitCode: 1)
         default: return CommandResult(exitCode: 0)
         }
+    }
+
+    func usedKiwi() async -> Bool? { state.withLock { $0.usedKiwi } }
+
+    func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
+        .success(CrossingSeat.alias(of: room, or: alias, among: state.withLock { $0.rooms }))
     }
 
     func realGit(_ arguments: [String]) async -> CommandResult {
@@ -167,6 +178,9 @@ final class FakeNativeWindows: NativeWindows {
             guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
             s.session.pid = 5151
+            if s.joinsOnResume {
+                s.seatList = #"{"version":1,"seats":[{"channel":"team","handle":"b7","folder":"x","session":"\#(request.sessionID)","running":true}]}"#
+            }
             s.running = [5151]
             return .success(StartedSession(shortID: "7f3c2a10"))
         }
@@ -184,6 +198,8 @@ final class FakeMac: CommandRunner {
         var ignoresStop = false
         var resumedWith: [String] = []
         var resumes = 0
+        var hasKiwi = true
+        var seats: String?
     }
 
     let home: String
@@ -195,13 +211,22 @@ final class FakeMac: CommandRunner {
         if executable == "/usr/bin/git" { return await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout) }
         if ["/usr/bin/pkill", "/usr/bin/pgrep"].contains(executable) { return CommandResult(exitCode: 1) }
         if executable == "/bin/ps" { return CommandResult(exitCode: state.withLock { $0.alive } ? 0 : 1, stdout: "claude") }
+        if !state.withLock({ $0.hasKiwi }), (["\(executable)"] + arguments).contains("\(home)/.kiwi/bin/kiwi") {
+            state.withLock { $0.log.append("mac kiwi") }
+            return CommandResult(exitCode: 127)
+        }
         if executable == "\(home)/.kiwi/bin/kiwi" {
             if arguments == ["--version"] { return CommandResult(exitCode: 0, stdout: "2026.12.10\n") }
             if arguments.starts(with: ["seat", "hold"]) {
                 state.withLock { $0.log.append("mac seat hold") }
                 return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_macmacmacmacmacmacmacmac\n")
             }
+            if arguments.contains("release") {
+                state.withLock { $0.log.append("mac seat release") }
+                return CommandResult(exitCode: 0)
+            }
             let bound = state.withLock { $0.alive }
+            if let seats = state.withLock({ $0.seats }) { return CommandResult(exitCode: 0, stdout: seats) }
             let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
             return CommandResult(exitCode: 0, stdout: #"{"version":1,"seats":[\#(bound ? seat : "")]}"#)
         }
@@ -264,17 +289,17 @@ struct NativeWorld {
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    init() async throws {
+    init(hasKiwi: Bool = true) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
         let repo = "\(root)/windows-repo", disk = "\(root)/windows-home", home = "\(root)/mac-home"
         for dir in [repo, disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
         _ = try await Self.sh(repo, "git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base")
         _ = try await Self.sh(root, "git clone -q windows-repo mac-repo")
         _ = try await Self.sh(repo, "git checkout -q -b t12-fix && echo two >> a.txt && git commit -qam feito && echo three >> a.txt && echo new > b.txt")
-        let files: [(String, Data)] = [
-            (nativeConversation, Self.conversationBytes), (nativeKey, Data(#"{"key":"secreta"}"#.utf8)), (nativeCursor, Data("41".utf8)),
-            (".claude/jobs/7f3c2a10/state.json", Data("{}".utf8)),
-        ]
+        let files: [(String, Data)] =
+            [
+                (nativeConversation, Self.conversationBytes), (".claude/jobs/7f3c2a10/state.json", Data("{}".utf8)),
+            ] + (hasKiwi ? [(nativeKey, Data(#"{"key":"secreta"}"#.utf8)), (nativeCursor, Data("41".utf8))] : [])
         for (path, data) in files {
             let full = "\(disk)/\(path)"
             try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -289,6 +314,18 @@ struct NativeWorld {
         agent.macFolder = "\(root)/mac-repo"
         agent.windowsFolder = nativeFolder
         agent.preset = Preset.builtIns.first
+        if hasKiwi {
+            windows.state.withLock {
+                $0.seatList = CrossingJoinedOnMacTests.seats(crossingAgent.sessionID, ["side-project"], handle: "b1")
+            }
+        }
+        if !hasKiwi {
+            agent.seat = nil
+            agent.tab = "revisão de textos"
+            agent.handle = agent.tab
+            windows.state.withLock { $0.hasKiwi = false }
+            mac.state.withLock { $0.hasKiwi = false }
+        }
         self.agent = agent
         var config = BridgeConfig()
         config.historyStore = nil
@@ -296,6 +333,7 @@ struct NativeWorld {
         sessions.macClaudePath = "/fake/claude"
         var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
         ops.stopStep = .milliseconds(1)
+        ops.opened = OpenedPresets(url: URL(filePath: root).appending(path: "opened.json"))
         self.ops = ops
     }
 
@@ -333,7 +371,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(order == order.sorted(), "\(world.windows.log)")
         let release = indexes(world.windows.log, ["remove \(nativeConversation)", "removeJob 7f3c2a10", "git update-ref"])
         #expect(!release.contains(-1) && release.allSatisfy { $0 > order.last ?? 0 }, "\(world.windows.log)")
-        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
+        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
 
         #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
         #expect(FileManager.default.contents(atPath: "\(world.mac.home)/\(nativeKey)") == Data(#"{"key":"secreta"}"#.utf8))
@@ -465,7 +503,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         let result = await engine.cross(world.agent)
         #expect(result.failureValue == .refused("O Mac já tem uma cópia da conversa \(crossingAgent.sessionID): nunca duas cópias.", twin: false))
-        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat hold") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
         #expect(FileManager.default.contents(atPath: other) == Data("antiga".utf8))
     }
 
@@ -493,7 +531,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
             return
         }
         #expect(why.hasPrefix("A pasta do Mac é de outro repo"))
-        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat hold") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
     }
 
     @Test func aShallowCloneIsRefusedWithItsReason() async throws {

@@ -10,6 +10,7 @@ const card: Approval = {
   action: "mac.park",
   what: "Desligar tudo no Mac",
   summary: ["Estaciona 2 agentes: @b1 e @rev."],
+  confirms: [],
   message: null,
   secondsLeft: 108,
   signing: false,
@@ -55,11 +56,23 @@ test("the title is what Windows asked, and the Mac's words come only after it, a
 test("the first message shows whole, in its own block, apart from the Mac's words", () => {
   const message = `Preset: outro\n${"linha longa ".repeat(330)}fim`;
   const html = renderToStaticMarkup(
-    <ApprovalCard card={{ ...card, message }} secondsLeft={60} onAnswer={() => {}} />,
+    <ApprovalCard
+      card={{ ...card, action: "session.start", message }}
+      secondsLeft={60}
+      onAnswer={() => {}}
+    />,
   );
   expect(html).toContain(`>${message}</pre>`);
   expect(html).toContain(`Mensagem inicial, ${message.length} caracteres:`);
   expect(/<ul>.*<\/ul>/s.exec(html)?.[0]).not.toContain("Preset: outro");
+  const later = renderToStaticMarkup(
+    <ApprovalCard
+      card={{ ...card, action: "session.message", message: "oi" }}
+      secondsLeft={60}
+      onAnswer={() => {}}
+    />,
+  );
+  expect(later).toContain("Mensagem, 2 caracteres:");
   const none = renderToStaticMarkup(
     <ApprovalCard card={card} secondsLeft={60} onAnswer={() => {}} />,
   );
@@ -85,4 +98,17 @@ test("the card covers the app like the first question does", () => {
   expect(html).toContain('role="dialog"');
   expect(html).toContain("Aprovar com o Windows Hello");
   expect(html).toContain('inert=""');
+});
+
+test("what the Windows signs besides the action is said apart from what the Mac says", () => {
+  const trust = "Confiar na pasta padrão do Mac, daqui em diante";
+  const page = (confirms: string[]) =>
+    text(
+      renderToStaticMarkup(
+        <ApprovalCard card={{ ...card, confirms }} secondsLeft={90} onAnswer={() => {}} />,
+      ),
+    );
+  expect(page([trust])).toContain(`${approvalTexts.confirms} ${trust} ${approvalTexts.macSays}`);
+  expect(page([])).not.toContain(approvalTexts.confirms);
+  expect(parseApproval({ ...card, confirms: undefined })).toBeNull();
 });

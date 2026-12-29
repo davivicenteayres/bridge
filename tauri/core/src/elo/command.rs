@@ -9,7 +9,8 @@ pub struct NoArgs {}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Start {
     pub preset: String,
-    pub project: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -25,6 +26,12 @@ pub struct Park {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Session {
     pub session: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Said {
+    pub session: String,
+    pub message: Message,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +80,8 @@ pub enum Command {
     SessionStart(Start),
     #[serde(rename = "session.stop")]
     SessionStop(Session),
+    #[serde(rename = "session.message")]
+    SessionMessage(Said),
     #[serde(rename = "mac.park")]
     MacPark(Park),
     #[serde(rename = "mac.resume")]
@@ -105,6 +114,7 @@ impl Command {
             Self::EloPair(_) => "elo.pair",
             Self::SessionStart(_) => "session.start",
             Self::SessionStop(_) => "session.stop",
+            Self::SessionMessage(_) => "session.message",
             Self::MacPark(_) => "mac.park",
             Self::MacResume(_) => "mac.resume",
             Self::CrossingToWindows(_) => "crossing.toWindows",
@@ -120,6 +130,7 @@ impl Command {
             self,
             Self::SessionStart(_)
                 | Self::SessionStop(_)
+                | Self::SessionMessage(_)
                 | Self::MacPark(_)
                 | Self::MacResume(_)
                 | Self::CrossingToWindows(_)
@@ -135,7 +146,10 @@ impl Command {
             Self::SessionStart(start) => {
                 let mut lines = vec![
                     ("preset".to_owned(), start.preset.clone()),
-                    ("project".to_owned(), start.project.clone()),
+                    start.project.as_ref().map_or_else(
+                        || ("folder".to_owned(), "default".to_owned()),
+                        |project| ("project".to_owned(), project.clone()),
+                    ),
                 ];
                 lines.push(start.message.as_ref().map_or_else(
                     || ("message".to_owned(), "none".to_owned()),
@@ -149,6 +163,10 @@ impl Command {
             Self::SessionStop(s) | Self::CrossingToWindows(s) | Self::CrossingToMac(s) => {
                 vec![("session".to_owned(), s.session.clone())]
             }
+            Self::SessionMessage(said) => vec![
+                ("session".to_owned(), said.session.clone()),
+                ("message.sha256".to_owned(), sha256_hex(said.message.text())),
+            ],
             Self::BuildApprove(r) | Self::BuildDeny(r) => {
                 vec![("request".to_owned(), r.request.clone())]
             }

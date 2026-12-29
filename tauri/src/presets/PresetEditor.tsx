@@ -21,7 +21,7 @@ import {
 
 export const outsideTexts = {
   name: "Pode abrir pelo Windows",
-  on: "A Bridge do Windows pode abrir um agente com este preset neste Mac, numa das Pastas dos projetos, depois do seu Windows Hello.",
+  on: "A Bridge do Windows pode abrir um agente com este preset neste Mac, na pasta padrão ou numa das Pastas dos projetos, depois do seu Windows Hello.",
   off: "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello.",
 } as const;
 
@@ -118,6 +118,7 @@ export function PresetEditor({
   buttons,
   problem,
   onMac,
+  channels,
 }: {
   draft: Preset;
   saved: Preset;
@@ -127,6 +128,7 @@ export function PresetEditor({
   buttons: ReactNode;
   problem: string | null;
   onMac: boolean;
+  channels: boolean;
 }) {
   const edited = hasChanges(draft, saved);
   const gone = modelGone(choices, draft.model);
@@ -264,23 +266,25 @@ export function PresetEditor({
             onChange={(event) => change({ extraInstructions: event.target.value })}
           />
         </Row>
-        <Row title="No Channels" hint="opcional">
-          <select
-            aria-label="No Channels"
-            value={draft.channelsRole ?? ""}
-            onChange={(event) =>
-              change({ channelsRole: event.target.value === "" ? null : event.target.value })
-            }
-          >
-            <option value="">Nenhuma</option>
-            {choices.roles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.label}
-              </option>
-            ))}
-          </select>
-          <small className="secondary">a personalidade com que ele entra nos canais</small>
-        </Row>
+        {channels ? (
+          <Row title="No Channels" hint="opcional">
+            <select
+              aria-label="No Channels"
+              value={draft.channelsRole ?? ""}
+              onChange={(event) =>
+                change({ channelsRole: event.target.value === "" ? null : event.target.value })
+              }
+            >
+              <option value="">Nenhuma</option>
+              {choices.roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.label}
+                </option>
+              ))}
+            </select>
+            <small className="secondary">a personalidade com que ele entra nos canais</small>
+          </Row>
+        ) : null}
       </ul>
       <p className="secondary callout keys-note">
         <SymbolIcon name="lockFill" /> {keysNote}

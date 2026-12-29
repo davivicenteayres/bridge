@@ -14,7 +14,7 @@ pub const OPENED: &str = "O agente abriu no Mac.";
 #[derive(Clone, Deserialize)]
 pub struct StartAsked {
     pub preset: String,
-    pub project: String,
+    pub project: Option<String>,
     pub name: Option<String>,
     pub message: Option<String>,
 }
@@ -53,12 +53,16 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
         .iter()
         .find(|offered| offered.id == asked.preset)
         .ok_or(NOT_OFFERED)?;
-    let project_known = view.settings.as_ref().is_some_and(|settings| {
-        settings
-            .project_folders
-            .iter()
-            .any(|kept| kept.project == asked.project)
-    });
+    let project_known = view
+        .settings
+        .as_ref()
+        .is_some_and(|settings| match &asked.project {
+            None => settings.default_folder.is_some(),
+            Some(asked) => settings
+                .project_folders
+                .iter()
+                .any(|kept| kept.project == *asked),
+        });
     if !project_known {
         return Err(NOT_OFFERED.to_owned());
     }
@@ -114,7 +118,7 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
         MoveOutcome::NotOffered => StartAnswer::problem(NO_START),
         MoveOutcome::Refused => StartAnswer::problem(REFUSED),
         MoveOutcome::Expired => StartAnswer::problem(EXPIRED),
-        MoveOutcome::Failed(why) => StartAnswer::problem(why),
+        MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => StartAnswer::problem(why),
         MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(UNKNOWN_ANSWER),
     }
 }

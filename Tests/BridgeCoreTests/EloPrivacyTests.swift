@@ -49,7 +49,8 @@ struct PathyMac: EloMac {
 
     func stuck() async -> [CrossingRecord] {
         let agent = CrossingAgent(
-            handle: "b2", channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "hidden-project", macAlias: "hidden-project",
+            handle: "b2",
+            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "hidden-project", macAlias: "hidden-project"),
             sessionID: Self.sessionID, pid: 4242, project: "hidden-project", macFolder: Self.folder, tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSince1970: 1_797_268_000))
         record.done = [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation]

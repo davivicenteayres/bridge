@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use super::checks::{parse_list, parse_started};
+use super::checks::{self, parse_list, parse_started};
 use super::{
     AcceptFuture, CopyStop, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
     Refusal, Session, SessionError, SessionList, SessionResume, SessionStart, Sessions,
@@ -498,6 +498,27 @@ async fn a_known_session_goes_without_name_and_options_and_an_unknown_one_with_b
         Err(SessionError::Invalid(_))
     ));
     assert_eq!(runner.calls().len(), 3);
+
+    let (sessions, runner) = windows(resuming(&[], &[WIN_IDLE], WOKE));
+    request.name = Some("revisão de textos".to_owned());
+    sessions.resume(&request).await.unwrap();
+    assert!(claude_arguments(&runner.calls()[1]).contains(&"revisão de textos".to_owned()));
+}
+
+#[test]
+fn a_kept_name_may_have_spaces_but_never_looks_like_an_option() {
+    for good in [
+        "revisão de textos",
+        "b-1",
+        r#"diz "oi" já"#,
+        &"é".repeat(200),
+    ] {
+        assert_eq!(checks::kept_name_problem(good), None, "{good}");
+    }
+    for bad in ["", "  ", "--print", "a\nb", &"é".repeat(201)] {
+        assert!(checks::kept_name_problem(bad).is_some(), "{bad}");
+    }
+    assert!(checks::name_problem("revisão de textos").is_some());
 }
 
 #[tokio::test]
@@ -788,28 +809,13 @@ async fn only_a_session_that_stopped_leaves_the_list() {
 }
 
 #[test]
-fn the_name_comes_from_the_shortcut_and_the_folder_and_skips_the_ones_in_use() {
-    assert_eq!(
-        suggest_name("b1", "/Users/dev/code/side-project", &[]),
-        "b1-side-project"
-    );
-    assert_eq!(
-        suggest_name("rev", "C:\\Users\\dev\\code\\web server\\", &[]),
-        "rev-web-server"
-    );
-    let taken = strings(&["B1-side-project", "b1-side-project-2"]);
-    assert_eq!(
-        suggest_name("b1", "/Users/dev/code/side-project", &taken),
-        "b1-side-project-3"
-    );
-    assert_eq!(suggest_name("", "", &[]), "agente");
-    assert_eq!(suggest_name("ação", "/x/çã", &[]), "a--o---");
-    assert_eq!(
-        suggest_name("b1", &format!("/x/{}", "p".repeat(80)), &[])
-            .chars()
-            .count(),
-        48
-    );
+fn the_name_comes_from_the_shortcut_and_the_first_free_number() {
+    assert_eq!(suggest_name("b1", &[]), "b1-1");
+    let taken = strings(&["REV-1", "rev-3"]);
+    assert_eq!(suggest_name("rev", &taken), "rev-2");
+    assert_eq!(suggest_name("", &[]), "agente-1");
+    assert_eq!(suggest_name("ação", &[]), "a--o-1");
+    assert_eq!(suggest_name(&"p".repeat(80), &[]).chars().count(), 50);
 }
 
 fn listed(entries: &[&str]) -> SessionList {
@@ -1211,18 +1217,15 @@ async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_
 async fn without_a_name_it_takes_the_suggested_one_and_skips_a_live_one() {
     let preset = builder();
     let (sessions, runner) = opening(CommandResult::success(STARTED));
+    assert_eq!(suggested_name(&sessions, &preset.shortcut).await, "b-1");
     assert_eq!(
-        suggested_name(&sessions, &preset.shortcut, " C:\\x\\side-project ").await,
-        "b-side-project"
-    );
-    assert_eq!(
-        suggested_name(&sessions, "side-project", "C:\\x\\rev").await,
-        "side-project-rev-2"
+        suggested_name(&sessions, "side-project").await,
+        "side-project-1"
     );
     open(&sessions, ask(&preset, " ", "kiwi join abc")).await;
     assert_eq!(
         started_args(&runner)[0][..3],
-        strings(&["--bg", "--name", "b-side-project"])
+        strings(&["--bg", "--name", "b-1"])
     );
     let mut rev = builder();
     rev.shortcut = "side-project".to_owned();
@@ -1231,7 +1234,7 @@ async fn without_a_name_it_takes_the_suggested_one_and_skips_a_live_one() {
     open(&sessions, asked).await;
     assert_eq!(
         started_args(&runner)[1][..3],
-        strings(&["--bg", "--name", "side-project-rev-2"])
+        strings(&["--bg", "--name", "side-project-1"])
     );
 }
 
@@ -1340,13 +1343,14 @@ fn the_outcome_goes_to_the_screen_in_camel_case() {
         r#"{"outcome":"needsPerson","step":"acceptBypass","tried":true,"command":null}"#
     );
     let asked: OpenRequest = serde_json::from_str(
-        r#"{"presetId":"builder","folder":"C:\\x","name":"","message":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
+        r#"{"presetId":"builder","standard":false,"folder":"C:\\x","name":"","message":"kiwi join abc","accepting":["trustFolder","acceptBypass"]}"#,
     )
     .unwrap();
     assert_eq!(
         asked,
         OpenRequest {
             preset_id: "builder".to_owned(),
+            standard: false,
             folder: "C:\\x".to_owned(),
             name: String::new(),
             message: "kiwi join abc".to_owned(),

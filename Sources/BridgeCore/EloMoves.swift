@@ -65,11 +65,13 @@ public struct EloMoveSubject: Sendable, Equatable {
     public var name: String
     public var project: String
     public var macFolder: String?
+    public var filesStay: Bool
 
-    public init(name: String, project: String, macFolder: String?) {
+    public init(name: String, project: String, macFolder: String?, filesStay: Bool = false) {
         self.name = name
         self.project = project
         self.macFolder = macFolder
+        self.filesStay = filesStay
     }
 }
 
@@ -122,8 +124,9 @@ public struct EloMoves: Sendable {
             case .failure(let failure): return .failure(failure)
             }
             if let refusal = stayHereRefusal(subject) { return .failure(refusal) }
-            let way = move == .toWindows(session: session) ? "do Mac pro Windows" : "do Windows pro Mac"
-            return .success(["\(subject.name) (\(subject.project)) vai \(way)."])
+            let toWindows = move == .toWindows(session: session)
+            let files = subject.filesStay ? " Só a conversa: os arquivos ficam no \(toWindows ? "Mac" : "Windows")." : ""
+            return .success(["\(subject.name) (\(subject.project)) vai \(toWindows ? "do Mac pro Windows" : "do Windows pro Mac").\(files)"])
         }
     }
 
@@ -244,6 +247,15 @@ public struct MacBusy: Sendable, Equatable {
 
     public var canCross: Bool { !crossing && !switching && elo == nil }
     public var canPark: Bool { !parking && !switching && elo == nil }
+    public func messageHold(_ sessionID: String, parked: Result<[ParkedSession], ParkedSessionsError>, by button: String) -> String? {
+        if crossing || parking || switching || elo != nil {
+            return "os agentes estão mudando de computador, desligando ou religando. Espera terminar e manda de novo."
+        }
+        guard case .success(let kept) = parked else { return "não consegui ler quem o \"\(button)\" guardou." }
+        guard kept.contains(where: { $0.sessionID.lowercased() == sessionID.lowercased() }) else { return nil }
+        return "o \"\(button)\" guardou esse agente. Religa antes de mandar."
+    }
+
     public var canSwitchMode: Bool { !switching && elo == nil }
     public var canStartElo: Bool { !crossing && !parking && !switching && elo == nil }
 
@@ -354,6 +366,13 @@ extension EloMoved {
 
 extension EloMoves {
     public static let crossingRefused = Elo.Failure(.notAllowed, "O Mac não deixou essa travessia. \(Elo.warningsOnMac)")
+
+    public static func untrusted(_ error: CrossingError, trustable: Bool) -> Elo.Failure? {
+        guard error == .refused(NativeCrossingOps.standardUntrusted, twin: false) else { return nil }
+        let other = trustable ? ", ou traga este pela Bridge do Mac" : ""
+        return Elo.Failure(
+            .notAllowed, "O Claude do Mac ainda não confia na pasta padrão do Mac. No Mac, abra um agente nela uma vez e diga que confia\(other).")
+    }
 
     public static func crossingStopped(_ error: CrossingError) -> Elo.Failure {
         switch error {

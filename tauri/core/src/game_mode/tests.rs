@@ -414,6 +414,33 @@ async fn freeing_parks_every_open_session_holds_the_seat_and_stops_what_runs() {
 }
 
 #[tokio::test]
+async fn a_free_name_comes_back_with_an_agent_the_claude_forgot() {
+    let mut builder = World::builder_working();
+    builder.name = "revisão de textos";
+    let setup = build(
+        World {
+            sessions: vec![builder],
+            ..World::default()
+        },
+        true,
+    );
+    assert!(run(&setup, GAME).await.0);
+    {
+        let mut world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
+        let builder = world.sessions.remove(0);
+        world.forgotten.push(builder);
+    }
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(ok, "{events:?}");
+    let resumed = setup.runner.calls();
+    let resumed = resumed
+        .iter()
+        .find(|c| c.arguments.first().map(String::as_str) == Some("--resume"))
+        .unwrap();
+    assert_eq!(resumed.arguments[3..5], ["--name", "revisão de textos"]);
+}
+
+#[tokio::test]
 async fn coming_back_resumes_each_one_with_its_id_returns_the_seat_and_clears_the_journal() {
     let setup = build(two_sessions_one_seated(), true);
     assert!(run(&setup, GAME).await.0);

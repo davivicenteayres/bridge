@@ -4,16 +4,20 @@ public struct PonteAgent: Sendable, Equatable, Identifiable {
     public var agent: Agent
     public var seat: ChannelSeat?
     public var cannotMove: String?
+    public var filesStay: Bool
 
-    public init(agent: Agent, seat: ChannelSeat? = nil, cannotMove: String? = nil) {
+    public init(agent: Agent, seat: ChannelSeat? = nil, cannotMove: String? = nil, filesStay: Bool = false) {
         self.agent = agent
         self.seat = seat
         self.cannotMove = cannotMove
+        self.filesStay = filesStay
     }
 
     public var id: String { agent.id }
     public var name: String { agent.name }
     public var role: AgentRole? { agent.role ?? seat?.agentRole }
+    public static let nothingToBring = "ainda não recebeu nenhuma mensagem, então não tem o que levar"
+    var stays: String? { cannotMove ?? (agent.shown == .ready ? Self.nothingToBring : nil) }
     public var isIdle: Bool { seat?.state == .idle }
 
     var priority: (Int, Int) {
@@ -50,7 +54,7 @@ public struct CrossingPlan: Sendable, Equatable {
 
         var able: [PonteAgent] = []
         for agent in agents {
-            if let why = agent.cannotMove {
+            if let why = agent.stays {
                 staying.append(Staying(agent: agent, reason: .cannot(why)))
             } else {
                 able.append(agent)
@@ -77,6 +81,14 @@ public struct CrossingPlan: Sendable, Equatable {
         case 1: "Trazer o \(coming[0].name) pra cá"
         default: "Trazer \(coming.count) pra cá"
         }
+    }
+
+    public var filesLine: String? { Self.filesLine(coming.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem") }
+
+    public static func filesLine(_ names: [String], on origin: String, verb: String) -> String? {
+        guard !names.isEmpty else { return nil }
+        let owners = names.count == 1 ? "do \(names[0])" : names.dropLast().map { "do \($0)" }.joined(separator: ", ") + " e do \(names[names.count - 1])"
+        return "Os arquivos \(owners) ficam no \(origin). Só a conversa \(verb)."
     }
 
     public func stayLines(other: String = "Windows") -> [String] {

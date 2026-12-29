@@ -113,6 +113,16 @@ struct FakeEloMac: EloMac {
         #expect(Elo.parse(#"{"elo":1,"type":"request","id":"r 1","action":"mac.status","args":{}}"#) == .invalid(id: nil, Elo.Failure.badID))
         #expect(Elo.parse(#"{"elo":1,"type":"request","action":"mac.status","args":{}}"#) == .invalid(id: nil, Elo.Failure.badID))
         #expect(Self.failure(Self.request("session.stop", #"{"session":"5af853de"}"#)) == .badArgs)
+        #expect(
+            Self.command(Self.request("session.message", #"{"session":"\#(Self.session)","message":"oi"}"#))
+                == .sessionMessage(Elo.Said(session: Self.session, message: "oi")))
+        for args in [
+            #"{"session":"\#(Self.session)"}"#, #"{"message":"oi"}"#, #"{"session":"x","message":"oi"}"#,
+            #"{"session":"\#(Self.session)","message":"/clear"}"#, #"{"session":"\#(Self.session)","message":" "}"#,
+            #"{"session":"\#(Self.session)","message":"oi","x":"y"}"#,
+        ] {
+            #expect(Self.failure(Self.request("session.message", args)) == .badArgs)
+        }
         #expect(Self.failure(Self.request("session.stop", #"{"session":"--help"}"#)) == .badArgs)
         #expect(Self.failure(Self.request("build.deny", #"{"request":"a/b"}"#)) == .badArgs)
     }
@@ -188,6 +198,8 @@ struct FakeEloMac: EloMac {
             let line = Self.request("session.start", #"{"preset":"builder","project":"\#(project)"}"#, extra: Self.approval)
             #expect(Self.failure(line) == .badArgs)
         }
+        #expect(Self.failure(Self.request("session.start", #"{"preset":"builder","project":null}"#, extra: Self.approval)) == .badArgs)
+        #expect(Self.command(Self.request("session.start", #"{"preset":"builder"}"#, extra: Self.approval)) == .sessionStart(Elo.Start(preset: "builder")))
         for project in ["side-project", "work/web-server", "a.b_c"] {
             #expect(Elo.isProject(project))
         }
@@ -329,11 +341,11 @@ struct FakeEloMac: EloMac {
 
     @Test func anUnreadableStayHereListIsLeftOutNotEmpty() async throws {
         var mac = FakeEloMac()
-        mac.macSettings = MacSettings(liveCrossing: false, stayHere: nil, projectFolders: [:])
+        mac.macSettings = MacSettings(liveCrossing: false, stayHere: nil, projectFolders: [:], defaultFolder: "/Users/dev/Bridge")
         let talk = EloConversation(mac: mac, keys: Self.noKeys())
         _ = await talk.receive(Self.hello)
         let settings = try #require(await talk.receive(EloProtocolTests.request("mac.settings", "{}")).lines.first)
-        #expect(settings.contains(#""result":{"liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}}"#))
+        #expect(settings.contains(#""result":{"defaultFolder":"Bridge","liveCrossing":false,"projectFolders":[],"windowsHello":{"registered":false}}"#))
     }
 
     @Test func aChangeWithoutApprovalIsRefused() async throws {

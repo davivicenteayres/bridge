@@ -28,7 +28,6 @@ public struct BridgeLog: Sendable {
     @TaskLocal public static var routine = false
 
     @TaskLocal public static var expected: Set<Int32> = []
-
     @TaskLocal static var hidesOutput = false
 
     public static let notFound: Set<Int32> = [1]

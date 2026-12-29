@@ -13,11 +13,16 @@ protocol BridgeService: Sendable {
     func focusTerminal(pid: Int) async -> TerminalFocus.Outcome
     func startSession(_ request: SessionStart, on computer: Computer, accepting: Set<SessionLaunch.PersonStep>) async -> Result<StartedSession, SessionError>
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome
+    func folderChoices(on computer: Computer, sessions: [BackgroundSession]) async -> FolderChoices
+    func standardFolder(on computer: Computer) async -> Result<String, DefaultFolderProblem>
+    func rememberFolder(_ folder: String, on computer: Computer)
+    func send(_ text: String, to sessionID: String, on computer: Computer) async -> MessageOutcome
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
     func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
+    func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError>
     func resumeMac() async -> [String: String]
 
     func macPlace() async -> MacPlace
@@ -69,6 +74,8 @@ extension WindowsBridge: BridgeService {
         Result { () throws(ParkedSessionsError) in try MacParker().parked() }
     }
 
+    func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError> { await config.parkedOnWindows() }
+
     func resumeMac() async -> [String: String] { await MacParker().resume() }
 
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList {
@@ -87,9 +94,30 @@ extension WindowsBridge: BridgeService {
         return await BackgroundSessions(device: computer.device, config: sessions, bridge: config).start(request)
     }
 
+    func send(_ text: String, to sessionID: String, on computer: Computer) async -> MessageOutcome {
+        await BackgroundSessions(device: computer.device, bridge: config).send(text, to: sessionID)
+    }
+
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome {
         await BackgroundSessions(device: computer.device, bridge: config).end(session)
     }
+
+    func folderChoices(on computer: Computer, sessions: [BackgroundSession]) async -> FolderChoices {
+        let remembered = OpenedFolders().load(computer.device)
+        switch computer {
+        case .mac: return .onTheMac(remembered: remembered, sessions: sessions)
+        case .windows: return await WindowsDefaultFolder(config: config).choices(remembered: remembered, sessions: sessions)
+        }
+    }
+
+    func standardFolder(on computer: Computer) async -> Result<String, DefaultFolderProblem> {
+        switch computer {
+        case .mac: Result { () throws(DefaultFolderProblem) in try DefaultFolderStore().ready() }
+        case .windows: await WindowsDefaultFolder(config: config).ready()
+        }
+    }
+
+    func rememberFolder(_ folder: String, on computer: Computer) { OpenedFolders().remember(folder, on: computer.device) }
 
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure> {
         SessionLaunch.write(step, claudePath: BackgroundSessionsConfig().macClaudePath, folder: folder)
@@ -179,6 +207,8 @@ final class DemoService: BridgeService {
 
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError> { .success(demoParked.withLock { $0 }) }
 
+    func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError> { .success([]) }
+
     func resumeMac() async -> [String: String] {
         try? await Task.sleep(for: .milliseconds(1200))
         await state.unparkAll()
@@ -230,11 +260,28 @@ final class DemoService: BridgeService {
         return .success(StartedSession(shortID: "0a1b2c3d", name: request.name))
     }
 
+    func send(_ text: String, to sessionID: String, on computer: Computer) async -> MessageOutcome {
+        try? await Task.sleep(for: .seconds(1))
+        return .delivered
+    }
+
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome {
         try? await Task.sleep(for: .milliseconds(600))
         await state.end(session.rowID)
         return .removed
     }
+
+    func folderChoices(on computer: Computer, sessions: [BackgroundSession]) async -> FolderChoices {
+        let device = computer.device
+        let standard = Self.standard(on: device)
+        return FolderChoices(standard: standard, used: OpenedFolders.offered(remembered: [], sessions: sessions, standard: standard, home: nil, on: device))
+    }
+
+    func standardFolder(on computer: Computer) async -> Result<String, DefaultFolderProblem> { .success(Self.standard(on: computer.device)) }
+
+    func rememberFolder(_ folder: String, on computer: Computer) {}
+
+    static func standard(on device: SessionDevice) -> String { device == .mac ? "/Users/dev/Bridge" : #"C:\Users\dev\Bridge"# }
 
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure> { .failure(.notASession) }
 

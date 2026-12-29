@@ -12,7 +12,7 @@ export const requestTexts = {
     "Quando um agente pedir um build ao Mac, o pedido aparece aqui enquanto o Touch ID espera.",
   notLinked: "Os pedidos de build do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
   notServed:
-    "A Bridge do Mac não está atendendo pedidos de build. Ligue “Atender pedidos” na aba Pedidos do Mac, ou atualize a Bridge do Mac.",
+    "A Bridge do Mac não está atendendo pedidos de build. É opcional, só pra quem usa o Kiwi Channels. Pra ligar, use “Atender pedidos” na aba Pedidos do Mac, ou atualize a Bridge do Mac.",
   approve: "Aprovar",
   deny: "Negar",
   alsoMac: "O Touch ID do Mac também pode responder: vale o primeiro.",

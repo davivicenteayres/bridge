@@ -178,7 +178,7 @@ export function summaryOf(preset: Preset, choices: Choices): string {
 export function shortcutHint(shortcut: string): string {
   if (shortcut === "") return "sem atalho";
   if (shortcut === "lead") return "o lead é um só";
-  return `os agentes viram ${shortcut}1, ${shortcut}2, ${shortcut}3…`;
+  return `os agentes viram ${shortcut}-1, ${shortcut}-2, ${shortcut}-3…`;
 }
 
 export function windowText(tokens: number): string {

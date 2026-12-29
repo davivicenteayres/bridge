@@ -2,6 +2,7 @@ mod accept;
 pub(crate) mod checks;
 mod fresh;
 mod launch;
+mod message;
 mod pty;
 #[cfg(test)]
 mod tests;
@@ -21,10 +22,14 @@ use crate::computer::Computer;
 use crate::models::{self, ModelList};
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
+pub use checks::folder_problem;
 pub use launch::{
     NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
     powershell_command, request, suggest_name, suggested_name,
+};
+pub use message::{
+    MessageAnswer, MessageOutcome, MessageTyper, PtyTyper, SaysSent, Tone, TypeFuture,
 };
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
 
@@ -248,6 +253,7 @@ pub struct Sessions {
     host: ClaudeHost,
     runner: Arc<dyn CommandRunner>,
     accepter: Arc<dyn WarningAccepter>,
+    typer: Arc<dyn MessageTyper>,
     config: SessionsConfig,
 }
 
@@ -257,6 +263,7 @@ impl Sessions {
             host,
             runner,
             accepter: Arc::new(NoAccepter),
+            typer: Arc::new(PtyTyper),
             config: SessionsConfig::default(),
         }
     }
@@ -270,6 +277,12 @@ impl Sessions {
     #[must_use]
     pub fn with_accepter(mut self, accepter: Arc<dyn WarningAccepter>) -> Self {
         self.accepter = accepter;
+        self
+    }
+
+    #[must_use]
+    pub fn with_typer(mut self, typer: Arc<dyn MessageTyper>) -> Self {
+        self.typer = typer;
         self
     }
 
@@ -365,7 +378,7 @@ impl Sessions {
         }
         let problem = checks::prompt_problem(&request.message)
             .or_else(|| checks::options_problem(&request.options))
-            .or_else(|| request.name.as_deref().and_then(checks::name_problem));
+            .or_else(|| request.name.as_deref().and_then(checks::kept_name_problem));
         if let Some(problem) = problem {
             return Err(SessionError::Invalid(problem));
         }
@@ -568,6 +581,11 @@ impl Sessions {
             result = self.attempt(arguments, folder, what, opened).await;
         }
         result
+    }
+
+    pub async fn trust(&self, folder: &str) -> bool {
+        checks::folder_problem(self.computer(), folder).is_none()
+            && self.accepter.accept(PersonStep::TrustFolder, folder).await
     }
 
     async fn attempt(

@@ -4,6 +4,7 @@ pub mod autostart;
 mod claude;
 mod command;
 mod computer;
+mod default_folder;
 pub mod demo;
 pub mod elo;
 mod fake;
@@ -39,6 +40,9 @@ pub use command::{
     CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };
 pub use computer::Computer;
+pub use default_folder::{
+    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, folder_choices,
+};
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     DayEnd, DayEndAsk, DayEndStep, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming,

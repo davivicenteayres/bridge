@@ -7,6 +7,8 @@ import {
   acceptButton,
   acceptFailed,
   acceptWhy,
+  placeOf,
+  placeWord,
   presetLabel,
   sheetTexts,
   startsWith,
@@ -14,7 +16,6 @@ import {
   useNewSession,
   type Sheet,
   type SheetActions,
-  suggestedName,
 } from "./newSession.ts";
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
@@ -118,19 +119,42 @@ export function NewSessionCard({
           </Field>
         ) : null}
         <Field title={sheetTexts.folder}>
-          <input
+          <select
             aria-label={sheetTexts.folder}
-            className="mono sheet-folder"
-            value={sheet.folder}
-            placeholder={sheetTexts.folderHint(computer)}
-            onChange={(event) => actions.type("folder", event.target.value)}
-          />
+            className="sheet-folder"
+            value={placeWord(sheet.place)}
+            onChange={(event) => actions.put(placeOf(event.target.value))}
+          >
+            <option value="standard">{sheetTexts.standard(sheet.folders?.standard ?? null)}</option>
+            {sheet.folders && sheet.folders.used.length > 0 ? (
+              <optgroup label={sheetTexts.used(computer)}>
+                {sheet.folders.used.map((path) => (
+                  <option key={path} value={placeWord({ kind: "used", path })}>
+                    {path}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            <option value="other">{sheetTexts.other}</option>
+          </select>
+          {sheet.place.kind === "other" ? (
+            <input
+              aria-label={sheetTexts.path}
+              className="mono sheet-folder"
+              value={sheet.folder}
+              placeholder={sheetTexts.folderHint(computer)}
+              onChange={(event) => actions.type("folder", event.target.value)}
+            />
+          ) : null}
+          {sheet.folders?.problem ? (
+            <small className="problem">{sheet.folders.problem}</small>
+          ) : null}
         </Field>
         <Field title={sheetTexts.name}>
           <input
             aria-label={sheetTexts.name}
             value={sheet.name}
-            placeholder={sheetTexts.nameHint(suggestedName(sheet))}
+            placeholder={sheetTexts.nameHint(sheet.suggested)}
             onChange={(event) => actions.type("name", event.target.value)}
           />
         </Field>

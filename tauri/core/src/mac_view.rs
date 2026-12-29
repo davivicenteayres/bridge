@@ -101,6 +101,8 @@ pub struct MacSettings {
     pub stay_here: Option<Vec<String>>,
     pub project_folders: Vec<ProjectFolder>,
     #[serde(default)]
+    pub default_folder: Option<String>,
+    #[serde(default)]
     pub windows_hello: Option<WindowsHello>,
 }
 
@@ -147,6 +149,7 @@ impl MacSettings {
                     folder: name_only(&kept.folder),
                 })
                 .collect(),
+            default_folder: self.default_folder.as_deref().map(name_only),
             windows_hello: self.windows_hello.as_ref().map(WindowsHello::checked),
         }
     }

@@ -20,10 +20,12 @@ final class AppEloMoves: EloMoveTarget {
             guard let record = await model.service.arrivedCrossings().first(where: { $0.agent.sessionID == session }) else {
                 return .failure(EloMoves.notHere(move))
             }
-            return .success(EloMoveSubject(name: record.agent.handle, project: record.agent.project, macFolder: record.agent.macFolder))
+            return .success(
+                EloMoveSubject(name: record.agent.handle, project: record.agent.project, macFolder: record.agent.macFolder, filesStay: record.agent.filesStay))
         case .toMac:
             switch await crossingAgent(move) {
-            case .found(let agent): return .success(EloMoveSubject(name: agent.handle, project: agent.project, macFolder: agent.macFolder))
+            case .found(let agent):
+                return .success(EloMoveSubject(name: agent.handle, project: agent.project, macFolder: agent.macFolder, filesStay: agent.filesStay))
             case .gone: return .failure(EloMoves.notHere(move))
             case .refused(let windowsAgent, let reason):
                 let shown = show(windowsAgent, .toMac, on: model)
@@ -121,23 +123,23 @@ final class AppEloMoves: EloMoveTarget {
             return .failure(EloMoves.crossingRefused)
         }
         defer { finish(shown, on: model) }
-        let total = CrossingStep.allCases.count
+        let total = CrossingStep.steps(of: agent).count
         var done = 0
         for await event in model.service.cross(agent).events {
             switch event {
             case .step(let step):
-                progress(EloProgress(step: step.title, done: done, of: total))
-                mark(shown, .crossing(step.title), on: model)
+                progress(EloProgress(step: step.title(for: agent), done: done, of: total))
+                mark(shown, .crossing(step.title(for: agent)), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                progress(EloProgress(step: "desfazendo: \(step.title(for: agent))", done: done, of: total))
                 mark(shown, .returning, on: model)
             case .arrived(let record):
                 mark(shown, .arrived, problems: record.warnings, on: model)
                 return .success(.crossed(agent.handle, warnings: record.warnings))
             case .returned(let error, let problems):
                 mark(shown, .returned(error.description), problems: problems, on: model)
-                return .failure(EloMoves.crossingStopped(error))
+                return .failure(EloMoves.untrusted(error, trustable: DefaultFolderStore().trustable()) ?? EloMoves.crossingStopped(error))
             }
         }
         return .failure(Elo.Failure(.failed, "A travessia parou sem dizer como terminou."))
@@ -148,16 +150,16 @@ final class AppEloMoves: EloMoveTarget {
     ) async -> Result<EloMoved, Elo.Failure> {
         let shown = show(model.migrated.first { $0.record.agent.sessionID == session }?.agent, .toWindows, on: model)
         defer { finish(shown, on: model) }
-        let total = ReturnStep.allCases.count
+        let total = CrossingStore().load(session).map { ReturnStep.steps(of: $0.agent).count } ?? ReturnStep.allCases.count
         var done = 0
         for await event in model.service.sendBack(session).events {
             switch event {
             case .step(let step):
-                progress(EloProgress(step: step.title, done: done, of: total))
+                progress(EloProgress(step: step.title, done: done, of: max(total, done + 1)))
                 mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: max(total, done + 1)))
                 mark(shown, .returning, on: model)
             case .back(let record, let warnings):
                 mark(shown, .arrived, problems: warnings, on: model)

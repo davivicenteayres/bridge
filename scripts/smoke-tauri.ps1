@@ -700,6 +700,19 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
+  foreach ($section in @("agents", "bridge", "presets", "settings")) {
+    $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
+    try {
+      $page = Wait-Page $alone { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-no-channels, na aba '$section'"
+      Save-Screen (Join-Path $shots "bridge-windows-$section-sem-channels-$sha.png")
+      if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
+      $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
+      if ($said.Count -gt 0) { Fail-Page $page "sem o Channels, a aba '$section' ainda fala dele: $($said -join ' | ')" }
+    }
+    finally {
+      if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
+    }
+  }
   $readyApp = Open-Bridge @("--demo", "--section", "agents", "--demo-ready")
   try {
     $page = Wait-Page $readyApp { param($seen) $seen -contains "pronto" } "com --demo-ready"
@@ -915,7 +928,7 @@ if ($Demo) {
   try {
     Start-Sleep -Seconds 6
     if ($long.HasExited) { Stop-Exited $long "na demonstração, o app fechou sozinho com a mensagem inicial no cartão de aprovação" }
-    $title = "Abrir um agente Builder em side-project no Mac"
+    $title = "Abrir um agente Builder na pasta padrão do Mac"
     $page = Wait-Page $long { param($seen) $seen -contains $title } "com --demo-approval-message" -Visible
     $said = $page.Texts
     Save-Screen (Join-Path $shots "bridge-windows-approval-message-$sha.png")
@@ -925,6 +938,21 @@ if ($Demo) {
   }
   finally {
     if (-not $long.HasExited) { & taskkill /PID $long.Id /T /F | Out-Null }
+  }
+  $agentCard = Open-Bridge @("--demo", "--demo-approval-agent", "--section", "agents")
+  try {
+    Start-Sleep -Seconds 6
+    if ($agentCard.HasExited) { Stop-Exited $agentCard "na demonstração, o app fechou sozinho com a mensagem a um agente no cartão de aprovação" }
+    $title = "Enviar uma mensagem pra web-server-exp no Mac"
+    $page = Wait-Page $agentCard { param($seen) $seen -contains $title } "com --demo-approval-agent" -Visible
+    $said = $page.Texts
+    Save-Screen (Join-Path $shots "bridge-windows-approval-agent-$sha.png")
+    if ($said -notcontains $title -or ($said -join "`n") -notmatch "age sem pedir confirma" -or ($said -join "`n") -notmatch "me diz se passou") {
+      Fail-Page $page "com --demo-approval-agent, o cartão devia trazer '$title', o aviso de quem age sem pedir confirmação e a mensagem. O que ela diz: $($said -join ' | ')"
+    }
+  }
+  finally {
+    if (-not $agentCard.HasExited) { & taskkill /PID $agentCard.Id /T /F | Out-Null }
   }
   $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
   try {
@@ -1000,6 +1028,22 @@ if ($Demo) {
   }
   finally {
     if (-not $looked.HasExited) { & taskkill /PID $looked.Id /T /F | Out-Null }
+  }
+  foreach ($to in @(@($session, "windows"), @("web-server-exp", "mac"))) {
+    $talk = Open-Bridge @("--demo", "--section", "agents")
+    try {
+      $write = "Enviar mensagem ao agente $($to[0])"
+      $page = Wait-Page $talk { param($seen) $seen -contains $write } "antes do balão de mensagem" -Visible
+      if (-not $page.Ready) { Fail-Page $page "a aba Agentes devia ter o botão '$write'. O que ela diz: $($page.Texts -join ' | ')" }
+      Invoke-Named $page $write
+      $title = "Mensagem pra $($to[0])"
+      $page = Wait-Page $talk { param($seen) $seen -contains $title -and $seen -contains "Enviar" } "com o balão de mensagem" -Visible
+      Save-Screen (Join-Path $shots "bridge-windows-message-$($to[1])-$sha.png")
+      if (-not $page.Ready) { Fail-Page $page "o botão '$write' devia abrir o balão '$title' com o 'Enviar' à vista. O que ela diz: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $talk.HasExited) { & taskkill /PID $talk.Id /T /F | Out-Null }
+    }
   }
   $alerted = Open-Bridge @("--demo", "--demo-build-alert", "--section", "agents")
   try {
