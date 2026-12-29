@@ -26,7 +26,7 @@ $psCode = $LASTEXITCODE
 $ErrorActionPreference = "Stop"
 Test-Case ($psCode -ne 0 -and $said -like "*unknown option*") "o ps do Git recusa o -o (saída $psCode)"
 Copy-Item ensaio\prep.ts channels\prep-ensaio.ts
-$relay = Start-Process bun -ArgumentList "prep-ensaio.ts" -WorkingDirectory channels -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $root "relay.err")
+$relay = Start-Process cmd.exe -ArgumentList "/c", "bun prep-ensaio.ts" -WorkingDirectory channels -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $root "relay.err")
 for ($i = 0; $i -lt 60 -and -not (Test-Path $env:READY); $i++) { Start-Sleep 1 }
 if (-not (Test-Path $env:READY)) { Get-Content (Join-Path $root "relay.err"); throw "o relay local não subiu." }
 
