@@ -38,7 +38,7 @@ fn server(page: &str) -> Server<Fake, impl Fn(&str) -> Vec<u8> + use<>> {
         asked: RefCell::default(),
     };
     let ours = MachineId::new([1; 32]);
-    Server::new(line, NAME.to_owned(), ours, |_: &str| vec![0; 64])
+    Server::new(line, NAME.to_owned(), ours, |_| vec![0; 64])
 }
 
 fn good_page() -> String {
@@ -64,13 +64,12 @@ async fn only_the_right_return_ends_the_login() {
     let server = server(&good_page());
     let opened = RefCell::new(Vec::new());
     let right = "cd".repeat(32);
-    let ends = async |proof: Proof| {
-        if proof.pass == right {
-            return Ok(proof.secret);
-        }
-        Err(ServerError::Refused("unknownLogin".to_owned()))
+    let ends = |proof: Proof| {
+        let is_right = proof.pass == right;
+        let refused = ServerError::Refused("unknownLogin".to_owned());
+        async move { is_right.then_some(proof.secret).ok_or(refused) }
     };
-    let opens = |page: &str| opened.borrow_mut().push(page.to_owned());
+    let opens = |page| opened.borrow_mut().push(page);
     let login = through_the_browser(&server, Provider::Google, opens, ends);
     let person = async {
         while opened.borrow().is_empty() {
@@ -124,14 +123,14 @@ async fn what_went_wrong_at_the_provider_ends_it() {
     let server = server(&good_page());
     let (told, port) = tokio::sync::oneshot::channel();
     let told = RefCell::new(Some(told));
-    let opens = |_: &str| {
+    let opens = |_| {
         let port = server.line().asked.borrow()[0]["port"].as_u64().unwrap();
         told.take()
             .unwrap()
             .send(u16::try_from(port).unwrap())
             .unwrap();
     };
-    let ends = async |_: Proof| Ok(());
+    let ends = |_| async { Ok(()) };
     let login = through_the_browser(&server, Provider::GitHub, opens, ends);
     let person = async {
         let port = port.await.unwrap();
@@ -155,9 +154,9 @@ async fn a_page_that_is_not_ours_never_opens() {
         format!("{NAME}/go/{ticket}?x"),
         "file:///etc/passwd".to_owned(),
     ] {
-        let opens = |_: &str| unreachable!("it opened");
+        let opens = |_| unreachable!("it opened");
         let server = server(&page);
-        let ends = async |_: Proof| Ok(());
+        let ends = |_| async { Ok(()) };
         let ended = through_the_browser(&server, Provider::GitHub, opens, ends).await;
         assert_eq!(ended, Err(LoginError::StrangePage), "{page}");
     }
@@ -172,8 +171,8 @@ async fn one_that_comes_back_at_the_last_moment_still_ends_well() {
     };
     let (opened, is_open) = tokio::sync::oneshot::channel();
     let opened = RefCell::new(Some(opened));
-    let opens = |_: &str| opened.take().unwrap().send(()).unwrap();
-    let ends = async |_: Proof| {
+    let opens = |_| opened.take().unwrap().send(()).unwrap();
+    let ends = |_| async {
         tokio::time::sleep(Duration::from_secs(2)).await;
         Ok(())
     };
@@ -186,7 +185,7 @@ async fn one_that_comes_back_at_the_last_moment_still_ends_well() {
     };
     let (ended, ()) = tokio::join!(login, person);
     assert_eq!(ended, Ok(()));
-    let nobody = async |_: Proof| Ok(());
-    let ended = within(lasts, &server, Provider::GitHub, |_: &str| (), nobody).await;
+    let nobody = |_| async { Ok(()) };
+    let ended = within(lasts, &server, Provider::GitHub, |_| (), nobody).await;
     assert_eq!(ended, Err(LoginError::Expired));
 }

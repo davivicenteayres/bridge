@@ -15,6 +15,7 @@ pub(crate) struct Computer {
     pub(crate) orders: EcdsaKeyPair,
     pub(crate) confirms: EcdsaKeyPair,
     pub(crate) role: Role,
+    pub(crate) seed: [u8; 32],
 }
 
 pub(crate) fn point(key: &EcdsaKeyPair) -> OrderKey {
@@ -35,6 +36,7 @@ impl Computer {
             orders: key(),
             confirms: key(),
             role,
+            seed: *seed,
         }
     }
 

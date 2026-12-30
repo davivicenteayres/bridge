@@ -2,6 +2,8 @@ use bridge_core::agents::Shown;
 use serde_json::Value;
 
 use super::*;
+use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
+use crate::client::System;
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -9,6 +11,7 @@ use crate::hands::{
     Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, Moving, OpenPreset,
     Opened, Opening, Outcome, Said, Saying, Stopped, Taking, Which, Why,
 };
+use crate::login::Provider;
 use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
 use crate::signing::UnsignedPass;
@@ -149,6 +152,19 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         },
         Wanted::Crossings,
         Wanted::SetUnreadableAside,
+        Wanted::Login {
+            with: Provider::GitHub,
+        },
+        Wanted::Login {
+            with: Provider::Google,
+        },
+        Wanted::Logout,
+        Wanted::Account,
+        Wanted::WasNotMe { number: 3 },
+        Wanted::DeleteAccount {
+            with: Provider::Google,
+        },
+        Wanted::CancelDeletion,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -250,7 +266,53 @@ fn news() -> Vec<News> {
         News::OpensWithout(LeftOut::default()),
     ];
     news.extend(ended.map(News::Ended));
+    news.push(News::OpenPage {
+        url: "https://ours.example/go/ab".to_owned(),
+    });
+    news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news
+}
+
+fn of_account() -> [Done; 11] {
+    let mac = Computer {
+        number: 1,
+        since: 5,
+        says_it_is: System::Mac,
+        machine: Some(TO),
+        is_you: true,
+        is_loose: false,
+        is_forgotten: false,
+        entered_by_code: false,
+    };
+    let linux = Computer {
+        number: 2,
+        says_it_is: System::Linux,
+        machine: None,
+        is_you: false,
+        is_loose: true,
+        entered_by_code: true,
+        ..mac
+    };
+    [
+        Done::Entered {
+            name: Some("Some One".to_owned()),
+        },
+        Done::Entered { name: None },
+        Done::LeftAccount,
+        Done::Account(Seen {
+            has_no_owner: false,
+            deletion: Some(Deletion { at: 9, asked_by: 2 }),
+            not_delivered: vec![2],
+            machines: vec![mac, linux],
+        }),
+        Done::AccountChanged,
+        Done::AccountDeleted,
+        Done::AccountDeletedLater { at: 9 },
+        Done::GivenUp,
+        Done::Unknown,
+        Done::NotDone(account::Why::NoServer),
+        Done::NotDone(account::Why::Failed),
+    ]
 }
 
 #[test]

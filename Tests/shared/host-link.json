@@ -361,6 +361,64 @@
     "errand": 7,
     "what": "setUnreadableAside"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "login": {
+      "with": "github"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "login": {
+      "with": "google"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "logout"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "account"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "wasNotMe": {
+      "number": 3
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "deleteAccount": {
+      "with": "google"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "cancelDeletion"
+   }
   }
  ],
  "news": [
@@ -678,6 +736,153 @@
     "errand": 7,
     "what": {
      "ended": "forgotten"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "openPage": {
+      "url": "https://ours.example/go/ab"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "entered": {
+       "name": "Some One"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "entered": {
+       "name": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "leftAccount"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "account": {
+       "hasNoOwner": false,
+       "deletion": {
+        "at": 9,
+        "askedBy": 2
+       },
+       "notDelivered": [
+        2
+       ],
+       "machines": [
+        {
+         "number": 1,
+         "since": 5,
+         "saysItIs": "mac",
+         "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+         "isYou": true,
+         "isLoose": false,
+         "isForgotten": false,
+         "enteredByCode": false
+        },
+        {
+         "number": 2,
+         "since": 5,
+         "saysItIs": "linux",
+         "machine": null,
+         "isYou": false,
+         "isLoose": true,
+         "isForgotten": false,
+         "enteredByCode": true
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "accountChanged"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "accountDeleted"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "accountDeletedLater": {
+       "at": 9
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "givenUp"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "unknown"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "noServer"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "failed"
+     }
     }
    }
   }

@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bridge_host::account::{Desk as People, Signs};
 use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::desk::Desk;
 use bridge_host::errands;
@@ -158,6 +159,12 @@ async fn serve(
         }
     };
     let addresses = Addresses::default();
+    let to_server = || {
+        let place = ACCOUNTS?;
+        let secret = signs.clone();
+        let sign: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
+        Some(Server::new(Web::new(place)?, place.to_owned(), here, sign))
+    };
     let mut settles = None;
     if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
         let ways = Arc::new(Ways {
@@ -167,23 +174,21 @@ async fn serve(
             addresses: addresses.clone(),
             bridges,
         });
+        let people = to_server().map(|server| Arc::new(People::new(server)));
         settles = Some(Settler {
             hands: hands.clone(),
             ways: Arc::clone(&ways),
         });
-        tokio::spawn(errands::serve(link, hands, ways, wishes));
+        tokio::spawn(errands::serve(link, hands, ways, people, wishes));
     }
     let touch = bridges.and_then(|bridges| {
-        let sign = move |text: &str| signs.sign(text.as_bytes()).to_bytes().to_vec();
-        let place = ACCOUNTS?;
-        let server = Server::new(Web::new(place)?, place.to_owned(), here, sign);
         Some(Touch {
             host: Arc::clone(&host),
             endpoint: endpoint.clone(),
             relays,
             addresses,
             bridges,
-            post: Post::new(server).ok()?,
+            post: Post::new(to_server()?).ok()?,
             settles,
         })
     });

@@ -26,6 +26,10 @@ public struct HostOpening: Sendable, Equatable, Encodable {
     }
 }
 
+public enum HostProvider: String, Sendable, Encodable {
+    case github, google
+}
+
 public enum HostRequest: Sendable, Equatable {
     case agents(on: HostMachine)
     case stop(on: HostMachine, agent: String)
@@ -37,13 +41,21 @@ public enum HostRequest: Sendable, Equatable {
     case cancelComing(crossing: String)
     case crossings
     case setUnreadableAside
+    case login(with: HostProvider)
+    case logout
+    case account
+    case wasNotMe(number: UInt64)
+    case deleteAccount(with: HostProvider)
+    case cancelDeletion
 
     public var machine: HostMachine? {
         switch self {
         case .agents(let machine), .stop(let machine, _), .open(let machine, _), .say(let machine, _, _),
             .sendAway(let machine, _, _), .bringHere(let machine, _, _):
             machine
-        case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside: nil
+        case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+            .cancelDeletion:
+            nil
         }
     }
 
@@ -125,6 +137,15 @@ extension HostRequest: Encodable {
             try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .crossings: try alone("crossings")
         case .setUnreadableAside: try alone("setUnreadableAside")
+        case .login(let provider):
+            try inside("login") { try $0.encode(provider, forKey: HostName("with")) }
+        case .logout: try alone("logout")
+        case .account: try alone("account")
+        case .wasNotMe(let number):
+            try inside("wasNotMe") { try $0.encode(number, forKey: HostName("number")) }
+        case .deleteAccount(let provider):
+            try inside("deleteAccount") { try $0.encode(provider, forKey: HostName("with")) }
+        case .cancelDeletion: try alone("cancelDeletion")
         }
     }
 }

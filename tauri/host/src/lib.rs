@@ -1,3 +1,4 @@
+pub mod account;
 #[cfg(windows)]
 pub mod chip;
 pub mod client;

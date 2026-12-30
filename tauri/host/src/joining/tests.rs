@@ -36,6 +36,10 @@ impl Safe {
 }
 
 impl Safe {
+    pub(crate) fn secret_for_tests(&self) -> iroh::SecretKey {
+        iroh::SecretKey::from_bytes(&self.computer.seed)
+    }
+
     pub(crate) fn sign_as_identity(&self, text: &str) -> Vec<u8> {
         self.computer
             .identity

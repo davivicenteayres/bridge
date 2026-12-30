@@ -87,7 +87,23 @@ private final class FakeHostKeys: HostKeys {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 23 && shared.others.count == 10)
+        #expect(news.count == 35 && shared.others.count == 10)
+        #expect(
+            Array(news[23..<26]) == [
+                .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
+            ])
+        #expect(
+            Array(news[28...]) == [
+                .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
+                .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
+            ])
+        guard case .ended(.account(let account)) = news[27] else {
+            Issue.record("no account")
+            return
+        }
+        #expect(account.deletion?.askedBy == 2 && account.notDelivered == [2] && !account.hasNoOwner)
+        #expect(account.machines.map(\.saysItIs) == [.mac, .linux] && account.machines.map(\.isYou) == [true, false])
+        #expect(account.machines[0].machine != nil && account.machines[1].machine == nil && account.machines[1].enteredByCode)
         #expect(
             Array(news.prefix(9)) == [
                 .goes(at: 4, of: 10), .opensWithout(HostLeftOut(why: .through(there), skipsPermissions: true, readsOutside: false)),
@@ -108,7 +124,7 @@ private final class FakeHostKeys: HostKeys {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            news[13...] == [
+            Array(news[13..<23]) == [
                 .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),

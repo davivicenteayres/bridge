@@ -252,7 +252,48 @@ public struct HostCrossing: Sendable, Equatable, Decodable {
     }
 }
 
+public enum HostAccountWhy: String, Sendable, Decodable {
+    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
+    case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
+    case notThere, forgotten, noPower, sameGroup, notNewer, failed
+}
+
+public struct HostAccount: Sendable, Equatable, Decodable {
+    public enum System: String, Sendable, Decodable {
+        case mac, windows, linux
+    }
+
+    public struct Deletion: Sendable, Equatable, Decodable {
+        public let at: UInt64
+        public let askedBy: UInt64
+    }
+
+    public struct Computer: Sendable, Equatable, Decodable {
+        public let number: UInt64
+        public let since: UInt64
+        public let saysItIs: System
+        public let machine: HostMachine?
+        public let isYou: Bool
+        public let isLoose: Bool
+        public let isForgotten: Bool
+        public let enteredByCode: Bool
+    }
+
+    public let hasNoOwner: Bool
+    public let deletion: Deletion?
+    public let notDelivered: [UInt64]
+    public let machines: [Computer]
+}
+
 public enum HostEnded: Sendable, Equatable, Decodable {
+    private struct Entered: Decodable {
+        let name: String?
+    }
+
+    private struct Later: Decodable {
+        let at: UInt64
+    }
+
     public struct Crossings: Sendable, Equatable, Decodable {
         public let known: [HostCrossing]
         public let unreadable: Int
@@ -265,6 +306,11 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case refused(HostWhy)
     case done(HostOutcome)
     case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten
+    case entered(name: String?)
+    case account(HostAccount)
+    case accountDeletedLater(at: UInt64)
+    case notDone(HostAccountWhy)
+    case leftAccount, accountChanged, accountDeleted, givenUp, unknown
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -282,6 +328,15 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "cancelled": try one.alone(.cancelled)
             case "unsure": try one.alone(.unsure)
             case "forgotten": try one.alone(.forgotten)
+            case "entered": .entered(name: try one.read(Entered.self).name)
+            case "account": .account(try one.read())
+            case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)
+            case "notDone": .notDone(try one.read())
+            case "leftAccount": try one.alone(.leftAccount)
+            case "accountChanged": try one.alone(.accountChanged)
+            case "accountDeleted": try one.alone(.accountDeleted)
+            case "givenUp": try one.alone(.givenUp)
+            case "unknown": try one.alone(.unknown)
             default: throw one.unknown
             }
     }
@@ -290,7 +345,12 @@ public enum HostEnded: Sendable, Equatable, Decodable {
 public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
+    case openPage(url: String)
     case ended(HostEnded)
+
+    private struct Page: Decodable {
+        let url: String
+    }
 
     private struct Goes: Decodable {
         struct Total: Decodable {
@@ -307,6 +367,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
             let goes: Goes = try one.read()
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
+        case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "ended": self = .ended(try one.read())
         default: throw one.unknown
         }

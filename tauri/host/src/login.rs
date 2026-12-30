@@ -62,22 +62,28 @@ enum Came {
     Failed(String),
 }
 
-pub async fn through_the_browser<L: Line, S: Fn(&str) -> Vec<u8>, T>(
+pub async fn through_the_browser<L: Line, S: Fn(&str) -> Vec<u8>, T, E>(
     server: &Server<L, S>,
     provider: Provider,
-    opens: impl Fn(&str),
-    ends: impl AsyncFn(Proof) -> Result<T, ServerError>,
-) -> Result<T, LoginError> {
+    opens: impl Fn(String),
+    ends: impl Fn(Proof) -> E,
+) -> Result<T, LoginError>
+where
+    E: Future<Output = Result<T, ServerError>>,
+{
     within(LASTS, server, provider, opens, ends).await
 }
 
-async fn within<L: Line, S: Fn(&str) -> Vec<u8>, T>(
+async fn within<L: Line, S: Fn(&str) -> Vec<u8>, T, E>(
     lasts: Duration,
     server: &Server<L, S>,
     provider: Provider,
-    opens: impl Fn(&str),
-    ends: impl AsyncFn(Proof) -> Result<T, ServerError>,
-) -> Result<T, LoginError> {
+    opens: impl Fn(String),
+    ends: impl Fn(Proof) -> E,
+) -> Result<T, LoginError>
+where
+    E: Future<Output = Result<T, ServerError>>,
+{
     let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await;
     let door = door.map_err(|_| LoginError::NoPort)?;
     let port = door.local_addr().map_err(|_| LoginError::NoPort)?.port();
@@ -95,7 +101,7 @@ async fn within<L: Line, S: Fn(&str) -> Vec<u8>, T>(
     if !is_ours(&page, server.name()) {
         return Err(LoginError::StrangePage);
     }
-    opens(&page);
+    opens(page);
     let secret = hex(&secret);
     let until = Instant::now() + lasts;
     let mut lines = JoinSet::new();
