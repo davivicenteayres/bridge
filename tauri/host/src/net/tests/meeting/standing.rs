@@ -70,11 +70,15 @@ impl Home {
     }
 
     fn order(&self) -> ToDeliver {
+        self.order_about(self.gone())
+    }
+
+    fn order_about(&self, gone: MachineId) -> ToDeliver {
         let at = self.server.keys.identity();
         let standing = Standing {
             at,
             by: self.windows.keys.identity(),
-            gone: self.gone(),
+            gone,
             bridge: self.windows.host.transcript_for_tests(at),
         };
         let signature = Confirmation(self.windows.keys.0.sign(&standing.text()));
@@ -225,4 +229,44 @@ async fn one_that_does_not_know_the_order_hangs_up_and_still_hears_the_notice() 
     assert!(windows.host.leave(home.gone(), Leaving::Forgotten).await);
     assert_eq!(tells(windows, tower).await, Ok(()));
     assert!(home.has_forgotten(tower));
+}
+
+#[tokio::test]
+async fn an_order_after_the_notice_was_told_still_asks_for_a_visit() {
+    let home = home().await;
+    let Home {
+        server,
+        windows,
+        tower,
+        ..
+    } = &home;
+    let there = server.keys.identity();
+    let (of_old, _) = joined(&windows.keys.0, &computer().0);
+    keeps(windows, "old", &of_old, None);
+    let old = of_old.machine();
+    assert!(windows.host.leave(old, Leaving::Forgotten).await);
+    assert_eq!(tells(windows, server).await, Ok(()));
+    assert!(!windows.host.has_to_tell(there));
+    let order = home.order_about(old);
+    assert!(windows.host.forget_with(old, vec![order]).await);
+    assert!(windows.host.has_to_tell(there));
+    assert_eq!(tells(windows, tower).await, Ok(()));
+    assert!(!windows.host.has_to_tell(tower.keys.identity()), "a favour");
+    assert_eq!(tells(windows, server).await, Ok(()));
+    assert!(!windows.host.has_to_tell(there) && server.has(windows));
+    let list = std::fs::read_to_string(windows.folder.0.join("computers.json")).unwrap();
+    assert!(!list.contains("toDeliver") && !list.contains("format"));
+}
+
+#[tokio::test]
+async fn a_signature_longer_than_any_key_makes_is_not_kept_for_another() {
+    let home = home().await;
+    let Home { windows, tower, .. } = &home;
+    let from = windows.keys.identity();
+    for (bytes, kept) in [(1025, Err(RosterError::Tampered)), (1024, Ok(()))] {
+        let mut order = home.order();
+        order.stand.signature = Confirmation(vec![0; bytes]);
+        let said = tower.list.lock().unwrap().keep_to_deliver(from, &order);
+        assert_eq!(said, kept, "{bytes}");
+    }
 }

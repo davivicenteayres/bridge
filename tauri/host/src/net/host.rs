@@ -272,7 +272,10 @@ impl Host {
 
     pub fn has_to_tell(&self, machine: MachineId) -> bool {
         let members = self.members.get();
-        members.is_some_and(|members| !members.to_tell(machine).is_empty())
+        members.is_some_and(|members| {
+            let orders = members.to_deliver(machine);
+            !members.to_tell(machine).is_empty() || orders.iter().any(|it| it.at == machine)
+        })
     }
 
     pub async fn go_tell(

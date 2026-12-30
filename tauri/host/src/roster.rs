@@ -26,6 +26,7 @@ pub(crate) mod tests;
 pub const TRIES_A_DAY: usize = 10;
 const MOST_STRANGERS: usize = 200;
 const MOST_TO_DELIVER: usize = 64;
+const LONGEST_SIGNATURE: usize = 1024;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
@@ -761,7 +762,8 @@ impl<K: Keys> Roster<K> {
         self.settle()?;
         let Stand { by, gone, .. } = order.stand;
         let is_theirs = by == from && gone != from && gone != order.at;
-        if !is_theirs || !self.controllers().contains(&from) {
+        let fits = order.stand.signature.0.len() <= LONGEST_SIGNATURE;
+        if !is_theirs || !fits || !self.controllers().contains(&from) {
             return Err(RosterError::Tampered);
         }
         self.receiver(order.at).ok_or(RosterError::NotThere)?;
