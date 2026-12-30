@@ -2,6 +2,8 @@
 
 **Regra: nada fica a mais cliques do que hoje.** A roda entra em cima. Por baixo fica sempre aberta a ponte com um computador, a do escolhido na roda. Ao abrir a aba, o escolhido é o outro computador de casa, e a parte de baixo é a Ponte de hoje, inteira.
 
+**E nada sai da vista:** com a janela a 900 na altura mínima, no texto padrão e no Máximo, a ação principal da ponte de casa ("Trazer", "Mandar", "Liberar") vê-se sem rolar. Se não couber, a roda encolhe primeiro.
+
 Sem nenhum computador juntado, a roda mostra os dois de casa e um lugar vazio com "Juntar computador".
 
 ## Fica por cima da roda, à vista sem clicar
