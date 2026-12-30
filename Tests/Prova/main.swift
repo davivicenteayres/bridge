@@ -108,6 +108,46 @@ func logIsClean(_ world: World) throws {
     try check(bytes > 0, "o log está vazio, então isto não prova nada")
 }
 
+func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
+    func step(_ what: String, when ready: Bool = true, _ work: () async throws -> Void) async -> Bool {
+        let passed = await lines.step(what, when: ready, work)
+        if !passed, ready { await lines.step("fechar o agente do passo que falhou") { try await world.ours.closeAll() } }
+        return passed
+    }
+    _ = await step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado, a trabalhar e a dormir; parar") {
+        try await opensOnMac(world)
+    }
+    let prepared = await step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
+    _ = await step("abrir vazio no Windows, a partir do Mac; mensagem acordado, a trabalhar e a dormir; parar", when: prepared) {
+        try await opens(world, in: crossing.windowsFolder, on: .windows)
+    }
+    _ = await step("o Windows abre, manda mensagem e para no Mac, com uma chave de teste") {
+        let said = try await LinkProof(world: world).run()
+        for line in said { lines.note(line) }
+        try check(said.filter { $0.hasPrefix("ok ") }.count == 4 && !said.contains { $0.hasPrefix("FALHOU") }, "nem tudo passou no lado do Windows")
+    }
+    var id = ""
+    var going = await step("abrir no Windows o agente que vai atravessar", when: prepared) {
+        let request = SessionStart(
+            name: crossing.name, folder: crossing.windowsFolder, prompt: "Responda só com esta palavra: KB-INICIO [kb:diz KB-INICIO]",
+            options: SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: .windows))
+        id = try await world.ours.open(request, on: .windows).sessionID ?? ""
+        try await crossing.answers("KB-INICIO", id, on: .windows)
+        try await crossing.rests(id, on: .windows)
+    }
+    for round in 1...2 {
+        going = await step("volta \(round): trabalhar no Windows, com subagente e resultado grande", when: going) {
+            try await crossing.work("KB-W\(round)", id, on: .windows)
+        }
+        going = await step("volta \(round): vir pro Mac com git por enviar", when: going) { try await crossing.toTheMac(id, round: round) }
+        going = await step("volta \(round): trabalhar no Mac, com subagente e resultado grande", when: going) {
+            try await crossing.work("KB-M\(round)", id, on: .mac)
+        }
+        going = await step("volta \(round): voltar pro Windows com git por enviar", when: going) { try await crossing.toWindows(id, round: round) }
+    }
+    await lines.step("as mensagens não estão no log") { try logIsClean(world) }
+}
+
 func prove(_ world: World) async -> Bool {
     let lines = Lines()
     print(world.isReal ? "kb-prova: este Mac e o Windows, com o Claude Code de verdade" : "kb-prova: Windows simulado neste Mac, com o claude de mentira")
@@ -122,48 +162,21 @@ func prove(_ world: World) async -> Bool {
         print("nada foi aberto")
         return false
     }
-    await lines.step("recusar um agente que não é da prova") { try await refusesOthers(world) }
-    await lines.step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado, a trabalhar e a dormir; parar") { try await opensOnMac(world) }
-
     let crossing = CrossingProof(world, name: "kb-prova-\(UUID().uuidString.prefix(6).lowercased())")
-    await lines.step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
-    await lines.step("abrir vazio no Windows, a partir do Mac; mensagem acordado, a trabalhar e a dormir; parar") {
-        try await opens(world, in: crossing.windowsFolder, on: .windows)
-    }
-    await lines.step("o Windows abre, manda mensagem e para no Mac, com uma chave de teste") {
-        let said = try await LinkProof(world: world).run()
-        for line in said { lines.note(line) }
-        try check(said.filter { $0.hasPrefix("ok ") }.count == 4 && !said.contains { $0.hasPrefix("FALHOU") }, "nem tudo passou no lado do Windows")
-    }
-    var id = ""
-    await lines.step("abrir no Windows o agente que vai atravessar") {
-        let request = SessionStart(
-            name: crossing.name, folder: crossing.windowsFolder, prompt: "Responda só com esta palavra: KB-INICIO [kb:diz KB-INICIO]",
-            options: SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: .windows))
-        id = try await world.ours.open(request, on: .windows).sessionID ?? ""
-        try await crossing.answers("KB-INICIO", id, on: .windows)
-        try await crossing.rests(id, on: .windows)
-    }
-    for round in 1...2 {
-        await lines.step("volta \(round): trabalhar no Windows, com subagente e resultado grande") { try await crossing.work("KB-W\(round)", id, on: .windows) }
-        await lines.step("volta \(round): vir pro Mac com git por enviar") { try await crossing.toTheMac(id, round: round) }
-        await lines.step("volta \(round): trabalhar no Mac, com subagente e resultado grande") { try await crossing.work("KB-M\(round)", id, on: .mac) }
-        await lines.step("volta \(round): voltar pro Windows com git por enviar") { try await crossing.toWindows(id, round: round) }
-    }
-    await lines.step("as mensagens não estão no log") { try logIsClean(world) }
-    await lines.step("fechar só o que a prova abriu", evenAfterFailing: true) {
+    if await lines.step("recusar um agente que não é da prova", { try await refusesOthers(world) }) { await walk(world, crossing, lines) }
+    await lines.step("fechar só o que a prova abriu") {
         try await world.ours.closeAll()
     }
     for (others, folder) in zip(before, [world.testFolder, world.windowsFolder]) {
         let side = others.side
-        await lines.step("nenhum agente da prova ficou por fechar no \(side.rawValue)", evenAfterFailing: true) {
+        await lines.step("nenhum agente da prova ficou por fechar no \(side.rawValue)") {
             try Others.nothingLoose(try await world.ours.list(side), ours: await world.ours.agents, testFolder: folder, on: side)
         }
-        await lines.step("a prova não mexeu em nenhum agente alheio no \(side.rawValue)", evenAfterFailing: true) {
+        await lines.step("a prova não mexeu em nenhum agente alheio no \(side.rawValue)") {
             for warning in try others.compare(try await world.ours.list(side), sent: await world.ours.sent) { print(warning) }
         }
     }
-    await lines.step("apagar as pastas e as conversas da prova") { try await world.clean(crossing) }
+    await lines.step("apagar as pastas e as conversas da prova", when: !lines.failed) { try await world.clean(crossing) }
     if lines.failed { lines.note("ficaram, pra se ver o que falhou: \(world.data.path) e \(world.windowsFolder)") }
     return lines.end()
 }
