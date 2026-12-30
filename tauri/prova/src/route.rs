@@ -242,7 +242,7 @@ impl<'a> Route<'a> {
         self.answers(&agent, first).await?;
         self.says(&agent, "KB-ACORDADO").await?;
 
-        let long = "Conte devagar de 1 a 40, um número por linha. [kb:ocupado]";
+        let long = "Conte de 1 a 1000, um número por linha. [kb:ocupado]";
         match self.ours.say(&agent.session_id, long).await? {
             MessageOutcome::Delivered | MessageOutcome::Queued => {}
             other => return Err(format!("o trabalho não entrou: {}", other.answer().says)),

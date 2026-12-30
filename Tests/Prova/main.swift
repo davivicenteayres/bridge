@@ -66,16 +66,27 @@ func opens(_ world: World, in folder: String, on side: Side) async throws {
     let request = try SessionLaunch.request(new, among: listed, mcpConfig: nil, models: ClaudeModels.shared.list).get()
     guard let id = try await world.ours.open(request, on: side).sessionID else { return }
     try await wait(world.patience, for: "ficar à espera da primeira mensagem") { try await world.ours.look(id, on: side)?.state == .fresh }
-    for word in ["KB-ACORDADO", "KB-DORMIA"] {
-        let outcome = try await world.ours.say("Responda só com esta palavra: \(word) [kb:diz \(word)]", to: id, on: side)
-        try check(outcome == .delivered || outcome == .queued, "a mensagem não entrou: \(outcome)")
-        try await wait(world.patience, for: "acabar de responder") {
+    func say(_ text: String) async throws -> MessageOutcome { try await world.ours.say(text, to: id, on: side) }
+    func answers(_ word: String, waitingInLine: Bool = false) async throws {
+        let outcome = try await say("Responda só com esta palavra: \(word) [kb:diz \(word)]")
+        try check(waitingInLine ? outcome == .queued : outcome == .delivered || outcome == .queued, "\(word): a mensagem não entrou como devia: \(outcome)")
+        try await wait(world.patience, for: "acabar de responder \(word)") {
             guard let session = try await world.ours.look(id, on: side) else { return false }
             return session.isAlive && session.status == .idle && session.state == .done
         }
+    }
+    func stops() async throws {
         try await world.ours.stop(id, on: side)
         try await wait(world.patience, for: "parar") { try await world.ours.look(id, on: side)?.isAlive == false }
     }
+    try await answers("KB-ACORDADO")
+    let long = try await say("Conte de 1 a 1000, um número por linha. [kb:ocupado]")
+    try check(long == .delivered || long == .queued, "o trabalho não entrou: \(long)")
+    try await wait(world.patience, for: "começar a trabalhar") { try await world.ours.look(id, on: side)?.status == .busy }
+    try await answers("KB-FILA", waitingInLine: true)
+    try await stops()
+    try await answers("KB-DORMIA")
+    try await stops()
     try await world.ours.close(id)
 }
 
@@ -100,11 +111,11 @@ func prove(_ world: World) async -> Bool {
         return false
     }
     await lines.step("recusar um agente que não é da prova") { try await refusesOthers(world) }
-    await lines.step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado e a dormir; parar") { try await opensOnMac(world) }
+    await lines.step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado, a trabalhar e a dormir; parar") { try await opensOnMac(world) }
 
     let crossing = CrossingProof(world, name: "kb-prova-\(UUID().uuidString.prefix(6).lowercased())")
     await lines.step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
-    await lines.step("abrir vazio no Windows, a partir do Mac; mensagem acordado e a dormir; parar") {
+    await lines.step("abrir vazio no Windows, a partir do Mac; mensagem acordado, a trabalhar e a dormir; parar") {
         try await opens(world, in: crossing.windowsFolder, on: .windows)
     }
     await lines.step("o Windows abre, manda mensagem e para no Mac, com uma chave de teste") {
