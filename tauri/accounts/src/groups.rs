@@ -33,6 +33,7 @@ struct Machine {
     entered: u64,
     age: u64,
     standing: Standing,
+    owned_when_forgotten: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -45,10 +46,16 @@ struct Bridge {
 pub struct Account {
     machines: BTreeMap<Identity, Machine>,
     bridges: BTreeMap<(Identity, Identity), Bridge>,
+    forgotten_by: BTreeSet<(Identity, Identity)>,
+    has_no_owner: bool,
     next: u64,
 }
 
 impl Account {
+    pub const fn has_no_owner(&self) -> bool {
+        self.has_no_owner
+    }
+
     pub fn enter(&mut self, machine: Identity) {
         if !self.machines.contains_key(&machine) {
             let age = self.draw();
@@ -57,6 +64,7 @@ impl Account {
                 entered: age,
                 age,
                 standing,
+                owned_when_forgotten: false,
             };
             self.machines.insert(machine, new);
         }
@@ -118,6 +126,13 @@ impl Account {
         if !self.had_a_bridge(by, gone) {
             return Err(Refused::NeverHadABridge);
         }
+        let forgets_back = self.is_forgotten(by);
+        if forgets_back && !self.forgotten_by.contains(&(gone, by)) {
+            return Err(Refused::Forgotten);
+        }
+        let owned = |it: &Machine| it.owned_when_forgotten;
+        self.has_no_owner |= forgets_back && self.machines.get(&by).is_some_and(owned);
+        self.forgotten_by.insert((by, gone));
         self.undo_bridge(by, gone);
         if self.is_forgotten(gone) {
             return Ok(());
@@ -127,31 +142,27 @@ impl Account {
         let had_power = self.standing(gone) == Some(Standing::Full);
         let was_the_oldest = self.is_of_the_oldest(gone);
         self.put(gone, Standing::Forgotten);
+        if let Some(it) = self.machines.get_mut(&gone) {
+            it.owned_when_forgotten = was_the_oldest;
+        }
         left.remove(&gone);
         let first = left.iter().min_by_key(|it| self.entered(**it)).copied();
         let keepers = match first {
-            Some(first) if had_power && !self.is_forgotten(by) => self.kin_of(first),
+            Some(first) if had_power && !forgets_back => self.kin_of(first),
             _ => BTreeSet::new(),
         };
         for &member in left.difference(&keepers) {
             self.put(member, Standing::Loose);
         }
         self.give_age(&keepers, age);
-        if was_the_oldest && keepers.is_empty() {
-            let all: Vec<Identity> = self.machines.keys().copied().collect();
-            for machine in all {
-                if self.standing(machine) == Some(Standing::Full) {
-                    self.put(machine, Standing::Loose);
-                }
-            }
-        }
+        self.has_no_owner |= was_the_oldest && keepers.is_empty();
         Ok(())
     }
 
     pub fn was_not_me(&mut self, by: Identity, gone: Identity) -> Result<(), Refused> {
         match self.standing(by) {
             None => return Err(Refused::NotThere),
-            Some(Standing::Full) => {}
+            Some(Standing::Full) if !self.has_no_owner => {}
             Some(_) => return Err(Refused::NoPower),
         }
         let ours = self.kin_of(by);
@@ -167,6 +178,7 @@ impl Account {
         }
         self.machines.remove(&gone);
         self.bridges.retain(|(a, b), _| *a != gone && *b != gone);
+        self.forgotten_by.retain(|(a, b)| *a != gone && *b != gone);
         Ok(())
     }
 
@@ -186,7 +198,7 @@ impl Account {
     }
 
     fn is_of_the_oldest(&self, by: Identity) -> bool {
-        if self.standing(by) != Some(Standing::Full) {
+        if self.has_no_owner || self.standing(by) != Some(Standing::Full) {
             return false;
         }
         let full = self.machines.values();

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::fmt;
 use std::time::{Duration, Instant};
 
 use aws_lc_rs::constant_time::verify_slices_are_equal;
@@ -29,17 +28,7 @@ pub struct Account {
     pub number: String,
 }
 
-macro_rules! shows_only_its_name {
-    ($($name:ident),+) => {$(
-        impl fmt::Debug for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(stringify!($name))
-            }
-        }
-    )+};
-}
-
-shows_only_its_name!(Account, Leaving, Returned, Home);
+shows_only_its_name!(Account, Wish, Leaving, Returned, Home);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -52,7 +41,7 @@ pub enum Refused {
     NotTheOneThatAsked,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Wish {
     pub from: Identity,
     pub provider: Provider,

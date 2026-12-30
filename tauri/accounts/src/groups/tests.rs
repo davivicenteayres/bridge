@@ -103,8 +103,11 @@ fn forgetting_each_other_ends_the_same_in_both_orders() {
         }
         account.enter(LINUX);
         account.enter(THIEF);
-        assert_eq!(account.deletion_by(LINUX), Ok(Deletion::Now));
-        assert_eq!(account.deletion_by(THIEF), Ok(Deletion::AfterAWait));
+        assert!(account.has_no_owner());
+        has_no_power(&mut account, LINUX, THIEF);
+        has_no_power(&mut account, THIEF, LINUX);
+        join(&mut account, LINUX, THIEF);
+        assert!(account.has_bridge(LINUX, THIEF));
     }
 }
 
@@ -156,7 +159,7 @@ fn an_accomplice_never_gets_the_age_of_the_person() {
         mutual.forget(WINDOWS, MAC).unwrap();
         mutual.enter(LINUX);
         has_no_power(&mut mutual, ACCOMPLICE, LINUX);
-        assert_eq!(mutual.was_not_me(LINUX, ACCOMPLICE), Ok(()));
+        has_no_power(&mut mutual, LINUX, ACCOMPLICE);
     }
 }
 
@@ -187,27 +190,59 @@ fn the_part_that_entered_first_keeps_the_power_whoever_forgets() {
 }
 
 #[test]
-fn when_the_oldest_group_has_no_power_left_only_who_enters_after_has_it() {
-    let mut account = entered(&[MAC, WINDOWS, THIEF], &[(MAC, WINDOWS)]);
-    account.forget(MAC, WINDOWS).unwrap();
+fn an_accomplice_that_inherits_from_the_stolen_one_loses_it_when_the_person_forgets() {
+    let bridges = [(MAC, WINDOWS), (WINDOWS, ACCOMPLICE)];
+    let mut account = entered(&[MAC, WINDOWS, ACCOMPLICE], &bridges);
     account.forget(WINDOWS, MAC).unwrap();
-    has_no_power(&mut account, THIEF, MAC);
+    account.forget(ACCOMPLICE, WINDOWS).unwrap();
+    account.forget(MAC, WINDOWS).unwrap();
     account.enter(LINUX);
-    has_no_power(&mut account, THIEF, LINUX);
-    assert_eq!(account.deletion_by(LINUX), Ok(Deletion::Now));
+    has_no_power(&mut account, ACCOMPLICE, LINUX);
+    assert_eq!(account.deletion_by(LINUX), Ok(Deletion::AfterAWait));
+}
+
+#[test]
+fn a_forgotten_one_forgets_only_who_forgot_it() {
+    let mut account = entered(&[MAC, WINDOWS, LINUX], &[(MAC, WINDOWS), (WINDOWS, LINUX)]);
+    account.forget(MAC, WINDOWS).unwrap();
+    assert_eq!(account.forget(WINDOWS, LINUX), Err(Refused::Forgotten));
+    assert!(!account.has_no_owner() && account.may_join(LINUX));
+    assert_eq!(account.forget(WINDOWS, MAC), Ok(()));
+    assert!(account.has_no_owner());
+}
+
+#[test]
+fn two_of_the_thief_that_forget_each_other_do_not_take_the_owner_away() {
+    let mut account = entered(&[MAC, THIEF, ACCOMPLICE], &[(THIEF, ACCOMPLICE)]);
+    account.forget(THIEF, ACCOMPLICE).unwrap();
+    account.forget(ACCOMPLICE, THIEF).unwrap();
+    assert!(!account.has_no_owner());
+    assert_eq!(account.deletion_by(MAC), Ok(Deletion::Now));
 }
 
 #[test]
 fn a_loose_one_takes_the_age_of_the_one_that_gives_it_power() {
-    let mut account = entered(&[MAC, WINDOWS, THIEF], &[(MAC, WINDOWS)]);
+    let bridges = [(MAC, WINDOWS), (WINDOWS, ACCOMPLICE)];
+    let mut account = entered(&[MAC, WINDOWS, ACCOMPLICE], &bridges);
     account.forget(MAC, WINDOWS).unwrap();
-    account.forget(WINDOWS, MAC).unwrap();
     account.enter(LINUX);
-    account.enter(ACCOMPLICE);
-    join(&mut account, THIEF, ACCOMPLICE);
-    assert_eq!(account.deletion_by(THIEF), Ok(Deletion::AfterAWait));
-    assert_eq!(account.was_not_me(THIEF, LINUX), Err(Refused::NotNewer));
-    assert_eq!(account.was_not_me(LINUX, THIEF), Ok(()));
+    account.enter(THIEF);
+    join(&mut account, ACCOMPLICE, THIEF);
+    assert_eq!(
+        account.was_not_me(ACCOMPLICE, LINUX),
+        Err(Refused::NotNewer)
+    );
+    assert_eq!(account.was_not_me(LINUX, ACCOMPLICE), Ok(()));
+}
+
+#[test]
+fn an_old_computer_sold_and_forgotten_leaves_the_account_with_its_owner() {
+    let mut account = entered(&[MAC, WINDOWS, THIEF], &[(MAC, WINDOWS)]);
+    account.forget(WINDOWS, MAC).unwrap();
+    assert!(!account.has_no_owner());
+    assert_eq!(account.deletion_by(WINDOWS), Ok(Deletion::Now));
+    assert!(account.may_cancel_a_deletion(WINDOWS));
+    assert_eq!(account.was_not_me(WINDOWS, THIEF), Ok(()));
 }
 
 struct Dice(u64);
@@ -225,50 +260,76 @@ impl Dice {
     }
 }
 
-#[test]
-fn no_sequence_gives_the_thief_the_account_after_the_stolen_one_is_forgotten() {
+fn play(rounds: usize) {
     const NEW: Identity = [4; 32];
-    const THIRD: Identity = [7; 32];
-    let thieves = [WINDOWS, THIEF, ACCOMPLICE, THIRD];
-    let everyone = [MAC, NEW, WINDOWS, THIEF, ACCOMPLICE, THIRD];
+    let ours = [MAC, LINUX, NEW];
+    let forgettable = [MAC, LINUX, NEW, WINDOWS];
     let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
-    let mut had_to_come_back = 0;
-    for round in 0..8_000 {
+    let (mut noticed, mut ownerless) = (0, 0);
+    for round in 0..rounds {
         let mut account = entered(&[MAC, WINDOWS], &[(MAC, WINDOWS)]);
-        let is_noticed_at = dice.roll(20);
+        let mut thieves = vec![WINDOWS, THIEF, ACCOMPLICE];
+        let mut is_noticed = false;
         for step in 0..40 {
-            if step == is_noticed_at {
-                account.forget(MAC, WINDOWS).unwrap();
-            }
-            if account.is_forgotten(MAC) && account.is_forgotten(WINDOWS) && !account.has(NEW) {
-                account.enter(NEW);
-                had_to_come_back += 1;
-            }
-            let (by, to) = (dice.one_of(&thieves), dice.one_of(&everyone));
-            let _ = match dice.roll(6) {
-                0 => {
-                    account.enter(by);
-                    Ok(())
+            if dice.roll(3) == 0 {
+                let (by, to) = (dice.one_of(&ours), dice.one_of(&forgettable));
+                match dice.roll(4) {
+                    0 => account.enter(by),
+                    1 if !is_noticed || to != WINDOWS => {
+                        let _ = account.say_bridge(by, to);
+                        let _ = account.say_bridge(to, by);
+                    }
+                    2 => is_noticed |= account.forget(MAC, WINDOWS).is_ok(),
+                    _ => {
+                        let _ = account.forget(by, to);
+                    }
                 }
-                1 | 2 => account.say_bridge(by, to),
-                3 => {
-                    account.undo_bridge(by, to);
-                    Ok(())
-                }
-                4 => account.forget(by, to),
-                _ => account.was_not_me(by, to),
-            };
+            } else {
+                let everyone = [&ours[..], &thieves].concat();
+                let (by, to) = (dice.one_of(&thieves), dice.one_of(&everyone));
+                let _ = match dice.roll(6) {
+                    0 => {
+                        let fresh = [u8::try_from(10 + step).unwrap(); 32];
+                        let enters = if dice.roll(2) == 0 { by } else { fresh };
+                        if !thieves.contains(&enters) {
+                            thieves.push(enters);
+                        }
+                        account.enter(enters);
+                        Ok(())
+                    }
+                    1 | 2 => account.say_bridge(by, to),
+                    3 => {
+                        account.undo_bridge(by, to);
+                        Ok(())
+                    }
+                    4 => account.forget(by, to),
+                    _ => account.was_not_me(by, to),
+                };
+            }
             assert!(account.has(MAC), "{round} {step}");
-            let both = account.is_forgotten(MAC) && account.is_forgotten(WINDOWS);
-            if step < is_noticed_at || (both && !account.has(NEW)) {
+            if !is_noticed {
                 continue;
             }
-            for thief in thieves {
+            for &thief in &thieves {
                 let deletion = account.deletion_by(thief);
                 assert_ne!(deletion, Ok(Deletion::Now), "{round} {step} {thief:?}");
                 assert!(!account.may_cancel_a_deletion(thief), "{round} {step}");
             }
         }
+        noticed += usize::from(is_noticed);
+        ownerless += usize::from(account.has_no_owner());
     }
-    assert!(had_to_come_back > 500);
+    assert!(noticed > rounds / 10 && ownerless > rounds / 100);
+    assert!(ownerless < rounds);
+}
+
+#[test]
+fn no_sequence_gives_the_thief_the_account_after_the_stolen_one_is_forgotten() {
+    play(8_000);
+}
+
+#[test]
+#[ignore = "a million, by hand, whenever a rule of the groups changes"]
+fn a_million_sequences_give_the_thief_nothing() {
+    play(1_000_000);
 }

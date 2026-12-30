@@ -187,3 +187,11 @@ fn many_networks_of_one_place_share_a_ceiling() {
     let elsewhere = Source::stranger("2001:db8:2::1".parse().unwrap());
     assert_eq!(sends(&mut counter, elsewhere, now), Ok(()));
 }
+
+#[test]
+fn no_address_and_no_identity_is_ever_printed() {
+    let address = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    assert_eq!(format!("{HOME:?} {:?}", Site::of(address)), "Source Site");
+    let request = asks(&Computer::new(), b"", b"");
+    assert_eq!(format!("{request:?}"), "Request");
+}
