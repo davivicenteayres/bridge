@@ -8,9 +8,8 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPai
 use serde_json::{Value, json};
 
 use super::*;
-use crate::join::tests::{NOW, text_from};
+use crate::join::tests::text_from;
 use crate::join::{Session, Side};
-use crate::joining::tests::{Safe, joins, list_of};
 use crate::order::{Base64Bytes, LIST_HEADER, encoded};
 use crate::roster::KeptCard;
 use crate::roster::tests::Folder;
@@ -127,6 +126,9 @@ fn keys(folder: &Folder, bridge: &Bridge) -> Keyring {
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_mac_joins_and_opens_its_list_again_with_the_keys_of_the_bridge() {
+    use crate::join::tests::NOW;
+    use crate::joining::tests::{Safe, joins, list_of};
+
     let (here, there, bridge) = (Folder::new(), Folder::new(), Bridge::default());
     let list = Roster::open(&here.0, role_here(), keys(&here, &bridge)).unwrap();
     let ours = Mutex::new(list);

@@ -13,6 +13,7 @@ use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
+use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
@@ -82,9 +83,16 @@ impl Caller {
         })
     }
 
-    pub async fn same_bridge(&self, ours: [u8; 32]) -> Result<[u8; 32], CallError> {
-        match self.ask(&Asked::SameBridge(Base64Bytes(ours))).await? {
-            Answer::SameBridge(Base64Bytes(theirs)) => Ok(theirs),
+    pub async fn meet(
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+        ours: Transcript,
+    ) -> Result<Self, CallError> {
+        let caller = Self::dial(endpoint, address, relays).await?;
+        let same = Base64Bytes(ours);
+        match caller.ask(&Asked::SameBridge(same)).await? {
+            Answer::SameBridge(theirs) if theirs == same => Ok(caller),
             _ => Err(CallError::NotTheSame),
         }
     }

@@ -46,6 +46,7 @@ pub struct Host {
     rules: Rules,
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
+    door: Mutex<()>,
 }
 
 impl Host {
@@ -75,6 +76,7 @@ impl Host {
             rules,
             journal,
             members: OnceLock::new(),
+            door: Mutex::default(),
         })
     }
 
@@ -153,7 +155,7 @@ impl Host {
     }
 
     pub async fn go_meet(
-        &self,
+        self: &Arc<Self>,
         endpoint: &Endpoint,
         address: EndpointAddr,
         relays: &[RelayUrl],
@@ -162,14 +164,21 @@ impl Host {
         let members = self.members.get();
         let ours = members.and_then(|members| members.transcript_of(machine));
         let ours = ours.ok_or(CallError::NotTheSame)?;
-        let line = Caller::dial(endpoint, address, relays).await?;
-        let theirs = line.same_bridge(ours).await?;
-        self.welcome(machine, &theirs)
-            .map(drop)
-            .ok_or(CallError::NotTheSame)
+        let _line = Caller::meet(endpoint, address, relays, ours).await?;
+        match self.same_bridge(machine, ours).await {
+            Answer::SameBridge(_) => Ok(()),
+            _ => Err(CallError::NotTheSame),
+        }
     }
 
-    pub fn leave(&self, peer: MachineId, how: Leaving) -> bool {
+    pub async fn leave(self: &Arc<Self>, peer: MachineId, how: Leaving) -> bool {
+        let host = Arc::clone(self);
+        let left = tokio::task::spawn_blocking(move || host.show_out(peer, how));
+        left.await.unwrap_or(false)
+    }
+
+    pub(super) fn show_out(&self, peer: MachineId, how: Leaving) -> bool {
+        let _one_at_a_time = held(&self.door);
         self.hang_up(peer);
         let Some(members) = self.members.get() else {
             return false;
@@ -190,6 +199,7 @@ impl Host {
     }
 
     fn welcome(&self, machine: MachineId, said: &[u8; 32]) -> Option<[u8; 32]> {
+        let _one_at_a_time = held(&self.door);
         let members = self.members.get()?;
         let ours = members.transcript_of(machine)?;
         if self.guests.has(machine) {
@@ -272,11 +282,7 @@ impl Host {
             number: self.count.fetch_add(1, Ordering::Relaxed),
         };
         self.seat(line, &connection);
-        if self.guests.has(line.peer) {
-            self.talk(&connection, line).await;
-        } else {
-            self.meet(&connection, line).await;
-        }
+        self.receive(&connection, line).await;
         held(&self.open).remove(&line.number);
         held(&self.desk).hang_up(line);
         connection.close(NOT_AN_ORDER.into(), b"done");
@@ -297,10 +303,21 @@ impl Host {
         }
     }
 
-    async fn meet(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
+    async fn receive(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
         let mut greeting = connection.open_uni().await.ok()?;
         greeting.write_all(&words(&Answer::Ready)?).await.ok()?;
         greeting.finish().ok()?;
+        let may_order = self.guests.has(line.peer);
+        if self.members.get().is_some() || !may_order {
+            self.meet(connection, line).await?;
+        }
+        if may_order {
+            self.talk(connection, line).await?;
+        }
+        Some(())
+    }
+
+    async fn meet(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
         let accepted = timeout(PATIENCE, connection.accept_bi()).await;
         let (mut send, mut recv) = accepted.ok()?.ok()?;
         let read = timeout(PATIENCE, recv.read_to_end(MAX_ORDER_BYTES)).await;
@@ -312,7 +329,7 @@ impl Host {
         send.write_all(&words(&answer)?).await.ok()?;
         send.finish().ok()?;
         drop(timeout(PATIENCE, send.stopped()).await);
-        Some(())
+        matches!(answer, Answer::SameBridge(_)).then_some(())
     }
 
     async fn same_bridge(self: &Arc<Self>, from: MachineId, said: [u8; 32]) -> Answer {
@@ -325,9 +342,6 @@ impl Host {
     }
 
     async fn talk(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
-        let mut greeting = connection.open_uni().await.ok()?;
-        greeting.write_all(&words(&Answer::Ready)?).await.ok()?;
-        greeting.finish().ok()?;
         loop {
             let (mut send, mut recv) = connection.accept_bi().await.ok()?;
             let mut mark = [0];
@@ -408,9 +422,6 @@ impl Host {
         let asked = Asked::read(bytes)?;
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
-        }
-        if let Asked::SameBridge(Base64Bytes(said)) = &asked {
-            return Some(Reply::Words(self.same_bridge(line.peer, *said).await));
         }
         Some(Reply::Words(match self.check(&asked, line) {
             Ok(Next::Say(answer)) => answer,

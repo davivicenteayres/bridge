@@ -5,6 +5,7 @@ use super::caller::{CallError, Caller, NoPiece};
 use super::{Answer, machine_of_address};
 use crate::crossing::ledger::CrossingId;
 use crate::hands::{Far, Following, Lost, Moving, Outcome, Why};
+use crate::members::Transcript;
 use crate::order::Action;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, OrderSigner};
@@ -15,6 +16,7 @@ pub struct Road<S, C> {
     relays: Vec<RelayUrl>,
     signer: S,
     confirmer: C,
+    exchange: Option<Transcript>,
     line: Mutex<Option<Caller>>,
 }
 
@@ -32,13 +34,23 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
             relays,
             signer,
             confirmer,
+            exchange: None,
             line: Mutex::default(),
         }
     }
 
+    pub fn of_exchange(mut self, exchange: Transcript) -> Self {
+        self.exchange = Some(exchange);
+        self
+    }
+
     async fn dialled<'a>(&self, line: &'a mut Option<Caller>) -> Result<&'a Caller, Lost> {
         if line.is_none() {
-            let caller = Caller::dial(&self.endpoint, self.address.clone(), &self.relays).await;
+            let (endpoint, address) = (&self.endpoint, self.address.clone());
+            let caller = match self.exchange {
+                Some(ours) => Caller::meet(endpoint, address, &self.relays, ours).await,
+                None => Caller::dial(endpoint, address, &self.relays).await,
+            };
             *line = Some(caller.map_err(|_| Lost::Line)?);
         }
         line.as_ref().ok_or(Lost::Line)
