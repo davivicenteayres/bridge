@@ -381,7 +381,7 @@ impl Core {
             tokio::time::sleep(LOOK_EVERY).await;
         }
         let (talk, out) = (talk.clone(), mover.arrivals.leaving_of(id));
-        blocking(move || pack(&talk.file, &talk.beside, &out)).await
+        blocking(move || pack(&talk.file, &talk.beside, None, &out)).await
     }
 
     async fn release(
@@ -654,7 +654,7 @@ pub(super) const fn refused(why: LedgerError) -> Why {
 
 async fn weighed(talk: &Talk) -> Result<Total, Why> {
     let talk = talk.clone();
-    blocking(move || weigh(&talk.file, &talk.beside)).await
+    blocking(move || weigh(&talk.file, &talk.beside, None)).await
 }
 
 async fn blocking(

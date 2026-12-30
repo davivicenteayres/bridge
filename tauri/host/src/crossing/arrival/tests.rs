@@ -46,7 +46,13 @@ impl Place {
         let bundle = self.at("bundle");
         drop(fs::remove_file(&bundle));
         fs::write(self.at("there/talk"), text).unwrap();
-        let total = pack(&self.at("there/talk"), &self.at("there/beside"), &bundle).unwrap();
+        let total = pack(
+            &self.at("there/talk"),
+            &self.at("there/beside"),
+            None,
+            &bundle,
+        )
+        .unwrap();
         let ledger = arrivals.ledger();
         let parts = ledger.receive(id, MAC, AGENT, total, None, 100).unwrap();
         parts.add(0, &fs::read(&bundle).unwrap()).unwrap();
@@ -169,11 +175,11 @@ fn a_talk_is_weighed_the_same_with_and_without_a_file() {
     let (talk, beside) = (place.at("there/talk"), place.at("there/beside"));
     fs::write(&talk, "a\n").unwrap();
     fs::write(beside.join("a.txt"), "x").unwrap();
-    let packed = pack(&talk, &beside, &place.at("bundle")).unwrap();
-    assert_eq!(weigh(&talk, &beside).unwrap(), packed);
+    let packed = pack(&talk, &beside, None, &place.at("bundle")).unwrap();
+    assert_eq!(weigh(&talk, &beside, None).unwrap(), packed);
     assert_eq!(total_of(&place.at("bundle")).unwrap(), packed);
     fs::write(&talk, "a\nb\n").unwrap();
-    let later: Total = weigh(&talk, &beside).unwrap();
+    let later: Total = weigh(&talk, &beside, None).unwrap();
     assert_ne!(later, packed);
 }
 

@@ -10,6 +10,9 @@ use crate::order::Base64Bytes;
 
 pub const MAX_TOTAL: u64 = 512 * 1024 * 1024;
 const HEADER: &[u8] = b"kiwibridge-crossing-v1\n";
+pub const PHOTO: &str = "photo.json";
+pub const WORK: &str = "work.bundle";
+const CODE: [(&str, &str); 2] = [(":photo", PHOTO), (":work", WORK)];
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 6;
 const LONGEST_PATH: usize = 400;
@@ -36,19 +39,29 @@ impl From<io::Error> for BundleError {
     }
 }
 
-pub fn pack(talk: &Path, beside: &Path, out: &Path) -> Result<Total, BundleError> {
-    let (total, out) = put_all(talk, beside, BufWriter::new(new_file(out)?))?;
+pub fn pack(
+    talk: &Path,
+    beside: &Path,
+    code: Option<&Path>,
+    out: &Path,
+) -> Result<Total, BundleError> {
+    let (total, out) = put_all(talk, beside, code, BufWriter::new(new_file(out)?))?;
     out.into_inner()
         .map_err(|why| why.into_error())?
         .sync_all()?;
     Ok(total)
 }
 
-pub fn weigh(talk: &Path, beside: &Path) -> Result<Total, BundleError> {
-    put_all(talk, beside, io::sink()).map(|(total, _)| total)
+pub fn weigh(talk: &Path, beside: &Path, code: Option<&Path>) -> Result<Total, BundleError> {
+    put_all(talk, beside, code, io::sink()).map(|(total, _)| total)
 }
 
-fn put_all<W: Write>(talk: &Path, beside: &Path, out: W) -> Result<(Total, W), BundleError> {
+fn put_all<W: Write>(
+    talk: &Path,
+    beside: &Path,
+    code: Option<&Path>,
+    out: W,
+) -> Result<(Total, W), BundleError> {
     let mut files = Vec::new();
     if fs::symlink_metadata(beside).is_ok_and(|meta| meta.is_dir()) {
         gather(beside, &mut Vec::new(), &mut files)?;
@@ -57,6 +70,12 @@ fn put_all<W: Write>(talk: &Path, beside: &Path, out: W) -> Result<(Total, W), B
     let mut writer = Counted::new(out);
     writer.put(HEADER)?;
     put_file(&mut writer, "", talk)?;
+    if let Some(code) = code {
+        put_file(&mut writer, ":photo", &code.join(PHOTO))?;
+        if code.join(WORK).exists() {
+            put_file(&mut writer, ":work", &code.join(WORK))?;
+        }
+    }
     for name in files {
         let path = name
             .split('/')
@@ -120,7 +139,8 @@ fn open_into(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
             .checked_sub(name_length as u64)
             .and_then(|left| left.checked_sub(length))
             .ok_or(BundleError::NotOurs)?;
-        if is_talk != name.is_empty() || !(is_talk || is_plain(&name)) {
+        let of_code = CODE.iter().find(|(known, _)| *known == name);
+        if is_talk != name.is_empty() || !(is_talk || of_code.is_some() || is_plain(&name)) {
             return Err(BundleError::NotOurs);
         }
         if !seen.insert(name.to_lowercase()) {
@@ -128,6 +148,8 @@ fn open_into(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
         }
         let path = if is_talk {
             folder.join("talk.jsonl")
+        } else if let Some((_, file)) = of_code {
+            folder.join("code").join(file)
         } else {
             name.split('/')
                 .fold(folder.join("beside"), |path, part| path.join(part))
@@ -143,7 +165,7 @@ fn open_into(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
             .map_err(|why| why.into_error())?
             .sync_all()?;
     }
-    if seen.is_empty() {
+    if seen.is_empty() || (seen.contains(":work") && !seen.contains(":photo")) {
         return Err(BundleError::NotOurs);
     }
     Ok(())
