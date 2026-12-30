@@ -1,13 +1,14 @@
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
 
 use bridge_core::{
     Call, ClaudeHost, CommandResult, Computer, FakeRunner, ParkedError, ParkedSession,
     ParkedSessions, Stamp,
 };
 
+use super::waiting::{LONGEST_WAIT, MOST_WAITING};
 use super::*;
 
 const WORKING: &str = "4c86d518-b982-4015-a022-6f47f914e501";
@@ -240,6 +241,7 @@ fn a_long_list_is_cut_and_says_how_many_stayed_out() {
         in_terminal: false,
         can_stop: true,
         running_since_ms: Some(1.0),
+        messages_waiting: 0,
     };
     let list = fitting(AgentList {
         agents: vec![agent; 1000],
@@ -333,4 +335,140 @@ async fn nothing_outside_the_lists_of_this_computer_is_opened() {
         assert_eq!(open(&desk, asked).await, Outcome::NotDone(why), "{said}");
     }
     assert!(started(&desk).is_empty());
+}
+
+struct Linux {
+    status: Arc<StdMutex<&'static str>>,
+    runner: Arc<FakeRunner>,
+    hands: CoreHands,
+    _place: Place,
+}
+
+impl Linux {
+    fn new(status: &'static str, comes_back: bool) -> Self {
+        let status = Arc::new(StdMutex::new(status));
+        let now = Arc::clone(&status);
+        let runner = Arc::new(FakeRunner::new(move |call: &Call| {
+            let has = |word: &str| call.arguments.iter().any(|argument| argument == word);
+            let mut now = now.lock().unwrap();
+            if has("agents") {
+                let alive = if *now == "asleep" {
+                    String::new()
+                } else {
+                    format!(r#""pid":4242,"status":"{now}","#)
+                };
+                return CommandResult::success(format!(
+                    r#"[{{{alive}"id":"4c86d518","cwd":"/home/dev/x","kind":"background","startedAt":3,"sessionId":"{WORKING}","state":"done"}}]"#
+                ));
+            }
+            if has("stop") {
+                *now = "asleep";
+            }
+            if has("--resume") {
+                if !comes_back {
+                    return CommandResult::failure(1, "não deu");
+                }
+                *now = "busy";
+                return CommandResult::success("backgrounded · 4c86d518\n");
+            }
+            CommandResult::success("")
+        }));
+        let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+        let place = Place::new();
+        let hands = CoreHands::with(
+            Sessions::new(host, runner.clone()),
+            Kiwi::new(None, runner.clone()),
+            Box::new(|| Ok(None)),
+            shelf(&place),
+            true,
+        );
+        Self {
+            status,
+            runner,
+            hands,
+            _place: place,
+        }
+    }
+
+    async fn say(&self, text: &str) -> Outcome {
+        let data = serde_json::json!({"agent": WORKING, "text": text}).to_string();
+        self.hands.act(Action::Message, &data).await
+    }
+
+    fn done(&self) -> Vec<String> {
+        let calls = self.runner.calls();
+        calls
+            .iter()
+            .filter_map(|call| {
+                let words = &call.arguments;
+                if words.iter().any(|word| word == "stop") {
+                    return Some("stop".to_owned());
+                }
+                words
+                    .iter()
+                    .any(|word| word == "--resume")
+                    .then(|| words.last().cloned())
+                    .flatten()
+            })
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn on_linux_an_agent_at_rest_is_stopped_and_comes_back_with_the_message() {
+    for (status, done) in [("idle", vec!["stop", "oi"]), ("asleep", vec!["oi"])] {
+        let linux = Linux::new(status, true);
+        assert_eq!(linux.say("oi").await, Outcome::Said(Said::Delivered));
+        assert_eq!(linux.done(), done);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_linux_a_working_agent_is_never_stopped_and_gets_the_messages_in_order_later() {
+    let linux = Linux::new("busy", true);
+    assert_eq!(linux.say("um").await, Outcome::Said(Said::Queued));
+    assert_eq!(linux.say("dois").await, Outcome::Said(Said::Queued));
+    tokio::time::sleep(LOOK_AGAIN * 3).await;
+    assert!(linux.done().is_empty());
+    let Outcome::Agents(list) = linux.hands.act(Action::Agents, "").await else {
+        panic!("no list");
+    };
+    assert_eq!(list.agents[0].messages_waiting, 2);
+    *linux.status.lock().unwrap() = "idle";
+    assert_eq!(linux.say("três").await, Outcome::Said(Said::Queued));
+    tokio::time::sleep(LOOK_AGAIN * 2).await;
+    assert_eq!(linux.done(), ["stop", "um"]);
+    for _ in 0..2 {
+        *linux.status.lock().unwrap() = "idle";
+        tokio::time::sleep(LOOK_AGAIN * 2).await;
+    }
+    assert_eq!(linux.done(), ["stop", "um", "stop", "dois", "stop", "três"]);
+}
+
+#[tokio::test]
+async fn on_linux_an_agent_that_asked_something_is_left_as_it_is() {
+    let linux = Linux::new("waiting", true);
+    assert_eq!(linux.say("oi").await, Outcome::NotDone(Why::NeedsAnswer));
+    assert!(linux.done().is_empty());
+}
+
+#[tokio::test]
+async fn on_linux_an_agent_that_stopped_and_did_not_return_is_said() {
+    let linux = Linux::new("idle", false);
+    assert_eq!(linux.say("oi").await, Outcome::NotDone(Why::StoppedNotBack));
+}
+
+#[test]
+fn the_messages_that_wait_have_a_limit_and_an_end() {
+    let mut waiting = Waiting::default();
+    for number in 0..MOST_WAITING {
+        assert!(waiting.keep("a", number.to_string()));
+    }
+    assert!(!waiting.keep("a", "a mais".to_owned()));
+    assert!(waiting.keep("b", "outro".to_owned()));
+    waiting.pass(LONGEST_WAIT / 2);
+    waiting.drop_first("b");
+    assert!(waiting.keep("b", "novo".to_owned()));
+    waiting.pass(LONGEST_WAIT / 2);
+    assert_eq!((waiting.count("a"), waiting.first("b")), (0, Some("novo")));
 }

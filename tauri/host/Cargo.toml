@@ -26,4 +26,4 @@ rustix = { version = "1", features = ["process"] }
 bridge-win-sys = { path = "../win-sys" }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["net", "rt-multi-thread"] }
+tokio = { version = "1", features = ["net", "rt-multi-thread", "test-util"] }

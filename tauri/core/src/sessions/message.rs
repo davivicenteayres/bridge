@@ -203,6 +203,14 @@ fn turn_of(session_id: &str) -> Arc<Turn> {
 
 impl Sessions {
     pub async fn send(&self, text: &str, session_id: &str) -> MessageOutcome {
+        self.send_when(text, session_id, true).await
+    }
+
+    pub async fn send_asleep(&self, text: &str, session_id: &str) -> MessageOutcome {
+        self.send_when(text, session_id, false).await
+    }
+
+    async fn send_when(&self, text: &str, session_id: &str, types: bool) -> MessageOutcome {
         if !checks::is_valid_session_id(session_id) {
             return not_delivered("agente inválido.");
         }
@@ -228,6 +236,9 @@ impl Sessions {
         }
         if let Some(problem) = checks::folder_problem(self.computer(), &session.cwd) {
             return MessageOutcome::NotDelivered(problem);
+        }
+        if session.is_alive() && !types {
+            return not_delivered("o agente voltou a rodar antes da mensagem.");
         }
         if session.is_alive() {
             self.type_to(&session, session_id, text).await

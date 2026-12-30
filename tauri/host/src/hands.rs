@@ -1,12 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use bridge_core::agents::{self, AgentLine, ParkedRead, Shown};
 use bridge_core::elo::message_problem;
 use bridge_core::session_end::{self, EndState, Kiwi};
 use bridge_core::sessions::{
-    self, Kind, OpenAsk, OpenOutcome, PtyAccepter, Session, Sessions, live_names,
+    self, Kind, MessageOutcome, OpenAsk, OpenOutcome, PtyAccepter, Session, Sessions, Status,
+    live_names,
 };
 use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
@@ -15,8 +17,10 @@ use tokio::sync::Mutex;
 use crate::order::Action;
 
 mod shelf;
+mod waiting;
 
 pub use shelf::Shelf;
+use waiting::{LOOK_AGAIN, Waiting};
 
 pub const MAX_ANSWER_BYTES: usize = 64 * 1024;
 const LONGEST_NAME: usize = 80;
@@ -39,6 +43,7 @@ pub struct Agent {
     pub in_terminal: bool,
     pub can_stop: bool,
     pub running_since_ms: Option<f64>,
+    pub messages_waiting: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -68,6 +73,20 @@ pub struct Opening {
     pub name: String,
     #[serde(default)]
     pub message: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Saying {
+    pub agent: String,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Said {
+    Delivered,
+    Queued,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +124,11 @@ pub enum Why {
     BadMessage,
     NameTaken,
     NeedsPerson,
+    NeedsAnswer,
+    TooManyWaiting,
+    NotDelivered,
+    Unsure,
+    StoppedNotBack,
     Failed,
     NotYet,
 }
@@ -115,28 +139,41 @@ pub enum Outcome {
     Agents(AgentList),
     Stopped(Stopped),
     Opened(Opened),
+    Said(Said),
     NotDone(Why),
 }
 
-pub struct CoreHands {
+pub struct CoreHands(Arc<Core>);
+
+struct Core {
     sessions: Sessions,
     kiwi: Kiwi,
     parked: Parked,
     shelf: Shelf,
     changing: Mutex<()>,
     looking: Mutex<()>,
+    restarts: bool,
+    waiting: std::sync::Mutex<Waiting>,
+    watching: AtomicBool,
 }
 
 impl CoreHands {
     pub fn new(sessions: Sessions, kiwi: Kiwi, parked: Parked, shelf: Shelf) -> Self {
-        Self {
+        Self::with(sessions, kiwi, parked, shelf, cfg!(target_os = "linux"))
+    }
+
+    fn with(sessions: Sessions, kiwi: Kiwi, parked: Parked, shelf: Shelf, restarts: bool) -> Self {
+        Self(Arc::new(Core {
             sessions,
             kiwi,
             parked,
             shelf,
             changing: Mutex::default(),
             looking: Mutex::default(),
-        }
+            restarts,
+            waiting: std::sync::Mutex::default(),
+            watching: AtomicBool::new(false),
+        }))
     }
 
     pub fn here(data: PathBuf) -> Self {
@@ -155,7 +192,9 @@ impl CoreHands {
         let sessions = Sessions::new(host, runner).with_accepter(accepter);
         Self::new(sessions, kiwi, parked, shelf)
     }
+}
 
+impl Core {
     async fn agents(&self) -> Result<Outcome, Why> {
         let _turn = self.looking.lock().await;
         let list = self.sessions.list().await;
@@ -172,7 +211,7 @@ impl CoreHands {
             skips_permissions: preset.skip_permissions,
         });
         Ok(Outcome::Agents(fitting(AgentList {
-            agents: agents.filter_map(told).collect(),
+            agents: agents.filter_map(|line| self.told(line)).collect(),
             left_out: 0,
             presets: presets.take(MOST_CHOICES).collect(),
             projects: self
@@ -237,7 +276,113 @@ impl CoreHands {
         }
     }
 
+    async fn message(self: &Arc<Self>, data: &str) -> Result<Outcome, Why> {
+        let saying: Saying = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
+        if message_problem(&saying.text).is_some() {
+            return Err(Why::BadMessage);
+        }
+        let _turn = self.changing.lock().await;
+        let session = self.background(&saying.agent).await?;
+        if !self.restarts {
+            let said = self.sessions.send(&saying.text, &saying.agent).await;
+            return delivered(&said);
+        }
+        let is_first = held(&self.waiting).count(&saying.agent) == 0;
+        if is_first && !is_busy(&session) {
+            return self.restart_with(&session, &saying.text).await;
+        }
+        if session.status == Some(Status::Waiting) {
+            return Err(Why::NeedsAnswer);
+        }
+        if !held(&self.waiting).keep(&saying.agent, saying.text) {
+            return Err(Why::TooManyWaiting);
+        }
+        self.watch();
+        Ok(Outcome::Said(Said::Queued))
+    }
+
+    async fn restart_with(&self, session: &Session, text: &str) -> Result<Outcome, Why> {
+        let (Some(short), Some(id)) = (&session.short_id, &session.session_id) else {
+            return Err(Why::NotFound);
+        };
+        let was_alive = session.is_alive();
+        if was_alive {
+            self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
+        }
+        let said = delivered(&self.sessions.send_asleep(text, id).await);
+        match said {
+            Err(Why::NotDelivered) if was_alive => Err(Why::StoppedNotBack),
+            said => said,
+        }
+    }
+
+    fn watch(self: &Arc<Self>) {
+        if self.watching.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(LOOK_AGAIN).await;
+                let _turn = core.changing.lock().await;
+                held(&core.waiting).pass(LOOK_AGAIN);
+                let agents = held(&core.waiting).agents();
+                for agent in agents {
+                    core.hand_over(&agent).await;
+                }
+                let is_done = held(&core.waiting).agents().is_empty();
+                if is_done {
+                    core.watching.store(false, Ordering::Release);
+                    return;
+                }
+            }
+        });
+    }
+
+    async fn hand_over(&self, agent: &str) {
+        let session = match self.background(agent).await {
+            Ok(session) => session,
+            Err(Why::NotFound) => {
+                held(&self.waiting).drop_all(agent);
+                return;
+            }
+            Err(_) => return,
+        };
+        if is_busy(&session) {
+            return;
+        }
+        let text = held(&self.waiting).first(agent).map(str::to_owned);
+        if let Some(text) = text {
+            drop(self.restart_with(&session, &text).await);
+            held(&self.waiting).drop_first(agent);
+        }
+    }
+
+    fn told(&self, line: &AgentLine) -> Option<Agent> {
+        let id = line.session_id.clone()?;
+        Some(Agent {
+            messages_waiting: held(&self.waiting).count(&id),
+            id,
+            name: short(&line.label),
+            project: short(&line.folder_name),
+            shown: line.shown,
+            in_terminal: line.in_terminal,
+            can_stop: line.end_action.is_some() && line.running_since_ms.is_some(),
+            running_since_ms: line.running_since_ms,
+        })
+    }
+
     async fn running(&self, agent: &str) -> Result<Session, Why> {
+        let session = self.background(agent).await?;
+        if !session.is_alive() {
+            return Err(Why::NotRunning);
+        }
+        session_end::can_end(&session)
+            .then_some(session)
+            .ok_or(Why::NotFound)
+    }
+
+    async fn background(&self, agent: &str) -> Result<Session, Why> {
         let list = self.sessions.list().await;
         if list.problem.is_some() {
             return Err(Why::ListUnread);
@@ -253,39 +398,42 @@ impl CoreHands {
         if agents::is_parked(&(self.parked)(), Some(agent)) {
             return Err(Why::Parked);
         }
-        if !session.is_alive() {
-            return Err(Why::NotRunning);
-        }
-        session_end::can_end(&session)
-            .then_some(session)
-            .ok_or(Why::NotFound)
+        Ok(session)
     }
 }
 
 impl Hands for CoreHands {
     fn act<'a>(&'a self, action: Action, data: &'a str) -> Doing<'a> {
+        let core = &self.0;
         Box::pin(async move {
             match action {
-                Action::Agents => self.agents().await,
-                Action::Stop => self.stop(data).await,
-                Action::Open => self.open(data).await,
-                Action::See | Action::Message | Action::Move => Err(Why::NotYet),
+                Action::Agents => core.agents().await,
+                Action::Stop => core.stop(data).await,
+                Action::Open => core.open(data).await,
+                Action::Message => core.message(data).await,
+                Action::See | Action::Move => Err(Why::NotYet),
             }
             .unwrap_or_else(Outcome::NotDone)
         })
     }
 }
 
-fn told(line: &AgentLine) -> Option<Agent> {
-    Some(Agent {
-        id: line.session_id.clone()?,
-        name: short(&line.label),
-        project: short(&line.folder_name),
-        shown: line.shown,
-        in_terminal: line.in_terminal,
-        can_stop: line.end_action.is_some() && line.running_since_ms.is_some(),
-        running_since_ms: line.running_since_ms,
-    })
+fn held(waiting: &std::sync::Mutex<Waiting>) -> MutexGuard<'_, Waiting> {
+    waiting.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn is_busy(session: &Session) -> bool {
+    session.is_alive() && session.status != Some(Status::Idle)
+}
+
+const fn delivered(said: &MessageOutcome) -> Result<Outcome, Why> {
+    match said {
+        MessageOutcome::Delivered => Ok(Outcome::Said(Said::Delivered)),
+        MessageOutcome::Queued => Ok(Outcome::Said(Said::Queued)),
+        MessageOutcome::NeedsAnswer => Err(Why::NeedsAnswer),
+        MessageOutcome::NotDelivered(_) => Err(Why::NotDelivered),
+        MessageOutcome::Unsure(_) => Err(Why::Unsure),
+    }
 }
 
 fn short(text: &str) -> String {
