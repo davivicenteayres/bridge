@@ -11,6 +11,7 @@ extension EloOut {
         var nonce: String
         var summary: [String]
         var signed: [String]
+        var message: String?
     }
 }
 
@@ -20,7 +21,7 @@ extension EloConversation {
     func checked(_ command: Elo.Command) async -> Result<Elo.Checked, Elo.Failure> {
         switch command {
         case .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch: await movesCheck(command).map { Elo.Checked(summary: $0) }
-        case .sessionStart, .sessionStop: await sessionsCheck(command)
+        case .sessionStart, .sessionStop, .sessionMessage: await sessionsCheck(command)
         case .buildApprove, .buildDeny: buildsCheck(command)
         default: .failure(.notServed)
         }
@@ -37,8 +38,8 @@ extension EloConversation {
             return EloOut.failure(id, failure)
         case .success(let checked):
             guard let body = EloApproval.body(asked, checked: checked) else { return EloOut.failure(id, .badArgs) }
-            let nonce = nonces.issue(for: body, at: now())
-            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text)))
+            let nonce = nonces.issue(for: body, folder: checked.folder, holds: checked.holds, at: now())
+            return EloOut.ok(id, EloOut.Challenge(nonce: nonce, summary: checked.summary, signed: checked.signed.map(\.text), message: checked.message))
         }
     }
 
@@ -63,6 +64,7 @@ extension EloConversation {
         case .success(let value): checked = value
         }
         guard let body = EloApproval.body(request.command, checked: checked) else { return .failure(.badArgs) }
+        if let moved = nonces.dropIfMoved(approval.nonce, checked: checked) { return .failure(moved) }
         guard nonces.spend(approval.nonce, for: body, at: now()) else { return .failure(.badApproval) }
         guard let key = keys.key(named: approval.key), let spki = Data(base64Encoded: key.publicKey),
             let signature = Data(base64Encoded: approval.signature),

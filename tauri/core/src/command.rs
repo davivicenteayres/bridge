@@ -11,7 +11,7 @@ use tokio::process::{ChildStdin, Command};
 use crate::log::{Area, LogHint};
 
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandResult {
@@ -139,6 +139,12 @@ impl CommandRequest {
     #[must_use]
     pub fn expecting(mut self, codes: impl IntoIterator<Item = i32>) -> Self {
         self.log.expected = codes.into_iter().collect();
+        self
+    }
+
+    #[must_use]
+    pub const fn hiding_its_output(mut self) -> Self {
+        self.log.hides_output = true;
         self
     }
 

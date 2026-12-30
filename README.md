@@ -2,8 +2,8 @@
 
 O app instalado se chama **Bridge** (o repo continua Kiwi Bridge). App nativo do macOS que controla, do Mac, um Windows e os agentes de código (sessões do Claude Code em segundo plano) que rodam nele, e leva esses agentes de um computador pro outro sem perder a conversa, o código ou o lugar deles no [Kiwi Channels](https://channels.kiwiinit.com).
 
-- **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Sessão" abre um preset como sessão em segundo plano (`claude --bg`), sem janela; "Abrir no terminal" mostra uma do Mac no terminal padrão. Cada sessão em segundo plano pode ser parada pela linha dela. As sessões do Mac abertas num terminal aparecem só pra ver.
-- **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (pra jogar, por exemplo); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
+- **Agentes:** quem está rodando em cada computador, com o personagem do Channels, a tarefa e o estado (trabalhando, precisa de você, descansando). "＋ Agente" abre um preset como sessão em segundo plano (`claude --bg`), sem janela; "Abrir no terminal" mostra uma do Mac no terminal padrão. Cada sessão em segundo plano pode ser parada pela linha dela. As sessões do Mac abertas num terminal aparecem só pra ver.
+- **Ponte:** "Trazer pra cá" traz os agentes do Windows pro Mac e libera o Windows (o computador fica só pra você); "Mandar pro Windows" leva de volta. Cada agente continua de onde parou, e a travessia é tudo ou nada.
 - **Presets:** os papéis do `ccd` (lead, builder, revisor…) com modelo, esforço, ferramentas e permissões, editáveis.
 - **Pedidos:** builds que um agente pede pelo Channels rodam no Mac só depois da digital (Touch ID), como um usuário separado e com uma lista fechada de comandos.
 - **Histórico** e **Ajustes**.
@@ -37,11 +37,11 @@ open "build/Bridge.app" --args --demo --section bridge --demo-bring
 
 - `--section agents|bridge|presets|requests|history|settings` abre numa aba.
 - Na Ponte: `--demo-bring`, `--demo-send`, `--demo-cancel`, `--demo-fail`, `--demo-stall`, `--demo-offline`, `--demo-battery`, `--demo-no-monitor`, `--demo-stuck` (uma travessia presa, com o botão "Devolver ao Windows").
-- Agentes: `--demo-no-channels` (sem o Channels).
+- Agentes: `--demo-no-channels` (sem o Channels, também nos Pedidos), `--demo-narrow` (a janela no tamanho mínimo) e `--demo-new-agent mac|windows` (abre a folha "Novo agente").
 - Pedidos: `--demo-request`, e `--demo-hold finger|building` pra parar num passo.
 - `--demo-switch` toca a troca de modo do Windows.
 - `--demo-pair` abre o cartão "A Bridge do Windows quer controlar este Mac", com um código de mentira. Aceitar na demonstração não pede o Touch ID e grava numa pasta temporária. `--demo-keys` mostra uma chave registrada nos Ajustes (com `--demo-pair`, o cartão diz que substitui essa chave). `--demo-pair-clash` mostra o cartão de dois pedidos ao mesmo tempo.
-- A Bridge em Tauri (`tauri/`) também aceita `--demo`: a aba Agentes mostra sessões de exemplo, e "Parar" e "Retomar" agem só na memória. Os Presets abrem com os seis de fábrica, numa pasta temporária que some quando o app fecha, e os Ajustes também ficam nela, já com a pergunta da primeira abertura respondida (`--demo-ask` mostra a pergunta, como na Bridge do Mac). `--demo-approval` abre o cartão de aprovação do Windows Hello com uma ação de exemplo, sem tocar no Hello. No Windows, liberar e religar o Windows também agem só nessas sessões de exemplo, com o diário e o histórico na mesma pasta temporária. `--section agents|bridge|presets|requests|history|settings` abre numa aba, e o CI guarda um print de cada uma e do cartão de aprovação.
+- A Bridge em Tauri (`tauri/`) também aceita `--demo`: a aba Agentes mostra sessões de exemplo, e "Parar" e "Retomar" agem só na memória. Os Presets abrem com os seis de fábrica, numa pasta temporária que some quando o app fecha, e os Ajustes também ficam nela, já com a pergunta da primeira abertura respondida (`--demo-ask` mostra a pergunta, como na Bridge do Mac). `--demo-approval` abre o cartão de aprovação do Windows Hello com uma ação de exemplo, sem tocar no Hello, e `--demo-approval-message` abre o de um agente novo com uma mensagem inicial longa. No Windows, liberar e religar o Windows também agem só nessas sessões de exemplo, com o diário e o histórico na mesma pasta temporária. `--section agents|bridge|presets|requests|history|settings` abre numa aba, e o CI guarda um print de cada uma e do cartão de aprovação.
 - `--demo-scroll Y` rola a aba Y pontos pra baixo depois de abrir, pro print do que passa por baixo das abas e do rodapé.
 - `--demo-failed` (nas duas Bridges) mostra como "falhou" a sessão do Windows que dormia, pra ver os três estados juntos.
 

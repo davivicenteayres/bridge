@@ -5,42 +5,40 @@ public struct NewSession: Sendable, Equatable {
     public var preset: Preset
     public var folder: String
     public var name: String
-    public var invite: String
+    public var message: String
 
-    public init(device: SessionDevice, preset: Preset, folder: String, name: String, invite: String) {
+    public init(device: SessionDevice, preset: Preset, folder: String, name: String, message: String) {
         self.device = device
         self.preset = preset
         self.folder = folder
         self.name = name
-        self.invite = invite
+        self.message = message
     }
 }
 
 public enum SessionLaunch {
     public enum Refusal: Error, Sendable, Equatable, CustomStringConvertible {
         case noFolder
-        case noInvite
+        case badMessage(String)
         case listUnread(String)
         case nameTaken(String)
         case modelGone(String)
 
         public var description: String {
             switch self {
-            case .noFolder: "Escolha a pasta do projeto."
-            case .noInvite: "Cole o convite do canal: ele é a primeira coisa que a sessão lê."
-            case .listUnread(let why): "Não consegui conferir as sessões que já rodam nesse computador, então não abri nada: \(why)"
-            case .nameTaken(let name): "Já existe uma sessão rodando com o nome \(name) nesse computador. Escolha outro nome."
+            case .noFolder: "Escolha uma pasta."
+            case .badMessage(let why): why
+            case .listUnread(let why): "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: \(why)"
+            case .nameTaken(let name): "Já existe um agente rodando com o nome \(name) nesse computador. Escolha outro nome."
             case .modelGone(let why): why
             }
         }
     }
 
-    public static func suggestName(preset: Preset, folder: String, taken: [String]) -> String {
-        let last = folder.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
-        let base = clean("\(preset.shortcut)-\(last)")
+    public static func suggestName(preset: Preset, taken: [String]) -> String {
+        let base = clean(preset.shortcut)
         let used = Set(taken.map { $0.lowercased() })
-        guard used.contains(base.lowercased()) else { return base }
-        var n = 2
+        var n = 1
         while used.contains("\(base)-\(n)".lowercased()) { n += 1 }
         return "\(base)-\(n)"
     }
@@ -50,11 +48,15 @@ public enum SessionLaunch {
         let kept = String(text.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
         let trimmed = kept.drop { !($0.isLetter || $0.isNumber) }
         let short = String(trimmed.prefix(48))
-        return short.isEmpty ? "sessao" : short
+        return short.isEmpty ? "agente" : short
     }
 
     public static func liveNames(in sessions: [BackgroundSession]) -> [String] {
         sessions.filter { $0.kind == .background && $0.isAlive }.compactMap(\.name)
+    }
+
+    public static func usedNames(in sessions: [BackgroundSession]) -> [String] {
+        sessions.filter { $0.kind == .background && ($0.isAlive || $0.isAsleep) }.compactMap(\.name)
     }
 
     public static func request(_ new: NewSession, among list: BackgroundSessionList, mcpConfig: String?, models: ModelList)
@@ -62,23 +64,23 @@ public enum SessionLaunch {
     {
         let sessions = list.sessions
         let folder = new.folder.trimmingCharacters(in: .whitespaces)
-        let invite = new.invite.trimmingCharacters(in: .whitespacesAndNewlines)
+        let blank = new.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let name = new.name.trimmingCharacters(in: .whitespaces)
         guard !folder.isEmpty else { return .failure(.noFolder) }
-        guard !invite.isEmpty else { return .failure(.noInvite) }
+        if !blank, let problem = Elo.messageProblem(new.message) { return .failure(.badMessage(problem)) }
         if let problem = list.problem { return .failure(.listUnread(problem)) }
         if liveNames(in: sessions).contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(.nameTaken(name)) }
         let models = models.opening(on: new.device)
         if let problem = models.problem(new.preset.model) { return .failure(.modelGone(problem)) }
-        let options = options(for: new.preset, mcpConfig: mcpConfig, models: models)
-        return .success(SessionStart(name: name, folder: folder, prompt: invite, options: options))
+        let options = options(for: new.preset, mcpConfig: mcpConfig, models: models, on: new.device)
+        return .success(SessionStart(name: name, folder: folder, prompt: blank ? nil : new.message, options: options))
     }
 
-    public static func options(for preset: Preset, mcpConfig: String?, models: ModelList) -> [String] {
+    public static func options(for preset: Preset, mcpConfig: String?, models: ModelList, on device: SessionDevice) -> [String] {
         guard preset.tools == .lean, mcpConfig == nil else {
-            return preset.arguments(models: models, mcpConfig: mcpConfig ?? Preset.mcpConfigPath)
+            return preset.arguments(models: models, mcpConfig: mcpConfig ?? Preset.mcpConfigPath, on: device)
         }
-        return preset.arguments(models: models).filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
+        return preset.arguments(models: models, on: device).filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
     }
 
     public enum PersonStep: Sendable, Hashable, CaseIterable {
@@ -104,7 +106,7 @@ public enum SessionLaunch {
             case .trustFolder:
                 "O Claude Code ainda não conhece essa pasta no \(device.label). Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece."
             case .acceptBypass:
-                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) ainda não teve o aviso desse modo aceito. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
+                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
             }
         }
 
@@ -134,7 +136,7 @@ public enum SessionLaunch {
             case .trustFolder:
                 "O Claude Code ainda não conhece essa pasta no \(device.label). Ele só abre em segundo plano depois que você aceitar a pasta uma vez."
             case .acceptBypass:
-                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
+                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
             }
         }
 
@@ -147,17 +149,17 @@ public enum SessionLaunch {
 
         public func copied() -> String {
             switch self {
-            case .trustFolder: "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
+            case .trustFolder: "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
             case .acceptBypass:
-                "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão."
+                "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
             }
         }
 
         public func opened() -> String {
             switch self {
-            case .trustFolder: "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir a sessão."
+            case .trustFolder: "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir o agente."
             case .acceptBypass:
-                "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão."
+                "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
             }
         }
     }
@@ -178,7 +180,7 @@ public enum SessionLaunch {
     }
 
     public static func homeFolder(on device: SessionDevice) -> String {
-        "O Claude Code não guarda confiança pra pasta pessoal do \(device.label), então não abre sessão em segundo plano nela. Escolha a pasta de um projeto."
+        "O Claude Code não guarda confiança pra pasta pessoal do \(device.label), então não abre agente em segundo plano nela. Escolha a pasta de um projeto."
     }
 
     public static func explain(_ error: SessionError, on device: SessionDevice) -> String {

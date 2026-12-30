@@ -13,6 +13,8 @@ param(
   [switch]$Tray,
   [ValidateSet("mica", "acrylic")]
   [string[]]$Glass = @(),
+  [ValidateSet("0", "5", "bandeja", "tunel")]
+  [string[]]$Only = @("0", "5", "bandeja"),
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
   [string]$RulerKey = ""
 )
@@ -178,18 +180,18 @@ if ($Running -ne 0) {
 }
 
 if (-not (Test-Path -LiteralPath $exe)) {
-  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
+  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis --config src-tauri/installer.conf.json (depois do scripts/stage-host.sh)"
 }
 if ($Glass.Count -gt 0) {
   $capGlass = Get-MemoryCap "0" $MaxMB
-  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 sessões e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre, que pede --demo-glass nenhum porque o padrão da Bridge é o Acrylic (T11254)."
+  Write-Output "o vidro da janela: cada vidro pesa a demonstração com 0 agentes e a janela à vista, contra a régua do '0' ($(Format-Number $capGlass) MB), em $Samples medida(s) de $Seconds s. O Nenhum é a pesagem de sempre, que pede --demo-glass nenhum porque o padrão da Bridge é o Acrylic (T11254)."
   foreach ($look in $Glass) {
     $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", $look -PassThru
     try {
       Start-Sleep -Seconds $Settle
       if ($app.HasExited) { throw "a demonstração com o vidro $look fechou sozinha (saída $($app.ExitCode))." }
       Write-Output "vidro $($look): $(Assert-Glass $app $look)"
-      Test-Weight "demonstração com 0 sessões e o vidro $look" $app.Id $true $capGlass $MaxCpu
+      Test-Weight "demonstração com 0 agentes e o vidro $look" $app.Id $true $capGlass $MaxCpu
     }
     finally {
       if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
@@ -199,22 +201,52 @@ if ($Glass.Count -gt 0) {
   if ($over) { exit 1 }
   exit 0
 }
+if ($Only -contains "tunel") {
+  $capHost = Get-MemoryCap "anfitriao" 0
+  $capBoth = (Get-MemoryCap "0" $MaxMB) + $capHost
+  $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", "nenhum", "--demo-tunnel" -PassThru
+  try {
+    Start-Sleep -Seconds $Settle
+    if ($app.HasExited) { throw "a demonstração com o túnel fechou sozinha (saída $($app.ExitCode))." }
+    $hosts = @(Get-CimInstance Win32_Process -Filter "Name = 'bridge-host.exe' AND ParentProcessId = $($app.Id)")
+    if ($hosts.Count -ne 1) { throw "esperava um bridge-host.exe filho da Bridge e achei $($hosts.Count)." }
+    $hostId = [int]$hosts[0].ProcessId
+    Test-Weight "o túnel sozinho" $hostId $false $capHost $MaxCpu
+    Test-Weight "a Bridge com o túnel, 0 agentes" $app.Id $true $capBoth $MaxCpu
+    & taskkill /PID $app.Id /F | Out-Null
+    $app.WaitForExit(10000) | Out-Null
+    for ($i = 0; $i -lt 20 -and (Get-Process -Id $hostId -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+    if (Get-Process -Id $hostId -ErrorAction SilentlyContinue) { throw "a Bridge morreu e o bridge-host.exe (pid $hostId) continuou aberto 10 s depois." }
+    Write-Output "a Bridge morreu à força, e o túnel saiu sozinho."
+  }
+  finally {
+    if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+    $app.WaitForExit(10000) | Out-Null
+    Get-Process -Name "bridge-host" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  }
+  if ($over) { exit 1 }
+  exit 0
+}
 $rule = Read-Ruler $Ruler
 $cap0 = Format-Number (Get-MemoryCap "0" $MaxMB)
 $cap5 = Format-Number (Get-MemoryCap "5" $MaxMB)
 $capTray = Format-Number (Get-MemoryCap "bandeja" $TrayMaxMB)
-Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 sessões, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
-foreach ($sessions in 0, 5) {
+Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 agentes, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
+foreach ($sessions in @("0", "5" | Where-Object { $Only -contains $_ })) {
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions, "--demo-glass", "nenhum" -PassThru
   try {
     Start-Sleep -Seconds $Settle
-    if ($app.HasExited) { throw "a demonstração com $sessions sessões fechou sozinha (saída $($app.ExitCode))." }
-    Test-Weight "demonstração com $sessions sessões" $app.Id $true (Get-MemoryCap "$sessions" $MaxMB) $MaxCpu
+    if ($app.HasExited) { throw "a demonstração com $sessions agentes fechou sozinha (saída $($app.ExitCode))." }
+    Test-Weight "demonstração com $sessions agentes" $app.Id $true (Get-MemoryCap "$sessions" $MaxMB) $MaxCpu
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
     $app.WaitForExit(10000) | Out-Null
   }
+}
+if ($Only -notcontains "bandeja") {
+  if ($over) { exit 1 }
+  exit 0
 }
 $tucked = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 5, "--na-bandeja", "--demo-glass", "nenhum" -PassThru
 $tuckedFolder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($tucked.Id)"
@@ -230,7 +262,7 @@ try {
   if ($tucked.HasExited) { throw "a demonstração na bandeja fechou sozinha (saída $($tucked.ExitCode))." }
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "aberta com --na-bandeja, a demonstração devia ficar sem janela, e a janela 'Bridge' está à vista." }
-  Test-Weight "demonstração com 5 sessões, na bandeja" $tucked.Id $true (Get-MemoryCap "bandeja" $TrayMaxMB) $TrayMaxCpu $TrayWarmup
+  Test-Weight "demonstração com 5 agentes, na bandeja" $tucked.Id $true (Get-MemoryCap "bandeja" $TrayMaxMB) $TrayMaxCpu $TrayWarmup
   $tucked.Refresh()
   if ($tucked.MainWindowTitle -eq "Bridge") { throw "a janela da demonstração saiu da bandeja durante a medida: a medida da bandeja não vale." }
 }

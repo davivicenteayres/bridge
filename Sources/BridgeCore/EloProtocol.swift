@@ -5,7 +5,7 @@ public enum Elo {
         path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
     }
 
-    public static let sessionsUnread = "Não consegui ler as sessões do Mac."
+    public static let sessionsUnread = "Não consegui ler os agentes do Mac."
     public static let historyUnread = "Não consegui ler parte do histórico do Mac."
     public static let warningsOnMac = "Ficaram avisos no Mac: abra a Ponte lá."
 
@@ -27,6 +27,7 @@ public enum Elo {
         case eloPair = "elo.pair"
         case sessionStart = "session.start"
         case sessionStop = "session.stop"
+        case sessionMessage = "session.message"
         case macPark = "mac.park"
         case macResume = "mac.resume"
         case crossingToWindows = "crossing.toWindows"
@@ -40,7 +41,8 @@ public enum Elo {
             case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .buildPending, .eloChallenge, .eloPing,
                 .eloPair:
                 false
-            case .sessionStart, .sessionStop, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch, .buildApprove,
+            case .sessionStart, .sessionStop, .sessionMessage, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch,
+                .buildApprove,
                 .buildDeny:
                 true
             }
@@ -78,56 +80,51 @@ public enum Elo {
         static let notGreeted = Failure(.badMessage, "Falta a apresentação do Windows.")
     }
 
-    public struct Join: Sendable, Equatable, Decodable {
-        public var code: String
-        public var nick: String
-        public var invite: String
-
-        public init(code: String, nick: String, invite: String) {
-            self.code = code
-            self.nick = nick
-            self.invite = invite
-        }
-
-        public init(from decoder: any Decoder) throws {
-            try Strict.only(["code", "nick", "invite"], in: decoder)
-            let c = try decoder.container(keyedBy: Strict.Key.self)
-            code = try c.decode(String.self, forKey: "code")
-            nick = try c.decode(String.self, forKey: "nick")
-            invite = try c.decode(String.self, forKey: "invite")
-        }
-
-        var isWellFormed: Bool {
-            CrossingAgent.isToken(code) && nick.wholeMatch(of: /[a-z0-9-]{1,32}/) != nil
-                && invite.wholeMatch(of: /[A-Za-z0-9_-]{1,4096}/) != nil
-        }
-    }
-
     public struct Start: Sendable, Equatable, Decodable {
         public var preset: String
-        public var project: String
+        public var project: String?
         public var name: String?
-        public var join: Join
+        public var message: String?
 
-        public init(preset: String, project: String, name: String? = nil, join: Join) {
+        public init(preset: String, project: String? = nil, name: String? = nil, message: String? = nil) {
             self.preset = preset
             self.project = project
             self.name = name
-            self.join = join
+            self.message = message
         }
 
         public init(from decoder: any Decoder) throws {
-            try Strict.only(["preset", "project", "name", "join"], in: decoder)
+            try Strict.only(["preset", "project", "name", "message"], in: decoder)
             let c = try decoder.container(keyedBy: Strict.Key.self)
             preset = try c.decode(String.self, forKey: "preset")
-            project = try c.decode(String.self, forKey: "project")
+            project = c.contains("project") ? try c.decode(String.self, forKey: "project") : nil
             name = try c.decodeIfPresent(String.self, forKey: "name")
-            join = try c.decode(Join.self, forKey: "join")
+            message = c.contains("message") ? try c.decode(String.self, forKey: "message") : nil
         }
 
         var isWellFormed: Bool {
-            Elo.isName(preset) && Elo.isProject(project) && (name.map(Elo.isName) ?? true) && join.isWellFormed
+            Elo.isName(preset) && (project.map(Elo.isProject) ?? true) && (name.map(Elo.isName) ?? true)
+                && (message.map { Elo.messageProblem($0) == nil } ?? true)
         }
+    }
+
+    public struct Said: Sendable, Equatable, Decodable {
+        public var session: String
+        public var message: String
+
+        public init(session: String, message: String) {
+            self.session = session
+            self.message = message
+        }
+
+        public init(from decoder: any Decoder) throws {
+            try Strict.only(["session", "message"], in: decoder)
+            let c = try decoder.container(keyedBy: Strict.Key.self)
+            session = try c.decode(String.self, forKey: "session")
+            message = try c.decode(String.self, forKey: "message")
+        }
+
+        var isWellFormed: Bool { Elo.isSessionID(session) && Elo.messageProblem(message) == nil }
     }
 
     public struct Park: Sendable, Equatable, Decodable {
@@ -192,6 +189,7 @@ public enum Elo {
         case eloPair(Pair)
         case sessionStart(Start)
         case sessionStop(session: String)
+        case sessionMessage(Said)
         case macPark(now: Bool?)
         case macResume
         case crossingToWindows(session: String)
@@ -215,6 +213,7 @@ public enum Elo {
             case .eloPair: .eloPair
             case .sessionStart: .sessionStart
             case .sessionStop: .sessionStop
+            case .sessionMessage: .sessionMessage
             case .macPark: .macPark
             case .macResume: .macResume
             case .crossingToWindows: .crossingToWindows
@@ -284,7 +283,7 @@ public enum Elo {
             return .invalid(id: id, .notJSON)
         }
         guard let action = Action(rawValue: head.action) else { return .invalid(id: id, .unknown) }
-        guard let command = command(action, data, decoder) else { return .invalid(id: id, .badArgs) }
+        guard let command = command(action, data, decoder) else { return .invalid(id: id, startRefusal(action, data, decoder) ?? .badArgs) }
         let approval: Approval?
         do {
             approval = try decoder.decode(ApprovalField.self, from: data).approval
@@ -312,6 +311,9 @@ public enum Elo {
             case .macPark: return .macPark(now: try decoder.decode(Body<Park>.self, from: data).args.now)
             case .macResume: return try none(data, decoder, .macResume)
             case .sessionStop: return try session(data, decoder).map { .sessionStop(session: $0) }
+            case .sessionMessage:
+                let said = try decoder.decode(Body<Said>.self, from: data).args
+                return said.isWellFormed ? .sessionMessage(said) : nil
             case .crossingToWindows: return try session(data, decoder).map { .crossingToWindows(session: $0) }
             case .crossingToMac: return try session(data, decoder).map { .crossingToMac(session: $0) }
             case .crossingToWindowsBatch: return try sessions(data, decoder).map { .crossingToWindowsBatch(sessions: $0) }

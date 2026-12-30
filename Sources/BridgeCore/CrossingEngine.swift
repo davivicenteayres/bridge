@@ -3,6 +3,7 @@ import Foundation
 public protocol CrossingOps: Sendable {
     func kiwiVersions() async throws(CrossingError) -> (windows: String, mac: String)
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile]
+    func seatProblem(_ agent: CrossingAgent) async -> String?
 
     func holdSeat(_ agent: CrossingAgent) async throws(CrossingError) -> String
     func giveSeatBack(_ agent: CrossingAgent, token: String) async throws(CrossingError)
@@ -29,6 +30,9 @@ public protocol CrossingOps: Sendable {
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
 
+    func freeOldSeatOnMac(_ agent: CrossingAgent) async
+    func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat?
+    func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError)
     func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
     func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError)
@@ -44,6 +48,7 @@ public protocol CrossingOps: Sendable {
 
 extension CrossingOps {
     public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool { try await moveToWindows(file) }
+    public func freeOldSeatOnMac(_ agent: CrossingAgent) async {}
     public func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? { nil }
     public func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) {}
 }
@@ -111,9 +116,13 @@ public actor CrossingEngine {
         onEvent?(.step(.preflight))
         if let problem = a.problem { throw .refused(problem, twin: false) }
         if a.neverLeaves { throw .refused("O projeto \(a.project) está marcado \"nunca sai daqui\": os agentes dele não mudam de computador.", twin: false) }
-        let versions = try await ops.kiwiVersions()
-        if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
+        if a.seat != nil {
+            let versions = try await ops.kiwiVersions()
+            if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
+        }
+        try await checkSeats(a)
         r.files = try await ops.preflight(a)
+        try await checkSeats(a)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
 
@@ -132,9 +141,17 @@ public actor CrossingEngine {
                 }
             }
         }
-        try await step(.startOnMac, &r, onEvent) { r in r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt) }
+        try await step(.startOnMac, &r, onEvent) { r in
+            await self.ops.freeOldSeatOnMac(a)
+            r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt)
+        }
         try await step(.waitForSeat, &r, onEvent) { _ in try await self.waitForSeat(a) }
         await arrive(&r, onEvent)
+    }
+
+    func checkSeats(_ a: CrossingAgent) async throws(CrossingError) {
+        guard let why = await ops.seatProblem(a) else { return }
+        throw .refused(why, twin: false)
     }
 
     private func arrive(_ r: inout CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async {
@@ -154,7 +171,7 @@ public actor CrossingEngine {
         var r = record
         switch await ops.aliveOnMac(r.agent) {
         case nil:
-            return ["Não consegui ver as sessões do Mac, então a travessia do \(r.agent.handle) fica como está até a Bridge abrir de novo."]
+            return ["Não consegui ver os agentes do Mac, então a travessia do \(r.agent.handle) fica como está até a Bridge abrir de novo."]
         case false?:
             return await undo(r, onEvent)
         case true?:
@@ -173,6 +190,10 @@ public actor CrossingEngine {
         _ body: (inout CrossingRecord) async throws -> Void
     ) async throws(CrossingError) {
         if Task.isCancelled { throw .cancelled }
+        if !name.applies(to: r.agent) {
+            r.done.append(name)
+            return
+        }
         onEvent?(.step(name))
         do {
             try store.save(r)
@@ -194,11 +215,22 @@ public actor CrossingEngine {
     private func waitForSeat(_ a: CrossingAgent) async throws(CrossingError) {
         let deadline = clock.now() + seatTimeout
         while clock.now() < deadline {
-            if await ops.seatBound(a) { return }
+            if a.seat == nil ? await ops.aliveOnMac(a) == true : await ops.seatBound(a) { return }
             if Task.isCancelled { throw .cancelled }
             await clock.sleep(seatPoll)
         }
+        guard a.seat != nil else { throw .failed(.waitForSeat, "o agente não apareceu ligado no Mac em \(Int(seatTimeout.seconds)) s") }
         throw .failed(.waitForSeat, "o agente não voltou ao canal no Mac em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
+    }
+
+    func waitForWindowsSeat(_ a: CrossingAgent) async throws(CrossingError) {
+        let deadline = clock.now() + seatTimeout
+        while clock.now() < deadline {
+            if await ops.seatBoundOnWindows(a) { return }
+            if Task.isCancelled { throw .cancelled }
+            await clock.sleep(seatPoll)
+        }
+        throw .failedBack(.startOnWindows, "o agente não voltou ao canal no Windows em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
     }
 
     private func undo(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {
@@ -223,7 +255,7 @@ public actor CrossingEngine {
             return ([why], nil, [])
         }
         for name in steps {
-            onEvent?(.undoing(name))
+            if name.applies(to: a) { onEvent?(.undoing(name)) }
             do {
                 switch name {
                 case .preflight, .waitForSeat, .releaseWindows:
@@ -335,9 +367,6 @@ public actor CrossingEngine {
         }
         if w < minimumKiwi || m < minimumKiwi {
             return "O kiwi precisa ser \(minimumKiwi) ou mais novo nos dois computadores (Windows: \(w), Mac: \(m))."
-        }
-        if w != m {
-            return "O kiwi está em versões diferentes (Windows: \(w), Mac: \(m)): atualize os dois pra mover o mesmo agente."
         }
         return nil
     }

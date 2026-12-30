@@ -14,26 +14,23 @@ extension NativeCrossingOps {
     static func trimmed(_ r: CommandResult) -> String { r.stdout.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     public func returnPreflight(_ r: CrossingRecord) async throws(CrossingError) {
-        let a = r.agent
-        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta da sessão no Windows.", twin: false) }
+        let a = r.traveller
+        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta do agente no Windows.", twin: false) }
         let fm = FileManager.default
-        for file in r.files where !file.optional && !fm.fileExists(atPath: file.macPath) {
+        for file in r.backFiles where !file.optional && !fm.fileExists(atPath: file.macPath) {
             throw .refused("Não achei no Mac \(MacCrossingSide.what(file.kind)) do \(a.handle) (\(file.macPath)).", twin: false)
         }
-        let head = await macSide.git(a, ["symbolic-ref", "-q", "--short", "HEAD"])
-        let branch = Self.trimmed(head)
-        guard head.succeeded, MacCrossingSide.isBranch(branch) else {
-            throw .refused("O projeto no Mac não está num branch (HEAD solto): ponha num branch antes de mandar.", twin: false)
-        }
-        for file in r.files where file.kind == .key || file.kind == .conversation {
+        let branch = a.filesStay ? nil : try await macBranch(a)
+        for file in r.backFiles where file.kind == .key || file.kind == .conversation {
             switch await windows.info(file.windowsPath) {
             case .failure(let problem): throw .refused("Não consegui olhar o Windows: \(problem)", twin: false)
             case .success(.some): throw .refused("O Windows já tem \(MacCrossingSide.what(file.kind)) do \(a.handle): nunca duas cópias.", twin: false)
             case .success(nil): break
             }
         }
-        let status = await windows.git(["status", "--porcelain"], in: folder)
+        let status = await windows.git(branch == nil ? ["--version"] : ["status", "--porcelain"], in: folder)
         if status.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe mais no Windows.", twin: false) }
+        guard let branch else { return }
         guard status.succeeded else { throw .refused("Não consegui olhar o Windows: \(MacCrossingSide.why(status))", twin: false) }
         guard Self.trimmed(status).isEmpty else {
             throw .refused("O repo no Windows (\(folder)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
@@ -51,8 +48,18 @@ extension NativeCrossingOps {
         }
     }
 
+    func macBranch(_ a: CrossingAgent) async throws(CrossingError) -> String {
+        let head = await macSide.git(a, ["symbolic-ref", "-q", "--short", "HEAD"])
+        let branch = Self.trimmed(head)
+        guard head.succeeded, MacCrossingSide.isBranch(branch) else {
+            throw .refused("O projeto no Mac não está num branch (HEAD solto): ponha num branch antes de mandar.", twin: false)
+        }
+        return branch
+    }
+
     public func holdSeatOnMac(_ a: CrossingAgent) async throws(CrossingError) -> String? {
-        let r = await macSide.local(macSide.mac.kiwi, ["seat", "hold", "-c", a.macAlias, "--as", a.handle], timeout: .seconds(30))
+        guard let seat = a.seat else { return nil }
+        let r = await macSide.local(macSide.mac.kiwi, ["seat", "hold", "-c", seat.macAlias, "--as", a.handle], timeout: .seconds(30))
         guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui segurar o assento no Mac: \(MacCrossingSide.why(r))") }
         let token = r.stdout.split(whereSeparator: \.isNewline).last.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         guard CrossingAgent.isToken(token), token.count >= 20 else { throw .failedBack(.stopOnMac, "o kiwi do Mac não devolveu o token do assento") }
@@ -62,9 +69,10 @@ extension NativeCrossingOps {
     static let withToken = #"IFS= read -r KIWI_SEAT_TOKEN && export KIWI_SEAT_TOKEN && exec "$0" "$@""#
 
     public func bindSeatOnMac(_ a: CrossingAgent, token: String) async throws(CrossingError) {
+        guard let seat = a.seat else { throw .failedBack(.stopOnMac, Self.noSeat) }
         let r = await macSide.runner.run(
             "/bin/sh",
-            ["-c", Self.withToken, macSide.mac.kiwi, "seat", "bind", "--harness", "claude", "--session", a.sessionID, "-c", a.macAlias, "--as", a.handle],
+            ["-c", Self.withToken, macSide.mac.kiwi, "seat", "bind", "--harness", "claude", "--session", a.sessionID, "-c", seat.macAlias, "--as", a.handle],
             stdin: Data((token + "\n").utf8), timeout: .seconds(30), onLine: nil)
         guard r.succeeded else { throw .failedBack(.stopOnMac, "não consegui devolver o assento no Mac: \(MacCrossingSide.why(r))") }
     }
@@ -74,7 +82,7 @@ extension NativeCrossingOps {
         let listed = await macSessions.list()
         if let problem = listed.problem { throw .failedBack(.stopOnMac, problem) }
         if let found = listed.sessions.first(where: { $0.sessionID == a.sessionID }), let pid = found.pid {
-            guard let shortID = found.shortID else { throw .failedBack(.stopOnMac, "a lista do Mac não trouxe o id curto da sessão") }
+            guard let shortID = found.shortID else { throw .failedBack(.stopOnMac, "a lista do Mac não trouxe o id curto do agente") }
             if let problem = await macSessions.stop(shortID) { throw .failedBack(.stopOnMac, problem.description) }
             var gone = false
             for _ in 0..<stopTries {
@@ -134,7 +142,7 @@ extension NativeCrossingOps {
     }
 
     public func sendCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
-        guard let folder = a.windowsFolder else { throw .failedBack(.sendCode, "não sei a pasta da sessão no Windows") }
+        guard let folder = a.windowsFolder else { throw .failedBack(.sendCode, "não sei a pasta do agente no Windows") }
         let inRef = macSide.incomingRef(a)
         func g(_ arguments: [String]) async -> CommandResult { await windows.git(arguments, in: folder) }
         func drop(_ why: String) async -> CrossingError {
@@ -215,8 +223,8 @@ extension NativeCrossingOps {
 
     public func startOnWindows(_ a: CrossingAgent) async throws(CrossingError) {
         guard let preset = a.preset else { throw .failedBack(.startOnWindows, "não sei o preset do \(a.handle)") }
-        guard let folder = a.windowsFolder else { throw .failedBack(.startOnWindows, "não sei a pasta da sessão no Windows") }
-        let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: .namedByFamily)
+        guard let folder = a.windowsFolder else { throw .failedBack(.startOnWindows, "não sei a pasta do agente no Windows") }
+        let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: .namedByFamily, on: .windows)
         switch await windows.resume(SessionResume(sessionID: a.sessionID, folder: folder, message: a.returnPrompt, options: options, name: a.sessionName)) {
         case .failure(let problem):
             throw .failedBack(.startOnWindows, problem.description)
@@ -242,14 +250,14 @@ extension NativeCrossingOps {
         let listed = await macSessions.list()
         if let found = listed.sessions.first(where: { $0.sessionID == a.sessionID }) {
             if found.isAlive {
-                warnings.append("O Mac diz que a sessão \(a.sessionID) ainda roda aqui: confira antes de usar o agente no Windows.")
+                warnings.append("O Mac diz que o agente \(a.sessionID) ainda roda aqui: confira antes de usar o agente no Windows.")
             } else if let shortID = found.shortID, BackgroundSessions.isValidShortID(shortID) {
                 let job = macSide.onMac(".claude/jobs/\(shortID)")
                 try? fm.removeItem(atPath: job)
-                if fm.fileExists(atPath: job) { warnings.append("A sessão continua na lista do Mac: apague \(job).") }
+                if fm.fileExists(atPath: job) { warnings.append("O agente continua na lista do Mac: apague \(job).") }
             }
         } else if let problem = listed.problem {
-            warnings.append("Não consegui ver as sessões do Mac (\(problem)): a sessão pode continuar na lista daqui.")
+            warnings.append("Não consegui ver os agentes do Mac (\(problem)): o agente pode continuar na lista daqui.")
         }
 
         if let wip = code.wip {
@@ -258,7 +266,7 @@ extension NativeCrossingOps {
             let reset = park.succeeded ? await macSide.git(a, ["reset", "-q", "--hard", code.base]) : park
             if !reset.succeeded { warnings.append("O commit WIP da volta ficou no branch \(code.branch) do Mac (\(wip.prefix(10))).") }
         }
-        if let folder = a.windowsFolder,
+        if !a.filesStay, let folder = a.windowsFolder,
             await windows.git(["rev-parse", "-q", "--verify", macSide.parkedRef(a)], in: folder).succeeded,
             !(await windows.git(["update-ref", "-d", macSide.parkedRef(a)], in: folder).succeeded)
         {

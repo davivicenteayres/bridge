@@ -117,6 +117,69 @@ export const coreAppearance: AppearanceSource = {
   chooseMotion: (motion) => checked(invoke("choose_motion", { word: motion })),
 };
 
+export type AppearanceChoice = {
+  next: AppearanceView;
+  save: () => Promise<AppearanceView>;
+};
+
+export function modeChoice(
+  source: AppearanceSource,
+  now: AppearanceView,
+  mode: Mode,
+): AppearanceChoice | null {
+  if (now.mode === mode) return null;
+  return { next: { ...now, mode }, save: () => source.chooseMode(mode) };
+}
+
+export function themeChoice(
+  source: AppearanceSource,
+  now: AppearanceView,
+  side: ThemeSide,
+  id: string,
+): AppearanceChoice | null {
+  if ((now[side] ?? BRIDGE_THEME) === id) return null;
+  const next = { ...now, [side]: id === BRIDGE_THEME ? null : id };
+  return { next, save: () => source.chooseTheme(side, id) };
+}
+
+export function textSizeChoice(
+  source: AppearanceSource,
+  now: AppearanceView,
+  size: string,
+): AppearanceChoice | null {
+  if (now.size === size) return null;
+  return { next: { ...now, size }, save: () => source.chooseTextSize(size) };
+}
+
+export function motionChoice(
+  source: AppearanceSource,
+  now: AppearanceView,
+  motion: Motion,
+): AppearanceChoice | null {
+  if (now.motion === motion) return null;
+  return { next: { ...now, motion }, save: () => source.chooseMotion(motion) };
+}
+
+export function paintThenSave(
+  before: AppearanceView,
+  choice: AppearanceChoice,
+  show: (state: AppearanceState) => void,
+  paint: (view: AppearanceView) => void,
+): Promise<void> {
+  show({ state: "read", view: choice.next, saving: true, problem: null });
+  paint(choice.next);
+  return choice.save().then(
+    (view) => {
+      show({ state: "read", view, saving: false, problem: null });
+      paint(view);
+    },
+    (error: unknown) => {
+      show({ state: "read", view: before, saving: false, problem: said(error) });
+      paint(before);
+    },
+  );
+}
+
 export type ThemeItem = { id: string; name: string; theme: ColorTheme | null };
 
 function plain(text: string): string {

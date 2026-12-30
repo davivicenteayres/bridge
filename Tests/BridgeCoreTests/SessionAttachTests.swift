@@ -17,7 +17,7 @@ private func session(
         (.done, nil, .asleep, "dormindo"),
         (.blocked, nil, .asleep, "dormindo"),
         (.working, nil, .asleep, "dormindo"),
-        (.stopped, nil, .stopped, "parada"),
+        (.stopped, nil, .stopped, "parado"),
         (.failed, nil, .failed, "falhou"),
         (.other("novo"), 4242, .unknown, "sem estado"),
     ])
@@ -31,7 +31,7 @@ private func session(
         #expect(session().label == "b1-side-project")
         #expect(session(name: nil).label == "1a2b3c4d")
         #expect(session(name: "").label == "1a2b3c4d")
-        #expect(session(id: nil, name: nil).label == "sessão")
+        #expect(session(id: nil, name: nil).label == "agente")
         #expect(session().folderName == "side-project")
         #expect(session(cwd: #"C:\Users\dev\code\web-server"#).folderName == "web-server")
         #expect(session(cwd: "/").folderName == "/")

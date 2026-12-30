@@ -70,3 +70,8 @@ fi
 echo "ci-cargo-deny: o exemplo com uma falha conhecida (RUSTSEC-2022-0004) foi recusado, como devia."
 
 "$deny" --manifest-path "$root/tauri/Cargo.toml" --locked --config "$root/tauri/deny.toml" check advisories licenses
+
+for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+  "$deny" --manifest-path "$root/tauri/host/Cargo.toml" --target "$target" --locked --config "$root/tauri/deny.toml" check advisories licenses
+done
+echo "ci-cargo-deny: o anfitrião também passou nos alvos do Linux."

@@ -110,7 +110,7 @@ private let fakePrompt = #"""
 
 private func runScript(
     for step: SessionLaunch.PersonStep = .trustFolder, prompt mode: String, saying yes: String = "Yes, I trust this folder",
-    moveWaits: String = AutoAccept.moveWaits
+    moveWaits: String = AutoAccept.moveWaits, deafFor deaf: Int = 0
 ) async throws -> (outcome: AutoAccept.Outcome, marked: Bool) {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kb-accept-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -118,11 +118,24 @@ private func runScript(
     let prompt = folder.appending(path: "prompt.zsh")
     let marker = folder.appending(path: "accepted")
     try Data(fakePrompt.utf8).write(to: prompt)
-    let result = await ProcessRunner().run(
-        AutoAccept.shellPath,
-        AutoAccept.arguments(
-            for: step, settle: "0.6", moveWaits: moveWaits, command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes]),
-        timeout: .seconds(60))
+    var arguments = AutoAccept.arguments(
+        for: step, settle: "0.6", moveWaits: moveWaits, command: ["/bin/zsh", "-f", prompt.path, marker.path, mode, yes])
+    if deaf > 0 {
+        let screen = folder.appending(path: "screen")
+        let lines = """
+            #!/bin/sh
+            case "$*" in *hardcopy*)
+              echo x >> '\(folder.path)/asked'
+              [ "$(wc -l < '\(folder.path)/asked')" -gt \(deaf) ] || exit 1 ;;
+            esac
+            exec /usr/bin/screen "$@"
+
+            """
+        try Data(lines.utf8).write(to: screen)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: screen.path)
+        arguments[2] = arguments[2].replacingOccurrences(of: "screen=/usr/bin/screen", with: "screen='\(screen.path)'")
+    }
+    let result = await ProcessRunner().run(AutoAccept.shellPath, arguments, timeout: .seconds(60))
     return (AutoAccept.outcome(result), FileManager.default.fileExists(atPath: marker.path))
 }
 
@@ -166,6 +179,11 @@ private func runScript(
                 "/Users/dev/code/side-project", "/Users/dev/.local/bin/claude", "--settings", #"{"disableAllHooks":true}"#,
             ])
         #expect(!calls[1].arguments.contains { $0.contains("convite") })
+    }
+
+    @Test func aTerminalThatTakesAMomentToAnswerIsWaitedForInsteadOfReadAsClosed() async throws {
+        let run = try await runScript(prompt: "plain", deafFor: 3)
+        #expect(run.outcome == .accepted && run.marked)
     }
 
     @Test func withoutTheYesNothingIsAcceptedAndTheErrorComesBack() async {
@@ -387,5 +405,106 @@ extension Result {
     fileprivate var isFailure: Bool {
         if case .failure = self { return true }
         return false
+    }
+}
+
+@Suite struct TrustFromTheWindowsTests {
+    struct Mac {
+        let root = FileManager.default.temporaryDirectory.appending(path: "kb-trust-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let standard: DefaultFolderStore
+        let presets: PresetStore
+        let runner: CallRunner
+        let elo: LiveEloSessions
+
+        init(bypassToo: Bool = false) throws {
+            try FileManager.default.createDirectory(at: root.appending(path: "home"), withIntermediateDirectories: true)
+            standard = DefaultFolderStore(url: root.appending(path: "default-folder.json"), home: root.appending(path: "home"))
+            presets = PresetStore(url: root.appending(path: "presets.json"))
+            var open = Preset.builtIns[1]
+            open.openFromOutside = true
+            try presets.save(open)
+            let attempts = Counter()
+            let runner = CallRunner { call in
+                if isAccept(call) { return CommandResult(exitCode: 0) }
+                if call.arguments.contains("agents") { return CommandResult(exitCode: 0, stdout: "[]") }
+                if attempts.next() == 1 { return notTrusted }
+                return bypassToo ? needsDisclaimer : Sample.started
+            }
+            self.runner = runner
+            elo = LiveEloSessions(
+                presetStore: presets, folders: ProjectFoldersStore(url: root.appending(path: "projects.json")),
+                opened: OpenedPresets(url: root.appending(path: "opened.json")), standard: standard,
+                used: OpenedFolders(url: root.appending(path: "folders.json")), trust: ClaudeTrust(url: root.appending(path: "claude.json")),
+                background: { sessions(.mac, trusting: false, runner: runner) })
+        }
+
+        var accepts: Int { runner.recorded.filter(isAccept).count }
+        func remove() { try? FileManager.default.removeItem(at: root) }
+    }
+
+    static let start = Elo.Command.sessionStart(Elo.Start(preset: "builder"))
+
+    @Test func theSignedLineTrustsTheFolderTheBridgeMakes() async throws {
+        let mac = try Mac()
+        defer { mac.remove() }
+        let checked = try await mac.elo.check(Self.start).get()
+        #expect(checked.signed.contains(EloSessionRules.trust))
+        #expect(!FileManager.default.fileExists(atPath: mac.standard.factory))
+        _ = try await mac.elo.run(Self.start, approved: checked).get()
+        #expect(FileManager.default.fileExists(atPath: mac.standard.factory))
+        #expect(mac.accepts == 1)
+    }
+
+    @Test func withoutTheSignedLineNothingIsTrusted() async throws {
+        let mac = try Mac()
+        defer { mac.remove() }
+        var checked = try await mac.elo.check(Self.start).get()
+        checked.signed.removeAll { $0 == EloSessionRules.trust }
+        #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.needsPerson))
+        #expect(mac.accepts == 0)
+    }
+
+    @Test func aFolderThatGainedClaudeFilesAfterTheYesIsNotTrusted() async throws {
+        let mac = try Mac()
+        defer { mac.remove() }
+        let checked = try await mac.elo.check(Self.start).get()
+        let folder = try mac.standard.ready()
+        try Data("{}".utf8).write(to: URL(fileURLWithPath: folder + "/.mcp.json"))
+        #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.needsPerson))
+        #expect(mac.accepts == 0)
+    }
+
+    @Test func theWarningOfTheBypassModeStillNeedsThePerson() async throws {
+        let mac = try Mac(bypassToo: true)
+        defer { mac.remove() }
+        let checked = try await mac.elo.check(Self.start).get()
+        #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.needsPerson))
+        #expect(mac.accepts == 1)
+    }
+
+    @Test func aStandardFolderChangedAfterTheYesOpensNothing() async throws {
+        let mac = try Mac()
+        defer { mac.remove() }
+        let checked = try await mac.elo.check(Self.start).get()
+        let other = mac.root.appending(path: "home/outra")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try mac.standard.choose(other.path)
+        #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.standardMoved))
+        #expect(mac.accepts == 0)
+    }
+
+    @Test func aPresetThatGainedPowerAfterTheYesOpensNothing() async throws {
+        for change in [{ $0.readOutside = true }, { $0.skipPermissions.toggle() }] as [(inout Preset) -> Void] {
+            let mac = try Mac()
+            defer { mac.remove() }
+            var preset = try #require(try mac.presets.load().first { $0.id == "builder" })
+            preset.skipPermissions = false
+            try mac.presets.save(preset)
+            let checked = try await mac.elo.check(Self.start).get()
+            change(&preset)
+            try mac.presets.save(preset)
+            #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.agentChanged))
+            #expect(!mac.runner.recorded.contains { $0.arguments.contains("--bg") })
+        }
     }
 }

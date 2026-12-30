@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
+use super::approval::confirms;
 use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Park, Request, Session, Sessions, Start};
+use super::command::{Command, NoArgs, Park, Request, Said, Session, Sessions, Start};
+use super::message::Message;
 use crate::demo::DemoAnswered;
 use crate::log::Level;
 
@@ -23,6 +25,7 @@ pub enum MacMove {
     ToWindows { session: String },
     ToMac { session: String },
     Stop { session: String },
+    Message(Said),
     Park,
     ParkNow,
     Resume,
@@ -40,6 +43,7 @@ impl MacMove {
             Self::ToWindows { session: id } => Command::CrossingToWindows(session(id)),
             Self::ToMac { session: id } => Command::CrossingToMac(session(id)),
             Self::Stop { session: id } => Command::SessionStop(session(id)),
+            Self::Message(said) => Command::SessionMessage(said.clone()),
             Self::Park => Command::MacPark(Park { now: None }),
             Self::ParkNow => Command::MacPark(Park { now: Some(true) }),
             Self::Resume => Command::MacResume(NoArgs {}),
@@ -101,22 +105,30 @@ impl MacMove {
     }
 
     pub fn what(&self, name: Option<&str>) -> String {
-        let who = name.unwrap_or("a sessão");
+        let who = name.unwrap_or("o agente");
         match self {
             Self::ToWindows { .. } => format!("Trazer {who} pra cá"),
             Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
             Self::Stop { .. } => format!("Parar {who} no Mac"),
+            Self::Message(_) => format!("Enviar uma mensagem pra {who} no Mac"),
             Self::Park => "Desligar tudo no Mac".to_owned(),
             Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
             Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
             Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
             Self::Start(start) => match name {
-                Some(preset) => format!("Abrir uma sessão {preset} em {} no Mac", start.project),
-                None => format!("Abrir uma sessão em {} no Mac", start.project),
+                Some(preset) => format!("Abrir um agente {preset} {}", place_of(start)),
+                None => format!("Abrir um agente {}", place_of(start)),
             },
         }
     }
+}
+
+fn place_of(start: &Start) -> String {
+    start.project.as_ref().map_or_else(
+        || "na pasta padrão do Mac".to_owned(),
+        |project| format!("em {project} no Mac"),
+    )
 }
 
 #[derive(Debug, Default)]
@@ -165,6 +177,7 @@ impl MacMover for DemoMover {
             "crossing.toMac",
             BATCH_ACTION,
             "session.stop",
+            "session.message",
             "mac.park",
             "mac.resume",
             "build.pending",
@@ -179,18 +192,19 @@ impl MacMover for DemoMover {
 
     fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
         let summary = match command {
-            Command::CrossingToWindows(_) => "A sessão sai do Mac e abre no Windows.",
-            Command::CrossingToWindowsBatch(_) => "As sessões saem do Mac e abrem no Windows.",
-            Command::CrossingToMac(_) => "A sessão sai do Windows e abre no Mac.",
-            Command::SessionStop(_) => "A sessão para no Mac.",
+            Command::CrossingToWindows(_) => "O agente sai do Mac e abre no Windows.",
+            Command::CrossingToWindowsBatch(_) => "Os agentes saem do Mac e abrem no Windows.",
+            Command::CrossingToMac(_) => "O agente sai do Windows e abre no Mac.",
+            Command::SessionStop(_) => "O agente para no Mac.",
+            Command::SessionMessage(_) => "O agente do Mac recebe a mensagem.",
             Command::MacPark(Park { now: Some(true) }) => {
-                "As sessões do Mac param já, sem esperar um ponto seguro, e ficam guardadas pra religar."
+                "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
             }
-            Command::MacPark(_) => "As sessões do Mac param e ficam guardadas pra religar.",
+            Command::MacPark(_) => "Os agentes do Mac param e ficam guardados pra religar.",
             Command::BuildApprove(_) => "O Mac roda o build, e o resultado sai no canal.",
             Command::BuildDeny(_) => "O Mac não roda o build, e o canal fica sabendo.",
-            Command::SessionStart(_) => "Uma sessão nova abre em segundo plano no Mac.",
-            _ => "As sessões guardadas voltam a rodar no Mac.",
+            Command::SessionStart(_) => "Um agente novo abre em segundo plano no Mac.",
+            _ => "Os agentes guardados voltam a rodar no Mac.",
         };
         Box::pin(std::future::ready(Ok(Challenge {
             nonce: "A".repeat(43),
@@ -199,6 +213,7 @@ impl MacMover for DemoMover {
                 "Demonstração: nada muda no Mac.".to_owned(),
             ],
             signed: Vec::new(),
+            message: message_of(command).cloned(),
         })))
     }
 
@@ -229,7 +244,9 @@ impl MacMover for DemoMover {
                 });
             }
         }
-        let answer = if sessions.is_empty() {
+        let answer = if matches!(command, Command::SessionMessage(_)) {
+            Ok(r#"{"delivery":"delivered"}"#.to_owned())
+        } else if sessions.is_empty() {
             Ok("{}".to_owned())
         } else {
             serde_json::to_string(&DemoBatch {
@@ -267,6 +284,7 @@ pub enum MoveOutcome {
     Refused,
     Expired,
     Failed(String),
+    Unanswered(String),
     NotTried,
     Unread,
 }
@@ -314,6 +332,29 @@ pub const NO_ANSWER: &str = "O Mac não respondeu a tempo.";
 pub const UNKNOWN_ANSWER: &str = "O Mac respondeu num formato que esta Bridge não conhece.";
 pub const NOT_SIGNABLE: &str = "O Mac mandou uma aprovação que esta Bridge não sabe assinar.";
 
+pub const OLD_MAC: &str =
+    "A Bridge do Mac está desatualizada. Atualize lá pra abrir um agente daqui.";
+const OLD_BAD_ARGS: &str = "Os dados do pedido não têm a forma dessa ação.";
+
+const fn message_of(command: &Command) -> Option<&Message> {
+    match command {
+        Command::SessionStart(start) => start.message.as_ref(),
+        Command::SessionMessage(said) => Some(&said.message),
+        _ => None,
+    }
+}
+
+fn challenge_words(command: &Command, error: EloError) -> String {
+    match (command, &error) {
+        (Command::SessionStart(_), EloError::Refused(failure))
+            if failure.code == "bad_args" && failure.message == OLD_BAD_ARGS =>
+        {
+            OLD_MAC.to_owned()
+        }
+        _ => words(error),
+    }
+}
+
 fn words(error: EloError) -> String {
     match error {
         EloError::Refused(failure) => failure.message,
@@ -337,6 +378,7 @@ pub fn agents_in(command: &Command) -> usize {
         Command::CrossingToWindowsBatch(Sessions { sessions }) => sessions.len(),
         Command::SessionStart(_)
         | Command::SessionStop(_)
+        | Command::SessionMessage(_)
         | Command::CrossingToWindows(_)
         | Command::CrossingToMac(_) => 1,
         Command::MacStatus(_)
@@ -442,8 +484,11 @@ async fn run_command_within(
     let command = command.clone();
     let challenge = match mover.challenge(&command).await {
         Ok(challenge) => challenge,
-        Err(error) => return MoveOutcome::Failed(words(error)),
+        Err(error) => return MoveOutcome::Failed(challenge_words(&command, error)),
     };
+    if challenge.message.as_ref() != message_of(&command) {
+        return MoveOutcome::Failed(NOT_SIGNABLE.to_owned());
+    }
     let deadline = Instant::now() + within;
     let text = match text_to_sign(&command, &challenge) {
         Ok(text) => text,
@@ -454,6 +499,8 @@ async fn run_command_within(
         agents: agents_in(&command),
         what,
         summary: challenge.summary.clone(),
+        confirms: confirms(&challenge.signed),
+        message: challenge.message.clone(),
         text,
         deadline,
     };
@@ -479,6 +526,10 @@ async fn run_command_within(
     );
     match result {
         Ok(answer) => MoveOutcome::Done(answer.get().to_owned()),
+        Err(error @ EloError::Refused(_)) => MoveOutcome::Failed(words(error)),
+        Err(error) if matches!(command, Command::SessionMessage(_)) => {
+            MoveOutcome::Unanswered(words(error))
+        }
         Err(error) => MoveOutcome::Failed(words(error)),
     }
 }
@@ -668,7 +719,7 @@ impl From<MoveOutcome> for MoveResult {
             MoveOutcome::NotOffered => Self::NotOffered,
             MoveOutcome::Refused => Self::Refused,
             MoveOutcome::Expired => Self::Expired,
-            MoveOutcome::Failed(why) => Self::Failed { why },
+            MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => Self::Failed { why },
             MoveOutcome::NotTried => Self::NotTried,
             MoveOutcome::Unread => Self::Unread,
         }

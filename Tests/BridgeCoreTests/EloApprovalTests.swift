@@ -41,29 +41,50 @@ import Testing
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "tauri/core/src/elo/signed-park-now.txt")
 
+    static let message = "Oi! 👋 Confere o teste\ne me diz: \"passou\"?"
+
     static let sharedStart = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "tauri/core/src/elo/signed-start.txt")
 
     @Test func aStartSignsTheSameTextAsTheWindowsFromTheSharedVector() throws {
-        let join = Elo.Join(code: "kc-abc-def", nick: "b1", invite: "eyJyb29tIjoieCJ9")
-        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", join: join)
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", message: Self.message)
         let shared = try String(contentsOf: Self.sharedStart, encoding: .utf8)
         #expect(Self.text(.sessionStart(start)) == shared)
         #expect(!shared.contains("/Users"))
     }
 
-    @Test func aStartSortsItsArgsByTheBytesOfTheNameAndSignsOnlyTheHashOfTheInvite() {
-        let join = Elo.Join(code: "kc-abc-def", nick: "b1", invite: "eyJyb29tIjoieCJ9")
-        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", join: join)
+    @Test func aMessageSignsItsAgentAndItsHashLikeTheWindows() throws {
+        let shared = try String(
+            contentsOf: Self.sharedStart.deletingLastPathComponent().appending(path: "signed-message.txt"), encoding: .utf8)
+        #expect(Self.text(.sessionMessage(Elo.Said(session: Self.session, message: Self.message))) == shared)
+    }
+
+    @Test func aStartWithoutAMessageSignsThatThereIsNoneLikeTheWindows() throws {
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project")
+        let shared = try String(
+            contentsOf: Self.sharedStart.deletingLastPathComponent().appending(path: "signed-start-no-message.txt"), encoding: .utf8)
+        #expect(Self.text(.sessionStart(start)) == shared)
+        #expect(shared.contains("\nmessage:none\n"))
+    }
+
+    @Test func aStartInTheStandardFolderSignsTheSameTextAsTheWindows() throws {
+        let shared = try String(
+            contentsOf: Self.sharedStart.deletingLastPathComponent().appending(path: "signed-start-default-folder.txt"), encoding: .utf8)
+        let checked = Elo.Checked(summary: [], signed: [Elo.Line("mac.name", "b-1"), EloSessionRules.trust], folder: "/Users/dev/Bridge")
+        let body = try #require(EloApproval.body(.sessionStart(Elo.Start(preset: "builder")), checked: checked))
+        let nonce = try #require(shared.split(separator: "\n").last?.dropFirst("nonce:".count))
+        #expect(EloApproval.text(body: body, nonce: String(nonce)) == shared)
+    }
+
+    @Test func aStartSortsItsArgsByTheBytesOfTheNameAndSignsOnlyTheHashOfTheMessage() {
+        let start = Elo.Start(preset: "builder", project: "work/side-project", name: "b1-side-project", message: Self.message)
         #expect(
             Self.text(.sessionStart(start))
                 == """
                 kiwibridge-elo-action-v1
                 action:session.start
-                join.code:kc-abc-def
-                join.invite.sha256:\(EloApproval.sha256Hex("eyJyb29tIjoieCJ9"))
-                join.nick:b1
+                message.sha256:\(EloApproval.sha256Hex(Self.message))
                 name:b1-side-project
                 preset:builder
                 project:work/side-project
@@ -210,8 +231,8 @@ final class FakeCheck: Sendable {
     func check(_ command: Elo.Command) -> Result<Elo.Checked, Elo.Failure> {
         switch command {
         case .sessionStop(let session):
-            guard known.withLock({ $0.contains(session) }) else { return .failure(Elo.Failure(.notFound, "Não achei a sessão.")) }
-            return .success(Elo.Checked(summary: ["Parar a sessão side-project-b1 no Mac"]))
+            guard known.withLock({ $0.contains(session) }) else { return .failure(Elo.Failure(.notFound, "Não achei o agente.")) }
+            return .success(Elo.Checked(summary: ["Parar o agente side-project-b1 no Mac"]))
         default:
             return .success(Elo.Checked(summary: ["Desligar tudo no Mac"]))
         }
@@ -308,7 +329,7 @@ struct TestHelloKey {
         let line = await challenge(talk)
         let result = try #require(try JSONDecoder().decode(Challenged.self, from: Data(line.utf8)).result)
         #expect(result.nonce.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil)
-        #expect(result.summary == ["Parar a sessão side-project-b1 no Mac"])
+        #expect(result.summary == ["Parar o agente side-project-b1 no Mac"])
     }
 
     @Test func withoutARegisteredKeyThereIsNoChallenge() async throws {

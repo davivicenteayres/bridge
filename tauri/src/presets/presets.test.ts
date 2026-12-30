@@ -38,6 +38,7 @@ const fromCore = {
   name: "Docs",
   openFromOutside: true,
   program: "claude",
+  readOutside: true,
   shortcut: "doc",
   skipPermissions: false,
   tools: "full",
@@ -45,7 +46,10 @@ const fromCore = {
 
 test("a preset from the core parses, and a missing role or Windows flag takes the default", () => {
   expect(parsePreset(fromCore)).toEqual({ ...fromCore, channelsRole: null, tools: "full" });
-  const { openFromOutside: _, ...old } = fromCore;
+  const { openFromOutside: _, readOutside: _reads, ...old } = fromCore;
+  expect(parsePreset(old)?.readOutside).toBe(false);
+  expect(parsePreset({ ...fromCore, readOutside: null })?.readOutside).toBe(false);
+  expect(parsePreset({ ...fromCore, readOutside: "sim" })).toBeNull();
   expect(parsePreset(old)?.openFromOutside).toBe(false);
   expect(parsePreset({ ...fromCore, openFromOutside: null })?.openFromOutside).toBe(false);
   expect(parsePreset({ ...fromCore, channelsRole: "lead" })?.channelsRole).toBe("lead");
@@ -98,7 +102,7 @@ test("only turning acting-without-asking on, from off, asks first", () => {
 test("the words match the Swift editor", () => {
   expect(shortcutHint("")).toBe("sem atalho");
   expect(shortcutHint("lead")).toBe("o lead é um só");
-  expect(shortcutHint("b")).toBe("os agentes viram b1, b2, b3…");
+  expect(shortcutHint("b")).toBe("os agentes viram b-1, b-2, b-3…");
   expect(windowText(200_000)).toBe("200 mil");
   expect(windowText(1_000_000)).toBe("1 milhão");
   expect(summaryOf(preset(), choices)).toBe("Escreve código e roda testes");

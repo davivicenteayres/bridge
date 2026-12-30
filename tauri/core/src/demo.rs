@@ -19,7 +19,7 @@ use crate::mac_view::{
     MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
-use crate::sessions::Sessions;
+use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
 
@@ -31,6 +31,8 @@ const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
 pub const DEMO_START_FLAG: &str = "--demo-start";
 pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
+pub const DEMO_APPROVAL_MESSAGE_FLAG: &str = "--demo-approval-message";
+pub const DEMO_APPROVAL_AGENT_FLAG: &str = "--demo-approval-agent";
 pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
 
 pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -43,6 +45,18 @@ pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>
     arguments
         .into_iter()
         .any(|argument| argument.as_ref() == DEMO_APPROVAL_FLAG)
+}
+
+pub fn wants_demo_approval_message<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_APPROVAL_MESSAGE_FLAG)
+}
+
+pub fn wants_demo_approval_agent<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_APPROVAL_AGENT_FLAG)
 }
 
 pub fn wants_demo_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -78,6 +92,16 @@ pub fn wants_demo_build_alert<S: AsRef<str>>(arguments: impl IntoIterator<Item =
         && words
             .iter()
             .any(|argument| argument.as_ref() == DEMO_BUILD_ALERT_FLAG)
+}
+
+pub const DEMO_TUNNEL_FLAG: &str = "--demo-tunnel";
+
+pub fn wants_demo_tunnel<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_TUNNEL_FLAG)
 }
 
 pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -305,7 +329,19 @@ pub fn demo_webview_dir() -> PathBuf {
 pub const FORGET_TRIES: u32 = 15;
 pub const FORGET_WAIT: Duration = Duration::from_millis(200);
 
+pub const WEBVIEW_PATIENCE: Duration = Duration::from_secs(5);
+
+fn wait_for_the_webview() {
+    #[cfg(windows)]
+    match bridge_win_sys::wait_for_children("msedgewebview2.exe", WEBVIEW_PATIENCE) {
+        Ok(alive) if alive.is_empty() => {}
+        Ok(alive) => eprintln!("o WebView2 ainda está de pé (pid {alive:?})"),
+        Err(why) => eprintln!("não deu pra esperar o WebView2 sair: {why}"),
+    }
+}
+
 pub fn forget_demo_data(folder: &Path) -> std::io::Result<()> {
+    wait_for_the_webview();
     forget_demo_data_with(
         folder,
         |path| std::fs::remove_dir_all(path),
@@ -339,6 +375,18 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
+pub const DEMO_NO_CHANNELS_FLAG: &str = "--demo-no-channels";
+
+pub fn demo_kiwi<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    (!wants_no_channels(arguments)).then(|| DEMO_KIWI.to_owned())
+}
+
+pub fn wants_no_channels<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    arguments
+        .into_iter()
+        .any(|argument| argument.as_ref() == DEMO_NO_CHANNELS_FLAG)
+}
+
 pub const DEMO_FREE_FLAG: &str = "--demo-free";
 
 pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
@@ -364,14 +412,83 @@ pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) 
             .any(|argument| argument.as_ref() == DEMO_FAILED_FLAG)
 }
 
-pub fn demo_runner(computer: Computer, count: usize, failed: bool) -> Arc<dyn CommandRunner> {
+pub const DEMO_READY_FLAG: &str = "--demo-ready";
+pub const DEMO_NAMES_FLAG: &str = "--demo-names";
+const ALIKE_NAME: &str = "loja-de-bicicletas-painel-novo-b";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemoTale {
+    Usual,
+    Failed,
+    Ready,
+    Names,
+}
+
+pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoTale {
+    let words: Vec<S> = arguments.into_iter().collect();
+    let has = |flag: &str| words.iter().any(|argument| argument.as_ref() == flag);
+    if wants_demo_failed(words.iter().map(AsRef::as_ref)) {
+        DemoTale::Failed
+    } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_READY_FLAG) {
+        DemoTale::Ready
+    } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_NAMES_FLAG) {
+        DemoTale::Names
+    } else {
+        DemoTale::Usual
+    }
+}
+
+pub fn demo_runner(computer: Computer, count: usize, tale: DemoTale) -> Arc<dyn CommandRunner> {
     let runner = DemoRunner::with_sessions(computer, count);
-    Arc::new(if failed { runner.with_failed() } else { runner })
+    Arc::new(match tale {
+        DemoTale::Usual => runner,
+        DemoTale::Failed => runner.with_failed(),
+        DemoTale::Ready => runner.with_ready(),
+        DemoTale::Names => runner.with_alike_names(),
+    })
+}
+
+fn demo_job_home() -> PathBuf {
+    demo_data_dir().join("home")
+}
+
+pub fn write_demo_ready(home: &Path) -> std::io::Result<()> {
+    for told in demo_story().windows {
+        let Some(short) = told.short.filter(|_| told.state == "blocked") else {
+            continue;
+        };
+        let job = home.join(".claude").join("jobs").join(short);
+        std::fs::create_dir_all(&job)?;
+        std::fs::write(
+            job.join("state.json"),
+            r#"{"needs":"send a prompt to start"}"#,
+        )?;
+    }
+    Ok(())
+}
+
+pub fn prepare_demo_ready() -> std::io::Result<()> {
+    write_demo_ready(&demo_job_home())
+}
+
+pub const fn demo_home(computer: Computer) -> &'static str {
+    match computer {
+        Computer::Windows => "C:\\Users\\dev",
+        Computer::Mac => "/Users/dev",
+    }
 }
 
 pub fn demo_sessions(computer: Computer, runner: Arc<dyn CommandRunner>) -> Sessions {
-    let host = ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
-    Sessions::new(host, runner)
+    demo_sessions_at(computer, runner, &demo_job_home())
+}
+
+fn demo_sessions_at(computer: Computer, runner: Arc<dyn CommandRunner>, home: &Path) -> Sessions {
+    let mut host =
+        ClaudeHost::new(computer, Some(DEMO_CLAUDE.to_owned())).with_folder_check(|_| true);
+    if home.is_dir() {
+        host.home = home.to_str().map(str::to_owned);
+    }
+    Sessions::new(host, runner).with_typer(Arc::new(SaysSent))
 }
 
 pub fn demo_game_mode(
@@ -670,6 +787,7 @@ impl DemoAnswered {
 #[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
+    pub no_channels: bool,
     pub answered: DemoAnswered,
 }
 
@@ -709,6 +827,7 @@ impl DemoMac {
         let seats = story
             .mac
             .iter()
+            .filter(|_| !self.no_channels)
             .filter_map(|session| {
                 let seat = session.seat.as_ref()?;
                 Some(MacSeat {
@@ -746,7 +865,7 @@ impl DemoMac {
                 problem: None,
             },
             seats: MacSeats {
-                channels: true,
+                channels: !self.no_channels,
                 seats,
             },
             settings: story.mac_settings.map(|told| MacSettings {
@@ -757,31 +876,35 @@ impl DemoMac {
                     .into_iter()
                     .map(|(project, folder)| ProjectFolder { project, folder })
                     .collect(),
+                default_folder: Some("Bridge".to_owned()),
                 windows_hello: Some(WindowsHello {
                     registered: false,
                     sha256: None,
                 }),
             }),
-            builds: story.requests.map(|requests| {
-                let pending = requests.pending;
-                if self.answered.answered() {
-                    return Vec::new();
-                }
-                vec![MacBuild {
-                    request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
-                    channel: pending.repo.clone(),
-                    repo: pending.repo,
-                    commit: pending.commit,
-                    command: pending.command,
-                    from: pending.from,
-                    task: Some(pending.task),
-                    until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
-                    run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
-                    branch: pending.branch,
-                    subject: pending.subject,
-                    asked: Some(Stamp::from_unix(now - 60)),
-                }]
-            }),
+            builds: story
+                .requests
+                .filter(|_| !self.no_channels)
+                .map(|requests| {
+                    let pending = requests.pending;
+                    if self.answered.answered() {
+                        return Vec::new();
+                    }
+                    vec![MacBuild {
+                        request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
+                        channel: pending.repo.clone(),
+                        repo: pending.repo,
+                        commit: pending.commit,
+                        command: pending.command,
+                        from: pending.from,
+                        task: Some(pending.task),
+                        until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
+                        run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
+                        branch: pending.branch,
+                        subject: pending.subject,
+                        asked: Some(Stamp::from_unix(now - 60)),
+                    }]
+                }),
             presets: Some(vec![
                 MacPreset {
                     id: "builder".to_owned(),
@@ -846,6 +969,39 @@ impl DemoRunner {
             .unwrap_or_else(PoisonError::into_inner);
         for session in sessions.iter_mut().filter(|session| session.pid.is_none()) {
             "failed".clone_into(&mut session.state);
+        }
+        Self {
+            computer: self.computer,
+            sessions: Mutex::new(sessions),
+        }
+    }
+
+    #[must_use]
+    pub fn with_ready(self) -> Self {
+        let mut sessions = self
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for session in sessions
+            .iter_mut()
+            .filter(|session| session.state == "blocked")
+        {
+            session.seat = None;
+        }
+        Self {
+            computer: self.computer,
+            sessions: Mutex::new(sessions),
+        }
+    }
+
+    #[must_use]
+    pub fn with_alike_names(self) -> Self {
+        let mut sessions = self
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (index, session) in sessions.iter_mut().enumerate() {
+            session.name = format!("{ALIKE_NAME}{}", index + 1);
         }
         Self {
             computer: self.computer,
@@ -1089,7 +1245,7 @@ mod tests {
     use crate::sessions::{SessionResume, SessionStart, Sessions};
 
     fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT, false);
+        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT, DemoTale::Usual);
         (
             demo_sessions(computer, runner.clone()),
             Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
@@ -1176,6 +1332,16 @@ mod tests {
         assert!(!wants_demo_menu(["bridge", "--demo", "--demo-new-session"]));
         assert!(wants_demo_approval(["bridge", "--demo", "--demo-approval"]));
         assert!(!wants_demo_approval(["bridge", "--demo", "--demo-ask"]));
+        assert!(super::wants_demo_approval_message([
+            "bridge",
+            "--demo",
+            "--demo-approval-message"
+        ]));
+        assert!(!wants_demo_approval([
+            "bridge",
+            "--demo",
+            "--demo-approval-message"
+        ]));
         assert!(wants_demo_start(["bridge", "--demo", "--demo-start"]));
         assert!(wants_demo_free(["bridge", "--demo", "--demo-free"]));
         assert!(!wants_demo_free(["bridge", "--demo-free"]));
@@ -1271,6 +1437,8 @@ mod tests {
         ]));
         assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
         assert!(!wants_demo_build_alert(["bridge", "--demo"]));
+        assert!(wants_demo_tunnel(["bridge", "--demo", "--demo-tunnel"]));
+        assert!(!wants_demo_tunnel(["bridge", "--demo-tunnel"]));
         assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask([
@@ -1370,13 +1538,68 @@ mod tests {
         assert_eq!(shown.background[2].running_since_ms, None);
     }
 
+    #[test]
+    fn the_names_flag_gives_the_agents_names_that_only_differ_at_the_end() {
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-names"]),
+            DemoTale::Names
+        );
+        assert_eq!(demo_tale(["bridge", "--demo-names"]), DemoTale::Usual);
+        let runner = DemoRunner::with_sessions(Computer::Windows, DEMO_SESSIONS_DEFAULT);
+        let sessions = runner
+            .with_alike_names()
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (index, session) in sessions.iter().enumerate() {
+            assert_eq!(
+                session.name,
+                format!("loja-de-bicicletas-painel-novo-b{}", index + 1)
+            );
+        }
+        assert!(sessions.len() >= 3);
+    }
+
+    #[test]
+    fn the_demo_has_the_channels_unless_the_flag_takes_it_away() {
+        assert_eq!(demo_kiwi(["bridge", "--demo"]).as_deref(), Some(DEMO_KIWI));
+        assert_eq!(demo_kiwi(["bridge", "--demo", "--demo-no-channels"]), None);
+    }
+
+    #[tokio::test]
+    async fn the_ready_flag_shows_an_agent_waiting_for_its_first_message() {
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-ready"]),
+            DemoTale::Ready
+        );
+        assert_eq!(demo_tale(["bridge", "--demo-ready"]), DemoTale::Usual);
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-failed"]),
+            DemoTale::Failed
+        );
+        let home = std::env::temp_dir().join(format!("kb-demo-ready-{}", std::process::id()));
+        write_demo_ready(&home).unwrap();
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, DemoTale::Ready);
+        let shown = view(
+            &demo_sessions_at(Computer::Windows, runner, &home)
+                .list()
+                .await,
+        );
+        let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
+        assert_eq!(states, [Shown::Working, Shown::Ready, Shown::Asleep]);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
     #[tokio::test]
     async fn only_the_failed_flag_turns_the_sleeping_session_into_a_failed_one() {
         assert!(wants_demo_failed(["bridge", "--demo", "--demo-failed"]));
         assert!(!wants_demo_failed(["bridge", "--demo-failed"]));
         assert!(!wants_demo_failed(["bridge", "--demo"]));
-        for (failed, third) in [(false, Shown::Asleep), (true, Shown::Failed)] {
-            let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, failed);
+        for (tale, third) in [
+            (DemoTale::Usual, Shown::Asleep),
+            (DemoTale::Failed, Shown::Failed),
+        ] {
+            let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, tale);
             let shown = view(&demo_sessions(Computer::Windows, runner).list().await);
             let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
             assert_eq!(states, [Shown::Working, Shown::NeedsYou, third]);
@@ -1386,7 +1609,7 @@ mod tests {
     #[tokio::test]
     async fn the_demo_lists_as_many_sessions_as_asked() {
         for count in 0..=DEMO_SESSIONS_MAX {
-            let runner = demo_runner(Computer::Mac, count, false);
+            let runner = demo_runner(Computer::Mac, count, DemoTale::Usual);
             let shown = view(&demo_sessions(Computer::Mac, runner).list().await);
             assert_eq!(shown.problem, None, "{count}");
             assert_eq!(
@@ -1539,7 +1762,7 @@ mod tests {
                     (
                         "side-project-b1",
                         Some("b1"),
-                        Some("Lista de sessões"),
+                        Some("Lista de agentes"),
                         false
                     ),
                     ("side-project-b2", Some("b2"), Some("Escolher o nome"), true),
@@ -1565,7 +1788,7 @@ mod tests {
             .start(&SessionStart {
                 name: "b-web-server".to_owned(),
                 folder: folder.to_owned(),
-                prompt: "kiwi join abc".to_owned(),
+                prompt: Some("kiwi join abc".to_owned()),
                 options: vec!["--model".to_owned(), "claude-opus-5-6".to_owned()],
             })
             .await
@@ -1584,7 +1807,7 @@ mod tests {
             .start(&SessionStart {
                 name: "b-web-server-2".to_owned(),
                 folder: folder.to_owned(),
-                prompt: "kiwi join abc".to_owned(),
+                prompt: Some("kiwi join abc".to_owned()),
                 options: Vec::new(),
             })
             .await
@@ -1622,7 +1845,7 @@ mod tests {
 
     #[tokio::test]
     async fn going_to_the_terminal_in_the_demo_answers_without_touching_a_window() {
-        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, false);
+        let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, DemoTale::Usual);
         let sessions = demo_sessions(Computer::Windows, runner);
         let list = sessions.list().await;
         let shown = view(&list);

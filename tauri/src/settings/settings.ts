@@ -55,6 +55,7 @@ export const texts = {
   noStayHere: "Nenhuma pasta marcada no Mac.",
   stayHereUnread:
     "O Mac não conseguiu ler essa lista. Enquanto isso, nenhum agente muda de computador.",
+  macDefaultFolder: "Pasta padrão dos agentes no Mac",
   noProjectFolders: "Nenhum projeto com pasta escolhida no Mac.",
   thisWindows:
     "O que é da própria Bridge neste Windows, e não muda nada no Mac: quando ela abre e o fundo da janela.",
@@ -64,16 +65,16 @@ export const texts = {
   opensOff:
     "Desligado, o Mac perde o elo quando o Windows reinicia, até você abrir a Bridge. Vale ligar.",
   terminal:
-    "As sessões em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
+    "Os agentes em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
   log: "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
   noLog: "A Bridge não achou onde gravar o log neste computador.",
   openLog: "Abrir o log",
   question: "A Bridge pode aceitar sozinha os avisos do Claude Code?",
   changeLater: "Dá pra trocar depois em Ajustes.",
   explanation: [
-    "O Claude Code faz duas perguntas antes de abrir certas sessões em segundo plano, e a Bridge pode responder sim por você.",
+    "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você.",
     "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
-    "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todas as sessões ⚡ daquele computador: elas rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
+    "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todos os agentes ⚡ daquele computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
     "Com o sim, a Bridge aceita os dois sozinha, no Mac e no Windows. Com o não, ela mostra um botão a cada vez, e você decide na hora.",
   ],
 } as const;
@@ -241,11 +242,17 @@ function macRows(id: string, settings: MacSettings): Row[] {
       if (settings.stayHere.length === 0) return [{ name: texts.noStayHere, says: [] }];
       return settings.stayHere.map((folder) => ({ name: folder, says: [] }));
     default:
-      if (settings.projectFolders.length === 0) return [{ name: texts.noProjectFolders, says: [] }];
-      return settings.projectFolders.map(({ project, folder }) => ({
-        name: project,
-        says: [folder],
-      }));
+      return [
+        ...(settings.defaultFolder === null
+          ? []
+          : [{ name: texts.macDefaultFolder, says: [settings.defaultFolder] }]),
+        ...(settings.projectFolders.length === 0
+          ? [{ name: texts.noProjectFolders, says: [] }]
+          : settings.projectFolders.map(({ project, folder }) => ({
+              name: project,
+              says: [folder],
+            }))),
+      ];
   }
 }
 
@@ -276,8 +283,8 @@ export function settingsGroups(
     ...thisWindows,
     {
       id: "sessions",
-      title: "Sessões",
-      says: "O que a Bridge faz quando abre uma sessão do Claude Code.",
+      title: "Agentes",
+      says: "O que a Bridge faz quando abre um agente do Claude Code.",
       rows: [sessionsRow(view)],
     },
     onMac("ponte", "Ponte"),

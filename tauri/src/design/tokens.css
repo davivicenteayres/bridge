@@ -51,7 +51,7 @@
   --on-green: light-dark(#fff, #07140a);
   --on-red: light-dark(#fff, #1a0505);
   --on-pink: #fff;
-  --channels: light-dark(#6d4fc9, #c4b5fd);
+  --channels: light-dark(#43298f, #c4b5fd);
 
   --role-lead: light-dark(#9a7400, #ffd43b);
   --role-builder: light-dark(#c75a00, #ff9f43);

@@ -97,11 +97,28 @@ public struct DemoStory: Sendable, Equatable, Decodable {
     }
 
     public static let failedFlag = "--demo-failed"
+    public static let readyFlag = "--demo-ready"
+    public static let namesFlag = "--demo-names"
+    public static let alikeName = "loja-de-bicicletas-painel-novo-b"
+    static let ready = "ready"
 
     public func told(by arguments: [String]) -> DemoStory {
-        guard arguments.contains(Self.failedFlag) else { return self }
         var story = self
-        for index in story.windows.indices where story.windows[index].pid == nil { story.windows[index].state = "failed" }
+        if arguments.contains(Self.failedFlag) {
+            for index in story.windows.indices where story.windows[index].pid == nil { story.windows[index].state = "failed" }
+        }
+        if arguments.contains(Self.readyFlag) {
+            for index in story.windows.indices where story.windows[index].state == "blocked" {
+                story.windows[index].state = Self.ready
+                story.windows[index].seat = nil
+            }
+        }
+        if arguments.contains(Self.namesFlag) {
+            for index in story.windows.indices {
+                story.windows[index].name = Self.alikeName + String(index + 1)
+                story.windows[index].more = nil
+            }
+        }
         return story
     }
 
@@ -125,7 +142,7 @@ public struct DemoStory: Sendable, Equatable, Decodable {
 
     public func sessions(on device: SessionDevice, now: Date) -> [BackgroundSession] {
         told(on: device).map { told in
-            let state = BackgroundSession.State(told.state)
+            let state = told.state == Self.ready ? .fresh : BackgroundSession.State(told.state)
             let status: BackgroundSession.Status? =
                 switch (told.pid, state) {
                 case (nil, _): nil

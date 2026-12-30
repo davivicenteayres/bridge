@@ -10,6 +10,7 @@ import {
   seatTitle,
   agentsLine,
   sessionCount,
+  shownHint,
   shownTint,
   shownWords,
   taskWords,
@@ -47,6 +48,8 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
 import { sheetTexts } from "../sessions/newSession.ts";
+import { sendToMac } from "../sessions/message.ts";
+import { MessageBalloon } from "../sessions/MessageBalloon.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 
 function kindOf(computer: Computer): string {
@@ -61,7 +64,10 @@ function countLines(
   if (computer === null) return [];
   if (agents.state === "looking") return [{ text: "Procurando os agentes…" }];
   if (agents.state === "failed" || agents.view.problem) return [];
-  const here = { name: computerName(computer), agents: agents.view.background.length };
+  const here = {
+    name: computerName(computer),
+    agents: agents.view.background.length,
+  };
   const away =
     computer === "windows" && mac && mac.link !== "notLinked"
       ? { name: computerName("mac"), agents: mac.background.length }
@@ -116,7 +122,7 @@ export function CopyMenu({
       <button
         type="button"
         className="capsule"
-        aria-label={`Mais opções da sessão ${line.label}`}
+        aria-label={`Mais opções do agente ${line.label}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={onToggle}
@@ -171,6 +177,10 @@ function Row({
   const [menu, setMenu] = useState<boolean | null>(null);
   const menuOpen = menu ?? startOpen;
   const closeMenu = useCallback(() => setMenu(false), []);
+  const [balloon, setBalloon] = useState<"never" | "open" | "closed">("never");
+  const closeBalloon = useCallback(() => setBalloon("closed"), []);
+  const { send } = actions;
+  const messageTo = send && !line.inTerminal && !line.parked ? line.sessionId : null;
   return (
     <li className="session-row">
       <div className="session-line">
@@ -208,7 +218,7 @@ function Row({
                 precisa de você
               </span>
             ) : (
-              <span className={`pill ${shownTint(line.shown)}`}>
+              <span className={`pill ${shownTint(line.shown)}`} title={shownHint(line.shown)}>
                 <ShownIcon shown={line.shown} />
                 {shownWords(line.shown)}
               </span>
@@ -230,16 +240,25 @@ function Row({
             <IconButton
               icon="resume"
               name="Retomar"
-              aria={`Retomar a sessão ${line.label}`}
+              aria={`Retomar o agente ${line.label}`}
               disabled={busy}
               onClick={() => actions.resume(line)}
+            />
+          ) : null}
+          {messageTo ? (
+            <IconButton
+              icon="message"
+              name="Enviar mensagem"
+              aria={`Enviar mensagem ao agente ${line.label}`}
+              disabled={busy}
+              onClick={() => setBalloon(balloon === "open" ? "closed" : "open")}
             />
           ) : null}
           {line.endAction ? (
             <IconButton
               icon={line.endAction === "Parar" ? "stop" : "remove"}
               name={line.endAction}
-              aria={`${line.endAction} a sessão ${line.label}`}
+              aria={`${line.endAction} o agente ${line.label}`}
               disabled={busy}
               onClick={() => actions.end(line)}
             />
@@ -248,7 +267,7 @@ function Row({
             <IconButton
               icon="terminal"
               name="Abrir no terminal"
-              aria={`Abrir a sessão ${line.label} no terminal do ${computerName(computer)}`}
+              aria={`Abrir o agente ${line.label} no terminal do ${computerName(computer)}`}
               disabled={busy}
               onClick={() => actions.terminal(line)}
             />
@@ -257,7 +276,7 @@ function Row({
             <IconButton
               icon="terminal"
               name="Ir pro terminal"
-              aria={`Ir pro terminal da sessão ${line.label} no ${computerName(computer)}`}
+              aria={`Ir pro terminal do agente ${line.label} no ${computerName(computer)}`}
               disabled={busy}
               onClick={() => actions.goToTerminal(line)}
             />
@@ -273,6 +292,16 @@ function Row({
           ) : null}
         </div>
       </div>
+      {messageTo && send && balloon !== "never" ? (
+        <MessageBalloon
+          open={balloon === "open"}
+          label={line.label}
+          sessionId={messageTo}
+          send={send}
+          onTerminal={line.opensTerminal ? () => actions.terminal(line) : null}
+          onClose={closeBalloon}
+        />
+      ) : null}
       {note ? (
         <p className={note.problem ? "session-note problem" : "session-note tertiary"}>
           {note.text}
@@ -370,7 +399,7 @@ function HereCard({
       ? {
           label: moveTexts.send,
           icon: "toMac",
-          aria: `Mandar a sessão ${line.label} pro Mac`,
+          aria: `Mandar o agente ${line.label} pro Mac`,
           disabled: moves.running,
           onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
         }
@@ -391,7 +420,7 @@ function HereCard({
           disabled={onNew === null}
           onClick={onNew ?? undefined}
         >
-          <SymbolIcon name="plus" /> Sessão
+          <SymbolIcon name="plus" /> Agente
         </button>
       </div>
       {notice ? (
@@ -399,14 +428,14 @@ function HereCard({
           {notice.text}
         </p>
       ) : null}
-      {agents.state === "looking" ? <p className="secondary empty">Olhando as sessões…</p> : null}
+      {agents.state === "looking" ? <p className="secondary empty">Olhando os agentes…</p> : null}
       {agents.state === "failed" ? <p className="problem empty">{agents.why}</p> : null}
       {agents.state === "seen" ? (
         <>
           {agents.view.problem ? <p className="problem empty">{agents.view.problem}</p> : null}
           {!agents.view.problem &&
           agents.view.background.length + agents.view.inTerminal.length === 0 ? (
-            <p className="secondary empty">Nenhuma sessão aqui.</p>
+            <p className="secondary empty">Nenhum agente aqui.</p>
           ) : null}
           <Block
             title="Em segundo plano"
@@ -420,7 +449,7 @@ function HereCard({
             now={agents.now}
           />
           <Block
-            title="Abertas num terminal"
+            title="Abertos num terminal"
             lines={agents.view.inTerminal}
             computer={computer}
             busy={busy}
@@ -518,6 +547,8 @@ const readOnly: AgentActions = {
   cancel: nothing,
 };
 
+const macMessages: AgentActions = { ...readOnly, send: sendToMac };
+
 const noneBusy: ReadonlySet<string> = new Set();
 
 export function seeOnly(lines: AgentLine[]): AgentLine[] {
@@ -552,7 +583,7 @@ export function AwayCard({
       ? {
           label: moveTexts.stop,
           icon: "stop",
-          aria: `Parar a sessão ${line.label} no ${name}`,
+          aria: `Parar o agente ${line.label} no ${name}`,
           disabled: moves.running,
           onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),
         }
@@ -616,7 +647,7 @@ export function AwayCard({
       ) : null}
       {!mac || mac.link === "notLinked" ? (
         <p className="secondary empty">
-          {seen ?? `As sessões do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
+          {seen ?? `Os agentes do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
         </p>
       ) : (
         <>
@@ -629,7 +660,7 @@ export function AwayCard({
             </p>
           ) : null}
           {mac.background.length + mac.inTerminal.length === 0 ? (
-            <p className="secondary empty">Nenhuma sessão no {name}.</p>
+            <p className="secondary empty">Nenhum agente no {name}.</p>
           ) : null}
           <Block
             title="Em segundo plano"
@@ -637,12 +668,12 @@ export function AwayCard({
             computer={computer}
             busy={noneBusy}
             notes={{}}
-            actions={readOnly}
+            actions={moves.can("message") ? macMessages : readOnly}
             extraFor={stop}
             copies={false}
           />
           <Block
-            title="Abertas num terminal"
+            title="Abertos num terminal"
             lines={seeOnly(mac.inTerminal)}
             computer={computer}
             busy={noneBusy}
@@ -753,9 +784,9 @@ export function LiveAgentsTab({ here }: { here: Here }) {
     };
   }, []);
   const opened = useCallback(
-    (name: string) => {
+    (name: string, note: string | null) => {
       setNewOpen(false);
-      if (computer) announce({ text: sheetTexts.opened(name, computer), problem: false });
+      if (computer) announce({ text: sheetTexts.opened(name, computer, note), problem: false });
     },
     [announce, computer],
   );

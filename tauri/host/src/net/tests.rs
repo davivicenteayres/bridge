@@ -1,0 +1,439 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
+use iroh::endpoint::Connection;
+use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
+use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
+
+use super::host::Rules;
+use super::origin::{Origin, PER_ORIGIN};
+use super::{
+    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
+    OrderSigner, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
+};
+use crate::desk::{Desk, Moment, NONCE_LIFE};
+use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
+use crate::peers::{MachineId, OrderKey, Peers};
+
+struct TestKey(EcdsaKeyPair);
+
+impl TestKey {
+    fn new() -> Self {
+        Self(EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap())
+    }
+}
+
+impl OrderSigner for TestKey {
+    fn sign(&self, text: &str) -> Option<[u8; 64]> {
+        let signature = self.0.sign(&SystemRandom::new(), text.as_bytes()).ok()?;
+        signature.as_ref().try_into().ok()
+    }
+}
+
+fn id_of(identity: &SecretKey) -> MachineId {
+    MachineId::new(*identity.public().as_bytes())
+}
+
+async fn at_home(builder: iroh::endpoint::Builder) -> Endpoint {
+    builder
+        .clear_ip_transports()
+        .bind_addr("127.0.0.1:0")
+        .unwrap()
+        .bind()
+        .await
+        .unwrap()
+}
+
+struct House {
+    host: Arc<Host>,
+    address: EndpointAddr,
+    there: MachineId,
+    mac: SecretKey,
+    key: TestKey,
+}
+
+impl House {
+    async fn new() -> Self {
+        Self::with(Rules {
+            clock: Box::new(Moment::now),
+            unproven_addresses: 8,
+        })
+        .await
+    }
+
+    async fn with(rules: Rules) -> Self {
+        let (mac, key) = (SecretKey::generate(), TestKey::new());
+        let mut peers = Peers::default();
+        let point = key.0.public_key().as_ref().try_into().unwrap();
+        peers.add(id_of(&mac), OrderKey::new(point).unwrap());
+        let identity = SecretKey::generate();
+        let there = id_of(&identity);
+        let host = Host::with(Desk::new(there, peers), Box::new(|_: &str| {}), rules);
+        let endpoint = at_home(secured(identity, &[], host.guests())).await;
+        let address = EndpointAddr::from_parts(
+            endpoint.id(),
+            endpoint.bound_sockets().into_iter().map(TransportAddr::Ip),
+        );
+        tokio::spawn(Arc::clone(&host).serve(endpoint));
+        Self {
+            host,
+            address,
+            there,
+            mac,
+            key,
+        }
+    }
+
+    async fn door(&self, identity: SecretKey) -> Endpoint {
+        at_home(secured(identity, &[], Guests::new([self.there]))).await
+    }
+
+    async fn call(&self, endpoint: &Endpoint) -> Result<Caller, CallError> {
+        Caller::dial(endpoint, self.address.clone(), &[]).await
+    }
+
+    async fn knock_with_noise(&self) {
+        let TransportAddr::Ip(door) = self.address.addrs.first().unwrap() else {
+            panic!("the house only has an IP address");
+        };
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for number in 0..64u8 {
+            let mut packet = vec![number.wrapping_mul(37); 1200];
+            packet[..5].copy_from_slice(&[0xC0, 0, 0, 0, 1]);
+            packet[5..14].copy_from_slice(&[8, number, 2, 3, 4, 5, 6, 7, 8]);
+            packet[14..18].copy_from_slice(&[0, 0, 0x44, 0x9E]);
+            socket.send_to(&packet, door).await.unwrap();
+        }
+    }
+
+    fn order(&self, to: MachineId, nonce: Nonce) -> Order {
+        let text = signed_text(id_of(&self.mac), to, Action::See, &nonce);
+        Order {
+            to,
+            action: Action::See,
+            nonce,
+            signature: Base64Bytes(self.key.sign(&text).unwrap()),
+        }
+    }
+}
+
+fn bytes_given(line: &Connection) -> u64 {
+    line.stats().frame_tx.stream
+}
+
+#[tokio::test]
+async fn two_hosts_exchange_a_signed_see_over_ml_kem() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    assert_eq!(group_of(caller.connection()), Some(super::GROUP));
+    for _ in 0..3 {
+        let Answer::Seen(seen) = caller.see(&house.key).await.unwrap() else {
+            panic!("the host answers what it sees");
+        };
+        assert_eq!(seen.system, std::env::consts::OS);
+    }
+}
+
+#[tokio::test]
+async fn a_machine_outside_the_list_is_cut_before_it_hears_anything() {
+    let house = House::new().await;
+    let endpoint = house.door(SecretKey::generate()).await;
+    let refused = house.call(&endpoint).await.err();
+    assert_eq!(refused, Some(CallError::Closed(Some(UNKNOWN_MACHINE))));
+}
+
+#[tokio::test]
+async fn a_repeated_an_unsigned_and_a_misaddressed_order_are_refused() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let first = house.order(house.there, caller.number().await.unwrap());
+    assert!(matches!(caller.send(&first).await, Ok(Answer::Seen(_))));
+    assert_eq!(caller.send(&first).await, Ok(Answer::Refused));
+    assert_eq!(caller.see(&TestKey::new()).await, Ok(Answer::Refused));
+    let elsewhere = house.order(MachineId::new([9; 32]), caller.number().await.unwrap());
+    assert_eq!(caller.send(&elsewhere).await, Ok(Answer::Refused));
+    assert!(matches!(caller.see(&house.key).await, Ok(Answer::Seen(_))));
+}
+
+#[tokio::test]
+async fn an_order_kept_from_a_line_is_refused_on_the_next_one() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let before = house.call(&endpoint).await.unwrap();
+    let kept = house.order(house.there, before.number().await.unwrap());
+    before.connection().close(0u32.into(), b"");
+    let after = house.call(&endpoint).await.unwrap();
+    assert_eq!(group_of(after.connection()), Some(super::GROUP));
+    assert_eq!(after.send(&kept).await, Ok(Answer::Refused));
+}
+
+#[tokio::test]
+async fn forgetting_a_machine_drops_its_line_and_keeps_it_out() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    house.host.forget(id_of(&house.mac));
+    caller.connection().closed().await;
+    assert_eq!(
+        caller.see(&house.key).await,
+        Err(CallError::Closed(Some(FORGOTTEN)))
+    );
+    let again = house.call(&endpoint).await.err();
+    assert_eq!(again, Some(CallError::Closed(Some(UNKNOWN_MACHINE))));
+}
+
+fn old_cipher() -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
+        kx_groups: vec![tls::kx_group::X25519],
+        ..tls::default_provider()
+    })
+}
+
+fn both_ciphers() -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
+        kx_groups: vec![tls::kx_group::X25519, tls::kx_group::X25519MLKEM768],
+        ..tls::default_provider()
+    })
+}
+
+#[tokio::test]
+async fn a_side_that_only_speaks_the_old_cipher_never_gets_a_line() {
+    let house = House::new().await;
+    let builder = secured(house.mac.clone(), &[], Guests::new([house.there]));
+    let endpoint = at_home(builder.crypto_provider(old_cipher())).await;
+    let refused = house.call(&endpoint).await.err();
+    assert_eq!(refused, Some(CallError::Unreachable));
+    let why = endpoint.connect(house.address.clone(), ALPN).await.err();
+    assert!(format!("{why:?}").contains("andshake"), "{why:?}");
+}
+
+#[tokio::test]
+async fn the_dialer_reads_the_group_too_and_says_nothing_over_a_weak_one() {
+    let (mac, there) = (SecretKey::generate(), SecretKey::generate());
+    let weak = secured(there.clone(), &[], Guests::new([id_of(&mac)]));
+    let weak = at_home(weak.crypto_provider(old_cipher())).await;
+    let address = EndpointAddr::from_parts(
+        weak.id(),
+        weak.bound_sockets().into_iter().map(TransportAddr::Ip),
+    );
+    let listening = tokio::spawn(async move { weak.accept().await.unwrap().await.err() });
+    let builder = secured(mac, &[], Guests::new([id_of(&there)]));
+    let dialer = at_home(builder.crypto_provider(both_ciphers())).await;
+    let refused = Caller::dial(&dialer, address, &[]).await.err();
+    assert!(
+        matches!(refused, Some(CallError::Distrusted)),
+        "{refused:?}"
+    );
+    assert!(listening.await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_host_cuts_a_weak_group_with_its_own_code() {
+    let (mac, there) = (SecretKey::generate(), SecretKey::generate());
+    let host = Host::new(
+        Desk::new(id_of(&there), Peers::default()),
+        Box::new(|_: &str| {}),
+    );
+    let builder = secured(there.clone(), &[], host.guests());
+    let endpoint = at_home(builder.crypto_provider(old_cipher())).await;
+    let address = EndpointAddr::from_parts(
+        endpoint.id(),
+        endpoint.bound_sockets().into_iter().map(TransportAddr::Ip),
+    );
+    tokio::spawn(host.serve(endpoint));
+    let plain = Endpoint::builder(iroh::endpoint::presets::Empty)
+        .crypto_provider(old_cipher())
+        .secret_key(mac)
+        .relay_mode(iroh::RelayMode::Disabled);
+    let plain = at_home(plain).await;
+    let line = plain.connect(address, ALPN).await.unwrap();
+    line.closed().await;
+    assert_eq!(
+        super::caller::closed(&line),
+        CallError::Closed(Some(WEAK_GROUP))
+    );
+    assert_eq!(bytes_given(&line), 0);
+}
+
+#[tokio::test]
+async fn bytes_that_are_no_order_end_the_line() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let (mut send, _recv) = caller.connection().open_bi().await.unwrap();
+    send.write_all(b"{\"action\":\"shell\"}").await.unwrap();
+    send.finish().unwrap();
+    caller.connection().closed().await;
+    assert_eq!(
+        super::caller::closed(caller.connection()),
+        CallError::Closed(Some(NOT_AN_ORDER))
+    );
+}
+
+#[tokio::test]
+async fn a_relay_outside_the_list_is_never_dialed() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let ours: RelayUrl = "https://relay.example".parse().unwrap();
+    let theirs: RelayUrl = "https://other.example".parse().unwrap();
+    let address = house.address.clone().with_relay_url(theirs);
+    let refused = Caller::dial(&endpoint, address, &[ours]).await.err();
+    assert_eq!(refused, Some(CallError::ForeignRelay));
+    assert_eq!(machine_of(&endpoint), id_of(&house.mac));
+}
+
+#[tokio::test]
+async fn every_line_that_fails_is_counted_by_why_and_never_by_address() {
+    let house = House::new().await;
+    let endpoint = house.door(SecretKey::generate()).await;
+    assert!(house.call(&endpoint).await.is_err());
+    house.knock_with_noise().await;
+    let mut seen = Tally::default();
+    for _ in 0..100 {
+        let more = house.host.guests().take_missed();
+        seen.strangers += more.strangers;
+        seen.unproven += more.unproven;
+        if seen.unproven > 0 && seen.strangers > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(seen.strangers, 1);
+    assert!(seen.unproven > 0, "{seen:?}");
+    let line = seen.line().unwrap();
+    assert!(line.contains("1 de computador fora da lista"), "{line}");
+    assert!(!line.contains("127.0.0.1"));
+    assert_eq!(Tally::default().line(), None);
+}
+
+#[tokio::test]
+async fn a_line_left_quiet_past_the_deadline_still_takes_the_next_order() {
+    let later = Arc::new(AtomicU64::new(0));
+    let ahead = Arc::clone(&later);
+    let house = House::with(Rules {
+        clock: Box::new(move || {
+            let skip = Duration::from_secs(ahead.load(Ordering::Relaxed));
+            let now = Moment::now();
+            Moment {
+                awake: now.awake + skip,
+                wall: now.wall + skip,
+            }
+        }),
+        unproven_addresses: 8,
+    })
+    .await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let old = house.order(house.there, caller.number().await.unwrap());
+    later.store(2 * NONCE_LIFE.as_secs(), Ordering::Relaxed);
+    assert_eq!(caller.send(&old).await, Ok(Answer::Expired));
+    assert!(matches!(caller.see(&house.key).await, Ok(Answer::Seen(_))));
+    assert_eq!(house.host.guests().take_missed().orders.expired, 1);
+}
+
+#[tokio::test]
+async fn every_refused_order_is_counted_by_why() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    assert_eq!(caller.see(&TestKey::new()).await, Ok(Answer::Refused));
+    let good = house.order(house.there, caller.number().await.unwrap());
+    assert!(matches!(caller.send(&good).await, Ok(Answer::Seen(_))));
+    assert_eq!(caller.send(&good).await, Ok(Answer::Refused));
+    let elsewhere = house.order(MachineId::new([9; 32]), caller.number().await.unwrap());
+    assert_eq!(caller.send(&elsewhere).await, Ok(Answer::Refused));
+    let (mut send, _recv) = caller.connection().open_bi().await.unwrap();
+    send.write_all(b"{}").await.unwrap();
+    send.finish().unwrap();
+    caller.connection().closed().await;
+    let missed = house.host.guests().take_missed();
+    let expected = Refused {
+        forged: 1,
+        reused: 1,
+        misaddressed: 1,
+        garbled: 1,
+        ..Refused::default()
+    };
+    assert_eq!(missed.orders, expected);
+    assert!(
+        missed
+            .line()
+            .unwrap()
+            .contains("Ordens recusadas: 1 com assinatura errada")
+    );
+}
+
+#[tokio::test]
+async fn a_crowd_at_the_door_never_takes_the_place_of_who_is_inside() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let all = u32::try_from(house.host.hands.available_permits()).unwrap();
+    let crowd = house.host.hands.acquire_many(all).await.unwrap();
+    let newcomer = house.door(house.mac.clone()).await;
+    assert!(house.call(&newcomer).await.is_err());
+    assert!(house.host.guests().take_missed().full > 0);
+    assert!(matches!(caller.see(&house.key).await, Ok(Answer::Seen(_))));
+    drop(crowd);
+    assert!(house.call(&newcomer).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_busy_door_asks_for_a_proven_address_and_still_opens() {
+    let house = House::with(Rules {
+        clock: Box::new(Moment::now),
+        unproven_addresses: 0,
+    })
+    .await;
+    house.knock_with_noise().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    assert!(matches!(caller.see(&house.key).await, Ok(Answer::Seen(_))));
+    assert_eq!(house.host.guests().take_missed(), Tally::default());
+}
+
+#[tokio::test]
+async fn a_fifth_line_of_the_same_machine_closes_its_oldest() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let mut lines = Vec::new();
+    for _ in 0..5 {
+        lines.push(house.call(&endpoint).await.unwrap());
+    }
+    lines[0].connection().closed().await;
+    assert_eq!(
+        super::caller::closed(lines[0].connection()),
+        CallError::Closed(Some(NEWER_LINE))
+    );
+    for line in &lines[1..] {
+        assert!(matches!(line.see(&house.key).await, Ok(Answer::Seen(_))));
+    }
+}
+
+#[tokio::test]
+async fn one_address_fills_only_its_own_places_at_the_door() {
+    let house = House::with(Rules {
+        clock: Box::new(Moment::now),
+        unproven_addresses: 0,
+    })
+    .await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let here = Origin::of_ip("127.0.0.1".parse().unwrap());
+    let elsewhere = Origin::of_ip("192.0.2.7".parse().unwrap());
+    let others: Vec<_> = (0..PER_ORIGIN)
+        .map(|_| house.host.crowd.enter(elsewhere).unwrap())
+        .collect();
+    assert!(house.call(&endpoint).await.is_ok());
+    let ours: Vec<_> = (0..PER_ORIGIN)
+        .map_while(|_| house.host.crowd.enter(here))
+        .collect();
+    assert!(house.call(&endpoint).await.is_err());
+    assert!(house.host.guests().take_missed().full > 0);
+    drop((ours, others));
+    assert!(house.call(&endpoint).await.is_ok());
+}

@@ -133,7 +133,7 @@ final class BatchTarget: EloMoveTarget {
         let missing = "11111111-2222-4333-8444-555555555555"
         let refused = try await challenge(talk, [Self.first, missing])
         #expect(refused.nonce == nil)
-        #expect(refused.lines[0].contains(#""code":"not_found""#) && refused.lines[0].contains("Agente 2 de 2: Essa sessão não está no Mac agora."))
+        #expect(refused.lines[0].contains(#""code":"not_found""#) && refused.lines[0].contains("Agente 2 de 2: Esse agente não está no Mac agora."))
     }
 
     @Test func oneHelloBringsTheWholeBatchInOrder() async throws {

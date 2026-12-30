@@ -119,7 +119,11 @@ type Step = { step: string; target: () => HTMLElement | null; done: () => boolea
 
 export type FrameCheck = { shown: boolean; at: number };
 
-export type TraceStop = { at: "ready" } | { at: "step"; index: number } | { at: "report" };
+export type TraceStop =
+  | { at: "ready" }
+  | { at: "step"; index: number }
+  | { at: "report" }
+  | { at: "error" };
 
 export const FRAME_GAP_MS = 25;
 export const IDLE_SECONDS = 5;
@@ -298,7 +302,7 @@ const ROUTE: Step[] = [
   },
   tab("agents", "Agentes"),
   {
-    step: "abrir a folha Nova sessão",
+    step: "abrir a folha Novo agente",
     target: () => document.querySelector<HTMLElement>("button.capsule.add:not(:disabled)"),
     done: () => document.querySelector("dialog.sheet-dialog[open]") !== null,
   },
@@ -396,6 +400,36 @@ async function waitFor(done: () => boolean, seconds: number): Promise<boolean> {
     await sleep(50);
   }
   return false;
+}
+
+export type ErrorSource = {
+  addEventListener: (
+    type: "error" | "unhandledrejection",
+    listener: (event: Event) => void,
+  ) => void;
+  removeEventListener: (
+    type: "error" | "unhandledrejection",
+    listener: (event: Event) => void,
+  ) => void;
+};
+
+export function watchErrors(source: ErrorSource): { seen: () => boolean; stop: () => void } {
+  let failed = false;
+  const onError = (event: Event) => {
+    if ("error" in event && event.error !== null && event.error !== undefined) failed = true;
+  };
+  const onRejection = () => {
+    failed = true;
+  };
+  source.addEventListener("error", onError);
+  source.addEventListener("unhandledrejection", onRejection);
+  return {
+    seen: () => failed,
+    stop: () => {
+      source.removeEventListener("error", onError);
+      source.removeEventListener("unhandledrejection", onRejection);
+    },
+  };
 }
 
 class StepFailed extends Error {
@@ -500,11 +534,13 @@ export async function traceIfAsked(
     }
   });
   frameWatcher.observe({ type: "long-animation-frame" });
+  const errors = watchErrors(window);
   try {
     if (!(await waitFor(ready, 30))) throw new StepFailed({ at: "ready" });
     const spans = await warmedOrNot(warmed, sleep);
     const { steps, stamps, windows } = await route();
     const still = await idle();
+    if (errors.seen()) throw new StepFailed({ at: "error" });
     const slow = frames.map((frame) => slowFrame(frame, windows)).filter((frame) => frame !== null);
     const reduced = motionIsReduced(document.documentElement, (query) => window.matchMedia(query));
     await invoke("trace_report", {
@@ -520,10 +556,15 @@ export async function traceIfAsked(
       ),
     });
   } catch (error) {
-    const stop: TraceStop = error instanceof StepFailed ? error.stop : { at: "report" };
+    const stop: TraceStop = errors.seen()
+      ? { at: "error" }
+      : error instanceof StepFailed
+        ? error.stop
+        : { at: "report" };
     await invoke("trace_failed", { stop }).catch(() => false);
   } finally {
     watcher.disconnect();
     frameWatcher.disconnect();
+    errors.stop();
   }
 }

@@ -21,6 +21,18 @@ export function ApprovalCard({
     <section className="approval" aria-label={card.what}>
       <h2>{card.what}</h2>
       <p className="secondary callout">{approvalTexts.why}</p>
+      {card.confirms.length > 0 ? (
+        <div className="approval-detail">
+          <small className="secondary">{approvalTexts.confirms}</small>
+          <ul>
+            {card.confirms.map((line) => (
+              <li key={line}>
+                <strong>{line}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {card.summary.length > 0 ? (
         <div className="approval-detail">
           <small className="secondary">{approvalTexts.macSays}</small>
@@ -31,6 +43,20 @@ export function ApprovalCard({
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {card.message !== null ? (
+        <div className="approval-detail">
+          <small className="secondary">
+            {approvalTexts.message(card.action, Array.from(card.message).length)}
+          </small>
+          <pre
+            className="approval-message"
+            tabIndex={0}
+            aria-label={approvalTexts.message(card.action, Array.from(card.message).length)}
+          >
+            {card.message}
+          </pre>
         </div>
       ) : null}
       <small className="secondary">

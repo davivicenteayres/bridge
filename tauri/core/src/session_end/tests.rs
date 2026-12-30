@@ -207,7 +207,7 @@ async fn when_the_seat_cannot_be_held_nothing_stops() {
         why.starts_with("Não consegui segurar o assento de @b1"),
         "{why}"
     );
-    assert!(why.ends_with("A sessão não parou."), "{why}");
+    assert!(why.ends_with("O agente não parou."), "{why}");
     assert!(!log(&shared).iter().any(|line| line.starts_with("claude")));
 }
 
@@ -218,7 +218,7 @@ async fn when_the_seat_cannot_be_held_a_stopped_session_says_it_stays_listed() {
     let EndState::Failed(SessionError::Failed(why)) = &outcome.state else {
         panic!("should fail: {outcome:?}");
     };
-    assert!(why.ends_with("A sessão continua na lista."), "{why}");
+    assert!(why.ends_with("O agente continua na lista."), "{why}");
     assert!(!why.contains("não parou"), "{why}");
     assert!(
         !log(&shared)
@@ -251,7 +251,7 @@ async fn a_hold_without_a_token_also_stops_nothing() {
     assert_eq!(
         outcome.state,
         EndState::Failed(SessionError::Failed(
-            "Não consegui segurar o assento de @b1 (O kiwi não devolveu o token do assento de @b1.). A sessão não parou."
+            "Não consegui segurar o assento de @b1 (O kiwi não devolveu o token do assento de @b1.). O agente não parou."
                 .to_owned()
         ))
     );
@@ -266,7 +266,7 @@ async fn when_the_seats_cannot_be_read_nothing_stops() {
         panic!("should fail: {outcome:?}");
     };
     assert!(why.starts_with("Não li os assentos do canal"), "{why}");
-    assert!(why.ends_with("pra o canal não acordá-la depois."), "{why}");
+    assert!(why.ends_with("pra o canal não acordá-lo depois."), "{why}");
     assert_eq!(log(&shared), ["kiwi seat list --all --json"]);
 }
 
@@ -298,7 +298,7 @@ async fn when_the_stop_fails_the_seat_goes_back_to_the_session() {
     assert_eq!(
         outcome.state,
         EndState::Failed(SessionError::Failed(
-            "Parar a sessão saiu com erro 1: não deu".to_owned()
+            "Parar o agente saiu com erro 1: não deu".to_owned()
         ))
     );
     assert_eq!(
@@ -354,7 +354,7 @@ async fn when_the_release_fails_the_seat_stays_held_and_the_screen_says_so() {
     assert_eq!(
         outcome.seat_problem.as_deref(),
         Some(
-            "O assento de @b1 ficou segurado, sem sessão (Soltar o assento de @b1 saiu com erro 1: não deu). \
+            "O assento de @b1 ficou segurado, sem agente (Soltar o assento de @b1 saiu com erro 1: não deu). \
              Pra soltar, rode no terminal do Mac: kiwi -c side-project --as b1 seat release --stale --force"
         )
     );
@@ -382,7 +382,7 @@ async fn a_session_the_bridge_does_not_recognize_is_refused_before_anything_runs
         assert_eq!(
             outcome.state,
             EndState::Failed(SessionError::Invalid(
-                "Essa sessão não tem um id que a Bridge reconheça.".to_owned()
+                "Esse agente não tem um id que a Bridge reconheça.".to_owned()
             ))
         );
     }
@@ -411,14 +411,14 @@ fn the_confirmation_says_the_seat_is_freed_and_not_woken() {
         Computer::Windows,
         Some(&seat),
     );
-    assert_eq!(shown.title, "Parar a sessão side-project-b1?");
+    assert_eq!(shown.title, "Parar o agente side-project-b1?");
     assert_eq!(shown.action, "Parar");
     assert_eq!(
         shown.message,
-        "A sessão para no Windows e sai da lista. \
-         A conversa fica guardada: o claude --resume ainda acha a sessão. \
-         Se ela abriu um worktree e não há nada sem push, o worktree sai junto. \
-         O assento de @b1 no canal side-project fica livre, e o canal não acorda a sessão."
+        "O agente para no Windows e sai da lista. \
+         A conversa fica guardada: dá pra voltar a ela com claude --resume. \
+         Se ele abriu um worktree e não há nada sem push, o worktree sai junto. \
+         O assento de @b1 no canal side-project fica livre, e o canal não acorda o agente."
     );
 }
 
@@ -429,11 +429,11 @@ fn without_a_seat_the_confirmation_does_not_talk_about_one() {
         Computer::Mac,
         None,
     );
-    assert_eq!(shown.title, "Tirar da lista a sessão side-project-b1?");
+    assert_eq!(shown.title, "Tirar da lista o agente side-project-b1?");
     assert!(
         shown
             .message
-            .starts_with("A sessão já não está rodando no Mac. Ela sai da lista.")
+            .starts_with("O agente já não está rodando no Mac. Ele sai da lista.")
     );
     assert!(!shown.message.contains("assento"));
 }
@@ -443,7 +443,7 @@ fn the_notice_tells_what_happened() {
     let alive = session(true, Some("aa11bb22"), Kind::Background);
     assert_eq!(
         notice(&removed(Some("b1")), &alive, Computer::Windows),
-        "A sessão side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre."
+        "O agente side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre."
     );
     let listed = EndOutcome {
         state: EndState::StoppedButListed("ocupada".to_owned()),
@@ -452,12 +452,12 @@ fn the_notice_tells_what_happened() {
     };
     assert_eq!(
         notice(&listed, &alive, Computer::Mac),
-        "A sessão side-project-b1 parou, mas continua na lista: ocupada O assento ficou."
+        "O agente side-project-b1 parou, mas continua na lista: ocupada O assento ficou."
     );
     let failed = EndOutcome::failed(SessionError::Failed("não deu".to_owned()));
     assert_eq!(
         notice(&failed, &alive, Computer::Mac),
-        "Não parei a sessão side-project-b1: não deu"
+        "Não parei o agente side-project-b1: não deu"
     );
 }
 
@@ -470,7 +470,7 @@ fn a_removal_that_fails_says_the_session_stays_listed_and_why_never_that_it_did_
     let text = notice(&failed, &stopped, Computer::Windows);
     assert_eq!(
         text,
-        "Não tirei a sessão side-project-b1 da lista: o claude saiu com erro 1: couldn't remove 0b03f76f"
+        "Não tirei o agente side-project-b1 da lista: o claude saiu com erro 1: couldn't remove 0b03f76f"
     );
     assert!(!text.contains("parei"));
 }

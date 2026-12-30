@@ -14,6 +14,10 @@ struct KiwiBridgeApp: App {
 
     static let demoColors: ThemeChoice? = isDemo ? ThemeChoice.demo(CommandLine.arguments) : nil
 
+    static let leastWidth = 900.0
+
+    static let wantsLeast = isDemo && CommandLine.arguments.contains("--demo-narrow")
+
     static let demoText = TextChoice.demo(CommandLine.arguments, book: Themed.sizes)
 
     init() {
@@ -29,12 +33,16 @@ struct KiwiBridgeApp: App {
     var body: some Scene {
         Window("Bridge", id: "main") {
             RootView()
+                .frame(minWidth: Self.leastWidth, minHeight: 480)
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
                 .task {
                     model.startPolling()
                     gate.start()
+                    if Self.wantsLeast, let window = NSApp.windows.first(where: { $0.title == "Bridge" }) {
+                        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: Self.leastWidth, height: window.frame.height)), display: true)
+                    }
                     if model.isDemo, CommandLine.arguments.contains("--demo-switch") {
                         try? await Task.sleep(for: .seconds(1))
                         model.switchMode(to: .game(now: false))
@@ -97,7 +105,7 @@ struct KiwiBridgeApp: App {
     private var menuBarSymbol: String {
         switch model.mode {
         case .code: "point.3.filled.connected.trianglepath.dotted"
-        case .game: "gamecontroller"
+        case .game: "pause.circle"
         case .offline, .unknown, nil: "point.3.connected.trianglepath.dotted"
         }
     }

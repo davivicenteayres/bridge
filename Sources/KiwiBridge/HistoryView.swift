@@ -14,8 +14,8 @@ struct HistoryView: View {
                 }
                 if history.sessions.isEmpty {
                     ContentUnavailableView(
-                        "O Windows ainda não foi liberado nenhuma vez", systemImage: "gamecontroller",
-                        description: Text("Aparece aqui cada vez que ele for liberado pelo app ou pelo `kb-mode game`.")
+                        "O Windows ainda não foi liberado nenhuma vez", systemImage: "pause.circle",
+                        description: Text("Aparece aqui cada vez que ele for liberado.")
                     )
                     .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
@@ -38,7 +38,7 @@ struct GameModeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Image(systemName: "gamecontroller.fill").foregroundStyle(.purple)
+                Image(systemName: "pause.circle.fill").foregroundStyle(.purple)
                 Text(title).scaledFont(.headline)
                 Spacer()
                 Text(summary).scaledFont(.callout) { $0.weight(.semibold) }.foregroundStyle(summaryColor)

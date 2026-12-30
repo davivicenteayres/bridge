@@ -211,7 +211,7 @@ extension NativeWorld {
     @Test func aSeatWithAnotherSessionOrNoneIsStillAProblem() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
-        for (session, says) in [("11111111-0000-4000-8000-000000000002", "outra sessão"), (nil, "não está com sessão nenhuma")] {
+        for (session, says) in [("11111111-0000-4000-8000-000000000002", "outro agente"), (nil, "não está com agente nenhum")] {
             world.windows.state.withLock { s in
                 s.bindRefusal = Self.refusal
                 s.seatList = Self.seats(session: session)
@@ -257,7 +257,7 @@ extension NativeWorld {
         world.windows.state.withLock { $0.session.pid = nil }
         try await world.ops.restartAgent(world.agent)
         let resumed = world.windows.state.withLock { $0.resumedWith }
-        #expect(resumed == ["--name", world.agent.tab, NativeCrossingOps.stayedMessage])
+        #expect(resumed == ["--name", world.agent.tab, NativeCrossingOps.stayedMessage(world.agent)])
     }
 
     @Test func aCopyFromTheUndoIsStoppedByItsOwnIdAndTheOriginalStays() async throws {
@@ -308,7 +308,7 @@ extension NativeWorld {
 
     @Test func aTabThatIsNotASessionNameIsLeftOut() {
         var agent = crossingAgent
-        agent.tab = "_rascunho"
+        agent.tab = "--rascunho"
         #expect(agent.problem == nil)
         #expect(agent.sessionName == nil)
         #expect(crossingAgent.sessionName == crossingAgent.tab)

@@ -7,6 +7,7 @@ import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
 import { BridgeTab, herePlace, isOnThePonte, looking } from "./BridgeTab.tsx";
 import { unlinked, type MacView } from "../mac/macView.ts";
+import { nameParts } from "../shell/MiddleName.tsx";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -150,6 +151,7 @@ test("only a background session in the middle of its work is on the Ponte", () =
   expect(isOnThePonte(line({ shown: "working" }))).toBe(true);
   expect(isOnThePonte(line({ shown: "waiting" }))).toBe(true);
   expect(isOnThePonte(line({ shown: "needsYou" }))).toBe(true);
+  expect(isOnThePonte(line({ shown: "ready" }))).toBe(true);
   for (const shown of ["asleep", "stopped", "failed", "unknown"] as const) {
     expect(isOnThePonte(line({ shown }))).toBe(false);
   }
@@ -207,12 +209,12 @@ test("while the core is looking the card says so, and a failure is said as a pro
       computer: "windows",
       background: [line({})],
       inTerminal: [],
-      problem: "Não li as sessões do terminal.",
+      problem: "Não li os agentes do terminal.",
     },
     now: 0,
   };
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={partial} />);
-  expect(card(html, "Windows")).toContain("Não li as sessões do terminal.");
+  expect(card(html, "Windows")).toContain("Não li os agentes do terminal.");
   expect(card(html, "Windows")).toContain("work-web-server-b1");
 });
 
@@ -264,7 +266,9 @@ test("an agent's name stays on one line, whole in the title, and the token grows
   const html = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={seen([long])} />,
   );
-  expect(html).toContain('<b title="work-web-server-reviewer-2">work-web-server-reviewer-2</b>');
+  expect(html).toContain(
+    '<b class="middle-name" title="work-web-server-reviewer-2"><span class="hidden-text">work-web-server-reviewer-2</span><span class="name-start" aria-hidden="true">work-web-server-re</span><span aria-hidden="true">viewer-2</span></b>',
+  );
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   const start = css.indexOf("\n.token b {");
   expect(start).toBeGreaterThanOrEqual(0);
@@ -274,6 +278,23 @@ test("an agent's name stays on one line, whole in the title, and the token grows
   const token = css.slice(css.indexOf("\n.token {"), css.indexOf("}", css.indexOf("\n.token {")));
   expect(token).toContain("min-width: 84px");
   expect(token).not.toMatch(/\n  width:/);
+  const cut = css.slice(
+    css.indexOf("\n.name-start {"),
+    css.indexOf("}", css.indexOf("\n.name-start {")),
+  );
+  expect(cut).toContain("text-overflow: ellipsis");
+  expect(cut).toContain("min-width: 0");
+});
+
+test("a long name keeps its end apart, whole again when joined, and a short one is not split", () => {
+  const names = ["b1", "b2", "b3"].map((end) => `loja-de-bicicletas-painel-${end}`);
+  expect(new Set(names.map((name) => nameParts(name).end)).size).toBe(3);
+  for (const name of [...names, "bicicletas 🚲🚲🚲🚲🚲🚲🚲🚲🚲"]) {
+    const { start, end } = nameParts(name);
+    expect(start + end).toBe(name);
+    expect(Array.from(end)).toHaveLength(8);
+  }
+  expect(nameParts("side-project-b1")).toEqual({ start: "side-project-b1", end: "" });
 });
 
 test("a stuck crossing the Mac reported shows as an orange card on the Windows Ponte, with no button to undo it here", () => {

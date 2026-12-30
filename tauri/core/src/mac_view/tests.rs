@@ -312,11 +312,11 @@ fn the_age_reads_like_the_mac_ponte() {
 #[test]
 fn the_session_problem_from_the_mac_reaches_the_card() {
     let mut read = reading();
-    read.sessions.problem = Some("Não consegui listar as sessões.".to_owned());
+    read.sessions.problem = Some("Não consegui listar os agentes.".to_owned());
     let view = super::view_of(&read, Link::Live, None, None, 0, Stamp::now());
     assert_eq!(
         view.problem.as_deref(),
-        Some("Não consegui listar as sessões.")
+        Some("Não consegui listar os agentes.")
     );
 }
 
@@ -747,6 +747,7 @@ async fn even_a_path_from_the_mac_reaches_the_screen_as_a_folder_name() {
             project: "side-project".to_owned(),
             folder: "C:\\Users\\dev\\code\\side-project".to_owned(),
         }],
+        default_folder: Some("/Users/dev/Bridge".to_owned()),
         windows_hello: None,
     });
     let (watch, at) = watching([Ok(read)]).await;
@@ -799,6 +800,7 @@ async fn only_a_lowercase_sha256_from_the_mac_reaches_the_screen() {
             live_crossing: false,
             stay_here: None,
             project_folders: Vec::new(),
+            default_folder: None,
             windows_hello: Some(WindowsHello {
                 registered: true,
                 sha256: sent,

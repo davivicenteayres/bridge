@@ -166,7 +166,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
             pid: 4102, block: "block:4102", claudeSessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", cwd: "/Users/dev/code/web-server", args: "")
         #expect(EloParkProgress.waitingStep([named]) == "esperando o turno de side-project-b1")
         #expect(EloParkProgress.waitingStep([unnamed]) == "esperando o turno de web-server")
-        #expect(EloParkProgress.waitingStep([named, unnamed]) == "esperando o turno de 2 sessões")
+        #expect(EloParkProgress.waitingStep([named, unnamed]) == "esperando o turno de 2 agentes")
         #expect(EloParkProgress.waitingStep([]) == nil)
     }
 
@@ -207,7 +207,7 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         #expect(lines.all.count == 2)
         clock.pass()
         #expect(await eventually { lines.all.count == 3 && clock.pending == 1 })
-        #expect(lines.all.last?.step == "esperando o turno de 2 sessões")
+        #expect(lines.all.last?.step == "esperando o turno de 2 agentes")
         target.feed(.turnEnded(first))
         #expect(lines.all.last?.step == "esperando o turno de side-project-b2")
         clock.pass()
@@ -232,10 +232,10 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         #expect(
             steps == [
                 EloProgress(step: "esperando o turno de side-project-b1", done: 0, of: 2),
-                EloProgress(step: "esperando o turno de 2 sessões", done: 0, of: 2),
-                EloProgress(step: "esperando o turno de 2 sessões", done: 0, of: 2),
+                EloProgress(step: "esperando o turno de 2 agentes", done: 0, of: 2),
+                EloProgress(step: "esperando o turno de 2 agentes", done: 0, of: 2),
                 EloProgress(step: "esperando o turno de side-project-b1", done: 0, of: 2),
-                EloProgress(step: "desligando as sessões", done: 0, of: 2),
+                EloProgress(step: "desligando os agentes", done: 0, of: 2),
                 EloProgress(step: "side-project-b1 parou", done: 1, of: 2),
                 EloProgress(step: "side-project-b2 parou", done: 2, of: 2),
             ])

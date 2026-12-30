@@ -1,23 +1,22 @@
 use serde::{Deserialize, Serialize};
 
 use super::command::Start;
-use super::invite::join_from_pasted;
+use super::message::{Message, message_problem};
 use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
 use crate::mac_view::MacView;
 
 pub const NOT_OFFERED: &str = "O Mac não oferece esse preset ou esse projeto pra abrir de fora.";
 pub const BAD_NAME: &str = "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.";
 pub use super::approvals::{EXPIRED, REFUSED};
-pub const NO_START: &str = "O Mac não oferece abrir sessões de fora.";
-pub const OPENED: &str = "A sessão abriu no Mac.";
+pub const NO_START: &str = "O Mac não oferece abrir agentes de fora.";
+pub const OPENED: &str = "O agente abriu no Mac.";
 
 #[derive(Clone, Deserialize)]
 pub struct StartAsked {
     pub preset: String,
-    pub project: String,
+    pub project: Option<String>,
     pub name: Option<String>,
-    pub nick: Option<String>,
-    pub pasted: String,
+    pub message: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -54,12 +53,16 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
         .iter()
         .find(|offered| offered.id == asked.preset)
         .ok_or(NOT_OFFERED)?;
-    let project_known = view.settings.as_ref().is_some_and(|settings| {
-        settings
-            .project_folders
-            .iter()
-            .any(|kept| kept.project == asked.project)
-    });
+    let project_known = view
+        .settings
+        .as_ref()
+        .is_some_and(|settings| match &asked.project {
+            None => settings.default_folder.is_some(),
+            Some(asked) => settings
+                .project_folders
+                .iter()
+                .any(|kept| kept.project == *asked),
+        });
     if !project_known {
         return Err(NOT_OFFERED.to_owned());
     }
@@ -71,14 +74,19 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
     if name.is_some_and(|typed| !is_name(typed)) {
         return Err(BAD_NAME.to_owned());
     }
-    let join = join_from_pasted(&asked.pasted, asked.nick.as_deref())
-        .map_err(|problem| problem.words())?;
+    let message = asked
+        .message
+        .as_deref()
+        .filter(|typed| !typed.trim().is_empty());
+    if let Some(problem) = message.and_then(message_problem) {
+        return Err(problem);
+    }
     Ok(Planned {
         kind: MacMove::Start(Start {
             preset: preset.id.clone(),
             project: asked.project.clone(),
             name: name.map(str::to_owned),
-            join,
+            message: message.map(Message::new),
         }),
         preset_name: preset.name.clone(),
     })
@@ -102,7 +110,7 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
                 .filter(|note| !note.trim().is_empty())
                 .or_else(|| {
                     done.and_then(|done| done.name)
-                        .map(|name| format!("A sessão {name} abriu no Mac."))
+                        .map(|name| format!("O agente {name} abriu no Mac."))
                 })
                 .unwrap_or_else(|| OPENED.to_owned());
             StartAnswer { opened: true, note }
@@ -110,7 +118,7 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
         MoveOutcome::NotOffered => StartAnswer::problem(NO_START),
         MoveOutcome::Refused => StartAnswer::problem(REFUSED),
         MoveOutcome::Expired => StartAnswer::problem(EXPIRED),
-        MoveOutcome::Failed(why) => StartAnswer::problem(why),
+        MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => StartAnswer::problem(why),
         MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(UNKNOWN_ANSWER),
     }
 }

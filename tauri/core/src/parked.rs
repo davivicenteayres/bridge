@@ -111,10 +111,13 @@ impl fmt::Display for ParkedError {
         match self {
             Self::Unreadable(path) => write!(
                 f,
-                "Não consegui ler o diário do modo jogo ({path}); nada foi retomado."
+                "Não consegui ler o diário de quem está estacionado ({path}); nada foi retomado."
             ),
             Self::Unwritable(path) => {
-                write!(f, "Não consegui gravar o diário do modo jogo ({path}).")
+                write!(
+                    f,
+                    "Não consegui gravar o diário de quem está estacionado ({path})."
+                )
             }
         }
     }
@@ -481,7 +484,7 @@ mod tests {
         let said = ParkedError::Unreadable("x".to_owned()).to_string();
         assert_eq!(
             said,
-            "Não consegui ler o diário do modo jogo (x); nada foi retomado."
+            "Não consegui ler o diário de quem está estacionado (x); nada foi retomado."
         );
         Ok(())
     }
@@ -491,12 +494,12 @@ mod tests {
         let parked = sample();
         assert!(
             parked.sessions[0]
-                .resume_message("O Windows voltou do modo jogo.")
+                .resume_message("O Windows voltou ao trabalho.")
                 .contains("assento no canal volta")
         );
         assert!(
             parked.sessions[1]
-                .resume_message("O Windows voltou do modo jogo.")
+                .resume_message("O Windows voltou ao trabalho.")
                 .ends_with("confira se ficou algo pela metade.")
         );
         assert_eq!(parked.sessions[0].label(), "b1-side-project");

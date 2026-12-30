@@ -28,6 +28,7 @@ import {
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
+import { MiddleName } from "../shell/MiddleName.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { ponteHeading, quickLine } from "./ponteHeading.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
@@ -81,7 +82,7 @@ function PlaceCard({
         {place.agents.map((agent) => (
           <li key={agent.id ?? agent.name} className="token">
             <Character role={agent.role} mood={agent.mood} size={56} />
-            <b title={agent.name}>{agent.name}</b>
+            <MiddleName name={agent.name} />
             <small className="secondary">{agent.under ?? agent.task ?? "sem tarefa"}</small>
             {agent.inTerminal ? <span className="pill gray">no terminal</span> : null}
           </li>
@@ -108,7 +109,7 @@ export function macPlace(mac: MacView): MacPlace {
   };
 }
 
-export const looking = "Olhando as sessões…";
+export const looking = "Olhando os agentes…";
 
 const notSeen: AgentsState = { state: "looking" };
 
@@ -121,7 +122,10 @@ const macNotSeen: MacPlace = {
 export function isOnThePonte(line: AgentLine): boolean {
   return (
     !line.inTerminal &&
-    (line.shown === "working" || line.shown === "waiting" || line.shown === "needsYou")
+    (line.shown === "ready" ||
+      line.shown === "working" ||
+      line.shown === "waiting" ||
+      line.shown === "needsYou")
   );
 }
 

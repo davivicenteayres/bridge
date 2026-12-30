@@ -4,6 +4,7 @@ pub mod autostart;
 mod claude;
 mod command;
 mod computer;
+mod default_folder;
 pub mod demo;
 pub mod elo;
 mod fake;
@@ -16,6 +17,7 @@ pub mod instance;
 pub mod log;
 pub mod mac_view;
 mod models;
+mod opened_presets;
 mod parked;
 mod preset_choices;
 mod presets;
@@ -31,6 +33,7 @@ pub mod text_size;
 pub mod themes;
 pub mod trace;
 pub mod tray_menu;
+pub mod tunnel;
 pub mod window;
 
 pub use claude::ClaudeHost;
@@ -38,6 +41,9 @@ pub use command::{
     CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };
 pub use computer::Computer;
+pub use default_folder::{
+    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, folder_choices,
+};
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     DayEnd, DayEndAsk, DayEndStep, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming,
@@ -49,6 +55,7 @@ pub use history::{
 };
 pub use history_screen::{HistoryCard, HistoryLine, HistoryScreen, read_history};
 pub use models::{ClaudeModel, ClaudeModels, ModelList};
+pub use opened_presets::OpenedPresets;
 pub use parked::{
     PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };

@@ -60,6 +60,19 @@ import Testing
         #expect(failed.mac == story.mac)
     }
 
+    @Test func theReadyFlagShowsAnAgentWaitingForItsFirstMessage() {
+        let ready = story.told(by: ["KiwiBridge", "--demo", "--demo-ready"])
+        #expect(ready.sessions(on: .windows, now: now).map(\.shown) == [.working, .ready, .asleep, .waiting])
+        #expect(ready.seats(on: .windows).map(\.handle).contains("b2") == false)
+        #expect(ready.mac == story.mac)
+    }
+
+    @Test func theNamesFlagGivesTheWindowsAgentsNamesThatOnlyDifferAtTheEnd() {
+        let alike = story.told(by: ["KiwiBridge", "--demo", "--demo-names"])
+        #expect(alike.agents(on: .windows, now: now).map(\.name) == ["1", "2", "5"].map { "loja-de-bicicletas-painel-novo-b" + $0 })
+        #expect(alike.mac == story.mac)
+    }
+
     @Test func theMacSessionsShowAsTheEloSendsThem() {
         let sessions = story.sessions(on: .mac, now: now)
         #expect(sessions.map(\.shown) == [.waiting, .working])
@@ -72,7 +85,7 @@ import Testing
         #expect(windows.map(\.handle) == ["b1", "b2"])
         #expect(windows[1].needsPerson)
         #expect(windows[1].gate?.ask == 31)
-        #expect(windows[0].task == ChannelSeat.Task(id: "T7", title: "Lista de sessões"))
+        #expect(windows[0].task == ChannelSeat.Task(id: "T7", title: "Lista de agentes"))
         let mac = story.seats(on: .mac)
         #expect(mac.map(\.handle) == ["exp"])
         #expect(mac[0].role == "explorer")

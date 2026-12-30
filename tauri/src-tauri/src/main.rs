@@ -4,6 +4,7 @@ mod accent;
 mod agents;
 mod appearance;
 mod build_alert;
+mod closing;
 mod elo;
 mod frame;
 mod game_mode;
@@ -28,6 +29,8 @@ use bridge_core::instance::Opening;
 use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
 use tauri::webview::PageLoadEvent;
+
+use crate::closing::Closing;
 
 #[tauri::command]
 fn this_computer() -> Computer {
@@ -114,7 +117,7 @@ fn log_panics(log: &Arc<AppLog>) {
 }
 
 #[cfg(unix)]
-fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
+fn close_on_signals(app: tauri::AppHandle, closing: Arc<Closing>) {
     use tokio::signal::unix::{SignalKind, signal};
 
     drop(tauri::async_runtime::spawn(async move {
@@ -130,13 +133,13 @@ fn close_on_signals(app: tauri::AppHandle, log: Arc<AppLog>) {
             _ = interrupt.recv() => "SIGINT",
             _ = hangup.recv() => "SIGHUP",
         };
-        log.closing(&format!("sinal {name}"), Level::Info);
+        closing.begin(&format!("sinal {name}"), Level::Info);
         app.exit(0);
     }));
 }
 
 #[cfg(not(unix))]
-fn close_on_signals(_app: tauri::AppHandle, _log: Arc<AppLog>) {}
+fn close_on_signals(_app: tauri::AppHandle, _closing: Arc<Closing>) {}
 
 fn main() -> ExitCode {
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
@@ -152,7 +155,9 @@ fn main() -> ExitCode {
     };
     let demo = bridge_core::demo::wants_demo(std::env::args());
     let demo_ask = bridge_core::demo::wants_demo_ask(std::env::args());
-    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args());
+    let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args())
+        || bridge_core::demo::wants_demo_approval_message(std::env::args())
+        || bridge_core::demo::wants_demo_approval_agent(std::env::args());
     let demo_build_alert = bridge_core::demo::wants_demo_build_alert(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
@@ -162,28 +167,40 @@ fn main() -> ExitCode {
             eprintln!("{why}");
             return ExitCode::FAILURE;
         }
+        Opening::Refused(why) => {
+            eprintln!("{why}");
+            #[cfg(windows)]
+            if !bridge_core::autostart::starts_in_the_tray(std::env::args()) {
+                bridge_win_sys::show_message("Bridge", why);
+            }
+            return ExitCode::FAILURE;
+        }
     };
     let left = demo.then(bridge_core::demo::clear_left_demo_data);
     let log = open_log(demo);
     bridge_core::log::start(log.log());
     log_panics(&log);
+    let closing = Arc::new(Closing::new(Arc::clone(&log), alone.closing_notice()));
     if let Some(line) = left.as_ref().and_then(|left| {
         bridge_core::demo::left_folder_line(left, &bridge_core::demo::demo_data_dir())
     }) {
         bridge_core::log::write(Level::Info, Area::App, &line);
     }
     let demo_runner = demo.then(|| {
-        bridge_core::demo::demo_runner(
-            Computer::current(),
-            demo_count,
-            bridge_core::demo::wants_demo_failed(std::env::args()),
-        )
+        let tale = bridge_core::demo::demo_tale(std::env::args());
+        if tale == bridge_core::demo::DemoTale::Ready
+            && let Err(why) = bridge_core::demo::prepare_demo_ready()
+        {
+            eprintln!("a demonstração não preparou o agente pronto: {why}");
+        }
+        bridge_core::demo::demo_runner(Computer::current(), demo_count, tale)
     });
     let agents = match &demo_runner {
         Some(runner) => agents::Agents::demo(runner.clone()),
         None => agents::Agents::logging_to(log.log()),
     };
-    let in_setup = Arc::clone(&log);
+    let in_setup = Arc::clone(&closing);
+    let setup_log = Arc::clone(&log);
     let place = log_place::LogPlace::new(log.log(), home().as_deref().unwrap_or_default(), demo);
     let elo = if demo {
         elo::Elo::demo()
@@ -202,14 +219,14 @@ fn main() -> ExitCode {
                     Ok(data) => data,
                     Err(why) => {
                         let why = format!("A Bridge não achou a pasta de dados: {why}");
-                        in_setup.closing(&why, Level::Error);
+                        in_setup.begin(&why, Level::Error);
                         eprintln!("{why}");
                         app.handle().exit(1);
                         return Ok(());
                     }
                 }
             };
-            let log = in_setup.log();
+            let log = setup_log.log();
             let settings_file = if demo {
                 settings::SettingsFile::for_demo(data.clone(), demo_ask)
             } else {
@@ -262,7 +279,7 @@ fn main() -> ExitCode {
                     window::watch_page_start(app, opened);
                 }
                 Err(why) => {
-                    in_setup.closing(&why, Level::Error);
+                    in_setup.begin(&why, Level::Error);
                     eprintln!("{why}");
                     app.handle().exit(1);
                     return Ok(());
@@ -304,6 +321,32 @@ fn main() -> ExitCode {
             app.manage(bridge_core::ClaudeModels::at(
                 data.join("KiwiBridge").join("models.json"),
             ));
+            app.manage(bridge_core::OpenedPresets::at(
+                data.join("KiwiBridge").join("opened-presets.json"),
+            ));
+            let bridge_folder = data.join("KiwiBridge");
+            let here = Computer::current();
+            let standard = bridge_folder.join("default-folder.json");
+            let standard = if demo {
+                bridge_core::DefaultFolder::for_demo(
+                    standard,
+                    here,
+                    bridge_core::demo::demo_home(here).to_owned(),
+                )
+            } else {
+                bridge_core::DefaultFolder::at(
+                    standard,
+                    here,
+                    bridge_core::ClaudeHost::detect().home,
+                )
+            };
+            app.manage(agents::Folders {
+                standard,
+                opened: bridge_core::OpenedFolders::at(
+                    bridge_folder.join("opened-folders.json"),
+                    here,
+                ),
+            });
             app.manage(presets::Presets::at(data));
             let mac = mac_view::link(
                 demo,
@@ -322,6 +365,17 @@ fn main() -> ExitCode {
             if demo_tray_ask {
                 tray::ask_from_tray(app.handle());
             }
+            if bridge_core::demo::wants_demo_tunnel(std::env::args()) {
+                match std::env::current_exe().and_then(|exe| {
+                    let folder = exe.parent().unwrap_or(&exe);
+                    bridge_core::tunnel::Tunnel::open_to_weigh(folder)
+                }) {
+                    Ok(tunnel) => {
+                        app.manage(std::sync::Mutex::new(tunnel));
+                    }
+                    Err(why) => eprintln!("a demonstração não abriu o túnel: {why}"),
+                }
+            }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })
@@ -337,6 +391,7 @@ fn main() -> ExitCode {
             );
         })
         .on_window_event(tray::on_window_event)
+        .manage(Arc::clone(&closing))
         .manage(agents)
         .manage(place)
         .manage(elo)
@@ -370,8 +425,12 @@ fn main() -> ExitCode {
             agents::open_in_terminal,
             agents::go_to_terminal,
             agents::resume_agent,
+            agents::send_message,
             agents::open_session,
             agents::new_session_name,
+            agents::folder_choices,
+            agents::default_folder,
+            agents::choose_default_folder,
             game_mode::windows_mode,
             mac_view::mac_view,
             mac_view::look_at_mac,
@@ -412,6 +471,7 @@ fn main() -> ExitCode {
             elo::elo_answer,
             mac_moves::mac_moves_offered,
             mac_moves::mac_move,
+            mac_moves::mac_message,
             mac_moves::mac_start,
             build_alert::watch_build_focus,
         ])
@@ -419,8 +479,8 @@ fn main() -> ExitCode {
     let app = match built {
         Ok(app) => app,
         Err(error) => {
-            log.closing(&format!("a Bridge não abriu: {error}"), Level::Error);
-            log.closed();
+            closing.begin(&format!("a Bridge não abriu: {error}"), Level::Error);
+            closing.end();
             eprintln!("a Bridge não abriu: {error}");
             return ExitCode::FAILURE;
         }
@@ -429,8 +489,8 @@ fn main() -> ExitCode {
     let code = app.run_return(move |_, event| match event {
         tauri::RunEvent::ExitRequested { .. } => asked = true,
         tauri::RunEvent::Exit => {
-            log.closing(exit_reason(Computer::current(), asked), Level::Info);
-            log.closed();
+            closing.begin(exit_reason(Computer::current(), asked), Level::Info);
+            closing.end();
             if demo {
                 log.release();
                 let folder = bridge_core::demo::demo_data_dir();

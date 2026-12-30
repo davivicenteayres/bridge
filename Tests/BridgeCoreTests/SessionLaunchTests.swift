@@ -10,10 +10,10 @@ private func live(_ name: String, pid: Int? = 4242, kind: BackgroundSession.Kind
         startedAt: Date(timeIntervalSince1970: 0))
 }
 
-private func new(name: String = "b1-side-project", folder: String = "/Users/dev/code/side-project", invite: String = "Entre no canal: convite de exemplo")
+private func new(name: String = "b1-side-project", folder: String = "/Users/dev/code/side-project", message: String = "Entre no canal: convite de exemplo")
     -> NewSession
 {
-    NewSession(device: .mac, preset: builder, folder: folder, name: name, invite: invite)
+    NewSession(device: .mac, preset: builder, folder: folder, name: name, message: message)
 }
 
 private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) -> BackgroundSessionList {
@@ -21,19 +21,29 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
 }
 
 @Suite struct SessionLaunchTests {
-    @Test func theNameComesFromThePresetAndTheFolderAndSkipsTheOnesInUse() {
-        let name = SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [])
-        #expect(name == "\(builder.shortcut)-side-project")
-        #expect(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [name.uppercased()]) == "\(name)-2")
-        #expect(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/side-project", taken: [name, "\(name)-2"]) == "\(name)-3")
-        #expect(SessionLaunch.suggestName(preset: builder, folder: #"C:\Users\dev\code\web server"#, taken: []) == "\(builder.shortcut)-web-server")
-        #expect(BackgroundSessions.nameProblem(SessionLaunch.suggestName(preset: builder, folder: "/Users/dev/code/ação & cia", taken: [])) == nil)
-        #expect(SessionLaunch.clean("---") == "sessao")
+    @Test func theNameComesFromThePresetAndTheFirstFreeNumber() {
+        let name = "\(builder.shortcut)-1"
+        #expect(SessionLaunch.suggestName(preset: builder, taken: []) == name)
+        #expect(SessionLaunch.suggestName(preset: builder, taken: [name.uppercased()]) == "\(builder.shortcut)-2")
+        #expect(SessionLaunch.suggestName(preset: builder, taken: [name, "\(builder.shortcut)-3"]) == "\(builder.shortcut)-2")
+        var odd = builder
+        odd.shortcut = "ação"
+        #expect(BackgroundSessions.nameProblem(SessionLaunch.suggestName(preset: odd, taken: [])) == nil)
+        #expect(SessionLaunch.clean("---") == "agente")
+        #expect(SessionLaunch.usedNames(in: [live("a"), live("dorme", pid: nil), live("c", kind: .interactive)]) == ["a", "dorme"])
     }
 
-    @Test func theInviteIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
+    @Test(arguments: ["/rename x", "\n!ls", "- x", "a\u{202E}b", String(repeating: "a", count: 4001)])
+    func aMessageClaudeWouldRunOrNobodyCanReadIsRefusedHereToo(message: String) throws {
+        let why = try #require(Elo.messageProblem(message))
+        let result = SessionLaunch.request(new(message: message), among: list(), mcpConfig: nil, models: .inCode)
+        #expect(result == .failure(.badMessage(why)))
+        #expect("\(SessionLaunch.Refusal.badMessage(why))" == why)
+    }
+
+    @Test func theMessageIsTheFirstPromptAndThePresetBecomesTheOptions() throws {
         let start = try SessionLaunch.request(
-            new(invite: "  Entre no canal: convite de exemplo\n"), among: list(), mcpConfig: "/Users/dev/.claude/ccd-mcp.json",
+            new(message: "Entre no canal: convite de exemplo"), among: list(), mcpConfig: "/Users/dev/.claude/ccd-mcp.json",
             models: .inCode
         )
         .get()
@@ -48,12 +58,14 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     @Test func withoutTheLeanToolsFileTheOptionsNameNoFile() {
         var lean = builder
         lean.tools = .lean
-        let options = SessionLaunch.options(for: lean, mcpConfig: nil, models: .inCode)
+        let options = SessionLaunch.options(for: lean, mcpConfig: nil, models: .inCode, on: .mac)
         #expect(!options.contains("--mcp-config"))
         #expect(!options.contains(Preset.mcpConfigPath))
         #expect(options.contains("--strict-mcp-config"))
         #expect(options.contains("--tools"))
-        #expect(SessionLaunch.options(for: lean, mcpConfig: "/Users/dev/.claude/ccd-mcp.json", models: .inCode).contains("/Users/dev/.claude/ccd-mcp.json"))
+        #expect(
+            SessionLaunch.options(for: lean, mcpConfig: "/Users/dev/.claude/ccd-mcp.json", models: .inCode, on: .mac).contains(
+                "/Users/dev/.claude/ccd-mcp.json"))
     }
 
     @Test func aNameOfALiveSessionIsRefusedAndOneThatSleepsOrRunsInATerminalIsNot() {
@@ -72,14 +84,14 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
         #expect(SessionLaunch.Refusal.listUnread("x").description.contains("não abri nada"))
     }
 
-    @Test func noFolderOrNoInviteStartsNothing() {
+    @Test func noFolderStartsNothingAndNoInviteOpensWithoutAMessage() throws {
         #expect(SessionLaunch.request(new(folder: "  "), among: list(), mcpConfig: nil, models: .inCode) == .failure(.noFolder))
-        #expect(SessionLaunch.request(new(invite: " \n "), among: list(), mcpConfig: nil, models: .inCode) == .failure(.noInvite))
+        #expect(try SessionLaunch.request(new(message: " \n "), among: list(), mcpConfig: nil, models: .inCode).get().prompt == nil)
     }
 
     @Test func onlyTheNotTrustedErrorAsksForTrust() {
-        #expect(SessionLaunch.needsTrust(.failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run `claude` in /Users/dev/code once")))
-        #expect(!SessionLaunch.needsTrust(.failed("Abrir a sessão saiu com erro 1: outra coisa")))
+        #expect(SessionLaunch.needsTrust(.failed("Abrir o agente saiu com erro 1: Workspace not trusted. Run `claude` in /Users/dev/code once")))
+        #expect(!SessionLaunch.needsTrust(.failed("Abrir o agente saiu com erro 1: outra coisa")))
         #expect(!SessionLaunch.needsTrust(.claudeMissing))
         #expect(!SessionLaunch.needsTrust(.unreachable))
     }
@@ -114,16 +126,16 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     }
 
     static let bypassRefused = SessionError.failed(
-        "Abrir a sessão saiu com erro 1: --bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively."
+        "Abrir o agente saiu com erro 1: --bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively."
     )
 
     @Test func theBypassDisclaimerErrorAsksThePersonToAcceptItOnce() {
         #expect(SessionLaunch.needsBypassAccept(Self.bypassRefused))
         #expect(SessionLaunch.personStep(for: Self.bypassRefused) == .acceptBypass)
         #expect(
-            SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: Workspace not trusted. Run `claude` in the folder once")) == .trustFolder)
-        #expect(SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: read the disclaimer in the docs")) == nil)
-        #expect(SessionLaunch.personStep(for: .failed("Abrir a sessão saiu com erro 1: outra coisa")) == nil)
+            SessionLaunch.personStep(for: .failed("Abrir o agente saiu com erro 1: Workspace not trusted. Run `claude` in the folder once")) == .trustFolder)
+        #expect(SessionLaunch.personStep(for: .failed("Abrir o agente saiu com erro 1: read the disclaimer in the docs")) == nil)
+        #expect(SessionLaunch.personStep(for: .failed("Abrir o agente saiu com erro 1: outra coisa")) == nil)
         #expect(SessionLaunch.personStep(for: .claudeMissing) == nil)
         #expect(SessionLaunch.personStep(for: .unreachable) == nil)
         #expect(!SessionLaunch.needsTrust(Self.bypassRefused))
@@ -166,7 +178,7 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     @Test func theAcceptStepSaysWhatItUnlocks() {
         let why = SessionLaunch.PersonStep.acceptBypass.why(on: .windows)
         #expect(why.contains("sem pedir confirmação"))
-        #expect(why.contains("todas as sessões sem confirmação desse computador"))
+        #expect(why.contains("todos os agentes sem confirmação desse computador"))
         #expect(why.contains("preset sem o ⚡"))
     }
 

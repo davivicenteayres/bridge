@@ -56,6 +56,42 @@ private func contents(_ folder: URL) -> String {
         #expect(text.contains("token ‹\(seatToken.count) caracteres› recusado"))
     }
 
+    @Test func aClaudeErrorThatRepeatsTheMessageNeverReachesTheFile() async throws {
+        let (log, folder) = try tempLog()
+        let work = FileManager.default.temporaryDirectory
+        var config = BackgroundSessionsConfig()
+        config.macClaudePath = "/opt/claude"
+        for said in ["error: unknown command 'segredo marcado da rodada'", "error: 'segredo marc…'"] {
+            let runner = LoggedRunner(CallRunner { _ in CommandResult(exitCode: 1, stderr: said) }, log: log)
+            for device in [SessionDevice.mac, .windows] {
+                let path = device == .mac ? work.path : "C:\\Users\\dev\\x"
+                _ = await BackgroundSessions(device: device, config: config, runner: runner)
+                    .start(SessionStart(name: "b1", folder: path, prompt: "segredo marcado da rodada"))
+            }
+        }
+        #expect(!contents(folder).contains("segredo"))
+        #expect(contents(folder).contains("‹motivo fora do log›"))
+        #expect(LogText.command("claude", ["--bg", "--name", "x", "~/segredo"], home: "/Users/dev") == "claude --bg --name ‹1› ‹9›")
+        #expect(LogText.kind("Workspace not trusted. Run `claude`") == "pasta não confiada")
+        #expect(LogText.kind("--bg with bypassPermissions requires accepting the disclaimer first") == "aviso do modo sem confirmação não aceito")
+        #expect(LogText.kind(" \n") == nil)
+    }
+
+    @Test(arguments: ["é 1234", "oi 1234\nresto", "1234"]) func aShortMessageAlsoStaysOut(message: String) async throws {
+        let (log, folder) = try tempLog()
+        var config = BackgroundSessionsConfig()
+        config.macClaudePath = "/opt/claude"
+        let said = CommandResult(exitCode: 1, stderr: "error: bad '\(message.split(separator: "\n")[0])'")
+        let runner = LoggedRunner(CallRunner { _ in said }, log: log)
+        for device in [SessionDevice.mac, .windows] {
+            let path = device == .mac ? FileManager.default.temporaryDirectory.path : "C:\\Users\\dev\\x"
+            _ = await BackgroundSessions(device: device, config: config, runner: runner)
+                .start(SessionStart(name: "b1", folder: path, prompt: message))
+        }
+        #expect(!contents(folder).contains("1234"))
+        #expect(contents(folder).components(separatedBy: "‹motivo fora do log›").count == 3)
+    }
+
     @Test func aCrossingErrorWithTheTokenIsScrubbed() throws {
         let (log, folder) = try tempLog()
         let (level, line) = CrossingLog.line(
@@ -212,7 +248,7 @@ private func contents(_ folder: URL) -> String {
     @Test func aCleanCloseLeavesNothingToSay() {
         let m = marker()
         #expect(m.opened(pid: 100) == nil)
-        m.closed()
+        m.closed(pid: 100)
         #expect(m.opened(pid: 101) == nil)
     }
 
@@ -228,9 +264,21 @@ private func contents(_ folder: URL) -> String {
     @Test func aSignalIsRememberedForTheNextOpening() throws {
         let m = marker()
         _ = m.opened(pid: 100)
-        m.closing("sinal SIGTERM, vindo de fora (um kill, por exemplo)")
+        m.closing("sinal SIGTERM, vindo de fora (um kill, por exemplo)", pid: 100)
         let line = try #require(m.opened(pid: 101))
         #expect(line.contains("foi fechada por sinal SIGTERM"))
+    }
+
+    @Test func anOpeningThatEndsLateLeavesTheRecordOfTheNextOneAlone() {
+        let m = marker()
+        _ = m.opened(pid: 100)
+        _ = m.opened(pid: 200)
+        m.closing("sair", pid: 100)
+        m.closed(pid: 100)
+        #expect(m.read()?.pid == 200)
+        #expect(m.read()?.closedBy == nil)
+        m.closed(pid: 200)
+        #expect(m.read() == nil)
     }
 }
 

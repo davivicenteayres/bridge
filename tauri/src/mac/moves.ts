@@ -7,6 +7,7 @@ export type MoveKind =
   | "toWindows"
   | "toMac"
   | "stop"
+  | "message"
   | "park"
   | "parkNow"
   | "resume"
@@ -30,6 +31,7 @@ export const actionOf: Record<MoveKind, string> = {
   toWindows: "crossing.toWindows",
   toMac: "crossing.toMac",
   stop: "session.stop",
+  message: "session.message",
   park: "mac.park",
   parkNow: "mac.park",
   resume: "mac.resume",
@@ -58,6 +60,7 @@ const doneWords: Record<MoveKind, (count: number) => string> = {
   toWindows: (count) => (count === 1 ? "Veio pra cá." : `Os ${count} vieram pra cá.`),
   toMac: () => "Foi pro Mac.",
   stop: () => "Parou no Mac.",
+  message: () => "Mensagem enviada.",
   park: () => "O Mac desligou tudo.",
   parkNow: () => "O Mac desligou tudo, sem esperar.",
   resume: () => "O Mac religou.",
@@ -79,14 +82,14 @@ export function parkMessage(
 ): string {
   const parts = [
     background === 1
-      ? "A sessão em segundo plano do Mac para, e o assento dela no canal fica guardado pra religar."
-      : `As ${background} sessões em segundo plano do Mac param, e o assento de cada uma no canal fica guardado pra religar.`,
+      ? "O agente em segundo plano do Mac para, e volta de onde parou quando você religar."
+      : `Os ${background} agentes em segundo plano do Mac param, e cada um volta de onde parou quando você religar.`,
   ];
   if (inTerminal > 0) {
     parts.push(
       inTerminal === 1
-        ? "A aberta num terminal fica ligada."
-        : `As ${inTerminal} abertas num terminal ficam ligadas.`,
+        ? "O aberto num terminal fica ligado."
+        : `Os ${inTerminal} abertos num terminal ficam ligados.`,
     );
   }
   const until = waitSeconds === null ? "um tempo" : `até ${waitWords(waitSeconds)}`;

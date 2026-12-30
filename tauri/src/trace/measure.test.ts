@@ -20,6 +20,7 @@ import {
   longTask,
   NO_WARM,
   WARM_WAIT_MS,
+  watchErrors,
 } from "./measure.ts";
 
 test("the gaps between frames come from their stamps, and only a gap over 25 ms is a dropped frame", () => {
@@ -123,6 +124,24 @@ test("the page walks the same route the core accepts, through Presets, a theme a
   ]);
 });
 
+const thrown = (type: string, error?: unknown) =>
+  Object.assign(new Event(type), error === undefined ? {} : { error });
+
+test("an error of the page or a promise nobody caught fails the trace, and a resize notice does not", () => {
+  for (const [event, failed] of [
+    [thrown("error", new Error("quebrou")), true],
+    [thrown("unhandledrejection"), true],
+    [thrown("error", null), false],
+  ] as const) {
+    const page = new EventTarget();
+    const errors = watchErrors(page);
+    expect(errors.seen()).toBe(false);
+    page.dispatchEvent(event);
+    expect(errors.seen()).toBe(failed);
+    errors.stop();
+  }
+});
+
 test("a step settles only when no animation is still running", () => {
   expect(settled([])).toBe(true);
   expect(settled([{ playState: "finished" }, { playState: "idle" }])).toBe(true);
@@ -152,10 +171,10 @@ function button(text: string, label: string | null) {
 
 test("the trace finds a button by its text or, when it shows only an icon, by the start of its aria-label", () => {
   const names = ["Parar", "Tirar da lista"];
-  expect(named(button("", "Parar a sessão side-project-b1"), names)).toBe(true);
-  expect(named(button("", "Tirar da lista a sessão web-server-rev"), names)).toBe(true);
+  expect(named(button("", "Parar o agente side-project-b1"), names)).toBe(true);
+  expect(named(button("", "Tirar da lista o agente web-server-rev"), names)).toBe(true);
   expect(named(button("Cancelar", null), ["Cancelar"])).toBe(true);
-  expect(named(button("", "Retomar a sessão x"), names)).toBe(false);
+  expect(named(button("", "Retomar o agente x"), names)).toBe(false);
   expect(named(button("", "Parar tudo"), ["Parar a"])).toBe(false);
 });
 
@@ -187,7 +206,7 @@ test("a slow frame becomes numbers only, split before the render, in the frame c
 });
 
 test("a frame with no work at all leaves the slow list, where the time goes, but still counts as a dropped frame", () => {
-  const windows = [{ step: "abrir a folha Nova sessão", from: 1000, to: 1040 }];
+  const windows = [{ step: "abrir a folha Novo agente", from: 1000, to: 1040 }];
   const waiting = {
     startTime: 1031,
     duration: 55,

@@ -2,15 +2,16 @@ import Foundation
 
 extension BackgroundSession {
     public enum Shown: Sendable, Equatable {
-        case working, waiting, needsYou, asleep, stopped, failed, unknown
+        case ready, working, waiting, needsYou, asleep, stopped, failed, unknown
 
         public var title: String {
             switch self {
+            case .ready: "pronto"
             case .working: "trabalhando"
             case .waiting: "esperando"
             case .needsYou: "precisa de você"
             case .asleep: "dormindo"
-            case .stopped: "parada"
+            case .stopped: "parado"
             case .failed: "falhou"
             case .unknown: "sem estado"
             }
@@ -21,6 +22,7 @@ extension BackgroundSession {
         switch state {
         case .failed: .failed
         case .stopped: .stopped
+        case .fresh: .ready
         case .working: isAlive ? .working : .asleep
         case .blocked: isAlive ? .needsYou : .asleep
         case .done: isAlive ? .waiting : .asleep
@@ -30,7 +32,7 @@ extension BackgroundSession {
 
     public var label: String {
         if let name, !name.isEmpty { return name }
-        return shortID ?? "sessão"
+        return shortID ?? "agente"
     }
 
     public var folderName: String {
@@ -55,7 +57,7 @@ public enum SessionAttach {
 
         public var description: String {
             switch self {
-            case .notASession: "Essa sessão não tem um id que a Bridge reconheça, então não dá pra abrir."
+            case .notASession: "Esse agente não tem um id que a Bridge reconheça, então não dá pra abrir."
             case .notWritten(let why): "Não consegui gravar o arquivo que abre o terminal: \(why)"
             }
         }

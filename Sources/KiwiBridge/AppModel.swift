@@ -7,6 +7,7 @@ import Observation
 final class AppModel {
     let service: any BridgeService
     let isDemo: Bool
+    var presetEditor = PresetEditor(presets: Preset.builtIns)
 
     private(set) var status: BridgeStatus?
     private(set) var macSeats: ChannelSeats?
@@ -73,10 +74,10 @@ final class AppModel {
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool, builds: BuildApprovals? = nil) {
+    init(demo: Bool, builds: BuildApprovals? = nil, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
         isDemo = demo
         self.builds = builds
-        service = demo ? DemoService() : WindowsBridge(config: .live())
+        service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
@@ -99,7 +100,8 @@ final class AppModel {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
-        let sessions = LiveEloSessions(renewModels: { [weak self] in await self?.refreshModels(for: .link) })
+        let sessions = LiveEloSessions(
+            renewModels: { [weak self] in await self?.refreshModels(for: .link) }, messageHold: { [weak self] in await self?.messageHold($0) })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
@@ -222,7 +224,7 @@ final class AppModel {
         var run = ParkRunState(kind: .resume)
         run.rows = parked.map {
             ParkRunState.Row(
-                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "sessão", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
+                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "agente", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
         }
         parkRun = run
         Task {
@@ -274,7 +276,7 @@ final class AppModel {
     }
 
     func preset(of agent: Agent, on computer: Computer, among presets: [Preset]) -> Preset? {
-        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets)
+        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets, opened: isDemo ? [:] : OpenedPresets().load())
     }
 
     func switchMode(to target: ModeTarget) {
@@ -298,6 +300,22 @@ final class AppModel {
         guard !agent.isInTerminal, !agent.claudeSessionID.isEmpty else { return nil }
         return sessions(on: computer)?.sessions.first { $0.sessionID == agent.claudeSessionID }
     }
+
+    func send(_ text: String, to session: BackgroundSession, on computer: Computer) async -> MessageOutcome {
+        if let problem = session.messageProblem { return .notDelivered(problem) }
+        let sessionID = session.sessionID ?? ""
+        let hold: String?
+        switch computer {
+        case .mac: hold = messageHold(sessionID)
+        case .windows:
+            let parked = await service.parkedWindows()
+            hold = busy.messageHold(sessionID, parked: parked, by: "Liberar o Windows")
+        }
+        if let hold { return .notDelivered(hold) }
+        return await service.send(text, to: sessionID, on: computer)
+    }
+
+    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: "Desligar tudo") }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
@@ -341,10 +359,10 @@ final class AppModel {
         case .windows:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
-            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver a sessão \(session.label)."
+            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver o agente \(session.label)."
         case .mac:
             guard !isDemo else {
-                sessionNotice = "Na demonstração nada abre. No app de verdade, a sessão \(session.label) abriria no terminal padrão."
+                sessionNotice = "Na demonstração nada abre. No app de verdade, o agente \(session.label) abriria no terminal padrão."
                 return
             }
             switch service.attachFile(for: id) {
@@ -362,7 +380,7 @@ final class AppModel {
     func goToTerminal(_ agent: Agent) async {
         guard agent.isInTerminal else { return }
         guard !isDemo else {
-            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal dessa sessão viria pra frente."
+            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal desse agente viria pra frente."
             return
         }
         terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
@@ -371,12 +389,28 @@ final class AppModel {
     enum SessionStartOutcome: Equatable {
         case started
         case refused(String)
-        case needsPerson(SessionLaunch.PersonStep)
+        case needsPerson(SessionLaunch.PersonStep, folder: String)
         case failed(String)
     }
 
-    func startSession(_ new: NewSession, accepting: Set<SessionLaunch.PersonStep> = []) async -> SessionStartOutcome {
-        let computer: Computer = new.device == .mac ? .mac : .windows
+    func runningFolders(on computer: Computer) -> [String] {
+        Set((sessions(on: computer)?.sessions ?? []).filter { $0.kind == .background }.map(\.cwd)).sorted()
+    }
+
+    func folderChoices(on computer: Computer) async -> FolderChoices {
+        await service.folderChoices(on: computer, sessions: sessions(on: computer)?.sessions ?? [])
+    }
+
+    func startSession(_ asked: NewSession, onStandard: Bool, trusting trusted: String?, bypass: Bool) async -> SessionStartOutcome {
+        let computer: Computer = asked.device == .mac ? .mac : .windows
+        var new = asked
+        if onStandard {
+            switch await service.standardFolder(on: computer) {
+            case .success(let folder): new.folder = folder
+            case .failure(let problem): return .refused(problem.description)
+            }
+        }
+        let accepting = Set<SessionLaunch.PersonStep>((trusted == new.folder ? [.trustFolder] : []) + (bypass ? [.acceptBypass] : []))
         let listed = await service.backgroundSessions(on: computer)
         let tools = new.device == .mac ? service.leanToolsFile() : nil
         switch SessionLaunch.request(new, among: listed, mcpConfig: tools, models: models) {
@@ -384,12 +418,16 @@ final class AppModel {
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
+                if !isDemo { OpenedPresets().remember(started, preset: new.preset) }
+                if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
-                sessionNotice = "A sessão \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                let opened = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
                 Task { await refresh() }
                 return .started
             case .failure(let error):
-                return SessionLaunch.personStep(for: error).map(SessionStartOutcome.needsPerson) ?? .failed(SessionLaunch.explain(error, on: new.device))
+                return SessionLaunch.personStep(for: error).map { .needsPerson($0, folder: new.folder) }
+                    ?? .failed(SessionLaunch.explain(error, on: new.device))
             }
         }
     }

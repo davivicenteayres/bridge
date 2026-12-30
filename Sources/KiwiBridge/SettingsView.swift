@@ -17,7 +17,7 @@ struct SettingsView: View {
 
             AppearanceCard()
 
-            SettingsCard("Sessões") {
+            SettingsCard("Agentes") {
                 SettingsToggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone, disabled: model.isDemo) {
                     Text(SettingsTexts.sessions)
                     Button("Saiba mais") { showsAutoAccept = true }
@@ -25,6 +25,7 @@ struct SettingsView: View {
                         .foregroundStyle(.tint)
                 }
             }
+            DefaultFolderSection().id("default-folder")
             SettingsCard("Ponte") {
                 SettingsToggle(
                     "Ponte ao vivo (em teste)", isOn: model.isDemo ? .constant(DemoService.story.liveCrossing) : $liveCrossing,

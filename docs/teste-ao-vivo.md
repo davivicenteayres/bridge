@@ -61,7 +61,7 @@ fim, prova o spec #1511 e usa o passo 0 daqui.
 3. 🔑 **Ligar o modo código** pelo botão da Ponte. Conferir `.build/debug/kb-status` (modo código e a
    memória do Windows).
 4. 🔑 **Canal e agente de teste:** criar o canal `kb-teste`. No Windows, abrir o `b1` como sessão em
-   segundo plano pela "Nova sessão" da Bridge (nome `b1-kb-smoke`, pasta `C:\Users\<você>\code\kb-smoke`)
+   segundo plano pela "Novo agente" da Bridge (nome `b1-kb-smoke`, pasta `C:\Users\<você>\code\kb-smoke`)
    e entrar no canal com ele. Abrir uma task de teste pra ele (`T1 Teste da travessia`), com um
    checkpoint. Na Ponte ele aparece com o preset Builder (o `b1-` do nome).
 5. **Versões:** `kiwi --version` no Mac e no Windows
@@ -324,7 +324,7 @@ só então para.
    `claude agents`). A aba Histórico tem uma entrada aberta.
 4. 🔑 **"Religar o Windows":** o `b1` volta com `claude --resume <id> --bg`, com o **mesmo** id e o
    preset dele, e só depois o assento é devolvido. O recado do `--resume` conta que ele foi
-   estacionado ("O Windows voltou do modo jogo…", no `claude attach` dele). Ele responde à mensagem
+   estacionado ("O Windows voltou ao trabalho…", no `claude attach` dele). Ele responde à mensagem
    do passo 3 com o mesmo `@nome`. O `windows-parked.json` some e a entrada do Histórico fecha.
 5. **O mesmo no Mac:** o "Desligar tudo" e o "Retomar" do passo 7, com as sessões `--bg` do Mac.
 → caixa **"Desligar e retomar as sessões de um dispositivo pela Bridge (o novo modo jogo)…"**.
@@ -472,7 +472,7 @@ depois; os outros rodam.
 | Passo | Precisa |
 |---|---|
 | W1 | O instalador NSIS como artefato do CI, com o `sha256` (T5145) |
-| W2 | O "＋ Sessão" da Bridge do Windows (T5151 e T5188) e o "Abrir no terminal" (T5457) |
+| W2 | O "＋ Agente" da Bridge do Windows (T5151 e T5188) e o "Abrir no terminal" (T5457) |
 | W3 | A bandeja e o "Abrir com o Windows" (#105, T4764) |
 | W4 | O log ligado no app (#91, T4418) |
 | W5 | O rodapé do elo por `Channel` (#113, T5042) e os cartões do Mac (#99, T4590) |
@@ -565,7 +565,7 @@ Com o elo **desligado** nos Ajustes da Bridge do Mac (ou com a Bridge do Mac fec
    ```
    A aba Agentes mostra a `kb-w2` em "Em segundo plano", com o mesmo id do `claude agents`. O rodapé
    diz "O Mac não está ligado ao Windows", e as abas respondem ao clique.
-4. **Abrir uma nova sem o Mac:** "＋ Sessão" na aba Agentes, preset Builder, pasta `%TEMP%\kb-w-2`,
+4. **Abrir uma nova sem o Mac:** "＋ Agente" na aba Agentes, preset Builder, pasta `%TEMP%\kb-w-2`,
    nome `kb-w2b`. A folha pede o convite de um canal: o do canal de teste (veja "O canal de teste",
    no começo desta parte). Com o "não" do passo 1, se o Claude Code perguntar se confia na pasta, a Bridge
    mostra o botão pra aceitar, e o dono decide. A sessão aparece na lista e no `claude agents`, com
@@ -761,7 +761,7 @@ destino antes de segurar o assento (`MacCrossingSide.macChecks` e `NativeCrossin
 
 ## W10. Memória e CPU
 
-O CI já pesa a demonstração (`scripts/weigh-tauri.ps1`, no `tauri / windows`, #104, T4725). Aqui o peso é o da Bridge instalada, com
+O CI já pesa a demonstração (`scripts/weigh-tauri.ps1`, no `tauri / weigh`, #104, T4725). Aqui o peso é o da Bridge instalada, com
 sessões de verdade.
 
 1. 🔑 **Parada:** a Bridge instalada aberta na aba Agentes, sem sessão de teste. No PowerShell, com o
@@ -792,7 +792,7 @@ com e sem o #168, nas letras que mudam entre as duas fontes (o "a", o "g" e os n
 
 ## W11. O vidro da janela (T7711)
 
-O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / windows`: "weigh the demo with
+O CI já pesa e mede a fluidez de cada vidro na demonstração (`tauri / weigh glass` e `tauri / smoke`: "weigh the demo with
 each window glass" e "trace the smoothness with the Mica/Acrylic glass", com os números no log e o
 `numeros.json` de cada um no artefato `tauri-windows-trace-<sha>`), e monta o Mac ao lado de cada vidro
 (`pair-glass-<vidro>-<aba>-<tema>-<sha>.png`, no artefato `prints-pairs-<sha>`). Aqui é o Windows de
@@ -856,14 +856,14 @@ O que procurar:
 
 - **Uma linha por comando**, com a forma dele, o tempo e o código de saída: `error sessoes: claude.exe --bg --name ‹15› ‹17› → saiu com 1 em 2.3 s: …`. Só erro e o que não é rotina aparecem; a lista de sessões que dá certo não é escrita.
 - **Ao abrir:** `Bridge 0.1.0 no Windows abriu (pid N).` Se a abertura anterior deixou o registro dela pra trás (travou, foi morta, o computador desligou sem avisar), a linha de cima diz isso, com o pid e a hora dela.
-- **Ao fechar:** `Fechando: sair.` e depois `Fechou.`. Outros motivos: `sinal SIGTERM` (só no Mac) e, quando ninguém pediu pra sair, `o Windows está desligando ou saindo da conta, ou um instalador pediu pra fechar`.
+- **Ao fechar:** `Fechando: sair.` assim que alguém pede e, quando o WebView2 termina de sair, `Fechou em N ms.` (T13323). Outros motivos: `sinal SIGTERM` (só no Mac) e, quando ninguém pediu pra sair, `o Windows está desligando ou saindo da conta, ou um instalador pediu pra fechar`.
 - **Job Object (só no Windows):** `error app: Não deu pra criar o Job Object dos comandos curtos: …` não pode aparecer num Windows saudável; se aparecer, os comandos curtos deixam de morrer junto com a Bridge.
 - **Pânico:** `error app: Pânico: …`. No app instalado o pânico derruba a Bridge, e a abertura seguinte repete a mensagem.
 
 **Pra conferir no primeiro teste (nunca rodou no Windows de verdade):**
 
 1. O comando do `ssh` acima.
-2. **Desligar o Windows com a Bridge aberta.** O Tauri (`tao` 0.38) trata o aviso de fim de sessão do Windows chamando o evento de saída e encerrando o processo em seguida; a Bridge escreve o `Fechando: o Windows está desligando…` dentro desse evento. Depois de religar, as duas últimas linhas da abertura anterior têm que ser o `Fechando: …` e o `Fechou.`, e a abertura nova **não** pode dizer "não fechou direito". Se disser, o aviso não chegou a tempo: anote aqui.
+2. **Desligar o Windows com a Bridge aberta.** O Tauri (`tao` 0.38) trata o aviso de fim de sessão do Windows chamando o evento de saída e encerrando o processo em seguida; a Bridge escreve o `Fechando: o Windows está desligando…` dentro desse evento. Depois de religar, as duas últimas linhas da abertura anterior têm que ser o `Fechando: …` e o `Fechou em N ms.`, e a abertura nova **não** pode dizer "não fechou direito". Se disser, o aviso não chegou a tempo: anote aqui.
 3. **Seguir o arquivo com o `Get-Content -Wait` enquanto ele gira.** Quem segura o arquivo aberto pode impedir o giro no Windows. O esperado: a linha `O arquivo do log passou do limite e não deu pra girar…` aparece no máximo uma vez por minuto, nenhuma linha se perde, os `bridge.1.log` a `bridge.3.log` continuam lá, e o giro acontece depois que o `Get-Content` fecha.
 4. **O botão "Abrir o log" no Windows.** Tem que abrir a pasta `%LOCALAPPDATA%\Bridge\Logs` no Explorador. A pasta vai entre aspas na linha de comando, pra uma vírgula ou um espaço no nome do usuário não abrir outra pasta; isso só foi conferido pela linha de comando num teste do CI, nunca com o Explorador abrindo de verdade.
 5. No Mac, sair com ⌘Q e pelo botão de fechar a janela: os dois têm que deixar `Fechando` e `Fechou.`.
@@ -873,7 +873,7 @@ O que procurar:
 Nada disto foi rodado no Windows do dono. O CI testa os pedidos do registro com um registro falso e, no runner do Windows, que fechar a janela esconde, que abrir de novo traz a mesma janela sem subir outra Bridge e que o `--na-bandeja` começa sem janela (`scripts/smoke-tauri.ps1 -Tray`), e, na demonstração, que o pedido do item do modo abre a Ponte com as duas escolhas (`--demo-tray-ask`); um teste grava o valor numa chave descartável do registro do runner e confere as aspas. O ícone, o menu e a chave `Run` de verdade ficam pra este teste.
 
 1. **Fechar a janela.** A Bridge some da barra de tarefas e o ícone continua na bandeja. O clique no ícone traz a janela de volta; o menu tem "Abrir a Bridge" e "Sair". O log diz `Janela fechada: a Bridge segue na bandeja.` e, logo depois, `A página parou: a janela não está à vista.`; ao voltar, `A página voltou: a janela está à vista.` No Gerenciador de Tarefas, o uso de CPU dos processos do WebView2 da Bridge tem que cair com ela na bandeja.
-2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou.`
+2. **"Sair" no menu da bandeja.** A Bridge fecha de verdade, e o log termina com `Fechando: sair.` e `Fechou em N ms.` Abrir de novo logo a seguir abre a Bridge: a nova espera a antiga sair (até 15 s) e, se passar disso, mostra uma mensagem (T13323; o smoke faz isto com dois cliques seguidos).
 3. **Ligar "Abrir com o Windows"** nos Ajustes, no cartão "Neste Windows", o primeiro (T8092; antes ficava na "Conexão com o Mac"; veja o W3). Conferir o valor, sem admin:
 
 ```sh

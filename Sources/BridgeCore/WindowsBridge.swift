@@ -23,6 +23,14 @@ public struct BridgeConfig: Sendable {
         return config
     }
 
+    public func parkedOnWindows() async -> Result<[ParkedSession], ParkedSessionsError> {
+        guard let parkedStore else { return .failure(.unreadable(WindowsParkedJournal.place)) }
+        do throws(ParkedSessionsError) {
+            return .success(try await parkedStore.load()?.sessions ?? [])
+        } catch {
+            return .failure(error)
+        }
+    }
 }
 
 public struct WindowsBridge: Sendable {

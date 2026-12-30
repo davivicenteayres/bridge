@@ -25,7 +25,8 @@ import Testing
 
     static func record(done: [CrossingStep], undone: [CrossingStep]? = nil) -> CrossingRecord {
         let agent = CrossingAgent(
-            handle: "b2", channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "side-project", macAlias: "side-project",
+            handle: "b2",
+            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "side-project", macAlias: "side-project"),
             sessionID: session, pid: 2290, project: "side-project", macFolder: "/Users/dev/code/side-project", tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: start)
         record.done = done

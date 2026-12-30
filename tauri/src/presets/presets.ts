@@ -15,6 +15,7 @@ export type Preset = {
   name: string;
   openFromOutside: boolean;
   program: string;
+  readOutside: boolean;
   shortcut: string;
   skipPermissions: boolean;
   tools: Tools;
@@ -55,10 +56,11 @@ export function parsePreset(value: unknown): Preset | null {
   if (flags.some((key) => typeof v[key] !== "boolean")) return null;
   const role = v["channelsRole"] ?? null;
   const outside = v["openFromOutside"] ?? false;
+  const reads = v["readOutside"] ?? false;
   const tools = v["tools"];
   const window = v["contextWindow"];
   if (role !== null && typeof role !== "string") return null;
-  if (typeof outside !== "boolean") return null;
+  if (typeof outside !== "boolean" || typeof reads !== "boolean") return null;
   if (tools !== "lean" && tools !== "full") return null;
   if (typeof window !== "number" || !Number.isInteger(window)) return null;
   return {
@@ -72,6 +74,7 @@ export function parsePreset(value: unknown): Preset | null {
     name: String(v["name"]),
     openFromOutside: outside,
     program: String(v["program"]),
+    readOutside: reads,
     shortcut: String(v["shortcut"]),
     skipPermissions: v["skipPermissions"] === true,
     tools,
@@ -134,6 +137,7 @@ const fields = [
   "name",
   "openFromOutside",
   "program",
+  "readOutside",
   "shortcut",
   "skipPermissions",
   "tools",
@@ -178,7 +182,7 @@ export function summaryOf(preset: Preset, choices: Choices): string {
 export function shortcutHint(shortcut: string): string {
   if (shortcut === "") return "sem atalho";
   if (shortcut === "lead") return "o lead é um só";
-  return `os agentes viram ${shortcut}1, ${shortcut}2, ${shortcut}3…`;
+  return `os agentes viram ${shortcut}-1, ${shortcut}-2, ${shortcut}-3…`;
 }
 
 export function windowText(tokens: number): string {

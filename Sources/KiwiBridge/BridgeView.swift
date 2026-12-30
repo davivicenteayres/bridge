@@ -117,7 +117,7 @@ struct PonteScene {
     var subtitle: String {
         switch kind {
         case .looking: "Esperando ele responder."
-        case .onWindows: "Vai jogar no Windows? Traga o trabalho pro Mac e deixe ele livre só pra você."
+        case .onWindows: "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você."
         case .crossing:
             run.map { run in
                 if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }
@@ -127,7 +127,7 @@ struct PonteScene {
             } ?? ""
         case .onMac:
             mode == .game
-                ? "O Windows está livre. Quando terminar de jogar, mande o trabalho de volta pra lá."
+                ? "O Windows está livre. Quando quiser, mande o trabalho de volta pra lá."
                 : "Quem veio do Windows continua trabalhando aqui."
         case .offline: "Ele pode estar desligado, dormindo ou fora da rede. Os agentes de lá continuam de onde pararam quando ele voltar."
         case .nobody: "Ligue um agente lá pela aba Agentes, ou libere o Windows."
@@ -311,7 +311,7 @@ struct AgentToken: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            Text(token.name).scaledFont(.callout) { $0.bold() }.lineLimit(1)
+            Text(token.name).scaledFont(.callout) { $0.bold() }.lineLimit(1).truncationMode(.middle).help(token.name)
             Text(token.caption)
                 .scaledFont(.caption)
                 .foregroundStyle(.secondary)
@@ -432,6 +432,7 @@ struct BridgeColumn: View {
         ForEach(plan.stayLines(), id: \.self) { line in
             note(line)
         }
+        if let files = plan.filesLine, model.bringAsk == nil { note(files) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
             note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
         }
@@ -453,6 +454,7 @@ struct BridgeColumn: View {
                     }
                 }
             }
+            ForEach(ask.warnings, id: \.self) { note($0) }
             note(ask.footnote)
         }
         .padding(14)
@@ -565,6 +567,9 @@ struct BridgeColumn: View {
         } else {
             note("Leva menos de 1 minuto. Cada um continua de onde parou.")
         }
+        if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", verb: "vai") {
+            note(files)
+        }
         if let line = MacCard.stayLine(model.macTerminalAgents.map(\.name)) {
             note(line)
         }
@@ -598,7 +603,7 @@ struct BridgeColumn: View {
             Button("Estacionar quem está lá e liberar") { confirmFree = .game(now: false) }
             Button("Liberar agora, parando no meio") { confirmFree = .game(now: true) }
         } label: {
-            Label(prominent ? "Liberar o Windows" : "Só liberar o Windows", systemImage: "gamecontroller")
+            Label(prominent ? "Liberar o Windows" : "Só liberar o Windows", systemImage: "pause.circle")
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
@@ -649,7 +654,7 @@ struct ModeButtons: View {
                 Button {
                     confirmGame = .game(now: false)
                 } label: {
-                    Label("Liberar o Windows", systemImage: "gamecontroller.fill").frame(maxWidth: .infinity)
+                    Label("Liberar o Windows", systemImage: "pause.circle.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)

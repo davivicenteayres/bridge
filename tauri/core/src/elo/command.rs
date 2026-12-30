@@ -1,36 +1,20 @@
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::message::Message;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoArgs {}
-
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Join {
-    pub code: String,
-    pub nick: String,
-    pub invite: String,
-}
-
-impl std::fmt::Debug for Join {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Join")
-            .field("code", &self.code)
-            .field("nick", &self.nick)
-            .field(
-                "invite",
-                &format_args!("‹{} caracteres›", self.invite.chars().count()),
-            )
-            .finish()
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Start {
     pub preset: String,
-    pub project: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    pub join: Join,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +26,12 @@ pub struct Park {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Session {
     pub session: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Said {
+    pub session: String,
+    pub message: Message,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -90,6 +80,8 @@ pub enum Command {
     SessionStart(Start),
     #[serde(rename = "session.stop")]
     SessionStop(Session),
+    #[serde(rename = "session.message")]
+    SessionMessage(Said),
     #[serde(rename = "mac.park")]
     MacPark(Park),
     #[serde(rename = "mac.resume")]
@@ -122,6 +114,7 @@ impl Command {
             Self::EloPair(_) => "elo.pair",
             Self::SessionStart(_) => "session.start",
             Self::SessionStop(_) => "session.stop",
+            Self::SessionMessage(_) => "session.message",
             Self::MacPark(_) => "mac.park",
             Self::MacResume(_) => "mac.resume",
             Self::CrossingToWindows(_) => "crossing.toWindows",
@@ -137,6 +130,7 @@ impl Command {
             self,
             Self::SessionStart(_)
                 | Self::SessionStop(_)
+                | Self::SessionMessage(_)
                 | Self::MacPark(_)
                 | Self::MacResume(_)
                 | Self::CrossingToWindows(_)
@@ -151,15 +145,16 @@ impl Command {
         let mut lines = match self {
             Self::SessionStart(start) => {
                 let mut lines = vec![
-                    ("join.code".to_owned(), start.join.code.clone()),
-                    (
-                        "join.invite.sha256".to_owned(),
-                        sha256_hex(&start.join.invite),
-                    ),
-                    ("join.nick".to_owned(), start.join.nick.clone()),
                     ("preset".to_owned(), start.preset.clone()),
-                    ("project".to_owned(), start.project.clone()),
+                    start.project.as_ref().map_or_else(
+                        || ("folder".to_owned(), "default".to_owned()),
+                        |project| ("project".to_owned(), project.clone()),
+                    ),
                 ];
+                lines.push(start.message.as_ref().map_or_else(
+                    || ("message".to_owned(), "none".to_owned()),
+                    |message| ("message.sha256".to_owned(), sha256_hex(message.text())),
+                ));
                 if let Some(name) = &start.name {
                     lines.push(("name".to_owned(), name.clone()));
                 }
@@ -168,6 +163,10 @@ impl Command {
             Self::SessionStop(s) | Self::CrossingToWindows(s) | Self::CrossingToMac(s) => {
                 vec![("session".to_owned(), s.session.clone())]
             }
+            Self::SessionMessage(said) => vec![
+                ("session".to_owned(), said.session.clone()),
+                ("message.sha256".to_owned(), sha256_hex(said.message.text())),
+            ],
             Self::BuildApprove(r) | Self::BuildDeny(r) => {
                 vec![("request".to_owned(), r.request.clone())]
             }

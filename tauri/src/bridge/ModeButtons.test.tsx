@@ -112,7 +112,7 @@ test("freeing asks how: park and free, or free now", () => {
 test("with the Windows free, the only button brings it back to work", () => {
   const html = controls(known(free));
   expect(buttons(html)).toEqual(["Religar o Windows"]);
-  expect(html).toContain("O Windows está livre · 3 sessões guardadas.");
+  expect(html).toContain("O Windows está livre · 3 agentes guardados.");
   expect(html).not.toContain("Liberar");
 });
 
@@ -137,39 +137,42 @@ test("while it runs, each step shows its state, and only Cancelar is offered", (
   const events: ModeEvent[] = [
     { kind: "plan", steps: ["resumeSessions", "releaseSeats"] },
     { kind: "step", step: "resumeSessions", state: { is: "running", text: null } },
-    { kind: "output", step: "resumeSessions", text: "retomada: side-project-b1" },
+    { kind: "output", step: "resumeSessions", text: "retomado: side-project-b1" },
   ];
   const html = controls(known(free), {
     running: true,
     progress: events.reduce(advance, startProgress),
   });
   expect(buttons(html)).toEqual(["Cancelar"]);
-  expect(html).toContain("Retomar as sessões");
+  expect(html).toContain("Retomar os agentes");
   expect(html).toContain('data-state="running"');
   expect(html).toContain('data-state="waiting"');
-  expect(html).toContain("retomada: side-project-b1");
+  expect(html).toContain("retomado: side-project-b1");
 });
 
 test("the end says how it went, and a problem is said in red", () => {
   const ok = advance(startProgress, {
     kind: "finished",
     ok: true,
-    message: "O Windows voltou ao trabalho: 2 sessões retomadas",
+    message: "O Windows voltou ao trabalho: 2 agentes retomados",
   });
   expect(controls(known(working), { progress: ok })).toContain(
-    '<p class="done-line" role="status">O Windows voltou ao trabalho: 2 sessões retomadas</p>',
+    '<p class="done-line" role="status">O Windows voltou ao trabalho: 2 agentes retomados</p>',
   );
   const bad = advance(startProgress, {
     kind: "finished",
     ok: false,
-    message: "Cancelado: nenhuma sessão foi parada",
+    message: "Cancelado: nenhum agente foi parado",
   });
   expect(controls(known(working), { progress: bad })).toContain(
     '<p class="problem" role="status">Cancelado',
   );
   expect(
-    controls({ state: "unreadable", problem: "Não consegui ler o diário do modo jogo (x)." }),
-  ).toContain('<p class="problem">Não consegui ler o diário do modo jogo (x).</p>');
+    controls({
+      state: "unreadable",
+      problem: "Não consegui ler o diário de quem está estacionado (x).",
+    }),
+  ).toContain('<p class="problem">Não consegui ler o diário de quem está estacionado (x).</p>');
   expect(controls({ state: "reading" })).toContain("Vendo se o Windows está livre…");
 });
 

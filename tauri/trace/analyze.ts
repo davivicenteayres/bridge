@@ -70,6 +70,32 @@ export const LIMITS: Limits = {
   warmTaskMs: 100,
 };
 
+export const WARM_UP_LIMITS: Limits = {
+  ...LIMITS,
+  clickToFrameMs: Infinity,
+  settledMs: Infinity,
+  longTasks: Infinity,
+  droppedFrames: Infinity,
+  warmReadyMs: Infinity,
+  warmTaskMs: Infinity,
+};
+
+export function warmUpSummary(report: Report): string {
+  const over = judge(report, LIMITS);
+  return [
+    "### Trace de aquecimento: a primeira passagem nesta máquina",
+    "",
+    "Não reprova por tempo; os três que contam vêm depois, com os tetos de sempre.",
+    "",
+    "| Passo | Do clique ao quadro (ms) | Até o fim da animação (ms) |",
+    "|---|---|---|",
+    ...report.steps.map((each) => `| ${each.step} | ${each.ms} | ${each.settledMs} |`),
+    "",
+    over.length === 0 ? "Nenhum número passou do teto." : `Passaria do teto em: ${over.join(" ")}`,
+    "",
+  ].join("\n");
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -225,7 +251,7 @@ export function reportFromLog(text: string): Report | null {
   }
 }
 
-const WARM_NAMES = { presets: "a Presets", sheet: "a folha Nova sessão" } as const;
+const WARM_NAMES = { presets: "a Presets", sheet: "a folha Novo agente" } as const;
 
 function warmWords(name: keyof typeof WARM_NAMES, mark: WarmMark | null, warm: WarmUps): string {
   if (mark === null) return `${WARM_NAMES[name]} não aqueceu`;
@@ -254,7 +280,7 @@ function within(task: LongTask, mark: WarmMark | null): boolean {
 export function taskPlace(task: LongTask, warm: WarmUps): string {
   if (task.step !== null) return `no passo ${task.step}`;
   if (within(task, warm.presets)) return "no aquecimento da Presets";
-  if (within(task, warm.sheet)) return "no aquecimento da folha Nova sessão";
+  if (within(task, warm.sheet)) return "no aquecimento da folha Novo agente";
   if (warm.firstFrameMs !== null && task.startMs < warm.firstFrameMs)
     return "antes do 1º quadro da página";
   if (task.startMs < warm.routeFromMs) return "antes do roteiro";

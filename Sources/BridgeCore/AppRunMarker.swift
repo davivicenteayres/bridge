@@ -25,13 +25,14 @@ public struct AppRunMarker: Sendable {
         return previous.map(Self.previousLine)
     }
 
-    public func closing(_ reason: String) {
-        guard var run = read() else { return }
+    public func closing(_ reason: String, pid: Int32 = ProcessInfo.processInfo.processIdentifier) {
+        guard var run = read(), run.pid == pid else { return }
         run.closedBy = reason
         write(run)
     }
 
-    public func closed() {
+    public func closed(pid: Int32 = ProcessInfo.processInfo.processIdentifier) {
+        guard read()?.pid == pid else { return }
         try? FileManager.default.removeItem(at: url)
     }
 

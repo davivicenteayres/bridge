@@ -23,6 +23,7 @@ const live: MacView = {
   seen: "agora",
   settings: {
     windowsHello: null,
+    defaultFolder: null,
     liveCrossing: true,
     stayHere: [],
     projectFolders: [
@@ -34,8 +35,8 @@ const live: MacView = {
   stuck: [],
 };
 
-const pasted = "kiwi join kc-abc-def --nick b1 --invite eyJyb29tIjoieCJ9";
-const filled: StartForm = { ...firstForm(live), invite: pasted };
+const said = "Confere o teste";
+const filled: StartForm = { ...firstForm(live), message: said };
 const idle: StartState = { opening: false, problem: null };
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -61,7 +62,13 @@ test("the button shows only with a live link, a preset the Mac opens from outsid
   expect(
     canStart({
       ...live,
-      settings: { windowsHello: null, liveCrossing: true, stayHere: [], projectFolders: [] },
+      settings: {
+        windowsHello: null,
+        defaultFolder: null,
+        liveCrossing: true,
+        stayHere: [],
+        projectFolders: [],
+      },
     }),
   ).toBe(false);
 });
@@ -71,12 +78,12 @@ test("the sheet starts on the first preset and project, with the name automatic"
     preset: "builder",
     project: "side-project",
     name: "",
-    nick: "",
-    invite: "",
+    message: "",
   });
   const html = plain(card(firstForm(live)));
-  for (const words of [startTexts.title, "Builder", "work/web-server", startTexts.inviteNote])
+  for (const words of [startTexts.title, "Builder", "work/web-server", startTexts.messageNote])
     expect(html).toContain(words);
+  expect(html).not.toMatch(/canal|convite/i);
   expect(card(firstForm(live))).toContain('placeholder="automático"');
 });
 
@@ -85,6 +92,7 @@ test("the sheet never shows a Mac path, only the project", () => {
     ...live,
     settings: {
       windowsHello: null,
+      defaultFolder: null,
       liveCrossing: true,
       stayHere: [],
       projectFolders: [{ project: "side-project", folder: "side-project" }],
@@ -94,28 +102,25 @@ test("the sheet never shows a Mac path, only the project", () => {
   expect(card(filled)).not.toContain("folder");
 });
 
-test("Abrir waits for the invite and a good name and nick", () => {
+test("Abrir waits for a good name, and the message may stay empty", () => {
   const disabled = (form: StartForm) =>
     /<button[^>]*disabled=""[^>]*>Abrir<\/button>/.test(card(form));
-  expect(disabled(firstForm(live))).toBe(true);
+  expect(disabled(firstForm(live))).toBe(false);
   expect(disabled(filled)).toBe(false);
   expect(disabled({ ...filled, name: "-rf" })).toBe(true);
   expect(disabled({ ...filled, name: ".hidden" })).toBe(true);
   expect(disabled({ ...filled, name: "a/b" })).toBe(true);
   expect(disabled({ ...filled, name: "b1-side-project" })).toBe(false);
-  expect(disabled({ ...filled, nick: "B1" })).toBe(true);
   expect(disabled({ ...filled, preset: "plan" })).toBe(true);
   expect(disabled({ ...filled, project: "elsewhere" })).toBe(true);
   expect(card(filled, { opening: true, problem: null })).toMatch(/disabled=""[^>]*>Abrir</);
 });
 
 test("each problem is said in the sheet, the core's one first", () => {
-  expect(formProblem(firstForm(live))).toBe(startTexts.noInvite);
-  expect(plain(card(firstForm(live)))).not.toContain(startTexts.noInvite);
+  expect(formProblem(firstForm(live))).toBeNull();
   expect(formProblem({ ...filled, name: "a b" })).toBe(startTexts.badName);
   expect(plain(card({ ...filled, name: "a b" }))).toContain(startTexts.badName);
-  expect(formProblem({ ...filled, nick: "b_1" })).toBe(startTexts.badNick);
-  const core = "O código do canal no convite não está certo.";
+  const core = "A mensagem passou de 4000 caracteres.";
   expect(plain(card(filled, { opening: false, problem: core }))).toContain(core);
 });
 
@@ -136,9 +141,9 @@ const starting = (over: Partial<MacStarting> = {}): MacStarting => ({
   ...over,
 });
 
-test("the Mac card has + Sessão only when the Mac can open one", () => {
+test("the Mac card has + Agente only when the Mac can open one", () => {
   const button =
-    /<button[^>]*class="capsule add"[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Sessão<\/button>/;
+    /<button[^>]*class="capsule add"[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Agente<\/button>/;
   const open = renderToStaticMarkup(<AwayCard computer="mac" mac={live} start={starting()} />);
   expect(open).toMatch(button);
   expect(open).not.toMatch(/[⚡🔒＋]/u);
@@ -158,15 +163,15 @@ test("the Mac card has + Sessão only when the Mac can open one", () => {
       <AwayCard computer="mac" mac={live} start={starting({ opening: true })} />,
     ),
   ).toMatch(
-    /<button[^>]*disabled=""[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Sessão<\/button>/,
+    /<button[^>]*disabled=""[^>]*><svg class="symbol-icon plus"[^>]*>.*?<\/svg> (?:<!-- -->)?Agente<\/button>/,
   );
 });
 
 test("after it opens, the card says so in the Mac's words", () => {
   const html = renderToStaticMarkup(
-    <AwayCard computer="mac" mac={live} start={starting({ note: "A sessão abriu." })} />,
+    <AwayCard computer="mac" mac={live} start={starting({ note: "O agente abriu." })} />,
   );
-  expect(html).toContain('<p class="done-line small" role="status">A sessão abriu.</p>');
+  expect(html).toContain('<p class="done-line small" role="status">O agente abriu.</p>');
 });
 
 const answering = (answer: Awaited<ReturnType<StartSource["start"]>>): StartSource => ({
@@ -174,10 +179,10 @@ const answering = (answer: Awaited<ReturnType<StartSource["start"]>>): StartSour
 });
 
 test("opening closes the sheet; a refusal or a failure keeps it open with the reason", async () => {
-  expect(await startOutcome(filled, answering({ opened: true, note: "A sessão abriu." }))).toEqual({
+  expect(await startOutcome(filled, answering({ opened: true, note: "O agente abriu." }))).toEqual({
     sheet: false,
     problem: null,
-    note: "A sessão abriu.",
+    note: "O agente abriu.",
   });
   expect(
     await startOutcome(filled, answering({ opened: false, note: "Recusado no Mac." })),
@@ -200,15 +205,26 @@ test("a form with a problem never reaches the Mac", async () => {
       return Promise.resolve({ opened: true, note: "" });
     },
   };
-  expect(await startOutcome({ ...filled, invite: " " }, counting)).toEqual({
-    sheet: true,
-    problem: startTexts.noInvite,
-    note: null,
-  });
   expect(await startOutcome({ ...filled, name: "-rf" }, counting)).toEqual({
     sheet: true,
     problem: startTexts.badName,
     note: null,
   });
   expect(asked).toBe(0);
+  expect((await startOutcome({ ...filled, message: " " }, counting)).sheet).toBe(false);
+  expect(asked).toBe(1);
+});
+
+test("the standard folder of the Mac comes first, and an old Mac does not offer it", () => {
+  const mac: MacView = {
+    ...live,
+    settings: live.settings && { ...live.settings, projectFolders: [], defaultFolder: "Bridge" },
+  };
+  expect(canStart(mac)).toBe(true);
+  const form = firstForm(mac);
+  expect(form.project).toBe("");
+  expect(offered(mac, form)).toBe(true);
+  expect(plain(card(form, idle, mac))).toContain("Pasta padrão (Bridge)");
+  expect(offered(live, form)).toBe(false);
+  expect(plain(card(firstForm(live)))).not.toContain("Pasta padrão");
 });

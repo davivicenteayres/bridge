@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import {
   LIMITS,
+  WARM_UP_LIMITS,
   judge,
   parseGlass,
   parseReport,
   reportFromLog,
   summary,
   taskPlace,
+  warmUpSummary,
   warmLine,
   type Report,
 } from "./analyze.ts";
@@ -97,6 +99,39 @@ test("within the limits passes, and each number over says which and by how much"
   ]);
 });
 
+test("the warm-up trace never fails for a time, and still fails for an empty route or the wrong conditions", () => {
+  const slow: Report = {
+    ...good,
+    steps: [{ step: "aba Pedidos", ms: 514, scriptMs: 9, settledMs: 886, droppedFrames: 9 }],
+    longTasks: [
+      { ms: 460, startMs: 1600, step: "aba Pedidos" },
+      { ms: 145, startMs: 1265, step: null },
+      { ms: 90, startMs: 2600, step: null },
+    ],
+    droppedFrames: 40,
+  };
+  expect(judge(slow, WARM_UP_LIMITS)).toEqual([]);
+  expect(judge(slow, LIMITS)).toHaveLength(5);
+  expect(judge({ ...slow, steps: [], frames: 0 }, WARM_UP_LIMITS)).toHaveLength(1);
+  expect(
+    judge(
+      { ...slow, reducedMotion: true, windowGlass: "mica", idleAnimations: 1 },
+      WARM_UP_LIMITS,
+      {
+        motion: "required",
+        glass: "nenhum",
+      },
+    ),
+  ).toHaveLength(3);
+});
+
+test("the warm-up writes its numbers for the run summary, and what would be over the limit", () => {
+  expect(warmUpSummary(good)).toContain("| aba Ponte | 24 | 300 |");
+  expect(warmUpSummary(good)).toContain("Nenhum número passou do teto.");
+  const slow = { ...good, steps: good.steps.map((each) => ({ ...each, ms: 80 })) };
+  expect(warmUpSummary(slow)).toContain("Passaria do teto em: aba Ponte levou 80 ms");
+});
+
 test("an empty route never passes", () => {
   expect(judge({ ...good, steps: [], frames: 0 })).toEqual([
     "o roteiro não trouxe nenhum passo ou nenhum quadro.",
@@ -119,7 +154,7 @@ test("the summary says each number in words", () => {
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: nem o sistema nem o Movimento da Bridge pediram menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
-    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Novo agente de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   ]);
 });
 
@@ -169,7 +204,7 @@ test("each glass is judged against the glass the script asked for", () => {
 
 test("the warm-ups are read whole and said in words, inside or outside the route", () => {
   expect(summary(good)).toContain(
-    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Nova sessão de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Novo agente de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   );
   const late = {
     ...good.warmUps,
@@ -177,7 +212,7 @@ test("the warm-ups are read whole and said in words, inside or outside the route
     routeFromMs: 1700,
   };
   expect(warmLine(late)).toContain(
-    "a folha Nova sessão de 1980 a 2010 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), dentro do roteiro, numa pausa entre passos",
+    "a folha Novo agente de 1980 a 2010 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), dentro do roteiro, numa pausa entre passos",
   );
   expect(
     warmLine({ ...late, sheet: { fromMs: 1980, commitMs: 1995, toMs: 2010, step: "aba Ponte" } }),
@@ -208,7 +243,7 @@ test("the warm-ups must both be done within 3 s of the page's first frame, or th
   expect(judge({ ...good, warmUps: lateButQuick })).toEqual([]);
   const slow = { ...good.warmUps, sheet: { fromMs: 4050, commitMs: 4085, toMs: 4120, step: null } };
   expect(judge({ ...good, warmUps: slow })).toEqual([
-    "a folha Nova sessão terminou de aquecer 3020 ms depois do 1º quadro da página (aos 4120 ms da abertura), o teto é 3000.",
+    "a folha Novo agente terminou de aquecer 3020 ms depois do 1º quadro da página (aos 4120 ms da abertura), o teto é 3000.",
   ]);
   const unknown = {
     ...good.warmUps,
@@ -216,7 +251,7 @@ test("the warm-ups must both be done within 3 s of the page's first frame, or th
     sheet: { fromMs: 2950, commitMs: 2985, toMs: 3020, step: null },
   };
   expect(judge({ ...good, warmUps: unknown })).toEqual([
-    "a folha Nova sessão terminou de aquecer 3020 ms depois do 1º quadro da página (aos 3020 ms da abertura), o teto é 3000.",
+    "a folha Novo agente terminou de aquecer 3020 ms depois do 1º quadro da página (aos 3020 ms da abertura), o teto é 3000.",
   ]);
   expect(warmLine(unknown)).toContain("a página não disse quando fez o 1º quadro");
   expect(parseReport({ ...good, warmUps: { ...good.warmUps, firstFrameMs: -1 } })).toBeNull();
@@ -231,7 +266,7 @@ test("a long task is placed where it fell: a step, a warm-up, before the route, 
     taskPlace({ ms: 60, startMs, step }, warm);
   expect(at(1600, "aba Ponte")).toBe("no passo aba Ponte");
   expect(at(1200)).toBe("no aquecimento da Presets");
-  expect(at(1250)).toBe("no aquecimento da folha Nova sessão");
+  expect(at(1250)).toBe("no aquecimento da folha Novo agente");
   expect(at(800)).toBe("antes do 1º quadro da página");
   expect(at(1350)).toBe("antes do roteiro");
   expect(at(5000)).toBe("no roteiro, entre passos");
@@ -254,7 +289,7 @@ test("the one long task allowed counts everything but the warm-ups, and a warm-u
     "2 tarefas acima de 50 ms fora dos aquecimentos, o teto é 1.",
   ]);
   expect(judge({ ...good, longTasks: [longTaskAt(1265, 130)] })).toEqual([
-    "uma tarefa de 130 ms no aquecimento da folha Nova sessão, o teto do aquecimento é 100.",
+    "uma tarefa de 130 ms no aquecimento da folha Novo agente, o teto do aquecimento é 100.",
   ]);
   expect(LIMITS.warmTaskMs).toBe(100);
 });

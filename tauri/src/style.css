@@ -608,6 +608,18 @@ dialog > .window-buttons {
   white-space: nowrap;
 }
 
+.token .middle-name {
+  position: relative;
+  display: flex;
+  white-space: pre;
+}
+
+.name-start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .token small {
   line-height: 1.25;
 }
@@ -1054,6 +1066,7 @@ dialog > .window-buttons {
 .start-field input,
 .start-field select,
 .start-field textarea,
+.message-balloon textarea,
 .theme-side-head input,
 .text-size {
   font: inherit;
@@ -1070,6 +1083,7 @@ dialog > .window-buttons {
 .start-field input:focus-visible,
 .start-field select:focus-visible,
 .start-field textarea:focus-visible,
+.message-balloon textarea:focus-visible,
 .text-size:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
@@ -1459,10 +1473,9 @@ dialog > .window-buttons {
 }
 
 .free-menu .button-icon {
-  width: 16px;
-  height: 11px;
+  width: 15px;
+  height: 15px;
   flex: none;
-  fill: currentColor;
 }
 
 .free-menu .menu-arrow {
@@ -1573,6 +1586,29 @@ dialog > .window-buttons {
   font-weight: 600;
 }
 
+.approval-message {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow-y: auto;
+  border-radius: var(--corner-control);
+  background: var(--fill);
+  font: inherit;
+  font-size: var(--text-callout);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.approval-message::-webkit-scrollbar {
+  width: 10px;
+}
+
+.approval-message::-webkit-scrollbar-thumb {
+  border-radius: var(--corner-control);
+  background: var(--tertiary);
+}
+
 .approval-detail ul {
   margin: 4px 0 0;
   padding-left: 18px;
@@ -1603,10 +1639,10 @@ dialog > .window-buttons {
 }
 
 .history-icon {
-  width: 18px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  fill: var(--purple);
+  color: var(--purple);
 }
 
 .history-summary {
@@ -1901,4 +1937,63 @@ dialog > .window-buttons {
   visibility: hidden;
   pointer-events: none;
   contain: strict;
+}
+
+.folder-row .mono,
+.folder-row input {
+  overflow-wrap: anywhere;
+}
+
+.folder-row input {
+  width: 100%;
+}
+
+.folder-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.message-balloon {
+  display: grid;
+  scroll-margin-block: 48px;
+  gap: 8px;
+  margin: 10px 0 4px 48px;
+  padding: 12px;
+  border-radius: var(--corner-menu);
+  background: var(--glass);
+  box-shadow: 0 6px 18px var(--glass-shadow);
+}
+
+.message-balloon[hidden] {
+  display: none;
+}
+
+.message-balloon textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.message-answer {
+  min-height: 1.3em;
+  margin: 0;
+}
+
+.message-answer.good {
+  color: var(--green-text);
+}
+
+.message-answer.waiting {
+  color: var(--orange-text);
+}
+
+.message-answer.bad {
+  color: var(--red-text);
+}
+
+.message-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

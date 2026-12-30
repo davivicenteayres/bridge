@@ -6,13 +6,18 @@ export type Approval = {
   action: string;
   what: string;
   summary: string[];
+  confirms: string[];
+  message: string | null;
   secondsLeft: number;
   signing: boolean;
 };
 
 export const approvalTexts = {
   why: "Pedido pelo elo. Aprove só se foi você que pediu.",
+  confirms: "Você também aprova:",
   macSays: "O que o Mac diz que vai acontecer:",
+  message: (action: string, characters: number) =>
+    `${action === "session.start" ? "Mensagem inicial" : "Mensagem"}, ${characters === 1 ? "1 caractere" : `${characters} caracteres`}:`,
   signing: "Esperando o Windows Hello…",
   approve: "Aprovar com o Windows Hello",
   refuse: "Recusar",
@@ -24,6 +29,8 @@ export function parseApproval(value: unknown): Approval | null {
   const action: unknown = Reflect.get(value, "action");
   const what: unknown = Reflect.get(value, "what");
   const summary: unknown = Reflect.get(value, "summary");
+  const confirms: unknown = Reflect.get(value, "confirms");
+  const message: unknown = Reflect.get(value, "message");
   const secondsLeft: unknown = Reflect.get(value, "secondsLeft");
   const signing: unknown = Reflect.get(value, "signing");
   if (
@@ -33,12 +40,15 @@ export function parseApproval(value: unknown): Approval | null {
     what === "" ||
     !Array.isArray(summary) ||
     !summary.every((line): line is string => typeof line === "string") ||
+    !Array.isArray(confirms) ||
+    !confirms.every((line): line is string => typeof line === "string") ||
+    (message !== null && typeof message !== "string") ||
     typeof secondsLeft !== "number" ||
     typeof signing !== "boolean"
   ) {
     return null;
   }
-  return { id, action, what, summary, secondsLeft, signing };
+  return { id, action, what, summary, confirms, message, secondsLeft, signing };
 }
 
 export function leftLine(seconds: number): string {

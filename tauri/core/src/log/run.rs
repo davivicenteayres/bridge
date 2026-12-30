@@ -1,8 +1,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -21,12 +22,14 @@ pub struct AppRun {
 
 pub struct AppRunMarker {
     path: PathBuf,
+    opened_by: AtomicU32,
 }
 
 impl AppRunMarker {
     pub fn new(folder: &Path) -> Self {
         Self {
             path: folder.join("aberta-tauri.json"),
+            opened_by: AtomicU32::new(0),
         }
     }
 
@@ -40,6 +43,7 @@ impl AppRunMarker {
 
     pub fn opened_after(&self, pid: u32, now: SystemTime) -> Option<AppRun> {
         let previous = self.read();
+        self.opened_by.store(pid, Ordering::SeqCst);
         let since_epoch = now.duration_since(UNIX_EPOCH).unwrap_or_default();
         self.write(&AppRun {
             pid,
@@ -50,14 +54,21 @@ impl AppRunMarker {
     }
 
     pub fn closing(&self, reason: &str) {
-        if let Some(mut run) = self.read() {
+        if let Some(mut run) = self.own_run() {
             run.closed_by = Some(reason.to_owned());
             self.write(&run);
         }
     }
 
     pub fn closed(&self) {
-        fs::remove_file(&self.path).ok();
+        if self.own_run().is_some() {
+            fs::remove_file(&self.path).ok();
+        }
+    }
+
+    fn own_run(&self) -> Option<AppRun> {
+        let pid = self.opened_by.load(Ordering::SeqCst);
+        self.read().filter(|run| run.pid == pid)
     }
 
     pub fn read(&self) -> Option<AppRun> {
@@ -88,7 +99,7 @@ impl AppRunMarker {
 pub struct AppLog {
     log: Arc<BridgeLog>,
     marker: Option<AppRunMarker>,
-    closing: Mutex<bool>,
+    closing: Mutex<Option<Instant>>,
 }
 
 impl AppLog {
@@ -109,7 +120,7 @@ impl AppLog {
         Self {
             log,
             marker,
-            closing: Mutex::new(false),
+            closing: Mutex::new(None),
         }
     }
 
@@ -119,10 +130,10 @@ impl AppLog {
 
     pub fn closing(&self, reason: &str, level: Level) -> bool {
         let mut closing = self.closing.lock().unwrap_or_else(PoisonError::into_inner);
-        if *closing {
+        if closing.is_some() {
             return false;
         }
-        *closing = true;
+        *closing = Some(Instant::now());
         let reason = self.log.clean(reason);
         self.log
             .write(level, Area::App, &format!("Fechando: {reason}."));
@@ -146,7 +157,12 @@ impl AppLog {
     }
 
     pub fn closed(&self) {
-        self.log.write(Level::Info, Area::App, "Fechou.");
+        let asked = *self.closing.lock().unwrap_or_else(PoisonError::into_inner);
+        let line = asked.map_or_else(
+            || "Fechou.".to_owned(),
+            |asked| format!("Fechou em {} ms.", asked.elapsed().as_millis()),
+        );
+        self.log.write(Level::Info, Area::App, &line);
         if let Some(marker) = &self.marker {
             marker.closed();
         }
@@ -220,6 +236,24 @@ mod tests {
         marker.closing("pânico: quebrou");
         let mode = fs::metadata(marker.path()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+        fs::remove_dir_all(folder).ok();
+    }
+
+    #[test]
+    fn an_opening_that_ends_late_leaves_the_record_of_the_next_one_alone() {
+        let folder = folder();
+        let first = AppRunMarker::new(&folder);
+        first.opened(100, UNIX_EPOCH);
+        let second = AppRunMarker::new(&folder);
+        second.opened(200, UNIX_EPOCH);
+        first.closing("sair");
+        first.closed();
+        let run = second.read();
+        assert_eq!(run.as_ref().map(|run| run.pid), Some(200));
+        assert_eq!(run.and_then(|run| run.closed_by), None);
+        second.closing("sair");
+        second.closed();
+        assert!(!second.path().exists());
         fs::remove_dir_all(folder).ok();
     }
 
@@ -311,13 +345,16 @@ mod tests {
         assert!(app.closing("sinal SIGTERM", Level::Info));
         assert!(!app.closing("sair", Level::Info));
         app.closed();
-        assert_eq!(
-            lines(&folder),
-            [
-                "info app: Bridge 0.1.0 no Mac abriu (pid 100).",
-                "info app: Fechando: sinal SIGTERM.",
-                "info app: Fechou.",
-            ]
+        let lines = lines(&folder);
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert_eq!(lines[0], "info app: Bridge 0.1.0 no Mac abriu (pid 100).");
+        assert_eq!(lines[1], "info app: Fechando: sinal SIGTERM.");
+        let took = lines[2]
+            .strip_prefix("info app: Fechou em ")
+            .and_then(|rest| rest.strip_suffix(" ms."));
+        assert!(
+            took.is_some_and(|ms| ms.parse::<u64>().is_ok()),
+            "{lines:?}"
         );
         assert!(!AppRunMarker::new(&folder).path().exists());
         fs::remove_dir_all(folder).ok();

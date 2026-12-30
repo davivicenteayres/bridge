@@ -2,8 +2,7 @@ import BridgeCore
 import SwiftUI
 
 struct PresetsView: View {
-    @Environment(AppModel.self) private var model
-    @State private var editor = PresetEditor(presets: Preset.builtIns)
+    @Bindable var model: AppModel
     @State private var problem: String?
     @State private var pendingLeave: PendingLeave?
     @State private var confirmingSkip = false
@@ -16,6 +15,11 @@ struct PresetsView: View {
     }
 
     private var store: PresetStore { model.service.presetStore }
+
+    private var editor: PresetEditor {
+        get { model.presetEditor }
+        nonmutating set { model.presetEditor = newValue }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -96,9 +100,9 @@ struct PresetsView: View {
             }
             row("Nome e atalho") {
                 HStack(spacing: 10) {
-                    TextField("Nome", text: $editor.draft.name)
+                    TextField("Nome", text: $model.presetEditor.draft.name)
                         .textFieldStyle(.roundedBorder).frame(width: 220)
-                    TextField("atalho", text: $editor.draft.shortcut)
+                    TextField("atalho", text: $model.presetEditor.draft.shortcut)
                         .textFieldStyle(.roundedBorder).frame(width: 80)
                         .scaledFont(.body) { $0.monospaced() }
                     Text(shortcutHint).scaledFont(.callout).foregroundStyle(.secondary)
@@ -115,7 +119,7 @@ struct PresetsView: View {
             }
             row("Modelo") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("Modelo", selection: $editor.draft.model) {
+                    Picker("Modelo", selection: $model.presetEditor.draft.model) {
                         ForEach(model.models.models) { Text($0.label).tag($0.family) }
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -127,15 +131,15 @@ struct PresetsView: View {
                 }
             }
             row("Esforço", "o quanto ele pensa") {
-                Picker("Esforço", selection: $editor.draft.effort) {
+                Picker("Esforço", selection: $model.presetEditor.draft.effort) {
                     ForEach(model.models.efforts(editor.draft.model, keeping: editor.draft.effort), id: \.self) { Text($0.shortLabel).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            row("Janela de contexto", "quando resumir a conversa") { WindowSlider(tokens: $editor.draft.contextWindow) }
+            row("Janela de contexto", "quando resumir a conversa") { WindowSlider(tokens: $model.presetEditor.draft.contextWindow) }
             row("Ferramentas", editor.draft.tools == .lean ? "menos ferramentas, mais rápido e barato" : "tudo que o Claude Code tem") {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("Ferramentas", selection: $editor.draft.tools) {
+                    Picker("Ferramentas", selection: $model.presetEditor.draft.tools) {
                         Text("Enxuto").tag(PresetTools.lean)
                         Text("Completo").tag(PresetTools.full)
                     }
@@ -159,16 +163,34 @@ struct PresetsView: View {
                         Text(
                             editor.draft.skipPermissions
                                 ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
-                                : "O agente pergunta antes de rodar comandos e mudar arquivos."
+                                : "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide."
                         )
                         .scaledFont(.callout)
                         .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
                     }
                 }
             }
+            row("Arquivos de fora", "o resto da sua pasta de usuário") {
+                HStack(alignment: .top, spacing: 12) {
+                    Toggle(
+                        ReadOutsideTexts.name,
+                        isOn: Binding(
+                            get: { editor.draft.readOutside || editor.draft.skipPermissions }, set: { editor.draft.readOutside = $0 })
+                    )
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(editor.draft.skipPermissions)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ReadOutsideTexts.name).bold()
+                        Text(ReadOutsideTexts.says(editor.draft))
+                            .scaledFont(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .id("read-outside")
             row("Pelo Windows", "elo com o Windows") {
                 HStack(alignment: .top, spacing: 12) {
-                    Toggle(EloSessionTexts.presetSwitch, isOn: $editor.draft.openFromOutside)
+                    Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.openFromOutside)
                         .toggleStyle(.switch).labelsHidden()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(EloSessionTexts.presetSwitch).bold()
@@ -178,8 +200,8 @@ struct PresetsView: View {
                     }
                 }
             }
-            row("Instruções extras", "o que ele ouve ao nascer") {
-                TextEditor(text: $editor.draft.extraInstructions)
+            row("Instruções extras", "o que ele ouve ao nascer", divider: model.channelsConnected) {
+                TextEditor(text: $model.presetEditor.draft.extraInstructions)
                     .scaledFont(.body)
                     .scrollContentBackground(.hidden)
                     .padding(8)
@@ -188,14 +210,16 @@ struct PresetsView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                     .accessibilityLabel("Instruções extras")
             }
-            row("No Channels", "opcional", divider: false) {
-                HStack(spacing: 12) {
-                    Picker("No Channels", selection: $editor.draft.channelsRole) {
-                        Text("Nenhuma").tag(String?.none)
-                        ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
+            if model.channelsConnected {
+                row("No Channels", "opcional", divider: false) {
+                    HStack(spacing: 12) {
+                        Picker("No Channels", selection: $model.presetEditor.draft.channelsRole) {
+                            Text("Nenhuma").tag(String?.none)
+                            ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
+                        }
+                        .labelsHidden().frame(width: 220)
+                        Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
                     }
-                    .labelsHidden().frame(width: 220)
-                    Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
@@ -254,7 +278,7 @@ struct PresetsView: View {
         let s = editor.draft.shortcut
         if s.isEmpty { return "sem atalho" }
         if s == "lead" { return "o lead é um só" }
-        return "os agentes viram \(s)1, \(s)2, \(s)3…"
+        return "os agentes viram \(s)-1, \(s)-2, \(s)-3…"
     }
 
     private func row<Content: View>(_ title: String, _ hint: String? = nil, divider: Bool = true, @ViewBuilder content: () -> Content) -> some View {
@@ -277,7 +301,7 @@ struct PresetsView: View {
 
     private func load() {
         do {
-            editor.reload(try store.load())
+            editor.refresh(try store.load())
             problem = nil
         } catch {
             problem = error.description

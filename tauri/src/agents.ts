@@ -1,3 +1,4 @@
+import { sendMessage, type SendMessage } from "./sessions/message.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { answerKey, changeWatcher, failedKey } from "./changes.ts";
@@ -7,6 +8,7 @@ import { documentPage, lookWhileShown, type Page } from "./shell/looking.ts";
 import { useRefresh } from "./shell/refresh.ts";
 
 export const shownValues = [
+  "ready",
   "working",
   "waiting",
   "needsYou",
@@ -260,6 +262,7 @@ export function moodOf(shown: Shown): Mood {
       return "working";
     case "needsYou":
       return "needsYou";
+    case "ready":
     case "asleep":
     case "stopped":
     case "failed":
@@ -270,6 +273,8 @@ export function moodOf(shown: Shown): Mood {
 
 export function shownWords(shown: Shown): string {
   switch (shown) {
+    case "ready":
+      return "pronto";
     case "working":
       return "trabalhando";
     case "waiting":
@@ -279,12 +284,16 @@ export function shownWords(shown: Shown): string {
     case "asleep":
       return "dormindo";
     case "stopped":
-      return "parada";
+      return "parado";
     case "failed":
       return "falhou";
     case "unknown":
       return "sem estado";
   }
+}
+
+export function shownHint(shown: Shown): string | undefined {
+  return shown === "ready" ? "Aberto, esperando a primeira mensagem." : undefined;
 }
 
 export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
@@ -295,6 +304,7 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
       return "orange";
     case "failed":
       return "red";
+    case "ready":
     case "waiting":
     case "asleep":
     case "stopped":
@@ -304,9 +314,9 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
 }
 
 export function sessionCount(background: number, terminal: number): string {
-  const sessions = background === 1 ? "1 sessão" : `${background} sessões`;
+  const sessions = background === 1 ? "1 agente" : `${background} agentes`;
   if (terminal > 0) return `${sessions} · ${terminal} num terminal`;
-  return background === 0 ? "nenhuma sessão" : sessions;
+  return background === 0 ? "nenhum agente" : sessions;
 }
 
 export type Tally = { name: string; agents: number };
@@ -327,7 +337,7 @@ export function copyChoices(line: AgentLine): Copy[] {
   const choices: (Copy | null)[] = [
     line.attachCommand ? { label: "Copiar comando de abrir", text: line.attachCommand } : null,
     { label: "Copiar a pasta", text: line.folder },
-    line.sessionId ? { label: "Copiar sessão do Claude", text: line.sessionId } : null,
+    line.sessionId ? { label: "Copiar o id da conversa", text: line.sessionId } : null,
     line.resumeCommand ? { label: "Copiar comando de retomar", text: line.resumeCommand } : null,
   ];
   return choices.filter((choice): choice is Copy => choice !== null);
@@ -339,6 +349,7 @@ export type AgentActions = {
   terminal: (line: AgentLine) => void;
   goToTerminal: (line: AgentLine) => void;
   end: (line: AgentLine) => void;
+  send?: SendMessage;
   confirm: () => void;
   cancel: () => void;
 };
@@ -393,7 +404,10 @@ export function useAgents(
         const note = await run();
         setNotes((now) => ({ ...now, [line.id]: note }));
       } catch (error) {
-        setNotes((now) => ({ ...now, [line.id]: { text: why(error), problem: true } }));
+        setNotes((now) => ({
+          ...now,
+          [line.id]: { text: why(error), problem: true },
+        }));
       } finally {
         setBusy((now) => {
           const next = new Set(now);
@@ -407,11 +421,12 @@ export function useAgents(
   );
 
   const actions: AgentActions = {
+    send: sendMessage,
     resume: (line) => {
       if (line.sessionId)
         void act(line, async () => {
           await invoke("resume_agent", { sessionId: line.sessionId });
-          return { text: "Retomada.", problem: false };
+          return { text: "Retomado.", problem: false };
         });
     },
     terminal: (line) => {
@@ -428,7 +443,9 @@ export function useAgents(
       const sessionId = line.sessionId;
       if (sessionId && line.goesToTerminal)
         void act(line, async () => {
-          const brought: unknown = await invoke("go_to_terminal", { sessionId });
+          const brought: unknown = await invoke("go_to_terminal", {
+            sessionId,
+          });
           return typeof brought === "string"
             ? { text: brought, problem: false }
             : { text: unknownAnswer, problem: true };
@@ -443,10 +460,17 @@ export function useAgents(
           (answer) => {
             const confirmation = parseConfirmation(answer);
             if (confirmation) setAsking({ line, confirmation });
-            else setNotes((now) => ({ ...now, [line.id]: { text: unknownAnswer, problem: true } }));
+            else
+              setNotes((now) => ({
+                ...now,
+                [line.id]: { text: unknownAnswer, problem: true },
+              }));
           },
           (error: unknown) =>
-            setNotes((now) => ({ ...now, [line.id]: { text: why(error), problem: true } })),
+            setNotes((now) => ({
+              ...now,
+              [line.id]: { text: why(error), problem: true },
+            })),
         )
         .finally(() =>
           setBusy((now) => {

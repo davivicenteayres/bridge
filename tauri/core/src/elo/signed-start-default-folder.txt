@@ -1,0 +1,8 @@
+kiwibridge-elo-action-v1
+action:session.start
+folder:default
+message:none
+preset:builder
+mac.name:b-1
+mac.trust:default-folder
+nonce:q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA

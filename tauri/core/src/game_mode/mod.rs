@@ -9,7 +9,9 @@ use crate::history::HistoryStore;
 use crate::parked::{ParkedSeat, ParkedSession, ParkedSessions, ParkedStore};
 use crate::seats::{ChannelSeat, ChannelSeats, SEATS_ARGUMENTS};
 use crate::session_end::SEAT_TOKEN;
-use crate::sessions::checks::{first_line, folder_problem, is_valid_session_id, is_valid_short_id};
+use crate::sessions::checks::{
+    first_line, folder_problem, is_valid_session_id, is_valid_short_id, kept_name_problem,
+};
 use crate::sessions::{
     CopyStop, Kind, Session, SessionError, SessionResume, Sessions, State, Status, Woken,
 };
@@ -19,8 +21,8 @@ mod day_end;
 
 pub use day_end::{DayEnd, DayEndAsk, DayEndStep, MacSide, end_the_day};
 
-pub const RESUME_OPENING: &str = "O Windows voltou do modo jogo.";
-pub const NO_KIWI: &str = "Sem kiwi no Windows: nada acorda as sessões paradas.";
+pub const RESUME_OPENING: &str = "O Windows voltou ao trabalho.";
+pub const NO_KIWI: &str = "Sem kiwi no Windows: nada acorda os agentes parados.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModeTarget {
@@ -63,13 +65,13 @@ pub enum ModeStep {
 impl ModeStep {
     pub const fn title(self) -> &'static str {
         match self {
-            Self::ListSessions => "Ver as sessões abertas",
+            Self::ListSessions => "Ver os agentes abertos",
             Self::WaitTurns => "Esperar os turnos acabarem",
-            Self::HoldSeats => "Segurar os assentos no canal",
-            Self::StopSessions => "Parar as sessões",
+            Self::HoldSeats => "Impedir que acordem sozinhos",
+            Self::StopSessions => "Parar os agentes",
             Self::StopSupervisor => "Liberar a memória do Windows",
-            Self::ResumeSessions => "Retomar as sessões",
-            Self::ReleaseSeats => "Devolver os assentos no canal",
+            Self::ResumeSessions => "Retomar os agentes",
+            Self::ReleaseSeats => "Soltar os agentes segurados",
         }
     }
 
@@ -236,7 +238,7 @@ impl SeatKeeper {
         }
         if !is_valid_session_id(session_id) {
             return Err(SessionError::Invalid(format!(
-                "Sessão inválida: {session_id}"
+                "Agente inválido: {session_id}"
             )));
         }
         let arguments = [
@@ -395,7 +397,7 @@ impl GameMode {
         if let Err(error) = write(history) {
             emit(ModeEvent::Output {
                 step: ModeStep::StopSupervisor,
-                text: format!("não gravei o histórico do modo jogo: {error}"),
+                text: format!("não gravei o histórico: {error}"),
             });
         }
     }
@@ -459,7 +461,7 @@ impl GameMode {
         if alive.is_empty() {
             emit(ModeEvent::Step {
                 step: ModeStep::StopSessions,
-                state: StepState::Skipped("Nenhuma sessão rodando".to_owned()),
+                state: StepState::Skipped("Nenhum agente rodando".to_owned()),
             });
         } else {
             emit(ModeEvent::Step {
@@ -479,7 +481,7 @@ impl GameMode {
             emit(ModeEvent::Step {
                 step: ModeStep::StopSessions,
                 state: if problems.is_empty() {
-                    StepState::Done(Some(format!("{} paradas", alive.len())))
+                    StepState::Done(Some(format!("{} parados", alive.len())))
                 } else {
                     StepState::Warning(problems.join("; "))
                 },
@@ -508,8 +510,8 @@ impl GameMode {
                 "O Windows está livre · {}",
                 plural(
                     parked.sessions.len(),
-                    "sessão guardada",
-                    "sessões guardadas"
+                    "agente guardado",
+                    "agentes guardados"
                 )
             ),
         )
@@ -530,7 +532,7 @@ impl GameMode {
         if watched.is_empty() {
             emit(ModeEvent::Step {
                 step: ModeStep::WaitTurns,
-                state: StepState::Skipped("Nenhuma sessão rodando".to_owned()),
+                state: StepState::Skipped("Nenhum agente rodando".to_owned()),
             });
             return;
         }
@@ -602,7 +604,7 @@ impl GameMode {
         if open.is_empty() {
             emit(ModeEvent::Step {
                 step: ModeStep::HoldSeats,
-                state: StepState::Skipped("Nenhuma sessão aberta".to_owned()),
+                state: StepState::Skipped("Nenhum agente aberto".to_owned()),
             });
             return parked;
         }
@@ -623,7 +625,7 @@ impl GameMode {
                 emit(ModeEvent::Step {
                     step: ModeStep::HoldSeats,
                     state: StepState::Warning(format!(
-                        "Não li os assentos ({error}): o canal pode acordar as sessões paradas."
+                        "Não li os assentos ({error}): o canal pode acordar os agentes parados."
                     )),
                 });
                 return parked;
@@ -661,11 +663,11 @@ impl GameMode {
         }
         let state = if !problems.is_empty() {
             StepState::Warning(format!(
-                "{} (o canal pode acordar essas sessões)",
+                "{} (o canal pode acordar esses agentes)",
                 problems.join("; ")
             ))
         } else if held == 0 {
-            StepState::Skipped("Nenhuma sessão com assento no canal".to_owned())
+            StepState::Skipped("Nada acorda os agentes parados.".to_owned())
         } else {
             StepState::Done(Some(format!("{held} segurados")))
         };
@@ -735,7 +737,7 @@ impl GameMode {
         if let Err(error) = saved {
             return (
                 false,
-                format!("Cancelado, mas não regravei o diário do modo jogo: {error}"),
+                format!("Cancelado, mas não regravei o diário de quem está estacionado: {error}"),
             );
         }
         if !problems.is_empty() {
@@ -751,7 +753,7 @@ impl GameMode {
                 ),
             );
         }
-        (false, "Cancelado: nenhuma sessão foi parada".to_owned())
+        (false, "Cancelado: nenhum agente foi parado".to_owned())
     }
 
     async fn to_code(&self, cancel: &AtomicBool, emit: Emit<'_>) -> (bool, String) {
@@ -760,7 +762,7 @@ impl GameMode {
             Err(error) => return Self::fail(emit, ModeStep::ResumeSessions, error.to_string()),
         };
         let Some(parked) = loaded.filter(|p| !p.sessions.is_empty()) else {
-            let nothing = "Nada guardado do modo jogo".to_owned();
+            let nothing = "Nenhum agente estava estacionado".to_owned();
             emit(ModeEvent::Step {
                 step: ModeStep::ResumeSessions,
                 state: StepState::Skipped(nothing.clone()),
@@ -794,7 +796,10 @@ impl GameMode {
                 folder: Some(session.cwd.clone()),
                 message: session.resume_message(RESUME_OPENING),
                 options: Vec::new(),
-                name: session.name.clone().filter(|name| is_valid_short_id(name)),
+                name: session
+                    .name
+                    .clone()
+                    .filter(|name| kept_name_problem(name).is_none()),
             };
             match self.sessions.wake(&request).await {
                 Ok(Woken::AlreadyRunning(copy)) => {
@@ -819,7 +824,7 @@ impl GameMode {
                 Ok(Woken::Back(started)) => {
                     emit(ModeEvent::Output {
                         step: ModeStep::ResumeSessions,
-                        text: format!("retomada: {}", session.label()),
+                        text: format!("retomado: {}", session.label()),
                     });
                     back_ids.push(session.session_id.clone());
                     let mut returned = session.clone();
@@ -848,7 +853,7 @@ impl GameMode {
             state: if problems.is_empty() {
                 StepState::Done(Some(resumed))
             } else {
-                StepState::Warning(format!("{resumed} retomadas; {}", problems.join("; ")))
+                StepState::Warning(format!("{resumed} retomados; {}", problems.join("; ")))
             },
         });
 
@@ -858,7 +863,7 @@ impl GameMode {
         if seated.is_empty() {
             emit(ModeEvent::Step {
                 step: ModeStep::ReleaseSeats,
-                state: StepState::Skipped("Nenhum assento segurado".to_owned()),
+                state: StepState::Skipped("Nenhum agente segurado".to_owned()),
             });
         } else {
             emit(ModeEvent::Step {
@@ -899,13 +904,13 @@ impl GameMode {
             return (
                 false,
                 format!(
-                    "{} de {} retomadas; {}",
+                    "{} de {} retomados; {}",
                     back.len(),
                     parked.sessions.len(),
                     plural(
                         left.len(),
-                        "sessão não voltou e fica guardada pra tentar de novo",
-                        "sessões não voltaram e ficam guardadas pra tentar de novo",
+                        "agente não voltou e fica guardado pra tentar de novo",
+                        "agentes não voltaram e ficam guardados pra tentar de novo",
                     )
                 ),
             );
@@ -914,7 +919,7 @@ impl GameMode {
             true,
             format!(
                 "O Windows voltou ao trabalho: {}",
-                plural(back.len(), "sessão retomada", "sessões retomadas")
+                plural(back.len(), "agente retomado", "agentes retomados")
             ),
         )
     }

@@ -1,3 +1,4 @@
+use crate::sessions::{SessionError, is_home_folder, needs_bypass_accept, needs_trust};
 use std::time::Duration;
 
 const PERSON: &str = "‹pessoa›";
@@ -51,8 +52,11 @@ pub fn command(executable: &str, arguments: &[String], home: &str) -> String {
     let mut parts = vec![program_name(executable).to_owned()];
     let mut words = 0;
     let mut saw_flag = false;
-    for argument in arguments {
-        if is_flag(argument) {
+    let opens = arguments.iter().any(|argument| argument == "--bg");
+    for (at, argument) in arguments.iter().enumerate() {
+        if opens && at + 1 == arguments.len() && !is_flag(argument) {
+            parts.push(format!("‹{}›", argument.chars().count()));
+        } else if is_flag(argument) {
             parts.push(match argument.split_once('=') {
                 Some((name, _)) => format!("{name}=‹…›"),
                 None => argument.clone(),
@@ -81,6 +85,20 @@ pub fn duration(elapsed: Duration) -> String {
         return format!("{} ms", (elapsed.as_secs_f64() * 1000.0).round());
     }
     format!("{:.1} s", elapsed.as_secs_f64())
+}
+
+pub fn kind(stderr: &str) -> Option<&'static str> {
+    first_line(stderr)?;
+    let error = SessionError::Failed(stderr.to_owned());
+    Some(if needs_bypass_accept(&error) {
+        "aviso do modo sem confirmação não aceito"
+    } else if is_home_folder(&error) {
+        "pasta pessoal, sem confiança guardada"
+    } else if needs_trust(&error) {
+        "pasta não confiada"
+    } else {
+        "‹motivo fora do log›"
+    })
 }
 
 pub fn first_line(text: &str) -> Option<String> {
@@ -368,6 +386,21 @@ mod tests {
 
     fn arguments(list: &[&str]) -> Vec<String> {
         list.iter().map(|text| (*text).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_kind_of_an_error_never_repeats_its_words() {
+        for (said, kind) in [
+            ("error: bad '1234'", Some("‹motivo fora do log›")),
+            ("Workspace not trusted. Run it", Some("pasta não confiada")),
+            (
+                "--bg with bypassPermissions requires accepting the disclaimer first",
+                Some("aviso do modo sem confirmação não aceito"),
+            ),
+            (" \n", None),
+        ] {
+            assert_eq!(super::kind(said), kind);
+        }
     }
 
     #[test]

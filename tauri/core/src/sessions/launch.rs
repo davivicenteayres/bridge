@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Kind, Session, SessionError, SessionList, SessionStart, Sessions, checks};
 use crate::computer::Computer;
+use crate::elo::message_problem;
 use crate::models::ModelList;
 use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 
@@ -11,14 +12,14 @@ use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
 pub struct NewSession {
     pub folder: String,
     pub name: String,
-    pub invite: String,
+    pub message: String,
     pub options: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     NoFolder,
-    NoInvite,
+    BadMessage(String),
     ListUnread(String),
     NameTaken(String),
 }
@@ -26,17 +27,15 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoFolder => f.write_str("Escolha a pasta do projeto."),
-            Self::NoInvite => {
-                f.write_str("Cole o convite do canal: ele é a primeira coisa que a sessão lê.")
-            }
+            Self::NoFolder => f.write_str("Escolha uma pasta."),
+            Self::BadMessage(why) => f.write_str(why),
             Self::ListUnread(why) => write!(
                 f,
-                "Não consegui conferir as sessões que já rodam nesse computador, então não abri nada: {why}"
+                "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: {why}"
             ),
             Self::NameTaken(name) => write!(
                 f,
-                "Já existe uma sessão rodando com o nome {name} nesse computador. Escolha outro nome."
+                "Já existe um agente rodando com o nome {name} nesse computador. Escolha outro nome."
             ),
         }
     }
@@ -51,17 +50,10 @@ pub enum PersonStep {
     AcceptBypass,
 }
 
-pub fn suggest_name(shortcut: &str, folder: &str, taken: &[String]) -> String {
-    let last = folder
-        .split(['/', '\\'])
-        .rfind(|part| !part.is_empty())
-        .unwrap_or_default();
-    let base = clean(&format!("{shortcut}-{last}"));
+pub fn suggest_name(shortcut: &str, taken: &[String]) -> String {
+    let base = clean(shortcut);
     let used: Vec<String> = taken.iter().map(|name| name.to_lowercase()).collect();
-    if !used.contains(&base.to_lowercase()) {
-        return base;
-    }
-    let mut number = 2;
+    let mut number = 1;
     while used.contains(&format!("{base}-{number}").to_lowercase()) {
         number += 1;
     }
@@ -85,7 +77,7 @@ fn clean(text: &str) -> String {
         .take(48)
         .collect();
     if short.is_empty() {
-        "sessao".to_owned()
+        "agente".to_owned()
     } else {
         short
     }
@@ -99,15 +91,25 @@ pub fn live_names(sessions: &[Session]) -> Vec<String> {
         .collect()
 }
 
+pub fn used_names(sessions: &[Session]) -> Vec<String> {
+    sessions
+        .iter()
+        .filter(|session| {
+            session.kind == Kind::Background && (session.is_alive() || session.is_asleep())
+        })
+        .filter_map(|session| session.name.clone())
+        .collect()
+}
+
 pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Refusal> {
     let folder = new.folder.trim_matches([' ', '\t']);
-    let invite = new.invite.trim();
     let name = new.name.trim_matches([' ', '\t']);
     if folder.is_empty() {
         return Err(Refusal::NoFolder);
     }
-    if invite.is_empty() {
-        return Err(Refusal::NoInvite);
+    let blank = new.message.trim().is_empty();
+    if !blank && let Some(problem) = message_problem(&new.message) {
+        return Err(Refusal::BadMessage(problem));
     }
     if let Some(problem) = &list.problem {
         return Err(Refusal::ListUnread(problem.clone()));
@@ -121,7 +123,7 @@ pub fn request(new: &NewSession, list: &SessionList) -> Result<SessionStart, Ref
     Ok(SessionStart {
         name: name.to_owned(),
         folder: folder.to_owned(),
-        prompt: invite.to_owned(),
+        prompt: (!blank).then(|| new.message.clone()),
         options: new.options.clone(),
     })
 }
@@ -188,7 +190,7 @@ pub fn needs_bypass_accept(error: &SessionError) -> bool {
 
 pub fn home_folder_text(computer: Computer) -> String {
     format!(
-        "O Claude Code não guarda confiança pra pasta pessoal do {}, então não abre sessão em segundo plano nela. Escolha a pasta de um projeto.",
+        "O Claude Code não guarda confiança pra pasta pessoal do {}, então não abre agente em segundo plano nela. Escolha a pasta de um projeto.",
         computer.name()
     )
 }
@@ -205,9 +207,10 @@ pub fn explain(error: &SessionError, computer: Computer) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct OpenRequest {
     pub preset_id: String,
+    pub standard: bool,
     pub folder: String,
     pub name: String,
-    pub invite: String,
+    pub message: String,
     pub accepting: Vec<PersonStep>,
 }
 
@@ -217,7 +220,7 @@ pub struct OpenAsk<'a> {
     pub mcp_config: Option<&'a str>,
     pub folder: &'a str,
     pub name: &'a str,
-    pub invite: &'a str,
+    pub message: &'a str,
     pub accepts: HashSet<PersonStep>,
 }
 
@@ -226,6 +229,9 @@ pub struct OpenAsk<'a> {
 pub enum OpenOutcome {
     Started {
         name: String,
+        note: Option<String>,
+        #[serde(skip)]
+        short_id: String,
     },
     NeedsPerson {
         step: PersonStep,
@@ -237,13 +243,8 @@ pub enum OpenOutcome {
     },
 }
 
-pub async fn suggested_name(sessions: &Sessions, shortcut: &str, folder: &str) -> String {
-    let listed = sessions.list().await;
-    suggest_name(
-        shortcut,
-        folder.trim_matches([' ', '\t']),
-        &live_names(&listed.sessions),
-    )
+pub async fn suggested_name(sessions: &Sessions, shortcut: &str) -> String {
+    suggest_name(shortcut, &used_names(&sessions.list().await.sessions))
 }
 
 pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
@@ -254,14 +255,14 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     let folder = ask.folder.trim_matches([' ', '\t']);
     let typed = ask.name.trim_matches([' ', '\t']);
     let name = if typed.is_empty() {
-        suggest_name(&ask.preset.shortcut, folder, &live_names(&listed.sessions))
+        suggest_name(&ask.preset.shortcut, &used_names(&listed.sessions))
     } else {
         typed.to_owned()
     };
     let new = NewSession {
         folder: folder.to_owned(),
         name,
-        invite: ask.invite.to_owned(),
+        message: ask.message.trim().to_owned(),
         options: options(ask.preset, ask.mcp_config, ask.models),
     };
     let start = match request(&new, &listed) {
@@ -276,7 +277,9 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     let tried = ask.accepts.clone();
     match sessions.accepting(ask.accepts).start(&start).await {
         Ok(started) => OpenOutcome::Started {
-            name: started.name.unwrap_or(started.short_id),
+            name: started.name.unwrap_or_else(|| started.short_id.clone()),
+            short_id: started.short_id,
+            note: started.without_reading,
         },
         Err(error) => match person_step(&error) {
             Some(step) => OpenOutcome::NeedsPerson {

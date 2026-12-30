@@ -18,7 +18,7 @@ import {
 export type PersonStep = "trustFolder" | "acceptBypass";
 
 export type OpenOutcome =
-  | { outcome: "started"; name: string }
+  | { outcome: "started"; name: string; note: string | null }
   | { outcome: "needsPerson"; step: PersonStep; tried: boolean; command: string | null }
   | { outcome: "refused"; why: string };
 
@@ -34,7 +34,13 @@ export function parseOutcome(value: unknown): OpenOutcome | null {
   if (!isRecord(value)) return null;
   switch (value["outcome"]) {
     case "started":
-      return typeof value["name"] === "string" ? { outcome: "started", name: value["name"] } : null;
+      if (typeof value["name"] !== "string") return null;
+      if (typeof (value["note"] ?? "") !== "string") return null;
+      return {
+        outcome: "started",
+        name: value["name"],
+        note: typeof value["note"] === "string" ? value["note"] : null,
+      };
     case "refused":
       return typeof value["why"] === "string" ? { outcome: "refused", why: value["why"] } : null;
     case "needsPerson": {
@@ -51,33 +57,38 @@ export function parseOutcome(value: unknown): OpenOutcome | null {
 }
 
 export const sheetTexts = {
-  title: (computer: Computer) => `Nova sessão no ${computerName(computer)}`,
+  title: (computer: Computer) => `Novo agente no ${computerName(computer)}`,
   subtitle: "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.",
   preset: "Preset",
   startsWith: "Começa com",
   noConfirmation: "Age sem pedir confirmação",
   folder: "Pasta",
+  standard: (path: string | null) => (path === null ? "Pasta padrão" : `Pasta padrão (${path})`),
+  used: (computer: Computer) => `Já usadas no ${computerName(computer)}`,
+  other: "Outra pasta…",
+  path: "Caminho da pasta",
+  noFolder: "Escolha uma pasta.",
   folderHint: (computer: Computer) =>
     computer === "mac" ? "/caminho/do/projeto" : "C:\\caminho\\do\\projeto",
   name: "Nome",
   nameHint: (suggested: string) => (suggested === "" ? "automático" : `automático (${suggested})`),
-  invite: "Convite do canal",
-  inviteNote: "É a primeira coisa que a sessão lê. A Bridge não guarda o convite.",
+  message: "Mensagem inicial",
+  messageNote: "Opcional. Vazia, o agente abre e espera.",
   cancel: "Cancelar",
   open: "Abrir",
   again: "Tentar de novo",
   opening: "Abrindo…",
   loading: "Lendo os presets…",
   copy: "Copiar o comando",
-  opened: (name: string, computer: Computer) =>
-    `A sessão ${name} abriu em segundo plano no ${computerName(computer)}.`,
+  opened: (name: string, computer: Computer, note: string | null = null) =>
+    `O agente ${name} abriu em segundo plano no ${computerName(computer)}.${note === null ? "" : ` ${note}`}`,
 } as const;
 
 export function acceptWhy(step: PersonStep, computer: Computer): string {
   const name = computerName(computer);
   return step === "trustFolder"
     ? `O Claude Code ainda não conhece essa pasta no ${name}. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece.`
-    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} ainda não teve o aviso desse modo aceito. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
 }
 
 export function acceptButton(step: PersonStep): string {
@@ -96,13 +107,13 @@ export function stepWhy(step: PersonStep, computer: Computer): string {
   const name = computerName(computer);
   return step === "trustFolder"
     ? `O Claude Code ainda não conhece essa pasta no ${name}. Ele só abre em segundo plano depois que você aceitar a pasta uma vez.`
-    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todas as sessões sem confirmação desse computador: elas rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
 }
 
 export function copied(step: PersonStep): string {
   return step === "trustFolder"
-    ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir a sessão."
-    : "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir a sessão.";
+    ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
+    : "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente.";
 }
 
 export const notCopied =
@@ -122,15 +133,50 @@ export function firstPreset(presets: Preset[]): string {
 
 export type Ask = { step: PersonStep; tried: boolean; command: string | null };
 
+export type FolderChoices = { standard: string | null; used: string[]; problem: string | null };
+
+export type Place = { kind: "standard" } | { kind: "used"; path: string } | { kind: "other" };
+
+export function parseFolders(value: unknown): FolderChoices | null {
+  if (!isRecord(value)) return null;
+  const { standard, used, problem } = value;
+  if (standard !== null && typeof standard !== "string") return null;
+  if (problem !== null && typeof problem !== "string") return null;
+  if (!Array.isArray(used) || !used.every((path): path is string => typeof path === "string"))
+    return null;
+  return { standard, used, problem };
+}
+
+export function placeWord(place: Place): string {
+  return place.kind === "used" ? `used:${place.path}` : place.kind;
+}
+
+export function placeOf(word: string): Place {
+  if (word.startsWith("used:")) return { kind: "used", path: word.slice("used:".length) };
+  return word === "other" ? { kind: "other" } : { kind: "standard" };
+}
+
+export function withoutTrust(sheet: Sheet): Sheet {
+  return {
+    ...sheet,
+    accepting: sheet.accepting.filter((step) => step !== "trustFolder"),
+    ask: sheet.ask?.step === "trustFolder" ? null : sheet.ask,
+    note: null,
+    problem: null,
+  };
+}
+
 export type Sheet = {
   presets:
     | { state: "reading" }
     | { state: "read"; list: Preset[]; choices: Choices }
     | { state: "failed"; why: string };
   presetId: string;
+  place: Place;
+  folders: FolderChoices | null;
   folder: string;
   name: string;
-  invite: string;
+  message: string;
   suggested: string;
   accepting: PersonStep[];
   opening: boolean;
@@ -142,9 +188,11 @@ export type Sheet = {
 export const emptySheet: Sheet = {
   presets: { state: "reading" },
   presetId: "",
+  place: { kind: "standard" },
+  folders: null,
   folder: "",
   name: "",
-  invite: "",
+  message: "",
   suggested: "",
   accepting: [],
   opening: false,
@@ -180,12 +228,14 @@ export type SheetCalls = {
   presets: () => Promise<unknown>;
   choices: () => Promise<unknown>;
   renew: () => Promise<unknown>;
-  suggest: (presetId: string, folder: string) => Promise<unknown>;
+  folders: () => Promise<unknown>;
+  suggest: (presetId: string) => Promise<unknown>;
   open: (ask: {
     presetId: string;
+    standard: boolean;
     folder: string;
     name: string;
-    invite: string;
+    message: string;
     accepting: PersonStep[];
   }) => Promise<unknown>;
   copy: (text: string) => Promise<void>;
@@ -195,29 +245,23 @@ export const sheetCalls: SheetCalls = {
   presets: coreCalls.list,
   choices: coreCalls.choices,
   renew: coreCalls.renew,
-  suggest: (presetId, folder) => invoke("new_session_name", { presetId, folder }),
+  folders: () => invoke("folder_choices"),
+  suggest: (presetId) => invoke("new_session_name", { presetId }),
   open: (ask) => invoke("open_session", { ask }),
   copy: (text) => navigator.clipboard.writeText(text),
 };
 
 export type SheetActions = {
   choose: (presetId: string) => void;
-  type: (field: "folder" | "name" | "invite", value: string) => void;
+  put: (place: Place) => void;
+  type: (field: "folder" | "name" | "message", value: string) => void;
   open: () => void;
   accept: (step: PersonStep) => void;
   copy: () => void;
 };
 
-export function wantsSuggestion(presetId: string, folder: string): boolean {
-  return presetId !== "" && folder.trim() !== "";
-}
-
-export function suggestedName(sheet: Sheet): string {
-  return wantsSuggestion(sheet.presetId, sheet.folder) ? sheet.suggested : "";
-}
-
 export function useNewSession(
-  onOpened: (name: string) => void,
+  onOpened: (name: string, note: string | null) => void,
   calls: SheetCalls = sheetCalls,
 ): { sheet: Sheet; actions: SheetActions } {
   const [sheet, setSheet] = useState<Sheet>(emptySheet);
@@ -258,12 +302,27 @@ export function useNewSession(
     };
   }, [calls]);
 
-  const { presetId, folder } = sheet;
   useEffect(() => {
-    if (!wantsSuggestion(presetId, folder)) return;
+    let live = true;
+    calls.folders().then(
+      (answer) => {
+        if (live) setSheet((now) => ({ ...now, folders: parseFolders(answer) }));
+      },
+      () => {
+        // Sem a lista, a folha segue com a pasta padrão e com o caminho digitado.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [calls]);
+
+  const { presetId } = sheet;
+  useEffect(() => {
+    if (presetId === "") return;
     let live = true;
     const wait = window.setTimeout(() => {
-      calls.suggest(presetId, folder).then(
+      calls.suggest(presetId).then(
         (answer) => {
           if (live)
             setSheet((now) => ({ ...now, suggested: typeof answer === "string" ? answer : "" }));
@@ -277,17 +336,22 @@ export function useNewSession(
       live = false;
       window.clearTimeout(wait);
     };
-  }, [calls, presetId, folder]);
+  }, [calls, presetId]);
 
   const run = useCallback(
     (now: Sheet) => {
+      if (now.place.kind === "other" && now.folder.trim() === "") {
+        setSheet({ ...now, ask: null, problem: sheetTexts.noFolder });
+        return;
+      }
       setSheet({ ...now, opening: true, problem: null });
       calls
         .open({
           presetId: now.presetId,
-          folder: now.folder,
+          standard: now.place.kind === "standard",
+          folder: now.place.kind === "used" ? now.place.path : now.folder,
           name: now.name,
-          invite: now.invite,
+          message: now.message,
           accepting: now.accepting,
         })
         .then(
@@ -298,7 +362,7 @@ export function useNewSession(
               return;
             }
             setSheet((later) => afterOutcome(later, outcome));
-            if (outcome.outcome === "started") onOpened(outcome.name);
+            if (outcome.outcome === "started") onOpened(outcome.name, outcome.note);
           },
           (error: unknown) =>
             setSheet((later) => ({ ...later, opening: false, problem: why(error) })),
@@ -309,7 +373,9 @@ export function useNewSession(
 
   const actions: SheetActions = {
     choose: (id) => setSheet((now) => ({ ...now, presetId: id })),
-    type: (field, value) => setSheet((now) => ({ ...now, [field]: value })),
+    put: (place) => setSheet((now) => ({ ...withoutTrust(now), place })),
+    type: (field, value) =>
+      setSheet((now) => ({ ...(field === "folder" ? withoutTrust(now) : now), [field]: value })),
     open: () => run(sheet),
     accept: (step) => run(accepted(sheet, step)),
     copy: () => {

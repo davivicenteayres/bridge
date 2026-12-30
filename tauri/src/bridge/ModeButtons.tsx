@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../shell/Modal.tsx";
 import { Glass } from "../shell/Glass.tsx";
-import { Controller, MenuArrow } from "../shell/Icons.tsx";
+import { MenuArrow, PauseCircle } from "../shell/Icons.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
 import {
@@ -208,7 +208,7 @@ function FreeMenu({
         title={counting ? countingAgents : undefined}
         onClick={onMenu}
       >
-        <Controller className="button-icon" />
+        <PauseCircle className="button-icon" />
         {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
         <MenuArrow />
       </button>

@@ -5,7 +5,9 @@ use serde::Serialize;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
+use super::approval::TRUST_WORDS;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
+use super::message::Message;
 use super::pairing::MAC_KEY_NAME;
 use crate::log::{self, Area, Level, Note};
 
@@ -64,10 +66,56 @@ pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
         agents: 2,
         what: "Desligar tudo no Mac".to_owned(),
         summary: vec![
-            "Estaciona 2 sessões: @b1 e @rev.".to_owned(),
+            "Estaciona 2 agentes: @b1 e @rev.".to_owned(),
             "O Mac fica livre até você religar.".to_owned(),
         ],
+        confirms: Vec::new(),
+        message: None,
         text: "kiwibridge-elo-action-v1\naction:mac.park\nnonce:demonstracao\n".to_owned(),
+        deadline,
+    }
+}
+
+pub fn demo_message_ask(deadline: Instant) -> ApprovalAsk {
+    ApprovalAsk {
+        action: "session.message",
+        agents: 1,
+        what: "Enviar uma mensagem pra web-server-exp no Mac".to_owned(),
+        summary: vec![
+            "Enviar uma mensagem ao agente web-server-exp no Mac".to_owned(),
+            "Pasta: web-server".to_owned(),
+            "Preset: Explorer (age sem pedir confirmação)".to_owned(),
+            "Mensagem de 35 caracteres".to_owned(),
+        ],
+        confirms: Vec::new(),
+        message: Some(Message::new("Confere o teste e me diz se passou.")),
+        text: "kiwibridge-elo-action-v1\naction:session.message\nnonce:demonstracao\n".to_owned(),
+        deadline,
+    }
+}
+
+pub fn demo_start_ask(deadline: Instant) -> ApprovalAsk {
+    let mut message = String::from("Oi! Revisa o projeto e me diz o que falta.\n");
+    for step in 1..=20 {
+        message.push_str(&format!(
+            "\n{step}. Confere a parte {step} e anota o que achar."
+        ));
+    }
+    message.push_str("\n\nFim da mensagem.");
+    ApprovalAsk {
+        action: "session.start",
+        agents: 1,
+        what: "Abrir um agente Builder na pasta padrão do Mac".to_owned(),
+        summary: vec![
+            "Nome: b-1".to_owned(),
+            format!(
+                "Com mensagem inicial, de {} caracteres",
+                message.chars().count()
+            ),
+        ],
+        confirms: vec![TRUST_WORDS.to_owned()],
+        message: Some(Message::new(message)),
+        text: "kiwibridge-elo-action-v1\naction:session.start\nnonce:demonstracao\n".to_owned(),
         deadline,
     }
 }
@@ -79,6 +127,8 @@ pub struct ApprovalCard {
     pub action: String,
     pub what: String,
     pub summary: Vec<String>,
+    pub confirms: Vec<String>,
+    pub message: Option<Message>,
     pub seconds_left: u64,
     pub signing: bool,
 }
@@ -89,6 +139,8 @@ struct Open {
     action: &'static str,
     what: String,
     summary: Vec<String>,
+    confirms: Vec<String>,
+    message: Option<Message>,
     deadline: Instant,
     signing: bool,
 }
@@ -144,6 +196,8 @@ impl Approvals {
             action: open.action.to_owned(),
             what: open.what.clone(),
             summary: open.summary.clone(),
+            confirms: open.confirms.clone(),
+            message: open.message.clone(),
             seconds_left: open
                 .deadline
                 .saturating_duration_since(Instant::now())
@@ -189,6 +243,8 @@ impl Approvals {
                 action: ask.action,
                 what: ask.what.clone(),
                 summary: ask.summary.clone(),
+                confirms: ask.confirms.clone(),
+                message: ask.message.clone(),
                 deadline: ask.deadline,
                 signing: false,
             });

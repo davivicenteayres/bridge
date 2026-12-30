@@ -14,7 +14,7 @@ function Write-Ruler([string]$Name, [string]$InstalledBase = "4000", [string]$Tr
 {
   "sha": "0123456789abcdef0123456789abcdef01234567",
   "fator": 1.25,
-  "pesagem": { "0": { "picoMB": 70 }, "5": { "picoMB": 80 }, "bandeja": { "picoMB": $TrayBase } },
+  "pesagem": { "0": { "picoMB": 70 }, "5": { "picoMB": 80 }, "bandeja": { "picoMB": $TrayBase }, "anfitriao": { "picoMB": 5 } },
   "tamanho": { "instaladorBytes": 1000, "pastaInstaladaBytes": $InstalledBase }
 }
 "@
@@ -98,7 +98,7 @@ Set-Content -LiteralPath $count -Value $n
   Test-Weigh "falha" "memória acima da base ×1,25 cai" @("70.0 0.40 7 99.0 1", "70.0 0.40 7 103.0 1", "70.0 0.40 7 98.0 1") "5"
   Test-Shows "diz qual passou e por quanto" "passou do teto: o pico de memória, 103 MB, está 3 MB acima dos 100 MB (3% a mais)."
   Test-Weigh "falha" "cada demonstração tem a base dela" @("70.0 0.40 7 88.0 1", "70.0 0.40 7 89.0 1", "70.0 0.40 7 90.0 1") "0"
-  Test-Shows "a base de 0 sessões é outra" "está 2.5 MB acima dos 87.5 MB"
+  Test-Shows "a base de 0 agentes é outra" "está 2.5 MB acima dos 87.5 MB"
   Test-Weigh "passa" "a CPU não entra na régua: 0,9% passa, abaixo do teto de 1%" @("70.0 0.90 7 71.0 1", "70.0 0.90 7 71.0 1", "70.0 0.90 7 71.0 1") "5"
   $warm = "70.0 0.40 7 90.0 1"
   Test-Weigh "passa" "na bandeja, até a base dela ×1,25 passa" @($warm, "50.0 0.05 7 74.0 1", "50.0 0.05 7 75.0 1", "50.0 0.05 7 60.0 1") "bandeja" @{ Tray = $true }

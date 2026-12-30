@@ -41,7 +41,7 @@
         "state": "working",
         "task": {
           "id": "T7",
-          "title": "Lista de sessões"
+          "title": "Lista de agentes"
         }
       }
     },
@@ -208,7 +208,7 @@
         "task": "T7",
         "commit": "5d6e7f803f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c",
         "branch": "t7-sessoes",
-        "subject": "Lista de sessões",
+        "subject": "Lista de agentes",
         "argv": [
           "swift",
           "test"

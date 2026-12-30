@@ -99,11 +99,16 @@ struct GateStatusLine: View {
 }
 
 struct SetupCard: View {
+    static let title = "Pra atender pedidos (opcional)"
+    static let why = "Só pra quem usa o Kiwi Channels e quer que os agentes peçam builds a este Mac. Sem isso, o resto da Bridge funciona igual."
+
     @Environment(GateModel.self) private var gate
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Pra atender pedidos").scaledFont(.headline)
+            Text(Self.title).scaledFont(.headline)
+            Text(Self.why)
+                .scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(Array(gate.setup.enumerated()), id: \.element.id) { i, item in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: item.done ? "checkmark.circle.fill" : "\(i + 1).circle")

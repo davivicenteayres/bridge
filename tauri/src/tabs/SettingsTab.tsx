@@ -18,6 +18,8 @@ import {
 } from "../settings/settings.ts";
 import { AppearanceCard } from "../settings/AppearanceCard.tsx";
 import { coreAppearance, type AppearanceSource } from "../settings/appearance.ts";
+import { DefaultFolderRow } from "../settings/DefaultFolderRow.tsx";
+import { coreFolder, type FolderSource } from "../settings/defaultFolder.ts";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -123,6 +125,7 @@ export function SettingsScreen({
   mac = null,
   pair,
   look,
+  folder,
   appearance,
 }: {
   here: Here;
@@ -135,6 +138,7 @@ export function SettingsScreen({
   mac?: MacView | null;
   pair?: ReactNode;
   look?: ReactNode;
+  folder?: ReactNode;
   appearance?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
@@ -167,6 +171,7 @@ export function SettingsScreen({
                 />
               ))}
               {group.id === "this-windows" ? look : null}
+              {group.id === "sessions" ? folder : null}
             </ul>
           ) : null}
           {group.id === "connection" ? pair : null}
@@ -182,12 +187,14 @@ export function SettingsTab({
   link = null,
   source = coreSettings,
   glass = coreGlass,
+  folderSource = coreFolder,
   appearanceSource = coreAppearance,
 }: {
   here: Here;
   link?: EloLinkState | null;
   source?: SettingsSource;
   glass?: GlassSource;
+  folderSource?: FolderSource;
   appearanceSource?: AppearanceSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
@@ -276,6 +283,7 @@ export function SettingsTab({
       mac={mac}
       pair={pair}
       look={look}
+      folder={<DefaultFolderRow source={folderSource} />}
       appearance={appearance}
     />
   );
