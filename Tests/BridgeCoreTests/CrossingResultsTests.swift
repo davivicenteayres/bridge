@@ -132,6 +132,26 @@ import Testing
         #expect(Self.read(trip.here) == ["tool-results/b1.txt": Data("do mac".utf8)])
     }
 
+    @Test func leavingOnWindowsKeepsTheMacsResultsNextToItsConversation() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, store, dir) = try world.recoveryEngine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let there = world.windows.path(String(nativeConversation.dropLast(6))), here = String(world.macConversation.dropLast(6))
+        let mine = ["tool-results/b1.txt": Data("do mac".utf8), "tool-results/novo.txt": Data("novo".utf8)]
+        try Self.write(Self.saved, in: there)
+        try Self.write(mine, in: here)
+        try store.save(try await world.stuckAfterStart(macAlive: false, windowsTurn: true))
+
+        let left = await engine.leaveOnWindows(world.agent.sessionID)
+        #expect(left.problems.isEmpty, "\(left.problems)")
+        let kept = try #require(left.kept)
+        #expect(FileManager.default.contents(atPath: kept) == NativeWorld.conversationBytes + NativeWorld.macTurn)
+        #expect(Self.read(String(kept.dropLast(6))) == mine)
+        #expect(!FileManager.default.fileExists(atPath: here))
+        #expect(Self.read(there) == Self.saved)
+    }
+
     @Test func aNameOrPathWindowsRefusesStaysAndDoesNotStopTheRest() throws {
         for bad in ["aux.txt", "tool-results/COM1", "a/b.", "nul", "a:b", "../x"] { #expect(!SideFolder.isValid(bad), "\(bad)") }
         for good in ["console.txt", "tool-results/ação 1.txt", "com10.txt"] { #expect(SideFolder.isValid(good), "\(good)") }
