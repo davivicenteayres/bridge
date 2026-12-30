@@ -181,9 +181,36 @@ struct HostPanelTests {
         try await Task.sleep(for: .milliseconds(400))
         #expect(!FileManager.default.fileExists(atPath: mark.path))
         try Data("{}".utf8).write(to: folder.appending(path: "computers.json"))
-        let with = try #require(HostModel.here(in: folder, program: program, phrases: phrases))
-        with.start()
+        without.wake()
         try await until { FileManager.default.fileExists(atPath: mark.path) }
+    }
+
+    @Test("uma mensagem que de certeza não saiu volta ao balão; a que pode ter saído não")
+    func theTextComesBack() async throws {
+        let say = HostRequest.say(on: computer.machine, agent: "1", text: "olá")
+        let shown = HostShown(agent: "docs-1", there: "Servidor")
+        let ends: [(HostEnded, String)] = [
+            (.noRoad, "olá"), (.notSent, "olá"), (.refused(.badMessage), "olá"), (.done(.notDone(.badMessage)), "olá"),
+            (.unsure, ""), (.refused(.unsure), ""), (.done(.notDone(.unsure)), ""), (.done(.said(.delivered)), ""),
+        ]
+        for (end, back) in ends {
+            let desk = CountingDesk()
+            let model = HostModel(desk: desk, phrases: phrases)
+            model.ask(say, shown)
+            try await asked(desk, 1)
+            model.hear(.news(errand: 1, .ended(end)))
+            #expect(model.draft(to: "1", on: computer.machine) == back, "\(end)")
+        }
+        let closed = HostModel(desk: QuietDesk(), phrases: phrases)
+        closed.ask(say, shown)
+        try await until { closed.draft(to: "1", on: computer.machine) == "olá" }
+        let desk = CountingDesk()
+        let writing = HostModel(desk: desk, phrases: phrases)
+        writing.ask(say, shown)
+        try await asked(desk, 1)
+        writing.keepDraft("outra", to: "1", on: computer.machine)
+        writing.hear(.news(errand: 1, .ended(.noRoad)))
+        #expect(writing.draft(to: "1", on: computer.machine) == "outra")
     }
 
     @Test("um fim que deixa algo por resolver não leva visto verde")

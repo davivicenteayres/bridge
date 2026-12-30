@@ -57,6 +57,10 @@ struct HostWarning: Equatable, Identifiable {
         following = Task { await follow() }
     }
 
+    func wake() {
+        Task { await desk.start() }
+    }
+
     func follow() async {
         await desk.start()
         for await event in desk.events { hear(event) }
@@ -102,6 +106,7 @@ struct HostWarning: Equatable, Identifiable {
                 try await desk.ask(request, as: number)
             } catch {
                 errands.notAsked(number, error)
+                giveBack(number)
                 closeLooks()
             }
         }
@@ -127,6 +132,7 @@ struct HostWarning: Equatable, Identifiable {
 
     func hear(_ event: HostEvent) {
         errands.hear(event)
+        if case .news(let number, .ended) = event { giveBack(number) }
         closeLooks()
         switch event {
         case .closed: isDown = true
@@ -146,6 +152,13 @@ struct HostWarning: Equatable, Identifiable {
 
     private func lookAnew(at computer: HostComputer) {
         if looking.contains(computer.machine) { lookAgain.insert(computer.machine) } else { look(at: computer) }
+    }
+
+    private func giveBack(_ number: UInt64) {
+        guard let errand = errands.inSight.first(where: { $0.number == number }), errand.surelyNotSent,
+            case .say(let machine, let agent, let text) = errand.request, draft(to: agent, on: machine).isEmpty
+        else { return }
+        keepDraft(text, to: agent, on: machine)
     }
 
     private func askNames() {
@@ -179,4 +192,15 @@ struct HostWarning: Equatable, Identifiable {
 
 @MainActor private final class Asker {
     weak var model: HostModel?
+}
+
+extension HostErrand {
+    var surelyNotSent: Bool {
+        if notAsked != nil { return true }
+        return switch ended {
+        case .noRoad, .notSent: true
+        case .refused(let why), .done(.notDone(let why)): why != .unsure
+        default: false
+        }
+    }
 }
