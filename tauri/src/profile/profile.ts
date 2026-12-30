@@ -1,10 +1,9 @@
 import type { Computer } from "../computer.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
+import type { LoginFailure, Refused } from "../host/accountStore.ts";
 import type { Account, AccountMachine, AccountWhy, Provider } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { aSystem, drawnAs, enteredAt, nameOf } from "../ponte/hub.ts";
-
-export type Owner = { name: string; provider: Provider };
 
 export type ProfileRow = {
   number: number;
@@ -175,5 +174,29 @@ const refusals: Partial<Record<AccountWhy, string>> = {
   busy: "Outro pedido está em andamento. Espere ele acabar.",
 };
 
-export const refusalLine = (why: AccountWhy): string =>
-  refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.";
+export const refusalLine = (why: Refused["why"]): string =>
+  why === "unsure"
+    ? "Não sei se deu certo. Confira aqui como ficou."
+    : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
+
+const loginWhys: Partial<Record<LoginFailure["why"], string>> = {
+  notOpenYet: "A Bridge ainda não está aberta a novas contas.",
+  expired: "O login passou do tempo. Tente de novo.",
+  inAnotherAccount: "Este computador já está em outra conta.",
+  noServer: "Sem ligação com o servidor. Confira a internet e tente de novo.",
+  noAnswer: "O servidor não respondeu. Tente de novo.",
+  tooManyMachines: "Esta conta já tem computadores demais.",
+  tooManyToday: "Foram muitas tentativas. Tente amanhã.",
+  busy: "Outro pedido está em andamento. Espere ele acabar.",
+};
+
+export function loginLines({ why, times }: LoginFailure, provider: Provider): string[] {
+  const site = providerName[provider];
+  if (why === "saidNo" || why === "notAllowed") return [`O ${site} não autorizou a entrada.`];
+  if (why === "providerBusy" || why === "providerNoAnswer")
+    return [`O ${site} não respondeu. Tente de novo daqui a pouco.`];
+  const said = loginWhys[why];
+  if (said !== undefined) return [said];
+  const again = ["A Bridge não conseguiu abrir o login. Tente de novo."];
+  return times > 1 ? [...again, "Se continuar, feche a Bridge e abra de novo."] : again;
+}

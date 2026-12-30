@@ -210,6 +210,12 @@ export class AccountStore {
     this.lost(errand, request, "lost");
   }
 
+  private found(account: Account): void {
+    const { login } = this.view;
+    const hasEntered = login?.at === "failed" && login.failure.why === "lost";
+    this.put({ isIn: true, account, login: hasEntered ? null : login });
+  }
+
   private out(): void {
     this.put({ isIn: false, account: null });
   }
@@ -240,8 +246,7 @@ export class AccountStore {
   private end(request: AccountRequest, ended: AccountEnded): void {
     switch (request.kind) {
       case "account":
-        if (typeof ended === "object" && "account" in ended)
-          return this.put({ isIn: true, account: ended.account });
+        if (typeof ended === "object" && "account" in ended) return this.found(ended.account);
         if (whyOf(ended) === "notInAnAccount") return this.out();
         return;
       case "login":

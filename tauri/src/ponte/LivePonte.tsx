@@ -1,0 +1,126 @@
+import { useEffect, useState } from "react";
+import { useAgents } from "../agents.ts";
+import { computerName } from "../computer.ts";
+import { demo } from "../demo.ts";
+import { hereComputer, type Here } from "../here.ts";
+import type { AccountStore } from "../host/accountStore.ts";
+import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
+import type { HostStore } from "../host/store.ts";
+import { usePresets } from "../presets/presets.ts";
+import { useAccount } from "../profile/LiveProfile.tsx";
+import type { TrayAsks } from "../shell/trayAsk.ts";
+import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { drawnAs, HOME, nameOf, spokesOf } from "./hub.ts";
+import { Hub } from "./Hub.tsx";
+import { Join } from "./Join.tsx";
+
+function useMine(): HostHere {
+  const { agents } = useAgents();
+  const { presets } = usePresets();
+  const seen = agents.state === "seen" ? agents.view.background : [];
+  return {
+    agents: seen.flatMap(({ sessionId, label }) =>
+      sessionId === null ? [] : [{ sessionId, name: label }],
+    ),
+    presets:
+      presets.state === "seen"
+        ? presets.presets.map(({ id, name, skipPermissions }) => ({
+            id,
+            name,
+            skipsPermissions: skipPermissions,
+          }))
+        : [],
+    projects: [],
+  };
+}
+
+export function LivePonte({
+  here,
+  asks,
+  hosts,
+  accounts,
+  onProfile,
+}: {
+  here: Here;
+  asks: TrayAsks;
+  hosts: HostStore;
+  accounts: AccountStore;
+  onProfile: () => void;
+}) {
+  const view = useHost(hosts);
+  const { account, joining, isIn } = useAccount(accounts);
+  const [chosen, setChosen] = useState(HOME);
+  const mine = hereComputer(here) ?? "windows";
+  const ours = useMine();
+  const known = view.computers.filter(({ waiting }) => !waiting);
+  const names = known.map((one) => `${one.machine} ${nameOf(one)}`).join("\n");
+  useEffect(() => accounts.look(), [accounts]);
+  useEffect(() => {
+    for (const line of names.split("\n").filter((one) => one !== "")) {
+      const at = line.indexOf(" ");
+      hosts.look({ machine: line.slice(0, at), name: line.slice(at + 1) });
+    }
+  }, [hosts, names]);
+  const picked = known.find(({ machine }) => machine === chosen);
+  const close = () => accounts.closeJoining();
+  if (joining !== null) {
+    const machine = joining.at === "joined" ? joining.machine : null;
+    const other = view.computers.find((one) => one.machine === machine);
+    return (
+      <Join
+        joining={joining}
+        here={mine}
+        name={other ? nameOf(other) : null}
+        acts={{
+          onSend: (typed) => accounts.type(typed),
+          onAgain: () => {
+            close();
+            accounts.join();
+          },
+          onClose: close,
+          onAccount: () => {
+            close();
+            onProfile();
+          },
+          onOpenAgent: () => {
+            if (machine !== null) setChosen(machine);
+            close();
+          },
+          onRename: () => undefined,
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      <HostNotices store={hosts} className="host-notices" />
+      <LiveBridgeTab
+        here={here}
+        demo={demo}
+        asks={asks}
+        renderHub={(home) => (
+          <Hub
+            here={{
+              name: computerName(mine),
+              line: "você está aqui",
+              drawn: drawnAs(mine),
+            }}
+            spokes={spokesOf(home, view, account?.machines ?? [])}
+            chosen={picked ? chosen : HOME}
+            onChoose={setChosen}
+            onJoin={() => (isIn ? accounts.join() : onProfile())}
+          />
+        )}
+        other={
+          picked ? (
+            <HostPanel
+              computer={{ machine: picked.machine, name: nameOf(picked) }}
+              store={hosts}
+              here={ours}
+            />
+          ) : null
+        }
+      />
+    </>
+  );
+}

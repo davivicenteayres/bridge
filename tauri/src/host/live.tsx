@@ -4,8 +4,12 @@ import { coreDesk, demoDesk, demoList } from "./desk.ts";
 import { HostNotices, HostPanel, type HostForm, type HostHere } from "./HostPanel.tsx";
 import { HostStore, type HostComputer } from "./store.ts";
 import { shownAs } from "./words.ts";
+import { AccountStore } from "./accountStore.ts";
+import { webMemory } from "./ownerMemory.ts";
 
 export const hostStore = new HostStore(coreDesk);
+export const accountStore = new AccountStore(coreDesk, webMemory, "windows");
+hostStore.alsoTell((event) => accountStore.hear(event));
 
 const words = [
   "list",

@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Computer } from "../computer.ts";
+import type { Owner } from "../host/accountStore.ts";
 import type { Account } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -14,7 +15,6 @@ import {
   notToldLine,
   providerName,
   rowsOf,
-  type Owner,
   type ProfileRow,
 } from "./profile.ts";
 
@@ -118,6 +118,46 @@ function Line({ title, says, children }: { title: string; says: string; children
   );
 }
 
+export function SwitchAsk({
+  onDone,
+  onSwitch,
+  onDelete = null,
+}: {
+  onDone: () => void;
+  onSwitch: () => void;
+  onDelete?: (() => void) | null;
+}) {
+  return (
+    <Modal onCancel={onDone}>
+      <Glass className="ask" label="Trocar de conta?">
+        <h2 className="ask-title">Trocar de conta?</h2>
+        <p className="ask-message">
+          As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os
+          agentes continuam.
+        </p>
+        {onDelete ? (
+          <p className="ask-message ask-note">
+            Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.
+          </p>
+        ) : null}
+        <div className="ask-buttons">
+          <button type="button" className="capsule" autoFocus onClick={onDone}>
+            Cancelar
+          </button>
+          <button type="button" className="capsule danger" onClick={onSwitch}>
+            Trocar de conta
+          </button>
+          {onDelete ? (
+            <button type="button" className="capsule ask-aside" onClick={onDelete}>
+              Apagar a conta antiga…
+            </button>
+          ) : null}
+        </div>
+      </Glass>
+    </Modal>
+  );
+}
+
 function Ask({
   ask,
   account,
@@ -199,37 +239,11 @@ function Ask({
   if (ask.at === "switch") {
     const isAlone = account.machines.every(({ isYou }) => isYou);
     return (
-      <Modal onCancel={onDone}>
-        <Glass className="ask" label="Trocar de conta?">
-          <h2 className="ask-title">Trocar de conta?</h2>
-          <p className="ask-message">
-            As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os
-            agentes continuam.
-          </p>
-          {isAlone ? (
-            <p className="ask-message ask-note">
-              Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.
-            </p>
-          ) : null}
-          <div className="ask-buttons">
-            <button type="button" className="capsule" autoFocus onClick={onDone}>
-              Cancelar
-            </button>
-            <button type="button" className="capsule danger" onClick={then(acts.onSwitch)}>
-              Trocar de conta
-            </button>
-            {isAlone ? (
-              <button
-                type="button"
-                className="capsule ask-aside"
-                onClick={() => onAsk({ at: "delete" })}
-              >
-                Apagar a conta antiga…
-              </button>
-            ) : null}
-          </div>
-        </Glass>
-      </Modal>
+      <SwitchAsk
+        onDone={onDone}
+        onSwitch={then(acts.onSwitch)}
+        onDelete={isAlone ? () => onAsk({ at: "delete" }) : null}
+      />
     );
   }
   const words = deletingWords(account);
@@ -268,6 +282,9 @@ export function Profile({
   acts,
   problem = null,
   start = null,
+  hasRemoved = false,
+  isBusy = false,
+  onSeen,
 }: {
   owner: Owner;
   account: Account;
@@ -276,13 +293,26 @@ export function Profile({
   acts: ProfileActs;
   problem?: string | null;
   start?: ProfileAsk | null;
+  hasRemoved?: boolean;
+  isBusy?: boolean;
+  onSeen?: () => void;
 }) {
-  const [ask, setAsk] = useState(start);
+  const [asked, setAsk] = useState(start);
+  const ask: ProfileAsk | null = hasRemoved ? { at: "removed" } : asked;
   const [now] = useState(() => new Date());
   const site = providerName[owner.provider];
   const marked = markedOf(account, computers, here, owner.provider, now);
   return (
-    <Page title="Perfil" lines={problem ? [{ text: problem, problem: true }] : []}>
+    <Page
+      title="Perfil"
+      lines={
+        problem
+          ? [{ text: problem, problem: true }]
+          : isBusy
+            ? [{ text: "Falando com o servidor…" }]
+            : []
+      }
+    >
       {marked ? (
         <Glass className="card profile-alert" tint="orange" label={marked.title}>
           <h2>{marked.title}</h2>
@@ -360,7 +390,10 @@ export function Profile({
           here={here}
           owner={owner}
           acts={acts}
-          onDone={() => setAsk(null)}
+          onDone={() => {
+            setAsk(null);
+            onSeen?.();
+          }}
           onAsk={setAsk}
         />
       ) : null}

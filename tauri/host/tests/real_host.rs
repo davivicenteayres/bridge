@@ -19,7 +19,7 @@ fn the_keeper_opens_the_real_program_only_when_asked_and_closes_it() {
     let (tells, told) = mpsc::channel();
     let folder = data.join("KiwiBridge").join("computers");
     let list = folder.join("computers.json");
-    let keeper = HostKeeper::new(folder, Pace::default(), open, move |what| {
+    let keeper = HostKeeper::new(folder, Pace::default(), open, None, move |what| {
         drop(tells.send(what));
     });
 

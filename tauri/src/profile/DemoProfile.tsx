@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { hereComputer, type Here } from "../here.ts";
 import type { DemoComputer } from "../host/live.tsx";
+import type { Owner } from "../host/accountStore.ts";
 import type { Account, AccountMachine } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
-import type { Owner } from "./profile.ts";
 
 const profileWords = [
   "profile",

@@ -30,7 +30,7 @@ fn opened(told: Told) -> Told {
             Ok(()) => told,
             Err(why) => {
                 log::write(
-                    Level::Warn,
+                    Level::Error,
                     Area::Elo,
                     &format!("a página do login não abriu: {why}"),
                 );
@@ -69,6 +69,7 @@ fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
 pub struct Host {
     keeper: Option<Arc<HostKeeper>>,
     screen: Arc<Mutex<Screen>>,
+    has_accounts: bool,
 }
 
 impl Host {
@@ -76,18 +77,20 @@ impl Host {
         Self {
             keeper: None,
             screen: Arc::default(),
+            has_accounts: false,
         }
     }
 
     pub fn at(bridge_folder: &Path) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
         let program = std::env::current_exe().ok();
+        let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
+        let has_accounts = accounts.is_some();
         let keeper = program.as_deref().and_then(Path::parent).map(|beside_us| {
             let says = Arc::new(|line: &str| log::write(Level::Info, Area::Elo, line));
             let open = beside(beside_us.to_owned(), says);
             let hears = Arc::clone(&screen);
             let folder = bridge_folder.join("computers");
-            let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
             let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
                 let told = opened(told);
                 held(&hears).hear(told);
@@ -95,7 +98,11 @@ impl Host {
             keeper.wake();
             Arc::new(keeper)
         });
-        Self { keeper, screen }
+        Self {
+            keeper,
+            screen,
+            has_accounts,
+        }
     }
 
     pub fn stop(&self) {
@@ -141,4 +148,19 @@ pub fn host_cancel(host: State<'_, Host>, errand: u64) {
 pub fn host_typed(host: State<'_, Host>, errand: u64, number: String) -> Result<(), Unasked> {
     let keeper = host.keeper.as_ref().ok_or(Unasked::NotOpen)?;
     keeper.typed(errand, &number)
+}
+
+#[tauri::command]
+pub fn host_accounts(host: State<'_, Host>) -> bool {
+    host.has_accounts && host.keeper.is_some()
+}
+
+#[tauri::command]
+pub fn open_provider(with: &str) -> Result<(), String> {
+    let page = match with {
+        "github" => "https://github.com/settings/security",
+        "google" => "https://myaccount.google.com/security",
+        _ => return Err("não conheço essa conta.".to_owned()),
+    };
+    open_page(page).map_err(|why| why.to_string())
 }

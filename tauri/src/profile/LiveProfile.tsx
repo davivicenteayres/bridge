@@ -1,0 +1,164 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Computer } from "../computer.ts";
+import type { AccountStore, AccountView, Login, Owner } from "../host/accountStore.ts";
+import type { Provider } from "../host/people.ts";
+import type { HostListed } from "../host/words.ts";
+import { Glass, Page } from "../shell/Glass.tsx";
+import { Profile, SwitchAsk } from "./Profile.tsx";
+import { loginLines, providerName, refusalLine } from "./profile.ts";
+
+export const useAccount = (store: AccountStore): AccountView =>
+  useSyncExternalStore(store.subscribe, store.read, store.read);
+
+const nobody: Owner = { name: "", provider: "github" };
+
+const run = (command: string, what?: Record<string, unknown>) => {
+  invoke(command, what).catch(() => {});
+};
+
+function LoginSays({ login }: { login: Login }) {
+  if (login.at === "asking") return <p role="status">Abrindo o {providerName[login.with]}…</p>;
+  if (login.at === "browser")
+    return <p role="status">Termine de entrar no navegador. Esta tela espera por você.</p>;
+  const { failure } = login;
+  return (
+    <div role="status">
+      {loginLines(failure, login.with).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
+}
+
+export function Enter({
+  login,
+  hasLeftOld = null,
+  onEnter,
+  onGiveUp,
+  onSwitch,
+  onOpenLog,
+}: {
+  login: Login | null;
+  hasLeftOld?: boolean | null;
+  onEnter: (provider: Provider) => void;
+  onGiveUp: () => void;
+  onSwitch: () => void;
+  onOpenLog: () => void;
+}) {
+  const [isSwitching, setSwitching] = useState(false);
+  const isGoing = login !== null && login.at !== "failed";
+  const failure = login?.at === "failed" ? login.failure : null;
+  const mayNeedTheLog =
+    failure !== null && failure.times > 1 && ["lost", "noPage", "noPort"].includes(failure.why);
+  return (
+    <Page title="Perfil" lines={[]}>
+      {hasLeftOld === null ? null : (
+        <Glass className="card profile-alert" label="Este computador saiu da conta antiga">
+          <h2>Este computador saiu da conta antiga</h2>
+          <p>
+            {hasLeftOld
+              ? "Nos seus outros computadores, escolha Esquecer no antigo."
+              : "O servidor não respondeu, e ele ainda aparece na conta antiga. Nos seus outros computadores, escolha Esquecer no antigo."}
+          </p>
+        </Glass>
+      )}
+      <Glass className="card profile-alert" label="Entre na sua conta">
+        <h2>Entre na sua conta</h2>
+        <p>Com a mesma conta nos seus computadores, eles se encontram.</p>
+        {login ? <LoginSays login={login} /> : null}
+        <div className="profile-buttons">
+          {isGoing ? (
+            <button type="button" className="capsule" onClick={onGiveUp}>
+              Cancelar
+            </button>
+          ) : (
+            (["github", "google"] as const).map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                className="capsule"
+                onClick={() => onEnter(provider)}
+              >
+                Entrar com {providerName[provider]}
+              </button>
+            ))
+          )}
+          {failure?.why === "inAnotherAccount" ? (
+            <button type="button" className="capsule" onClick={() => setSwitching(true)}>
+              Trocar de conta…
+            </button>
+          ) : null}
+          {mayNeedTheLog ? (
+            <button type="button" className="capsule" onClick={onOpenLog}>
+              Abrir o log
+            </button>
+          ) : null}
+        </div>
+      </Glass>
+      {isSwitching ? (
+        <SwitchAsk
+          onDone={() => setSwitching(false)}
+          onSwitch={() => {
+            setSwitching(false);
+            onSwitch();
+          }}
+        />
+      ) : null}
+    </Page>
+  );
+}
+
+export function LiveProfile({
+  store,
+  computers,
+  here,
+}: {
+  store: AccountStore;
+  computers: readonly HostListed[];
+  here: Computer;
+}) {
+  const view = useAccount(store);
+  useEffect(() => store.look(), [store]);
+  const owner = view.owner ?? nobody;
+  if (view.isIn === null)
+    return (
+      <Page title="Perfil" lines={[{ text: "Falando com o servidor…" }]}>
+        {null}
+      </Page>
+    );
+  if (view.account === null)
+    return (
+      <Enter
+        login={view.login}
+        hasLeftOld={view.done?.kind === "switched" ? view.done.hasLeft : null}
+        onEnter={(provider) => store.login(provider)}
+        onGiveUp={() => store.giveUp("login")}
+        onSwitch={() => store.do({ kind: "switchAccount" })}
+        onOpenLog={() => run("open_log")}
+      />
+    );
+  const failed = view.login?.at === "failed" ? view.login : null;
+  const refused = view.refused ? refusalLine(view.refused.why) : null;
+  return (
+    <Profile
+      owner={owner}
+      account={view.account}
+      computers={computers}
+      here={here}
+      problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : null)}
+      isBusy={view.doing !== null}
+      hasRemoved={view.done?.kind === "removed"}
+      onSeen={() => store.dismiss()}
+      acts={{
+        onRename: (name) => store.rename(name),
+        onLeave: () => store.do({ kind: "logout" }),
+        onSwitch: () => store.do({ kind: "switchAccount" }),
+        onRemove: (number) => store.do({ kind: "wasNotMe", number }),
+        onDelete: () => store.do({ kind: "deleteAccount", with: owner.provider }),
+        onKeep: () => store.do({ kind: "cancelDeletion" }),
+        onOpenProvider: () => run("open_provider", { with: owner.provider }),
+      }}
+    />
+  );
+}
