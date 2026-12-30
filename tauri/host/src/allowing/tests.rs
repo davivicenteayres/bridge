@@ -110,6 +110,64 @@ async fn presets_it_cannot_read_stay_as_they_are() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "{");
 }
 
+fn answers(folder: &Folder) -> Option<bool> {
+    let settings = SettingsStore::new(folder.0.join("settings.json"));
+    settings.load().unwrap().accepts_warnings
+}
+
+#[tokio::test]
+async fn it_answers_claude_only_after_a_yes_and_no_gives_the_exact_command() {
+    let (folder, _) = ours();
+    let paper = Paper::that_types(&["s", "n"]);
+    assert!(allow(&folder.0, &paper).await);
+    assert_eq!(answers(&folder), Some(false));
+    let last = paper.said.borrow().last().unwrap().clone();
+    assert!(last.ends_with(": claude --dangerously-skip-permissions"));
+    let paper = Paper::that_types(&["s", "s"]);
+    assert!(allow(&folder.0, &paper).await);
+    assert_eq!(answers(&folder), Some(true));
+    for line in EXPLAINS {
+        assert!(paper.said.borrow().iter().any(|said| said == line));
+    }
+    let paper = Paper::that_types(&["s"]);
+    assert!(allow(&folder.0, &paper).await);
+    assert!(!paper.said.borrow().iter().any(|said| said == EXPLAINS[0]));
+}
+
+#[tokio::test]
+async fn with_only_presets_that_ask_the_command_does_not_skip_permissions() {
+    let (folder, _) = with_one_that_asks();
+    let paper = Paper::that_types(&["s", "n", "n"]);
+    assert!(allow(&folder.0, &paper).await);
+    assert!(paper.said.borrow().last().unwrap().ends_with(": claude"));
+}
+
+#[tokio::test]
+async fn off_closes_the_presets_and_takes_back_the_answers_even_if_one_fails() {
+    let (folder, presets) = ours();
+    let all = Paper::that_types(&["s", "s"]);
+    assert!(allow(&folder.0, &all).await);
+    let paper = Paper::that_types(&[]);
+    assert!(allow_none(&folder.0, &paper));
+    assert!(open(&presets).is_empty() && answers(&folder) == Some(false));
+    assert_eq!(paper.said.borrow().last().unwrap(), NO_MORE);
+    let again = Paper::that_types(&["s", "s"]);
+    assert!(allow(&folder.0, &again).await);
+    fs::write(folder.0.join("presets.json"), "{").unwrap();
+    let paper = Paper::that_types(&[]);
+    assert!(!allow_none(&folder.0, &paper));
+    assert_eq!(answers(&folder), Some(false));
+    assert_eq!(*paper.said.borrow(), [UNREAD, NO_MORE]);
+}
+
+#[test]
+fn it_promises_the_same_as_the_settings_of_the_other_apps() {
+    let settings = include_str!("../../../src/settings/settings.ts");
+    for line in [EXPLAINS[0], EXPLAINS[1], MAY_IT_ANSWER] {
+        assert!(settings.contains(line), "{line}");
+    }
+}
+
 fn asked(place: &Folder, wish: Folders<'_>) -> (bool, String) {
     let paper = Paper::that_types(&[]);
     let home = place.0.join("home").to_string_lossy().into_owned();

@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use bridge_core::{Computer, DefaultFolder, Preset, PresetStore, ProjectFolders};
+use bridge_core::sessions::PersonStep;
+use bridge_core::{Computer, DefaultFolder, Preset, PresetStore, ProjectFolders, SettingsStore};
 
 use crate::launch::Folders;
 use crate::terminal::{Screen, decides};
@@ -16,6 +17,19 @@ const NONE: &str = "Nenhum outro computador abre agentes aqui. Para mudar isso: 
 const UNREAD: &str = "Não consegui ler os presets deste computador, e por isso não mudei nada.";
 const UNWRITTEN: &str =
     "Não consegui guardar a escolha toda, e alguns presets podem continuar abertos.";
+
+pub const EXPLAINS: [&str; 4] = [
+    "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você.",
+    "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
+    "Preset que age sem pedir confirmação: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale para todos os agentes que agem sem pedir confirmação neste computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
+    "Com o sim, a Bridge aceita os dois sozinha, e só na pasta padrão e nas Pastas dos projetos.",
+];
+const MAY_IT_ANSWER: &str = "A Bridge pode aceitar sozinha os avisos do Claude Code?";
+const NO_MORE: &str =
+    "A Bridge deixa de responder por você. O que o Claude Code já aceitou continua aceito.";
+const STILL_ANSWERS: &str = "Não consegui tirar o sim aos avisos do Claude Code: a Bridge ainda responde por você. Corra outra vez: bridge-host allow --off";
+const NOT_KEPT: &str =
+    "Não consegui guardar a resposta sobre os avisos. Corra outra vez: bridge-host allow";
 
 pub async fn allow(ours: &Path, screen: &impl Screen) -> bool {
     let presets = PresetStore::new(ours.join("presets.json"));
@@ -37,7 +51,8 @@ pub async fn allow(ours: &Path, screen: &impl Screen) -> bool {
         return false;
     };
     if !may {
-        return keep(&presets, all, |_| false, ("allow", LATER), screen);
+        let is_done = keep(&presets, all, |_| false, ("allow", LATER), screen);
+        return no_more_answers(ours, screen) && is_done;
     }
     let these_too = if is_one_question || skipping.is_empty() {
         true
@@ -49,17 +64,61 @@ pub async fn allow(ours: &Path, screen: &impl Screen) -> bool {
         };
         these_too
     };
+    let acts_alone = these_too && !skipping.is_empty();
     let is_kept = |preset: &Preset| these_too || !preset.skip_permissions;
     keep(&presets, all, is_kept, ("allow", LATER), screen)
+        && answers(ours, acts_alone, screen).await
+}
+
+async fn answers(ours: &Path, acts_alone: bool, screen: &impl Screen) -> bool {
+    let settings = SettingsStore::new(ours.join("settings.json"));
+    if settings.load().is_ok_and(|kept| kept.accepts_alone()) {
+        return true;
+    }
+    for line in EXPLAINS {
+        screen.say(line);
+    }
+    let does = decides(MAY_IT_ANSWER, screen).await;
+    if let Some(does) = does
+        && settings.set_accepts_warnings(does).is_err()
+    {
+        screen.say(NOT_KEPT);
+        return false;
+    }
+    if does != Some(true) {
+        let step = if acts_alone {
+            PersonStep::AcceptBypass
+        } else {
+            PersonStep::TrustFolder
+        };
+        let words = [&["claude"], step.claude_arguments()].concat().join(" ");
+        screen.say(&format!(
+            "Então, antes de abrir um agente numa pasta, rode isto nela uma vez e responda: {words}"
+        ));
+    }
+    true
+}
+
+fn no_more_answers(ours: &Path, screen: &impl Screen) -> bool {
+    let settings = SettingsStore::new(ours.join("settings.json"));
+    if settings.load().is_ok_and(|kept| !kept.accepts_alone()) {
+        return true;
+    }
+    let is_done = settings.set_accepts_warnings(false).is_ok();
+    screen.say(if is_done { NO_MORE } else { STILL_ANSWERS });
+    is_done
 }
 
 pub fn allow_none(ours: &Path, screen: &impl Screen) -> bool {
     let presets = PresetStore::new(ours.join("presets.json"));
-    let Ok(all) = presets.load() else {
-        screen.say(UNREAD);
-        return false;
-    };
-    keep(&presets, all, |_| false, ("allow --off", NONE), screen)
+    let is_closed = presets.load().map_or_else(
+        |_| {
+            screen.say(UNREAD);
+            false
+        },
+        |all| keep(&presets, all, |_| false, ("allow --off", NONE), screen),
+    );
+    no_more_answers(ours, screen) && is_closed
 }
 
 fn keep(

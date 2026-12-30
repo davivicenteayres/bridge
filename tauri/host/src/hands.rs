@@ -250,6 +250,22 @@ struct Core {
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn claude_here(_: &Path) -> ClaudeHost {
+    ClaudeHost::detect()
+}
+
+#[cfg(target_os = "linux")]
+pub fn claude_here(data: &Path) -> ClaudeHost {
+    let host = ClaudeHost::detect();
+    let (home, folder) = (host.home.clone(), data.join("KiwiBridge").join("computers"));
+    host.or_from(move || {
+        bridge_core::find_claude(bridge_core::Computer::Mac, home.as_deref())
+            .map(PathBuf::from)
+            .or_else(|| crate::claude_path::kept(&folder))
+    })
+}
+
 impl CoreHands {
     pub fn new(sessions: Sessions, kiwi: Kiwi, parked: Parked, shelf: Shelf) -> Self {
         Self::with(
@@ -293,16 +309,7 @@ impl CoreHands {
     }
 
     pub fn here(data: PathBuf, crosses: bool) -> Self {
-        let host = ClaudeHost::detect();
-        #[cfg(target_os = "linux")]
-        let host = {
-            let (home, folder) = (host.home.clone(), data.join("KiwiBridge").join("computers"));
-            host.or_from(move || {
-                bridge_core::find_claude(bridge_core::Computer::Mac, home.as_deref())
-                    .map(PathBuf::from)
-                    .or_else(|| crate::claude_path::kept(&folder))
-            })
-        };
+        let host = claude_here(&data);
         let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
         let computer = host.computer;
         let kiwi = Kiwi::detect(

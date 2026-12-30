@@ -4,6 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::readiness::Known;
+
 const NAME: &str = "bridge-host.service";
 const MARK: &str = "# Escrito pelo bridge-host. Para o tirar: bridge-host uninstall\n";
 
@@ -95,10 +97,36 @@ pub fn uninstall(system: &impl System, folder: &Path) -> Result<bool, Failed> {
     Ok(true)
 }
 
-pub fn stays_after_leaving(system: &impl System, user: u32) -> bool {
+pub fn is_on(system: &impl System, folder: &Path) -> Known {
+    if !is_installed(folder) {
+        return Known::No;
+    }
+    let words = [
+        "--user",
+        "show",
+        NAME,
+        "--property=UnitFileState",
+        "--value",
+    ];
+    match system.run("systemctl", &words).as_deref() {
+        Some("enabled") => Known::Yes,
+        Some("disabled") => Known::No,
+        _ => Known::NotSeen,
+    }
+}
+
+pub fn lingers(system: &impl System, user: u32) -> Known {
     let user = user.to_string();
     let words = ["show-user", &user, "--property=Linger", "--value"];
-    system.run("loginctl", &words).as_deref() == Some("yes")
+    match system.run("loginctl", &words).as_deref() {
+        Some("yes") => Known::Yes,
+        Some("no") => Known::No,
+        _ => Known::NotSeen,
+    }
+}
+
+pub fn stays_after_leaving(system: &impl System, user: u32) -> bool {
+    lingers(system, user) == Known::Yes
 }
 
 pub fn stay_after_leaving(system: &impl System, user: u32) -> bool {

@@ -21,9 +21,10 @@ use crate::client::Short;
 use crate::errands::News;
 use crate::joins::Asked;
 use crate::login::{Code, Provider};
+use crate::readiness::Ready;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub const VERSION: u32 = 1;
 const NAME: &str = "bridge-host.sock";
@@ -37,6 +38,7 @@ pub enum Says {
     Login { with: Provider },
     Join,
     StartOver,
+    Status,
     Number(String),
     GivesUp,
 }
@@ -60,6 +62,7 @@ pub enum Tells {
     StartedOver {
         has_left: bool,
     },
+    Ready(Ready),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +86,8 @@ pub trait People {
     ) -> impl Future<Output = Done>;
 
     fn start_over(&self) -> impl Future<Output = Result<bool, Why>>;
+
+    fn ready(&self) -> impl Future<Output = Ready>;
 }
 
 impl People for Here {
@@ -105,6 +110,10 @@ impl People for Here {
 
     async fn start_over(&self) -> Result<bool, Why> {
         self.switch_account().await
+    }
+
+    async fn ready(&self) -> Ready {
+        (self.looks)().await
     }
 }
 
@@ -254,6 +263,10 @@ async fn serve(line: UnixStream, people: &impl People) -> bool {
                 }
                 Err(why) => Done::NotDone(why),
             },
+            Says::Status => {
+                drop(tells.send(Tells::Ready(people.ready().await)));
+                return;
+            }
             Says::Number(_) | Says::GivesUp => return,
         };
         drop(tells.send(Tells::Ended(done)));

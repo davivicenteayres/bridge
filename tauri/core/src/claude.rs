@@ -57,6 +57,10 @@ impl ClaudeHost {
         self
     }
 
+    pub fn is_found(&self) -> bool {
+        self.claude.is_some() || self.finder.as_ref().is_some_and(|finds| finds().is_some())
+    }
+
     #[must_use]
     pub fn with_folder_check(
         mut self,

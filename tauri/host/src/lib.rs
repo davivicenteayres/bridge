@@ -37,6 +37,8 @@ pub mod peers;
 pub mod photo;
 pub mod post;
 pub mod process;
+#[cfg(unix)]
+pub mod readiness;
 pub mod roads;
 pub mod roster;
 #[cfg(unix)]

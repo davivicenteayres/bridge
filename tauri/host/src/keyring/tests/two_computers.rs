@@ -1,5 +1,6 @@
-use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -19,6 +20,13 @@ struct Place {
     controls: bool,
     bridge: Bridge,
     preset: String,
+}
+
+struct Typed {
+    place: Place,
+    program: Child,
+    keyboard: ChildStdin,
+    said: Arc<Mutex<String>>,
 }
 
 struct Computer {
@@ -144,6 +152,107 @@ impl Place {
         }
         computer
     }
+}
+
+impl Typed {
+    fn at(place: Place, words: &[&str]) -> Self {
+        let session = session_folder(&place.root);
+        let mut program = Command::new(given("KB_REAL_HOST"));
+        program
+            .args(words)
+            .env("HOME", &place.root)
+            .env("XDG_DATA_HOME", place.root.join("data"))
+            .env("XDG_RUNTIME_DIR", session)
+            .env("KB_FAKE_CLAUDE_HOME", &place.root)
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        let mut program = program.spawn().unwrap();
+        let keyboard = program.stdin.take().unwrap();
+        let mut screen = program.stdout.take().unwrap();
+        let said = Arc::new(Mutex::new(String::new()));
+        let hears = Arc::clone(&said);
+        std::thread::spawn(move || {
+            let mut whole = Vec::new();
+            let mut piece = [0; 1024];
+            while let Ok(count @ 1..) = screen.read(&mut piece) {
+                whole.extend_from_slice(&piece[..count]);
+                *hears.lock().unwrap() = String::from_utf8_lossy(&whole).into_owned();
+            }
+        });
+        Self {
+            place,
+            program,
+            keyboard,
+            said,
+        }
+    }
+
+    fn shows(&self, what: &str) -> String {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let said = self.said.lock().unwrap().clone();
+            if let Some((_, after)) = said.split_once(what) {
+                return after.to_owned();
+            }
+            assert!(Instant::now() < until, "never showed {what}: {said}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn types(&mut self, line: &str) {
+        writeln!(self.keyboard, "{line}").unwrap();
+    }
+
+    fn closes(mut self) {
+        self.program.kill().unwrap();
+        self.program.wait().unwrap();
+    }
+}
+
+fn session_folder(root: &Path) -> PathBuf {
+    let folder = root.join("run");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    folder
+}
+
+fn joins_by_the_terminal(home: &mut Computer) -> (Typed, String) {
+    let mut third = Typed::at(Place::new("third", false), &["join"]);
+    third.shows("Entrar com: 1 GitHub, 2 Google.");
+    third.types("1");
+    third.shows("digite este código: AB-CD");
+    third.shows("À espera do outro computador");
+    let here = home.wants(&json!("join"));
+    let shown_here = shown(&home.news(here, "met"));
+    let after = third.shows("Digite no outro computador este número: ");
+    let shown_there: String = after.chars().take(6).collect();
+    third.shows("O número que o outro mostra:");
+    third.types(&shown_here);
+    types(home, here, &shown_there);
+    let joined = home.news(here, "ended");
+    let machine = text(&joined["joined"]["machine"]);
+    third.shows("Os dois computadores estão juntos.");
+    third.shows("Eles agem sem pedir confirmação");
+    third.types("s");
+    third.shows("já podem abrir agentes aqui");
+    third.shows("A Bridge pode aceitar sozinha os avisos do Claude Code?");
+    third.types("s");
+    third.shows("como serviço do seu usuário?");
+    third.types("n");
+    third.shows("enquanto este terminal estiver aberto");
+    for done in [
+        "A Bridge está aberta",
+        "Achei o Claude",
+        "O Claude está na conta dele",
+        "Os seus outros computadores podem",
+        "A Bridge responde aos avisos",
+    ] {
+        third.shows(&format!("✓ {done}"));
+    }
+    (third, machine)
 }
 
 impl Computer {
@@ -409,7 +518,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let said = server.place.types(&["allow"], "\nn\n");
     assert!(said.contains("Eles agem sem pedir confirmação"), "{said}");
     assert_eq!(home.reaches(&on)["presets"], json!([]));
-    server.place.types(&["allow"], "s\n");
+    server.place.types(&["allow"], "s\ns\n");
     let list = home.reaches(&on);
     let presets = list["presets"].as_array().unwrap();
     assert!(
@@ -477,6 +586,38 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
     let left = server.agent("docs-1");
     assert!(left.is_none_or(|it| it["pid"].is_null()));
+
+    step("um terceiro entra e junta-se só pelo terminal, e abre na pasta padrão");
+    let (third, by_terminal) = joins_by_the_terminal(&mut home);
+    let list = home.reaches(&by_terminal);
+    let presets = list["presets"].as_array().unwrap();
+    assert!(
+        presets.iter().any(|it| it["id"] == preset.as_str()),
+        "{list}"
+    );
+    let opening = json!({"preset": preset, "name": "novo", "message": "olá"});
+    let opened = home.does(&json!({"open": {"on": by_terminal, "opening": opening}}));
+    assert_eq!(opened["done"]["opened"]["name"], "novo", "{opened}");
+    let agents = third.place.agents();
+    let folder = agents[0]["cwd"].as_str().unwrap();
+    assert!(folder.ends_with("/Bridge"), "{agents:?}");
+    third.closes();
+
+    step("sair da conta: não atende, e o outro continua");
+    assert_eq!(server.does(&json!("logout")), "leftAccount");
+    let until = Instant::now() + AFTER_REOPENING;
+    while Instant::now() < until {
+        let refused = home.does(&open("fora"));
+        assert!(refused["done"].is_null(), "{refused}");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    assert_eq!(server.agent("fora"), None);
+    let still = home.does(&json!("account"));
+    assert!(still["account"].is_object(), "{still}");
+
+    step("entrar outra vez na mesma conta: volta sem juntar");
+    server.enters();
+    home.reaches(&on);
 
     step("esquecer");
     assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");

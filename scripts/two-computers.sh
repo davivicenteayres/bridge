@@ -40,6 +40,7 @@ github.com {
 	bind $github
 	tls internal
 	redir /login/oauth/authorize "$origin/back/github?code=one&state={query.state}"
+	respond /login/device/code \`{"device_code":"one","user_code":"AB-CD","verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}\` 200
 	respond /login/oauth/access_token \`{"access_token":"one","token_type":"bearer"}\` 200
 }
 

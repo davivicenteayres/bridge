@@ -290,7 +290,7 @@ async fn talk(
             }
             Tells::WaitsForTheirYes => screen.say("À espera do sim no outro computador."),
             Tells::Ended(done) => return Some(done),
-            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } => {}
+            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } | Tells::Ready(_) => {}
         }
     }
 }

@@ -17,14 +17,21 @@ use crate::joins::Joins;
 use crate::keyring::{Keyring, list_or_new};
 use crate::order::Base64Bytes;
 use crate::peers::MachineId;
+use crate::readiness::Known;
 use crate::roster::tests::Folder;
 use crate::roster::{Keys, Roster};
 use crate::starting_again::{Again, start_again};
 
+pub(crate) const READY: Ready = Ready {
+    claude: Known::Yes,
+    account: Known::No,
+    presets: Known::Yes,
+    answers: Known::NotSeen,
+};
 const SOON: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     ended: RefCell<Vec<String>>,
     going: Cell<usize>,
     is_moving: Cell<bool>,
@@ -102,6 +109,10 @@ impl People for Fake {
 
     async fn start_over(&self) -> Result<bool, Why> {
         (!self.is_moving.get()).then_some(true).ok_or(Why::Moving)
+    }
+
+    async fn ready(&self) -> Ready {
+        READY
     }
 }
 
@@ -379,6 +390,7 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
         entered: Arc::default(),
         about: None,
         inside: None,
+        looks: Box::new(|| Box::pin(async { READY })),
         starts_over: Box::new(move || {
             let list = Arc::clone(&starting);
             Box::pin(async move {

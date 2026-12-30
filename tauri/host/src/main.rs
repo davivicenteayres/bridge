@@ -28,6 +28,8 @@ use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::photo::Unopened;
 use bridge_host::post::Post;
+#[cfg(unix)]
+use bridge_host::readiness;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
 use bridge_host::starting_again::Again;
@@ -171,6 +173,8 @@ async fn serve(
     let folder = list.as_ref().map(|list| list.folder().to_owned());
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
+    #[cfg(unix)]
+    let kept_in = data.clone();
     let hands = CoreHands::here(data, mode != Mode::Weigh);
     let list = list.map(|list| Arc::new(Mutex::new(list)));
     let book = list.clone().map(|list| {
@@ -244,6 +248,15 @@ async fn serve(
             account: People::new(ours, about.clone(), inside.clone()),
             about: about.clone(),
             inside: inside.clone(),
+            #[cfg(unix)]
+            looks: Box::new(move || {
+                let data = kept_in.clone();
+                Box::pin(async move {
+                    let claude = bridge_host::hands::claude_here(&data);
+                    let ours = data.join("KiwiBridge");
+                    readiness::look(&claude, &bridge_core::ProcessRunner, &ours).await
+                })
+            }),
             joins: Joins {
                 server: joining,
                 list,
@@ -435,6 +448,8 @@ mod terminal {
     use bridge_host::door::{Door, NoAnswer, NoPlace, place};
     use bridge_host::keyring::list_or_new;
     use bridge_host::launch::{Command, Mode, Verdict, is_privileged};
+    use bridge_host::readiness::{Around, NOT_JOINED, status};
+    use bridge_host::roster::has_a_list;
     use bridge_host::service::{self, Failed};
     use bridge_host::terminal::{
         Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, say_search, start_over,
@@ -490,6 +505,23 @@ mod terminal {
         if let Command::Allow { .. } | Command::Folder(_) = command {
             return chosen_here(command);
         }
+        let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
+        if command == Command::Install && !is_joined {
+            Out.say(NOT_JOINED);
+            return ExitCode::FAILURE;
+        }
+        if command == Command::Install {
+            let code = install(&Out);
+            tells_what_is_left(&Out);
+            return code;
+        }
+        if command == Command::Status {
+            return if tells_what_is_left(&Out) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            };
+        }
         if ACCOUNTS.is_none() {
             eprintln!("bridge-host: esta versão ainda não tem login.");
             return ExitCode::FAILURE;
@@ -519,7 +551,11 @@ mod terminal {
         let code = match runtime.block_on(knock(&place)) {
             Ok(knock) => {
                 drop(knock);
-                code_of(runtime.block_on(run(command, &place, &screen)))
+                let ended = runtime.block_on(run(command, &place, &screen));
+                if ended == Ended::Joined {
+                    let _ = runtime.block_on(what_is_left(&screen));
+                }
+                code_of(ended)
             }
             Err(NoAnswer::NobodyThere) => {
                 drop(runtime);
@@ -535,6 +571,30 @@ mod terminal {
             return ExitCode::FAILURE;
         }
         code
+    }
+
+    fn tells_what_is_left(screen: &impl Screen) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        runtime.is_ok_and(|runtime| runtime.block_on(what_is_left(screen)))
+    }
+
+    async fn what_is_left(screen: &impl Screen) -> bool {
+        let services = service::folder();
+        let around = Around {
+            system: &service::Here,
+            services: services.as_deref(),
+            user: rustix::process::geteuid().as_raw(),
+            is_joined: list_folder().is_some_and(|folder| has_a_list(&folder)),
+        };
+        match place() {
+            Ok(place) => status(&place, around, screen).await,
+            Err(why) => {
+                screen.say(no_place(why));
+                false
+            }
+        }
     }
 
     fn chosen_here(command: Command<'_>) -> ExitCode {
@@ -657,6 +717,7 @@ mod terminal {
             }
             if !yes(ASKS, screen).await {
                 screen.say("Este computador responde enquanto este terminal estiver aberto.");
+                let _ = what_is_left(screen).await;
                 return std::future::pending().await;
             }
             installs.set(true);
@@ -664,12 +725,14 @@ mod terminal {
         };
         let code = open(Mode::Join, list.peers(), Some(list), None, person);
         if installs.get() {
-            return install(screen);
+            let code = install(screen);
+            tells_what_is_left(screen);
+            return code;
         }
         code
     }
 
-    fn install(screen: &Terminal) -> ExitCode {
+    fn install(screen: &impl Screen) -> ExitCode {
         let system = service::Here;
         let place = service::folder().zip(std::env::current_exe().ok());
         let installed = place.ok_or(Failed::NoFolder);

@@ -32,6 +32,10 @@ pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 pub type StartsOver =
     Box<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), RosterError>> + Send>> + Send + Sync>;
 
+#[cfg(unix)]
+pub type Looks =
+    Box<dyn Fn() -> Pin<Box<dyn Future<Output = crate::readiness::Ready> + Send>> + Send + Sync>;
+
 pub struct Here {
     pub account: Desk<Web>,
     pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
@@ -39,6 +43,8 @@ pub struct Here {
     pub starts_over: StartsOver,
     pub about: Option<Arc<AboutYou>>,
     pub inside: Option<Arc<Inside>>,
+    #[cfg(unix)]
+    pub looks: Looks,
 }
 
 impl Here {

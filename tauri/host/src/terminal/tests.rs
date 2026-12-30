@@ -8,11 +8,13 @@ use tokio::time::timeout;
 
 use super::*;
 use crate::client::Short;
+use crate::door::tests::READY;
 use crate::door::{Door, People};
 use crate::errands::News;
 use crate::joins::Asked;
 use crate::login::Code;
 use crate::peers::MachineId;
+use crate::readiness::Ready;
 use crate::roster::tests::Folder;
 
 pub(crate) struct Paper {
@@ -99,6 +101,10 @@ impl People for Fake {
 
     async fn start_over(&self) -> Result<bool, Why> {
         self.over
+    }
+
+    async fn ready(&self) -> Ready {
+        READY
     }
 }
 

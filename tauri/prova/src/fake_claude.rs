@@ -131,6 +131,7 @@ impl Fake {
                 let version = std::env::var(VERSION).unwrap_or_else(|_| "2.1.358".to_owned());
                 Ok(format!("{version} (Claude Code)\n"))
             }
+            ["auth", "status"] => Ok("{}\n".to_owned()),
             ["agents", "--json", ..] => self.list(),
             ["stop", id] => self.stop(id),
             ["rm", id] => self.remove(id),
