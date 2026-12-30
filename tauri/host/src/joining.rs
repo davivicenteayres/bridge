@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
-use crate::confirm::ConfirmKey;
+use crate::confirm::{ConfirmKey, Role};
 use crate::join::{
     Accepting, Card, Commitment, Committed, Failure, LASTS_SECONDS, Opening, Proof, Session, Side,
 };
@@ -14,7 +14,7 @@ use crate::peers::MachineId;
 use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub const MAX_MESSAGE_BYTES: usize = 4096;
 
@@ -25,6 +25,7 @@ pub enum JoinError {
     Cut,
     NotUnderstood,
     NoKey,
+    NoOrderKey,
     NotAccepted,
 }
 
@@ -84,7 +85,7 @@ impl<K: JoinKeys> Drop for Trying<'_, K> {
     fn drop(&mut self) {
         let mut roster = held(self.roster);
         roster.gave_up(&self.name);
-        let _ = delete_left_keys(&roster);
+        let _ = delete_left_keys(&mut roster);
     }
 }
 
@@ -110,7 +111,8 @@ pub async fn join<K: JoinKeys, P: Person>(
     done.unwrap_or(Err(Failure::Expired.into()))
 }
 
-pub fn delete_left_keys<K: JoinKeys>(roster: &Roster<K>) -> Result<(), RosterError> {
+pub fn delete_left_keys<K: JoinKeys>(roster: &mut Roster<K>) -> Result<(), RosterError> {
+    roster.settle()?;
     for name in roster.keys_to_delete()? {
         if roster.keys().delete_confirm(&name) {
             roster.key_is_gone(&name)?;
@@ -126,10 +128,14 @@ async fn exchange<K: JoinKeys, P: Person>(
     since: u64,
 ) -> Result<MachineId, JoinError> {
     let (now, name) = (meeting.now, trying.name.as_str());
-    let (keys, role) = {
+    let (keys, role, has_bridges) = {
         let list = held(trying.roster);
-        (list.keys().clone(), list.role())
+        (list.keys().clone(), list.role(), list.has_bridges())
     };
+    let orders = keys.orders().map_err(|_| JoinError::NoKey)?;
+    if role == Role::Controls && has_bridges && orders.is_none() {
+        return Err(JoinError::NoOrderKey);
+    }
     let confirms = keys.make_confirm(name).await.ok_or(JoinError::NoKey)?;
     let card = Card {
         identity: keys.identity(),

@@ -23,9 +23,15 @@ pub(crate) fn point(key: &EcdsaKeyPair) -> OrderKey {
 
 impl Computer {
     pub(crate) fn new(role: Role) -> Self {
+        let mut seed = [0; 32];
+        aws_lc_rs::rand::fill(&mut seed).unwrap();
+        Self::of(role, &seed)
+    }
+
+    pub(crate) fn of(role: Role, seed: &[u8; 32]) -> Self {
         let key = || EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
         Self {
-            identity: Ed25519KeyPair::generate().unwrap(),
+            identity: Ed25519KeyPair::from_seed_unchecked(seed).unwrap(),
             orders: key(),
             confirms: key(),
             role,

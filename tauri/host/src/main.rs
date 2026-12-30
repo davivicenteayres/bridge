@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bridge_host::desk::Desk;
@@ -9,6 +9,7 @@ use bridge_host::hands::CoreHands;
 use bridge_host::keyring::{Keyring, list_at, role_here};
 use bridge_host::launch::{Mode, Verdict, is_privileged, keep_stdio, mode_of, peers_for, verdict};
 use bridge_host::link::{self, End, Link};
+use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::roster::Roster;
@@ -37,7 +38,9 @@ fn main() -> ExitCode {
     let peers = peers_for(mode, || {
         list.as_ref().map_or_else(Peers::default, Roster::peers)
     });
-    let verdict = verdict(mode, &is_privileged, peers.machines().count());
+    let waiting = list.as_ref().map_or(0, |list| list.waiting(now()).count());
+    let bridges = peers.machines().count() + waiting;
+    let verdict = verdict(mode, &is_privileged, bridges);
     match verdict {
         Verdict::Privileged => {
             eprintln!("bridge-host: não abro como administrador nem como root.");
@@ -48,12 +51,15 @@ fn main() -> ExitCode {
     ExitCode::from(verdict.exit_code())
 }
 
+fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs())
+}
+
 fn read_list() -> Result<Option<Roster<Keyring>>, String> {
     let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let now = now.map_err(|_| "o relógio deste computador está errado")?;
     let folder = data.join("KiwiBridge").join("computers");
-    list_at(&folder, now.as_secs()).map_err(|why| why.to_string())
+    list_at(&folder, now()).map_err(|why| why.to_string())
 }
 
 fn open(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitCode {
@@ -84,11 +90,16 @@ async fn serve(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitC
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode == Mode::Serve);
-    if let Some(list) = &list {
-        hands.these_control(list.controllers());
-    }
+    let book = list.map(|list| {
+        let hands = hands.clone();
+        let tell = Box::new(move |controllers| hands.these_control(controllers));
+        Book::new(Arc::new(Mutex::new(list)), tell)
+    });
     hands.turn_on_what_never_left().await;
     let host = Host::new(Desk::new(here, role, peers), Box::new(hands), Box::new(say));
+    if let Some(book) = book {
+        host.keep_members(Box::new(book));
+    }
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {

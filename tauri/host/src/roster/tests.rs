@@ -254,7 +254,11 @@ fn forgetting_gives_back_the_name_of_the_key_and_the_computer_never_returns() {
     let (second, _) = joined(&here, &Computer::new(Role::Receives));
     roster.add("two", &second, None, NOW).unwrap();
     assert_eq!(roster.forget(proof.machine()), Ok(vec!["one".to_owned()]));
-    assert_eq!(roster.forget(proof.machine()), Err(RosterError::NotThere));
+    assert_eq!(
+        roster.forget(proof.machine()),
+        Ok(Vec::new()),
+        "already done"
+    );
     drop(roster);
     let mut again = open(&folder, &chip).unwrap();
     assert_eq!(again.bridge_names().collect::<Vec<_>>(), ["two"]);
@@ -561,8 +565,11 @@ fn after_a_write_that_failed_no_key_leaves_until_the_list_is_read_again() {
     roster.gave_up(&name);
     assert_eq!(roster.keys_to_delete(), Err(RosterError::Disk));
     let refused = roster.add("other", &proof, None, NOW);
-    assert_eq!(refused, Err(RosterError::Disk));
-    roster.reread().unwrap();
+    assert_eq!(
+        refused,
+        Err(RosterError::AlreadyThere),
+        "it read the disk first"
+    );
     assert_eq!(roster.keys_to_delete(), Ok(Vec::new()));
     assert_eq!(roster.bridge_names().collect::<Vec<_>>(), [name]);
 }
@@ -580,7 +587,7 @@ fn a_disk_that_refuses_the_list_leaves_it_unsure() {
     roster.gave_up(&name);
     assert_eq!(roster.keys_to_delete(), Err(RosterError::Disk));
     fs::remove_dir(&blocked).unwrap();
-    roster.reread().unwrap();
+    roster.settle().unwrap();
     assert_eq!(roster.keys_to_delete(), Ok(vec![name]));
 }
 
@@ -599,4 +606,18 @@ fn with_a_first_bridge_still_waiting_a_second_join_does_not_even_start() {
     assert_eq!(roster.can_join(NOW), Ok(()));
     roster.draw_a_name().unwrap();
     assert_eq!(roster.can_join(NOW), Err(RosterError::AlreadyJoining));
+}
+
+#[test]
+fn forgetting_answers_for_what_is_on_the_disk() {
+    let (here, there) = (computer(Role::Controls), Computer::new(Role::Controls));
+    let (folder, chip, proof) = with_a_bridge(&here, &there);
+    let mut roster = open(&folder, &chip).unwrap();
+    let blocked = folder.0.join(format!("{LIST}.next"));
+    fs::create_dir(&blocked).unwrap();
+    assert_eq!(roster.forget(proof.machine()), Err(RosterError::Disk));
+    fs::remove_dir(&blocked).unwrap();
+    assert_eq!(roster.forget(proof.machine()), Ok(vec!["one".to_owned()]));
+    let stranger = Computer::new(Role::Controls).card().identity;
+    assert_eq!(roster.forget(stranger), Err(RosterError::NotThere));
 }

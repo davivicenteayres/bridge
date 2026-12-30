@@ -30,6 +30,7 @@ pub enum CallError {
     NotConfirmed,
     TooBig,
     NotUnderstood,
+    NotTheSame,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +80,13 @@ impl Caller {
             connection,
             there,
         })
+    }
+
+    pub async fn same_bridge(&self, ours: [u8; 32]) -> Result<[u8; 32], CallError> {
+        match self.ask(&Asked::SameBridge(Base64Bytes(ours))).await? {
+            Answer::SameBridge(Base64Bytes(theirs)) => Ok(theirs),
+            _ => Err(CallError::NotTheSame),
+        }
     }
 
     pub async fn see(&self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
@@ -195,7 +203,7 @@ impl Caller {
             return Err(closed(&self.connection));
         }
         let patience = match asked {
-            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } => PATIENCE,
+            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } | Asked::SameBridge(_) => PATIENCE,
             Asked::Order(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await

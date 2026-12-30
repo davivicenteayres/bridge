@@ -43,7 +43,7 @@ pub fn list_at(folder: &Path, now: u64) -> Result<Option<Roster<Keyring>>, ListE
     let keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
     let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
     list.drop_the_late(now).map_err(ListError::List)?;
-    let _ = delete_left_keys(&list);
+    let _ = delete_left_keys(&mut list);
     Ok(Some(list))
 }
 
@@ -130,7 +130,8 @@ fn read_identity(file: fs::File) -> io::Result<SecretKey> {
 
 #[cfg(windows)]
 mod here {
-    use std::sync::{Arc, PoisonError};
+    use std::collections::BTreeSet;
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use bridge_win_sys::{
         BridgeName, ChipError, confirm, confirm_public_key, create_confirm_key, delete_confirm_key,
@@ -140,6 +141,10 @@ mod here {
         Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
     };
     use crate::chip::ChipSigner;
+
+    fn held(making: &Mutex<BTreeSet<String>>) -> MutexGuard<'_, BTreeSet<String>> {
+        making.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
     impl Keys for Keyring {
         fn asks(&self) -> Asks {
@@ -183,21 +188,10 @@ mod here {
             let bridge = BridgeName::new(name)?;
             let name = name.to_owned();
             let making = Arc::clone(&self.making);
-            let held = |making: &std::sync::Mutex<_>, change: &dyn Fn(&mut _)| {
-                change(&mut making.lock().unwrap_or_else(PoisonError::into_inner));
-            };
-            held(&making, &|names: &mut std::collections::BTreeSet<
-                String,
-            >| {
-                names.insert(name.clone());
-            });
+            held(&making).insert(name.clone());
             let made = tokio::task::spawn_blocking(move || {
                 let made = create_confirm_key(&bridge);
-                held(&making, &|names: &mut std::collections::BTreeSet<
-                    String,
-                >| {
-                    names.remove(&name);
-                });
+                held(&making).remove(&name);
                 made
             });
             ConfirmKey::hello(made.await.ok()?.ok()?).map(Some)
@@ -211,7 +205,7 @@ mod here {
         }
 
         fn delete_confirm(&self, name: &str) -> bool {
-            let making = self.making.lock().unwrap_or_else(PoisonError::into_inner);
+            let making = held(&self.making);
             if making.contains(name) {
                 return false;
             }
@@ -325,20 +319,28 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
-    #[test]
-    fn a_linux_opens_its_signed_list_again_with_its_own_keys() {
-        use crate::join::tests::{Computer, NOW};
-        use crate::roster::Roster;
-        let folder = Folder::new();
+    #[tokio::test(start_paused = true)]
+    async fn a_linux_joins_meets_and_opens_its_list_again_with_its_own_keys() {
+        use std::sync::Mutex;
+
+        use crate::join::tests::NOW;
+        use crate::joining::tests::{Safe, joins, list_of};
+
+        let (here, there) = (Folder::new(), Folder::new());
         assert_eq!(role_here(), Role::Receives);
-        let mut roster =
-            Roster::open(&folder.0, role_here(), Keyring::at(&folder.0).unwrap()).unwrap();
-        let name = roster.draw_a_name().unwrap();
-        roster.gave_up(&name);
-        crate::joining::delete_left_keys(&roster).unwrap();
-        assert_eq!(roster.keys_to_delete(), Ok(Vec::new()));
-        roster.count_a_try(NOW).unwrap();
-        let stranger = Computer::new(Role::Controls).card().identity;
-        assert!(roster.take_out(stranger).is_err());
+        let keys = Keyring::at(&here.0).unwrap();
+        let ours = Mutex::new(Roster::open(&here.0, role_here(), keys).unwrap());
+        let safe = Safe::new(Role::Controls);
+        let theirs = list_of(&there, &safe);
+        let [joined, seen] = joins((&ours, None), &theirs, &|| NOW).await;
+        assert_eq!(joined, Ok(safe.identity()));
+        let mut list = ours.into_inner().unwrap();
+        assert_eq!(seen, Ok(list.keys().identity()));
+        let said = list.transcript_of(safe.identity()).unwrap();
+        list.met(safe.identity(), &said, NOW).unwrap();
+        drop(list);
+        let again = list_at(&here.0, NOW + 1).unwrap().unwrap();
+        assert!(again.controllers().contains(&safe.identity()));
+        assert_eq!(again.peers().machines().count(), 1);
     }
 }

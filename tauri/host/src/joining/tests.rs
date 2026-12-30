@@ -7,25 +7,26 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::*;
-use crate::confirm::Role;
 use crate::join::Asks;
 use crate::join::tests::{Computer, NOW, SESSION, point};
 use crate::peers::OrderKey;
 use crate::roster::CouldNotAsk;
 use crate::roster::tests::Folder;
 
-struct Safe {
+pub(crate) struct Safe {
     computer: Computer,
     made: RefCell<BTreeMap<String, EcdsaKeyPair>>,
     accepted: Cell<usize>,
+    lost_orders: Cell<bool>,
 }
 
 impl Safe {
-    fn new(role: Role) -> Rc<Self> {
+    pub(crate) fn new(role: Role) -> Rc<Self> {
         Rc::new(Self {
             computer: Computer::new(role),
             made: RefCell::default(),
             accepted: Cell::new(0),
+            lost_orders: Cell::new(false),
         })
     }
 }
@@ -43,7 +44,8 @@ impl Keys for Rc<Safe> {
     }
 
     fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
-        Ok(self.computer.card().orders)
+        let orders = self.computer.card().orders;
+        Ok(orders.filter(|_| !self.lost_orders.get()))
     }
 
     fn confirms(&self, bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
@@ -249,7 +251,7 @@ fn after_five_minutes(ends: &Ends, at: usize) {
     let role = ends.safes[at].computer.role;
     let mut roster = Roster::open(&ends.folders[at].0, role, Rc::clone(&ends.safes[at])).unwrap();
     roster.drop_the_late(NOW + 2 * LASTS_SECONDS).unwrap();
-    delete_left_keys(&roster).unwrap();
+    delete_left_keys(&mut roster).unwrap();
     assert_eq!(roster.bridge_names().count(), 0);
     assert_eq!(roster.keys_to_delete(), Ok(Vec::new()));
     assert!(ends.safes[at].made.borrow().is_empty(), "no key is left");
@@ -343,7 +345,7 @@ async fn the_eleventh_try_of_the_day_makes_no_key_and_shows_no_number() {
     assert!(!person.0.get() && safe.made.borrow().is_empty());
 }
 
-fn list_of(folder: &Folder, safe: &Rc<Safe>) -> Mutex<Roster<Rc<Safe>>> {
+pub(crate) fn list_of(folder: &Folder, safe: &Rc<Safe>) -> Mutex<Roster<Rc<Safe>>> {
     let role = safe.computer.role;
     Mutex::new(Roster::open(&folder.0, role, Rc::clone(safe)).unwrap())
 }
@@ -450,10 +452,10 @@ async fn a_thief_that_joins_each_side_whole_with_its_own_keys_gets_no_signature(
     assert!(safes.iter().all(|safe| safe.made.borrow().is_empty()));
 }
 
-type List = Mutex<Roster<Rc<Safe>>>;
+pub(crate) type List = Mutex<Roster<Rc<Safe>>>;
 
-async fn joins(
-    (here, vouches): (&List, Option<(Rc<Safe>, Duration)>),
+pub(crate) async fn joins<K: JoinKeys>(
+    (here, vouches): (&Mutex<Roster<K>>, Option<(Rc<Safe>, Duration)>),
     there: &List,
     now: &dyn Fn() -> u64,
 ) -> [Result<MachineId, JoinError>; 2] {
@@ -539,4 +541,30 @@ async fn a_join_left_halfway_frees_the_place_and_never_held_the_list() {
     assert_eq!(held(&list).can_join(NOW), Ok(()));
     assert_eq!(held(&list).keys_to_delete(), Ok(Vec::new()));
     assert!(safe.made.borrow().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_bridges_and_no_order_key_no_other_is_made_in_silence() {
+    let folders = [(); 3].map(|()| Folder::new());
+    let safes = [(); 3].map(|()| Safe::new(Role::Controls));
+    let lists = [0, 1, 2].map(|at| list_of(&folders[at], &safes[at]));
+    let clock = || NOW;
+    assert!(joins((&lists[0], None), &lists[1], &clock).await[0].is_ok());
+    safes[0].lost_orders.set(true);
+    let (mut line, _other) = pair_of_lines();
+    let screens: [Screen; 2] = Default::default();
+    let person = Eyes::new(&screens[0], &screens[1]);
+    let meeting = Meeting {
+        session: SESSION,
+        side: Side::A,
+        person: &person,
+        now: &clock,
+    };
+    let refused = join(&lists[0], &mut line, &meeting).await;
+    assert_eq!(refused, Err(JoinError::NoOrderKey));
+    assert_eq!(
+        safes[0].made.borrow().len(),
+        1,
+        "only the key of the first bridge"
+    );
 }

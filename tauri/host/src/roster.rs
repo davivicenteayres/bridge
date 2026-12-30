@@ -277,7 +277,23 @@ impl<K: Keys> Roster<K> {
         Ok(roster)
     }
 
-    pub fn reread(&mut self) -> Result<(), RosterError> {
+    pub fn settle(&mut self) -> Result<(), RosterError> {
+        if self.is_unsure {
+            self.reread()
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn machines(&self) -> BTreeSet<MachineId> {
+        self.body.bridges.iter().map(Bridge::machine).collect()
+    }
+
+    pub fn has_bridges(&self) -> bool {
+        !self.body.bridges.is_empty()
+    }
+
+    fn reread(&mut self) -> Result<(), RosterError> {
         let bytes = match fs::read(self.folder.join(LIST)) {
             Ok(bytes) => bytes,
             Err(why) if why.kind() == io::ErrorKind::NotFound => {
@@ -364,6 +380,7 @@ impl<K: Keys> Roster<K> {
         vouch: Option<Vouch>,
         now: u64,
     ) -> Result<Vec<String>, RosterError> {
+        self.settle()?;
         let machine = proof.machine();
         let (late, kept) = self.split(|bridge| bridge.is_over(now));
         if self.has_forgotten(machine) {
@@ -395,6 +412,7 @@ impl<K: Keys> Roster<K> {
         said: &[u8; 32],
         now: u64,
     ) -> Result<(), RosterError> {
+        self.settle()?;
         let at = self.find(machine).ok_or(RosterError::NotThere)?;
         let mut next = self.body.clone();
         let bridge = next.bridges.get_mut(at).ok_or(RosterError::NotThere)?;
@@ -412,6 +430,7 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn drop_the_late(&mut self, now: u64) -> Result<Vec<String>, RosterError> {
+        self.settle()?;
         let (late, kept) = self.split(|bridge| bridge.is_over(now));
         if !late.is_empty() {
             let mut next = self.body.clone();
@@ -422,13 +441,22 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn forget(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
-        self.find(machine).ok_or(RosterError::NotThere)?;
+        self.settle()?;
+        if self.find(machine).is_none() {
+            let is_done = self.has_forgotten(machine);
+            return is_done.then(Vec::new).ok_or(RosterError::NotThere);
+        }
         let forgets_all = self.role() == Role::Receives;
         let (gone, kept) = self.split(|bridge| forgets_all || bridge.machine() == machine);
         let mut next = self.body.clone();
         next.bridges = kept;
         next.forgotten.extend(gone.iter().map(Bridge::machine));
-        self.write(next)?;
+        if let Err(why) = self.write(next) {
+            self.settle()?;
+            if !self.has_forgotten(machine) {
+                return Err(why);
+            }
+        }
         Ok(names(gone))
     }
 
@@ -539,6 +567,7 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn take_out(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
+        self.settle()?;
         self.find(machine).ok_or(RosterError::NotThere)?;
         let mut leaving = BTreeSet::from([machine]);
         for bridge in &self.body.bridges {

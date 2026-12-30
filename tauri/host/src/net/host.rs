@@ -1,23 +1,25 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
 
-use iroh::Endpoint;
 use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError, RecvStream};
+use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::Semaphore;
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
-    Answer, Asked, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, PIECE_PATIENCE, Seen,
-    TELL_EVERY, held, peer_of,
+    Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
+    PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
 use crate::hands::{Followed, Hands, Outcome, Why};
-use crate::order::{Action, MAX_ORDER_BYTES};
+use crate::members::{Leaving, Members};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES};
 use crate::peers::{MachineId, Peer};
 
 const HANDSHAKES: usize = 32;
@@ -43,6 +45,7 @@ pub struct Host {
     pub(super) crowd: Crowd,
     rules: Rules,
     journal: Journal,
+    members: OnceLock<Box<dyn Members>>,
 }
 
 impl Host {
@@ -71,6 +74,7 @@ impl Host {
             crowd: Crowd::default(),
             rules,
             journal,
+            members: OnceLock::new(),
         })
     }
 
@@ -92,7 +96,7 @@ impl Host {
             };
             let Some(incoming) = incoming else { break };
             let origin = Origin::of(&incoming.remote_addr());
-            if matches!(origin, Origin::Relayed(machine) if !self.guests.has(machine)) {
+            if matches!(origin, Origin::Relayed(machine) if !self.guests.may_knock(machine)) {
                 self.guests.miss(|tally| &mut tally.strangers);
                 incoming.refuse();
                 continue;
@@ -137,6 +141,66 @@ impl Host {
         }
     }
 
+    pub fn keep_members(&self, members: Box<dyn Members>) {
+        for machine in members.waiting(self.now()) {
+            self.guests.expect(machine);
+        }
+        drop(self.members.set(members));
+    }
+
+    pub fn expect(&self, machine: MachineId) {
+        self.guests.expect(machine);
+    }
+
+    pub async fn go_meet(
+        &self,
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+    ) -> Result<(), CallError> {
+        let machine = machine_of_address(&address);
+        let members = self.members.get();
+        let ours = members.and_then(|members| members.transcript_of(machine));
+        let ours = ours.ok_or(CallError::NotTheSame)?;
+        let line = Caller::dial(endpoint, address, relays).await?;
+        let theirs = line.same_bridge(ours).await?;
+        self.welcome(machine, &theirs)
+            .map(drop)
+            .ok_or(CallError::NotTheSame)
+    }
+
+    pub fn leave(&self, peer: MachineId, how: Leaving) -> bool {
+        self.hang_up(peer);
+        let Some(members) = self.members.get() else {
+            return false;
+        };
+        let Ok(gone) = members.leave(peer, how) else {
+            (self.journal)("não gravei a saída de um computador da lista.");
+            return false;
+        };
+        for machine in gone {
+            self.forget(machine);
+        }
+        true
+    }
+
+    fn now(&self) -> u64 {
+        let wall = (self.rules.clock)().wall.duration_since(UNIX_EPOCH);
+        wall.map_or(0, |since| since.as_secs())
+    }
+
+    fn welcome(&self, machine: MachineId, said: &[u8; 32]) -> Option<[u8; 32]> {
+        let members = self.members.get()?;
+        let ours = members.transcript_of(machine)?;
+        if self.guests.has(machine) {
+            return (ours == *said).then_some(ours);
+        }
+        let peer = members.met(machine, said, self.now()).ok()?;
+        held(&self.desk).change_peer(machine, peer);
+        self.guests.add(machine);
+        Some(ours)
+    }
+
     pub fn forget(&self, peer: MachineId) {
         self.hang_up(peer);
         if !self.worker.forget(peer) {
@@ -149,6 +213,12 @@ impl Host {
         for line in held(&self.open).values() {
             line.close(NEWER_LINE.into(), b"cut");
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn transcript_for_tests(&self, machine: MachineId) -> [u8; 32] {
+        let members = self.members.get().unwrap();
+        members.transcript_of(machine).unwrap()
     }
 
     #[cfg(test)]
@@ -204,6 +274,8 @@ impl Host {
         self.seat(line, &connection);
         if self.guests.has(line.peer) {
             self.talk(&connection, line).await;
+        } else {
+            self.meet(&connection, line).await;
         }
         held(&self.open).remove(&line.number);
         held(&self.desk).hang_up(line);
@@ -223,6 +295,33 @@ impl Host {
                 oldest.close(NEWER_LINE.into(), b"newer line");
             }
         }
+    }
+
+    async fn meet(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
+        let mut greeting = connection.open_uni().await.ok()?;
+        greeting.write_all(&words(&Answer::Ready)?).await.ok()?;
+        greeting.finish().ok()?;
+        let accepted = timeout(PATIENCE, connection.accept_bi()).await;
+        let (mut send, mut recv) = accepted.ok()?.ok()?;
+        let read = timeout(PATIENCE, recv.read_to_end(MAX_ORDER_BYTES)).await;
+        let Some(Asked::SameBridge(Base64Bytes(said))) = Asked::read(&read.ok()?.ok()?) else {
+            self.guests.miss(|tally| &mut tally.orders.garbled);
+            return None;
+        };
+        let answer = self.same_bridge(line.peer, said).await;
+        send.write_all(&words(&answer)?).await.ok()?;
+        send.finish().ok()?;
+        drop(timeout(PATIENCE, send.stopped()).await);
+        Some(())
+    }
+
+    async fn same_bridge(self: &Arc<Self>, from: MachineId, said: [u8; 32]) -> Answer {
+        let host = Arc::clone(self);
+        let welcome = tokio::task::spawn_blocking(move || host.welcome(from, &said));
+        let ours = welcome.await.ok().flatten();
+        ours.map_or(Answer::Refused, |ours| {
+            Answer::SameBridge(Base64Bytes(ours))
+        })
     }
 
     async fn talk(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
@@ -310,6 +409,9 @@ impl Host {
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
         }
+        if let Asked::SameBridge(Base64Bytes(said)) = &asked {
+            return Some(Reply::Words(self.same_bridge(line.peer, *said).await));
+        }
         Some(Reply::Words(match self.check(&asked, line) {
             Ok(Next::Say(answer)) => answer,
             Ok(Next::Act(action, data, standing)) => {
@@ -331,7 +433,7 @@ impl Host {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
-            Asked::Piece { .. } => Err(Refusal::NotAPeer),
+            Asked::Piece { .. } | Asked::SameBridge(_) => Err(Refusal::NotAPeer),
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)

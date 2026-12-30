@@ -10,6 +10,7 @@ pub mod joining;
 pub mod keyring;
 pub mod launch;
 pub mod link;
+pub mod members;
 pub mod net;
 pub mod order;
 pub mod peers;
