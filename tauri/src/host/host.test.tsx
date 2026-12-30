@@ -272,12 +272,12 @@ test("the list of computers gives its names to the warnings", async () => {
     [null, null],
   ]);
   const { store, end } = fakeDesk();
-  store.hear(event);
-  expect(nameOf(store.read(), on)).toBe("Some Computer");
-  expect(nameOf(store.read(), "01".repeat(32))).toBe("outro computador");
   store.hear({ kind: "settled", crossing: "x", how: { unsettled: "twoAwake" } });
   await settled();
   end(1, { crossings: [{ id: "x", machine: on, name: "docs-1" }] });
+  store.hear(event);
+  expect(nameOf(store.read(), on)).toBe("Some Computer");
+  expect(nameOf(store.read(), "01".repeat(32))).toBe("outro computador");
   expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
     "“docs-1” está ligado aqui e em Some Computer. Pare um dos dois.",
   ]);

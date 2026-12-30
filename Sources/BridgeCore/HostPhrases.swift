@@ -33,7 +33,7 @@ public struct HostShown: Sendable, Equatable {
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
-    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, lookAndStop, everything }
+    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, lookAndStop, everything }
     enum Step: String, CaseIterable { case asking, confirming, going, coming }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
@@ -74,6 +74,7 @@ public struct HostPhrases: Sendable, Decodable {
                 case .say: .message
                 case .sendAway: .sendAway
                 case .bringHere: .bringHere
+                case .join: .join
                 default: nil
                 }
             }

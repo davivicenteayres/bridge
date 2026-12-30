@@ -1,10 +1,12 @@
 import Foundation
 import LocalAuthentication
+import Synchronization
 
 public struct HostChipKeys: HostKeys {
     private let orderKey: URL
     private let confirmKeys: URL
     private let reason: @Sendable (HostBox) async -> String?
+    private let made = MadeKey()
 
     public init(
         orderKey: URL = OrderChipKey.defaultURL, confirmKeys: URL = ConfirmChipKey.defaultFolder,
@@ -31,15 +33,31 @@ public struct HostChipKeys: HostKeys {
         try unlessMissing { try ConfirmChipKey.open(for: bridge, in: confirmKeys).publicPoint }
     }
 
+    public func makeConfirmKey(for bridge: BridgeName) throws -> Data {
+        let key = try ConfirmChipKey.make()
+        made.set(key, for: bridge)
+        return key.publicPoint
+    }
+
+    public func keepConfirmKey(of bridge: BridgeName) throws {
+        guard let key = made.key(for: bridge) else { throw OrderChipError.noKey }
+        try key.keep(for: bridge, in: confirmKeys)
+        made.drop(bridge)
+    }
+
     public func deleteConfirmKey(of bridge: BridgeName) throws {
+        made.drop(bridge)
         try ConfirmChipKey.delete(for: bridge, in: confirmKeys)
     }
 
     public func confirm(_ box: HostBox) async -> Data? {
         guard let reason = await reason(box), !reason.isEmpty else { return nil }
+        let isJoin = box.request == .join
+        let found = isJoin ? made.key(for: box.bridge) : try? ConfirmChipKey.open(for: box.bridge, in: confirmKeys)
+        guard let key = found else { return nil }
         let touch = HostTouch()
         return await withTaskCancellationHandler {
-            await touch.sign(box.text, with: box.bridge, in: confirmKeys, reason: reason)
+            await touch.sign(box.text, with: key, reason: reason)
         } onCancel: {
             Task { await touch.cancel() }
         }
@@ -54,14 +72,22 @@ public struct HostChipKeys: HostKeys {
     }
 }
 
+private final class MadeKey: Sendable {
+    private let last = Mutex<(bridge: BridgeName, key: ConfirmChipKey)?>(nil)
+
+    func set(_ key: ConfirmChipKey, for bridge: BridgeName) { last.withLock { $0 = (bridge, key) } }
+
+    func key(for bridge: BridgeName) -> ConfirmChipKey? { last.withLock { $0?.bridge == bridge ? $0?.key : nil } }
+
+    func drop(_ bridge: BridgeName) { last.withLock { if $0?.bridge == bridge { $0 = nil } } }
+}
+
 private actor HostTouch {
     private let context = LAContext()
     private var isCancelled = false
 
-    func sign(_ text: String, with bridge: BridgeName, in folder: URL, reason: String) async -> Data? {
-        guard !isCancelled, let key = try? ConfirmChipKey.open(for: bridge, in: folder), await isThere(reason), !isCancelled else {
-            return nil
-        }
+    func sign(_ text: String, with key: ConfirmChipKey, reason: String) async -> Data? {
+        guard !isCancelled, await isThere(reason), !isCancelled else { return nil }
         return try? key.sign(text, asking: context)
     }
 

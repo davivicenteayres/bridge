@@ -5,6 +5,8 @@ public protocol HostKeys: Sendable {
     func makeOrderKey() throws -> Data
     func signOrder(_ text: String) throws -> Data?
     func confirmPoint(of bridge: BridgeName) throws -> Data?
+    func makeConfirmKey(for bridge: BridgeName) throws -> Data
+    func keepConfirmKey(of bridge: BridgeName) throws
     func deleteConfirmKey(of bridge: BridgeName) throws
     func confirm(_ box: HostBox) async -> Data?
 }
@@ -35,7 +37,10 @@ struct HostAsk: Decodable {
     enum What: Decodable {
         case signOrder(HostOrder)
         case confirm(BridgeName, HostToConfirm)
-        case orderKey, makeOrderKey, acceptJoin, makeConfirmKey, keepConfirmKey
+        case orderKey, makeOrderKey
+        case acceptJoin(BridgeName, HostJoining)
+        case makeConfirmKey(BridgeName)
+        case keepConfirmKey(BridgeName)
         case signList(String)
         case confirmKey(BridgeName)
         case deleteConfirmKey(BridgeName)
@@ -43,6 +48,11 @@ struct HostAsk: Decodable {
         private struct Confirm: Decodable {
             let bridge: BridgeName
             let what: HostToConfirm
+        }
+
+        private struct Accept: Decodable {
+            let bridge: BridgeName
+            let joining: HostJoining
         }
 
         private struct List: Decodable {
@@ -62,10 +72,12 @@ struct HostAsk: Decodable {
                 self = .confirm(confirm.bridge, confirm.what)
             case "orderKey": self = try one.alone(.orderKey)
             case "makeOrderKey": self = try one.alone(.makeOrderKey)
-            case "acceptJoin": self = .acceptJoin
+            case "acceptJoin":
+                let accept: Accept = try one.read()
+                self = .acceptJoin(accept.bridge, accept.joining)
             case "signList": self = .signList(try one.read(List.self).text)
-            case "makeConfirmKey": self = .makeConfirmKey
-            case "keepConfirmKey": self = .keepConfirmKey
+            case "makeConfirmKey": self = .makeConfirmKey(try one.read(Bridge.self).bridge)
+            case "keepConfirmKey": self = .keepConfirmKey(try one.read(Bridge.self).bridge)
             case "confirmKey": self = .confirmKey(try one.read(Bridge.self).bridge)
             case "deleteConfirmKey": self = .deleteConfirmKey(try one.read(Bridge.self).bridge)
             default: throw one.unknown
@@ -144,9 +156,15 @@ private struct HostSays: Encodable {
         let errand: UInt64
     }
 
+    struct Typed: Encodable {
+        let errand: UInt64
+        let number: String
+    }
+
     var answers: Answers?
     var wants: Wants?
     var givesUp: GivesUp?
+    var typed: Typed?
 }
 
 private enum HostAnswer: Encodable {
@@ -223,6 +241,13 @@ public actor HostTalk {
         say(HostSays(givesUp: .init(errand: errand)))
     }
 
+    public func typed(_ number: String, for errand: UInt64) -> Bool {
+        let isNumber = number.utf8.count == 6 && number.utf8.allSatisfy { (48...57).contains($0) }
+        guard isReady, !isClosed, isNumber, kept.types(for: errand) else { return false }
+        say(HostSays(typed: .init(errand: errand, number: number)))
+        return true
+    }
+
     public func stop() {
         close(.hostGone)
     }
@@ -275,7 +300,20 @@ public actor HostTalk {
             case .orderKey: answer = try keys.orderPoint().map(HostAnswer.bytes) ?? .nothing
             case .makeOrderKey: answer = .bytes(try keys.makeOrderKey())
             case .confirmKey(let bridge): answer = try keys.confirmPoint(of: bridge).map(HostAnswer.bytes) ?? .nothing
-            case .acceptJoin, .makeConfirmKey, .keepConfirmKey: answer = .failed
+            case .makeConfirmKey(let bridge):
+                guard kept.mayMakeKey(for: ask.errand) else { return reply(.failed, to: ask.number) }
+                let point = try keys.makeConfirmKey(for: bridge)
+                kept.made(point, of: bridge, for: ask.errand)
+                answer = .bytes(point)
+            case .acceptJoin(let bridge, let joining):
+                guard let orders = try keys.orderPoint(),
+                    case .ask(let box) = kept.judge(accepting: joining, with: bridge, orders: orders, for: ask.errand)
+                else { return reply(.failed, to: ask.number) }
+                return open(box, as: ask.number)
+            case .keepConfirmKey(let bridge):
+                guard kept.mayKeepKey(of: bridge, for: ask.errand) else { return reply(.failed, to: ask.number) }
+                try keys.keepConfirmKey(of: bridge)
+                answer = .done
             case .deleteConfirmKey(let bridge):
                 try keys.deleteConfirmKey(of: bridge)
                 answer = .done
@@ -299,6 +337,7 @@ public actor HostTalk {
         guard let box = boxes.removeValue(forKey: number) else { return }
         told.yield(.answered(errand: box.errand))
         guard let signature, kept.isKept(box.errand) else { return reply(.nothing, to: number) }
+        kept.accepted(box.errand)
         reply(.bytes(signature), to: number)
     }
 

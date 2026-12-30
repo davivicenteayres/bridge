@@ -115,6 +115,22 @@ fn both_sides_read_and_sign_the_same_words() {
     }
 }
 
+#[test]
+fn both_sides_sign_the_same_words_to_join() {
+    let said = crate::join::tests::known_accepting().map(|accepting| {
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what: Question::AcceptJoin {
+                bridge: "ab".repeat(16),
+                joining: Box::new(Joining::of(&accepting)),
+            },
+        };
+        serde_json::json!({"line": line, "text": accepting.to_sign()})
+    });
+    assert_eq!(said.to_vec(), shared("joins"));
+}
+
 fn confirms(what: ToConfirm) -> (Question, String) {
     let text = what.text();
     let bridge = "ab".repeat(16);

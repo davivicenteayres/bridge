@@ -17,6 +17,8 @@ private final class FakeHostKeys: HostKeys {
     func orderPoint() throws -> Data? { hasKeys ? Data([1]) : nil }
     func makeOrderKey() throws -> Data { Data([2]) }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { hasKeys ? Data([3]) : nil }
+    func makeConfirmKey(for bridge: BridgeName) throws -> Data { Data([7]) }
+    func keepConfirmKey(of bridge: BridgeName) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
 
     func signOrder(_ text: String) throws -> Data? {

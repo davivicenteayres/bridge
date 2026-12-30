@@ -40,6 +40,8 @@ export type Errand = {
   notAsked: Unasked | null;
 };
 
+type Who = { shown: HostShown; machine: string | null };
+
 export type HostView = {
   computers: readonly HostListed[];
   errands: readonly Errand[];
@@ -47,7 +49,7 @@ export type HostView = {
   problems: Readonly<Record<string, string>>;
   looking: readonly string[];
   twoAwake: readonly string[];
-  names: Readonly<Record<string, HostShown>>;
+  names: Readonly<Record<string, Who>>;
   drafts: Readonly<Record<string, string>>;
 };
 
@@ -89,13 +91,19 @@ export function lineOf(errand: Errand): string {
   return stepLine(errand.step, errand.request, errand.shown);
 }
 
+function whoOf(view: HostView, who: Who | undefined): HostShown {
+  if (who === undefined) return shownAs("um agente", another);
+  const there = view.computers.find((one) => one.machine === who.machine)?.name;
+  return shownAs(who.shown.agent, there ?? who.shown.there);
+}
+
 export function warningsOf(view: HostView): { crossing: string; line: string }[] {
   const seen = view.errands.filter((one) => saysTwoAwake(one.ended)).map((one) => one.crossing);
   return view.twoAwake
     .filter((crossing) => !seen.includes(crossing))
     .map((crossing) => ({
       crossing,
-      line: twoAwakeLine(view.names[crossing] ?? shownAs("um agente", another)),
+      line: twoAwakeLine(whoOf(view, view.names[crossing])),
     }));
 }
 
@@ -268,8 +276,10 @@ export class HostStore {
 
   private crosses(number: number, crossing: string): void {
     this.change(number, () => ({ crossing }));
-    const shown = this.find(number)?.shown;
-    if (shown) this.put({ names: { ...this.view.names, [crossing]: shown } });
+    const errand = this.find(number);
+    if (!errand) return;
+    const who = { shown: errand.shown, machine: machineOf(errand.request) };
+    this.put({ names: { ...this.view.names, [crossing]: who } });
   }
 
   private end(number: number, ended: Ended): void {
@@ -322,7 +332,7 @@ export class HostStore {
       if (read && "crossings" in read) {
         const names = read.crossings.map(({ id, machine, name }) => [
           id,
-          this.view.names[id] ?? shownAs(name ?? "um agente", nameOf(this.view, machine)),
+          this.view.names[id] ?? { shown: shownAs(name ?? "um agente", another), machine },
         ]);
         this.put({ names: { ...this.view.names, ...Object.fromEntries(names) } });
       }
