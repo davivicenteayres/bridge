@@ -1,10 +1,18 @@
 use std::io;
 
 use crate::link::End;
+use crate::login::Provider;
 use crate::peers::Peers;
 
 pub const WEIGH: &str = "--weigh";
 pub const JOIN: &str = "--join";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Login(Option<Provider>),
+    Join,
+    Uninstall,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -58,6 +66,18 @@ pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode>
         (None, _) => Some(Mode::Serve),
         (Some(WEIGH), None) => Some(Mode::Weigh),
         (Some(JOIN), None) => Some(Mode::Join),
+        _ => None,
+    }
+}
+
+pub fn command_of<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<Command> {
+    let mut words = words.into_iter();
+    match (words.next()?, words.next(), words.next()) {
+        ("login", None, _) => Some(Command::Login(None)),
+        ("login", Some("github"), None) => Some(Command::Login(Some(Provider::GitHub))),
+        ("login", Some("google"), None) => Some(Command::Login(Some(Provider::Google))),
+        ("join", None, _) => Some(Command::Join),
+        ("uninstall", None, _) => Some(Command::Uninstall),
         _ => None,
     }
 }
@@ -154,6 +174,23 @@ mod tests {
         assert_eq!(mode_of([JOIN, WEIGH]), None);
         assert_eq!(mode_of(["--open"]), None);
         assert_eq!(mode_of([WEIGH, "extra"]), None);
+    }
+
+    #[test]
+    fn the_terminal_has_three_commands_and_no_other() {
+        let google = Some(Provider::Google);
+        for (words, wanted) in [
+            (&["login"][..], Some(Command::Login(None))),
+            (&["login", "google"], Some(Command::Login(google))),
+            (&["join"], Some(Command::Join)),
+            (&["uninstall"], Some(Command::Uninstall)),
+            (&["login", "other"], None),
+            (&["join", "now"], None),
+            (&["forget"], None),
+            (&[], None),
+        ] {
+            assert_eq!(command_of(words.iter().copied()), wanted, "{words:?}");
+        }
     }
 
     #[test]

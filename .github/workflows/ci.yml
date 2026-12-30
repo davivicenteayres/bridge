@@ -392,6 +392,8 @@ jobs:
           [ "$code" = 124 ]
           [ ! -s said.txt ]
           grep -q "aberto" told.txt
+      - name: its commands at the terminal, asked of a real user service
+        run: ../scripts/test-host-terminal.sh
 
   tauri-smoke:
     name: tauri / smoke

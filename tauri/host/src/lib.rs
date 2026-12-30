@@ -8,6 +8,8 @@ pub mod confirm;
 pub mod crossing;
 pub mod desk;
 pub mod disk;
+#[cfg(unix)]
+pub mod door;
 pub mod errands;
 pub mod forgetting;
 pub mod hands;
@@ -27,7 +29,11 @@ pub mod post;
 pub mod process;
 pub mod roads;
 pub mod roster;
+#[cfg(unix)]
+pub mod service;
 pub mod signing;
 pub mod starting_again;
+#[cfg(unix)]
+pub mod terminal;
 pub mod touch;
 pub mod visits;

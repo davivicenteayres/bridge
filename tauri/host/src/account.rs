@@ -7,12 +7,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Mutex as Turn;
 use tokio::sync::Notify;
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep};
 
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
 use crate::joins::Joins;
 use crate::keyring::Keyring;
-use crate::login::{LoginError, Proof, Provider, through_the_browser};
+use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
 use crate::roster::Roster;
 
@@ -20,6 +20,7 @@ use crate::roster::Roster;
 mod tests;
 
 const LOOKS_EVERY: Duration = Duration::from_millis(100);
+const SLOWER_BY: Duration = Duration::from_secs(5);
 const LONGEST_NAME: usize = 100;
 const OUT: &str = "notInAnAccount";
 
@@ -100,7 +101,7 @@ pub struct Computer {
     pub entered_by_code: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Done {
     Entered { name: Option<String> },
@@ -118,6 +119,7 @@ pub enum Done {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 enum Ended {
+    NotYet,
     Entered { profile: Profile },
     Deleted,
     DeletedLater { at: u64 },
@@ -134,6 +136,16 @@ struct Finish {
     proof: Proof,
     #[serde(skip_serializing_if = "Option::is_none")]
     system: Option<System>,
+}
+
+#[derive(Serialize)]
+struct Asking {
+    provider: Provider,
+}
+
+#[derive(Serialize)]
+struct Entering {
+    system: System,
 }
 
 #[derive(Serialize)]
@@ -167,7 +179,68 @@ impl<L: Line> Desk<L> {
     ) -> Done {
         let system = Some(System::here());
         let ended = self.browser("login-finish", with, system, opens, is_given_up);
-        match ended.await {
+        self.entered(ended.await).await
+    }
+
+    pub async fn enter_by_code(
+        &self,
+        with: Provider,
+        shows: impl Fn(Code),
+        is_given_up: impl Fn() -> bool,
+    ) -> Done {
+        let Some(_one) = unless(&is_given_up, self.one.lock()).await else {
+            return Done::GivenUp;
+        };
+        let ended = self.by_code(with, shows, is_given_up).await;
+        if !matches!(ended, Ok(_) | Err(Fell::Lost)) {
+            self.give_up().await;
+        }
+        self.entered(ended).await
+    }
+
+    async fn by_code(
+        &self,
+        with: Provider,
+        shows: impl Fn(Code),
+        is_given_up: impl Fn() -> bool,
+    ) -> Result<Ended, Fell> {
+        let code: Result<Code, _> = self.server.ask("code", &Asking { provider: with }).await;
+        let code = code.map_err(|why| Fell::Ended(not_done(why)))?;
+        if !code.is_of(with) {
+            return Err(Fell::Ended(Done::NotDone(Why::Failed)));
+        }
+        let until = Instant::now() + Duration::from_secs(code.life);
+        let mut wait = Duration::from_secs(code.wait);
+        let entering = Entering {
+            system: System::here(),
+        };
+        shows(code);
+        let mut is_lost = false;
+        while Instant::now() < until {
+            if unless(&is_given_up, sleep(wait)).await.is_none() {
+                return Err(Fell::Ended(Done::GivenUp));
+            }
+            let why = match self.server.ask_once("code-ask", &entering).await {
+                Ok(Ended::NotYet) | Err(Unanswered::NeverSent(_)) => continue,
+                Ok(ended) => return Ok(ended),
+                Err(Unanswered::Sent(ServerError::Refused(why))) => why,
+                Err(Unanswered::Sent(_)) => {
+                    is_lost = true;
+                    continue;
+                }
+            };
+            match why.as_str() {
+                "tooSoon" => wait += SLOWER_BY,
+                "busy" | "providerBusy" | "providerNoAnswer" => {}
+                "unknownLogin" if is_lost => return Err(Fell::Lost),
+                _ => return Err(Fell::Ended(Done::NotDone(why_of(why)))),
+            }
+        }
+        Err(Fell::Ended(Done::NotDone(Why::Expired)))
+    }
+
+    async fn entered(&self, ended: Result<Ended, Fell>) -> Done {
+        match ended {
             Ok(Ended::Entered { profile }) => Done::Entered {
                 name: profile.name.as_deref().and_then(clean_name),
             },
@@ -190,7 +263,7 @@ impl<L: Line> Desk<L> {
         match ended.await {
             Ok(Ended::Deleted) => Done::AccountDeleted,
             Ok(Ended::DeletedLater { at }) => Done::AccountDeletedLater { at },
-            Ok(Ended::Entered { .. }) => Done::Unknown,
+            Ok(Ended::Entered { .. } | Ended::NotYet) => Done::Unknown,
             Err(Fell::Ended(done)) => done,
             Err(Fell::Lost) => match self.look().await {
                 Ok(Seen {
