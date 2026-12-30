@@ -22,7 +22,10 @@ pid=
 trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
 swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
 swiftc -O scripts/open-list.swift -o "$tools/open-list"
+swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
+cp Resources/AppIcon-flat.png "$tools/photo.png"
 list=
+photo=
 shoot() {
   section=$1
   theme=$2
@@ -62,6 +65,11 @@ shoot() {
   fi
   if [ -n "$list" ] && ! "$tools/open-list" "$pid" "$list"; then
     echo "prints-app: na aba $section ($theme$extra), a lista que começa com '$list' devia abrir com um clique." >&2
+    exit 1
+  fi
+  if [ -n "$photo" ] && ! "$tools/choose-photo" "$pid" "$photo"; then
+    screencapture -x "$shots/failed-$name" || true
+    echo "prints-app: na aba $section ($theme$extra), a foto escolhida devia aparecer no Perfil." >&2
     exit 1
   fi
   shot="$shots/$name"
@@ -119,6 +127,9 @@ SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --
 for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto enter enterOther enterSwitched; do
   shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
+photo="$tools/photo.png"
+shoot profile light "bridge-mac-photo-chosen-$sha.png" --demo-computer profile --demo-narrow
+photo=
 for word in profile profileMarked; do
   shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
 done
