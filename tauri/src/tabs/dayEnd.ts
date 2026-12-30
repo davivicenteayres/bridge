@@ -121,6 +121,15 @@ export function confirmMessage(facts: DayEndFacts): string {
   return parts.join("\n\n");
 }
 
+export type DayEndQuestion = {
+  facts: DayEndFacts;
+  request: (ask: DayEndAsk) => [ask: DayEndAsk, withMac: boolean];
+};
+
+export function questionOf(asked: DayEndFacts | null, _now: DayEndFacts): DayEndQuestion | null {
+  return asked && { facts: asked, request: (ask) => [ask, asked.withMac] };
+}
+
 export function canTurnOff(facts: DayEndFacts): boolean {
   return !facts.windowsFree && facts.mac.length + facts.windows.length > 0;
 }

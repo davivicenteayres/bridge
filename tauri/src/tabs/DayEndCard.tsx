@@ -11,6 +11,7 @@ import {
   dayEndLabel,
   offButton,
   offNowButton,
+  questionOf,
   runningLine,
   type DayEnd,
   type DayEndAsk,
@@ -64,6 +65,7 @@ export function DayEndCard({
   busy: boolean;
 }) {
   const [asked, setAsked] = useState<DayEndFacts | null>(null);
+  const question = questionOf(asked, facts);
   const blocked = busy || dayEnd.running !== null;
   return (
     <>
@@ -112,12 +114,12 @@ export function DayEndCard({
           </p>
         ) : null}
       </Glass>
-      {asked ? (
+      {question ? (
         <ConfirmDayEnd
-          facts={asked}
+          facts={question.facts}
           onPick={(ask) => {
             setAsked(null);
-            dayEnd.run(ask, asked.withMac);
+            dayEnd.run(...question.request(ask));
           }}
           onCancel={() => setAsked(null)}
         />
