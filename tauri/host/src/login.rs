@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
-use tokio::time::timeout;
+use tokio::time::error::Elapsed;
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::client::{Line, Server, ServerError, hex};
 
@@ -15,6 +16,7 @@ use crate::client::{Line, Server, ServerError, hex};
 mod tests;
 
 const LASTS: Duration = Duration::from_secs(5 * 60);
+const ENDS_FOR: Duration = Duration::from_secs(30);
 const READS_FOR: Duration = Duration::from_secs(5);
 const LONGEST_REQUEST: usize = 16 * 1024;
 const MOST_LINES: usize = 32;
@@ -66,6 +68,16 @@ pub async fn through_the_browser<L: Line, S: Fn(&str) -> Vec<u8>, T>(
     opens: impl Fn(&str),
     ends: impl AsyncFn(Proof) -> Result<T, ServerError>,
 ) -> Result<T, LoginError> {
+    within(LASTS, server, provider, opens, ends).await
+}
+
+async fn within<L: Line, S: Fn(&str) -> Vec<u8>, T>(
+    lasts: Duration,
+    server: &Server<L, S>,
+    provider: Provider,
+    opens: impl Fn(&str),
+    ends: impl AsyncFn(Proof) -> Result<T, ServerError>,
+) -> Result<T, LoginError> {
     let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await;
     let door = door.map_err(|_| LoginError::NoPort)?;
     let port = door.local_addr().map_err(|_| LoginError::NoPort)?.port();
@@ -85,37 +97,38 @@ pub async fn through_the_browser<L: Line, S: Fn(&str) -> Vec<u8>, T>(
     }
     opens(&page);
     let secret = hex(&secret);
-    let whole = timeout(LASTS, wait(&door, port, &secret, ends));
-    whole.await.unwrap_or(Err(LoginError::Expired))
-}
-
-async fn wait<T>(
-    door: &TcpListener,
-    port: u16,
-    secret: &str,
-    ends: impl AsyncFn(Proof) -> Result<T, ServerError>,
-) -> Result<T, LoginError> {
+    let until = Instant::now() + lasts;
     let mut lines = JoinSet::new();
     loop {
-        let came = tokio::select! {
+        let came = timeout_at(until, wait(&door, port, &mut lines)).await;
+        let pass = match came.map_err(|_| LoginError::Expired)? {
+            Came::Failed(why) => return Err(LoginError::Failed(why)),
+            Came::Pass(pass) => pass,
+        };
+        let secret = secret.clone();
+        let ended = timeout(ENDS_FOR, ends(Proof { pass, secret })).await;
+        match ended.unwrap_or(Err(ServerError::NoAnswer)) {
+            Err(ServerError::Refused(why)) if why == "unknownLogin" => {}
+            ended => return ended.map_err(LoginError::Server),
+        }
+    }
+}
+
+type Heard = Result<io::Result<Option<Came>>, Elapsed>;
+
+async fn wait(door: &TcpListener, port: u16, lines: &mut JoinSet<Heard>) -> Came {
+    loop {
+        tokio::select! {
             line = door.accept(), if lines.len() < MOST_LINES => {
                 if let Ok((line, _)) = line {
                     lines.spawn(timeout(READS_FOR, hear(line, port)));
                 }
-                continue;
             }
-            Some(came) = lines.join_next() => came,
-        };
-        match came {
-            Ok(Ok(Ok(Some(Came::Failed(why))))) => return Err(LoginError::Failed(why)),
-            Ok(Ok(Ok(Some(Came::Pass(pass))))) => {
-                let secret = secret.to_owned();
-                match ends(Proof { pass, secret }).await {
-                    Err(ServerError::Refused(why)) if why == "unknownLogin" => {}
-                    ended => return ended.map_err(LoginError::Server),
+            Some(heard) = lines.join_next() => {
+                if let Ok(Ok(Ok(Some(came)))) = heard {
+                    return came;
                 }
             }
-            _ => {}
         }
     }
 }

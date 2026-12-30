@@ -664,9 +664,26 @@ fn a_clock_that_jumps_deletes_nothing_even_after_opening_again() {
     fs::remove_file(folder.0.join("clock")).unwrap();
     let mut book = folder.book();
     assert_eq!(book.delete_the_due(400 * DAY), Ok(0), "nothing to compare");
-    assert_eq!(
-        book.delete_the_due(401 * DAY),
-        Ok(1),
-        "a day later it is so"
-    );
+    for day in 401..407 {
+        assert_eq!(book.delete_the_due(day * DAY), Ok(0), "{day}");
+    }
+    assert_eq!(book.delete_the_due(407 * DAY), Ok(1), "seven steady days");
+}
+
+#[test]
+fn a_deletion_asked_with_the_clock_behind_still_leaves_seven_days_to_stop_it() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let thief = [3; 32];
+    book.enter(ACCOUNT, thief, Way::Browser, System::Mac, 0)
+        .unwrap();
+    assert_eq!(book.delete_the_due(0), Ok(0));
+    book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
+    for hour in 0..7 * 24 {
+        let now = 400 * DAY + hour * 3600;
+        assert_eq!(book.delete_the_due(now), Ok(0), "{hour}");
+    }
+    assert_eq!(book.cancel_the_deletion(MAC, 407 * DAY - 1), Ok(()));
+    assert_eq!(book.delete_the_due(407 * DAY), Ok(0));
+    assert!(book.is_in(MAC));
 }

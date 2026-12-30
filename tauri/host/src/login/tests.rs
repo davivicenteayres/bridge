@@ -162,3 +162,31 @@ async fn a_page_that_is_not_ours_never_opens() {
         assert_eq!(ended, Err(LoginError::StrangePage), "{page}");
     }
 }
+
+#[tokio::test]
+async fn one_that_comes_back_at_the_last_moment_still_ends_well() {
+    let server = server(&good_page());
+    let port = || {
+        let port = server.line().asked.borrow()[0]["port"].as_u64().unwrap();
+        u16::try_from(port).unwrap()
+    };
+    let (opened, is_open) = tokio::sync::oneshot::channel();
+    let opened = RefCell::new(Some(opened));
+    let opens = |_: &str| opened.take().unwrap().send(()).unwrap();
+    let ends = async |_: Proof| {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        Ok(())
+    };
+    let lasts = Duration::from_secs(1);
+    let login = within(lasts, &server, Provider::GitHub, opens, ends);
+    let person = async {
+        is_open.await.unwrap();
+        let place = format!("/entered?pass={}", "cd".repeat(32));
+        says(port(), &get(&place, &format!("127.0.0.1:{}", port()))).await;
+    };
+    let (ended, ()) = tokio::join!(login, person);
+    assert_eq!(ended, Ok(()));
+    let nobody = async |_: Proof| Ok(());
+    let ended = within(lasts, &server, Provider::GitHub, |_: &str| (), nobody).await;
+    assert_eq!(ended, Err(LoginError::Expired));
+}

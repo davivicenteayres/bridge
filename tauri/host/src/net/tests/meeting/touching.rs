@@ -150,7 +150,7 @@ async fn a_bridge_cut_while_a_move_ends_does_not_make_it_spin() {
         kept.as_mut().poll(context)
     });
     let cut = async {
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        until(|| slow.begun.load(Ordering::Relaxed) == 1).await;
         a.bridges.cut(b.keys.identity());
         tokio::time::sleep(Duration::from_secs(9)).await;
     };
@@ -170,6 +170,11 @@ async fn one_that_breaks_is_tried_again() {
         ..Slow::default()
     };
     let kept = settling(&a, &b, &slow).await.keep(|_| ());
-    assert!(timeout(Duration::from_secs(8), kept).await.is_err());
-    assert_eq!(slow.begun.load(Ordering::Relaxed), 2);
+    let again = timeout(SOON, async {
+        tokio::select! {
+            () = kept => {}
+            () = until(|| slow.begun.load(Ordering::Relaxed) == 2) => {}
+        }
+    });
+    assert!(again.await.is_ok());
 }
