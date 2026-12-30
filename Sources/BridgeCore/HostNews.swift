@@ -264,7 +264,7 @@ public enum HostAccountWhy: String, Sendable, Decodable {
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, otherStopped, incomplete, notAccepted
-    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, failed
+    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, notOpenYet, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {

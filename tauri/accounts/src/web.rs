@@ -35,6 +35,7 @@ mod tests;
 pub const FROM: &str = "x-bridge-from";
 pub const NONCE: &str = "x-bridge-nonce";
 pub const SIGNATURE: &str = "x-bridge-signature";
+pub const ADMIN: &str = "x-bridge-admin";
 pub const RELAY: &str = "x-bridge-relay";
 pub const ADDRESS: &str = "x-forwarded-for";
 pub const LONGEST_BODY: usize = 8 * 1024;
@@ -55,6 +56,7 @@ pub struct Counts {
 pub struct Server {
     origin: String,
     relay: Secret,
+    admin: Secret,
     clock: Clock,
     providers: Providers,
     counter: Mutex<Counter>,
@@ -250,6 +252,12 @@ struct Relayed {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Allowed {
+    is_done: bool,
+}
+
+#[derive(Serialize)]
 struct May {
     may: Vec<String>,
 }
@@ -310,6 +318,7 @@ impl Server {
         Some(Arc::new(Self {
             origin: origin.to_owned(),
             relay,
+            admin: book.admin(),
             clock,
             providers,
             counter: Mutex::new(counter),
@@ -335,6 +344,8 @@ impl Server {
             .route("/v1/nonce", get(nonce))
             .route("/v1/{action}", post(asked))
             .route("/relay-may", post(relay_may))
+            .route("/allow-next", post(allow_next))
+            .route("/allow-undo", post(allow_undo))
             .route("/go/{ticket}", get(go))
             .route("/back/{provider}", get(back))
             .layer(DefaultBodyLimit::max(LONGEST_BODY))
@@ -360,18 +371,32 @@ impl Server {
     }
 
     async fn may_relay(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
-        let key = headers.get(RELAY).map(|value| value.as_bytes());
-        let key = key.and_then(|text| HEXLOWER.decode(text).ok());
-        let is_ours = key.is_some_and(|key| verify_slices_are_equal(&key, &self.relay).is_ok());
-        if !is_ours || headers.contains_key(ADDRESS) {
-            return Err(No(StatusCode::NOT_FOUND, "unknownAction"));
-        }
+        from_inside(headers, RELAY, &self.relay)?;
         let Relayed { machines } = read(body)?;
         let may = self.on_disk(move |book| {
             let may = machines.into_iter().filter(|it| has_any_bridge(book, it.0));
             Ok(may.map(|it| HEXLOWER.encode(&it.0)).collect())
         });
         said(&May { may: may.await? })
+    }
+
+    async fn allow_next(self: &Arc<Self>, headers: &HeaderMap) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let at = self.now();
+        self.on_disk(move |book| Ok(book.allow_next(at)?)).await?;
+        said(&Allowed { is_done: true })
+    }
+
+    async fn allow_undo(self: &Arc<Self>, headers: &HeaderMap) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let server = Arc::clone(self);
+        let undo = move |book: &mut Book| {
+            let is_done = book.undo_the_last()?;
+            held(&server.letters).forget_the_cut(book);
+            Ok(is_done)
+        };
+        let is_done = self.on_disk(undo).await?;
+        said(&Allowed { is_done })
     }
 
     async fn tidy(self: &Arc<Self>) {
@@ -717,13 +742,14 @@ impl Server {
         let server = Arc::clone(self);
         let ending = move |book: &mut Book| {
             let (profile, now) = (account.profile.clone(), unix_now());
+            let at = server.now();
             let account = book.id_of(&account);
             let Wants::ToEnter(system) = wants else {
                 let at = book.ask_to_delete(machine, account, way, now)?;
                 held(&server.letters).forget_the_cut(book);
                 return Ok(at.map_or(Ended::Deleted, |at| Ended::DeletedLater { at }));
             };
-            book.enter(account, machine, way, system, now)?;
+            book.enter_if_allowed(account, machine, way, system, (now, at))?;
             Ok(Ended::Entered { profile })
         };
         said(&self.on_disk(ending).await?)
@@ -788,6 +814,24 @@ async fn nonce(State(server): State<Arc<Server>>) -> Response {
     let nonce = held(&server.counter).nonce(server.now());
     let nonce = nonce.ok_or(No(StatusCode::SERVICE_UNAVAILABLE, "noRandom"));
     answered(nonce.map(|nonce| HEXLOWER.encode(&nonce)))
+}
+
+async fn allow_next(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+    answered(server.allow_next(&headers).await)
+}
+
+async fn allow_undo(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+    answered(server.allow_undo(&headers).await)
+}
+
+fn from_inside(headers: &HeaderMap, name: &str, ours: &Secret) -> Result<(), No> {
+    let key = headers.get(name).map(|value| value.as_bytes());
+    let key = key.and_then(|text| HEXLOWER.decode(text).ok());
+    let is_ours = key.is_some_and(|key| verify_slices_are_equal(&key, ours).is_ok());
+    if !is_ours || headers.contains_key(ADDRESS) {
+        return Err(No(StatusCode::NOT_FOUND, "unknownAction"));
+    }
+    Ok(())
 }
 
 async fn relay_may(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
@@ -1056,6 +1100,7 @@ impl From<book::Refused> for No {
             Why::TooManyNotices => Self(StatusCode::CONFLICT, "tooManyNotices"),
             Why::MayNotCancel => Self(StatusCode::CONFLICT, "mayNotCancel"),
             Why::TooLong => BAD_BODY,
+            Why::NotOpenYet => Self(StatusCode::FORBIDDEN, "notOpenYet"),
             Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),
             Why::Disk => Self(StatusCode::SERVICE_UNAVAILABLE, "disk"),
         }

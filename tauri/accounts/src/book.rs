@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
+use std::time::Instant;
 
 use aws_lc_rs::hmac::{self, HMAC_SHA256, Key};
 use serde::{Deserialize, Serialize};
 
 use crate::clock::Clock;
 use crate::groups::{Account, Deletion};
+use crate::guests::{Guests, List};
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
 use crate::shelf::{Found, Shelf, encoded, table, words};
@@ -22,6 +24,7 @@ pub const DELETED_AFTER: u64 = 7 * DAY_SECONDS;
 pub const LONGEST_NOTICE: usize = 1024;
 pub const MOST_NOTICES: usize = 5;
 const MARK_TEXT: &[u8] = b"kiwibridge-accounts-v1 key mark";
+const ADMIN_TEXT: &[u8] = b"kiwibridge-accounts-v1 who runs the server";
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
 pub type AccountId = [u8; 32];
@@ -42,6 +45,12 @@ impl AccountKey {
         let mut id = [0; 32];
         id.copy_from_slice(hmac::sign(&self.0, text.as_bytes()).as_ref());
         id
+    }
+
+    pub fn admin(&self) -> [u8; 32] {
+        let mut admin = [0; 32];
+        admin.copy_from_slice(hmac::sign(&self.0, ADMIN_TEXT).as_ref());
+        admin
     }
 
     fn mark(&self) -> Vec<u8> {
@@ -93,6 +102,7 @@ pub enum Refused {
     MayNotCancel,
     TooLong,
     TooManyNotices,
+    NotOpenYet,
     Unreadable,
     Disk,
 }
@@ -140,6 +150,7 @@ pub struct Book {
     unreadable: BTreeSet<AccountId>,
     accounts: BTreeMap<AccountId, Kept>,
     home: BTreeMap<Identity, AccountId>,
+    guests: Guests,
 }
 
 impl Kept {
@@ -162,7 +173,13 @@ impl Book {
             _ => return Err(io::Error::other("not the key of these accounts")),
         }
         let clock = shelf.clock().or((!ids.is_empty()).then(Clock::default));
+        let list = match shelf.guests() {
+            Found::Nothing => Some(List::default()),
+            Found::This(list) => Some(list),
+            Found::Unreadable => None,
+        };
         let mut book = Self {
+            guests: Guests { list, since: None },
             clock,
             kept_clock: clock.unwrap_or_default(),
             shelf,
@@ -209,6 +226,67 @@ impl Book {
 
     pub fn unreadable(&self) -> usize {
         self.unreadable.len()
+    }
+
+    pub fn admin(&self) -> [u8; 32] {
+        self.key.admin()
+    }
+
+    #[cfg(test)]
+    pub fn put_on_the_list(&mut self, account: AccountId) {
+        let list = self.guests.list.clone().unwrap().with(account);
+        self.keep_guests(list).unwrap();
+    }
+
+    pub fn allow_next(&mut self, at: Instant) -> Result<(), Refused> {
+        if self.guests.list.is_none() {
+            return Err(Refused::Unreadable);
+        }
+        self.guests.since = Some(at);
+        Ok(())
+    }
+
+    pub fn undo_the_last(&mut self) -> Result<bool, Refused> {
+        let list = self.guests.list.as_ref().ok_or(Refused::Unreadable)?;
+        let Some(last) = list.last() else {
+            return Ok(false);
+        };
+        let list = list.without_the_last();
+        self.guests.since = None;
+        self.delete(last)?;
+        self.keep_guests(list)?;
+        Ok(true)
+    }
+
+    fn keep_guests(&mut self, list: List) -> Result<(), Refused> {
+        self.shelf.keep_guests(&list).map_err(|_| Refused::Disk)?;
+        self.guests.list = Some(list);
+        Ok(())
+    }
+
+    pub fn enter_if_allowed(
+        &mut self,
+        into: AccountId,
+        machine: Identity,
+        way: Way,
+        system: System,
+        (now, at): (u64, Instant),
+    ) -> Result<(), Refused> {
+        let list = self.guests.list.clone().ok_or(Refused::NotOpenYet)?;
+        if list.has(into) {
+            return self.enter(into, machine, way, system, now);
+        }
+        if !self.guests.is_open(at) {
+            return Err(Refused::NotOpenYet);
+        }
+        self.keep_guests(list.with(into))?;
+        let entered = self.enter(into, machine, way, system, now);
+        if entered.is_ok() {
+            self.guests.since = None;
+        } else {
+            self.keep_guests(list)?;
+        }
+        entered
     }
 
     pub fn enter(

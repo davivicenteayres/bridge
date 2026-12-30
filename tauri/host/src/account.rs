@@ -66,6 +66,7 @@ pub enum Why {
     NeedsAVouch,
     TooManyTries,
     NoKey,
+    NotOpenYet,
     Failed,
 }
 

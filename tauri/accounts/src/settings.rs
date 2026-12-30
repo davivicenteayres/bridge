@@ -33,6 +33,25 @@ impl Settings {
     }
 }
 
+pub struct Admin {
+    pub port: u16,
+    pub key: [u8; 32],
+}
+
+impl Admin {
+    pub fn read(folder: &Path) -> Result<Self, &'static str> {
+        let place = std::fs::read_to_string(folder.join("place")).ok();
+        let port = place.and_then(|text| {
+            let port = text.lines().find_map(|it| it.strip_prefix("KB_PORT="));
+            port?.trim().parse().ok()
+        });
+        Ok(Self {
+            port: port.filter(|it| *it != 0).ok_or("place")?,
+            key: key(&folder.join("account-key")).ok_or("account-key")?,
+        })
+    }
+}
+
 pub fn is_origin(text: &str) -> bool {
     let page = reqwest::Url::parse(text).ok();
     page.is_some_and(|it| it.scheme() == "https" && it.origin().ascii_serialization() == text)
@@ -74,6 +93,21 @@ mod tests {
         ] {
             assert!(!is_origin(wrong), "{wrong}");
         }
+    }
+
+    #[test]
+    fn who_runs_the_server_is_read_from_its_folder() {
+        let name = format!("kb-accounts-admin-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(Admin::read(&folder).err(), Some("place"));
+        let place = "KB_ORIGIN=https://ours.example\nKB_PORT=8700\nKB_RELAY_PORT=8701\n";
+        std::fs::write(folder.join("place"), place).unwrap();
+        assert_eq!(Admin::read(&folder).err(), Some("account-key"));
+        std::fs::write(folder.join("account-key"), "2a".repeat(32)).unwrap();
+        let admin = Admin::read(&folder).unwrap();
+        assert_eq!((admin.port, admin.key), (8700, [42; 32]));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

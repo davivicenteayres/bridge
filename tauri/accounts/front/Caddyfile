@@ -20,7 +20,8 @@
 }
 
 {$KB_ORIGIN} {
-	respond /relay-may 404
+	@inside path /relay-may /allow-*
+	respond @inside 404
 	@relay path /relay /ping
 	reverse_proxy @relay 127.0.0.1:{$KB_RELAY_PORT}
 	reverse_proxy 127.0.0.1:{$KB_PORT}

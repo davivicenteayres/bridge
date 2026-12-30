@@ -183,7 +183,7 @@ host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
 grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$host_job" || broken "o host / linux só é pulado quando o PR não mexe no tauri"
 grep -q 'continue-on-error' <<<"$host_job" && broken "nenhum passo do host / linux esconde a falha com continue-on-error"
-for run in "cargo clippy -p bridge-host -p bridge-accounts --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh; do
+for run in "cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh ../scripts/test-host-terminal.sh; do
   in_job host "run: $run"
 done
 prints_job=$(job prints)

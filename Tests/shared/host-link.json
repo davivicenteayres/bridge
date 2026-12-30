@@ -1094,6 +1094,16 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notOpenYet"
+     }
+    }
+   }
   }
  ],
  "others": [

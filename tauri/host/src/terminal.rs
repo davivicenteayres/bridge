@@ -268,6 +268,7 @@ const fn said(why: Why) -> &'static str {
         Why::InAnotherAccount | Why::AnotherAccount => {
             "Este computador já está noutra conta. Saia dela primeiro."
         }
+        Why::NotOpenYet => "A Bridge ainda não está aberta a novas contas.",
         Why::NotInAnAccount => "Este computador ainda não está na conta: bridge-host login",
         Why::TwoOthers => "Há mais de um computador à espera. Deixe só o que quer juntar.",
         Why::OnlyReceives => {

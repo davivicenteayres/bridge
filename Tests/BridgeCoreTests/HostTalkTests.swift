@@ -98,7 +98,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 54 && shared.others.count == 17)
+        #expect(news.count == 55 && shared.others.count == 17)
         #expect(
             Array(news[27..<30]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -136,7 +136,7 @@ extension HostTalk {
         #expect(met.number == "042917" && met.secondsLeft == 300 && met.with.saysItIs == .linux && met.with.enteredByCode)
         let whys: [HostAccountWhy] = [
             .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
-            .noKey, .forgottenHere,
+            .noKey, .forgottenHere, .notOpenYet,
         ]
         #expect([news[39], news[41], news[42]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
         #expect(Array(news[43...]) == whys.map { .ended(.notDone($0)) })

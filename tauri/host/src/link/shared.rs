@@ -333,6 +333,7 @@ fn of_joining() -> Vec<News> {
             account::Why::TooManyTries,
             account::Why::NoKey,
             account::Why::ForgottenHere,
+            account::Why::NotOpenYet,
         ]
         .map(Done::NotDone),
     );

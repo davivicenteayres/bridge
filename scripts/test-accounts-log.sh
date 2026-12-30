@@ -53,8 +53,16 @@ visit 400 401
 relay_key=$(cat "$work/secrets/relay-key")
 [ "$(ask -d '{"machines":[]}' -H "x-bridge-relay: $relay_key" "$KB_ORIGIN/relay-may")" = 404 ] || fail "a pergunta do relé responde a quem está de fora"
 [ "$(curl -s -d '{"machines":[]}' -H "x-bridge-relay: $relay_key" "http://127.0.0.1:$KB_PORT/relay-may")" = '{"may":[]}' ] || fail "o servidor não responde ao relé"
+printf 'KB_PORT=%s\n' "$KB_PORT" >"$work/secrets/place"
+for action in allow-next allow-undo; do
+  [ "$(ask -X POST "$KB_ORIGIN/$action")" = 404 ] || fail "$action responde a quem está de fora"
+  KB_PLACE="$work/secrets" ./target/debug/bridge-accounts "$action" >"$work/said" 2>&1 || fail "$action não chegou ao servidor: $(cat "$work/said")"
+  cat "$work/said"
+done
+grep -q "Não há uma última conta" "$work/said" || fail "allow-undo sem ninguém não o diz"
 stop "$server"
 server=""
+if KB_PLACE="$work/secrets" ./target/debug/bridge-accounts allow-next >"$work/said" 2>&1; then fail "allow-next diz que sim com o servidor fechado"; fi
 certificates="$work/caddy/caddy/certificates/local/localhost"
 for end in crt key; do
   cp "$certificates/localhost.$end" "$work/secrets/certificates_local_localhost_localhost.$end"

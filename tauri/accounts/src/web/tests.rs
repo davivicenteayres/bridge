@@ -6,7 +6,7 @@ use reqwest::redirect::Policy;
 
 use super::*;
 use crate::book::AccountKey;
-use crate::providers::tests::{Fake, GOOD, proof, providers};
+use crate::providers::tests::{Fake, GOOD, bare, proof, providers};
 use crate::request::signed_text;
 
 const LINUX: &str = r#"{"system":"linux"}"#;
@@ -49,12 +49,21 @@ struct Got {
 }
 
 async fn open() -> Open {
+    open_to(true).await
+}
+
+async fn open_to(is_open: bool) -> Open {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("kb-accounts-web-{}-{number}", std::process::id());
     let folder = Folder(std::env::temp_dir().join(name));
     let (fake, providers) = providers().await;
-    let book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
+    let key = AccountKey::new(&[42; 32]);
+    let mut book = Book::open(&folder.0, key).unwrap();
+    if is_open {
+        let account = book.id_of(&bare(Provider::Google, "42"));
+        book.put_on_the_list(account);
+    }
     let (ahead, start) = (Arc::new(AtomicU64::new(0)), Instant::now());
     let hand = Arc::clone(&ahead);
     let clock = move || start + Duration::from_secs(hand.load(Ordering::Relaxed));
@@ -643,4 +652,73 @@ async fn our_relay_hears_only_who_has_a_bridge() {
     assert_eq!(got(from_outside).await.status, 404);
     open.ask(&mac, "forget", &other(&windows)).await;
     assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
+}
+
+const NOT_YET: &str = r#"{"error":"notOpenYet"}"#;
+
+impl Open {
+    fn inside(&self, action: &str, key: [u8; 32]) -> reqwest::RequestBuilder {
+        let request = self.client.post(format!("{}/{action}", self.door));
+        request.header(ADMIN, HEXLOWER.encode(&key))
+    }
+
+    async fn allows(&self, action: &str) -> String {
+        let admin = AccountKey::new(&[42; 32]).admin();
+        got(self.inside(action, admin)).await.body
+    }
+
+    async fn enters(&self, by: &Computer, number: &str) -> Got {
+        let device = r#"{"device_code":"d","user_code":"AB-CD","verification_url":"https://g.example","expires_in":900,"interval":5}"#;
+        self.fake.says("/google/device", 200, device);
+        self.fake
+            .says("/google/token", 200, r#"{"access_token":"t0k"}"#);
+        let person = format!(r#"{{"sub":"{number}"}}"#);
+        self.fake.says("/google/user", 200, &person);
+        let shown = self.ask(by, "code", r#"{"provider":"google"}"#).await;
+        assert_eq!(shown.status, 200);
+        self.wait(5);
+        self.ask(by, "code-ask", LINUX).await
+    }
+}
+
+#[tokio::test]
+async fn nobody_new_enters_until_one_is_let_in_and_then_it_closes() {
+    let (open, one, other) = (open_to(false).await, Computer::new(1), Computer::new(2));
+    assert_eq!(open.enters(&one, "42").await.body, NOT_YET);
+    assert_eq!(open.allows("allow-next").await, r#"{"isDone":true}"#);
+    assert_eq!(open.enters(&one, "42").await.body, ENTERED);
+    assert_eq!(open.enters(&other, "43").await.body, NOT_YET);
+    assert_eq!(open.enters(&other, "42").await.body, ENTERED);
+    open.allows("allow-next").await;
+    open.wait(10 * 60);
+    assert_eq!(open.enters(&Computer::new(3), "44").await.body, NOT_YET);
+}
+
+#[tokio::test]
+async fn who_came_first_is_undone_and_its_account_is_deleted() {
+    let (open, thief, person) = (open_to(false).await, Computer::new(1), Computer::new(2));
+    assert_eq!(open.allows("allow-undo").await, r#"{"isDone":false}"#);
+    open.allows("allow-next").await;
+    assert_eq!(open.enters(&thief, "66").await.body, ENTERED);
+    assert_eq!(open.enters(&person, "42").await.body, NOT_YET);
+    assert_eq!(open.allows("allow-undo").await, r#"{"isDone":true}"#);
+    assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
+    assert_eq!(open.enters(&thief, "66").await.body, NOT_YET);
+    assert_eq!(open.allows("allow-undo").await, r#"{"isDone":false}"#);
+    open.allows("allow-next").await;
+    assert_eq!(open.enters(&person, "42").await.body, ENTERED);
+}
+
+#[tokio::test]
+async fn only_who_runs_the_server_changes_the_list() {
+    let (open, one) = (open_to(false).await, Computer::new(1));
+    let admin = AccountKey::new(&[42; 32]).admin();
+    for action in ["allow-next", "allow-undo"] {
+        for key in [[43; 32], [42; 32]] {
+            assert_eq!(got(open.inside(action, key)).await.status, 404);
+        }
+        let outside = open.inside(action, admin).header(ADDRESS, "192.0.2.1");
+        assert_eq!(got(outside).await.status, 404);
+    }
+    assert_eq!(open.enters(&one, "42").await.body, NOT_YET);
 }

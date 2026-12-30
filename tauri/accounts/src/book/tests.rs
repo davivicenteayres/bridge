@@ -720,3 +720,86 @@ fn a_new_notice_takes_the_place_of_one_already_read() {
         .collect();
     assert!(left.len() == MOST_NOTICES && !left.contains(&others[2]));
 }
+
+fn lets_in(
+    book: &mut Book,
+    into: AccountId,
+    machine: Identity,
+    at: Instant,
+) -> Result<(), Refused> {
+    book.enter_if_allowed(into, machine, Way::Browser, System::Mac, (0, at))
+}
+
+#[test]
+fn the_list_stays_after_a_restart_and_the_open_minutes_do_not() {
+    let (folder, at) = (Folder::new(), Instant::now());
+    let mut book = folder.book();
+    assert_eq!(
+        lets_in(&mut book, ACCOUNT, MAC, at),
+        Err(Refused::NotOpenYet)
+    );
+    book.allow_next(at).unwrap();
+    assert_eq!(lets_in(&mut book, ACCOUNT, MAC, at), Ok(()));
+    book.allow_next(at).unwrap();
+    drop(book);
+    let mut book = folder.book();
+    assert_eq!(
+        lets_in(&mut book, OTHER, WINDOWS, at),
+        Err(Refused::NotOpenYet)
+    );
+    assert_eq!(lets_in(&mut book, ACCOUNT, WINDOWS, at), Ok(()));
+    let kept = fs::read_to_string(folder.0.join("guests")).unwrap();
+    assert!(kept.contains(&crate::shelf::Word::word(&ACCOUNT)));
+    assert_eq!(book.undo_the_last(), Ok(true));
+    assert_eq!(book.accounts(), 0);
+}
+
+#[test]
+fn a_spoiled_list_lets_nobody_in_and_is_never_replaced() {
+    let (folder, at) = (Folder::new(), Instant::now());
+    let mut book = folder.book();
+    book.allow_next(at).unwrap();
+    lets_in(&mut book, ACCOUNT, MAC, at).unwrap();
+    drop(book);
+    let place = folder.0.join("guests");
+    fs::write(&place, "{").unwrap();
+    let mut book = folder.book();
+    assert_eq!(book.allow_next(at), Err(Refused::Unreadable));
+    assert_eq!(book.undo_the_last(), Err(Refused::Unreadable));
+    assert_eq!(
+        lets_in(&mut book, ACCOUNT, WINDOWS, at),
+        Err(Refused::NotOpenYet)
+    );
+    assert_eq!(fs::read_to_string(&place).unwrap(), "{");
+    assert!(book.is_in(MAC));
+}
+
+#[test]
+fn one_off_the_list_does_not_enter_again_but_deletes_its_account() {
+    let (folder, at) = (Folder::new(), Instant::now());
+    let mut book = joined(&folder);
+    assert_eq!(
+        lets_in(&mut book, ACCOUNT, MAC, at),
+        Err(Refused::NotOpenYet)
+    );
+    assert!(book.is_in(MAC));
+    let asked = book.ask_to_delete(MAC, ACCOUNT, Way::Browser, 0);
+    assert_eq!(asked, Ok(None));
+    assert_eq!(book.accounts(), 0);
+}
+
+#[test]
+fn an_entrance_that_fails_keeps_the_place_for_the_next() {
+    let (folder, at) = (Folder::new(), Instant::now());
+    let mut book = joined(&folder);
+    book.allow_next(at).unwrap();
+    assert_eq!(
+        lets_in(&mut book, OTHER, MAC, at),
+        Err(Refused::InAnotherAccount)
+    );
+    assert_eq!(lets_in(&mut book, OTHER, [3; 32], at), Ok(()));
+    assert_eq!(
+        lets_in(&mut book, [102; 32], [4; 32], at),
+        Err(Refused::NotOpenYet)
+    );
+}
