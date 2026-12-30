@@ -5,12 +5,15 @@ import {
   flat,
   machine,
   rect,
+  room,
   text,
   type ColorName,
   type Machine,
+  type Matrix,
   type Paint,
   type Point,
   type Shape,
+  type Tile,
 } from "./shapes.ts";
 
 export type Stage = { turn: number; x: number; y: number; zoom: number; calm: boolean };
@@ -22,10 +25,20 @@ const LIFT = 0.83;
 
 let turned = { turn: 0, c: 1, s: 0 };
 
-export function project(stage: Stage, x: number, y: number, z = 0): Point {
+function turnOf(stage: Stage): { c: number; s: number } {
   if (turned.turn !== stage.turn)
     turned = { turn: stage.turn, c: Math.cos(stage.turn), s: Math.sin(stage.turn) };
-  const { c, s } = turned;
+  return turned;
+}
+
+function place(out: number[], point: number, stage: Stage, x: number, y: number, z: number): void {
+  const { c, s } = turnOf(stage);
+  out[2 * point] = stage.x + (x * c - y * s) * stage.zoom;
+  out[2 * point + 1] = stage.y + ((x * s + y * c) * TILT - z * LIFT) * stage.zoom;
+}
+
+export function project(stage: Stage, x: number, y: number, z = 0): Point {
+  const { c, s } = turnOf(stage);
   return [
     stage.x + (x * c - y * s) * stage.zoom,
     stage.y + ((x * s + y * c) * TILT - z * LIFT) * stage.zoom,
@@ -58,17 +71,24 @@ export function onBridge(stage: Stage, over: Span, u: number): Point {
   );
 }
 
+const GRID = 58;
+const FAR = 620;
+
+const TILES: readonly Tile[] = Array.from({ length: 23 * 19 }, (_, index) => {
+  const x = (Math.floor(index / 19) - 11) * GRID;
+  const y = ((index % 19) - 9) * GRID;
+  return { x, y, shade: (1 - Math.hypot(x, y) / FAR) * 0.34 };
+})
+  .filter(({ shade }) => shade > 0)
+  .toSorted((a, b) => b.shade - a.shade);
+
 export function floor(stage: Stage, alpha: number): Shape[] {
-  const dots: { x: number; y: number; alpha: number }[] = [];
-  for (let a = -11; a <= 11; a++) {
-    for (let b = -9; b <= 9; b++) {
-      const far = Math.hypot(a * 58, b * 58) / 620;
-      if (far >= 1) continue;
-      const [x, y] = project(stage, a * 58, b * 58, -16);
-      dots.push({ x, y, alpha: (1 - far) * 0.34 * alpha });
-    }
-  }
-  return alpha > 0 ? [{ kind: "dots", r: 1.5, color: "dot", dots }] : [];
+  if (alpha <= 0) return [];
+  const { c, s } = turnOf(stage);
+  const { zoom } = stage;
+  const [x, y] = project(stage, 0, 0, -16);
+  const turn: Matrix = [c * zoom, s * TILT * zoom, -s * zoom, c * TILT * zoom, x, y];
+  return [{ kind: "dots", r: 1.5, color: "dot", tiles: TILES, turn, alpha }];
 }
 
 export function plate(
@@ -168,8 +188,10 @@ export function bridge(
   const deck = calm ? 1 : clamp(built / 0.55);
   const arch = calm ? 1 : clamp((built - 0.22) / 0.62);
   const seen = calm ? built : 1;
-  const at = (u: number, side: number, z: number): Point =>
-    project(
+  const put = (out: number[], point: number, u: number, side: number, z: number): void =>
+    place(
+      out,
+      point,
       stage,
       over.from[0] + over.along[0] * u * over.length - over.along[1] * side,
       over.from[1] + over.along[1] * u * over.length + over.along[0] * side,
@@ -181,76 +203,89 @@ export function bridge(
   const behind =
     over.along[0] * Math.cos(stage.turn) - over.along[1] * Math.sin(stage.turn) >= 0 ? -1 : 1;
   const paint = (alpha: number): Paint => ({ kind: "line", from, to, start, end, alpha });
-  const run = (side: number, height: (u: number) => number, until: number): Point[] => {
+  const run = (side: number, height: (u: number) => number, until: number): number[] => {
     const steps = Math.max(1, Math.ceil(26 * until));
-    return Array.from({ length: steps + 1 }, (_, i) => {
+    const points = room(steps + 1);
+    for (let i = 0; i <= steps; i++) {
       const u = (until * i) / steps;
-      return at(u, side, height(u));
-    });
+      put(points, i, u, side, height(u));
+    }
+    return points;
   };
-  const line = (points: Point[], width: number, alpha: number): Shape => ({
+  const band = (height: (u: number) => number): number[] => {
+    const steps = Math.max(1, Math.ceil(26 * deck));
+    const points = room(2 * (steps + 1));
+    for (let i = 0; i <= steps; i++) {
+      const u = (deck * i) / steps;
+      put(points, i, u, -half, height(u));
+      put(points, 2 * steps + 1 - i, u, half, height(u));
+    }
+    return points;
+  };
+  const line = (points: number[], width: number, alpha: number): Shape => ({
     kind: "poly",
     points,
     closed: false,
     stroke: paint(alpha * seen),
     width: width * zoom,
   });
+  const lines = (ends: number[], width: number, alpha: number): Shape[] =>
+    ends.length === 0
+      ? []
+      : [{ kind: "lines", ends, stroke: paint(alpha * seen), width: width * zoom }];
   const rail = (side: number, front: boolean): Shape[] => {
-    const shapes: Shape[] = [];
-    if (arch > 0) shapes.push(line(run(side, archHeight, arch), front ? 4.4 : 3, front ? 1 : 0.5));
     const cables = Math.round(over.length / 17);
-    for (let i = 1; i < cables; i++) {
-      const u = i / cables;
-      const down = clamp((arch - u) * 8);
-      if (down <= 0) continue;
+    let hung = 0;
+    while (hung + 1 < cables && (hung + 1) / cables < arch) hung++;
+    const ends = room(2 * hung);
+    for (let i = 0; i < hung; i++) {
+      const u = (i + 1) / cables;
       const top = archHeight(u);
-      const low = top - (top - deckHeight(u)) * down;
-      shapes.push(
-        line([at(u, side, top), at(u, side, low)], front ? 1.7 : 1.2, front ? 0.75 : 0.35),
-      );
+      put(ends, 2 * i, u, side, top);
+      put(ends, 2 * i + 1, u, side, top - (top - deckHeight(u)) * clamp((arch - u) * 8));
     }
-    return shapes;
+    return [
+      ...(arch > 0 ? [line(run(side, archHeight, arch), front ? 4.4 : 3, front ? 1 : 0.5)] : []),
+      ...lines(ends, front ? 1.7 : 1.2, front ? 0.75 : 0.35),
+    ];
   };
-  const left = run(-half, deckHeight, deck);
-  const right = run(half, deckHeight, deck);
-  const shapes: Shape[] = [
-    {
-      kind: "poly",
-      closed: true,
-      points: [...run(-half, ground, deck), ...run(half, ground, deck).toReversed()],
-      fill: flat("shadow", 0.38 * seen),
-    },
-    ...rail(behind * half, false),
-    {
-      kind: "poly",
-      closed: true,
-      points: [...left, ...right.toReversed()],
-      fill: paint(0.26 * seen),
-    },
-  ];
   const planks = Math.round(over.length / 9);
-  for (let i = 1; i < planks; i++) {
-    const u = i / planks;
-    if (u < deck)
-      shapes.push(line([at(u, -half, deckHeight(u)), at(u, half, deckHeight(u))], 1, 0.4));
+  let laid = 0;
+  while (laid + 1 < planks && (laid + 1) / planks < deck) laid++;
+  const boards = room(2 * laid);
+  for (let i = 0; i < laid; i++) {
+    const u = (i + 1) / planks;
+    put(boards, 2 * i, u, -half, deckHeight(u));
+    put(boards, 2 * i + 1, u, half, deckHeight(u));
   }
+  const shapes: Shape[] = [
+    { kind: "poly", closed: true, points: band(ground), fill: flat("shadow", 0.38 * seen) },
+    ...rail(behind * half, false),
+    { kind: "poly", closed: true, points: band(deckHeight), fill: paint(0.26 * seen) },
+    ...lines(boards, 1, 0.4),
+  ];
   for (const u of lights) {
     const a = Math.max(0, u - 0.07);
     const b = Math.min(1, u + 0.07);
     const side = half * 0.55;
+    const points = room(4);
+    put(points, 0, a, -side, deckHeight(a));
+    put(points, 1, b, -side, deckHeight(b));
+    put(points, 2, b, side, deckHeight(b));
+    put(points, 3, a, side, deckHeight(a));
     shapes.push({
       kind: "poly",
       closed: true,
-      points: [
-        at(a, -side, deckHeight(a)),
-        at(b, -side, deckHeight(b)),
-        at(b, side, deckHeight(b)),
-        at(a, side, deckHeight(a)),
-      ],
+      points,
       fill: flat("live", 0.85 * Math.sin(u * Math.PI) * seen),
     });
   }
-  shapes.push(line(left, 2.4, 1), line(right, 2.4, 1), ...riders, ...rail(-behind * half, true));
+  shapes.push(
+    line(run(-half, deckHeight, deck), 2.4, 1),
+    line(run(half, deckHeight, deck), 2.4, 1),
+    ...riders,
+    ...rail(-behind * half, true),
+  );
   return shapes;
 }
 

@@ -1,7 +1,7 @@
 import { drawingOf, type Role } from "../characters/characters.ts";
 import type { Colors } from "./colors.ts";
 import type { Layer } from "./film.ts";
-import type { Paint, Shape } from "./shapes.ts";
+import { giveBack, type Paint, type Shape, type Tile } from "./shapes.ts";
 
 export type Fonts = { text: string; mono: string };
 
@@ -41,62 +41,46 @@ function gradientOf(pen: Pen, paint: Line, colors: Colors): CanvasGradient {
 
 type Dots = Extract<Shape, { kind: "dots" }>;
 
-const DOT_SHADES = 256;
+let ground: { tiles: readonly Tile[]; groups: { shade: number; path: Path2D }[] } | null = null;
 
-function paintDots(pen: Pen, { dots, r, color }: Dots, colors: Colors): void {
-  const shades = new Map<number, Dots["dots"]>();
-  for (const dot of dots) {
-    const shade = Math.round(dot.alpha * DOT_SHADES);
-    const same = shades.get(shade);
-    if (same) same.push(dot);
-    else shades.set(shade, [dot]);
+function groundOf({ tiles, r, turn }: Dots): { shade: number; path: Path2D }[] {
+  if (ground?.tiles === tiles) return ground.groups;
+  const wide = r / Math.hypot(turn[0], turn[1]);
+  const high = r / Math.hypot(turn[2], turn[3]);
+  const paths = new Map<number, Path2D>();
+  for (const { x, y, shade } of tiles) {
+    const near = Math.round(shade * 256) / 256;
+    const path = paths.get(near) ?? new Path2D();
+    paths.set(near, path);
+    path.moveTo(x + wide, y);
+    path.ellipse(x, y, wide, high, 0, 0, 2 * Math.PI);
   }
-  pen.fillStyle = colors[color];
-  for (const [shade, same] of shades) {
-    pen.globalAlpha = shade / DOT_SHADES;
-    pen.beginPath();
-    for (const { x, y } of same) {
-      pen.moveTo(x + r, y);
-      pen.arc(x, y, r, 0, 2 * Math.PI);
-    }
-    pen.fill();
-  }
+  ground = { tiles, groups: [...paths].map(([shade, path]) => ({ shade, path })) };
+  return ground.groups;
 }
 
-type Stroke = Extract<Shape, { kind: "poly" }> & { stroke: Line };
-
-const isStroke = (shape: Shape | undefined): shape is Stroke =>
-  shape?.kind === "poly" &&
-  shape.points.length === 2 &&
-  shape.fill === undefined &&
-  shape.stroke?.kind === "line";
-
-export function runOf(shapes: readonly Shape[], from: number): number {
-  const first = shapes[from];
-  if (!isStroke(first)) return 1;
-  let count = 1;
-  for (let next = shapes[from + count]; isStroke(next); next = shapes[from + count]) {
-    if (next.width !== first.width || next.stroke.alpha !== first.stroke.alpha) break;
-    if (!sameLine(next.stroke, first.stroke)) break;
-    count++;
+function paintDots(pen: Pen, shape: Dots, colors: Colors): void {
+  pen.fillStyle = colors[shape.color];
+  pen.save();
+  pen.transform(...shape.turn);
+  for (const { shade, path } of groundOf(shape)) {
+    pen.globalAlpha = shade * shape.alpha;
+    pen.fill(path);
   }
-  return count;
+  pen.restore();
 }
 
-function paintRun(pen: Pen, shapes: readonly Shape[], colors: Colors): void {
-  const first = shapes[0];
-  if (!isStroke(first) || first.stroke.alpha <= 0) return;
+function paintLines(pen: Pen, shape: Extract<Shape, { kind: "lines" }>, colors: Colors): void {
+  if (shape.stroke.alpha <= 0) return;
+  const { ends } = shape;
   pen.beginPath();
-  for (const shape of shapes) {
-    if (!isStroke(shape)) continue;
-    const [a, b] = shape.points;
-    if (!a || !b) continue;
-    pen.moveTo(a[0], a[1]);
-    pen.lineTo(b[0], b[1]);
+  for (let i = 0; i < ends.length; i += 4) {
+    pen.moveTo(ends[i] ?? 0, ends[i + 1] ?? 0);
+    pen.lineTo(ends[i + 2] ?? 0, ends[i + 3] ?? 0);
   }
-  pen.globalAlpha = first.stroke.alpha;
-  pen.strokeStyle = gradientOf(pen, first.stroke, colors);
-  pen.lineWidth = first.width ?? 1;
+  pen.globalAlpha = shape.stroke.alpha;
+  pen.strokeStyle = styleOf(pen, shape.stroke, shape, colors);
+  pen.lineWidth = shape.width;
   pen.stroke();
 }
 
@@ -110,13 +94,16 @@ function styleOf(pen: Pen, paint: Paint, shape: Shape, colors: Colors): string |
   return gradient;
 }
 
-function trace(pen: Pen, shape: Exclude<Shape, { kind: "dots" | "text" }>): void {
+function trace(pen: Pen, shape: Exclude<Shape, { kind: "dots" | "lines" | "text" }>): void {
   pen.beginPath();
   switch (shape.kind) {
     case "poly":
-      for (const [index, point] of shape.points.entries())
-        if (index === 0) pen.moveTo(...point);
-        else pen.lineTo(...point);
+      for (let i = 0; i < shape.points.length; i += 2) {
+        const x = shape.points[i] ?? 0;
+        const y = shape.points[i + 1] ?? 0;
+        if (i === 0) pen.moveTo(x, y);
+        else pen.lineTo(x, y);
+      }
       if (shape.closed) pen.closePath();
       return;
     case "ellipse":
@@ -144,7 +131,7 @@ function trace(pen: Pen, shape: Exclude<Shape, { kind: "dots" | "text" }>): void
 
 function fillAndStroke(
   pen: Pen,
-  shape: Exclude<Shape, { kind: "dots" | "text" }>,
+  shape: Exclude<Shape, { kind: "dots" | "lines" | "text" }>,
   colors: Colors,
   path?: Path2D,
 ): void {
@@ -183,12 +170,8 @@ export function paintShapes(
   pen.lineCap = "round";
   pen.lineJoin = "round";
   pen.textBaseline = "alphabetic";
-  let passed = 0;
-  for (const [index, shape] of shapes.entries()) {
-    if (index < passed) continue;
-    const run = runOf(shapes, index);
-    passed = index + run;
-    if (run > 1) paintRun(pen, shapes.slice(index, passed), colors);
+  for (const shape of shapes) {
+    if (shape.kind === "lines") paintLines(pen, shape, colors);
     else if (shape.kind === "dots") paintDots(pen, shape, colors);
     else if (shape.kind === "text") {
       if (shape.fill.alpha <= 0) continue;
@@ -293,12 +276,14 @@ export function paintLayers(
     if (layer.alpha >= 1) {
       place(pen);
       paintShapes(pen, layer.shapes, colors, fonts);
+      giveBack(layer.shapes);
       continue;
     }
     const faded = sheetOf(width, height);
     if (!faded) continue;
     place(faded);
     paintShapes(faded, layer.shapes, colors, fonts);
+    giveBack(layer.shapes);
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.globalAlpha = layer.alpha;
     pen.drawImage(faded.canvas, 0, 0);

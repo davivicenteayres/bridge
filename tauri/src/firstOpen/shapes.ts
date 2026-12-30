@@ -14,14 +14,22 @@ export type Paint =
 type Look = { fill?: Paint; stroke?: Paint; width?: number; dash?: readonly [number, number] };
 
 export type Shape =
-  | ({ kind: "poly"; points: Point[]; closed: boolean } & Look)
+  | ({ kind: "poly"; points: number[]; closed: boolean } & Look)
+  | { kind: "lines"; ends: number[]; stroke: Paint; width: number }
   | ({ kind: "ellipse"; x: number; y: number; rx: number; ry: number } & Look)
   | ({ kind: "rect"; x: number; y: number; w: number; h: number; r: number } & Look)
   | ({ kind: "arc"; x: number; y: number; r: number; from: number; sweep: number } & Look)
   | ({ kind: "wall"; x: number; y: number; rx: number; ry: number; drop: number } & Look)
   | ({ kind: "cloud"; x: number; y: number; scale: number } & Look)
   | ({ kind: "body"; role: Role; x: number; y: number; scale: number } & Look)
-  | { kind: "dots"; r: number; color: ColorName; dots: { x: number; y: number; alpha: number }[] }
+  | {
+      kind: "dots";
+      r: number;
+      color: ColorName;
+      tiles: readonly Tile[];
+      turn: Matrix;
+      alpha: number;
+    }
   | {
       kind: "text";
       text: string;
@@ -34,7 +42,26 @@ export type Shape =
       fill: Paint;
     };
 
+export type Tile = { x: number; y: number; shade: number };
+
+export type Matrix = readonly [number, number, number, number, number, number];
+
 export type Machine = "note" | "desk" | "cloud" | "server";
+
+const spare = new Map<number, number[][]>();
+
+export const room = (points: number): number[] =>
+  spare.get(2 * points)?.pop() ?? Array.from({ length: 2 * points }, () => 0.5);
+
+export function giveBack(shapes: readonly Shape[]): void {
+  for (const shape of shapes) {
+    const used = shape.kind === "poly" ? shape.points : shape.kind === "lines" ? shape.ends : null;
+    if (used === null) continue;
+    const same = spare.get(used.length);
+    if (same) same.push(used);
+    else spare.set(used.length, [used]);
+  }
+}
 
 export const flat = (color: ColorName, alpha = 1): Paint => ({ kind: "flat", color, alpha });
 
@@ -103,26 +130,26 @@ export function rect(
   };
 }
 
-export function partOf(points: readonly Point[], share: number): Point[] {
+export function partOf(points: readonly Point[], share: number): number[] {
   const first = points[0];
   if (!first || share <= 0) return [];
-  if (share >= 1) return [...points];
+  if (share >= 1) return points.flat();
   const lengths = points.slice(1).map((point, index) => {
     const before = points[index] ?? point;
     return Math.hypot(point[0] - before[0], point[1] - before[1]);
   });
   let left = lengths.reduce((sum, each) => sum + each, 0) * share;
-  const kept: Point[] = [first];
+  const kept: number[] = [...first];
   for (const [index, length] of lengths.entries()) {
     const from = points[index];
     const to = points[index + 1];
     if (!from || !to) break;
     if (length >= left) {
       const u = length === 0 ? 0 : left / length;
-      kept.push([from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u]);
+      kept.push(from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u);
       break;
     }
-    kept.push(to);
+    kept.push(...to);
     left -= length;
   }
   return kept;
@@ -176,10 +203,7 @@ export function machine(
   const line = (from: number, to: number, at: number): Shape => ({
     kind: "poly",
     closed: false,
-    points: [
-      [x + from * scale, y + at * scale],
-      [x + to * scale, y + at * scale],
-    ],
+    points: [x + from * scale, y + at * scale, x + to * scale, y + at * scale],
     stroke: look.stroke,
     width: look.width,
   });

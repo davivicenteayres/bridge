@@ -46,11 +46,11 @@ function spread(paint: Paint | undefined): number[] {
 const mean = (values: readonly number[]): number =>
   values.reduce((sum, each) => sum + each, 0) / Math.max(1, values.length);
 
-function geometry(shape: Exclude<Shape, { kind: "dots" | "text" }>): number[] {
+function geometry(shape: Exclude<Shape, { kind: "dots" | "lines" | "text" }>): number[] {
   switch (shape.kind) {
     case "poly": {
-      const xs = shape.points.map((point) => point[0]);
-      const ys = shape.points.map((point) => point[1]);
+      const xs = shape.points.filter((_, index) => index % 2 === 0);
+      const ys = shape.points.filter((_, index) => index % 2 === 1);
       return [
         xs.length,
         xs[0] ?? 0,
@@ -75,18 +75,33 @@ function geometry(shape: Exclude<Shape, { kind: "dots" | "text" }>): number[] {
   }
 }
 
-export function rowOf(shape: Shape): Row | null {
+type Single = Exclude<Shape, { kind: "lines" }>;
+
+function oneByOne(shape: Shape): Single[] {
+  if (shape.kind !== "lines") return [shape];
+  const { ends, stroke, width } = shape;
+  return Array.from({ length: ends.length / 4 }, (_, index) => ({
+    kind: "poly",
+    closed: false,
+    points: ends.slice(4 * index, 4 * index + 4),
+    stroke,
+    width,
+  }));
+}
+
+export function rowOf(shape: Single): Row | null {
   if (shape.kind === "dots") {
-    const { dots } = shape;
+    const { tiles, turn, alpha } = shape;
+    const [a, b, c, d, e, f] = turn;
     return {
       kind: "dots",
       words: [hex(shape.color)],
       numbers: [
-        dots.length,
+        tiles.length,
         shape.r,
-        mean(dots.map((dot) => dot.x)),
-        mean(dots.map((dot) => dot.y)),
-        mean(dots.map((dot) => dot.alpha)),
+        mean(tiles.map(({ x, y }) => a * x + c * y + e)),
+        mean(tiles.map(({ x, y }) => b * x + d * y + f)),
+        mean(tiles.map(({ shade }) => shade)) * alpha,
       ],
     };
   }
@@ -161,7 +176,12 @@ export function joined(rows: readonly Row[]): Row[] {
 }
 
 export const rowsOf = (shapes: readonly Shape[]): Row[] =>
-  joined(shapes.map(rowOf).filter((row) => row !== null));
+  joined(
+    shapes
+      .flatMap(oneByOne)
+      .map(rowOf)
+      .filter((row) => row !== null),
+  );
 
 export const layerRows = (layers: readonly Layer[]): Row[] =>
   layers.flatMap((layer) => rowsOf(layer.shapes));
