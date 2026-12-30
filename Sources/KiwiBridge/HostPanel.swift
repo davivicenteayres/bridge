@@ -1,0 +1,379 @@
+import BridgeCore
+import SwiftUI
+
+struct HostPanel: View {
+    @Environment(\.textScale) private var scale
+    let computer: HostComputer
+    let model: HostModel
+    let mine: [BackgroundSession]
+    let presetsHere: [Preset]
+    let projectsHere: [String]
+    @State private var form: HostForm?
+
+    private var list: HostAgentList? { model.lists[computer.machine] }
+
+    private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
+
+    private var movable: [BackgroundSession] { mine.filter { $0.kind == .background && $0.isAlive && $0.sessionID != nil } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(model.errands(with: computer.machine), id: \.number) { HostErrandRow(errand: $0, model: model) }
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                ThemeLine()
+                if let problem = model.lookProblems[computer.machine] {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide).padding(16)
+                } else if let list, !list.agents.isEmpty {
+                    ForEach(list.agents, id: \.id) { agent in
+                        if agent.id != list.agents.first?.id { ThemeLine() }
+                        HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth) { form = .bring(agent) }
+                    }
+                } else {
+                    Text(list == nil ? "Procurando os agentes…" : "Nenhum agente aberto.").foregroundStyle(.secondary).padding(16)
+                }
+            }
+            .cardGlass(in: .rect(cornerRadius: 18))
+        }
+        .task(id: computer.id) { model.look(at: computer) }
+        .sheet(item: $form) { form in
+            HostFormSheet(form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form))
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: computer.symbol).scaledFont(.title2).foregroundStyle(.secondary).frame(width: 32)
+            Text(computer.name).scaledFont(.title3) { $0.bold() }.lineLimit(1)
+            if let list { Text("· \(Format.plural(list.agents.count, "agente", "agentes"))").foregroundStyle(.secondary) }
+            Spacer(minLength: 0)
+            Menu("Levar daqui", systemImage: "arrow.right") {
+                ForEach(movable, id: \.rowID) { session in
+                    Button(session.label) { form = .send(session) }
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.glass)
+            .fixedSize()
+            .disabled(movable.isEmpty || list == nil)
+            .help(movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.name)")
+            Button("Agente", systemImage: "plus") { form = .open }
+                .buttonStyle(.glass)
+                .disabled(list?.presets.isEmpty != false)
+                .help(
+                    list?.presets.isEmpty == true
+                        ? "Nenhum preset de \(computer.name) está marcado para abrir de fora" : "Abre um agente em \(computer.name)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func presets(for form: HostForm) -> [HostAgentList.Preset] {
+        if case .bring = form {
+            presetsHere.map { HostAgentList.Preset(id: $0.id, name: $0.name, skipsPermissions: $0.skipPermissions) }
+        } else {
+            list?.presets ?? []
+        }
+    }
+
+    private func projects(for form: HostForm) -> [String] {
+        if case .bring = form { projectsHere } else { list?.projects ?? [] }
+    }
+}
+
+struct HostErrandRow: View {
+    @Environment(\.palette) private var palette
+    let errand: HostErrand
+    let model: HostModel
+
+    private var left: [String] {
+        errand.leftOut.map { model.phrases.left($0, errand.shown) { _ in "outro computador" } } ?? []
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if errand.isOver {
+                Image(systemName: errand.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(errand.isGood ? palette[.live] : palette[.decide])
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.line(errand)).fixedSize(horizontal: false, vertical: true)
+                if case .going(let at, let total) = errand.step, !errand.isOver, total > 0 {
+                    ProgressView(value: Double(min(at, total)), total: Double(total))
+                }
+                if !left.isEmpty {
+                    Text(left.joined(separator: " ")).scaledFont(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if errand.isOver {
+                Button("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
+            } else {
+                Button("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
+            }
+        }
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
+    }
+}
+
+struct HostAgentRow: View {
+    @Environment(\.textScale) private var scale
+    let agent: HostAgentList.Agent
+    let computer: HostComputer
+    let model: HostModel
+    let nameWidth: Double
+    let bring: () -> Void
+    @State private var stopping = false
+    @State private var writing = false
+    @State private var text = ""
+
+    private var shown: HostShown { HostShown(agent: agent.name, there: computer.name) }
+
+    var body: some View {
+        HStack(spacing: NameColumn.gap) {
+            AgentName(name: shown.agent, width: nameWidth, hint: nil)
+            Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if agent.messagesWaiting > 0 {
+                Label("\(agent.messagesWaiting)", systemImage: "envelope").scaledFont(.callout).foregroundStyle(.secondary)
+                    .help("Mensagens esperando ele terminar")
+            }
+            if agent.isMoving {
+                Text("mudando de computador").scaledFont(.callout).foregroundStyle(.secondary)
+            } else {
+                SessionStateBadge(shown: agent.shown.asSession)
+            }
+            if agent.inTerminal {
+                Text("num terminal").scaledFont(.callout).foregroundStyle(.secondary)
+                    .help("Só dá pra mexer nele no terminal onde está aberto")
+            } else {
+                buttons
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            Button("Trazer pra cá", systemImage: "arrow.left", action: bring)
+                .labelStyle(.iconOnly)
+                .help("Traz este agente para este computador")
+            Button("Enviar mensagem ao agente \(shown.agent)", systemImage: "paperplane") { writing = true }
+                .labelStyle(.iconOnly)
+                .help("Escreve uma mensagem pra este agente")
+                .popover(isPresented: $writing, arrowEdge: .bottom) { balloon }
+            Button("Parar o agente \(shown.agent)", systemImage: "stop.circle") { stopping = true }
+                .labelStyle(.iconOnly)
+                .disabled(!agent.canStop)
+                .help("Para o agente. A conversa fica guardada.")
+                .confirmationDialog("Parar “\(shown.agent)” em \(shown.there)?", isPresented: $stopping) {
+                    Button("Parar", role: .destructive) { model.ask(.stop(on: computer.machine, agent: agent.id), shown) }
+                    Button("Cancelar", role: .cancel) {}
+                } message: {
+                    Text("Ele para agora. A conversa fica guardada.")
+                }
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(agent.isMoving)
+    }
+
+    private var problem: String? { text.isEmpty ? nil : Elo.messageProblem(text) }
+
+    private var balloon: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Mensagem pra \(shown.agent)").scaledFont(.headline)
+            TextEditor(text: $text).scaledFont(.body).frame(height: 110 * scale).accessibilityLabel("Mensagem")
+            if let problem { Text(problem).scaledFont(.callout).foregroundStyle(.decide).fixedSize(horizontal: false, vertical: true) }
+            HStack {
+                Spacer(minLength: 0)
+                Button("Enviar") {
+                    model.ask(.say(on: computer.machine, agent: agent.id, text: text), shown)
+                    text = ""
+                    writing = false
+                }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(text.isEmpty || problem != nil)
+                .help("Envia a mensagem (⌘↩)")
+            }
+        }
+        .padding(16)
+        .frame(width: 360 * scale)
+    }
+}
+
+enum HostForm: Identifiable {
+    case open
+    case bring(HostAgentList.Agent)
+    case send(BackgroundSession)
+
+    var id: String {
+        switch self {
+        case .open: "open"
+        case .bring(let agent): "bring-\(agent.id)"
+        case .send(let session): "send-\(session.rowID)"
+        }
+    }
+}
+
+struct HostFormSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.textScale) private var scale
+    let form: HostForm
+    let computer: HostComputer
+    let model: HostModel
+    let presets: [HostAgentList.Preset]
+    let projects: [String]
+    @State private var preset = ""
+    @State private var project: String?
+    @State private var name = ""
+    @State private var message = ""
+
+    private var there: String { HostShown(agent: "", there: computer.name).there }
+
+    private var title: String {
+        switch form {
+        case .open: "Novo agente em \(there)"
+        case .bring(let agent): "Trazer “\(HostShown(agent: agent.name, there: "").agent)” pra cá"
+        case .send(let session): "Levar “\(session.label)” para \(there)"
+        }
+    }
+
+    private var note: String {
+        switch form {
+        case .open: "Abre em segundo plano em \(there), com um preset e uma pasta de lá."
+        case .bring: "Ele para em \(there) e continua aqui, na mesma conversa. O código da pasta não vem junto."
+        case .send: "Ele para aqui e continua em \(there), na mesma conversa. O código da pasta não vai junto."
+        }
+    }
+
+    private var isOpening: Bool { if case .open = form { true } else { false } }
+
+    private var problem: String? { message.isEmpty ? nil : Elo.messageProblem(message) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).scaledFont(.title2) { $0.bold() }
+                Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Form {
+                Picker("Preset", selection: $preset) {
+                    ForEach(presets, id: \.id) { Text($0.skipsPermissions ? "\($0.name)  ⚡" : $0.name).tag($0.id) }
+                }
+                Picker("Pasta", selection: $project) {
+                    Text("Pasta padrão").tag(String?.none)
+                    ForEach(projects, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+                TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
+                if isOpening {
+                    LabeledContent("Mensagem") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextEditor(text: $message).scaledFont(.callout).frame(height: 84 * scale)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                                .accessibilityLabel("Mensagem inicial")
+                            Text(problem ?? "Opcional. Vazia, o agente abre e espera.").scaledFont(.caption)
+                                .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decide))
+                        }
+                    }
+                }
+            }
+            .formStyle(.columns)
+            HStack {
+                Spacer(minLength: 0)
+                Button("Cancelar") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
+                Button(isOpening ? "Abrir" : "Mover", action: go)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(preset.isEmpty || trimmed.isEmpty || problem != nil)
+            }
+        }
+        .padding(24)
+        .frame(width: 480 * scale)
+        .onAppear(perform: fill)
+    }
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func fill() {
+        preset = presets.first?.id ?? ""
+        switch form {
+        case .open: break
+        case .bring(let agent):
+            name = agent.name
+            project = projects.first { $0 == agent.project }
+        case .send(let session): name = session.name ?? ""
+        }
+    }
+
+    private func go() {
+        let landing = HostLanding(name: trimmed, preset: preset, project: project)
+        let shown = HostShown(agent: trimmed, there: computer.name)
+        switch form {
+        case .open:
+            model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: project, name: trimmed, message: message)), shown)
+        case .bring(let agent):
+            model.ask(.bringHere(from: computer.machine, agent: agent.id, landing), HostShown(agent: agent.name, there: computer.name))
+        case .send(let session):
+            guard let id = session.sessionID else { return }
+            model.ask(.sendAway(to: computer.machine, agent: id, landing), HostShown(agent: session.label, there: computer.name))
+        }
+        dismiss()
+    }
+}
+
+extension HostErrand {
+    var isGood: Bool {
+        switch ended {
+        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .done(.stopped), .done(.opened), .done(.said): true
+        default: false
+        }
+    }
+}
+
+extension HostAgentList.Shown {
+    var asSession: BackgroundSession.Shown {
+        switch self {
+        case .ready: .ready
+        case .working: .working
+        case .waiting: .waiting
+        case .needsYou: .needsYou
+        case .asleep: .asleep
+        case .stopped: .stopped
+        case .failed: .failed
+        case .unknown: .unknown
+        }
+    }
+}
+
+struct HostPanelDemo: View {
+    @Environment(AppModel.self) private var model
+    @State private var host = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+        .map { HostModel(desk: DemoHostDesk(), phrases: $0) }
+
+    static var isWanted: Bool { CommandLine.arguments.contains("--demo-computer") }
+
+    var body: some View {
+        if let host, let computer = HostComputer.demo {
+            VStack(alignment: .leading, spacing: 20) {
+                PageHeader(title: "Ponte", subtitle: "Os agentes de \(computer.name), vistos daqui.")
+                HostPanel(
+                    computer: computer, model: host, mine: model.sessions(on: .mac)?.sessions ?? [],
+                    presetsHere: model.loadPresets().presets, projectsHere: DemoService.story.projectFolders.keys.sorted())
+            }
+            .task { await host.follow() }
+            .task {
+                guard CommandLine.arguments.contains("--demo-computer-moving") else { return }
+                host.ask(
+                    .bringHere(from: computer.machine, agent: "2", HostLanding(name: "web-server-rev", preset: "reviewer")),
+                    HostShown(agent: "web-server-rev", there: computer.name))
+            }
+        }
+    }
+}

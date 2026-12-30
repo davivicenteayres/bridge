@@ -154,6 +154,12 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
         public let id: String
         public let name: String
         public let skipsPermissions: Bool
+
+        public init(id: String, name: String, skipsPermissions: Bool) {
+            self.id = id
+            self.name = name
+            self.skipsPermissions = skipsPermissions
+        }
     }
 
     public enum Ending: Sendable, Equatable, Decodable {

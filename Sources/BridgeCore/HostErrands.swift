@@ -27,7 +27,7 @@ public struct HostErrands: Sendable, Equatable {
     public init() {}
 
     public var warnings: [(crossing: String, shown: HostShown?)] {
-        let seen = Set(inSight.compactMap(\.crossing))
+        let seen = Set(inSight.filter { $0.ended?.saysTwoAwake == true }.compactMap(\.crossing))
         return twoAwake.subtracting(seen).sorted().map { ($0, names[$0]) }
     }
 
@@ -66,7 +66,7 @@ public struct HostErrands: Sendable, Equatable {
     private mutating func settle(_ crossing: String, _ how: HostMoved) {
         if how == .unsettled(.twoAwake) { twoAwake.insert(crossing) } else { twoAwake.remove(crossing) }
         for at in inSight.indices where inSight[at].crossing == crossing {
-            if case .moved(.unsettled) = inSight[at].ended { inSight[at].ended = .moved(how) }
+            if inSight[at].ended?.mayStillChange == true { inSight[at].ended = .moved(how) }
         }
     }
 
@@ -89,5 +89,14 @@ extension HostRequest {
         case .agents, .crossings: true
         default: false
         }
+    }
+}
+
+extension HostEnded {
+    var saysTwoAwake: Bool { self == .moved(.stayed(.twoAwake)) || self == .moved(.unsettled(.twoAwake)) }
+
+    var mayStillChange: Bool {
+        if case .moved(.unsettled) = self { return true }
+        return saysTwoAwake
     }
 }

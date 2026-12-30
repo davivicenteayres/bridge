@@ -170,4 +170,20 @@ import Testing
         errands.dismiss(1)
         #expect(errands.warnings.map(\.shown) == [shown])
     }
+
+    @Test func theWarningIsOnlySilentWhileTheRequestSaysTheSame() {
+        var errands = HostErrands()
+        errands.add(1, send, shown)
+        errands.hear(.crosses(errand: 1, crossing: "x"))
+        errands.hear(.news(errand: 1, .ended(.moved(.arrived(.awake)))))
+        errands.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        #expect(errands.warnings.map(\.shown) == [shown])
+        errands.add(2, send, shown)
+        errands.hear(.crosses(errand: 2, crossing: "y"))
+        errands.hear(.news(errand: 2, .ended(.moved(.stayed(.twoAwake)))))
+        errands.hear(.settled(crossing: "y", .unsettled(.twoAwake)))
+        #expect(errands.warnings.map(\.crossing) == ["x"])
+        errands.hear(.settled(crossing: "y", .arrived(.awake)))
+        #expect(errands.inSight[1].ended == .moved(.arrived(.awake)))
+    }
 }
