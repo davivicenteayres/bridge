@@ -613,6 +613,58 @@ function Test-QuitAndReopen([int]$time) {
   }
 }
 
+function Test-LateNotice {
+  $sign = "Fechar a janela"
+  $made = $false
+  $place = [System.Threading.Mutex]::new($true, "Local\kiwibridge-uma-so-lugar", [ref]$made)
+  if (-not $made) { throw "o lugar da Bridge já tinha dono antes do teste do aviso atrasado." }
+  $notice = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::ManualReset, "Local\kiwibridge-uma-so-fechando")
+  $call = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::AutoReset, "Local\kiwibridge-uma-so")
+  $held = $true
+  $started = @()
+  try {
+    $stuck = Open-Bridge
+    $started += $stuck
+    $page = Wait-Page $stuck { param($seen) @($seen | Where-Object { $_.Contains("não respondeu") }).Count -gt 0 } "com uma Bridge que não responde" $false
+    if (-not $page.Ready) { Fail-Page $page "chamada uma Bridge que não responde nem fecha, a nova devia dizer isso. O que ela diz: $($page.Texts -join ' | ')" }
+    Write-Output "com a antiga sem responder, a nova mostrou a mensagem em $($page.Waited) s."
+    $stuck.Refresh()
+    $stuck.CloseMainWindow() | Out-Null
+    if (-not $stuck.WaitForExit(5000)) { throw "fechada a mensagem de que a antiga não respondeu, a Bridge nova devia sair." }
+
+    while ($call.WaitOne(0)) { }
+    $new = @(Open-Bridge) + @(Open-Bridge)
+    $started += $new
+    if (-not $call.WaitOne(20000)) { throw "com uma Bridge aberta, as novas deviam chamar a antiga." }
+    Start-Sleep -Seconds 3
+    $gone = @($new | Where-Object { $_.HasExited })
+    if ($gone.Count -gt 0) { throw "sem resposta da antiga, nenhuma das duas novas devia sair, e saíram $($gone.Count)." }
+    $notice.Set() | Out-Null
+    Start-Sleep -Milliseconds 500
+    $place.ReleaseMutex()
+    $held = $false
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 40 -and @($new | Where-Object { -not $_.HasExited }).Count -ne 1) { Start-Sleep -Milliseconds 100 }
+    $kept = @($new | Where-Object { -not $_.HasExited })
+    $left = @($new | Where-Object { $_.HasExited })
+    if ($kept.Count -ne 1) { throw "abertas duas antes do aviso de fecho, devia ficar uma Bridge, e ficaram $($kept.Count)." }
+    if ($left[0].ExitCode -ne 0) { Stop-Exited $left[0] "das duas abertas antes do aviso de fecho, a que não ficou devia sair com 0" }
+    $page = Wait-Page $kept[0] { param($seen) $seen -contains $sign } "aberta antes do aviso de fecho" $false -Visible
+    if (-not $page.Ready) { Fail-Page $page "aberta antes do aviso de fecho, a Bridge devia aparecer. O que ela diz: $($page.Texts -join ' | ')" }
+    Write-Output "com o aviso de fecho 3 s atrasado e duas aberturas no meio, ficou uma Bridge, à vista, e a outra saiu com 0."
+  }
+  finally {
+    foreach ($one in $started) {
+      if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
+      $one.WaitForExit(10000) | Out-Null
+    }
+    if ($held) { $place.ReleaseMutex() }
+    $place.Dispose()
+    $notice.Dispose()
+    $call.Dispose()
+  }
+}
+
 function Test-WaitForTheOld {
   $sign = "Fechar a janela"
   $realLog = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
@@ -1290,6 +1342,7 @@ if ($Tray) {
   }
   foreach ($time in 1..2) { Test-QuitAndReopen $time }
   Test-WaitForTheOld
+  Test-LateNotice
   $stopped = Count-Log "parou: a janela"
   $hidden = Open-Bridge @("--na-bandeja")
   try {

@@ -241,14 +241,37 @@ pub fn start(app: &AppHandle, demo: bool) {
 
 pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
     let first = app.clone();
-    let trouble = alone.on_second(move || {
-        log::write(
-            Level::Info,
-            Area::App,
-            "Abriram a Bridge de novo: a janela desta voltou.",
-        );
-        show(&first);
-        crate::build_alert::after_second_opening(&first);
+    let trouble = alone.on_second(move |answer| {
+        let app = first.clone();
+        let asked = first.run_on_main_thread(move || {
+            if app
+                .try_state::<Arc<Closing>>()
+                .is_some_and(|closing| closing.has_begun())
+            {
+                return;
+            }
+            show(&app);
+            if let Err(why) = answer.tell() {
+                log::write(
+                    Level::Error,
+                    Area::App,
+                    &format!("Não deu pra responder à Bridge que chamou esta: {why}"),
+                );
+            }
+            log::write(
+                Level::Info,
+                Area::App,
+                "Abriram a Bridge de novo: a janela desta voltou.",
+            );
+            crate::build_alert::after_second_opening(&app);
+        });
+        if let Err(why) = asked {
+            log::write(
+                Level::Error,
+                Area::App,
+                &format!("Abriram a Bridge de novo, e a janela desta não foi chamada: {why}"),
+            );
+        }
     });
     if let Some(why) = trouble {
         log::write(Level::Error, Area::App, &why);

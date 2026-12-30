@@ -39,7 +39,8 @@ pub use file::restrict_file_to_owner;
 pub use hello::{HELLO_KEY, HelloError, create_key, delete_key, hello_supported, public_key, sign};
 #[cfg(windows)]
 pub use instance::{
-    BRIDGE_INSTANCE, ClosingSignal, FirstInstance, Instance, SecondInstance, claim_instance,
+    Answer, BRIDGE_INSTANCE, Called, ClosingSignal, FirstInstance, Instance, SecondInstance,
+    claim_instance,
 };
 #[cfg(windows)]
 pub use job::Job;
