@@ -6,7 +6,16 @@ import { demoList } from "../host/desk.ts";
 import { unlinked as unlinkedMac } from "../mac/macView.ts";
 import { ponteHeading } from "../tabs/ponteHeading.ts";
 import { hubLayers } from "./drawing.ts";
-import { around, enteredAt, HOME, macState, nameOf, spokesOf, type Home } from "./hub.ts";
+import {
+  around,
+  enteredAt,
+  HOME,
+  macState,
+  nameOf,
+  spokesOf,
+  type Home,
+  type Spoke,
+} from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 
 const home: Home = { name: "Mac", drawn: "note", line: "1 agente", isWell: true, isLinked: true };
@@ -35,17 +44,15 @@ const secondsAt = (...when: [number, number, number, number, number]) =>
 const quiet = { lists: {}, problems: {} };
 const spokesFor = (many: number) =>
   spokesOf(null, { ...quiet, computers: Array.from({ length: many }, (_, at) => one(at)) });
-const decks = (computers: HostListed[]) =>
-  hubLayers(
-    "desk",
-    spokesOf(home, { ...quiet, lists: { [one(1).machine]: demoList }, computers }),
-    4,
-    HOME,
-    0,
-    true,
-  )
-    .flatMap(({ shapes }) => shapes)
-    .filter((shape) => shape.kind === "poly" && shape.closed).length;
+const bridgesDrawn = (spokes: Spoke[]) =>
+  hubLayers("desk", spokes, 4, HOME, 0, true)
+    .flatMap(({ alpha, shapes }) => shapes.map((shape) => ({ alpha, shape })))
+    .flatMap(({ alpha, shape }) =>
+      shape.kind === "lines"
+        ? [`${alpha} ${shape.stroke.kind === "line" ? shape.stroke.start : ""}`]
+        : [],
+    )
+    .filter((drawn, at, all) => all.indexOf(drawn) === at);
 
 test("the home computer comes first and opens today's bridge", () => {
   const spokes = spokesOf(home, { ...quiet, computers: [one(1)] });
@@ -109,10 +116,17 @@ test("four computers go around and the others under them, always with room to jo
   }
 });
 
-test("the drawing builds as many bridges as there are", () => {
-  const [none, linked, waiting] = [[], [one(1)], [one(1, { waiting: true })]].map(decks);
-  expect(linked).toBeGreaterThan(none ?? 0);
-  expect(waiting).toBe(none);
+test("a joined computer keeps its bridge, gray while it is not answering", () => {
+  const { machine } = one(1);
+  const drawn = (rest: Partial<HostListed>, view = {}) =>
+    bridgesDrawn(spokesOf(null, { ...quiet, ...view, computers: [one(1, rest)] }));
+  const lists = { [machine]: demoList };
+  expect(drawn({}, { lists })).toEqual(["1 live"]);
+  expect(drawn({})).toEqual(["0.5 ring"]);
+  expect(drawn({}, { lists, problems: { [machine]: "x" } })).toEqual(["0.5 ring"]);
+  expect(drawn({ waiting: true })).toEqual(["0.5 ring"]);
+  expect(bridgesDrawn(spokesOf(null, { ...quiet, computers: [] }, [inAccount(4)]))).toEqual([]);
+  expect(bridgesDrawn([])).toEqual([]);
 });
 
 test("the bridge to the Mac is lit only while the title has the Mac answering", () => {

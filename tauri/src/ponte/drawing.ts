@@ -51,14 +51,16 @@ export function hubLayers(
     ...plate(stage, 0, 0, HERE, 1, 1, "link"),
     ...standing(stage, here, { x: 0, y: 0, z: 0, size: 1.15 }, 1, null, null, clock),
   ];
-  const bridges = PLACES.slice(0, places).flatMap((place, at) =>
-    seen[at]?.isLinked
-      ? bridge(stage, span([0, 0], place, HERE, THERE), 1, [], [], "live", "live")
-      : [],
-  );
+  const bridges = (isLit: boolean) =>
+    PLACES.slice(0, places).flatMap((place, at) => {
+      const spoke = seen[at];
+      if (!spoke || spoke.opens === "join" || spoke.isLinked !== isLit) return [];
+      const color = isLit ? "live" : "ring";
+      return bridge(stage, span([0, 0], place, HERE, THERE), 1, [], [], color, color);
+    });
   return [
     { alpha: 1, shapes },
-    { alpha: 0.5, shapes: faded },
-    { alpha: 1, shapes: [...middle, ...bridges] },
+    { alpha: 0.5, shapes: [...faded, ...bridges(false)] },
+    { alpha: 1, shapes: [...middle, ...bridges(true)] },
   ];
 }
