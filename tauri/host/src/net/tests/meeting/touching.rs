@@ -431,29 +431,19 @@ fn with_relay(side: &Side, place: &str, relay: &RelayUrl) -> Watching {
     }
 }
 
-struct ByBridge(Fake);
-
-impl bridge_relay::door::Asks for ByBridge {
-    async fn may(&self, machines: &[iroh::EndpointId]) -> Option<BTreeSet<iroh::EndpointId>> {
-        let may = self.0.may_relay(machines.iter().map(|it| *it.as_bytes()));
-        let may = machines.iter().filter(|it| may.contains(it.as_bytes()));
-        Some(may.copied().collect())
-    }
-}
-
 #[tokio::test]
 async fn two_far_apart_open_with_no_bridge_join_and_meet_by_our_relay() {
     let Pair { sides: [a, b], .. } = pair_that(true, far_apart).await;
     assert!(a.endpoint.bound_sockets().is_empty() && b.endpoint.bound_sockets().is_empty());
     let (place, fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
-    let (url, relay) = our_relay(ByBridge(fake)).await;
+    let (url, relay) = our_relay(move |it| fake.may_relay([it]).contains(&it)).await;
     let both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
     let person = async {
         until(|| a.has(&b) && b.has(&a)).await;
-        assert_eq!(relay.counts().inside, 2);
+        assert_eq!(relay.inside(), 2);
         assert!(b.host.leave(a.keys.identity(), Leaving::Forgotten).await);
-        while relay.counts().inside > 0 {
-            relay.ask_again().await;
+        while relay.inside() > 0 {
+            relay.ask_again();
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
@@ -465,7 +455,7 @@ async fn with_our_relay_down_the_direct_ones_go_on_and_the_server_is_not_blamed(
     let near: Opens = |builder| Box::pin(at_home(with_relays_later(builder)));
     let Pair { sides: [a, b], .. } = pair_that(true, near).await;
     let (place, fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
-    let (url, relay) = our_relay(ByBridge(fake)).await;
+    let (url, relay) = our_relay(move |it| fake.may_relay([it]).contains(&it)).await;
     let mut both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
     let watched = [0, 1].map(|_| tokio::sync::watch::Sender::new(true));
     for (touch, watched) in both.iter_mut().zip(&watched) {
@@ -474,7 +464,7 @@ async fn with_our_relay_down_the_direct_ones_go_on_and_the_server_is_not_blamed(
     let reached = Mutex::new(Vec::new());
     let says = |state: &State| reached.lock().unwrap().push(state.reach().server);
     let person = async {
-        until(|| a.has(&b) && b.has(&a) && relay.counts().inside == 2).await;
+        until(|| a.has(&b) && b.has(&a) && relay.inside() == 2).await;
         drop(relay);
         let there = url.socket_addrs(|| None).unwrap()[0];
         while tokio::net::TcpStream::connect(there).await.is_ok() {

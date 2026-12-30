@@ -1,4 +1,5 @@
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
+use data_encoding::BASE64;
 use serde_json::json;
 
 use super::*;
@@ -38,7 +39,12 @@ impl Computer {
             "kiwibridge-accounts-v1\nserver:{NAME}\nfrom:{from}\naction:{action}\nbody:{hash}\nnonce:{nonce}\n"
         );
         let signature = HEXLOWER.encode(self.0.sign(text.as_bytes()).as_ref());
-        fake.answer(&signed(&from, &nonce, &signature), action, body.as_bytes())
+        let headers = signed(&from, &nonce, &signature);
+        let said = fake.answer(&headers, action, body.as_bytes());
+        if let Ok(said) = &said {
+            is_in_the_contract(action, said);
+        }
+        said
     }
 }
 
@@ -48,7 +54,7 @@ fn shape(value: &Value) -> Value {
             let fields = fields.iter().map(|(name, it)| (name.clone(), shape(it)));
             Value::Object(fields.collect())
         }
-        Value::Array(items) => items.first().map_or(json!([]), |it| json!([shape(it)])),
+        Value::Array(items) => items.iter().map(shape).collect(),
         Value::String(_) => json!("text"),
         Value::Number(_) => json!("number"),
         Value::Bool(_) => json!("bool"),
@@ -56,17 +62,20 @@ fn shape(value: &Value) -> Value {
     }
 }
 
-fn is_in_the_contract(action: &str, said: &Value) {
+fn is_in_the_contract(action: &str, said: &Value) -> usize {
     let contract = contract();
-    let answers = contract["answers"].as_array().unwrap().iter();
-    let mut answers =
-        answers.filter(|it| it["actions"].as_array().unwrap().contains(&json!(action)));
-    let fits = |answer: &Value| {
+    let mut answers = contract["answers"].as_array().unwrap().iter();
+    let is_it = |answer: &Value| {
         let body: Value = serde_json::from_str(answer["body"].as_str().unwrap()).unwrap();
         let may_miss = answer["mayMiss"].as_array().unwrap();
-        fits(&shape(&body), &shape(said), may_miss)
+        let is_of_it = answer["actions"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(action));
+        is_of_it && body["state"] == said["state"] && fits(&shape(&body), &shape(said), may_miss)
     };
-    assert!(answers.any(fits), "{action}: {said}");
+    let found = answers.position(is_it);
+    found.unwrap_or_else(|| panic!("{action} is not in the contract: {said}"))
 }
 
 fn fits(wanted: &Value, said: &Value, may_miss: &[Value]) -> bool {
@@ -74,14 +83,13 @@ fn fits(wanted: &Value, said: &Value, may_miss: &[Value]) -> bool {
         (Value::Object(wanted), Value::Object(said)) => {
             let has_all = wanted.iter().all(|(name, it)| match said.get(name) {
                 None | Some(Value::Null) => may_miss.contains(&json!(name)),
-                Some(said) => it.is_null() || fits(it, said, may_miss),
+                Some(said) => fits(it, said, may_miss),
             });
             has_all && said.keys().all(|name| wanted.contains_key(name))
         }
-        (Value::Array(wanted), Value::Array(said)) => match (wanted.first(), said.first()) {
-            (Some(wanted), Some(said)) => fits(wanted, said, may_miss),
-            _ => true,
-        },
+        (Value::Array(wanted), Value::Array(said)) => said
+            .iter()
+            .all(|said| wanted.iter().any(|it| fits(it, said, may_miss))),
         (wanted, said) => wanted == said,
     }
 }
@@ -102,7 +110,7 @@ fn every_request_of_the_contract_is_signed_and_read() {
         fake.held().nonces.insert(nonce.to_owned(), new);
         assert_eq!(ask(&fake, " {}"), Err("badSignature"), "{action}");
         match ask(&fake, word("body")) {
-            Ok(said) => is_in_the_contract(action, &said),
+            Ok(said) => drop(is_in_the_contract(action, &said)),
             Err(why) => {
                 let unread = ["badBody", "unknownAction", "badSignature"];
                 assert!(!unread.contains(&why), "{action}: {why}");
@@ -268,5 +276,92 @@ async fn it_opens_only_here_and_says_the_no_it_is_told_to() {
     );
     let nonce = says("GET /v1/nonce HTTP/1.1\r\n").await;
     assert_eq!(nonce.rsplit("\r\n").next().unwrap().len(), 64);
+    serving.abort();
+}
+
+#[test]
+fn every_kind_of_answer_it_gives_is_compared_with_the_contract() {
+    let fake = Fake::new(NAME).unwrap();
+    let [a, b, c] = [1, 2, 3].map(Computer::new);
+    let mut seen = BTreeSet::new();
+    let mut ask = |who: &Computer, action: &str, body: Value| {
+        let said = who.ask(&fake, action, &body).unwrap();
+        seen.insert(is_in_the_contract(action, &said));
+        said
+    };
+    let me = json!({"system": "linux"});
+    let to = |it: &Computer| json!({"machine": HEXLOWER.encode(&it.id())});
+    for one in [&a, &b, &c] {
+        ask(one, "code", json!({"provider": "github"}));
+        ask(one, "code-ask", me.clone());
+    }
+    let hash = "0a".repeat(32);
+    let login = json!({"provider": "google", "secretHash": hash, "port": 5000});
+    ask(&a, "login", login);
+    ask(&a, "say-bridge", to(&b));
+    ask(&b, "say-bridge", to(&a));
+    ask(&a, "address-key", json!({"key": "YQ=="}));
+    let mut letter = to(&b);
+    letter["letter"] = json!("YQ==");
+    ask(&a, "address-put", letter);
+    let found = ask(&b, "addresses", json!({}));
+    assert_eq!(found["with"][0]["letter"], "YQ==");
+    let joins = json!({"role": "receives"});
+    assert_eq!(ask(&a, "join", joins.clone())["state"], "waiting");
+    assert_eq!(ask(&b, "join", joins.clone())["message"], Value::Null);
+    let others = ask(&c, "join", joins);
+    assert_eq!(others["others"].as_array().unwrap().len(), 2);
+    let message = BASE64.encode(br#"{"commitment":"x"}"#);
+    ask(&a, "join-send", json!({"turn": 0, "message": message}));
+    let met = ask(&b, "join-next", json!({"seen": 0}));
+    assert_eq!(met["message"], message);
+    ask(&a, "forget", to(&b));
+    let mut notice = to(&b);
+    notice["notice"] = json!("YQ==");
+    ask(&a, "notice", notice);
+    ask(&b, "notices", json!({}));
+    ask(&c, "code", json!({"provider": "github"}));
+    let later = ask(&c, "code-delete", json!({}));
+    assert_eq!(later["state"], "deletedLater");
+    let account = ask(&a, "account", json!({}));
+    assert_eq!(account["deletion"]["askedBy"], 3);
+    let alone = Fake::new(NAME).unwrap();
+    a.ask(&alone, "code", &json!({"provider": "github"}))
+        .unwrap();
+    a.ask(&alone, "code-ask", &me).unwrap();
+    a.ask(&alone, "code", &json!({"provider": "github"}))
+        .unwrap();
+    let deleted = a.ask(&alone, "code-delete", &json!({})).unwrap();
+    seen.insert(is_in_the_contract("code-delete", &deleted));
+    let contract = contract();
+    let answers = contract["answers"].as_array().unwrap();
+    let never: Vec<_> = (0..answers.len()).filter(|it| !seen.contains(it)).collect();
+    let never: Vec<_> = never.iter().map(|it| &answers[*it]["body"]).collect();
+    let empty = never
+        .iter()
+        .filter(|it| it.as_str().unwrap().contains("null"));
+    assert_eq!(empty.count() + 1, never.len(), "{never:?}");
+    assert!(
+        never.contains(&&json!(r#"{"state":"notYet"}"#)),
+        "{never:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_body_that_is_too_long_is_not_read() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (place, serving) = Fake::new(NAME).unwrap().serve(0).await.unwrap();
+    for (long, status) in [(LONGEST_BODY, "401"), (LONGEST_BODY + 1, "413")] {
+        let mut line = tokio::net::TcpStream::connect(place).await.unwrap();
+        let head = "POST /v1/account HTTP/1.1\r\nHost: x\r\nConnection: close";
+        let asked = format!(
+            "{head}\r\nContent-Length: {long}\r\n\r\n{}",
+            "a".repeat(long)
+        );
+        line.write_all(asked.as_bytes()).await.unwrap();
+        let mut said = [0; 12];
+        line.read_exact(&mut said).await.unwrap();
+        assert_eq!(said, format!("HTTP/1.1 {status}").as_bytes());
+    }
     serving.abort();
 }

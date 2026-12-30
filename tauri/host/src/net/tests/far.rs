@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
-use bridge_relay::door::Asks;
-use bridge_relay::{Place, Relay};
-use iroh::EndpointId;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
+use super::relay::TestRelay;
 use super::road::{Same, crossed};
 use super::*;
 use crate::hands::Orders;
@@ -28,35 +27,14 @@ fn by_both(builder: Builder) -> Builder {
     builder.unwrap()
 }
 
-struct Everyone;
-
-impl Asks for Everyone {
-    async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
-        Some(machines.iter().copied().collect())
-    }
-}
-
-pub(super) async fn our_relay<A: Asks>(asks: A) -> (RelayUrl, Relay<A>) {
+pub(super) async fn our_relay(
+    may: impl Fn([u8; 32]) -> bool + Send + Sync + 'static,
+) -> (RelayUrl, TestRelay) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let place = format!("http://{}", listener.local_addr().unwrap());
-    relay_at(place.parse().unwrap(), listener, asks).await
-}
-
-async fn relay_at<A: Asks>(
-    url: RelayUrl,
-    listener: std::net::TcpListener,
-    asks: A,
-) -> (RelayUrl, Relay<A>) {
-    let place = Place {
-        url: url.clone(),
-        listener,
-        finds_addresses: None,
-        speeds: bridge_relay::gate::Speeds {
-            total: 1 << 30,
-            slow: 256 * 1024,
-        },
-    };
-    (url, Relay::open(place, asks).await.unwrap())
+    let url = place.parse().unwrap();
+    let relay = TestRelay::open(&url, listener, None, Box::new(may)).await;
+    (url, relay)
 }
 
 async fn online(builder: Builder) -> Endpoint {
@@ -152,7 +130,7 @@ impl Far {
 
 #[tokio::test]
 async fn far_from_home_an_order_and_an_agent_go_by_the_relay() {
-    let (relay, _open) = our_relay(Everyone).await;
+    let (relay, _open) = our_relay(|_| true).await;
     for brings in [false, true] {
         let (here, there) = pair(brings);
         let far = Far::new(&there, &relay, only_by_relay).await;
@@ -173,29 +151,13 @@ async fn far_from_home_an_order_and_an_agent_go_by_the_relay() {
 
 #[tokio::test]
 async fn two_that_meet_by_the_relay_find_the_direct_way() {
-    let (relay, _open) = our_relay(Everyone).await;
+    let (relay, _open) = our_relay(|_| true).await;
     let (_here, there) = pair(false);
     let far = Far::new(&there, &relay, by_both).await;
     assert_eq!(far.is_seen().await, How::Direct);
 }
 
-struct Slowed;
-
-impl Asks for Slowed {
-    async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
-        Some(machines.iter().copied().collect())
-    }
-
-    async fn passed(
-        &self,
-        _batch: &str,
-        passed: &BTreeMap<EndpointId, u64>,
-    ) -> Option<BTreeSet<EndpointId>> {
-        Some(passed.keys().copied().collect())
-    }
-}
-
-async fn relay_behind_a_front_door<A: Asks>(asks: A) -> (RelayUrl, Relay<A>) {
+async fn slow_relay_behind_a_front_door() -> (RelayUrl, TestRelay) {
     let front = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", front.local_addr().unwrap());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -208,13 +170,16 @@ async fn relay_behind_a_front_door<A: Asks>(asks: A) -> (RelayUrl, Relay<A>) {
             });
         }
     });
-    relay_at(url.parse().unwrap(), listener, asks).await
+    let url = url.parse().unwrap();
+    let slow = NonZeroU32::new(256 * 1024);
+    let relay = TestRelay::open(&url, listener, slow, Box::new(|_| true)).await;
+    (url, relay)
 }
 
 #[tokio::test]
 async fn a_small_question_is_answered_while_a_slow_computer_sends_a_lot() {
     const ALPN: &[u8] = b"slow";
-    let (relay, open) = relay_behind_a_front_door(Slowed).await;
+    let (relay, open) = slow_relay_behind_a_front_door().await;
     let secrets = [1, 2].map(|seed| SecretKey::from_bytes(&[seed; 32]));
     let ids = secrets
         .each_ref()
@@ -225,7 +190,6 @@ async fn a_small_question_is_answered_while_a_slow_computer_sends_a_lot() {
         online(only_by_relay(builder.alpns(vec![ALPN.to_vec()]))).await
     };
     let (here, there) = (bound(mine, ids[1]).await, bound(theirs, ids[0]).await);
-    open.says_what_passed().await;
     let answers = tokio::spawn({
         let there = there.clone();
         async move {
@@ -263,7 +227,6 @@ async fn a_small_question_is_answered_while_a_slow_computer_sends_a_lot() {
         () = sees => {}
         _ = async { tokio::join!(moves(), moves(), moves()) } => unreachable!(),
     }
-    assert_eq!(open.cut(), 0);
     assert!(slowest < Duration::from_secs(9), "{slowest:?}");
     let sent = open.bytes_sent();
     assert!(sent < 30 * 512 * 1024, "it was slow: {sent}");
@@ -272,7 +235,7 @@ async fn a_small_question_is_answered_while_a_slow_computer_sends_a_lot() {
 
 #[tokio::test]
 async fn a_piece_grows_as_soon_as_the_same_line_goes_direct() {
-    let (relay, _open) = our_relay(Everyone).await;
+    let (relay, _open) = our_relay(|_| true).await;
     let secrets = [3, 4].map(|seed| SecretKey::from_bytes(&[seed; 32]));
     let ids = secrets
         .each_ref()
