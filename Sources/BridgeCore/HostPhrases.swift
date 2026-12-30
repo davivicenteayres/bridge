@@ -36,8 +36,9 @@ public enum HostCommand: String, CaseIterable, Sendable {
     case findClaude = "bridge-host find-claude"
     case join = "bridge-host join"
 
-    public static func within(_ line: String) -> String? {
-        let found = allCases.compactMap { one in line.range(of: one.rawValue, options: .backwards).map { (one.rawValue, $0.lowerBound) } }
+    public static func within(_ line: String, also: String? = nil) -> String? {
+        let known = allCases.map(\.rawValue) + [also].compactMap(\.self)
+        let found = known.compactMap { one in line.range(of: one, options: .backwards).map { (one, $0.lowerBound) } }
         return found.max { $0.1 < $1.1 }?.0
     }
 }
@@ -46,7 +47,7 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude, seat, seatComes }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
@@ -55,8 +56,20 @@ public struct HostPhrases: Sendable, Decodable {
     enum Because: String, CaseIterable { case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
+    public enum Code: String, CaseIterable, Sendable {
+        case title, looking, send, bring, branch, branchComes, changed, new, newMore, someoneElse, someoneElseComes, newProject, makes, makesHere, apart,
+            apartThrough, noAddress,
+            ignored, ignoredComes, stays
+        case needsFolder, needsFolderComes, onlyTalk, onlyTalkComes, cannot, cannotComes, notSeen, notSeenComes
+        case see, ordersTitle, ordersNote, ordersCome, ordersGo, refusing, added, removed, edited, counts, onlyMode, cut, skips, comes, goes, lastMinute
+        case accept, refuse
+    }
+
     private static let unreadable = "unreadable"
     private static let many = "many"
+    private static let keptAside = "keptAside"
+    private static let freeSeat = "freeSeat"
+    private static let mute = "mute"
     private static let linux = "linux"
     private static let other = "other"
 
@@ -65,15 +78,16 @@ public struct HostPhrases: Sendable, Decodable {
     private let noPresets: [String: String]
     private let steps: [String: String]
     private let ends: [String: String]
+    private let code: [String: String]
     private let because: [String: String]
     private let leftOut: [String: String]
     private let why: [String: String]
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside, Self.freeSeat, Self.mute])
             && Set(noPresets.keys) == [Self.linux, Self.other]
-            && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
+            && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
     }
@@ -97,9 +111,9 @@ public struct HostPhrases: Sendable, Decodable {
                 case .bringHere: .bringHere
                 case .join: .join
                 case .vouch: .vouch
-                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
+                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
                     .deleteAccount, .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto,
-                    .removePhoto, .nameComputer:
+                    .removePhoto, .nameComputer, .code:
                     nil
                 }
             }
@@ -125,6 +139,10 @@ public struct HostPhrases: Sendable, Decodable {
                     "\(day: .defaultDigits) de \(month: .wide)", locale: Locale(identifier: "pt_BR"), timeZone: .gmt,
                     calendar: Calendar(identifier: .gregorian)))
             return asks + " " + fill(steps[Step.slow.rawValue], shown, ["day": day])
+        case .claude: return fill(steps[Step.claude.rawValue], shown)
+        case .seat(let seat):
+            let which: Step = if case .bringHere = request { .seatComes } else { .seat }
+            return fill(steps[which.rawValue], shown, ["channel": HostShown.clean(seat.channel), "handle": HostShown.clean(seat.handle)])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }
@@ -150,7 +168,7 @@ public struct HostPhrases: Sendable, Decodable {
         switch ended {
         case .moved(let moved): self.moved(moved, of: request, shown)
         case .here(let here): self.here(here, shown)
-        case .crossings, .done(.agents): nil
+        case .crossings, .done(.agents), .code: nil
         case .setAside: say(.setAside, shown)
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
@@ -173,11 +191,70 @@ public struct HostPhrases: Sendable, Decodable {
         }
     }
 
+    public func code(_ word: Code) -> String { code[word.rawValue] ?? "" }
+
+    public func code(_ there: HostCode, isComing: Bool) -> [String] {
+        let nobody = HostShown(agent: "", there: "")
+        var said = [fill(code[(isComing ? Code.branchComes : .branch).rawValue], nobody, ["branch": HostShown.clean(there.branch)])]
+        if there.others > 0 { said.append(fill(code[Code.changed.rawValue], nobody, ["count": String(there.others)])) }
+        if !there.new.isEmpty {
+            let files = there.new.map(HostShown.clean).joined(separator: ", ")
+            let which: Code = there.moreNew > 0 ? .newMore : .new
+            said.append(fill(code[which.rawValue], nobody, ["files": files, "count": String(there.moreNew)]))
+        }
+        if there.someoneElse { said.append(code(isComing ? .someoneElseComes : .someoneElse)) }
+        return said + [code(isComing ? .ignoredComes : .ignored), code(.stays)]
+    }
+
+    public func newProject(_ folder: String) -> String { project(.newProject, folder, "") }
+
+    public func makes(_ folder: String, _ there: String, isComing: Bool) -> String { project(isComing ? .makesHere : .makes, folder, there) }
+
+    public func apart(_ there: String) -> String { project(.apart, "", there) }
+    public func apartThrough(_ name: String) -> String { project(.apartThrough, "", name) }
+
+    private func project(_ which: Code, _ folder: String, _ there: String) -> String {
+        fill(code[which.rawValue], HostShown(agent: "", there: there), ["project": HostShown.clean(folder)])
+    }
+
+    public func orders(of request: HostRequest, _ shown: HostShown) -> String {
+        let which: Code = if case .bringHere = request { .ordersCome } else { .ordersGo }
+        return fill(code[which.rawValue], shown)
+    }
+
+    public func counts(_ change: HostClaudeChange) -> String {
+        guard !change.lines.isEmpty || change.isCut else { return code(.onlyMode) }
+        return fill(code[Code.counts.rawValue], HostShown(agent: "", there: ""), ["come": String(change.come), "go": String(change.go)])
+    }
+
+    public func noCode(_ ended: HostEnded?, isComing: Bool, _ shown: HostShown) -> String {
+        switch ended {
+        case .refused(let why) where why != .unsure, .done(.notDone(let why)) where why != .unsure:
+            fill(code[(isComing ? Code.cannotComes : .cannot).rawValue], HostShown(agent: "", there: ""), ["why": word(why, shown)])
+        default: code(isComing ? .notSeenComes : .notSeen)
+        }
+    }
+
     public func notAsked(_ why: HostUnasked, _ shown: HostShown) -> String {
         say(why == .tooLong ? .tooLong : .notOpen, shown)
     }
 
     public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
+
+    public func keptAside(_ kept: HostKeptAside) -> String {
+        let shown = HostShown(agent: kept.name ?? "um agente", there: "")
+        return fill(stuck[Self.keptAside], shown, ["folder": kept.folder, "commit": kept.commit.text])
+    }
+
+    public func end(_ errand: HostErrand) -> String? {
+        guard let ended = errand.ended, let line = end(ended, of: errand.request, errand.shown) else { return nil }
+        guard case .moved(.stayed(.refused(.seatNotHeld))) = ended, let seat = errand.seat else { return line }
+        return line + " " + fill(stuck[Self.freeSeat], errand.shown, ["release": seat.release])
+    }
+
+    public func mute(_ mute: HostMute) -> String {
+        fill(stuck[Self.mute], HostShown(agent: mute.name ?? "um agente", there: ""), ["channel": HostShown.clean(mute.channel)])
+    }
 
     public func noPresets(on system: HostAccount.System?, _ there: String) -> String {
         fill(noPresets[system == .linux ? Self.linux : Self.other], HostShown(agent: "", there: there))

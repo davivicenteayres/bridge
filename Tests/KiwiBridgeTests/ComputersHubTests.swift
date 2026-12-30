@@ -191,13 +191,25 @@ struct ComputersHubTests {
     }
 
     @Test(
-        "um agente parado, uma conversa grande e a falta do Claude cabem na janela", arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubNoClaude"], [1, 1.5])
+        "um agente parado, uma conversa grande e a falta do Claude cabem na janela",
+        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubOrders", "hubSeat", "hubNoClaude"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)
             try await Task.sleep(for: .milliseconds(1_500))
             view.layoutSubtreeIfNeeded()
             try save(view, "\(word)-\(scale)-\(isDark ? "escuro" : "claro")")
+        }
+    }
+
+    @Test("a folha das ordens do Claude mostra cada linha que muda", arguments: [1, 1.5])
+    func theOrdersFitTheSheet(scale: Double) async throws {
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        for isDark in [true, false] {
+            let sheet = HostOrdersSheet(
+                asked: DemoHostDesk.orders, since: .now, from: "Vem de Servidor.", phrases: phrases, accept: {}, refuse: {})
+            let view = try await laidOut(sheet, scale: scale, height: 900, isDark: isDark)
+            try save(view, "ordens-\(scale)-\(isDark ? "escuro" : "claro")")
         }
     }
 

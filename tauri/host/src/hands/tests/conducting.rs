@@ -3,16 +3,19 @@ use super::receiving::{landing, receiver};
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::code::guarded::Guarded;
+use crate::code::repo::Sha;
+use crate::crossing::ledger::Landing;
 use crate::crossing::ledger::{LeftOut, Phase, Proof, WhyLeftOut};
-use crate::hands::May;
 use crate::hands::moving::now;
 use crate::hands::stuck::MAY_STILL_GO;
+use crate::hands::{Answers, Looking, May, WithCode};
 
-const THERE: MachineId = OTHER;
+pub(super) const THERE: MachineId = OTHER;
 const BIG: u64 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fault {
+pub(super) enum Fault {
     Request,
     Answer,
     AnswerAndAllAfter,
@@ -20,7 +23,7 @@ enum Fault {
     ForgottenFrom,
 }
 
-struct Wire<'a> {
+pub(super) struct Wire<'a> {
     there: &'a There,
     ids: [MachineId; 2],
     fault: Option<(usize, Fault)>,
@@ -30,14 +33,17 @@ struct Wire<'a> {
     is_direct: Result<bool, Lost>,
     says: Result<(), Because>,
     asked_big: StdMutex<Vec<u64>>,
+    pub(super) leaves: Result<(), Because>,
+    pub(super) asked_seat: StdMutex<Vec<SeatLeft>>,
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
     left_out: StdMutex<Vec<LeftOut>>,
+    pub(super) asked_code: StdMutex<Vec<Guarded>>,
     step: AtomicU64,
 }
 
 impl<'a> Wire<'a> {
-    fn new(there: &'a There, fault: Option<(usize, Fault)>) -> Self {
+    pub(super) fn new(there: &'a There, fault: Option<(usize, Fault)>) -> Self {
         Self {
             there,
             ids: [MAC, THERE],
@@ -48,9 +54,12 @@ impl<'a> Wire<'a> {
             is_direct: Ok(true),
             says: Ok(()),
             asked_big: StdMutex::default(),
+            leaves: Ok(()),
+            asked_seat: StdMutex::default(),
             presses_on: None,
             pressed: StdMutex::default(),
             left_out: StdMutex::default(),
+            asked_code: StdMutex::default(),
             step: AtomicU64::new(0),
         }
     }
@@ -74,7 +83,7 @@ impl<'a> Wire<'a> {
         self.cancels_at.is_some_and(|at| self.steps() >= at)
     }
 
-    fn steps(&self) -> usize {
+    pub(super) fn steps(&self) -> usize {
         usize::try_from(self.step.load(Ordering::Relaxed)).unwrap()
     }
 }
@@ -105,6 +114,13 @@ impl Far for Wire<'_> {
         self.carry(self.there.follow(self.ids[0], following)).await
     }
 
+    async fn look(&self, looking: &Looking, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        let data = serde_json::to_string(looking).unwrap();
+        let hands = &self.there.hands;
+        self.carry(hands.act(self.ids[0], Action::Code, &data, &|| true))
+            .await
+    }
+
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
         self.carry(self.there.hands.piece(self.ids[0], crossing, at))
             .await
@@ -129,6 +145,29 @@ impl Far for Wire<'_> {
 }
 
 async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
+    go_with(here, wire, brings, None).await
+}
+
+pub(super) async fn go_with(
+    here: &There,
+    wire: &Wire<'_>,
+    brings: bool,
+    code: Option<(&Sha, bool)>,
+) -> Moved {
+    lands_with(here, wire, brings, landing(), code).await
+}
+
+pub(super) async fn lands_with(
+    here: &There,
+    wire: &Wire<'_>,
+    brings: bool,
+    landing: Landing,
+    code: Option<(&Sha, bool)>,
+) -> Moved {
+    let accepts = |shown: Guarded| -> Answers<'_> {
+        wire.asked_code.lock().unwrap().push(shown);
+        Box::pin(std::future::ready(code.is_some_and(|(_, says)| says)))
+    };
     let errand = Errand {
         told: &|_, _| {},
         is_cancelled: &|| wire.is_cancelled(),
@@ -138,13 +177,21 @@ async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
             wire.asked_big.lock().unwrap().push(bytes);
             Box::pin(std::future::ready(wire.says))
         },
+        leaves_seat: &|seat| {
+            wire.asked_seat.lock().unwrap().push(seat);
+            Box::pin(std::future::ready(wire.leaves))
+        },
+        code: code.map(|(seen, _)| WithCode {
+            seen,
+            accepts: &accepts,
+        }),
     };
     if brings {
         let hands = &here.hands;
-        hands.bring_here(wire, AGENT, landing(), errand).await
+        hands.bring_here(wire, AGENT, landing, errand).await
     } else {
         let hands = &here.hands;
-        hands.send_away(wire, AGENT, landing(), errand).await
+        hands.send_away(wire, AGENT, landing, errand).await
     }
 }
 
@@ -160,7 +207,7 @@ fn awake(there: &There) -> bool {
     there.agent().status.is_some()
 }
 
-fn check(here: &There, there: &There, moved: Moved, brings: bool, case: &str) {
+pub(super) fn check(here: &There, there: &There, moved: Moved, brings: bool, case: &str) {
     let (from, to) = if brings { (there, here) } else { (here, there) };
     let awake = (awake(from), awake(to));
     match moved {
@@ -511,7 +558,7 @@ pub(crate) async fn two_awake(brings: bool) -> (There, There) {
     let (here, there) = pair(brings);
     here.place.with_choices();
     there.place.with_choices();
-    let last = if brings { 2 } else { 3 };
+    let last = 3;
     let fault = if brings {
         Fault::AllFrom
     } else {
@@ -649,7 +696,7 @@ async fn turning_on_the_old_copy_is_told_while_the_other_is_awake() {
     assert_eq!(ends[0].1, Moved::Unsettled(Because::TwoAwake));
 }
 
-fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
+pub(super) fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
     let file = there.place.0.join("KiwiBridge").join("presets.json");
     let mut all: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     for preset in all["presets"].as_array_mut().unwrap() {
@@ -661,7 +708,7 @@ fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
     fs::write(&file, all.to_string()).unwrap();
 }
 
-fn opened_with(there: &There) -> (bool, bool) {
+pub(super) fn opened_with(there: &There) -> (bool, bool) {
     let calls = there.runner.calls();
     let mut resumed = calls.iter().rev();
     let resumed = resumed.find(|call| call.arguments.iter().any(|one| one == "--resume"));
@@ -670,7 +717,7 @@ fn opened_with(there: &There) -> (bool, bool) {
     (has("--dangerously-skip-permissions"), has("PreToolUse"))
 }
 
-fn both_control(here: &There, there: &There) {
+pub(super) fn both_control(here: &There, there: &There) {
     here.hands.these_control(BTreeSet::from([THERE]));
     there.hands.these_control(BTreeSet::from([MAC]));
 }
@@ -787,7 +834,7 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
             let moved = go(&here, &wire, brings).await;
             assert_eq!(moved, Moved::Stayed(Because::Cancelled));
             assert_eq!((here.did("stop"), there.did("stop")), (0, 0));
-            assert_eq!(wire.steps(), usize::from(!brings));
+            assert_eq!(wire.steps(), 1);
             check(&here, &there, moved, brings, "before");
         }
     }
@@ -800,6 +847,8 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
         opens_without: &|_| {},
         big: BIG,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
     };
     let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Cancelled));
@@ -858,7 +907,7 @@ async fn one_cut_at_any_step_but_the_order_still_arrives() {
                 let (here, there) = pair(brings);
                 let wire = Wire::new(&there, Some((step, fault)));
                 let moved = go(&here, &wire, brings).await;
-                let is_the_order = step == usize::from(!brings);
+                let is_the_order = step == 1;
                 let end = if is_the_order {
                     Moved::Stayed(Because::LineLost)
                 } else {
@@ -887,7 +936,7 @@ async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there
             if step < last {
                 assert_eq!(moved, Moved::Stayed(Because::Forgotten), "{brings} {step}");
                 assert_eq!(is_awake_here, !brings, "{brings} {step}");
-                assert!(!brings || !awake(&there) || step == 0);
+                assert!(!brings || !awake(&there) || step <= 1);
             } else if brings {
                 assert_eq!(
                     (moved, is_awake_here),
@@ -899,6 +948,36 @@ async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there
                 let on = here.hands.turn_on_here_anyway(AGENT).await;
                 assert!(on.is_ok() && awake(&here), "{on:?}");
             }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_in_a_channel_only_goes_when_the_person_agrees_and_its_seat_waits() {
+    let seat = format!(
+        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
+    );
+    for brings in [false, true] {
+        for leaves in [Ok(()), Err(Because::Cancelled)] {
+            let (here, there) = pair(brings);
+            let from = if brings { &there } else { &here };
+            from.agent().seats.clone_from(&seat);
+            let mut wire = Wire::new(&there, None);
+            wire.leaves = leaves;
+            let moved = go(&here, &wire, brings).await;
+            let asked = wire.asked_seat.lock().unwrap().clone();
+            assert_eq!(asked.len(), 1, "{brings}");
+            assert_eq!((&*asked[0].channel, &*asked[0].handle), ("docs", "b1"));
+            let goes = leaves.is_ok();
+            assert_eq!(from.did("hold"), usize::from(goes), "{brings}");
+            assert_eq!(from.did("bind"), 0, "{brings}");
+            let end = if goes {
+                Moved::Arrived(Arrival::Awake)
+            } else {
+                Moved::Stayed(Because::Cancelled)
+            };
+            assert_eq!(moved, end, "{brings}");
+            check(&here, &there, moved, brings, "seat");
         }
     }
 }

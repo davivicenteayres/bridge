@@ -233,7 +233,7 @@ struct HostPanelTests {
         let landing = #"{"name":"docs-1","preset":"builder"}"#
         let left = #"{"skipsPermissions":false,"readsOutside":false}"#
         let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
-        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"stuck":[]}}"#
+        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"kept":[],"mute":[],"stuck":[]}}"#
         let ended = try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8))
         model.hear(.news(errand: 1, .ended(ended)))
         #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.")
@@ -256,7 +256,7 @@ struct HostPanelTests {
             #"{"crossing":"\#(id)","with":"\#(computer.id)","agent":"\#(id)","name":"docs-1","may":"\#(may)"}"#
         }
         let all = [one("turnOn", "a"), one("turnOnAnyway", "b"), one("cancel", "c")].joined(separator: ",")
-        let kept = #"{"crossings":{"known":[],"unreadable":2,"stuck":[\#(all)]}}"#
+        let kept = #"{"crossings":{"known":[],"unreadable":2,"kept":[],"mute":[],"stuck":[\#(all)]}}"#
         model.hear(.news(errand: 1, .ended(try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8)))))
         #expect(model.stuck.map(\.may) == [.turnOn, .turnOnAnyway, .cancel] && model.unreadable == 2)
         #expect(
@@ -478,5 +478,60 @@ struct HostPanelTests {
             #expect(frame.minX >= 0 && frame.maxX <= width)
         }
         try draw(host, "painel-\(scale)")
+    }
+
+    @Test("a folha vê o código uma vez, e o que não dá para levar diz porquê")
+    func theSheetLooksAtTheCode() async throws {
+        let model = HostModel(desk: DemoHostDesk { _ in }, phrases: phrases)
+        let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
+        let key = HostCodeKey(machine: computer.machine, agent: "2")
+        model.lookAtCode(key, there: "Servidor")
+        #expect(model.codes[key] == .looking)
+        try await until { model.errands.inSight.count == 1 }
+        #expect(model.errands(with: computer.machine).isEmpty)
+        let code = HostCode(folder: "side-project", branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true)
+        model.hear(.news(errand: 1, .ended(.code(code))))
+        #expect(model.codes[key] == .seen(code))
+        #expect(
+            phrases.code(code, isComing: true) == [
+                "Vem a branch “work”, com o que ainda não tem commit.", "Arquivos mudados: 2.", "Arquivos novos: docs/new.md e mais 3.",
+                "Outro agente trabalha nessa pasta. O trabalho dele também vem.", "O que o .gitignore esconde, como .env, não vem.",
+                "Os arquivos ficam também na pasta de onde saem. Se você mudar os dois lados, vai ter de escolher.",
+            ])
+        model.lookAtCode(key, there: "Servidor")
+        try await until { model.errands.inSight.count == 1 }
+        model.hear(.news(errand: 2, .ended(.refused(.codeNotThere))))
+        #expect(model.codes[key] == .not("Só a conversa vem: a pasta desse projeto não tem Git nesse computador."))
+        #expect(model.lookProblems.isEmpty)
+    }
+
+    @Test("o projeto que falta é oferecido, e o que já existe é escolhido sozinho")
+    func theProjectThatIsMissing() throws {
+        let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
+        let seen = HostCodeSeen.seen(HostCode(folder: "docs", branch: "work", seen: tree))
+        #expect(HostProject.first(for: seen, named: nil, among: ["outro"]) == .new("docs"))
+        #expect(HostProject.first(for: seen, named: nil, among: ["Docs"]) == .listed("Docs"))
+        #expect(HostProject.first(for: seen, named: "outro", among: ["outro"]) == .listed("outro"))
+        #expect(HostProject.first(for: .looking, named: nil, among: ["docs"]) == .standard)
+        #expect(HostProject.toMake(seen, among: ["Docs"]) == nil && HostProject.toMake(seen, among: []) == "docs")
+        #expect(phrases.makes("docs", "Servidor", isComing: false).hasPrefix("“docs” ainda não existe em Servidor."))
+        let made = HostLanding(name: "x", preset: "builder", project: "docs", creates: true)
+        let text = try JSONEncoder().encode(made)
+        #expect(try JSONDecoder().decode(HostLanding.self, from: text) == made)
+        #expect(String(decoding: text, as: UTF8.self).contains(#""creates":true"#))
+        #expect(!String(decoding: try JSONEncoder().encode(landing), as: UTF8.self).contains("creates"))
+    }
+
+    @Test("as ordens do Claude mostram tudo, mesmo o que não se vê")
+    func nothingIsHiddenInTheOrders() {
+        #expect(HostOrdersSheet.visible("a\u{202E}b\n\tc") == "a⟨U+202E⟩b\n\tc")
+        let asked = HostOrdersAsked(changes: [], secondsLeft: 600)
+        #expect(HostOrdersSheet.lastMinute(asked, Date(timeIntervalSince1970: 0)) == Date(timeIntervalSince1970: 540))
+        let same = HostClaudeChange(path: ".mcp.json", kind: .edited, lines: [], come: 0, go: 0)
+        #expect(phrases.counts(same) == "O texto é o mesmo. Muda só a permissão de executar o arquivo.")
+        let machine = computer.machine
+        let shown = HostShown(agent: "docs", there: "Servidor")
+        #expect(phrases.orders(of: .bringHere(from: machine, agent: "a", landing), shown) == "Estas mudanças vêm de Servidor.")
+        #expect(phrases.orders(of: .sendAway(to: machine, agent: "a", landing), shown).hasPrefix("Estas mudanças saem deste computador"))
     }
 }

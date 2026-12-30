@@ -10,6 +10,7 @@ import type { Path, Reach } from "./people.ts";
 import {
   another,
   endLine,
+  freeSeatLine,
   isLook,
   changesCrossings,
   isMove,
@@ -34,9 +35,19 @@ import {
   type Step,
   type Stuck,
   type Unasked,
+  noCodeLine,
+  type HostCode,
+  type KeptAside,
+  type Mute,
+  type Seat,
 } from "./words.ts";
 
-export type HostComputer = { machine: string; name: string; system?: HostSystem | null };
+export type HostComputer = {
+  machine: string;
+  name: string;
+  system?: HostSystem | null;
+  controls?: boolean;
+};
 
 export type Errand = {
   number: number;
@@ -45,6 +56,7 @@ export type Errand = {
   step: Step;
   leftOut: LeftOut | null;
   crossing: string | null;
+  seat: Seat | null;
   ended: Ended | null;
   notAsked: Unasked | null;
 };
@@ -63,9 +75,15 @@ export type HostView = {
   drafts: Readonly<Record<string, string>>;
   paths: Readonly<Record<string, Path>>;
   reach: Reach | null;
+  codes: Readonly<Record<string, CodeSeen>>;
   stuck: readonly Stuck[];
   unreadable: number;
+  kept: readonly KeptAside[];
+  mute: readonly Mute[];
 };
+
+export type CodeSeen = "looking" | HostCode | { not: string };
+export const codeKey = (on: string | null, agent: string) => `${on ?? ""} ${agent}`;
 
 export const isOver = (errand: Errand) => errand.ended !== null || errand.notAsked !== null;
 
@@ -116,11 +134,15 @@ export function mayTryAgain({ ended, request }: Errand): boolean {
   );
 }
 
-export const isBig = (step: Step): boolean => typeof step === "object" && "big" in step;
+export const asksToGoOn = (step: Step): boolean =>
+  typeof step === "object" && ("big" in step || "claude" in step || "seat" in step);
 
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
-  if (errand.ended !== null) return endLine(errand.ended, errand.request, errand.shown);
+  if (errand.ended !== null)
+    return (
+      endLine(errand.ended, errand.request, errand.shown) + freeSeatLine(errand.ended, errand.seat)
+    );
   return stepLine(errand.step, errand.request, errand.shown);
 }
 
@@ -177,7 +199,7 @@ export function doingWith(
     ({ request }) => machineOf(request) === machine && !isLook(request),
   );
   const going = errands.filter((one) => !isOver(one));
-  if (going.some(({ step }) => step === "confirming" || isBig(step))) return "waits";
+  if (going.some(({ step }) => step === "confirming" || asksToGoOn(step))) return "waits";
   if (going.length > 0) return "going";
   if (errands.length > 0) return "over";
   const hasDraft = Object.entries(view.drafts).some(
@@ -199,8 +221,11 @@ const nothing: HostView = {
   twoAwake: [],
   paths: {},
   reach: null,
+  codes: {},
   stuck: [],
   unreadable: 0,
+  kept: [],
+  mute: [],
   names: {},
   drafts: {},
 };
@@ -268,6 +293,13 @@ export class HostStore {
     void this.ask({ kind: "agents", on: computer.machine }, shownAs("", computer.name));
   }
 
+  lookAtCode(on: string | null, agent: string, there: string): void {
+    const key = codeKey(on, agent);
+    if (this.view.codes[key] === "looking") return;
+    this.put({ codes: { ...this.view.codes, [key]: "looking" } });
+    void this.ask({ kind: "code", on, agent }, shownAs("", there));
+  }
+
   async ask(request: Request, shown: HostShown): Promise<void> {
     let number: number;
     try {
@@ -281,6 +313,7 @@ export class HostStore {
       shown,
       step: "asking",
       leftOut: null,
+      seat: null,
       crossing: null,
       ended: null,
       notAsked: null,
@@ -294,7 +327,7 @@ export class HostStore {
   }
 
   goesOn(number: number): void {
-    this.change(number, ({ step }) => (isBig(step) ? { step: "asking" } : {}));
+    this.change(number, ({ step }) => (asksToGoOn(step) ? { step: "asking" } : {}));
     this.desk.goesOn(number).catch(() => {});
   }
 
@@ -380,6 +413,14 @@ export class HostStore {
         }
         if ("isBig" in event.what) {
           const step = { big: event.what.isBig };
+          return this.change(event.errand, () => ({ step }));
+        }
+        if ("leavesSeat" in event.what) {
+          const seat = event.what.leavesSeat;
+          return this.change(event.errand, () => ({ step: { seat }, seat }));
+        }
+        if ("ordersClaude" in event.what) {
+          const step = { claude: event.what.ordersClaude, since: Date.now() };
           return this.change(event.errand, () => ({ step }));
         }
         if ("opensWithout" in event.what) {
@@ -470,16 +511,27 @@ export class HostStore {
       this.dismiss(errand.number);
       const { ended } = errand;
       const read = typeof ended === "object" ? ended : null;
+      if (errand.request.kind === "code") {
+        const seen =
+          read && "code" in read
+            ? read.code
+            : { not: noCodeLine(ended, errand.request.on !== null, errand.shown) };
+        const key = codeKey(errand.request.on, errand.request.agent);
+        this.put({ codes: { ...this.view.codes, [key]: seen } });
+        continue;
+      }
       if (read && "crossings" in read) {
         const names = read.crossings.map(({ id, machine, name }) => [
           id,
           this.view.names[id] ?? { shown: shownAs(name ?? "um agente", another), machine },
         ]);
-        const { stuck, unreadable } = read;
+        const { stuck, unreadable, kept, mute } = read;
         this.put({
           names: { ...this.view.names, ...Object.fromEntries(names) },
           stuck,
           unreadable,
+          kept,
+          mute,
         });
       }
       if (errand.request.kind === "crossings") {

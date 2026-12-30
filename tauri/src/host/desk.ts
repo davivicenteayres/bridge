@@ -13,6 +13,10 @@ import {
   type Request,
   type Stuck,
   type Unasked,
+  type ClaudeLine,
+  type OrdersAsked,
+  type HostCode,
+  isLook,
 } from "./words.ts";
 import {
   readAccountNews,
@@ -221,6 +225,56 @@ const sleep = (ms: number) =>
 
 const unheard: (event: HostEvent) => void = () => {};
 
+const demoCode: HostCode = {
+  branch: "main",
+  seen: "ab".repeat(20),
+  new: ["docs/plano.md"],
+  moreNew: 0,
+  others: 2,
+  folder: "side-project",
+  someoneElse: false,
+  through: [],
+};
+const demoLines = (sign: ClaudeLine["sign"], ...texts: string[]) =>
+  texts.map((text) => ({ sign, text }));
+const demoOrders: OrdersAsked = {
+  secondsLeft: 600,
+  changes: [
+    {
+      path: ".claude/settings.json",
+      kind: "edited",
+      lines: [
+        ...demoLines("skips", ""),
+        ...demoLines("stays", '  "permissions": {', '    "allow": ['),
+        ...demoLines("goes", '      "Read"'),
+        ...demoLines("comes", '      "Read",', '      "Bash(make test)"'),
+        ...demoLines("stays", "    ]", "  }"),
+      ],
+      come: 2,
+      go: 1,
+      isCut: false,
+    },
+    {
+      path: ".mcp.json",
+      kind: "added",
+      lines: demoLines(
+        "comes",
+        "{",
+        '  "mcpServers": { "notas": { "command": "notas-mcp" } }',
+        "}",
+      ),
+      come: 3,
+      go: 0,
+      isCut: false,
+    },
+  ],
+};
+const demoSeat = {
+  channel: "docs",
+  handle: "b1",
+  release: "kiwi -c docs --as b1 seat release --stale --force",
+};
+const demoMute = { agent: "8", name: "docs-b3", channel: "docs" };
 const demoBig = 180 * 1024 * 1024;
 const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
   (may, at) => ({
@@ -234,7 +288,7 @@ const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as con
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "noClaude" | null = null,
+  shows: "stuck" | "big" | "orders" | "seat" | "noClaude" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -265,8 +319,17 @@ export function demoDesk(
         return { opened: { name: request.opening.name, withoutReading: false } };
       case "say":
         return { said: "delivered" };
+      case "code":
+        return { code: demoCode };
+      case "sawKeptAside":
       case "crossings":
-        return { crossings: [], stuck: [...stuck], unreadable };
+        return {
+          crossings: [],
+          stuck: [...stuck],
+          unreadable,
+          kept: [],
+          mute: shows === "stuck" ? [demoMute] : [],
+        };
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };
@@ -282,10 +345,20 @@ export function demoDesk(
     if (going.delete(errand)) tell({ kind: "news", errand, what: { ended: ended() } });
   };
   const play = async (request: Request, errand: number) => {
-    if (request.kind !== "agents" && request.kind !== "crossings") await pause(1000);
+    if (!isLook(request)) await pause(1000);
     if (shows === "big" && isMove(request) && going.has(errand)) {
       const said = new Promise<void>((go) => waits.set(errand, go));
       tell({ kind: "news", errand, what: { isBig: { bytes: demoBig, slowUntil: null } } });
+      await said;
+    }
+    if (shows === "orders" && isMove(request) && going.has(errand)) {
+      const said = new Promise<void>((go) => waits.set(errand, go));
+      tell({ kind: "news", errand, what: { ordersClaude: demoOrders } });
+      await said;
+    }
+    if (shows === "seat" && isMove(request) && going.has(errand)) {
+      const said = new Promise<void>((go) => waits.set(errand, go));
+      tell({ kind: "news", errand, what: { leavesSeat: demoSeat } });
       await said;
     }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {

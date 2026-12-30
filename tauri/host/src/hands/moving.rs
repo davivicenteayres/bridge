@@ -8,6 +8,7 @@ use bridge_core::sessions::{Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
+use super::carrying::{Digest, Wanted};
 use super::receiving::{Comes, Taking};
 use super::{Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
@@ -48,18 +49,41 @@ pub enum Moving {
 pub struct Giving {
     pub crossing: CrossingId,
     pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Wanted>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seat_stays: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Following {
-    Release { crossing: CrossingId, total: Total },
-    Back { crossing: CrossingId },
-    Fits { agent: String, landing: Landing },
-    Have { crossing: CrossingId },
-    Land { crossing: CrossingId },
-    Fate { crossing: CrossingId, agent: String },
-    GiveWay { crossing: CrossingId },
+    Release {
+        crossing: CrossingId,
+        total: Total,
+    },
+    Back {
+        crossing: CrossingId,
+    },
+    Fits {
+        agent: String,
+        landing: Landing,
+    },
+    Have {
+        crossing: CrossingId,
+    },
+    Land {
+        crossing: CrossingId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accepted: Option<Digest>,
+    },
+    Fate {
+        crossing: CrossingId,
+        agent: String,
+    },
+    GiveWay {
+        crossing: CrossingId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,7 +180,7 @@ impl Core {
                 fits.map(Followed::Fits)
             }
             Following::Have { crossing } => self.have(from, &crossing),
-            Following::Land { crossing } => self.land(from, &crossing).await,
+            Following::Land { crossing, accepted } => self.land(from, &crossing, accepted).await,
             Following::Fate { crossing, agent } => self.fate(from, &crossing, &agent).await,
         };
         if followed.as_ref().is_err_and(waits) {
@@ -167,6 +191,9 @@ impl Core {
 
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
         self.stop_what_was_asked();
+        self.finish_code().await;
+        self.seats_sit().await;
+        self.seats_sit_from_now_on();
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }
@@ -239,7 +266,8 @@ impl Core {
         if listed.is_some_and(|one| one.is_alive()) {
             return Err(Why::StillRunning);
         }
-        if Some(weighed(&talk).await?) == known.total {
+        let code = mover.code_leaving(&known.id);
+        if Some(weighed(&talk, code).await?) == known.total {
             Ok(())
         } else {
             Err(Why::TalkChanged)
@@ -302,10 +330,14 @@ impl Core {
         let ledger = mover.arrivals.ledger();
         let id = &giving.crossing;
         if let Some(known) = ledger.get(id).map_err(refused)? {
-            let through = ledger.through(&giving.agent).map_err(refused)?;
+            let through = ledger
+                .through_other_than(&giving.agent, Some(from))
+                .map_err(refused)?;
             return again(&known, from, &giving.agent, through);
         }
-        let through = ledger.through(&giving.agent).map_err(refused)?;
+        let through = ledger
+            .through_other_than(&giving.agent, Some(from))
+            .map_err(refused)?;
         let session = self.running(&giving.agent).await?;
         match session.status {
             Some(Status::Idle) => {}
@@ -313,17 +345,23 @@ impl Core {
             _ => return Err(Why::Busy),
         }
         let seat = session_end::seat_of(&self.kiwi, &session).await;
-        if seat.map_err(|_| Why::SeatsUnread)?.is_some() {
+        if seat.map_err(|_| Why::SeatsUnread)?.is_some() && !giving.seat_stays {
             return Err(Why::HasSeat);
         }
         if held(&self.waiting).count(&giving.agent) > 0 {
             return Err(Why::MessagesWaiting);
         }
-        let code = mover.code_of(&session.cwd).await?;
+        let code = match &giving.code {
+            Some(wanted) => {
+                self.may_leave(&session.cwd, wanted).await?;
+                Code::Goes
+            }
+            None => mover.code_of(&session.cwd).await?,
+        };
         let talk = TalkId::new(&giving.agent).ok_or(Why::NotFound)?;
         let talk = mover.arrivals.home().find(&talk);
         let talk = talk.map_err(|_| Why::TalkUnread)?.ok_or(Why::TalkUnread)?;
-        weighed(&talk).await?;
+        weighed(&talk, None).await?;
         let process = session.pid.map(|pid| Process {
             pid,
             started: (mover.look.started)(pid),
@@ -340,7 +378,7 @@ impl Core {
         ledger
             .paused(id, from, &giving.agent, stopped, now())
             .map_err(refused)?;
-        let packed = self.stop_and_pack(mover, id, &session, &talk).await;
+        let packed = self.stop_and_pack(mover, giving, &session, &talk).await;
         let left = packed.and_then(|total| {
             go(still)?;
             ledger.weighed(id, from, total).map_err(refused)?;
@@ -365,12 +403,15 @@ impl Core {
     async fn stop_and_pack(
         &self,
         mover: &Mover,
-        id: &CrossingId,
+        giving: &Giving,
         session: &Session,
         talk: &Talk,
     ) -> Result<Total, Why> {
         let short = session.short_id.as_deref().ok_or(Why::NotFound)?;
         let pid = session.pid.ok_or(Why::NotRunning)?;
+        if giving.seat_stays {
+            self.hold_seat(session).await?;
+        }
         self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
         let mut looks = 0;
         while !(mover.look.is_gone)(pid) {
@@ -380,8 +421,14 @@ impl Core {
             }
             tokio::time::sleep(LOOK_EVERY).await;
         }
+        let id = &giving.crossing;
+        if let Some(wanted) = &giving.code {
+            self.pack_code(id, &giving.agent, &session.cwd, wanted)
+                .await?;
+        }
+        let code = mover.code_leaving(id);
         let (talk, out) = (talk.clone(), mover.arrivals.leaving_of(id));
-        blocking(move || pack(&talk.file, &talk.beside, &out)).await
+        blocking(move || pack(&talk.file, &talk.beside, code.as_deref(), &out)).await
     }
 
     async fn release(
@@ -467,6 +514,7 @@ impl Core {
         if listed.is_some_and(|one| one.is_alive()) {
             mover.arrivals.drop_leaving(&known.id);
             self.has_woken(known);
+            self.sit_again(&known.agent).await;
             let closed = ledger.back(&known.id, known.with, None, now());
             return closed.map_err(refused);
         }
@@ -493,6 +541,7 @@ impl Core {
         let turned = self.turned_on(known).await;
         if turned == Followed::Back {
             self.has_woken(known);
+            self.sit_again(&known.agent).await;
         }
         turned
     }
@@ -509,9 +558,12 @@ impl Core {
     async fn turned_on(&self, known: &Crossing) -> Followed {
         let landed = known.landing.as_ref().and_then(|landing| {
             let opens = self.preset_for(landing, Comes::of(known)).ok()?;
-            let folder = self.shelf.folder_of(landing.project.as_deref()).ok()?;
+            let folder = self.folder_for(known).ok()?;
             Some((landing, opens, folder))
         });
+        if landed.is_none() && known.has_code {
+            return Followed::BackAsleep;
+        }
         if let Some((landing, opens, folder)) = landed {
             return match self.wake_here(known, landing, &opens, folder).await {
                 Arrival::Awake => Followed::Back,
@@ -648,9 +700,9 @@ pub(super) const fn refused(why: LedgerError) -> Why {
     }
 }
 
-async fn weighed(talk: &Talk) -> Result<Total, Why> {
+async fn weighed(talk: &Talk, code: Option<PathBuf>) -> Result<Total, Why> {
     let talk = talk.clone();
-    blocking(move || weigh(&talk.file, &talk.beside)).await
+    blocking(move || weigh(&talk.file, &talk.beside, code.as_deref())).await
 }
 
 async fn blocking(

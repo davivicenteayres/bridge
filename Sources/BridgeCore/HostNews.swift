@@ -47,6 +47,10 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
     case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
+    case codeNotThere, codeFolderTaken, codeFolderGone, seatNotHeld, olderThere, codeBelow, codeNoBranch, codeShallow, codeMidway
+    case codeFilters, codeHidden, codeInnerRepo, codeOtherRepo, codeFolderChanged, codeSomeoneThere
+    case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
+    case codeNotAccepted, codeNotUndone, codeUnread
     case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
     case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
     case noClaude, noClaudeOnServer, noClaudeHere
@@ -469,11 +473,15 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         public let known: [HostCrossing]
         public let unreadable: Int
         public let stuck: [HostStuck]
+        public let kept: [HostKeptAside]
+        public let mute: [HostMute]
 
-        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck]) {
+        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck], kept: [HostKeptAside] = [], mute: [HostMute] = []) {
             self.known = known
             self.unreadable = unreadable
             self.stuck = stuck
+            self.kept = kept
+            self.mute = mute
         }
     }
 
@@ -483,6 +491,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case setAside(Int)
     case refused(HostWhy)
     case done(HostOutcome)
+    case code(HostCode)
     case noRoad, notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
     case switchedAccount(hasLeft: Bool)
     case entered(name: String?)
@@ -502,6 +511,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "setAside": .setAside(try one.read())
             case "refused": .refused(try one.read())
             case "done": .done(try one.read())
+            case "code": .code(try one.read())
             case "noRoad": try one.alone(.noRoad)
             case "notSent": try one.alone(.notSent)
             case "notConfirmed": try one.alone(.notConfirmed)
@@ -536,6 +546,8 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
     case isBig(HostBig)
+    case ordersClaude(HostOrdersAsked)
+    case leavesSeat(HostSeat)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -562,6 +574,8 @@ public enum HostNews: Sendable, Equatable, Decodable {
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
         case "isBig": self = .isBig(try one.read())
+        case "leavesSeat": self = .leavesSeat(try one.read())
+        case "ordersClaude": self = .ordersClaude(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)
         case "met": self = .met(try one.read())

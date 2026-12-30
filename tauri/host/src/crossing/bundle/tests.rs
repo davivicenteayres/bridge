@@ -28,6 +28,7 @@ impl Folder {
         pack(
             &self.at("from/talk.jsonl"),
             &self.at("from/beside"),
+            None,
             &self.at("bundle"),
         )
     }
@@ -194,4 +195,39 @@ fn a_link_beside_the_talk_is_never_followed_and_the_files_are_only_of_the_person
     fs::remove_file(folder.at("bundle")).unwrap();
     symlink("/etc/hosts", folder.at("from/beside/atalho")).unwrap();
     assert!(matches!(folder.pack(), Err(BundleError::NotOurs)));
+}
+
+#[test]
+fn the_code_goes_under_the_same_total_and_lands_beside_the_talk() {
+    let folder = Folder::new();
+    folder.write("from/talk.jsonl", b"talk");
+    let alone = folder.pack().unwrap();
+    let code = folder.at("code");
+    fs::create_dir(&code).unwrap();
+    let (talk, beside) = (folder.at("from/talk.jsonl"), folder.at("from/beside"));
+    let without_a_photo = weigh(&talk, &beside, Some(&code));
+    assert!(matches!(without_a_photo, Err(BundleError::Disk(_))));
+    folder.write("code/photo.json", b"{}");
+    let photo = weigh(&talk, &beside, Some(&code)).unwrap();
+    folder.write("code/work.bundle", b"work");
+    let out = folder.at("whole");
+    let whole = pack(&talk, &beside, Some(&code), &out).unwrap();
+    assert!(alone != photo && photo != whole);
+    assert_eq!(weigh(&talk, &beside, Some(&code)).unwrap(), whole);
+    unpack(&out, &folder.at("to")).unwrap();
+    assert_eq!(fs::read(folder.at("to/code/photo.json")).unwrap(), b"{}");
+    assert_eq!(fs::read(folder.at("to/code/work.bundle")).unwrap(), b"work");
+    assert!(!folder.at("to/beside").exists());
+}
+
+#[test]
+fn work_without_its_photo_or_an_unknown_mark_is_refused() {
+    for name in [":work", ":other", ":photo/x"] {
+        let folder = Folder::new();
+        let bytes = [HEADER, &entry("", b"talk"), &entry(name, b"x")].concat();
+        folder.write("bundle", &bytes);
+        let told = unpack(&folder.at("bundle"), &folder.at("to"));
+        assert!(matches!(told, Err(BundleError::NotOurs)), "{name}");
+        assert!(!folder.at("to").exists());
+    }
 }

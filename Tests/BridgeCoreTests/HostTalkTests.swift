@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 76 && shared.others.count == 27)
+        #expect(news.count == 79 && shared.others.count == 27)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -238,8 +238,24 @@ extension HostTalk {
         #expect([news[46], news[48], news[49]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
         #expect(Array(news[50..<64]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
         let big: [HostNews] = [nil, 1_801_440_000].map { .isBig(HostBig(bytes: 94_371_841, slowUntil: $0)) }
+        let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
         #expect(
             Array(news[70...]) == big + [
+                .leavesSeat(HostSeat(channel: "docs", handle: "b1", release: "kiwi -c docs --as b1 seat release --stale --force")),
+                .ordersClaude(
+                    HostOrdersAsked(
+                        changes: [
+                            HostClaudeChange(
+                                path: ".claude/settings.json", kind: .edited,
+                                lines: [.init(.skips), .init(.stays, "{"), .init(.goes, "  \"a\": 1"), .init(.comes, "  \"a\": 2")],
+                                come: 5, go: 1, isCut: true),
+                            HostClaudeChange(path: ".mcp.json", kind: .added, lines: [.init(.comes, "{}")], come: 1, go: 0),
+                        ], secondsLeft: 600)),
+                .ended(
+                    .code(
+                        HostCode(
+                            folder: "side-project", branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true,
+                            through: [there]))),
                 .ended(.moved(.stayed(.noAnswer))), .ended(.notDone(.providerClosed)), .ended(.moved(.stayed(.boxFailed))), .ended(.boxFailed),
             ])
         let you = shared.others.compactMap { line in

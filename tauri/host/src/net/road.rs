@@ -2,10 +2,10 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::Mutex;
 
 use super::caller::{CallError, Caller, NoPiece};
-use super::{Answer, machine_of_address};
+use super::{Answer, NOT_AN_ORDER, machine_of_address};
 use crate::confirm::{Need, Role};
 use crate::crossing::ledger::CrossingId;
-use crate::hands::{Cancelled, Far, Following, Lost, Moving, Orders, Outcome, Why};
+use crate::hands::{Cancelled, Far, Following, Looking, Lost, Moving, Orders, Outcome, Why};
 use crate::members::Transcript;
 use crate::order::{Action, Order};
 use crate::peers::MachineId;
@@ -83,7 +83,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         line.as_ref().ok_or(Lost::Line)
     }
 
-    async fn look(&self, line: &mut Option<Caller>) -> Result<Answer, Lost> {
+    async fn asks_who_is_there(&self, line: &mut Option<Caller>) -> Result<Answer, Lost> {
         let caller = self.dialled(line).await;
         let caller = caller.map_err(unsent)?;
         let answer = caller.act(&self.signer, Action::Agents, "").await;
@@ -91,7 +91,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
     }
 
     async fn with_pass(&self, line: &mut Option<Caller>) -> Result<Option<Answer>, Lost> {
-        let answer = self.look(line).await?;
+        let answer = self.asks_who_is_there(line).await?;
         if answer != Answer::NeedsPass {
             return Ok(Some(answer));
         }
@@ -109,7 +109,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
     async fn agents(&self, line: &mut Option<Caller>) -> Result<Outcome, Lost> {
         let answer = match self.with_pass(line).await? {
             Some(answer) => answer,
-            None => self.look(line).await?,
+            None => self.asks_who_is_there(line).await?,
         };
         heard(line, Ok(answer))
     }
@@ -166,6 +166,10 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S
         let order = unless_forgotten(&mut line, ready.map_err(unsent))??;
         let caller = line.as_ref().ok_or(Lost::NeverSent)?;
         match self.while_bridged(caller.send(&order)).await {
+            Ok(Err(CallError::Closed(Some(NOT_AN_ORDER)))) if action == Action::Code => {
+                hang_up(&mut line);
+                Ok(Outcome::NotDone(Why::OlderThere))
+            }
             Ok(answer) => heard(&mut line, answer),
             Err(_) => {
                 hang_up(&mut line);
@@ -190,6 +194,11 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
         let mut line = self.line.lock().await;
         let followed = self.while_bridged(self.follows(&mut line, &data)).await;
         unless_forgotten(&mut line, followed)?
+    }
+
+    async fn look(&self, looking: &Looking, is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        let data = serde_json::to_string(looking).map_err(|_| Lost::NeverSent)?;
+        self.order(Action::Code, &data, is_cancelled).await
     }
 
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
