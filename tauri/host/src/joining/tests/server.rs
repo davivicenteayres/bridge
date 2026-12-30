@@ -1,9 +1,10 @@
-use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bridge_accounts::book::{AccountKey, Book, System, Way};
 use bridge_accounts::providers::{App, Providers};
 use bridge_accounts::web::Server as Accounts;
+
+use tokio::task::JoinHandle;
 
 use super::*;
 use crate::client::{Call, Line, Meet, Said, Server, ServerError, Web};
@@ -13,12 +14,17 @@ pub(crate) const NAME: &str = "https://ours.example";
 pub(crate) struct Loses {
     web: Web,
     lost: Cell<Option<&'static str>>,
+    pub(crate) is_down: Cell<bool>,
     pub(crate) heard: Rc<RefCell<Vec<String>>>,
 }
 
 impl Line for Loses {
     async fn call(&self, call: Call) -> Option<Said> {
         let path = call.path.clone();
+        if self.is_down.get() {
+            self.heard.borrow_mut().push(path);
+            return None;
+        }
         let said = self.web.call(call).await;
         self.heard.borrow_mut().push(path.clone());
         if self.lost.get().is_some_and(|lost| path == lost) {
@@ -37,11 +43,35 @@ pub(crate) struct Scene {
     _accounts: Folder,
 }
 
+pub(crate) const RELAY_KEY: [u8; 32] = [43; 32];
+
 pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
+    accounts_at(0, ids).await
+}
+
+pub(crate) async fn accounts_at(port: u16, ids: [MachineId; 2]) -> (String, Folder) {
     let folder = Folder::new();
-    let mut book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
+    let (place, _) = accounts_in(&folder, port, 1, ids).await;
+    (place, folder)
+}
+
+pub(crate) async fn accounts_in(
+    folder: &Folder,
+    port: u16,
+    account: u8,
+    ids: [MachineId; 2],
+) -> (String, JoinHandle<()>) {
+    let mut tries = 0;
+    let mut book = loop {
+        match Book::open(&folder.0, AccountKey::new(&[42; 32])) {
+            Ok(book) => break book,
+            Err(why) => assert!(tries < 100, "the server before still has it: {why}"),
+        }
+        tries += 1;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     for id in ids {
-        let entered = book.enter([1; 32], *id.bytes(), Way::Browser, System::Linux, 0);
+        let entered = book.enter([account; 32], *id.bytes(), Way::Browser, System::Linux, 0);
         entered.unwrap();
     }
     let app = || App {
@@ -49,17 +79,18 @@ pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
         secret: "none".to_owned(),
     };
     let providers = Providers::new(NAME, app(), app(), app()).unwrap();
-    let accounts = Accounts::new(NAME, providers, book, Box::new(Instant::now)).unwrap();
-    let door = Accounts::door(0).await.unwrap();
+    let accounts = Accounts::new(NAME, RELAY_KEY, providers, book, Box::new(Instant::now)).unwrap();
+    let door = Accounts::door(port).await.unwrap();
     let place = format!("http://{}", door.local_addr().unwrap());
-    tokio::spawn(Arc::clone(&accounts).serve(door));
-    (place, folder)
+    let serving = tokio::spawn(async move { drop(accounts.serve(door).await) });
+    (place, serving)
 }
 
 pub(crate) fn line_to(place: &str, lost: Option<&'static str>) -> Loses {
     Loses {
         web: Web::plain(place),
         lost: Cell::new(lost),
+        is_down: Cell::default(),
         heard: Rc::default(),
     }
 }
@@ -99,7 +130,7 @@ impl Scene {
         says: Role,
         server: &Server<Loses, impl Fn(&str) -> Vec<u8>>,
     ) -> Result<MachineId, JoinError> {
-        let met = server.meet(says).await.unwrap();
+        let met = server.meet(says, || ()).await.unwrap();
         let Meet::Met { session, side, .. } = met else {
             unreachable!("{met:?}");
         };
@@ -165,7 +196,7 @@ async fn one_outside_the_account_meets_nobody() {
     let sign = |text: &str| key.sign(text.as_bytes()).as_ref().to_vec();
     let line = Web::plain(&scene.place);
     let server = Server::new(line, NAME.to_owned(), id, sign).hurried();
-    let refused = server.meet(Role::Controls).await;
+    let refused = server.meet(Role::Controls, || ()).await;
     assert_eq!(
         refused,
         Err(ServerError::Refused("notInAnAccount".to_owned()))

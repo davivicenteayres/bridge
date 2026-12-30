@@ -233,3 +233,50 @@ async fn only_the_first_number_typed_counts_and_only_while_it_was_asked() {
     assert_eq!(typed.await, Ok("042917".to_owned()));
     link.ended(3, Ended::NoRoad);
 }
+
+#[tokio::test]
+async fn it_is_known_when_the_screen_is_seen_and_a_person_asked_another_computer() {
+    let (read, says) = pipe().unwrap();
+    let (_reads, write) = pipe().unwrap();
+    let (link, _end, mut wishes) = Link::over(read, write);
+    let mut says = says;
+    let (mut watched, mut far) = (link.watched(), link.far_errands());
+    assert!(!*watched.borrow());
+    writeln!(says, "{}", json!({"watch": true})).unwrap();
+    watched.wait_for(|it| *it).await.unwrap();
+    let on = MachineId::new([2; 32]);
+    let there = json!({"agents": {"on": on}});
+    for (errand, what) in [(1, json!("account")), (2, there)] {
+        writeln!(
+            says,
+            "{}",
+            json!({"wants": {"errand": errand, "what": what}})
+        )
+        .unwrap();
+    }
+    for _ in 0..2 {
+        wishes.recv().await.unwrap();
+    }
+    assert_eq!(*far.borrow_and_update(), 1);
+    link.ended(1, Ended::NoRoad);
+    assert_eq!(*far.borrow_and_update(), 1);
+    link.ended(2, Ended::NoRoad);
+    assert_eq!(*far.borrow_and_update(), 0);
+    writeln!(says, "{}", json!({"watch": false})).unwrap();
+    watched.wait_for(|it| !*it).await.unwrap();
+}
+
+#[tokio::test]
+async fn starting_again_is_known_before_the_bridge_sees_the_end() {
+    let (read, mut says) = pipe().unwrap();
+    let (mut reads, write) = pipe().unwrap();
+    let (link, end, _wishes) = Link::over(read, write);
+    let bridge = std::thread::spawn(move || {
+        let mut left = Vec::new();
+        reads.read_to_end(&mut left).unwrap();
+        drop(says.write_all(b"\n"));
+    });
+    link.closes();
+    assert_eq!(end.await, Ok(End::StartsAgain));
+    bridge.join().unwrap();
+}

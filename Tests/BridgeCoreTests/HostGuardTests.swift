@@ -102,7 +102,7 @@ import Testing
             requests + [
                 .turnOnHere(agent: Self.agent), .cancelComing(crossing: String(repeating: "a", count: 32)), .crossings, .setUnreadableAside,
                 .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
-                .cancelDeletion, .join, .forget(there), .startAgain,
+                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount,
             ]
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {

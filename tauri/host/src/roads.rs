@@ -12,6 +12,7 @@ use crate::members::{Leaving, Transcript};
 use crate::net::{Caller, Host, Road};
 use crate::peers::MachineId;
 use crate::roster::RosterError;
+use crate::starting_again::Again;
 use crate::touch::Settles;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,27 +74,56 @@ impl Bridges {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    addresses: BTreeMap<MachineId, EndpointAddr>,
+    searched: BTreeSet<MachineId>,
+}
+
 #[derive(Clone, Default)]
-pub struct Addresses(Arc<Mutex<BTreeMap<MachineId, EndpointAddr>>>);
+pub struct Addresses(Arc<watch::Sender<Found>>);
 
 impl Addresses {
     pub fn put(&self, machine: MachineId, address: EndpointAddr) -> bool {
         if machine != MachineId::new(*address.id.as_bytes()) {
             return false;
         }
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.insert(machine, address);
+        self.0.send_if_modified(|all| {
+            let is_new = all.addresses.get(&machine) != Some(&address);
+            all.addresses.insert(machine, address);
+            is_new
+        });
         true
     }
 
     pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.retain(|machine, _| machines.contains(machine));
+        self.0.send_if_modified(|all| {
+            let before = all.addresses.len();
+            all.addresses
+                .retain(|machine, _| machines.contains(machine));
+            all.searched.retain(|machine| machines.contains(machine));
+            all.addresses.len() != before
+        });
+    }
+
+    pub fn were_searched(&self, machines: &BTreeSet<MachineId>) {
+        self.0.send_if_modified(|all| {
+            let is_new = !machines.is_subset(&all.searched);
+            all.searched.extend(machines);
+            is_new
+        });
+    }
+
+    pub fn was_searched(&self, machine: MachineId) -> bool {
+        self.0.borrow().searched.contains(&machine)
     }
 
     pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
-        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(&machine).cloned()
+        self.0.borrow().addresses.get(&machine).cloned()
+    }
+
+    pub fn seen(&self) -> watch::Receiver<Found> {
+        self.0.subscribe()
     }
 }
 
@@ -156,7 +186,7 @@ impl Roads for Ways {
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
-        self.host.start_again(is_free).await
+        self.host.start_again(Again::WasForgotten, is_free).await
     }
 }
 

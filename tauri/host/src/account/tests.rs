@@ -299,3 +299,132 @@ async fn what_was_not_done_or_is_not_known_is_told_as_such() {
         assert_eq!(desk.leave().await, *leaves);
     }
 }
+
+type Answered = Option<Result<Value, &'static str>>;
+
+fn by_code(says: Vec<Answered>, account: Answered) -> Desk<Fake> {
+    let says = RefCell::new(says.into_iter());
+    desk(Box::new(move |action, body| match action {
+        "code" => {
+            assert_eq!(*body, json!({"provider": "github"}));
+            let page = "https://github.com/login/device";
+            Some(Ok(
+                json!({"code": "AB-CD", "page": page, "life": 900, "wait": 5}),
+            ))
+        }
+        "code-ask" => {
+            assert_eq!(*body, json!({"system": System::here()}));
+            says.borrow_mut().next().unwrap()
+        }
+        "account" => account.clone(),
+        _ => Some(Ok(json!({}))),
+    }))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_code_is_shown_and_asked_about_until_the_person_enters() {
+    let entered = json!({"state": "entered", "profile": {"name": "Some One", "photo": null}});
+    let not_yet = json!({"state": "notYet"});
+    let seen = serde_json::from_str::<Value>(SEEN).unwrap();
+    let name = Some("Some One".to_owned());
+    let all = Done::Entered { name };
+    let no = |why| Done::NotDone(why);
+    let ways: [(Vec<Answered>, Answered, Done, u64); 6] = [
+        (
+            vec![Some(Ok(not_yet.clone())), Some(Ok(entered.clone()))],
+            None,
+            all.clone(),
+            10,
+        ),
+        (
+            vec![
+                Some(Err("tooSoon")),
+                Some(Err("providerNoAnswer")),
+                Some(Ok(entered)),
+            ],
+            None,
+            all,
+            25,
+        ),
+        (vec![Some(Err("saidNo"))], None, no(Why::SaidNo), 5),
+        (vec![Some(Err("expired"))], None, no(Why::Expired), 5),
+        (
+            vec![None, Some(Err("unknownLogin"))],
+            Some(Ok(seen)),
+            Done::Unknown,
+            10,
+        ),
+        (
+            vec![None, Some(Err("unknownLogin"))],
+            Some(Err(OUT)),
+            no(Why::NoAnswer),
+            10,
+        ),
+    ];
+    for (says, account, wanted, seconds) in ways {
+        let desk = by_code(says, account);
+        let shown = RefCell::new(Vec::new());
+        let shows = |code: Code| shown.borrow_mut().push(code.code);
+        let start = Instant::now();
+        let done = desk.enter_by_code(Provider::GitHub, shows, || false).await;
+        assert_eq!(done, wanted);
+        assert_eq!(start.elapsed().as_secs(), seconds, "{wanted:?}");
+        assert_eq!(*shown.borrow(), ["AB-CD"]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_code_given_up_is_given_back_and_one_nobody_types_runs_out() {
+    let not_yet = || Some(Ok(json!({"state": "notYet"})));
+    let desk = by_code(vec![not_yet(); 200], None);
+    let start = Instant::now();
+    let closes = || start.elapsed() > Duration::from_secs(12);
+    let done = desk.enter_by_code(Provider::GitHub, |_| (), closes).await;
+    assert_eq!(done, Done::GivenUp);
+    let asked = desk.server.line().asked.borrow().clone();
+    assert_eq!(asked, ["code", "code-ask", "code-ask", "login-give-up"]);
+    let done = desk.enter_by_code(Provider::GitHub, |_| (), || false).await;
+    assert_eq!(done, Done::NotDone(Why::Expired));
+}
+
+#[test]
+fn only_the_page_of_the_provider_is_shown() {
+    let shown = |code: &str, page: &str| Code {
+        code: code.to_owned(),
+        page: page.to_owned(),
+        life: 900,
+        wait: 5,
+    };
+    let (github, google) = (
+        "https://github.com/login/device",
+        "https://www.google.com/device",
+    );
+    assert!(shown("AB-CD", github).is_of(Provider::GitHub));
+    assert!(shown("AB-CD", google).is_of(Provider::Google));
+    for (code, page) in [
+        ("AB-CD", google),
+        ("AB-CD", "https://github.com.example/login/device"),
+        ("AB-CD", "http://github.com/login/device"),
+        ("AB CD\u{1b}[2J", github),
+        ("", github),
+    ] {
+        assert!(!shown(code, page).is_of(Provider::GitHub), "{code} {page}");
+    }
+}
+
+#[tokio::test]
+async fn a_code_with_a_page_that_is_not_the_providers_is_never_shown() {
+    let desk = desk(Box::new(|action, _| match action {
+        "code" => {
+            let page = "https://ours.example/device";
+            Some(Ok(
+                json!({"code": "AB-CD", "page": page, "life": 900, "wait": 5}),
+            ))
+        }
+        "login-give-up" => Some(Ok(json!({}))),
+        _ => unreachable!("{action}"),
+    }));
+    let shows = |code| unreachable!("{code:?}");
+    let done = desk.enter_by_code(Provider::GitHub, shows, || false).await;
+    assert_eq!(done, Done::NotDone(Why::Failed));
+}

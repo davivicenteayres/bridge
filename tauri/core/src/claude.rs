@@ -17,6 +17,9 @@ pub(crate) const LOGIN_SHELL: &str = if cfg!(target_os = "linux") {
 };
 const MAC_SCRIPT: &str = "dir=$1; shift\n[ \"$dir\" = \"~\" ] && dir=$HOME\ncd -- \"$dir\" 2>/dev/null || exit 126\nexec \"$@\"";
 
+const KEPT_SCRIPT: &str = "dir=$1; shift\n[ \"$dir\" = \"~\" ] && dir=$HOME\ncd -- \"$dir\" 2>/dev/null || exit 126\nPATH=\"${1%/*}:$PATH\"; export PATH\nexec \"$@\"";
+
+type Finder = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 type FolderCheck = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 #[derive(Clone)]
@@ -25,6 +28,7 @@ pub struct ClaudeHost {
     pub claude: Option<String>,
     pub home: Option<String>,
     folder_exists: FolderCheck,
+    finder: Option<Finder>,
 }
 
 impl ClaudeHost {
@@ -34,6 +38,7 @@ impl ClaudeHost {
             claude,
             home: None,
             folder_exists: Arc::new(|folder| Path::new(folder).is_dir()),
+            finder: None,
         }
     }
 
@@ -44,6 +49,12 @@ impl ClaudeHost {
         let mut host = Self::new(computer, claude);
         host.home = home;
         host
+    }
+
+    #[must_use]
+    pub fn or_from(mut self, finds: impl Fn() -> Option<PathBuf> + Send + Sync + 'static) -> Self {
+        self.finder = Some(Arc::new(finds));
+        self
     }
 
     #[must_use]
@@ -63,14 +74,24 @@ impl ClaudeHost {
     ) -> Result<CommandRequest, CommandResult> {
         match self.computer {
             Computer::Mac => {
-                let claude = self.claude.as_deref().unwrap_or("claude");
+                let found = match (&self.claude, &self.finder) {
+                    (None, Some(finds)) => finds(),
+                    _ => None,
+                };
+                let found = found.and_then(|path| Some(path.to_str()?.to_owned()));
+                let script = if found.is_some() {
+                    KEPT_SCRIPT
+                } else {
+                    MAC_SCRIPT
+                };
+                let claude = found.or_else(|| self.claude.clone());
                 let mut all = vec![
                     "-l".to_owned(),
                     "-c".to_owned(),
-                    MAC_SCRIPT.to_owned(),
+                    script.to_owned(),
                     "kb-claude".to_owned(),
                     folder.unwrap_or("~").to_owned(),
-                    claude.to_owned(),
+                    claude.unwrap_or_else(|| "claude".to_owned()),
                 ];
                 all.extend(arguments.iter().cloned());
                 Ok(CommandRequest::new(LOGIN_SHELL, all, timeout).in_area(Area::Sessoes))
@@ -105,7 +126,7 @@ pub(crate) fn home_folder(computer: Computer) -> Option<String> {
     std::env::var(name).ok().filter(|home| !home.is_empty())
 }
 
-fn find_claude(computer: Computer, home: Option<&str>) -> Option<String> {
+pub fn find_claude(computer: Computer, home: Option<&str>) -> Option<String> {
     let candidates: Vec<PathBuf> = match computer {
         Computer::Mac => home
             .map(|home| Path::new(home).join(".local/bin/claude"))

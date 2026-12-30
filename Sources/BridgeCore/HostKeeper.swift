@@ -41,6 +41,7 @@ public actor HostKeeper {
     private var timesJoined = 0
     private var isLeaving = false
     private var isStopped = false
+    private var isWatched = false
 
     public init(
         list: @escaping @Sendable () -> HostList?, open: @escaping @Sendable (_ joining: Bool) -> HostTalk?,
@@ -127,6 +128,12 @@ public actor HostKeeper {
         }
     }
 
+    public func watch(_ isWatched: Bool) async {
+        guard isWatched != self.isWatched else { return }
+        self.isWatched = isWatched
+        await talk?.watch(isWatched)
+    }
+
     public func cancel(_ errand: UInt64) async {
         await talk?.cancel(errand)
     }
@@ -177,7 +184,11 @@ public actor HostKeeper {
                 if closing == .nothingToDo { timesIdle += 1 }
                 self.talk = nil
             }
-            if case .news(_, .ended(.startAgain)) = event { isLeaving = true }
+            switch event {
+            case .news(_, .ended(.startAgain)), .news(_, .ended(.switchedAccount)): isLeaving = true
+            default: break
+            }
+            if event == .ready, isWatched { await talk.watch(true) }
             told.yield(event)
         }
         self.talk = nil

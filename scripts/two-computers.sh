@@ -26,10 +26,12 @@ KIWIBRIDGE_ACCOUNTS="$origin" cargo build -p bridge-host --bin bridge-host --loc
 cp target/debug/bridge-host "$work/bin/"
 
 printf '2a%.0s' {1..32} >"$work/secrets/account-key"
+printf '3b%.0s' {1..32} >"$work/secrets/relay-key"
+echo KB_PORT=8700 >"$work/secrets/place"
 for app in github google google-codes; do
   printf 'id-%s\nSECRETAPP\n' "$app" >"$work/secrets/$app"
 done
-export KB_ORIGIN="$origin" KB_PORT=8700 KB_HTTP_PORT=8080 KB_FOLDER="$work/accounts"
+export KB_ORIGIN="$origin" KB_PORT=8700 KB_RELAY_PORT=8701 KB_HTTP_PORT=8080 KB_FOLDER="$work/accounts"
 export CREDENTIALS_DIRECTORY="$work/secrets" XDG_DATA_HOME="$work/caddy" XDG_CONFIG_HOME="$work/caddy"
 cat accounts/front/Caddyfile - >"$work/Caddyfile" <<P
 
@@ -70,6 +72,7 @@ for _ in {1..100}; do
   sleep 0.2
 done
 [ "$(curl -s --cacert "$root" -o /dev/null -w '%{http_code}' "$origin/go/x")" = 400 ] || fail "o servidor de contas não abriu"
+KB_PLACE="$work/secrets" ./target/debug/bridge-accounts allow-next || fail "o servidor não abriu a porta à conta de teste"
 if grep -q "$github" /etc/hosts; then fail "o GitHub falso saiu do processo do servidor"; fi
 
 KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" \

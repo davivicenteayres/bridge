@@ -13,7 +13,7 @@ use crate::joining::{JoinKeys, delete_left_keys};
 use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
-use crate::starting_again::{finish, start_again};
+use crate::starting_again::{Again, finish, start_again};
 
 pub(crate) const IDENTITY: &str = "identity";
 
@@ -200,8 +200,8 @@ mod here {
     };
 
     use super::{
-        Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
-        Roster, RosterError, start_again,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        OrderKey, Roster, RosterError, start_again,
     };
     use crate::chip::ChipSigner;
 
@@ -269,9 +269,10 @@ mod here {
 
         fn start_again(
             list: &mut Roster<Self>,
+            again: Again,
             is_free: &dyn Fn() -> bool,
         ) -> Result<(), RosterError> {
-            start_again(list, is_free)
+            start_again(list, again, is_free)
         }
 
         async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
@@ -300,8 +301,8 @@ mod here {
 #[cfg(unix)]
 mod here {
     use super::{
-        Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
-        Roster, RosterError, start_again,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        OrderKey, Roster, RosterError, start_again,
     };
     use crate::link::{Answer, QUICK, Question};
     use crate::signing::Joining;
@@ -399,9 +400,10 @@ mod here {
 
         fn start_again(
             list: &mut Roster<Self>,
+            again: Again,
             is_free: &dyn Fn() -> bool,
         ) -> Result<(), RosterError> {
-            start_again(list, is_free)
+            start_again(list, again, is_free)
         }
 
         async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {

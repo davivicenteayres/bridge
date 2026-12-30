@@ -270,3 +270,13 @@ async fn starting_again_is_said_and_only_then_the_link_closes() {
         assert_eq!(closed.unwrap().unwrap().unwrap(), 0);
     }
 }
+
+#[tokio::test]
+async fn without_a_server_nobody_switches_account_and_the_link_stays() {
+    let (here, there) = pair(false);
+    let bridge = Bridge::of(&here, &there);
+    let (bridge, _, ended) = bridge.asks(3, json!("switchAccount")).await;
+    assert_eq!(ended, json!({"notDone": "noServer"}));
+    let (_bridge, _, ended) = bridge.asks(4, json!("crossings")).await;
+    assert!(ended["crossings"].is_object());
+}

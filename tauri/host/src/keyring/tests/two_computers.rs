@@ -126,6 +126,9 @@ impl Place {
             errands: 0,
         };
         computer.until("it is ready", |line| line.get("ready").cloned());
+        if computer.place.controls {
+            computer.tells(&json!({"watch": true}));
+        }
         computer
     }
 }

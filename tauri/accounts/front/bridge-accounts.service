@@ -8,6 +8,7 @@ EnvironmentFile=/etc/bridge-accounts/place
 Environment=KB_FOLDER=%S/bridge-accounts
 ExecStart=/usr/local/bin/bridge-accounts
 LoadCredential=account-key:/etc/bridge-accounts/account-key
+LoadCredential=relay-key:/etc/bridge-accounts/relay-key
 LoadCredential=github:/etc/bridge-accounts/github
 LoadCredential=google:/etc/bridge-accounts/google
 LoadCredential=google-codes:/etc/bridge-accounts/google-codes

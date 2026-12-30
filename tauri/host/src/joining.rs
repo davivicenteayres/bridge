@@ -13,6 +13,7 @@ use crate::join::{
 use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
+use crate::starting_again::Again;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -67,6 +68,7 @@ pub trait JoinKeys: Keys + Clone {
     fn delete_confirm(&self, name: &str) -> bool;
     fn start_again(
         _list: &mut Roster<Self>,
+        _again: Again,
         _is_free: &dyn Fn() -> bool,
     ) -> Result<(), RosterError> {
         Err(RosterError::NotThere)

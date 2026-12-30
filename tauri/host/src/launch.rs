@@ -1,9 +1,20 @@
 use std::io;
 
+use crate::link::End;
+use crate::login::Provider;
 use crate::peers::Peers;
 
 pub const WEIGH: &str = "--weigh";
 pub const JOIN: &str = "--join";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Login(Option<Provider>),
+    Join,
+    StartOver,
+    FindClaude,
+    Uninstall,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -28,6 +39,14 @@ impl Verdict {
     }
 }
 
+pub const fn exit_after(end: Option<End>) -> u8 {
+    match end {
+        Some(End::BridgeGone) | None => 0,
+        Some(End::NotUnderstood) => 1,
+        Some(End::StartsAgain) => 4,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Until {
     Bridge,
@@ -49,6 +68,20 @@ pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode>
         (None, _) => Some(Mode::Serve),
         (Some(WEIGH), None) => Some(Mode::Weigh),
         (Some(JOIN), None) => Some(Mode::Join),
+        _ => None,
+    }
+}
+
+pub fn command_of<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<Command> {
+    let mut words = words.into_iter();
+    match (words.next()?, words.next(), words.next()) {
+        ("login", None, _) => Some(Command::Login(None)),
+        ("login", Some("github"), None) => Some(Command::Login(Some(Provider::GitHub))),
+        ("login", Some("google"), None) => Some(Command::Login(Some(Provider::Google))),
+        ("join", None, _) => Some(Command::Join),
+        ("start-over", None, _) => Some(Command::StartOver),
+        ("find-claude", None, _) => Some(Command::FindClaude),
+        ("uninstall", None, _) => Some(Command::Uninstall),
         _ => None,
     }
 }
@@ -145,5 +178,33 @@ mod tests {
         assert_eq!(mode_of([JOIN, WEIGH]), None);
         assert_eq!(mode_of(["--open"]), None);
         assert_eq!(mode_of([WEIGH, "extra"]), None);
+    }
+
+    #[test]
+    fn the_terminal_has_five_commands_and_no_other() {
+        let google = Some(Provider::Google);
+        for (words, wanted) in [
+            (&["login"][..], Some(Command::Login(None))),
+            (&["login", "google"], Some(Command::Login(google))),
+            (&["join"], Some(Command::Join)),
+            (&["start-over"], Some(Command::StartOver)),
+            (&["start-over", "now"], None),
+            (&["find-claude"], Some(Command::FindClaude)),
+            (&["uninstall"], Some(Command::Uninstall)),
+            (&["login", "other"], None),
+            (&["join", "now"], None),
+            (&["forget"], None),
+            (&[], None),
+        ] {
+            assert_eq!(command_of(words.iter().copied()), wanted, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_bridge_that_left_ends_with_nothing_more_to_do() {
+        let ends = [None, Some(End::BridgeGone)].map(exit_after);
+        assert_eq!(ends, [0, 0]);
+        let ends = [End::NotUnderstood, End::StartsAgain].map(|end| exit_after(Some(end)));
+        assert_eq!(ends, [1, 4]);
     }
 }
