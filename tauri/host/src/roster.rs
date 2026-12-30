@@ -14,7 +14,7 @@ use crate::confirm::{ConfirmKey, Confirmation, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
 use crate::disk::lock_soon;
-use crate::forgetting::{Mail, Notice, Stand, Standing, notice_text};
+use crate::forgetting::{Mail, Notice, Stand, Standing, ToDeliver, notice_text};
 use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::{Base64Bytes, LIST_HEADER, OrderSignature, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
@@ -25,6 +25,7 @@ pub(crate) mod tests;
 
 pub const TRIES_A_DAY: usize = 10;
 const MOST_STRANGERS: usize = 200;
+const MOST_TO_DELIVER: usize = 64;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
@@ -51,6 +52,13 @@ pub enum RosterError {
     NotTheSame,
     TooManyTries,
     TooMany,
+}
+
+pub(crate) const fn is_of_the_disk(why: RosterError) -> bool {
+    matches!(
+        why,
+        RosterError::Disk | RosterError::CouldNotAsk | RosterError::CouldNotSign
+    )
 }
 
 impl From<io::Error> for RosterError {
@@ -144,6 +152,8 @@ struct Body {
     bridges: Vec<Bridge>,
     forgotten: BTreeMap<MachineId, Gone>,
     forgotten_by: BTreeMap<MachineId, KeptCard>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    to_deliver: Vec<ToDeliver>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -266,9 +276,15 @@ impl KeptProof {
 }
 
 impl Body {
+    fn has_to_deliver(&mut self, order: ToDeliver) {
+        let about = |it: &ToDeliver| (it.at, it.stand.by, it.stand.gone);
+        self.to_deliver.retain(|it| about(it) != about(&order));
+        self.to_deliver.push(order);
+    }
+
     fn needs_format(&self) -> Option<u32> {
         let stands = self.bridges.iter().any(|it| it.stands.is_some());
-        stands.then_some(FORMAT)
+        (stands || !self.to_deliver.is_empty()).then_some(FORMAT)
     }
 }
 
@@ -358,6 +374,7 @@ impl<K: Keys> Roster<K> {
             bridges: Vec::new(),
             forgotten: BTreeMap::new(),
             forgotten_by: BTreeMap::new(),
+            to_deliver: Vec::new(),
         };
         let mut roster = Self {
             folder: folder.to_owned(),
@@ -581,7 +598,18 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn forget(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
+        self.forget_with(machine, &[])
+    }
+
+    pub fn forget_with(
+        &mut self,
+        machine: MachineId,
+        orders: &[ToDeliver],
+    ) -> Result<Vec<String>, RosterError> {
         self.settle()?;
+        if !orders.iter().all(|order| self.is_our_order(machine, order)) {
+            return Err(RosterError::Tampered);
+        }
         let turned_us_out = self.body.forgotten_by.contains_key(&machine);
         let is_here = self.find(machine).is_some() || turned_us_out;
         let (mut next, gone) = if is_here {
@@ -591,6 +619,9 @@ impl<K: Keys> Roster<K> {
         };
         let kept = next.forgotten.get_mut(&machine);
         kept.ok_or(RosterError::NotThere)?.by_a_person = true;
+        for order in orders {
+            next.has_to_deliver(order.clone());
+        }
         if next == self.body {
             return Ok(Vec::new());
         }
@@ -694,6 +725,76 @@ impl<K: Keys> Roster<K> {
             bridge: exchange,
         };
         standing.is_by(&proof.theirs.card, signature)
+    }
+
+    fn is_our_order(&self, gone: MachineId, order: &ToDeliver) -> bool {
+        let Stand { by, signature, .. } = &order.stand;
+        let bridge = self.receiver(order.at).and_then(Bridge::proof);
+        let is_about_it = order.stand.gone == gone && order.at != gone;
+        bridge.is_some_and(|proof| {
+            let exchange = proof.transcript();
+            is_about_it
+                && exchange.is_ok_and(|bridge| {
+                    let (at, by) = (order.at, *by);
+                    let standing = Standing {
+                        at,
+                        by,
+                        gone,
+                        bridge,
+                    };
+                    standing.is_by(&proof.ours.card, signature)
+                })
+        })
+    }
+
+    fn receiver(&self, machine: MachineId) -> Option<&Bridge> {
+        let bridge = self.body.bridges.get(self.find(machine)?)?;
+        let is_one = bridge.waiting_since.is_none() && bridge.theirs.role == KeptRole::Receives;
+        (is_one && self.role() == Role::Controls).then_some(bridge)
+    }
+
+    pub fn keep_to_deliver(
+        &mut self,
+        from: MachineId,
+        order: &ToDeliver,
+    ) -> Result<(), RosterError> {
+        self.settle()?;
+        let Stand { by, gone, .. } = order.stand;
+        let is_theirs = by == from && gone != from && gone != order.at;
+        if !is_theirs || !self.controllers().contains(&from) {
+            return Err(RosterError::Tampered);
+        }
+        self.receiver(order.at).ok_or(RosterError::NotThere)?;
+        let mut next = self.body.clone();
+        next.has_to_deliver(order.clone());
+        let theirs = next.to_deliver.iter().filter(|it| it.stand.by == from);
+        if theirs.count() > MOST_TO_DELIVER {
+            return Err(RosterError::TooMany);
+        }
+        if next == self.body {
+            return Ok(());
+        }
+        self.write(next)
+    }
+
+    pub fn to_deliver(&self, machine: MachineId) -> Vec<ToDeliver> {
+        let ours = self.keys.identity();
+        let is_carrier = self.controllers().contains(&machine);
+        let all = self.body.to_deliver.iter().filter(|it| {
+            let by_us = it.stand.by == ours && it.stand.gone != machine;
+            it.at == machine || (is_carrier && by_us)
+        });
+        all.cloned().collect()
+    }
+
+    pub fn was_delivered(&mut self, order: &ToDeliver) -> Result<(), RosterError> {
+        self.settle()?;
+        let mut next = self.body.clone();
+        next.to_deliver.retain(|it| it != order);
+        if next == self.body {
+            return Ok(());
+        }
+        self.write(next)
     }
 
     pub fn heard(&mut self, from: MachineId, said: &[Notice]) -> Result<(), RosterError> {
@@ -1081,6 +1182,7 @@ impl<K: Keys> Roster<K> {
         let is_single = machines.len() == bridges.len() && names.len() == bridges.len();
         if !is_single
             || body.format != body.needs_format()
+            || (body.role == KeptRole::Receives && !body.to_deliver.is_empty())
             || machines
                 .iter()
                 .any(|it| body.forgotten.contains_key(it) || body.forgotten_by.contains_key(it))
@@ -1124,6 +1226,8 @@ impl<K: Keys> Roster<K> {
         if self.is_unsure || self.is_replaced {
             return Err(RosterError::Disk);
         }
+        let still: BTreeSet<_> = next.bridges.iter().map(Bridge::machine).collect();
+        next.to_deliver.retain(|it| still.contains(&it.at));
         next.format = next.needs_format();
         let counter = self.counter.checked_add(1).ok_or(RosterError::Tampered)?;
         let body = serde_json::to_string(&next).map_err(|_| RosterError::Disk)?;
