@@ -2070,6 +2070,7 @@ dialog > .window-buttons {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  margin-bottom: 10px;
 }
 
 .host-head > .host-title {
@@ -2077,11 +2078,18 @@ dialog > .window-buttons {
   min-width: 0;
 }
 
-.host-row {
+.host-rows {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto auto;
+  column-gap: 12px;
+}
+
+.host-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
+  row-gap: 12px;
   padding: 9px 0;
   border-top: 1px solid var(--divider);
 }
@@ -2091,6 +2099,11 @@ dialog > .window-buttons {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.host-row > .pill,
+.host-row > .session-buttons {
+  justify-self: end;
 }
 
 .host-row > .message-balloon {
