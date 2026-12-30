@@ -11,6 +11,7 @@ use crate::peers::{MachineId, OrderKey};
 
 pub const HEADER: &str = "kiwibridge-host-order-v1";
 pub const FORGET_HEADER: &str = "kiwibridge-host-forget-v1";
+pub const STAND_HEADER: &str = "kiwibridge-host-stand-v1";
 pub const LIST_HEADER: &str = "kiwibridge-host-list-v1";
 pub const MAX_ORDER_BYTES: usize = 32 * 1024;
 pub const MAX_SIGNED_BYTES: usize = 4096;
