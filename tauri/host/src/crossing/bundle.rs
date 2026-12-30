@@ -13,7 +13,7 @@ const HEADER: &[u8] = b"kiwibridge-crossing-v1\n";
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 6;
 const LONGEST_PATH: usize = 400;
-const LEFT_BY_THE_FINDER: &str = ".DS_Store";
+pub const LEFT_BY_THE_FINDER: &str = ".DS_Store";
 const BLOCK: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

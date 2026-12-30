@@ -266,3 +266,15 @@ fn forgetting_goes_on_past_a_state_that_cannot_be_read() {
     assert_eq!(known.phase, Phase::Dead);
     assert!(!ledger.folder_of(&id('b')).join(PARTS).exists());
 }
+
+#[test]
+fn a_new_key_stops_what_was_coming_and_keeps_what_never_arrives() {
+    let place = Place::new();
+    let ledger = place.open();
+    ledger.fate(&id('a'), MAC, AGENT, 100).unwrap();
+    begin(&ledger, &id('b')).unwrap();
+    ledger.stop_receiving(MAC, 101).unwrap();
+    for dead in ['a', 'b'] {
+        assert_eq!(begin(&ledger, &id(dead)).err(), Some(LedgerError::Dead));
+    }
+}

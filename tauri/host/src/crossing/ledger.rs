@@ -425,13 +425,21 @@ impl Ledger {
         })
     }
 
+    pub fn stop_receiving(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
+        self.drop_of(with, false, now)
+    }
+
     pub fn forget(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
+        self.drop_of(with, true, now)
+    }
+
+    fn drop_of(&self, with: MachineId, for_good: bool, now: u64) -> Result<(), LedgerError> {
         let _turn = self.turn();
         self.for_each_readable(|known| {
             if known.with != with {
                 return Ok(());
             }
-            if known.is_unknown() {
+            if for_good && known.is_unknown() {
                 return Ok(fs::remove_dir_all(self.folder_of(&known.id))?);
             }
             if known.phase == Phase::Receiving {
@@ -517,12 +525,12 @@ impl Ledger {
 }
 
 #[cfg(unix)]
-fn sync_folder(folder: &Path) -> io::Result<()> {
+pub fn sync_folder(folder: &Path) -> io::Result<()> {
     File::open(folder)?.sync_all()
 }
 
 #[cfg(not(unix))]
-const fn sync_folder(_folder: &Path) -> io::Result<()> {
+pub const fn sync_folder(_folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
