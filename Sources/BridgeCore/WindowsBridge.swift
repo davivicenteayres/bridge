@@ -2,8 +2,9 @@ import Foundation
 
 public struct BridgeConfig: Sendable {
     public var windowsHost = "windows"
-    public var sshPath = "/usr/bin/ssh"
-    public var scpPath = "/usr/bin/scp"
+    public var road = HomeRoad()
+    public var sshPath: String { road.isOpen ? HomeRoad.ssh : HomeRoad.nowhere }
+    public var scpPath: String { road.isOpen ? HomeRoad.scp : HomeRoad.nowhere }
     public var connectTimeoutSeconds = 4
     public var commandTimeout: Duration = .milliseconds(4500)
     public var historyStore: GameHistoryStore?
@@ -58,7 +59,8 @@ public struct WindowsBridge: Sendable {
         _ host: String, _ command: String, stdin: Data? = nil, timeout: Duration? = nil,
         onLine: (@Sendable (String) -> Void)? = nil
     ) async -> CommandResult {
-        await runner.run(
+        guard config.road.isOpen else { return config.road.refusal }
+        return await runner.run(
             config.sshPath, sshArguments(host, command), stdin: stdin, timeout: timeout ?? config.commandTimeout, onLine: onLine)
     }
 
@@ -66,6 +68,12 @@ public struct WindowsBridge: Sendable {
         let clock = ContinuousClock()
         let start = clock.now
         let checkedAt = Date()
+
+        guard config.road.isOpen else {
+            var closed = BridgeStatus(windows: .unreachable, problems: [HomeRoad.closedLine])
+            closed.checkedAt = checkedAt
+            return closed
+        }
 
         let windows = await BridgeLog.doing(.windows, "status do Windows") {
             await ssh(config.windowsHost, PowerShell.commandLine(Self.statusScript))

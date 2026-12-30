@@ -141,7 +141,8 @@ public struct WindowsFiles: Sendable {
     }
 
     func scp(from source: String, to destination: String) async -> CommandResult {
-        await bridge.runner.run(
+        guard bridge.config.road.isOpen else { return bridge.config.road.refusal }
+        return await bridge.runner.run(
             bridge.config.scpPath,
             ["-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=\(bridge.config.connectTimeoutSeconds)", source, destination],
             timeout: copyTimeout)

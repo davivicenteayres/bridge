@@ -98,6 +98,7 @@ public enum EloRelay {
 public struct ProcessEloTransport: EloTransport {
     let executable: String
     let arguments: [String]
+    var road: HomeRoad?
 
     public init(executable: String, arguments: [String]) {
         self.executable = executable
@@ -105,11 +106,14 @@ public struct ProcessEloTransport: EloTransport {
     }
 
     public static func ssh(_ config: BridgeConfig = BridgeConfig()) -> ProcessEloTransport {
-        ProcessEloTransport(executable: config.sshPath, arguments: EloRelay.sshArguments(config))
+        var transport = ProcessEloTransport(executable: HomeRoad.ssh, arguments: EloRelay.sshArguments(config))
+        transport.road = config.road
+        return transport
     }
 
     public func connect() async -> (any EloPipe)? {
-        ProcessEloPipe.start(executable, arguments)
+        guard road?.isOpen != false else { return nil }
+        return ProcessEloPipe.start(executable, arguments)
     }
 }
 
