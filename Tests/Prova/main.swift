@@ -137,11 +137,11 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     }
     for round in 1...2 {
         going = await step("volta \(round): trabalhar no Windows, com subagente e resultado grande", when: going) {
-            try await crossing.work("KB-W\(round)", id, on: .windows)
+            try await crossing.work(round, id, on: .windows)
         }
         going = await step("volta \(round): vir pro Mac com git por enviar", when: going) { try await crossing.toTheMac(id, round: round) }
         going = await step("volta \(round): trabalhar no Mac, com subagente e resultado grande", when: going) {
-            try await crossing.work("KB-M\(round)", id, on: .mac)
+            try await crossing.work(round, id, on: .mac)
         }
         going = await step("volta \(round): voltar pro Windows com git por enviar", when: going) { try await crossing.toWindows(id, round: round) }
     }
@@ -181,6 +181,7 @@ func prove(_ world: World) async -> Bool {
     return lines.end()
 }
 
+setvbuf(stdout, nil, _IOLBF, 0)
 do {
     let world = try World(try Asked(Array(CommandLine.arguments.dropFirst())))
     exit(await prove(world) ? 0 : 1)

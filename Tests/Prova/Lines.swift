@@ -46,13 +46,13 @@ final class Lines {
     }
 }
 
-func wait(_ limit: Duration, for what: String, until done: () async throws -> Bool) async throws {
+func wait(_ limit: Duration, for what: String, or why: () -> String = { "" }, until done: () async throws -> Bool) async throws {
     var waited: Duration = .zero
     while true {
         let (isDone, took) = try await WallClock.time { try await done() }
         if isDone { return }
         waited += took + .milliseconds(500)
-        try check(waited < limit, "esperei \(Lines.seconds(limit)) e não chegou a \(what)")
+        try check(waited < limit, "esperei \(Lines.seconds(limit)) e não chegou a \(what)\(why())")
         try await Task.sleep(for: .milliseconds(500))
     }
 }
