@@ -204,6 +204,10 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         Wanted::ChoosePhoto { pixels: photo() },
         Wanted::UseAccountPhoto,
         Wanted::RemovePhoto,
+        Wanted::NameComputer {
+            machine: TO,
+            name: "Sala".to_owned(),
+        },
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -353,7 +357,7 @@ fn of_joining() -> Vec<News> {
         ]
         .map(Done::NotDone),
     );
-    ends.push(Done::YouChanged);
+    ends.extend([Done::YouChanged, Done::ComputerNamed]);
     news.extend(
         ends.into_iter()
             .map(|done| News::Ended(Ended::OfAccount(done))),

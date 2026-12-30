@@ -86,7 +86,7 @@ const settled = () => new Promise((done) => setTimeout(done, 5));
 const ofAccounts = new Set(
   [
     "openPage waitsForOther waitsForTheirYes met entered account accountDeletedLater joined",
-    "notDone leftAccount accountChanged accountDeleted givenUp unknown forgot notForgot startAgain switchedAccount youChanged",
+    "notDone leftAccount accountChanged accountDeleted givenUp unknown forgot notForgot startAgain switchedAccount youChanged computerNamed",
   ].flatMap((names) => names.split(" ")),
 );
 const nameIn = (word: unknown): string =>

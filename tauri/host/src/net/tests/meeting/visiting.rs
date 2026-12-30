@@ -7,6 +7,7 @@ use super::*;
 use crate::about_you::{AboutYou, Entered};
 use crate::called::Called;
 use crate::login::Provider;
+use crate::names::Names;
 use crate::photo::{BYTES, Photo};
 use crate::roads::{Addresses, Bridged};
 use crate::visits::{How, Path, Visits};
@@ -286,4 +287,34 @@ async fn another_computer_at_a_remembered_address_gets_nothing() {
         there.card().identity,
         MachineId::new(*other.id().as_bytes())
     );
+}
+
+#[tokio::test]
+async fn the_name_the_person_gives_a_computer_shows_at_once_and_only_while_it_is_there() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let folder = Folder::new();
+    std::fs::create_dir(&folder.0).unwrap();
+    let there = b.keys.identity();
+    let stranger = MachineId::new([9; 32]);
+    let before = Names::at(&folder.0);
+    before.give(stranger, "Antigo").unwrap();
+    a.host.keep_names(before).await;
+    assert_eq!(Names::at(&folder.0).of(stranger), None);
+    let (told, mut hears) = tokio::sync::mpsc::unbounded_channel();
+    let tells = move |what| drop(told.send(what));
+    tokio::spawn(keep_telling(Arc::clone(&a.host), a.bridges.seen(), tells));
+    let own = a.host.listed().await.remove(0).name;
+    for (given, shown) in [("Sala", Some("Sala".to_owned())), ("", own)] {
+        a.host.name_computer(there, given.to_owned()).await.unwrap();
+        let shows = async {
+            while let Some(what) = hears.recv().await {
+                if matches!(&what, ToBridge::Computers(all) if all[0].name == shown) {
+                    return;
+                }
+            }
+        };
+        timeout(SOON, shows).await.unwrap();
+    }
+    let not_there = a.host.name_computer(stranger, "Sala".to_owned()).await;
+    assert_eq!(not_there, Err(crate::account::Why::NotThere));
 }

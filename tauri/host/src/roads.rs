@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
 
+use crate::account;
 use crate::confirm::Role;
 use crate::errands::{self, IsFree, Roads};
 use crate::hands::CoreHands;
@@ -220,7 +221,15 @@ impl Roads for Ways {
     }
 
     async fn forget(&self, machine: MachineId) -> bool {
-        self.host.leave(machine, Leaving::Forgotten).await
+        let has_left = self.host.leave(machine, Leaving::Forgotten).await;
+        if let Some(names) = self.host.names().filter(|_| has_left) {
+            drop(names.give(machine, ""));
+        }
+        has_left
+    }
+
+    async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {
+        self.host.name_computer(machine, name).await
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {

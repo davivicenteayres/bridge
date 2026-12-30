@@ -22,6 +22,7 @@ use bridge_host::launch::{
 };
 use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
+use bridge_host::names::Names;
 use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::photo::{Photo, read_apart};
@@ -186,6 +187,9 @@ async fn serve(
     }
     if let Some(about) = &about {
         host.keep_about_you(Arc::clone(about));
+    }
+    if let Some(folder) = &folder {
+        host.keep_names(Names::at(folder)).await;
     }
     let signs = identity.clone();
     let last_seen = folder.map(|folder| LastSeenAt::read(&folder, here));

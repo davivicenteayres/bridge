@@ -479,6 +479,17 @@
     "errand": 7,
     "what": "removePhoto"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "nameComputer": {
+      "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+      "name": "Sala"
+     }
+    }
+   }
   }
  ],
  "news": [
@@ -1172,6 +1183,14 @@
     "errand": 7,
     "what": {
      "ended": "youChanged"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "computerNamed"
     }
    }
   }

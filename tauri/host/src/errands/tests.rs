@@ -74,6 +74,11 @@ impl Roads for OneRoad {
         machine == THERE
     }
 
+    async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {
+        let is_right = machine == THERE && name == "Sala";
+        is_right.then_some(()).ok_or(account::Why::NotThere)
+    }
+
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
         is_free().then_some(()).ok_or(RosterError::Moving)
     }
@@ -299,4 +304,15 @@ fn each_change_of_the_person_says_how_it_ended() {
     ] {
         assert_eq!(you(Some(&*about), |_| how), end);
     }
+}
+
+#[tokio::test]
+async fn a_name_goes_to_the_computer_the_person_chose() {
+    let (here, there) = pair(false);
+    let bridge = Bridge::of(&here, &there);
+    let names = |machine| json!({"nameComputer": {"machine": machine, "name": "Sala"}});
+    let (bridge, _, ended) = bridge.asks(3, names(THERE)).await;
+    assert_eq!(ended, "computerNamed");
+    let (_bridge, _, ended) = bridge.asks(4, names(HERE)).await;
+    assert_eq!(ended, json!({"notDone": "notThere"}));
 }

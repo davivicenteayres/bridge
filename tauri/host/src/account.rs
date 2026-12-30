@@ -133,6 +133,7 @@ pub enum Done {
     AccountDeleted,
     AccountDeletedLater { at: u64 },
     YouChanged,
+    ComputerNamed,
     Joined { machine: MachineId },
     GivenUp,
     Unknown,
