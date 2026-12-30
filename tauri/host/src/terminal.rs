@@ -138,7 +138,9 @@ pub async fn start_over(place: &Path, screen: &impl Screen) -> Ended {
     if !has_left {
         screen.say("O servidor não respondeu, por isso o antigo ainda aparece na conta.");
     }
-    screen.say("Nos seus outros computadores, escolha Esquecer no antigo.");
+    screen.say(
+        "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
+    );
     screen.say("Para juntar este de novo: bridge-host join");
     Ended::StartedOver
 }
