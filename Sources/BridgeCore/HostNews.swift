@@ -53,6 +53,9 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case codeNotAccepted, codeNotUndone, codeUnread
     case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
     case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
+    case noClaude, noClaudeOnServer, noClaudeHere
+
+    public var isNoClaude: Bool { self == .noClaude || self == .noClaudeOnServer || self == .noClaudeHere }
 }
 
 public enum HostArrival: String, Sendable, Decodable {
@@ -285,7 +288,7 @@ public struct HostCrossing: Sendable, Equatable, Decodable {
 }
 
 public enum HostAccountWhy: String, Sendable, Decodable {
-    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
+    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer, providerClosed
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, wrongNumberThere, otherStopped, incomplete, notAccepted
@@ -320,6 +323,16 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
     public let machines: [Computer]
+}
+
+public struct HostBig: Sendable, Equatable, Decodable {
+    public let bytes: UInt64
+    public let slowUntil: UInt64?
+
+    public init(bytes: UInt64, slowUntil: UInt64? = nil) {
+        self.bytes = bytes
+        self.slowUntil = slowUntil
+    }
 }
 
 public struct HostComputer: Sendable, Equatable, Decodable {
@@ -520,7 +533,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
 public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
-    case isBig(bytes: UInt64)
+    case isBig(HostBig)
     case ordersClaude(HostOrdersAsked)
     case leavesSeat(HostSeat)
     case openPage(url: String)
@@ -531,10 +544,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
 
     private struct Page: Decodable {
         let url: String
-    }
-
-    private struct Big: Decodable {
-        let bytes: UInt64
     }
 
     private struct Goes: Decodable {
@@ -552,7 +561,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
             let goes: Goes = try one.read()
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
-        case "isBig": self = .isBig(bytes: try one.read(Big.self).bytes)
+        case "isBig": self = .isBig(try one.read())
         case "leavesSeat": self = .leavesSeat(try one.read())
         case "ordersClaude": self = .ordersClaude(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)

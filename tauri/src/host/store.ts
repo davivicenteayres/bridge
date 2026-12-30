@@ -27,6 +27,7 @@ import {
   type HostList,
   type HostListed,
   type HostShown,
+  isWithoutClaude,
   type HostSystem,
   type LeftOut,
   type Moved,
@@ -67,6 +68,7 @@ export type HostView = {
   errands: readonly Errand[];
   lists: Readonly<Record<string, HostList>>;
   problems: Readonly<Record<string, string>>;
+  withoutClaude: readonly string[];
   looking: readonly string[];
   twoAwake: readonly string[];
   names: Readonly<Record<string, Who>>;
@@ -204,6 +206,7 @@ const nothing: HostView = {
   errands: [],
   lists: {},
   problems: {},
+  withoutClaude: [],
   looking: [],
   twoAwake: [],
   paths: {},
@@ -497,7 +500,7 @@ export class HostStore {
         const seen =
           read && "code" in read
             ? read.code
-            : { not: noCodeLine(ended, errand.request.on !== null) };
+            : { not: noCodeLine(ended, errand.request.on !== null, errand.shown) };
         const key = codeKey(errand.request.on, errand.request.agent);
         this.put({ codes: { ...this.view.codes, [key]: seen } });
         continue;
@@ -533,6 +536,10 @@ export class HostStore {
       ...(list
         ? { lists: { ...this.view.lists, [machine]: list }, problems }
         : { problems: { ...problems, [machine]: lineOf(errand) } }),
+      withoutClaude: [
+        ...this.view.withoutClaude.filter((one) => one !== machine),
+        ...(isWithoutClaude(errand.ended) ? [machine] : []),
+      ],
     });
     const isAgain = this.lookAgain.delete(machine);
     if (isAgain && !this.isDown && this.watched?.machine === machine) this.look(this.watched);

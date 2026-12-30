@@ -2236,6 +2236,15 @@ dialog > .window-buttons {
   line-height: 1.4;
 }
 
+.host-problem > :first-child {
+  flex: 1 1 20ch;
+}
+
+.host-command {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
 .host-notices {
   max-width: 1040px;
   margin: 0 auto;

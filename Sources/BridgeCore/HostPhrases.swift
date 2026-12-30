@@ -31,11 +31,23 @@ public struct HostShown: Sendable, Equatable {
     private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
 }
 
+public enum HostCommand: String, CaseIterable, Sendable {
+    case allow = "bridge-host allow"
+    case findClaude = "bridge-host find-claude"
+    case join = "bridge-host join"
+
+    public static func within(_ line: String, also: String? = nil) -> String? {
+        let known = allCases.map(\.rawValue) + [also].compactMap(\.self)
+        let found = known.compactMap { one in line.range(of: one, options: .backwards).map { (one, $0.lowerBound) } }
+        return found.max { $0.1 < $1.1 }?.0
+    }
+}
+
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, claude, seat, seatComes }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude, seat, seatComes }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
@@ -116,11 +128,17 @@ public struct HostPhrases: Sendable, Decodable {
             let which: Step = if case .turnOnHere(_, .turnOnAnyway) = request { .askingFirst } else { .asking }
             return fill(steps[which.rawValue], shown)
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
-        case .big(let bytes):
-            let size = (bytes + 1_048_575) / 1_048_576
-            let minutes = max(1, (size + 59) / 60)
+        case .big(let big):
+            let size = (big.bytes + 1_048_575) / 1_048_576
+            let minutes = max(1, ((big.slowUntil == nil ? size : size * 4) + 59) / 60)
             let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
-            return fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
+            let asks = fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
+            guard let until = big.slowUntil else { return asks }
+            let day = Date(timeIntervalSince1970: Double(until)).formatted(
+                .verbatim(
+                    "\(day: .defaultDigits) de \(month: .wide)", locale: Locale(identifier: "pt_BR"), timeZone: .gmt,
+                    calendar: Calendar(identifier: .gregorian)))
+            return asks + " " + fill(steps[Step.slow.rawValue], shown, ["day": day])
         case .claude: return fill(steps[Step.claude.rawValue], shown)
         case .seat(let seat):
             let which: Step = if case .bringHere = request { .seatComes } else { .seat }
@@ -154,7 +172,8 @@ public struct HostPhrases: Sendable, Decodable {
         case .setAside: say(.setAside, shown)
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
-        case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
+        case .refused(let why), .done(.notDone(let why)):
+            why.isNoClaude ? Self.sentence(word(why, shown)) : say(.refused, shown, ["why": word(why, shown)])
         case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
             say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
@@ -206,10 +225,10 @@ public struct HostPhrases: Sendable, Decodable {
         return fill(code[Code.counts.rawValue], HostShown(agent: "", there: ""), ["come": String(change.come), "go": String(change.go)])
     }
 
-    public func noCode(_ ended: HostEnded?, isComing: Bool) -> String {
+    public func noCode(_ ended: HostEnded?, isComing: Bool, _ shown: HostShown) -> String {
         switch ended {
         case .refused(let why) where why != .unsure, .done(.notDone(let why)) where why != .unsure:
-            fill(code[(isComing ? Code.cannotComes : .cannot).rawValue], HostShown(agent: "", there: ""), ["why": word(why)])
+            fill(code[(isComing ? Code.cannotComes : .cannot).rawValue], HostShown(agent: "", there: ""), ["why": word(why, shown)])
         default: code(isComing ? .notSeenComes : .notSeen)
         }
     }
@@ -259,7 +278,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .arrived(.copyAwake): return say(.arrivedCopy, shown, places)
         case .stayed(.twoAwake), .unsettled(.twoAwake): return say(.twoAwake, shown)
         case .stayed(.refused(.stoppedNotBack)):
-            return say(.stayedAsleep, shown, places.merging(["why": word(.stoppedNotBack)]) { $1 })
+            return say(.stayedAsleep, shown, places.merging(["why": word(.stoppedNotBack, shown)]) { $1 })
         case .stayed(let why): return say(.stayed, shown, places.merging(["why": word(why, shown)]) { $1 })
         case .unsettled(let why): return say(.unsettled, shown, ["why": word(why, shown)])
         }
@@ -278,12 +297,14 @@ public struct HostPhrases: Sendable, Decodable {
         fill(ends[end.rawValue], shown, more)
     }
 
-    private func word(_ why: HostWhy) -> String { self.why[why.rawValue] ?? "" }
+    private func word(_ why: HostWhy, _ shown: HostShown) -> String { fill(self.why[why.rawValue], shown) }
+
+    private static func sentence(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() + "." }
 
     private func word(_ because: HostBecause, _ shown: HostShown) -> String {
         let which: Because
         switch because {
-        case .refused(let why): return word(why)
+        case .refused(let why): return word(why, shown)
         case .notConfirmed: which = .notConfirmed
         case .lineLost: which = .lineLost
         case .cancelled: which = .cancelled

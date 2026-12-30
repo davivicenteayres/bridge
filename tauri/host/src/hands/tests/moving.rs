@@ -27,6 +27,7 @@ pub(crate) struct Agent {
     pub(crate) version: &'static str,
     pub(crate) blocks: Option<PathBuf>,
     pub(crate) no_seat: Option<&'static str>,
+    pub(crate) has_claude: bool,
 }
 
 pub(crate) struct There {
@@ -89,6 +90,7 @@ impl There {
             version: "2.1.358 (Claude Code)",
             blocks: None,
             no_seat: None,
+            has_claude: true,
         }));
         Self::with(place, agent)
     }
@@ -122,6 +124,9 @@ impl There {
             }
             if call.executable == "/opt/kiwi" {
                 return CommandResult::success(now.seats.clone());
+            }
+            if !now.has_claude {
+                return CommandResult::failure(127, "");
             }
             if has("--version") {
                 return CommandResult::success(now.version);

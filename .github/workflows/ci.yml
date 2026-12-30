@@ -10,6 +10,10 @@ on:
         description: Rodar também o job do Mac. Sem ele é um ensaio, que não vale pra merge
         type: boolean
         default: true
+      accounts:
+        description: O servidor de contas do instalador do Windows, como https://bridge.exemplo.com. Fica à vista no log. Vazio, o app sai sem login
+        type: string
+        default: ''
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -215,6 +219,11 @@ jobs:
           bun --version
       - name: packages
         run: bun install --frozen-lockfile
+      - name: the accounts server this installer talks to, when asked for by hand
+        if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''
+        env:
+          ACCOUNTS: ${{ inputs.accounts }}
+        run: ../scripts/ci-accounts.sh "$ACCOUNTS" >>"$GITHUB_ENV"
       - name: the tunnel program, beside the app in the installer
         run: ../scripts/stage-host.sh
       - name: build the app
@@ -353,10 +362,10 @@ jobs:
         run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
       - name: test
         run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
+      - name: fifty connections, weighed
+        run: cargo test -p bridge-relay --lib --locked fifty -- --ignored --nocapture
       - name: the accounts server and its front door keep nobody in the log
         run: ../scripts/test-accounts-log.sh
-      - name: the accounts server and its front door as services
-        run: ../scripts/test-accounts-service.sh
       - name: the test order key never builds in release
         run: ../scripts/check-test-key.sh
       - name: without a bridge it opens nothing, and it never opens as root
@@ -654,9 +663,17 @@ jobs:
             echo "Cada aba no claro e no escuro, a Bridge do Mac à esquerda e a do Windows à direita: [prints-pairs-${SMOKE_SHA}](${PAIRS_URL})"
           } >>"$GITHUB_STEP_SUMMARY"
 
+  server:
+    name: server
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    uses: ./.github/workflows/server.yml
+    with:
+      cache: true
+
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, server]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

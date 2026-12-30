@@ -542,13 +542,10 @@ impl Core {
     }
 
     async fn someone_else_in(&self, folder: &str, agent: &str) -> Result<bool, Why> {
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Err(Why::ListUnread);
-        }
+        let sessions = self.sessions().await?;
         let real = |path: &str| fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
         let folder = real(folder);
-        Ok(list.sessions.iter().any(|one| {
+        Ok(sessions.iter().any(|one| {
             one.is_alive()
                 && one.session_id.as_deref() != Some(agent)
                 && real(&one.cwd).starts_with(&folder)

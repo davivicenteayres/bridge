@@ -1110,6 +1110,7 @@ if ($Demo) {
       @{ Word = "hubStuckAll"; Says = "Ligar aqui mesmo assim" },
       @{ Word = "hubBig"; Says = "Continuar" },
       @{ Word = "hubSeat"; Says = "fica fora do canal" },
+      @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },

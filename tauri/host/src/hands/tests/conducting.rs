@@ -271,6 +271,24 @@ async fn whatever_is_lost_and_whoever_closes_there_are_never_two_awake() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_move_says_which_of_the_two_has_no_claude() {
+    for (brings, lacks_here, why) in [
+        (false, false, Why::NoClaude),
+        (true, false, Why::NoClaude),
+        (false, true, Why::NoClaudeHere),
+        (true, true, Why::NoClaudeHere),
+    ] {
+        let (here, there) = pair(brings);
+        let lacks = if lacks_here { &here } else { &there };
+        lacks.agent().has_claude = false;
+        let moved = go(&here, &Wire::new(&there, None), brings).await;
+        let case = format!("{brings} {lacks_here}");
+        assert_eq!(moved, Moved::Stayed(Because::Refused(why)), "{case}");
+        check(&here, &there, moved, brings, &case);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_box_that_is_cancelled_leaves_the_agent_where_it_was() {
     for brings in [false, true] {
         let (here, there) = pair(brings);

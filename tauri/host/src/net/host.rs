@@ -745,7 +745,8 @@ impl Host {
             };
             match answer {
                 Reply::Words(answer) => send.write_all(&words(&answer)?).await.ok()?,
-                Reply::Piece(piece) => {
+                Reply::Piece(mut piece) => {
+                    piece.truncate(super::most_in_a_piece(connection));
                     send.write_all(&[MARK]).await.ok()?;
                     timeout(PIECE_PATIENCE, send.write_all(&piece))
                         .await

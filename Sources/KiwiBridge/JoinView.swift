@@ -43,6 +43,8 @@ struct JoinView: View {
         .preference(key: QuietFooter.self, value: true)
     }
 
+    private static let onLinux = "Num Linux, escreva bridge-host join no terminal dele."
+
     @ViewBuilder private var step: some View {
         switch joining {
         case .calling:
@@ -53,7 +55,8 @@ struct JoinView: View {
             icons("laptopcomputer", "pc")
             title("Abra “Juntar computador” no outro também")
             line("Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.")
-            line(Text("Num Linux, escreva `bridge-host join` no terminal dele.")).scaledFont(.callout)
+            WithCommand(Self.onLinux).fixedSize(horizontal: false, vertical: true).scaledFont(.callout)
+            CopyCommand(Self.onLinux)
             cancel(until: nil)
         case .numbers(let meeting): JoinNumbers(meeting: meeting, acts: acts)
         case .confirming(let meeting, let typed):

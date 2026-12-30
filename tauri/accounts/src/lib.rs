@@ -20,4 +20,5 @@ pub mod providers;
 pub mod request;
 pub mod settings;
 mod shelf;
+pub mod usage;
 pub mod web;

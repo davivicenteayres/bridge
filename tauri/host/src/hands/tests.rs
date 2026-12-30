@@ -176,6 +176,46 @@ async fn a_list_that_cannot_be_read_is_not_an_empty_one() {
 }
 
 #[tokio::test]
+async fn a_computer_without_claude_says_so_to_whoever_asks() {
+    for (restarts, why) in [(false, Why::NoClaude), (true, Why::NoClaudeOnServer)] {
+        let runner = Arc::new(FakeRunner::new(|_: &Call| CommandResult::failure(127, "")));
+        let host = ClaudeHost::new(Computer::Mac, None);
+        let place = Place::new();
+        place.with_choices();
+        let hands = CoreHands::with(
+            Sessions::new(host, runner.clone()),
+            Kiwi::new(None, runner),
+            Box::new(|| Ok(None)),
+            shelf(&place),
+            restarts,
+            Moves::Off,
+        );
+        let which = serde_json::json!({ "agent": WORKING }).to_string();
+        let opening = serde_json::json!({
+            "preset": "docs", "project": "side-project", "name": "b1", "message": "",
+        });
+        let saying = serde_json::json!({ "agent": WORKING, "text": "olá" }).to_string();
+        for (action, data) in [
+            (Action::Agents, ""),
+            (Action::Stop, which.as_str()),
+            (Action::Open, opening.to_string().as_str()),
+            (Action::Message, saying.as_str()),
+        ] {
+            let told = hands.act(MAC, action, data, &|| true).await;
+            assert_eq!(told, Outcome::NotDone(why), "{action:?}");
+            let here = hands.does(MAC, action, data, &|| true).await;
+            assert_eq!(here, Outcome::NotDone(Why::NoClaudeHere), "{action:?}");
+        }
+    }
+}
+
+#[test]
+fn a_reason_from_a_newer_bridge_is_a_general_one() {
+    let told: Outcome = serde_json::from_str(r#"{"notDone":"somethingNew"}"#).unwrap();
+    assert_eq!(told, Outcome::NotDone(Why::Failed));
+}
+
+#[tokio::test]
 async fn only_an_agent_that_runs_without_a_terminal_is_stopped() {
     let desk = Desk::usual();
     for (agent, why) in [

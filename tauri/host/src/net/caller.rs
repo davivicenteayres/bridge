@@ -6,8 +6,8 @@ use tokio::time::{Instant, sleep, timeout};
 
 use super::frame::{Frame, MARK};
 use super::{
-    ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, machine_of_address,
-    stays_in,
+    ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, is_direct_now, machine_of,
+    machine_of_address, stays_in,
 };
 use crate::about_you::{Stamp, Told};
 use crate::called::Called;
@@ -172,12 +172,8 @@ impl Caller {
     }
 
     pub async fn is_direct(&self) -> bool {
-        let is_direct = || {
-            let paths = self.connection.paths();
-            paths.iter().any(|path| path.is_selected() && path.is_ip())
-        };
         let until = Instant::now() + DIRECT_PATIENCE;
-        while !is_direct() {
+        while !is_direct_now(&self.connection) {
             if Instant::now() >= until || self.connection.close_reason().is_some() {
                 return false;
             }

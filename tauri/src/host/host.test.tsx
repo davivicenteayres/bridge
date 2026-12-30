@@ -21,6 +21,8 @@ import {
   type CodeSeen,
 } from "./store.ts";
 import {
+  noPresetsLine,
+  commandIn,
   clean,
   endLine,
   leftLines,
@@ -141,6 +143,18 @@ test("both Bridges say the same words for everything the host says of an agent",
     })),
   );
   expect(JSON.parse(JSON.stringify(written))).toEqual(cases);
+});
+
+test("the command to copy is always one of ours, whatever the computer is called", () => {
+  const there = "`rm -rf ~` bridge-host join";
+  expect(commandIn(noPresetsLine("linux", there))).toBe("bridge-host allow");
+  expect(commandIn(noPresetsLine("windows", "Torre"))).toBeNull();
+  const lacks = endLine(
+    { refused: "noClaudeOnServer" },
+    { kind: "agents", on },
+    shownAs("", there),
+  );
+  expect(commandIn(lacks)).toBe("bridge-host find-claude");
 });
 
 test("requests go out as the host reads them", () => {
@@ -422,9 +436,15 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
   await store.ask({ kind: "bringHere", on, agent, landing }, shown);
   const errand = () => store.read().errands[0];
   const number = errand()?.number ?? 0;
-  store.hear({ kind: "news", errand: number, what: { isBig: 6291456 } });
-  expect(errand()?.step).toEqual({ big: 6291456 });
-  expect(stepLine({ big: 62914560 }, { kind: "agents", on }, shown)).toContain("de 1 minuto.");
+  store.hear({
+    kind: "news",
+    errand: number,
+    what: { isBig: { bytes: 6291456, slowUntil: null } },
+  });
+  expect(errand()?.step).toEqual({ big: { bytes: 6291456, slowUntil: null } });
+  expect(
+    stepLine({ big: { bytes: 62914560, slowUntil: null } }, { kind: "agents", on }, shown),
+  ).toContain("de 1 minuto.");
   store.goesOn(number);
   expect(wentOn).toEqual([number]);
   expect(errand()?.step).toBe("asking");
@@ -441,6 +461,8 @@ test("a seat that was not held says how to free it, with its names", async () =>
   end(1, { moved: { stayed: { refused: "seatNotHeld" } } });
   expect(line()).toContain(`por isso não o parei. Se ele ficar mudo no canal, rode “${release}”`);
   expect(line()).not.toContain("{");
+  expect(commandIn(line(), store.read().errands[0]?.seat?.release)).toBe(release);
+  expect(commandIn(line())).toBeNull();
 });
 
 test("a stuck agent has its button, that goes away while it is asked", async () => {
@@ -542,7 +564,7 @@ test("the line says first what waits for the person, then what goes, what ended 
   expect(doing()).toBe("waits");
   store.hear({ kind: "confirming", errand: 2, isOpen: false });
   expect(doing()).toBe("going");
-  store.hear({ kind: "news", errand: 1, what: { isBig: 94371840 } });
+  store.hear({ kind: "news", errand: 1, what: { isBig: { bytes: 94371840, slowUntil: null } } });
   expect(doing()).toBe("waits");
   store.goesOn(1);
   end(1, { moved: { arrived: "awake" } });
@@ -579,6 +601,11 @@ test("the sheet looks at the code, and what goes is what was shown", async () =>
   expect(store.read().codes[codeKey(on, agent)]).toEqual({
     not: "Só a conversa vem: a pasta desse projeto não tem Git nesse computador.",
   });
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  end(3, { refused: "noClaudeOnServer" });
+  const lacks = store.read().codes[codeKey(on, agent)];
+  expect(lacks).toEqual({ not: expect.stringContaining("Claude em “Servidor”") });
 });
 
 const field = (it: CodeSeen, hasFolder: boolean, takes = true) =>
@@ -692,4 +719,29 @@ test("what orders Claude shows the lines that change, with nothing hidden", () =
   expect(html).not.toContain("primary");
   expect(untilLastMinute(600, 1000, 1000)).toBe(540_000);
   expect(untilLastMinute(600, 0, 700_000)).toBe(0);
+});
+
+test("without Claude there, nothing opens or goes, even with an older list in sight", async () => {
+  const { store, end } = fakeDesk();
+  const here = {
+    agents: [{ sessionId: agent, name: "docs-1" }],
+    presets: demoList.presets,
+    projects: [],
+  };
+  const off = () =>
+    renderToStaticMarkup(
+      <HostPanel computer={computer} store={store} here={here as never} />,
+    ).split("disabled").length - 1;
+  const looks: [Ended, number][] = [
+    [{ agents: demoList }, 0],
+    [{ refused: "noClaudeOnServer" }, 2],
+    [{ agents: demoList }, 0],
+  ];
+  for (const [at, [ended, howMany]] of looks.entries()) {
+    store.look(computer);
+    await settled();
+    end(at + 1, ended);
+    expect(store.read().lists[on]).toEqual(demoList);
+    expect(off()).toBe(howMany);
+  }
 });

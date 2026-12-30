@@ -42,7 +42,8 @@ async fn cross(brings: bool, cuts: bool) {
     let (here, there) = pair(brings);
     let house = house_of(&there).await;
     let road = road(&house).await;
-    crossed([&here, &there], brings, cuts, &house, &road).await;
+    let step = crossed([&here, &there], brings, cuts, &house, &road).await;
+    assert_eq!(step, PIECE as u64);
 }
 
 pub(super) async fn crossed(
@@ -51,7 +52,7 @@ pub(super) async fn crossed(
     cuts: bool,
     house: &House,
     road: &Road<TestKey, TestKey>,
-) {
+) -> u64 {
     let (from, to) = if brings { (there, here) } else { (here, there) };
     let lines = house.host.lines_so_far();
     let talk = long_talk();
@@ -91,6 +92,9 @@ pub(super) async fn crossed(
     assert!(seen.lock().unwrap().len() >= 4);
     let lines = house.host.lines_so_far() - lines;
     assert_eq!(lines > 1, cuts, "{brings} {cuts}");
+    let seen = seen.into_inner().unwrap();
+    let steps = seen.windows(2).map(|it| it[1].saturating_sub(it[0]));
+    steps.max().unwrap()
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@ public struct HostErrand: Sendable, Equatable {
         case asking
         case confirming
         case going(at: UInt64, of: UInt64)
-        case big(bytes: UInt64)
+        case big(HostBig)
         case claude(HostOrdersAsked, since: Date)
         case seat(HostSeat)
     }
@@ -97,7 +97,7 @@ public struct HostErrands: Sendable, Equatable {
             }
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
-        case .news(let number, .isBig(let bytes)): change(number) { $0.step = .big(bytes: bytes) }
+        case .news(let number, .isBig(let big)): change(number) { $0.step = .big(big) }
         case .news(let number, .leavesSeat(let seat)): change(number) { ($0.step, $0.seat) = (.seat(seat), seat) }
         case .news(let number, .ordersClaude(let asked)): change(number) { $0.step = .claude(asked, since: .now) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }

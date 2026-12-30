@@ -130,6 +130,7 @@ import Testing
             errands.hear(.news(errand: 1, .ended(.moved(.stayed(.refused(why))))))
             let line = try #require(phrases.end(errands.inSight[0]))
             #expect(line.contains("rode “\(release)” no computador dele") == (hasSeat && why == .seatNotHeld))
+            #expect(HostCommand.within(line, also: errands.inSight[0].seat?.release) == (hasSeat && why == .seatNotHeld ? release : nil))
             #expect(line.hasSuffix(".") && !line.contains("{"))
         }
     }
@@ -215,8 +216,8 @@ import Testing
         errands.add(1, send, shown)
         errands.goesOn(1)
         #expect(errands.inSight[0].step == .asking)
-        errands.hear(.news(errand: 1, .isBig(bytes: 6_291_456)))
-        #expect(errands.inSight[0].step == .big(bytes: 6_291_456))
+        errands.hear(.news(errand: 1, .isBig(HostBig(bytes: 6_291_456))))
+        #expect(errands.inSight[0].step == .big(HostBig(bytes: 6_291_456)))
         errands.goesOn(1)
         #expect(errands.inSight[0].step == .asking)
     }

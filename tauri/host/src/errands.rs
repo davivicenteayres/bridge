@@ -139,6 +139,8 @@ pub enum News {
     OpensWithout(LeftOut),
     IsBig {
         bytes: u64,
+        #[serde(rename = "slowUntil")]
+        slow_until: Option<u64>,
     },
     LeavesSeat(SeatLeft),
     OrdersClaude {
@@ -265,8 +267,14 @@ async fn done(
         opens_without: &|left_out| news(News::OpensWithout(left_out)),
         big: crate::hands::BIG,
         goes_big: &|bytes| {
-            news(News::IsBig { bytes });
-            Box::pin(wish.is_told_to_go_on())
+            Box::pin(async move {
+                let slow_until = match people {
+                    Some(people) => people.account.slow_until().await,
+                    None => None,
+                };
+                news(News::IsBig { bytes, slow_until });
+                wish.is_told_to_go_on().await
+            })
         },
         leaves_seat: &|seat| {
             news(News::LeavesSeat(seat));

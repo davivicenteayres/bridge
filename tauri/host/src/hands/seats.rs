@@ -196,11 +196,12 @@ impl Core {
         if waiting.is_empty() {
             return Vec::new();
         }
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Vec::new();
-        }
-        let awake = list.sessions.into_iter().filter(Session::is_alive);
+        let awake = self
+            .sessions()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(Session::is_alive);
         awake
             .filter_map(|session| {
                 let agent = session.session_id.as_ref()?;

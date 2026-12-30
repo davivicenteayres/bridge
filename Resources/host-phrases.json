@@ -32,6 +32,7 @@
     "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide.",
     "seat": "“{agent}” está no canal “{channel}” como @{handle}. Em {there}, fica fora do canal. O lugar dele fica guardado aqui e volta com ele.",
     "seatComes": "“{agent}” está no canal “{channel}” como @{handle}. Aqui, fica fora do canal. O lugar dele fica guardado em {there} e volta com ele.",
+    "slow": "Você usou a passagem pela internet mais do que o normal este mês. Até {day}, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual.",
     "claude": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
   },
   "code": {
@@ -199,6 +200,9 @@
     "crossingClosed": "essa mudança já acabou",
     "crossingsUnread": "não consegui ler o registro das mudanças",
     "failed": "algo falhou nesse computador",
-    "notYet": "a Bridge desse computador ainda não sabe fazer isso"
+    "notYet": "a Bridge desse computador ainda não sabe fazer isso",
+    "noClaude": "instale o Claude Code em “{there}” e tente de novo",
+    "noClaudeOnServer": "não achei o Claude em “{there}”. Rode bridge-host find-claude no terminal dele",
+    "noClaudeHere": "instale o Claude Code neste computador e tente de novo"
   }
 }

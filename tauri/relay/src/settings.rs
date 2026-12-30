@@ -8,12 +8,15 @@ use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
+use crate::gate::Speeds;
+
 pub struct Settings {
     pub url: RelayUrl,
     pub accounts: String,
     pub port: u16,
     pub key: [u8; 32],
     pub tls: ServerConfig,
+    pub speeds: Speeds,
 }
 
 impl Settings {
@@ -25,6 +28,11 @@ impl Settings {
             let port = var(name).and_then(|it| it.parse::<u16>().ok());
             port.filter(|it| *it != 0).ok_or(name)
         };
+        let speed = |name: &'static str| {
+            let kilobytes = var(name).and_then(|it| it.parse::<u32>().ok());
+            let kilobytes = kilobytes.filter(|it| *it != 0).ok_or(name)?;
+            Ok::<_, &'static str>(u64::from(kilobytes) * 1024)
+        };
         let secrets = PathBuf::from(var("CREDENTIALS_DIRECTORY").ok_or("CREDENTIALS_DIRECTORY")?);
         let host = url.host_str().ok_or("KB_ORIGIN")?.to_owned();
         Ok(Self {
@@ -32,6 +40,10 @@ impl Settings {
             port: port("KB_RELAY_PORT")?,
             key: key(&secrets.join("relay-key")).ok_or("relay-key")?,
             tls: tls(&secrets, &host).ok_or("certificates")?,
+            speeds: Speeds {
+                total: speed("KB_RELAY_TOTAL_KB")?,
+                slow: speed("KB_RELAY_SLOW_KB")?,
+            },
             url,
         })
     }

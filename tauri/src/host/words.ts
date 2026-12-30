@@ -114,7 +114,7 @@ export type Ended =
 export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
-  | { isBig: number }
+  | { isBig: Big }
   | { ordersClaude: OrdersAsked }
   | { leavesSeat: Seat }
   | { ended: Ended };
@@ -135,11 +135,13 @@ export type Request =
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
+export type Big = { bytes: number; slowUntil: number | null };
+
 export type Step =
   | "asking"
   | "confirming"
   | { at: number; of: number }
-  | { big: number }
+  | { big: Big }
   | { claude: OrdersAsked; since: number }
   | { seat: Seat };
 export type HostShown = { agent: string; there: string };
@@ -462,6 +464,12 @@ export function readComputers(value: unknown): HostListed[] {
   });
 }
 
+function big(value: unknown): Big {
+  const read = fields(value);
+  const until = read["slowUntil"];
+  return { bytes: count(read["bytes"]), slowUntil: until === null ? null : count(until) };
+}
+
 export function readNews(value: unknown): News {
   const [name, inside] = one(value);
   switch (name) {
@@ -470,7 +478,7 @@ export function readNews(value: unknown): News {
       return { goes: { at: count(read["at"]), of: count(fields(read["total"])["bytes"]) } };
     }
     case "isBig":
-      return { isBig: count(fields(inside)["bytes"]) };
+      return { isBig: big(inside) };
     case "leavesSeat": {
       const seat = fields(inside);
       return {
@@ -525,6 +533,8 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
 
 const { steps, ends, leftOut: left, because: reasons } = bundled;
 
+const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
+
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
   const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
@@ -536,10 +546,13 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
     return fill(line, shown, { channel: clean(channel), handle: clean(handle) });
   }
   if ("big" in step) {
-    const size = Math.ceil(step.big / 1048576);
-    const minutes = Math.max(1, Math.ceil(size / 60));
+    const { bytes, slowUntil } = step.big;
+    const size = Math.ceil(bytes / 1048576);
+    const minutes = Math.max(1, Math.ceil((slowUntil === null ? size : size * 4) / 60));
     const time = minutes === 1 ? "1 minuto" : `${minutes} minutos`;
-    return fill(steps.big, shown, { size: String(size), time });
+    const asks = fill(steps.big, shown, { size: String(size), time });
+    if (slowUntil === null) return asks;
+    return `${asks} ${fill(steps.slow, shown, { day: day.format(slowUntil * 1000) })}`;
   }
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {
@@ -564,7 +577,9 @@ export function leftLines(
 export const another = "outro computador";
 
 function becauseWords(value: Because, shown: HostShown): string {
-  return typeof value === "string" ? fill(reasons[value], shown) : bundled.why[value.refused];
+  return typeof value === "string"
+    ? fill(reasons[value], shown)
+    : fill(bundled.why[value.refused], shown);
 }
 
 function movedLine(moved: Moved, request: Request, shown: HostShown): string {
@@ -601,6 +616,11 @@ function hereLine(here: HereNow, shown: HostShown): string {
   }
 }
 
+const withoutClaude = new Set<Why>(["noClaude", "noClaudeOnServer", "noClaudeHere"]);
+
+export const isWithoutClaude = (end: Ended | null) =>
+  typeof end === "object" && end !== null && "refused" in end && withoutClaude.has(end.refused);
+
 export function endLine(end: Ended, request: Request, shown: HostShown): string {
   if (typeof end === "string") {
     if (end === "unsure" && isLook(request)) return fill(ends.notAnswered, shown);
@@ -610,7 +630,10 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
   if ("here" in end) return hereLine(end.here, shown);
   if ("refused" in end) {
     if (end.refused === "unsure") return fill(ends.unsure, shown);
-    return fill(ends.refused, shown, { why: bundled.why[end.refused] });
+    const words = fill(bundled.why[end.refused], shown);
+    if (withoutClaude.has(end.refused))
+      return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}.`;
+    return fill(ends.refused, shown, { why: words });
   }
   if ("stopped" in end) {
     if (end.stopped.seatStuck) return fill(ends.stoppedSeat, shown);
@@ -660,12 +683,12 @@ export function codeLines(there: HostCode, isComing: boolean): string[] {
   ];
 }
 
-export function noCodeLine(end: Ended | null, isComing: boolean): string {
+export function noCodeLine(end: Ended | null, isComing: boolean, shown: HostShown): string {
   const refused = typeof end === "object" && end !== null && "refused" in end ? end.refused : null;
   if (refused === null || refused === "unsure")
     return isComing ? codeWords.notSeenComes : codeWords.notSeen;
   const cannot = isComing ? codeWords.cannotComes : codeWords.cannot;
-  return fill(cannot, nobody, { why: bundled.why[refused] });
+  return fill(cannot, nobody, { why: fill(bundled.why[refused], shown) });
 }
 
 export const ordersLine = (request: Request, shown: HostShown): string =>
@@ -685,6 +708,14 @@ export const visible = (value: string): string =>
 
 export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
+
+const commands = ["bridge-host allow", "bridge-host find-claude", "bridge-host join"];
+
+export const commandIn = (line: string, also: string | null = null): string | null =>
+  [...commands, ...(also === null ? [] : [also])]
+    .map((command) => ({ command, at: line.lastIndexOf(command) }))
+    .filter(({ at }) => at >= 0)
+    .toSorted((before, after) => after.at - before.at)[0]?.command ?? null;
 
 export const noPresetsLine = (system: HostSystem | null, there: string) =>
   fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));

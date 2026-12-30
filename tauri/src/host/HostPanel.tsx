@@ -1,4 +1,5 @@
 import { CodeField, Field, ReadOrders } from "./HostCode.tsx";
+import { CopyCommand, WithCommand } from "./Command.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
@@ -79,9 +80,10 @@ function ErrandCard({
     <Glass className="host-errand">
       <p role="status" className={over && !isGood(errand) ? "host-warning" : undefined}>
         {over ? (isGood(errand) ? "✓ " : "⚠ ") : ""}
-        {lineOf(errand)}
+        <WithCommand line={lineOf(errand)} also={errand.seat?.release ?? null} />
       </p>
       <div className="host-errand-acts">
+        <CopyCommand line={lineOf(errand)} also={errand.seat?.release ?? null} />
         {!over && typeof step === "object" && "claude" in step ? (
           <ReadOrders
             asked={step.claude}
@@ -623,7 +625,7 @@ function OnePanel({
   const isLooking = view.looking.includes(machine);
   const noPresets =
     list?.presets.length === 0 ? noPresetsLine(computer.system ?? null, computer.name) : null;
-  const cannot = !list || noPresets !== null;
+  const cannot = !list || noPresets !== null || view.withoutClaude.includes(machine);
   const mine = here.agents.length > 0 ? null : "Nenhum agente daqui pode ir agora";
   return (
     <div className="host-panel">
@@ -683,8 +685,9 @@ function OnePanel({
         {problem ? (
           <div className="host-problem">
             <span className="host-warning" role="status">
-              ⚠ {problem}
+              ⚠ <WithCommand line={problem} />
             </span>
+            <CopyCommand line={problem} />
             {cut === null ? (
               <button
                 type="button"
@@ -697,7 +700,14 @@ function OnePanel({
             ) : null}
           </div>
         ) : null}
-        {noPresets ? <p className="secondary">{noPresets}</p> : null}
+        {noPresets ? (
+          <div className="host-problem">
+            <span className="secondary">
+              <WithCommand line={noPresets} />
+            </span>
+            <CopyCommand line={noPresets} />
+          </div>
+        ) : null}
         {list && list.agents.length > 0 ? (
           <ul className="host-rows">
             {list.agents.map((agent) => (

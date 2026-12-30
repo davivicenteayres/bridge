@@ -180,6 +180,24 @@ struct HostPanelTests {
         #expect(model.lookProblems[computer.machine] == nil && height() == before)
     }
 
+    @Test("sem o Claude no outro, não se abre nem se leva nada, mesmo com a lista antiga à vista")
+    func nothingOpensWithoutClaude() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let presets = [HostAgentList.Preset(id: "docs", name: "Docs", skipsPermissions: false)]
+        let list = HostAgentList(agents: [], leftOut: 0, presets: presets, projects: [], lastMessages: [])
+        let panel = HostPanel(computer: computer, model: model, mine: [], presetsHere: [], projectsHere: [])
+        #expect(!panel.canOpen)
+        for (at, (ended, opens)) in [
+            (HostEnded.done(.agents(list)), true), (.done(.notDone(.noClaudeOnServer)), false), (.done(.agents(list)), true), (.noRoad, true),
+        ].enumerated() {
+            model.look(at: computer)
+            try await asked(desk, at + 1)
+            model.hear(.news(errand: UInt64(at + 1), .ended(ended)))
+            #expect(model.lists[computer.machine] == list && panel.canOpen == opens)
+        }
+    }
+
     @Test("depois de reabrir, o aviso vai buscar os nomes às mudanças guardadas, uma de cada vez")
     func theWarningLearnsItsNames() async throws {
         let desk = CountingDesk()

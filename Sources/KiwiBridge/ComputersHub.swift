@@ -54,7 +54,7 @@ struct HubAround {
 
     @MainActor private func all(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
-            home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), paths: host.paths,
+            home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,
             account: account, standing: standing)
     }
 
@@ -309,7 +309,7 @@ struct ComputersHubDemo: View {
             .task { await host.follow() }
             .task {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
-                guard let shows = demo.shows, shows != .stuck, let server = demo.computers.first else { return }
+                guard let shows = demo.shows, shows != .stuck, shows != .noClaude, let server = demo.computers.first else { return }
                 host.ask(
                     .sendAway(to: server.machine, agent: "9", HostLanding(name: "side-project-b1", preset: "builder")),
                     HostShown(agent: "side-project-b1", there: "Servidor"))

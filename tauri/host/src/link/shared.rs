@@ -95,15 +95,40 @@ fn a_new_project_is_written_as_the_guard_writes_it() {
     assert_eq!(serde_json::to_string(&made).unwrap(), written);
 }
 
+struct Names<'a>(&'a mut BTreeSet<&'static str>);
+
+impl<'de> serde::Deserializer<'de> for Names<'_> {
+    type Error = serde::de::value::Error;
+
+    fn deserialize_any<V: serde::de::Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
+        Err(serde::de::Error::custom("only an enum has names"))
+    }
+
+    fn deserialize_enum<V: serde::de::Visitor<'de>>(
+        self,
+        _: &'static str,
+        names: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.0.extend(names);
+        self.deserialize_any(visitor)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
+        unit unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
+    }
+}
+
 #[test]
 fn every_refusal_has_a_phrase_and_every_phrase_a_refusal() {
     let phrases = include_str!("../../../../Resources/host-phrases.json");
     let phrases: Value = serde_json::from_str(phrases).unwrap();
     let phrases = phrases["why"].as_object().unwrap().keys();
     let phrases: BTreeSet<&str> = phrases.map(String::as_str).collect();
-    let all = serde_json::from_str::<crate::hands::Why>("\"nobody\"").unwrap_err();
-    let all = all.to_string();
-    let refusals: BTreeSet<&str> = all.split('`').skip(3).step_by(2).collect();
+    let mut refusals = BTreeSet::from(["failed"]);
+    let told = crate::hands::Why::deserialize(Names(&mut refusals));
+    assert!(told.is_err() && refusals.len() > 1);
     assert_eq!(refusals, phrases);
 }
 
@@ -427,6 +452,10 @@ fn news() -> Vec<News> {
         Ended::Done(Outcome::Said(Said::Queued)),
         Ended::Done(Outcome::Said(Said::QueuedBehindPermission)),
         Ended::Done(Outcome::NotDone(Why::PresetClosed)),
+        Ended::Done(Outcome::NotDone(Why::NoClaude)),
+        Ended::Done(Outcome::NotDone(Why::NoClaudeOnServer)),
+        Ended::Moved(Moved::Stayed(Because::Refused(Why::NoClaudeOnServer))),
+        Ended::Moved(Moved::Stayed(Because::Refused(Why::NoClaudeHere))),
         Ended::NoRoad,
         Ended::NotSent,
         Ended::NotConfirmed,
@@ -452,7 +481,10 @@ fn news() -> Vec<News> {
     });
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
-    news.push(News::IsBig { bytes: 94_371_841 });
+    news.extend([None, Some(1_801_440_000)].map(|slow_until| News::IsBig {
+        bytes: 94_371_841,
+        slow_until,
+    }));
     let line = |sign, text: &str| Line {
         sign,
         text: text.to_owned(),
@@ -504,6 +536,8 @@ fn news() -> Vec<News> {
         someone_else: true,
     })));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
+    let closed = Done::NotDone(account::Why::ProviderClosed);
+    news.push(News::Ended(Ended::OfAccount(closed)));
     news
 }
 
@@ -629,6 +663,7 @@ fn of_account() -> [Done; 11] {
             has_no_owner: false,
             deletes_now: true,
             may_cancel: false,
+            slow_until: None,
             deletion: Some(Deletion { at: 9, asked_by: 2 }),
             not_delivered: vec![2],
             machines: vec![mac, linux],

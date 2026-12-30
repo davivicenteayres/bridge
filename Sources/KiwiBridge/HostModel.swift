@@ -42,6 +42,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var computers: [HostComputer] = []
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
+    private(set) var withoutClaude: Set<HostMachine> = []
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
     private(set) var codes: [HostCodeKey: HostCodeSeen] = [:]
@@ -307,13 +308,15 @@ struct HostWarning: Equatable, Identifiable {
     private func closeLooks() {
         for errand in errands.inSight where errand.request.isLook && errand.isOver {
             if case .code(let machine, let agent) = errand.request {
-                let why = phrases.noCode(errand.ended, isComing: machine != nil)
+                let why = phrases.noCode(errand.ended, isComing: machine != nil, errand.shown)
                 let seen: HostCodeSeen = if case .code(let code) = errand.ended { .seen(code) } else { .not(why) }
                 codes[HostCodeKey(machine: machine, agent: agent)] = seen
                 errands.dismiss(errand.number)
                 continue
             }
             if let machine = errand.request.machine {
+                withoutClaude.remove(machine)
+                if case .done(.notDone(let why)) = errand.ended, why.isNoClaude { withoutClaude.insert(machine) }
                 if case .done(.agents(let list)) = errand.ended {
                     lists[machine] = list
                     lookProblems[machine] = nil
