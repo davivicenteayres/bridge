@@ -52,10 +52,20 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
     async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
         let data = serde_json::to_string(moving).map_err(|_| Lost::Line)?;
         let mut line = self.line.lock().await;
-        let caller = self.dialled(&mut line).await?;
-        let answer = caller
-            .act_confirmed(&self.signer, &self.confirmer, Action::Move, &data)
+        let caller = self.dialled(&mut line).await;
+        let caller = caller.map_err(|_| Lost::NeverSent)?;
+        let order = caller
+            .confirmed(&self.signer, &self.confirmer, Action::Move, &data)
             .await;
+        let order = match order {
+            Ok(order) => order,
+            Err(CallError::NotConfirmed) => return Err(Lost::NotConfirmed),
+            Err(_) => {
+                hang_up(&mut line);
+                return Err(Lost::NeverSent);
+            }
+        };
+        let answer = caller.send(&order).await;
         heard(&mut line, answer)
     }
 
@@ -90,7 +100,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
 fn heard(line: &mut Option<Caller>, answer: Result<Answer, CallError>) -> Result<Outcome, Lost> {
     match answer {
         Ok(Answer::Outcome(outcome)) => Ok(outcome),
-        Err(CallError::NotConfirmed) => Err(Lost::NotConfirmed),
+
         Ok(Answer::NeedsConfirmation | Answer::NeedsPass) => Err(Lost::NotConfirmed),
         Ok(Answer::Refused | Answer::Expired) => Ok(Outcome::NotDone(Why::OrderRefused)),
         _ => {

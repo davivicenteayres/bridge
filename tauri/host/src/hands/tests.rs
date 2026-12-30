@@ -22,7 +22,7 @@ const LIST: &str = r#"[
  {"pid":4243,"cwd":"/Users/dev/code/side-project","kind":"interactive","startedAt":1,"sessionId":"4c86d518-b982-4015-a022-6f47f914e503","name":"side-project-b3"}
 ]"#;
 
-struct Place(PathBuf);
+pub(crate) struct Place(PathBuf);
 
 impl Place {
     fn new() -> Self {
@@ -667,6 +667,6 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
     assert_eq!(told, Outcome::NotDone(Why::Unsure));
 }
 
-mod conducting;
-mod moving;
-mod receiving;
+pub(crate) mod conducting;
+pub(crate) mod moving;
+pub(crate) mod receiving;

@@ -14,7 +14,7 @@ use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
-    Code, Crossing, CrossingId, Holds, LedgerError, Phase, Process, Proof,
+    Code, Crossing, CrossingId, Holds, Landing, LedgerError, Phase, Process, Proof,
 };
 use crate::crossing::parcel::{Incoming, PIECE, PieceError, piece_at};
 use crate::disk::free_bytes;
@@ -54,6 +54,7 @@ pub struct Giving {
 pub enum Following {
     Release { crossing: CrossingId, total: Total },
     Back { crossing: CrossingId },
+    Fits { agent: String, landing: Landing },
     Have { crossing: CrossingId },
     Land { crossing: CrossingId },
     Fate { crossing: CrossingId, agent: String },
@@ -81,6 +82,7 @@ pub enum Followed {
     Back,
     BackAsleep,
     CopyAwake,
+    Fits,
     Have(u64),
     Arrived(Arrival),
     NeverArrives,
@@ -136,6 +138,10 @@ impl Core {
         let followed = match following {
             Following::Release { crossing, total } => self.release(from, &crossing, total).await,
             Following::Back { crossing } => self.back(from, &crossing).await,
+            Following::Fits { agent, landing } => {
+                let fits = self.can_land(&agent, &landing, false).await;
+                fits.map(|()| Followed::Fits)
+            }
             Following::Have { crossing } => self.have(from, &crossing),
             Following::Land { crossing } => self.land(from, &crossing).await,
             Following::Fate { crossing, agent } => self.fate(from, &crossing, &agent).await,
@@ -147,6 +153,7 @@ impl Core {
     }
 
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
+        self.stop_what_was_asked();
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }
@@ -426,7 +433,7 @@ impl Core {
         }
     }
 
-    async fn turn_on(&self, agent: &str) -> Followed {
+    pub(super) async fn turn_on(&self, agent: &str) -> Followed {
         let request = SessionResume {
             session_id: agent.to_owned(),
             folder: None,

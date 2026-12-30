@@ -23,7 +23,7 @@ mod receiving;
 mod shelf;
 mod waiting;
 
-pub use conducting::{Because, Far, Lost, Moved};
+pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, Told};
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
@@ -203,6 +203,7 @@ pub enum Outcome {
     NotDone(Why),
 }
 
+#[derive(Clone)]
 pub struct CoreHands(Arc<Core>);
 
 struct Core {
@@ -626,4 +627,4 @@ fn fitting(mut list: AgentList) -> AgentList {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

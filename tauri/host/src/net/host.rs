@@ -144,6 +144,18 @@ impl Host {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn cut_every_line(&self) {
+        for line in held(&self.open).values() {
+            line.close(NEWER_LINE.into(), b"cut");
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn lines_so_far(&self) -> u64 {
+        self.count.load(Ordering::Relaxed)
+    }
+
     fn hang_up(&self, peer: MachineId) {
         self.guests.remove(peer);
         held(&self.desk).forget(peer);

@@ -111,6 +111,17 @@ impl Caller {
         action: Action,
         data: &str,
     ) -> Result<Answer, CallError> {
+        let order = self.confirmed(signer, confirmer, action, data).await?;
+        self.send(&order).await
+    }
+
+    pub async fn confirmed(
+        &self,
+        signer: &impl OrderSigner,
+        confirmer: &impl Confirmer,
+        action: Action,
+        data: &str,
+    ) -> Result<Order, CallError> {
         self.fits(action, data)?;
         let nonce = self.number().await?;
         let text = confirm_text(self.here, self.there, action, data, &nonce);
@@ -120,7 +131,7 @@ impl Caller {
             .ok_or(CallError::NotConfirmed)?;
         let mut order = self.signed(signer, action, data, nonce)?;
         order.confirmation = Some(Confirmation(confirmation));
-        self.send(&order).await
+        Ok(order)
     }
 
     pub async fn day_pass(

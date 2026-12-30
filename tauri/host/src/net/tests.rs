@@ -25,11 +25,22 @@ use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
-struct TestKey(EcdsaKeyPair);
+struct TestKey(EcdsaKeyPair, Vec<u8>);
 
 impl TestKey {
     fn new() -> Self {
-        Self(EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap())
+        let rng = SystemRandom::new();
+        let bytes = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        Self::of(bytes.as_ref())
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, bytes).unwrap();
+        Self(pair, bytes.to_vec())
+    }
+
+    fn again(&self) -> Self {
+        Self::of(&self.1)
     }
 }
 
@@ -181,6 +192,10 @@ impl House {
     async fn with(rules: Rules) -> Self {
         let worker = Worker::default();
         let work = worker.0.clone();
+        Self::hosting(rules, Box::new(worker), work).await
+    }
+
+    async fn hosting(rules: Rules, worker: Box<dyn Hands>, work: Arc<Work>) -> Self {
         let (mac, key) = (SecretKey::generate(), TestKey::new());
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
@@ -192,7 +207,7 @@ impl House {
         let there = id_of(&identity);
         let host = Host::with(
             Desk::new(there, Role::Controls, peers),
-            Box::new(worker),
+            worker,
             Box::new(|_: &str| {}),
             rules,
         );
@@ -763,3 +778,5 @@ async fn a_piece_nobody_expects_or_too_big_closes_the_line_and_keeps_nothing() {
         assert!(house.work.kept.lock().unwrap().is_empty());
     }
 }
+
+mod road;

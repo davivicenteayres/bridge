@@ -64,6 +64,7 @@ impl Phase {
 #[serde(rename_all = "camelCase")]
 pub enum Proof {
     NeverArrives,
+    NeverSent,
     ThePerson,
 }
 
@@ -142,13 +143,14 @@ impl Crossing {
         self.phase == Phase::Dead && self.total.is_none() && self.landing.is_none()
     }
 
-    pub const fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         match self.phase {
             Phase::Sent => true,
             Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Arrived | Phase::Dead => {
                 self.is_brought && !self.is_told
             }
-            Phase::Paused | Phase::Released | Phase::Back => false,
+            Phase::Back => self.back_by == Some(Proof::ThePerson) && !self.is_told,
+            Phase::Paused | Phase::Released => false,
         }
     }
 }
@@ -490,7 +492,8 @@ impl Ledger {
                 Phase::Paused | Phase::Sent => Hold::Leaving,
                 _ if *hold == Hold::Leaving => Hold::Leaving,
                 Phase::Released => Hold::Left,
-                _ => Hold::Free,
+                Phase::Arrived | Phase::Back => Hold::Free,
+                Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Dead => *hold,
             };
         }
         Ok(holds)

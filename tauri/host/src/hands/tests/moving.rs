@@ -4,48 +4,48 @@ use crate::crossing::bundle::{Total, total_of};
 use crate::crossing::home::{Home, folder_name};
 use crate::crossing::ledger::{Code, CrossingId, Phase};
 
-pub(super) const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
-pub(super) const SHORT: &str = "7d86d518";
+pub(crate) const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
+pub(crate) const SHORT: &str = "7d86d518";
 type Change<'a> = &'a dyn Fn(&mut Agent);
 
 const NO_SEATS: &str = r#"{"version":1,"seats":[]}"#;
 
-pub(super) struct Agent {
-    pub(super) status: Option<&'static str>,
-    pub(super) git: Option<(&'static str, &'static str)>,
-    pub(super) seats: String,
-    pub(super) comes_back: bool,
-    pub(super) can_stop: bool,
-    pub(super) comes_as_copy: bool,
-    pub(super) copy_runs: bool,
-    pub(super) is_listed: bool,
-    pub(super) says_no_room: bool,
-    pub(super) last_words: bool,
+pub(crate) struct Agent {
+    pub(crate) status: Option<&'static str>,
+    pub(crate) git: Option<(&'static str, &'static str)>,
+    pub(crate) seats: String,
+    pub(crate) comes_back: bool,
+    pub(crate) can_stop: bool,
+    pub(crate) comes_as_copy: bool,
+    pub(crate) copy_runs: bool,
+    pub(crate) is_listed: bool,
+    pub(crate) says_no_room: bool,
+    pub(crate) last_words: bool,
 }
 
-pub(super) struct There {
-    pub(super) place: Place,
-    pub(super) agent: Arc<StdMutex<Agent>>,
-    pub(super) runner: Arc<FakeRunner>,
-    pub(super) hands: CoreHands,
-    pub(super) arrivals: Arc<Arrivals>,
-    pub(super) process_stays: Arc<AtomicBool>,
-    pub(super) process_begun: Arc<AtomicU64>,
+pub(crate) struct There {
+    pub(crate) place: Place,
+    pub(crate) agent: Arc<StdMutex<Agent>>,
+    pub(crate) runner: Arc<FakeRunner>,
+    pub(crate) hands: CoreHands,
+    pub(crate) arrivals: Arc<Arrivals>,
+    pub(crate) process_stays: Arc<AtomicBool>,
+    pub(crate) process_begun: Arc<AtomicU64>,
 }
 
-pub(super) fn talk_of(place: &Place) -> PathBuf {
+pub(crate) fn talk_of(place: &Place) -> PathBuf {
     let folder = place.0.join("projects");
     folder
         .join(folder_name(&place.project()).unwrap())
         .join(format!("{AGENT}.jsonl"))
 }
 
-pub(super) fn id(digit: char) -> CrossingId {
+pub(crate) fn id(digit: char) -> CrossingId {
     CrossingId::new(&digit.to_string().repeat(32)).unwrap()
 }
 
 impl There {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let place = Place::new();
         let talk = talk_of(&place);
         fs::create_dir_all(talk.parent().unwrap()).unwrap();
@@ -53,7 +53,7 @@ impl There {
         Self::at(place, false)
     }
 
-    pub(super) fn reopen(self) -> Self {
+    pub(crate) fn reopen(self) -> Self {
         let Self {
             place,
             agent,
@@ -65,7 +65,7 @@ impl There {
         Self::with(place, agent)
     }
 
-    pub(super) fn at(place: Place, starts_asleep: bool) -> Self {
+    pub(crate) fn at(place: Place, starts_asleep: bool) -> Self {
         let agent = Arc::new(StdMutex::new(Agent {
             status: (!starts_asleep).then_some("idle"),
             git: Some(("", "")),
@@ -181,11 +181,11 @@ impl There {
         }
     }
 
-    pub(super) fn agent(&self) -> MutexGuard<'_, Agent> {
+    pub(crate) fn agent(&self) -> MutexGuard<'_, Agent> {
         self.agent.lock().unwrap()
     }
 
-    pub(super) async fn give(&self, from: MachineId, crossing: CrossingId) -> Outcome {
+    pub(crate) async fn give(&self, from: MachineId, crossing: CrossingId) -> Outcome {
         let giving = Moving::Give(Giving {
             crossing,
             agent: AGENT.to_owned(),
@@ -194,36 +194,36 @@ impl There {
         self.hands.act(from, Action::Move, &data, &|| true).await
     }
 
-    pub(super) async fn follow(&self, from: MachineId, following: &Following) -> Outcome {
+    pub(crate) async fn follow(&self, from: MachineId, following: &Following) -> Outcome {
         let data = serde_json::to_string(following).unwrap();
         self.hands.act(from, Action::Follow, &data, &|| true).await
     }
 
-    pub(super) async fn left(&self, digit: char) -> Total {
+    pub(crate) async fn left(&self, digit: char) -> Total {
         match self.give(MAC, id(digit)).await {
             Outcome::Leaving(leaving) => leaving.total,
             other => panic!("{other:?}"),
         }
     }
 
-    pub(super) async fn say(&self) -> Outcome {
+    pub(crate) async fn say(&self) -> Outcome {
         let data = serde_json::json!({"agent": AGENT, "text": "oi"}).to_string();
         self.hands.act(MAC, Action::Message, &data, &|| true).await
     }
 
-    pub(super) fn did(&self, word: &str) -> usize {
+    pub(crate) fn did(&self, word: &str) -> usize {
         let calls = self.runner.calls();
         let has = |call: &&Call| call.arguments.iter().any(|argument| argument == word);
         calls.iter().filter(has).count()
     }
 
-    pub(super) fn phase(&self, digit: char) -> Option<Phase> {
+    pub(crate) fn phase(&self, digit: char) -> Option<Phase> {
         let known = self.arrivals.ledger().get(&id(digit)).unwrap();
         known.map(|known| known.phase)
     }
 }
 
-pub(super) const fn not(why: Why) -> Outcome {
+pub(crate) const fn not(why: Why) -> Outcome {
     Outcome::NotDone(why)
 }
 

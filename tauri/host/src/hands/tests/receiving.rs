@@ -3,7 +3,7 @@ use super::*;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Landing, Phase};
 
-pub(super) fn receiver() -> There {
+pub(crate) fn receiver() -> There {
     let place = Place::new();
     place.with_choices();
     let there = There::at(place, true);
@@ -11,7 +11,7 @@ pub(super) fn receiver() -> There {
     there
 }
 
-pub(super) fn landing() -> Landing {
+pub(crate) fn landing() -> Landing {
     Landing {
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
