@@ -103,6 +103,10 @@ impl<A: Asks> Relay<A> {
         self.server.metrics().server.bytes_sent.get()
     }
 
+    pub fn cut(&self) -> u64 {
+        self.server.metrics().server.disconnects.get()
+    }
+
     pub async fn ask_again(&self) {
         let gone = self.door.no_longer().await;
         if let Some(service) = self.server.relay_service() {
@@ -158,7 +162,7 @@ impl<A: Asks> Relay<A> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use iroh_base::{EndpointId, SecretKey};
     use iroh_dns::dns::DnsResolver;
@@ -189,12 +193,10 @@ mod tests {
         false
     }
 
-    #[tokio::test]
-    async fn one_computer_keeps_two_connections_however_many_it_opens() {
+    async fn opened<A: Asks>(asks: A) -> (Relay<A>, RelayUrl) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url: RelayUrl = format!("http://{}", listener.local_addr().unwrap())
-            .parse()
-            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let url: RelayUrl = format!("http://{address}").parse().unwrap();
         let place = Place {
             url: url.clone(),
             listener,
@@ -204,17 +206,112 @@ mod tests {
                 slow: 256 * 1024,
             },
         };
-        let relay = Relay::open(place, Everyone).await.unwrap();
+        (Relay::open(place, asks).await.unwrap(), url)
+    }
+
+    fn client(url: RelayUrl, secret: SecretKey) -> ClientBuilder {
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let tls = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
+        let builder = ClientBuilder::new(url, secret, DnsResolver::new());
+        builder.tls_client_config(tls)
+    }
+
+    type Batch = (String, BTreeMap<EndpointId, u64>);
+
+    #[derive(Clone, Default)]
+    struct Hears(Arc<std::sync::Mutex<Vec<Batch>>>);
+
+    impl Asks for Hears {
+        async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
+            Some(machines.iter().copied().collect())
+        }
+
+        async fn passed(
+            &self,
+            batch: &str,
+            passed: &BTreeMap<EndpointId, u64>,
+        ) -> Option<BTreeSet<EndpointId>> {
+            let mut heard = self.0.lock().unwrap();
+            heard.push((batch.to_owned(), passed.clone()));
+            (heard.len() > 1).then(|| passed.keys().copied().collect())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_count_nobody_heard_goes_again_the_same_and_the_slow_are_slowed() {
+        let hears = Hears::default();
+        let (relay, url) = opened(hears.clone()).await;
+        let secret = SecretKey::from_bytes(&[1; 32]);
+        let machine = secret.public();
+        let mut one = client(url, secret).connect().await.unwrap();
+        assert!(is_alive(&mut one).await);
+        relay.says_what_passed().await;
+        assert!(relay.gate.slow().is_empty());
+        assert!(is_alive(&mut one).await);
+        relay.says_what_passed().await;
+        let heard = hears.0.lock().unwrap().clone();
+        assert_eq!(heard.len(), 3);
+        assert_eq!(heard[0], heard[1]);
+        assert_ne!(heard[1].0, heard[2].0);
+        assert!(heard.iter().all(|(_, passed)| passed[&machine] > 0));
+        assert_eq!(relay.gate.slow(), BTreeSet::from([machine]));
+    }
+
+    fn weighs() -> String {
+        let pid = std::process::id().to_string();
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "rss=,time=", "-p", &pid])
+            .output()
+            .unwrap();
+        String::from_utf8(ps.stdout).unwrap().trim().to_owned()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "a measurement: the relay and fifty computers in one process"]
+    async fn fifty_connections_weigh() {
+        let (relay, url) = opened(Everyone).await;
+        println!("alone: {}", weighs());
+        let mut all = Vec::new();
+        for seed in 1..=50 {
+            let secret = SecretKey::from_bytes(&[seed; 32]);
+            all.push(client(url.clone(), secret).connect().await.unwrap());
+        }
+        println!("fifty open: {}", weighs());
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        println!("5 s quiet: {}", weighs());
+        let to = SecretKey::from_bytes(&[50; 32]).public();
+        let mut last = all.pop().unwrap();
+        let drains = tokio::spawn(async move { while last.next().await.is_some() {} });
+        let began = tokio::time::Instant::now();
+        let sends = all.into_iter().map(|mut one| async move {
+            while began.elapsed() < Duration::from_secs(8) {
+                let said = ClientToRelayMsg::Datagrams {
+                    dst_endpoint_id: to,
+                    datagrams: vec![7; 1200].into(),
+                };
+                one.send(said).await.unwrap();
+                tokio::time::sleep(Duration::from_millis(8)).await;
+            }
+        });
+        n0_future::join_all(sends).await;
+        println!(
+            "8 s busy, {} MB out: {}",
+            relay.bytes_sent() >> 20,
+            weighs()
+        );
+        drains.abort();
+    }
+
+    #[tokio::test]
+    async fn one_computer_keeps_two_connections_however_many_it_opens() {
+        let (relay, url) = opened(Everyone).await;
         let secret = SecretKey::from_bytes(&[1; 32]);
         let person = async {
-            let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-            let tls = rustls::ClientConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates(rustls::RootCertStore::empty())
-                .with_no_client_auth();
-            let builder = ClientBuilder::new(url, secret, DnsResolver::new());
-            let builder = builder.tls_client_config(tls);
+            let builder = client(url, secret);
             let opens = (0..6).map(|_| builder.connect());
             let mut clients: Vec<Client> = Vec::new();
             for client in n0_future::join_all(opens).await {

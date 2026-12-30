@@ -72,7 +72,7 @@ public actor DemoHostDesk: HostDesk {
         if request == .crossings { return end(errand, happens(request)) }
         await pause(.seconds(1))
         if shows == .big, request.isMove, going[errand] != nil {
-            told.yield(.news(errand: errand, .isBig(bytes: Self.big)))
+            told.yield(.news(errand: errand, .isBig(HostBig(bytes: Self.big))))
             await withCheckedContinuation { waits[errand] = $0 }
         }
         if request.isMove {

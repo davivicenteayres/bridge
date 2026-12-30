@@ -318,6 +318,16 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let machines: [Computer]
 }
 
+public struct HostBig: Sendable, Equatable, Decodable {
+    public let bytes: UInt64
+    public let slowUntil: UInt64?
+
+    public init(bytes: UInt64, slowUntil: UInt64? = nil) {
+        self.bytes = bytes
+        self.slowUntil = slowUntil
+    }
+}
+
 public struct HostComputer: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let name: String?
@@ -510,7 +520,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
 public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
-    case isBig(bytes: UInt64)
+    case isBig(HostBig)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -519,10 +529,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
 
     private struct Page: Decodable {
         let url: String
-    }
-
-    private struct Big: Decodable {
-        let bytes: UInt64
     }
 
     private struct Goes: Decodable {
@@ -540,7 +546,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
             let goes: Goes = try one.read()
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
-        case "isBig": self = .isBig(bytes: try one.read(Big.self).bytes)
+        case "isBig": self = .isBig(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)
         case "met": self = .met(try one.read())

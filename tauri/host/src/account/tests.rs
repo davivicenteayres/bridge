@@ -92,6 +92,22 @@ const OUT: &str = "accountEnded";
 const SEEN: &str = r#"{"hasNoOwner":false,"deletesNow":true,"mayCancel":true,"deletion":{"at":9,"askedBy":1},"notDelivered":[],"machines":[]}"#;
 
 #[tokio::test]
+async fn the_month_is_slow_only_when_the_server_says_so() {
+    let mut seen: Value = serde_json::from_str(SEEN).unwrap();
+    seen["slowUntil"] = json!(9);
+    let answers = [
+        (Some(Ok(seen)), Some(9)),
+        (Some(Ok(serde_json::from_str(SEEN).unwrap())), None),
+        (Some(Err(OUT)), None),
+        (None, None),
+    ];
+    for (answer, wanted) in answers {
+        let desk = desk(Box::new(move |_, _| answer.clone()));
+        assert_eq!(desk.slow_until().await, wanted);
+    }
+}
+
+#[tokio::test]
 async fn the_person_enters_and_the_name_comes_clean() {
     let desk = desk(Box::new(|action, body| {
         assert_eq!(action, "login-finish");

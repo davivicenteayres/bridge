@@ -24,6 +24,7 @@ use crate::vouching::giving::Vouches;
 #[cfg(test)]
 mod tests;
 
+const QUICKLY: Duration = Duration::from_secs(3);
 const LOOKS_EVERY: Duration = Duration::from_millis(100);
 const SLOWER_BY: Duration = Duration::from_secs(5);
 const LONGEST_NAME: usize = 100;
@@ -115,6 +116,8 @@ pub struct Seen {
     pub has_no_owner: bool,
     pub deletes_now: bool,
     pub may_cancel: bool,
+    #[serde(default, skip_serializing)]
+    pub slow_until: Option<u64>,
     pub deletion: Option<Waiting>,
     pub not_delivered: Vec<u64>,
     pub machines: Vec<Computer>,
@@ -421,6 +424,15 @@ impl<L: Line> Desk<L> {
         };
         self.changes("was-not-me", &Numbered { number }, is_done)
             .await
+    }
+
+    pub async fn slow_until(&self) -> Option<u64> {
+        let asked = self.server.ask::<Seen>("account", &Nothing {});
+        tokio::time::timeout(QUICKLY, asked)
+            .await
+            .ok()?
+            .ok()?
+            .slow_until
     }
 
     pub async fn see(&self) -> Done {

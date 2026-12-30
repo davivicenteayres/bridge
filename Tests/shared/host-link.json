@@ -1319,7 +1319,19 @@
     "errand": 7,
     "what": {
      "isBig": {
-      "bytes": 94371841
+      "bytes": 94371841,
+      "slowUntil": null
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "isBig": {
+      "bytes": 94371841,
+      "slowUntil": 1801440000
      }
     }
    }

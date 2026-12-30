@@ -35,7 +35,7 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
@@ -103,11 +103,17 @@ public struct HostPhrases: Sendable, Decodable {
             let which: Step = if case .turnOnHere(_, .turnOnAnyway) = request { .askingFirst } else { .asking }
             return fill(steps[which.rawValue], shown)
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
-        case .big(let bytes):
-            let size = (bytes + 1_048_575) / 1_048_576
-            let minutes = max(1, (size + 59) / 60)
+        case .big(let big):
+            let size = (big.bytes + 1_048_575) / 1_048_576
+            let minutes = max(1, ((big.slowUntil == nil ? size : size * 4) + 59) / 60)
             let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
-            return fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
+            let asks = fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
+            guard let until = big.slowUntil else { return asks }
+            let day = Date(timeIntervalSince1970: Double(until)).formatted(
+                .verbatim(
+                    "\(day: .defaultDigits) de \(month: .wide)", locale: Locale(identifier: "pt_BR"), timeZone: .gmt,
+                    calendar: Calendar(identifier: .gregorian)))
+            return asks + " " + fill(steps[Step.slow.rawValue], shown, ["day": day])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }

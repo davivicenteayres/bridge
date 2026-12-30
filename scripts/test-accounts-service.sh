@@ -57,6 +57,17 @@ relays() {
   return 1
 }
 relays || fail "o relé não responde, ou não abriu a 7842"
+curl -kisN --http1.1 --max-time 120 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+  -H 'Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==' -H 'Sec-WebSocket-Protocol: iroh-relay-v2, iroh-relay-v1' \
+  https://localhost:444/relay >"$work/held" 2>/dev/null &
+held=$!
+for _ in {1..20}; do grep -qa '^HTTP/1.1 101' "$work/held" && break; sleep 0.25; done
+grep -qa '^HTTP/1.1 101' "$work/held" || fail "o relé não abriu a ligação que fica aberta"
+kill -0 "$held" || fail "a ligação fechou antes de o relé cair"
+sudo systemctl kill -s KILL bridge-relay
+wait "$held" || true
+sleep 1
+relays || fail "o relé caiu com uma ligação aberta e não voltou"
 for service in bridge-accounts bridge-door bridge-relay; do
   before=$(pid "$service")
   [ "$(ps -o user= -p "$before")" != root ] || fail "$service corre como root"

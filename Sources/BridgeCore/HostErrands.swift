@@ -5,7 +5,7 @@ public struct HostErrand: Sendable, Equatable {
         case asking
         case confirming
         case going(at: UInt64, of: UInt64)
-        case big(bytes: UInt64)
+        case big(HostBig)
     }
 
     public let number: UInt64
@@ -85,7 +85,7 @@ public struct HostErrands: Sendable, Equatable {
             }
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
-        case .news(let number, .isBig(let bytes)): change(number) { $0.step = .big(bytes: bytes) }
+        case .news(let number, .isBig(let big)): change(number) { $0.step = .big(big) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
         case .news(let number, .ended(let ended)):
             change(number) { $0.ended = ended }

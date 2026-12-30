@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, Side, presets};
+use iroh::endpoint::{
+    AfterHandshakeOutcome, Builder, Connection, EndpointHooks, QuicTransportConfig, Side, presets,
+};
 use iroh::{Endpoint, EndpointAddr, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
 use noq::crypto::rustls::HandshakeData;
 use rustls::NamedGroup;
@@ -43,6 +45,7 @@ pub const NEWER_LINE: u32 = 45;
 pub const NO_ACCOUNT: u32 = 46;
 pub const PATIENCE: Duration = Duration::from_secs(10);
 pub const LONGEST_ACTION: Duration = Duration::from_mins(4);
+const MOST_ON_THE_WAY: u32 = 384 * 1024;
 pub const PIECE_PATIENCE: Duration = Duration::from_mins(1);
 const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
@@ -245,6 +248,11 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
+        .transport_config(
+            QuicTransportConfig::builder()
+                .stream_receive_window(MOST_ON_THE_WAY.into())
+                .build(),
+        )
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }

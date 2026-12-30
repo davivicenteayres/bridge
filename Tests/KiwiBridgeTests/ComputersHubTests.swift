@@ -219,7 +219,7 @@ struct ComputersHubTests {
         #expect(host.doing(with: machine) == .waits)
         host.hear(.answered(errand: move.number))
         #expect(host.doing(with: machine) == .going)
-        host.hear(.news(errand: move.number, .isBig(bytes: 94_371_840)))
+        host.hear(.news(errand: move.number, .isBig(HostBig(bytes: 94_371_840))))
         #expect(host.doing(with: machine) == .waits)
         host.goesOn(move)
         road.isAway = false
