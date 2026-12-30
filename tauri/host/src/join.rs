@@ -410,12 +410,17 @@ impl Proof {
         Exchange::new(self.session, self.side, ours, theirs)
     }
 
-    pub fn vouch_text(&self, by: MachineId) -> Result<String, Failure> {
-        Ok(self.exchange()?.vouch_text(by))
+    pub fn vouch_text(&self, by: MachineId, typed: &str) -> Result<String, Failure> {
+        self.check()?;
+        let exchange = self.exchange()?;
+        if typed != exchange.number(self.side.other()) {
+            return Err(Failure::WrongNumber);
+        }
+        Ok(exchange.vouch_text(by))
     }
 
     pub fn is_vouched(&self, by: &Card, signature: &[u8]) -> bool {
-        let text = self.vouch_text(by.identity);
+        let text = self.exchange().map(|it| it.vouch_text(by.identity));
         let may_vouch = by.role == Role::Controls && by.identity != self.machine();
         may_vouch && text.is_ok_and(|text| by.signed(&text, signature))
     }
@@ -427,6 +432,10 @@ impl Proof {
         let is_signed = self.ours.card.signed(&here, &self.signed_here)
             && self.theirs.card.signed(&there, &self.signed_there);
         is_signed.then_some(()).ok_or(Failure::BadSignature)
+    }
+
+    pub fn transcript(&self) -> Result<[u8; 32], Failure> {
+        Ok(self.exchange()?.transcript)
     }
 
     pub const fn machine(&self) -> MachineId {

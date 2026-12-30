@@ -353,6 +353,12 @@ pub(crate) fn joined(a: &Computer, b: &Computer) -> (Proof, Proof) {
     )
 }
 
+impl Proof {
+    pub(crate) fn shown_there(&self) -> String {
+        self.exchange().unwrap().number(self.side.other())
+    }
+}
+
 pub(crate) fn with_another(real: &Proof, thief: &Computer) -> Proof {
     let theirs = Opening {
         card: thief.card(),

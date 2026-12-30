@@ -1,0 +1,185 @@
+use std::future::Future;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tokio::time::timeout;
+
+use crate::confirm::{ConfirmKey, Role};
+use crate::join::{
+    Accepting, Card, Commitment, Committed, Failure, LASTS_SECONDS, Opening, Proof, Session, Side,
+};
+use crate::order::encoded;
+use crate::peers::MachineId;
+use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
+
+#[cfg(test)]
+mod tests;
+
+pub const MAX_MESSAGE_BYTES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinError {
+    Exchange(Failure),
+    List(RosterError),
+    Cut,
+    NotUnderstood,
+    NoKey,
+    NotAccepted,
+}
+
+impl From<Failure> for JoinError {
+    fn from(why: Failure) -> Self {
+        Self::Exchange(why)
+    }
+}
+
+impl From<RosterError> for JoinError {
+    fn from(why: RosterError) -> Self {
+        Self::List(why)
+    }
+}
+
+pub trait Wire {
+    fn send(&mut self, message: Vec<u8>) -> impl Future<Output = Option<()>>;
+    fn receive(&mut self) -> impl Future<Output = Option<Vec<u8>>>;
+}
+
+pub trait Person {
+    fn type_the_other_number(&self, shown_here: &str) -> impl Future<Output = Option<String>>;
+    fn vouch_for(&self, proof: &Proof) -> impl Future<Output = Option<Vouch>>;
+}
+
+pub trait JoinKeys: Keys {
+    fn make_confirm(&self, name: &str) -> impl Future<Output = Option<Option<ConfirmKey>>>;
+    fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
+    fn delete_confirm(&self, name: &str) -> bool;
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Bytes(#[serde(with = "encoded")] Vec<u8>);
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Message {
+    Commitment(Bytes),
+    Opening(KeptCard),
+    Accepted(Bytes),
+}
+
+pub struct Meeting<'a, P> {
+    pub session: Session,
+    pub side: Side,
+    pub person: &'a P,
+    pub now: &'a dyn Fn() -> u64,
+}
+
+pub async fn join<K: JoinKeys, P: Person>(
+    roster: &mut Roster<K>,
+    wire: &mut impl Wire,
+    meeting: &Meeting<'_, P>,
+) -> Result<MachineId, JoinError> {
+    let since = (meeting.now)();
+    roster.count_a_try(since)?;
+    let name = roster.draw_a_name()?;
+    let whole = Duration::from_secs(LASTS_SECONDS);
+    let done = timeout(whole, exchange(roster, wire, meeting, &name, since)).await;
+    let done = done.unwrap_or(Err(Failure::Expired.into()));
+    if done.is_err() {
+        roster.gave_up(&name);
+    }
+    let cleaned = delete_left_keys(roster);
+    let machine = done?;
+    cleaned?;
+    Ok(machine)
+}
+
+pub fn delete_left_keys<K: JoinKeys>(roster: &Roster<K>) -> Result<(), RosterError> {
+    for name in roster.keys_to_delete()? {
+        if roster.keys().delete_confirm(&name) {
+            roster.key_is_gone(&name)?;
+        }
+    }
+    Ok(())
+}
+
+async fn exchange<K: JoinKeys, P: Person>(
+    roster: &mut Roster<K>,
+    wire: &mut impl Wire,
+    meeting: &Meeting<'_, P>,
+    name: &str,
+    since: u64,
+) -> Result<MachineId, JoinError> {
+    let now = meeting.now;
+    let card = {
+        let keys = roster.keys();
+        let confirms = keys.make_confirm(name).await.ok_or(JoinError::NoKey)?;
+        let orders = keys.orders().map_err(|_| JoinError::NoKey)?;
+        Card {
+            identity: keys.identity(),
+            orders,
+            confirms,
+            role: roster.role(),
+        }
+    };
+    let asks = roster.keys().asks();
+    let (committed, ours) = Committed::start(meeting.session, meeting.side, card, asks, since)?;
+    send(wire, &Message::Commitment(Bytes(ours.0.to_vec()))).await?;
+    let Message::Commitment(Bytes(theirs)) = receive(wire).await? else {
+        return Err(JoinError::NotUnderstood);
+    };
+    let theirs = theirs.try_into().map_err(|_| JoinError::NotUnderstood)?;
+    let (opened, ours) = committed.receive(Commitment(theirs), now())?;
+    send(wire, &Message::Opening(KeptCard::keep(&ours))).await?;
+    let Message::Opening(theirs) = receive(wire).await? else {
+        return Err(JoinError::NotUnderstood);
+    };
+    let theirs: Opening = theirs.read().ok_or(JoinError::NotUnderstood)?;
+    let compared = opened.receive(theirs, now())?;
+    let typed = meeting
+        .person
+        .type_the_other_number(&compared.shown_here())
+        .await
+        .ok_or(JoinError::NotAccepted)?;
+    let accepting = compared.typed(&typed, now())?;
+    let ours = roster
+        .keys()
+        .accept(name, &accepting)
+        .await
+        .ok_or(JoinError::NotAccepted)?;
+    let accepted = accepting.signed(ours, now())?;
+    send(
+        wire,
+        &Message::Accepted(Bytes(accepted.signature().to_vec())),
+    )
+    .await?;
+    let Message::Accepted(Bytes(theirs)) = receive(wire).await? else {
+        return Err(JoinError::NotUnderstood);
+    };
+    let proof = accepted.receive(&theirs, now())?;
+    let needs_a_vouch = roster.role() == Role::Receives && roster.peers().machines().count() > 0;
+    let vouch = if needs_a_vouch {
+        meeting.person.vouch_for(&proof).await
+    } else {
+        None
+    };
+    let passed = now().checked_sub(since);
+    if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
+        return Err(Failure::Expired.into());
+    }
+    roster.add(name, &proof, vouch, now())?;
+    Ok(proof.machine())
+}
+
+async fn send(wire: &mut impl Wire, message: &Message) -> Result<(), JoinError> {
+    let bytes = serde_json::to_vec(message).map_err(|_| JoinError::NotUnderstood)?;
+    wire.send(bytes).await.ok_or(JoinError::Cut)
+}
+
+async fn receive(wire: &mut impl Wire) -> Result<Message, JoinError> {
+    let bytes = wire.receive().await.ok_or(JoinError::Cut)?;
+    if bytes.len() > MAX_MESSAGE_BYTES {
+        return Err(JoinError::NotUnderstood);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| JoinError::NotUnderstood)
+}

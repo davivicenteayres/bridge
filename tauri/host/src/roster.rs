@@ -16,7 +16,7 @@ use crate::order::{LIST_HEADER, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub const TRIES_A_DAY: usize = 10;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
@@ -37,6 +37,7 @@ pub enum RosterError {
     Forgotten,
     NeedsAVouch,
     NotThere,
+    NotTheSame,
     TooManyTries,
 }
 
@@ -83,7 +84,7 @@ enum KeptConfirm {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct KeptCard {
+pub(crate) struct KeptCard {
     identity: MachineId,
     orders: Option<Key>,
     confirms: Option<KeptConfirm>,
@@ -147,7 +148,7 @@ impl From<KeptRole> for Role {
 }
 
 impl KeptCard {
-    fn keep(opening: &Opening) -> Self {
+    pub(crate) fn keep(opening: &Opening) -> Self {
         let card = &opening.card;
         Self {
             identity: card.identity,
@@ -161,7 +162,7 @@ impl KeptCard {
         }
     }
 
-    fn read(&self) -> Option<Opening> {
+    pub(crate) fn read(&self) -> Option<Opening> {
         let point = |key: &Key| OrderKey::new(key.0.as_slice().try_into().ok()?);
         let orders = match &self.orders {
             None => None,
@@ -282,6 +283,10 @@ impl<K: Keys> Roster<K> {
         self.body.role.into()
     }
 
+    pub const fn keys(&self) -> &K {
+        &self.keys
+    }
+
     pub const fn counter(&self) -> u64 {
         self.counter
     }
@@ -355,12 +360,21 @@ impl<K: Keys> Roster<K> {
         Ok(names(late))
     }
 
-    pub fn met(&mut self, machine: MachineId, now: u64) -> Result<(), RosterError> {
+    pub fn met(
+        &mut self,
+        machine: MachineId,
+        said: &[u8; 32],
+        now: u64,
+    ) -> Result<(), RosterError> {
         let at = self.find(machine).ok_or(RosterError::NotThere)?;
         let mut next = self.body.clone();
         let bridge = next.bridges.get_mut(at).ok_or(RosterError::NotThere)?;
         if bridge.is_over(now) {
             return Err(RosterError::NotThere);
+        }
+        let ours = bridge.proof().and_then(|proof| proof.transcript().ok());
+        if ours.as_ref() != Some(said) {
+            return Err(RosterError::NotTheSame);
         }
         if bridge.waiting_since.take().is_none() {
             return Ok(());
@@ -458,6 +472,23 @@ impl<K: Keys> Roster<K> {
     fn split(&self, leaves: impl Fn(&Bridge) -> bool) -> (Vec<Bridge>, Vec<Bridge>) {
         let bridges = self.body.bridges.iter().cloned();
         bridges.partition(|bridge| leaves(bridge))
+    }
+
+    pub fn take_out(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
+        self.find(machine).ok_or(RosterError::NotThere)?;
+        let mut leaving = BTreeSet::from([machine]);
+        for bridge in &self.body.bridges {
+            if let Some(vouch) = &bridge.vouched
+                && leaving.contains(&vouch.by)
+            {
+                leaving.insert(bridge.machine());
+            }
+        }
+        let (gone, kept) = self.split(|bridge| leaving.contains(&bridge.machine()));
+        let mut next = self.body.clone();
+        next.bridges = kept;
+        self.write(next)?;
+        Ok(names(gone))
     }
 
     fn find(&self, machine: MachineId) -> Option<usize> {
