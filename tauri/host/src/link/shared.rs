@@ -1,6 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::crossing::ledger::KeptAside;
-use crate::hands::{KeptHere, SeatThere};
+use crate::hands::{KeptHere, MuteHere, SeatThere};
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -406,6 +406,11 @@ fn news() -> Vec<News> {
                     folder: "/work/docs".to_owned(),
                     commit: tree(),
                 },
+            }],
+            mute: vec![MuteHere {
+                agent: AGENT.to_owned(),
+                name: Some("docs-1".to_owned()),
+                channel: "docs".to_owned(),
             }],
         },
         Ended::SetAside(2),

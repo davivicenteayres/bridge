@@ -36,6 +36,7 @@ import {
   noCodeLine,
   type HostCode,
   type KeptAside,
+  type Mute,
 } from "./words.ts";
 
 export type HostComputer = {
@@ -73,6 +74,7 @@ export type HostView = {
   stuck: readonly Stuck[];
   unreadable: number;
   kept: readonly KeptAside[];
+  mute: readonly Mute[];
 };
 
 export type CodeSeen = "looking" | HostCode | { not: string };
@@ -204,6 +206,7 @@ const nothing: HostView = {
   stuck: [],
   unreadable: 0,
   kept: [],
+  mute: [],
   names: {},
   drafts: {},
 };
@@ -497,12 +500,13 @@ export class HostStore {
           id,
           this.view.names[id] ?? { shown: shownAs(name ?? "um agente", another), machine },
         ]);
-        const { stuck, unreadable, kept } = read;
+        const { stuck, unreadable, kept, mute } = read;
         this.put({
           names: { ...this.view.names, ...Object.fromEntries(names) },
           stuck,
           unreadable,
           kept,
+          mute,
         });
       }
       if (errand.request.kind === "crossings") {

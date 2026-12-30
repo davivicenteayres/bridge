@@ -10,7 +10,7 @@ use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
 };
 use super::receiving::{Comes, Taking};
-use super::seats::SeatThere;
+use super::seats::{MuteHere, SeatThere};
 use super::stuck::May;
 use super::{Core, CoreHands, Hands, Outcome, Why};
 use crate::crossing::bundle::Total;
@@ -460,8 +460,11 @@ impl CoreHands {
         let asked = Looking::Seat {
             agent: agent.to_owned(),
         };
-        match insist(|| far.look(&asked, errand.is_cancelled)).await? {
+        let looked = insist(|| far.look(&asked, errand.is_cancelled)).await;
+        errand.goes_ahead()?;
+        match looked? {
             Outcome::Seat(seat) => errand.may_leave_seat(seat).await,
+            Outcome::NotDone(Why::NotUnderstood) => Err(Because::Refused(Why::OlderThere)),
             Outcome::NotDone(why) => Err(Because::Refused(why)),
             _ => Err(Because::LineLost),
         }
@@ -877,6 +880,10 @@ impl CoreHands {
             })
         });
         Ok(kept.take(MOST_SHOWN).collect())
+    }
+
+    pub async fn mute_here(&self) -> Vec<MuteHere> {
+        self.0.mute_here().await
     }
 
     pub async fn saw_kept_aside(&self, id: &CrossingId) -> Result<(), Why> {

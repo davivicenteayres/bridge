@@ -237,6 +237,9 @@ struct HostNotices: View {
         ForEach(model.keptAside, id: \.crossing) { kept in
             HostStuckRow(text: model.phrases.keptAside(kept), button: "Já vi") { model.saw(kept) }.textSelection(.enabled)
         }
+        ForEach(model.mute, id: \.agent) { mute in
+            HostStuckRow(text: model.phrases.mute(mute), button: "Ver de novo") { model.askCrossings() }
+        }
         if model.unreadable > 0 {
             HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
         }

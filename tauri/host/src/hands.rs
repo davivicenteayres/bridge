@@ -34,7 +34,7 @@ pub use conducting::{
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
-pub use seats::SeatThere;
+pub use seats::{MuteHere, SeatThere};
 pub use shelf::Shelf;
 pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};
@@ -202,6 +202,7 @@ pub enum Why {
     Busy,
     HasSeat,
     SeatNotHeld,
+    OlderThere,
     SeatsUnread,
     MessagesWaiting,
     CodeToSend,
@@ -276,6 +277,7 @@ struct Core {
     watching: AtomicBool,
     moves: Moves,
     waits_for_the_rest: AtomicBool,
+    watches_seats: AtomicBool,
     conducting: Mutex<()>,
     advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
@@ -329,6 +331,7 @@ impl CoreHands {
             watching: AtomicBool::new(false),
             moves,
             waits_for_the_rest: AtomicBool::new(false),
+            watches_seats: AtomicBool::new(false),
             conducting: Mutex::default(),
             advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),

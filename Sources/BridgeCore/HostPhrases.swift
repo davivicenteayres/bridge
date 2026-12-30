@@ -56,6 +56,7 @@ public struct HostPhrases: Sendable, Decodable {
     private static let unreadable = "unreadable"
     private static let many = "many"
     private static let keptAside = "keptAside"
+    private static let mute = "mute"
     private static let linux = "linux"
     private static let other = "other"
 
@@ -71,7 +72,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside, Self.mute])
             && Set(noPresets.keys) == [Self.linux, Self.other]
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
@@ -221,6 +222,10 @@ public struct HostPhrases: Sendable, Decodable {
     public func keptAside(_ kept: HostKeptAside) -> String {
         let shown = HostShown(agent: kept.name ?? "um agente", there: "")
         return fill(stuck[Self.keptAside], shown, ["folder": kept.folder, "commit": kept.commit.text])
+    }
+
+    public func mute(_ mute: HostMute) -> String {
+        fill(stuck[Self.mute], HostShown(agent: mute.name ?? "um agente", there: ""), ["channel": HostShown.clean(mute.channel)])
     }
 
     public func noPresets(on system: HostAccount.System?, _ there: String) -> String {

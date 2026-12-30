@@ -192,7 +192,8 @@ impl Core {
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
         self.stop_what_was_asked();
         self.finish_code().await;
-        self.seats_that_can_sit().await;
+        self.seats_sit().await;
+        self.seats_sit_from_now_on();
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }

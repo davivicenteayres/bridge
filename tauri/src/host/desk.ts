@@ -311,7 +311,7 @@ export function demoDesk(
         return { code: demoCode };
       case "sawKeptAside":
       case "crossings":
-        return { crossings: [], stuck: [...stuck], unreadable, kept: [] };
+        return { crossings: [], stuck: [...stuck], unreadable, kept: [], mute: [] };
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };

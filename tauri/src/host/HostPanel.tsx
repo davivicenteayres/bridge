@@ -35,6 +35,7 @@ import {
   isLook,
   keptAsideLine,
   makesLine,
+  muteLine,
   newProjectLine,
   leftLines,
   machineOf,
@@ -149,7 +150,10 @@ export function HostNotices({
   const warnings = warningsOf(view);
   const stuck = stuckOf(view);
   const unreadable = unreadableOf(view);
-  if (warnings.length + alone.length + stuck.length + view.kept.length === 0 && unreadable === null)
+  if (
+    warnings.length + alone.length + stuck.length + view.kept.length + view.mute.length === 0 &&
+    unreadable === null
+  )
     return null;
   return (
     <div className={className}>
@@ -168,6 +172,14 @@ export function HostNotices({
           act={() =>
             void store.ask({ kind: "sawKeptAside", crossing: kept.crossing }, shownAs("", another))
           }
+        />
+      ))}
+      {view.mute.map((mute) => (
+        <StuckCard
+          key={mute.agent}
+          line={muteLine(mute)}
+          button="Ver de novo"
+          act={() => void store.ask({ kind: "crossings" }, shownAs("", another))}
         />
       ))}
       {stuck.length > 1 ? (

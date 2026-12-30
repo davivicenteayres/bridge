@@ -364,3 +364,25 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
     assert_eq!(*seen.lock().unwrap(), [0, PIECE as u64]);
     assert!(here.agent().status.is_some() && there.agent().status.is_none());
 }
+
+#[tokio::test]
+async fn an_older_bridge_there_is_told_as_older_and_not_as_a_lost_line() {
+    let (here, there) = pair(true);
+    let house = house_of(&there).await;
+    let road = road(&house).await;
+    house.host.knows_no_code.store(true, Ordering::Relaxed);
+    let errand = Errand {
+        told: &|_, _| {},
+        is_cancelled: &|| false,
+        opens_without: &|_| {},
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
+    };
+    let moved = here.hands.bring_here(&road, AGENT, landing(), errand).await;
+    let why = Because::Refused(crate::hands::Why::OlderThere);
+    assert_eq!(moved, Moved::Stayed(why));
+    assert_eq!(there.did("stop"), 0);
+    assert!(there.agent().status.is_some());
+}

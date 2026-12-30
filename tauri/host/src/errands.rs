@@ -13,7 +13,8 @@ use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
     Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
-    Lost, May, Moved, Opening, Orders, Outcome, Saying, SeatThere, Stuck, Which, Why, WithCode,
+    Lost, May, Moved, MuteHere, Opening, Orders, Outcome, Saying, SeatThere, Stuck, Which, Why,
+    WithCode,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
@@ -171,6 +172,7 @@ pub enum Ended {
         unreadable: usize,
         stuck: Vec<Stuck>,
         kept: Vec<KeptHere>,
+        mute: Vec<MuteHere>,
     },
     SetAside(usize),
     NoRoad,
@@ -382,6 +384,7 @@ async fn crossings(hands: &CoreHands) -> Ended {
             unreadable,
             stuck: hands.stuck().await.unwrap_or_default(),
             kept: hands.kept_aside().unwrap_or_default(),
+            mute: hands.mute_here().await,
         },
         Err(why) => Ended::Refused(why),
     }

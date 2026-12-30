@@ -2,7 +2,7 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::Mutex;
 
 use super::caller::{CallError, Caller, NoPiece};
-use super::{Answer, machine_of_address};
+use super::{Answer, NOT_AN_ORDER, machine_of_address};
 use crate::confirm::{Need, Role};
 use crate::crossing::ledger::CrossingId;
 use crate::hands::{Cancelled, Far, Following, Looking, Lost, Moving, Orders, Outcome, Why};
@@ -166,6 +166,10 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S
         let order = unless_forgotten(&mut line, ready.map_err(unsent))??;
         let caller = line.as_ref().ok_or(Lost::NeverSent)?;
         match self.while_bridged(caller.send(&order)).await {
+            Ok(Err(CallError::Closed(Some(NOT_AN_ORDER)))) if action == Action::Code => {
+                hang_up(&mut line);
+                Ok(Outcome::NotDone(Why::OlderThere))
+            }
             Ok(answer) => heard(&mut line, answer),
             Err(_) => {
                 hang_up(&mut line);

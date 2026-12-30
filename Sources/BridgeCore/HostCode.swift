@@ -127,3 +127,15 @@ public struct HostSeat: Sendable, Equatable, Decodable {
         self.handle = handle
     }
 }
+
+public struct HostMute: Sendable, Equatable, Decodable {
+    public let agent: String
+    public let name: String?
+    public let channel: String
+
+    public init(agent: String, name: String?, channel: String) {
+        self.agent = agent
+        self.name = name
+        self.channel = channel
+    }
+}

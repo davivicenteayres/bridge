@@ -1,5 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use bridge_core::session_end::{self, HeldSeat};
 use bridge_core::sessions::Session;
@@ -9,11 +12,21 @@ use super::{Core, Why};
 use crate::crossing::home::TalkId;
 use crate::kept;
 
+const TRY_AGAIN: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SeatThere {
     pub channel: String,
     pub handle: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MuteHere {
+    pub agent: String,
+    pub name: Option<String>,
+    pub channel: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -68,36 +81,79 @@ impl Core {
     }
 
     pub(super) async fn sit_again(&self, agent: &str) {
-        let Ok((folder, name)) = self.waiting_seat(agent) else {
-            return;
-        };
-        let Some(waiting) = kept::read::<Waiting>(&folder, &name) else {
-            return;
-        };
-        let Ok(Some(session)) = self.listed(agent).await else {
-            return;
-        };
-        if !session.is_alive() {
-            return;
-        }
-        let held = HeldSeat::kept(waiting.channel, waiting.handle, waiting.token);
-        let is_bound = self.kiwi.bind(&held, agent, &session.cwd).await.is_none();
-        if !is_bound || fs::remove_file(folder.join(&name)).is_err() {
+        if self.sits(agent).await == Some(false) {
             eprintln!("bridge-host: o lugar de um agente no canal ainda não voltou para ele.");
         }
     }
 
-    pub(super) async fn seats_that_can_sit(&self) {
-        let Ok(mover) = self.mover() else { return };
-        let Ok(files) = fs::read_dir(mover.arrivals.ledger().folder()) else {
+    async fn sits(&self, agent: &str) -> Option<bool> {
+        let (folder, name) = self.waiting_seat(agent).ok()?;
+        let waiting = kept::read::<Waiting>(&folder, &name)?;
+        let session = self.listed(agent).await.ok().flatten()?;
+        if !session.is_alive() {
+            return None;
+        }
+        let seat = session_end::seat_of(&self.kiwi, &session).await;
+        let is_there = seat.is_ok_and(|seat| {
+            seat.is_some_and(|it| it.channel == waiting.channel && it.handle == waiting.handle)
+        });
+        let held = HeldSeat::kept(waiting.channel, waiting.handle, waiting.token);
+        let is_bound = is_there || self.kiwi.bind(&held, agent, &session.cwd).await.is_none();
+        Some(is_bound && fs::remove_file(folder.join(&name)).is_ok())
+    }
+
+    pub(super) async fn seats_sit(&self) {
+        let _turn = self.changing.lock().await;
+        for agent in self.agents_with_a_seat() {
+            self.sits(&agent).await;
+        }
+    }
+
+    pub(super) fn seats_sit_from_now_on(self: &Arc<Self>) {
+        if self.watches_seats.swap(true, Ordering::AcqRel) {
             return;
-        };
-        for file in files.flatten() {
-            let name = file.file_name().to_string_lossy().into_owned();
-            let agent = name.strip_prefix("seat-");
-            if let Some(agent) = agent.and_then(|name| name.strip_suffix(".json")) {
-                self.sit_again(agent).await;
+        }
+        let core = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(TRY_AGAIN).await;
+                let Some(core) = core.upgrade() else { return };
+                core.seats_sit().await;
+            }
+        });
+    }
+
+    pub(super) async fn mute_here(&self) -> Vec<MuteHere> {
+        let mut mute = Vec::new();
+        for agent in self.agents_with_a_seat() {
+            let Ok(Some(session)) = self.listed(&agent).await else {
+                continue;
+            };
+            let waiting = self.waiting_seat(&agent).ok();
+            let waiting = waiting.and_then(|(folder, name)| kept::read::<Waiting>(&folder, &name));
+            if let Some(waiting) = waiting.filter(|_| session.is_alive()) {
+                mute.push(MuteHere {
+                    agent,
+                    name: session.name,
+                    channel: waiting.channel,
+                });
             }
         }
+        mute
+    }
+
+    fn agents_with_a_seat(&self) -> Vec<String> {
+        let folder = self
+            .mover()
+            .map(|mover| mover.arrivals.ledger().folder().to_owned());
+        let files = folder.ok().and_then(|folder| fs::read_dir(folder).ok());
+        let names = files.into_iter().flatten().flatten();
+        names
+            .filter_map(|file| {
+                let name = file.file_name().to_string_lossy().into_owned();
+                let agent = name.strip_prefix("seat-")?.strip_suffix(".json")?;
+                Some(agent.to_owned())
+            })
+            .collect()
     }
 }

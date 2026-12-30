@@ -26,6 +26,7 @@ pub(crate) struct Agent {
     pub(crate) last_words: bool,
     pub(crate) version: &'static str,
     pub(crate) blocks: Option<PathBuf>,
+    pub(crate) can_sit: bool,
 }
 
 pub(crate) struct There {
@@ -87,6 +88,7 @@ impl There {
             last_words: false,
             version: "2.1.358 (Claude Code)",
             blocks: None,
+            can_sit: true,
         }));
         Self::with(place, agent)
     }
@@ -110,7 +112,11 @@ impl There {
                 return CommandResult::success("a-token-of-more-than-20-letters\n");
             }
             if call.executable == "/opt/kiwi" && has("bind") {
-                return CommandResult::success("");
+                return if now.can_sit {
+                    CommandResult::success("")
+                } else {
+                    CommandResult::failure(1, "não deu")
+                };
             }
             if call.executable == "/opt/kiwi" {
                 return CommandResult::success(now.seats.clone());
@@ -575,13 +581,11 @@ const fn stopped(code: Code) -> Stopped {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn the_seat_waits_here_and_comes_back_with_the_agent() {
-    let seat = format!(
+async fn left_its_seat() -> (There, PathBuf) {
+    let there = There::new();
+    there.agent().seats = format!(
         r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
     );
-    let there = There::new();
-    there.agent().seats = seat;
     let giving = Moving::Give(Giving {
         crossing: id('a'),
         agent: AGENT.to_owned(),
@@ -591,14 +595,52 @@ async fn the_seat_waits_here_and_comes_back_with_the_agent() {
     let data = serde_json::to_string(&giving).unwrap();
     let left = there.hands.act(MAC, Action::Move, &data, &|| true).await;
     assert!(matches!(left, Outcome::Leaving(_)), "{left:?}");
+    there.agent().seats = NO_SEATS.to_owned();
     let ledger = there.arrivals.ledger().folder().to_owned();
     let kept = ledger.join(format!("seat-{AGENT}.json"));
     assert!(kept.is_file());
     let state = fs::read_to_string(ledger.join("a".repeat(32)).join("state.json"));
     assert!(!state.unwrap().contains("a-token-of"));
     assert_eq!((there.did("hold"), there.did("bind")), (1, 0));
+    (there, kept)
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_seat_waits_here_and_comes_back_with_the_agent() {
+    let (there, kept) = left_its_seat().await;
     let back = Following::Back { crossing: id('a') };
     there.follow(MAC, &back).await;
     assert_eq!((there.did("bind"), there.did("--resume")), (1, 1));
     assert!(!kept.exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_seat_that_does_not_come_back_is_told_and_tried_every_minute() {
+    let (there, kept) = left_its_seat().await;
+    there.agent().can_sit = false;
+    there.hands.turn_on_what_never_left().await;
+    assert!(there.hands.mute_here().await.is_empty());
+    let back = Following::Back { crossing: id('a') };
+    there.follow(MAC, &back).await;
+    let mute = there.hands.mute_here().await;
+    assert_eq!((mute.len(), &*mute[0].channel), (1, "docs"));
+    tokio::time::sleep(std::time::Duration::from_secs(61)).await;
+    assert!(kept.is_file() && there.did("bind") >= 2);
+    there.agent().can_sit = true;
+    tokio::time::sleep(std::time::Duration::from_secs(61)).await;
+    assert!(!kept.exists());
+    assert!(there.hands.mute_here().await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_kiwi_the_token_stays() {
+    let (there, kept) = left_its_seat().await;
+    let without = Kiwi::new(None, there.runner.clone());
+    let held = bridge_core::session_end::HeldSeat::kept("docs".into(), "b1".into(), "x".into());
+    assert!(without.bind(&held, AGENT, "/work/docs").await.is_some());
+    there.agent().seats = "?".to_owned();
+    there.agent().can_sit = false;
+    let back = Following::Back { crossing: id('a') };
+    there.follow(MAC, &back).await;
+    assert!(kept.is_file());
 }

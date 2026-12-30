@@ -48,6 +48,7 @@ export type Stuck = {
   name: string | null;
   may: "turnOn" | "turnOnAnyway" | "cancel";
 };
+export type Mute = { agent: string; name: string | null; channel: string };
 export type Seat = { channel: string; handle: string };
 export type KeptAside = {
   crossing: string;
@@ -88,7 +89,13 @@ export type HostCode = {
 export type Ended =
   | { moved: Moved }
   | { here: HereNow }
-  | { crossings: KnownCrossing[]; stuck: Stuck[]; unreadable: number; kept: KeptAside[] }
+  | {
+      crossings: KnownCrossing[];
+      stuck: Stuck[];
+      unreadable: number;
+      kept: KeptAside[];
+      mute: Mute[];
+    }
   | { setAside: number }
   | { refused: Why }
   | { agents: HostList }
@@ -400,6 +407,14 @@ function ended(value: unknown): Ended {
         stuck: list(read["stuck"]).map(stuck),
         unreadable: count(read["unreadable"]),
         kept: list(read["kept"]).map(keptAside),
+        mute: list(read["mute"]).map((waits) => {
+          const mute = fields(waits);
+          return {
+            agent: text(mute["agent"]),
+            name: orNull(text, mute["name"]),
+            channel: text(mute["channel"]),
+          };
+        }),
       };
     }
     case "setAside":
@@ -678,6 +693,9 @@ export const unreadableLine = (howMany: number) =>
 
 export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
   fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
+
+export const muteLine = ({ name, channel }: Mute) =>
+  fill(bundled.stuck.mute, shownAs(name ?? "um agente", ""), { channel: clean(channel) });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 

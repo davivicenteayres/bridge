@@ -548,6 +548,13 @@
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
       }
+     ],
+     "mute": [
+      {
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "channel": "docs"
+      }
      ]
     }
    }
@@ -614,6 +621,13 @@
        "name": "docs-1",
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
+      }
+     ],
+     "mute": [
+      {
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "channel": "docs"
       }
      ]
     }
@@ -682,6 +696,13 @@
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
       }
+     ],
+     "mute": [
+      {
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "channel": "docs"
+      }
      ]
     }
    }
@@ -748,6 +769,13 @@
        "name": "docs-1",
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
+      }
+     ],
+     "mute": [
+      {
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "channel": "docs"
       }
      ]
     }

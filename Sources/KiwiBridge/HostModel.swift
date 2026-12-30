@@ -48,6 +48,7 @@ struct HostWarning: Equatable, Identifiable {
     private var kept: [HostStuck] = []
     private var keptUnreadable = 0
     private(set) var keptAside: [HostKeptAside] = []
+    private(set) var mute: [HostMute] = []
     private var isAsking = false
     private var asksAgain = false
     private let desk: any HostDesk
@@ -294,7 +295,7 @@ struct HostWarning: Equatable, Identifiable {
         keepDraft(text, to: agent, on: machine)
     }
 
-    private func askCrossings() {
+    func askCrossings() {
         guard !isAsking else {
             asksAgain = true
             return
@@ -321,7 +322,7 @@ struct HostWarning: Equatable, Identifiable {
                 }
             }
             if case .crossings(let known) = errand.ended {
-                (kept, keptUnreadable, keptAside) = (known.stuck, known.unreadable, known.kept)
+                (kept, keptUnreadable, keptAside, mute) = (known.stuck, known.unreadable, known.kept, known.mute)
                 for crossing in known.known {
                     let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))

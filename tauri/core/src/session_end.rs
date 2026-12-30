@@ -178,7 +178,11 @@ impl Kiwi {
         session_id: &str,
         folder: &str,
     ) -> Option<SessionError> {
-        let path = self.path.as_deref()?;
+        let Some(path) = self.path.as_deref() else {
+            return Some(SessionError::Failed(
+                "Não achei o kiwi nesse computador.".to_owned(),
+            ));
+        };
         if !checks::is_valid_session_id(session_id) {
             return Some(SessionError::Invalid(format!(
                 "Agente inválido: {session_id}"
