@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iroh::{Endpoint, RelayUrl, Watcher};
-use tokio::task::JoinSet;
+use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::{Instant, sleep_until};
 
 use crate::client::{Line, ServerError};
@@ -42,7 +42,8 @@ pub struct Touch<L, S, H> {
 
 #[derive(Default)]
 struct Aside {
-    tasks: JoinSet<Ended>,
+    tasks: JoinSet<()>,
+    running: BTreeMap<Id, Task>,
     meeting: BTreeSet<MachineId>,
     settling: BTreeMap<MachineId, Try>,
 }
@@ -54,7 +55,8 @@ struct Try {
     after: Option<Instant>,
 }
 
-enum Ended {
+#[derive(Clone, Copy)]
+enum Task {
     Meeting(MachineId),
     Settling(MachineId),
 }
@@ -88,8 +90,8 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                 let may_ask = begun + SHORTEST_REST;
                 tokio::select! {
                     () = sleep_until(next) => {}
-                    Some(ended) = aside.tasks.join_next() => {
-                        aside.ended(ended.ok());
+                    Some(ended) = aside.tasks.join_next_with_id() => {
+                        aside.ended(ended);
                         continue;
                     }
                     Ok(_) = address.updated() => break sleep_until(may_ask).await,
@@ -135,9 +137,8 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             }
             let (host, endpoint) = (Arc::clone(&self.host), self.endpoint.clone());
             let relays = self.relays.clone();
-            aside.tasks.spawn(async move {
+            aside.run(Task::Meeting(machine), async move {
                 let _ = host.go_meet(&endpoint, address, &relays).await;
-                Ended::Meeting(machine)
             });
         }
     }
@@ -146,10 +147,14 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         let Some(settles) = &self.settles else {
             return;
         };
-        for machine in self.bridges.machines() {
+        let mut within_reach = self.bridges.machines();
+        within_reach.retain(|machine| self.addresses.of(*machine).is_some());
+        let settling = &mut aside.settling;
+        settling.retain(|machine, it| it.is_running || within_reach.contains(machine));
+        for machine in within_reach {
             let seen = aside.settling.get(&machine).copied().unwrap_or_default();
             let is_early = seen.after.is_some_and(|after| after > Instant::now());
-            if seen.is_running || is_early || self.addresses.of(machine).is_none() {
+            if seen.is_running || is_early {
                 continue;
             }
             if !settles.is_open_with(machine) {
@@ -163,21 +168,26 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             };
             aside.settling.insert(machine, running);
             let settles = settles.clone();
-            aside.tasks.spawn(async move {
+            aside.run(Task::Settling(machine), async move {
                 settles.settle(machine).await;
-                Ended::Settling(machine)
             });
         }
     }
 }
 
 impl Aside {
-    fn ended(&mut self, ended: Option<Ended>) {
-        match ended {
-            Some(Ended::Meeting(machine)) => {
+    fn run(&mut self, task: Task, work: impl Future<Output = ()> + Send + 'static) {
+        let id = self.tasks.spawn(work).id();
+        self.running.insert(id, task);
+    }
+
+    fn ended(&mut self, ended: Result<(Id, ()), JoinError>) {
+        let id = ended.map_or_else(|why| why.id(), |(id, ())| id);
+        match self.running.remove(&id) {
+            Some(Task::Meeting(machine)) => {
                 self.meeting.remove(&machine);
             }
-            Some(Ended::Settling(machine)) => {
+            Some(Task::Settling(machine)) => {
                 if let Some(it) = self.settling.get_mut(&machine) {
                     it.is_running = false;
                     it.after = Some(Instant::now() + between(it.tries));

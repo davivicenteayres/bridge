@@ -8,7 +8,7 @@ use crate::client::{Server, ServerError};
 use crate::joining::tests::server::{Loses, NAME, accounts_with, line_to};
 use crate::post::Post;
 use crate::roads::{Addresses, Settler};
-use crate::touch::{State, Touch};
+use crate::touch::{Settles, State, Touch};
 
 const SOON: Duration = Duration::from_secs(40);
 
@@ -18,7 +18,7 @@ fn touch(side: &Side, place: &str, lost: Option<&'static str>) -> Touch<Loses, S
     touch_by(side, line_to(place, lost))
 }
 
-fn touch_by(side: &Side, line: Loses) -> Touch<Loses, Signs, Settler> {
+fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
     let secret = side.endpoint.secret_key().clone();
     let sign: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
     let server = Server::new(line, NAME.to_owned(), side.keys.identity(), sign);
@@ -99,7 +99,7 @@ async fn one_that_never_answers_holds_back_no_round() {
     let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
     let line = line_to(&place, None);
     let heard = Rc::clone(&line.heard);
-    let of_a = touch_by(&a, line);
+    let of_a: Touch<_, _, Settler> = touch_by(&a, line);
     assert!(of_a.addresses.put(b.keys.identity(), nowhere));
     let kept = of_a.keep(|_| ());
     assert!(timeout(Duration::from_secs(8), kept).await.is_err());
@@ -109,4 +109,67 @@ async fn one_that_never_answers_holds_back_no_round() {
         .filter(|it| *it == "/v1/addresses")
         .count();
     assert!(rounds >= 2, "{rounds}");
+}
+
+#[derive(Clone, Default)]
+struct Slow {
+    begun: Arc<AtomicU64>,
+    breaks: bool,
+}
+
+impl Settles for Slow {
+    fn is_open_with(&self, _machine: MachineId) -> bool {
+        true
+    }
+
+    async fn settle(&self, _machine: MachineId) {
+        let before = self.begun.fetch_add(1, Ordering::Relaxed);
+        assert!(!self.breaks || before > 0, "the first one breaks");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+async fn settling(side: &Side, other: &Side, slow: &Slow) -> Touch<Loses, Signs, Slow> {
+    side.goes_to_meet(other).await.unwrap();
+    let mut touch = touch_by(side, line_to("http://127.0.0.1:9", None));
+    let there = other.keys.identity();
+    assert!(touch.addresses.put(there, other.address.clone()));
+    touch.settles = Some(slow.clone());
+    touch
+}
+
+#[tokio::test]
+async fn a_bridge_cut_while_a_move_ends_does_not_make_it_spin() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let slow = Slow::default();
+    let touch = settling(&a, &b, &slow).await;
+    let mut kept = std::pin::pin!(touch.keep(|_| ()));
+    let mut turns = 0;
+    let counted = std::future::poll_fn(|context| {
+        turns += 1;
+        kept.as_mut().poll(context)
+    });
+    let cut = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        a.bridges.cut(b.keys.identity());
+        tokio::time::sleep(Duration::from_secs(9)).await;
+    };
+    tokio::select! {
+        () = counted => {}
+        () = cut => {}
+    }
+    assert_eq!(slow.begun.load(Ordering::Relaxed), 1);
+    assert!(turns < 200, "{turns}");
+}
+
+#[tokio::test]
+async fn one_that_breaks_is_tried_again() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let slow = Slow {
+        breaks: true,
+        ..Slow::default()
+    };
+    let kept = settling(&a, &b, &slow).await.keep(|_| ());
+    assert!(timeout(Duration::from_secs(8), kept).await.is_err());
+    assert_eq!(slow.begun.load(Ordering::Relaxed), 2);
 }
