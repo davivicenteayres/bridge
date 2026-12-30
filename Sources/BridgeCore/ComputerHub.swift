@@ -163,7 +163,11 @@ public enum ComputerHub {
 
     public static func reachLines(_ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:], now: Date = .now) -> [String] {
         guard let reach else { return [] }
-        let server = reach.server == .noAnswer ? ["Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha."] : []
+        let server =
+            reach.server == .noAnswer
+            ? [
+                "Sem ligação com o servidor. Confira a internet. Enquanto isso, os seus computadores continuam se achando, menos o que mudar de rede."
+            ] : []
         return server
             + computers.filter { reach.wrongClocks.contains($0.machine) }.map {
                 "A hora deste computador e a de \(quoted(name(of: $0), since: since[$0.machine], now: now)) não batem. Acerte os dois relógios para eles se ligarem."

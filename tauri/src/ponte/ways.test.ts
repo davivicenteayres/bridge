@@ -67,7 +67,7 @@ test("clocks that disagree blame neither computer, and a server that answers say
   const read = readEvent({ reach: { server: "noAnswer", wrongClocks: [machine] } });
   const reach = read?.kind === "reach" ? read.reach : null;
   expect(reachLines(reach, [torre])).toEqual([
-    "Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha.",
+    "Sem ligação com o servidor. Confira a internet. Enquanto isso, os seus computadores continuam se achando, menos o que mudar de rede.",
     "A hora deste computador e a de “Torre” não batem. Acerte os dois relógios para eles se ligarem.",
   ]);
   expect(reachLines({ server: "ok", wrongClocks: [] }, [torre])).toEqual([]);

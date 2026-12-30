@@ -68,18 +68,31 @@ export function AlsoInTheAccount({
   name,
   home,
   onForget,
+  onShow = null,
 }: {
   name: string;
   home: string | null;
   onForget: () => void;
+  onShow?: (() => void) | null;
 }) {
   const [isAsking, setAsking] = useState(false);
   return (
     <Glass className="card profile-line also-in-account" label={`${name} na sua conta`}>
-      <p>O {name} também está na sua conta: a Bridge chega a ele fora de casa.</p>
-      <button type="button" className="capsule" onClick={() => setAsking(true)}>
-        Esquecer…
-      </button>
+      <p>
+        {onShow
+          ? `O ${name} também está na sua conta, com um pedido ou uma mensagem por terminar.`
+          : `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`}
+      </p>
+      <span className="profile-buttons">
+        {onShow ? (
+          <button type="button" className="capsule" onClick={onShow}>
+            Ver
+          </button>
+        ) : null}
+        <button type="button" className="capsule" onClick={() => setAsking(true)}>
+          Esquecer…
+        </button>
+      </span>
       {isAsking ? (
         <ForgetAsk name={name} home={home} onDone={() => setAsking(false)} onForget={onForget} />
       ) : null}

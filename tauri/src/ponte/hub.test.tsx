@@ -20,6 +20,7 @@ import {
   type Home,
   type Spoke,
 } from "./hub.ts";
+import { AlsoInTheAccount } from "./Forget.tsx";
 import { Hub } from "./Hub.tsx";
 
 const home: Home = { name: "Mac", drawn: "note", line: "1 agente", isWell: true, isLinked: true };
@@ -280,4 +281,16 @@ test("when neither answers the home one stays", () => {
 test("without knowing who is at home, both are shown", () => {
   expect(asOne(paired(true), null, false)).toHaveLength(3);
   expect(placeOf(one(2).machine, null, false)).toBe(one(2).machine);
+});
+
+const inTheAccountToo = (onShow: (() => void) | null) =>
+  renderToStaticMarkup(
+    <AlsoInTheAccount name="Mac" home={null} onForget={() => {}} onShow={onShow} />,
+  );
+
+test("what is still under way with the home computer can be opened again", () => {
+  const under = inTheAccountToo(() => {});
+  expect(under).toContain(">Ver</button>");
+  expect(under).toContain("por terminar");
+  expect(inTheAccountToo(null)).not.toContain("Ver</button>");
 });

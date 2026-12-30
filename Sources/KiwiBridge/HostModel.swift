@@ -34,7 +34,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
     private let desk: any HostDesk
-    private var watched: HostComputer?
+    private(set) var watched: HostComputer?
     private(set) var looking: Set<HostMachine> = []
     private var drafts: [HostMachine: [String: String]] = [:]
     private var lookAgain: Set<HostMachine> = []

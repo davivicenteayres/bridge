@@ -98,7 +98,8 @@ export function LivePonte({
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const { isHeld, letGo, onAsk } = useHeld(showsAway, isDoingWith(view, twin));
+  const isDoing = isDoingWith(view, twin);
+  const { isHeld, letGo, showAgain, onAsk } = useHeld(showsAway, isDoing);
   const isSame = showsAway || isHeld;
   const picked = known.find(({ machine }) => machine === (isHeld ? twin : at));
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
@@ -207,6 +208,7 @@ export function LivePonte({
           name={computerName(otherOf(mine))}
           home={homeLine(same, mine, hasHome)}
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
+          onShow={isDoing ? showAgain : null}
         />
       ) : null}
     </>

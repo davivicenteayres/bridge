@@ -5,8 +5,18 @@ import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
 import { firstPreset, HostFormCard, HostNotices, HostPanel, type HostForm } from "./HostPanel.tsx";
+import { holdsNext } from "./homeComputer.ts";
 import { hostStore } from "./live.tsx";
-import { draftOf, HostStore, isGood, lineOf, warningsOf, type Errand, nameOf } from "./store.ts";
+import {
+  draftOf,
+  HostStore,
+  isDoingWith,
+  isGood,
+  lineOf,
+  warningsOf,
+  type Errand,
+  nameOf,
+} from "./store.ts";
 import {
   clean,
   endLine,
@@ -344,4 +354,25 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   expect(drawn()).toContain("3 agentes");
   expect(drawn()).toContain("chegou aqui e já está ligado");
   stop();
+});
+
+test("a move under way keeps the panel when home comes back, until its result is dismissed", async () => {
+  const { store, end } = fakeDesk();
+  let held = false;
+  const keeps = (showsAway: boolean) => {
+    held = holdsNext(held, showsAway, isDoingWith(store.read(), on));
+    return held;
+  };
+  expect(keeps(true)).toBe(true);
+  await store.ask({ kind: "sendAway", on, agent: "1", landing }, shown);
+  expect(keeps(false)).toBe(true);
+  end(1, { moved: { arrived: "awake" } });
+  expect(keeps(false)).toBe(true);
+  store.dismiss(1);
+  expect(keeps(false)).toBe(false);
+  store.keepDraft(on, "1", "olá");
+  expect(keeps(false)).toBe(false);
+  expect(keeps(true) && keeps(false)).toBe(true);
+  store.keepDraft(on, "1", "");
+  expect(keeps(false)).toBe(false);
 });

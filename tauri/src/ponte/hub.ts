@@ -100,7 +100,9 @@ export function reachLines(
   const wrong = computers.filter(({ machine }) => reach.wrongClocks.includes(machine));
   return [
     ...(reach.server === "noAnswer"
-      ? ["Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha."]
+      ? [
+          "Sem ligação com o servidor. Confira a internet. Enquanto isso, os seus computadores continuam se achando, menos o que mudar de rede.",
+        ]
       : []),
     ...wrong.map(
       (one) =>

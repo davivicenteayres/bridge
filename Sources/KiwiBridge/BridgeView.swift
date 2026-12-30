@@ -75,8 +75,9 @@ struct BridgeView: View {
                 if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
                     AlsoInTheAccount(
                         entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
-                        mayBeHome: ComputerHub.mayBeHome(same, hasHome: true)
-                    ) { forget(same.machine) }
+                        mayBeHome: ComputerHub.mayBeHome(same, hasHome: true), forget: { forget(same.machine) },
+                        show: isBusy ? { isHeld = true } : nil
+                    )
                     .id("account")
                 }
             }
@@ -311,18 +312,9 @@ struct PlaceCard: View {
                     .foregroundStyle(computer.tint)
                     .frame(width: 44, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
-                        if isHere {
-                            Label("você está aqui", systemImage: "mappin")
-                                .scaledFont(.caption) { $0.bold() }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .foregroundStyle(.liveText)
-                                .background(.live.opacity(0.14), in: .capsule)
-                        } else {
-                            Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { named }
+                        VStack(alignment: .leading, spacing: 4) { named }
                     }
                     Text(status).scaledFont(.callout).foregroundStyle(.secondary)
                 }
@@ -348,6 +340,21 @@ struct PlaceCard: View {
         .cardGlass(in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(computer.name), \(status)")
+    }
+
+    @ViewBuilder private var named: some View {
+        Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
+        if isHere {
+            Label("você está aqui", systemImage: "mappin")
+                .scaledFont(.caption) { $0.bold() }
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .foregroundStyle(.liveText)
+                .background(.live.opacity(0.14), in: .capsule)
+        } else {
+            Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary).fixedSize()
+        }
     }
 }
 
