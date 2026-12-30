@@ -9,13 +9,13 @@
 	}
 	log default {
 		output stderr
-		level INFO
-		include tls.obtain tls.renew tls.issuance
-	}
-	log trouble {
-		output stderr
 		level ERROR
 		exclude http tls
+	}
+	log certificates {
+		output stderr
+		level INFO
+		include tls.obtain tls.renew tls.issuance
 	}
 }
 
