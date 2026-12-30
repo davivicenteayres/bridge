@@ -1,0 +1,53 @@
+name: ensaio-tamanho
+on:
+  push:
+    branches: [ensaio-tamanho]
+permissions:
+  contents: read
+jobs:
+  size:
+    name: tamanho e rapidez
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: speed
+        run: |
+          for level in s z; do
+            CARGO_PROFILE_RELEASE_OPT_LEVEL=$level cargo build --release --locked -p bridge-host --example rapidez
+            cp target/release/examples/rapidez.exe "$RUNNER_TEMP/rapidez-$level.exe"
+          done
+          for _ in 1 2 3 4; do
+            for level in s z; do echo "$level $("$RUNNER_TEMP/rapidez-$level.exe" kiwibridge/host/1)"; done
+          done
+      - name: thin
+        run: |
+          bash ensaio/fino.sh
+          for level in s z; do
+            CARGO_PROFILE_RELEASE_OPT_LEVEL=$level cargo build --release --locked -p bridge-host --bin bridge-host
+            stat -c "TAMANHO fino-$level %s" target/release/bridge-host.exe
+          done
+  undo:
+    name: desfazer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: git config --global core.autocrlf true
+      - run: cargo test --locked -p bridge-host --lib -- hands::tests::carrying
