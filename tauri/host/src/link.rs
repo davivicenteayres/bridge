@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::order::encoded;
-use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
+use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
 
 pub const VERSION: u32 = 1;
 pub const LONGEST_LINE: usize = 256 * 1024;
@@ -38,10 +38,26 @@ pub enum Question {
     SignOrder(Unsigned),
     Confirm(ToConfirm),
     OrderKey,
-    MakeConfirmKey { bridge: String },
-    KeepConfirmKey { bridge: String },
-    ConfirmKey { bridge: String },
-    DeleteConfirmKey { bridge: String },
+    MakeOrderKey,
+    SignList {
+        text: String,
+    },
+    AcceptJoin {
+        bridge: String,
+        joining: Box<Joining>,
+    },
+    MakeConfirmKey {
+        bridge: String,
+    },
+    KeepConfirmKey {
+        bridge: String,
+    },
+    ConfirmKey {
+        bridge: String,
+    },
+    DeleteConfirmKey {
+        bridge: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

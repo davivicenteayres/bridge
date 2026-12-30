@@ -317,6 +317,17 @@ jobs:
           code=0
           sudo ./target/debug/bridge-host || code=$?
           [ "$code" = 3 ]
+      - name: as a service, with a bridge and no input, it stays open
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          KB_LIST_TO="$XDG_DATA_HOME/KiwiBridge/computers" cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_service
+          [ -f "$XDG_DATA_HOME/KiwiBridge/computers/computers.json" ]
+          code=0
+          timeout 10 ./target/debug/bridge-host </dev/null >said.txt 2>told.txt || code=$?
+          cat told.txt
+          [ "$code" = 124 ]
+          [ ! -s said.txt ]
+          grep -q "aberto" told.txt
 
   tauri-smoke:
     name: tauri / smoke

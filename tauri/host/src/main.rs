@@ -14,7 +14,7 @@ use bridge_host::link::{End, Link};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
-use bridge_host::roster::Roster;
+use bridge_host::roster::{Roster, has_a_list};
 use iroh::SecretKey;
 use tokio::sync::oneshot;
 
@@ -30,8 +30,10 @@ fn main() -> ExitCode {
     }
     let is_privileged = is_privileged();
     let may_read = mode == Mode::Serve && matches!(is_privileged, Ok(false));
-    let list = match may_read.then(read_list).transpose() {
-        Ok(list) => list.flatten(),
+    let until = open_until(mode, cfg!(target_os = "linux"));
+    let read = may_read.then(|| read_list(until)).transpose();
+    let (list, end) = match read.map(Option::unwrap_or_default) {
+        Ok(read) => read,
         Err(why) => {
             eprintln!("bridge-host: {why}.");
             return ExitCode::FAILURE;
@@ -48,7 +50,7 @@ fn main() -> ExitCode {
             eprintln!("bridge-host: não abro como administrador nem como root.");
         }
         Verdict::NoBridge => say("sem ponte, nada a abrir."),
-        Verdict::Open => return open(mode, peers, list),
+        Verdict::Open => return open(mode, peers, list, told_to_close(until, end)),
     }
     ExitCode::from(verdict.exit_code())
 }
@@ -58,18 +60,29 @@ fn now() -> u64 {
     since.map_or(0, |since| since.as_secs())
 }
 
-fn read_list() -> Result<Option<Roster<Keyring>>, String> {
+type ListRead = (Option<Roster<Keyring>>, Option<oneshot::Receiver<End>>);
+
+fn read_list(until: Until) -> Result<ListRead, String> {
     let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
     let folder = data.join("KiwiBridge").join("computers");
-    list_at(&folder, now()).map_err(|why| why.to_string())
+    let talks = until == Until::Bridge && has_a_list(&folder);
+    let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
+    let (link, end) = link.unzip();
+    let list = list_at(&folder, link, now()).map_err(|why| why.to_string())?;
+    Ok((list, end))
 }
 
-fn open(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitCode {
+fn open(
+    mode: Mode,
+    peers: Peers,
+    list: Option<Roster<Keyring>>,
+    closed: impl Future<Output = ()>,
+) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     match runtime {
-        Ok(runtime) => runtime.block_on(serve(mode, peers, list)),
+        Ok(runtime) => runtime.block_on(serve(mode, peers, list, closed)),
         Err(why) => {
             eprintln!("bridge-host: não começou: {why}");
             ExitCode::FAILURE
@@ -77,7 +90,12 @@ fn open(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitCode {
     }
 }
 
-async fn serve(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitCode {
+async fn serve(
+    mode: Mode,
+    peers: Peers,
+    list: Option<Roster<Keyring>>,
+    closed: impl Future<Output = ()>,
+) -> ExitCode {
     let relays = match mode {
         Mode::Serve => Vec::new(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
@@ -112,7 +130,7 @@ async fn serve(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitC
     say("aberto.");
     tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => {}
-        () = told_to_close(open_until(mode, cfg!(target_os = "linux"))) => {}
+        () = closed => {}
     }
     endpoint.close().await;
     ExitCode::SUCCESS
@@ -137,12 +155,12 @@ fn say(line: &str) {
     drop(writeln!(std::io::stderr(), "bridge-host: {line}"));
 }
 
-async fn told_to_close(until: Until) {
+async fn told_to_close(until: Until, end: Option<oneshot::Receiver<End>>) {
     match until {
         Until::Parent => parent_gone().await,
         Until::System => std::future::pending().await,
         Until::Bridge => {
-            let (_link, end) = Link::over(std::io::stdin(), std::io::stdout());
+            let Some(end) = end else { return };
             if end.await == Ok(End::NotUnderstood) {
                 eprintln!("bridge-host: não entendi a Bridge, e fechei.");
             }

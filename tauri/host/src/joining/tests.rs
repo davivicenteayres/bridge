@@ -18,6 +18,7 @@ pub(crate) struct Safe {
     made: RefCell<BTreeMap<String, EcdsaKeyPair>>,
     accepted: Cell<usize>,
     lost_orders: Cell<bool>,
+    cannot_keep: Cell<bool>,
 }
 
 impl Safe {
@@ -27,6 +28,7 @@ impl Safe {
             made: RefCell::default(),
             accepted: Cell::new(0),
             lost_orders: Cell::new(false),
+            cannot_keep: Cell::new(false),
         })
     }
 }
@@ -91,6 +93,10 @@ impl JoinKeys for Rc<Safe> {
                 .as_ref()
                 .to_vec(),
         })
+    }
+
+    async fn keep_confirm(&self, _name: &str) -> bool {
+        !self.cannot_keep.get()
     }
 
     fn delete_confirm(&self, name: &str) -> bool {
@@ -454,8 +460,10 @@ async fn a_thief_that_joins_each_side_whole_with_its_own_keys_gets_no_signature(
 
 pub(crate) type List = Mutex<Roster<Rc<Safe>>>;
 
+pub(crate) type Vouches = (Rc<Safe>, Duration);
+
 pub(crate) async fn joins<K: JoinKeys>(
-    (here, vouches): (&Mutex<Roster<K>>, Option<(Rc<Safe>, Duration)>),
+    (here, vouches): (&Mutex<Roster<K>>, Option<Vouches>),
     there: &List,
     now: &dyn Fn() -> u64,
 ) -> [Result<MachineId, JoinError>; 2] {
@@ -567,4 +575,16 @@ async fn with_bridges_and_no_order_key_no_other_is_made_in_silence() {
         1,
         "only the key of the first bridge"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_that_was_not_kept_puts_nobody_in_the_list() {
+    let folders = [(); 2].map(|()| Folder::new());
+    let safes = [(); 2].map(|()| Safe::new(Role::Controls));
+    let lists = [0, 1].map(|at| list_of(&folders[at], &safes[at]));
+    safes[0].cannot_keep.set(true);
+    let [here, _there] = joins((&lists[0], None), &lists[1], &|| NOW).await;
+    assert_eq!(here, Err(JoinError::NoKey));
+    assert!(!lists[0].lock().unwrap().has_bridges());
+    assert!(safes[0].made.borrow().is_empty(), "the key is gone too");
 }

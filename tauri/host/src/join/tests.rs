@@ -394,3 +394,8 @@ fn where_a_person_confirms_a_card_without_that_key_never_starts() {
     let confirms = Computer::new(Role::Controls).card().confirms;
     assert_eq!(start(Card { confirms, ..linux }, Asks::APerson), None);
 }
+
+pub(crate) fn text_from(session: Session, side: Side, ours: Opening, theirs: Opening) -> String {
+    let exchange = Exchange::new(session, side, ours, theirs).unwrap();
+    exchange.text(side)
+}

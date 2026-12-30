@@ -1,8 +1,10 @@
 use serde::Serialize;
 
 use crate::confirm::{Allows, confirm_text, pass_text};
-use crate::order::{Action, Nonce, signed_text};
+use crate::join::{Accepting, Side};
+use crate::order::{Action, Nonce, encoded, signed_text};
 use crate::peers::MachineId;
+use crate::roster::KeptCard;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +49,28 @@ impl ToConfirm {
                 &order.nonce,
             ),
             Self::Pass(pass) => pass_text(pass.from, pass.to, pass.allows, &pass.nonce),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Joining {
+    #[serde(with = "encoded")]
+    session: Vec<u8>,
+    is_side_a: bool,
+    ours: KeptCard,
+    theirs: KeptCard,
+}
+
+impl Joining {
+    pub fn of(accepting: &Accepting) -> Self {
+        let (session, side, ours, theirs) = accepting.parts();
+        Self {
+            session: session.0.to_vec(),
+            is_side_a: side == Side::A,
+            ours: KeptCard::keep(ours),
+            theirs: KeptCard::keep(theirs),
         }
     }
 }

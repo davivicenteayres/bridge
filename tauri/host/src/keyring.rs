@@ -1,5 +1,6 @@
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::sync::Arc;
 use std::{fmt, fs};
 
 use iroh::SecretKey;
@@ -9,6 +10,7 @@ use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
 use crate::join::{Accepting, Asks};
 use crate::joining::{JoinKeys, delete_left_keys};
+use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
 
@@ -36,11 +38,16 @@ impl fmt::Display for ListError {
     }
 }
 
-pub fn list_at(folder: &Path, now: u64) -> Result<Option<Roster<Keyring>>, ListError> {
+pub fn list_at(
+    folder: &Path,
+    link: Option<Arc<Link>>,
+    now: u64,
+) -> Result<Option<Roster<Keyring>>, ListError> {
     if !has_a_list(folder) {
         return Ok(None);
     }
-    let keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
+    let mut keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
+    keys.link = link;
     let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
     list.drop_the_late(now).map_err(ListError::List)?;
     let _ = delete_left_keys(&mut list);
@@ -58,17 +65,23 @@ pub const fn role_here() -> Role {
 #[derive(Clone)]
 pub struct Keyring {
     secret: SecretKey,
+    link: Option<Arc<Link>>,
     #[cfg(windows)]
-    making: std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
+    making: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
 }
 
 impl Keyring {
     pub fn at(folder: &Path) -> io::Result<Self> {
         Ok(Self {
             secret: identity_at(folder)?,
+            link: None,
             #[cfg(windows)]
-            making: std::sync::Arc::default(),
+            making: Arc::default(),
         })
+    }
+
+    pub const fn link(&self) -> Option<&Arc<Link>> {
+        self.link.as_ref()
     }
 
     pub const fn secret(&self) -> &SecretKey {
@@ -204,6 +217,10 @@ mod here {
             signed.await.ok()?.ok()
         }
 
+        async fn keep_confirm(&self, _name: &str) -> bool {
+            true
+        }
+
         fn delete_confirm(&self, name: &str) -> bool {
             let making = held(&self.making);
             if making.contains(name) {
@@ -221,8 +238,38 @@ mod here {
     use super::{
         Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
     };
+    use crate::link::{Answer, QUICK, Question};
+    use crate::signing::Joining;
 
-    const IS_MAC: bool = cfg!(target_os = "macos");
+    impl Keyring {
+        fn asks_the_bridge(&self) -> bool {
+            cfg!(target_os = "macos") || self.link.is_some()
+        }
+
+        fn ask_now(&self, what: Question) -> Result<Answer, CouldNotAsk> {
+            let link = self.link.as_ref().ok_or(CouldNotAsk)?;
+            link.ask_now(what, QUICK).map_err(|_| CouldNotAsk)
+        }
+
+        fn key(&self, what: Question) -> Result<Option<OrderKey>, CouldNotAsk> {
+            match self.ask_now(what)? {
+                Answer::Bytes(point) => key_of(point).map(Some).ok_or(CouldNotAsk),
+                Answer::Nothing => Ok(None),
+                Answer::Done | Answer::Failed => Err(CouldNotAsk),
+            }
+        }
+
+        async fn bytes(&self, what: Question) -> Option<Vec<u8>> {
+            match self.link.as_ref()?.ask(None, what).await {
+                Ok(Answer::Bytes(bytes)) => Some(bytes),
+                _ => None,
+            }
+        }
+    }
+
+    fn key_of(point: Vec<u8>) -> Option<OrderKey> {
+        OrderKey::new(point.try_into().ok()?)
+    }
 
     impl Keys for Keyring {
         fn asks(&self) -> Asks {
@@ -234,29 +281,76 @@ mod here {
         }
 
         fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
-            if IS_MAC { Err(CouldNotAsk) } else { Ok(None) }
+            if !self.asks_the_bridge() {
+                return Ok(None);
+            }
+            self.key(Question::OrderKey)
         }
 
-        fn confirms(&self, _bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
-            if IS_MAC { Err(CouldNotAsk) } else { Ok(None) }
+        fn confirms(&self, bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
+            if !self.asks_the_bridge() {
+                return Ok(None);
+            }
+            let bridge = bridge.to_owned();
+            let key = self.key(Question::ConfirmKey { bridge })?;
+            Ok(key.map(ConfirmKey::Enclave))
         }
 
         fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
-            (!IS_MAC).then(|| self.sign_as_identity(text))
+            if !self.asks_the_bridge() {
+                return Some(self.sign_as_identity(text));
+            }
+            let asked = Question::SignList {
+                text: text.to_owned(),
+            };
+            match self.ask_now(asked).ok()? {
+                Answer::Bytes(signature) => Some(signature),
+                Answer::Nothing => Some(self.sign_as_identity(text)),
+                Answer::Done | Answer::Failed => None,
+            }
         }
     }
 
     impl JoinKeys for Keyring {
-        async fn make_confirm(&self, _name: &str) -> Option<Option<ConfirmKey>> {
-            (!IS_MAC).then_some(None)
+        async fn make_confirm(&self, name: &str) -> Option<Option<ConfirmKey>> {
+            if !self.asks_the_bridge() {
+                return Some(None);
+            }
+            if self.orders().ok()?.is_none() {
+                key_of(self.bytes(Question::MakeOrderKey).await?)?;
+            }
+            let bridge = name.to_owned();
+            let made = self.bytes(Question::MakeConfirmKey { bridge }).await?;
+            Some(Some(ConfirmKey::Enclave(key_of(made)?)))
         }
 
-        async fn accept(&self, _name: &str, joining: &Accepting) -> Option<Vec<u8>> {
-            (!IS_MAC).then(|| self.sign_as_identity(&joining.to_sign()))
+        async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
+            if !self.asks_the_bridge() {
+                return Some(self.sign_as_identity(&joining.to_sign()));
+            }
+            let asked = Question::AcceptJoin {
+                bridge: name.to_owned(),
+                joining: Box::new(Joining::of(joining)),
+            };
+            self.bytes(asked).await
         }
 
-        fn delete_confirm(&self, _name: &str) -> bool {
-            !IS_MAC
+        async fn keep_confirm(&self, name: &str) -> bool {
+            if !self.asks_the_bridge() {
+                return true;
+            }
+            let Some(link) = &self.link else { return false };
+            let bridge = name.to_owned();
+            let kept = link.ask(None, Question::KeepConfirmKey { bridge }).await;
+            kept == Ok(Answer::Done)
+        }
+
+        fn delete_confirm(&self, name: &str) -> bool {
+            if !self.asks_the_bridge() {
+                return true;
+            }
+            let bridge = name.to_owned();
+            self.ask_now(Question::DeleteConfirmKey { bridge }) == Ok(Answer::Done)
         }
     }
 }
@@ -267,6 +361,9 @@ mod tests {
 
     use super::*;
     use crate::roster::tests::Folder;
+
+    #[cfg(unix)]
+    mod bridge;
 
     #[test]
     fn the_identity_is_made_once_and_signs_as_the_card_says() {
@@ -295,11 +392,11 @@ mod tests {
     #[test]
     fn without_a_list_nothing_is_made_and_a_spoiled_one_never_opens() {
         let folder = Folder::new();
-        assert!(list_at(&folder.0, 1).unwrap().is_none());
+        assert!(list_at(&folder.0, None, 1).unwrap().is_none());
         assert!(!folder.0.exists());
         Keyring::at(&folder.0).unwrap();
         fs::write(folder.0.join("computers.json"), "{").unwrap();
-        let why = list_at(&folder.0, 1).err();
+        let why = list_at(&folder.0, None, 1).err();
         assert_eq!(why, Some(ListError::List(RosterError::Tampered)));
     }
 
@@ -319,17 +416,16 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
-    #[tokio::test(start_paused = true)]
-    async fn a_linux_joins_meets_and_opens_its_list_again_with_its_own_keys() {
+    async fn joined_with_a_controller(folder: &Path) -> MachineId {
         use std::sync::Mutex;
 
         use crate::join::tests::NOW;
         use crate::joining::tests::{Safe, joins, list_of};
 
-        let (here, there) = (Folder::new(), Folder::new());
+        let there = Folder::new();
         assert_eq!(role_here(), Role::Receives);
-        let keys = Keyring::at(&here.0).unwrap();
-        let ours = Mutex::new(Roster::open(&here.0, role_here(), keys).unwrap());
+        let keys = Keyring::at(folder).unwrap();
+        let ours = Mutex::new(Roster::open(folder, role_here(), keys).unwrap());
         let safe = Safe::new(Role::Controls);
         let theirs = list_of(&there, &safe);
         let [joined, seen] = joins((&ours, None), &theirs, &|| NOW).await;
@@ -338,9 +434,25 @@ mod tests {
         assert_eq!(seen, Ok(list.keys().identity()));
         let said = list.transcript_of(safe.identity()).unwrap();
         list.met(safe.identity(), &said, NOW).unwrap();
-        drop(list);
-        let again = list_at(&here.0, NOW + 1).unwrap().unwrap();
-        assert!(again.controllers().contains(&safe.identity()));
+        safe.identity()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test(start_paused = true)]
+    async fn a_linux_joins_meets_and_opens_its_list_again_with_its_own_keys() {
+        let here = Folder::new();
+        let controller = joined_with_a_controller(&here.0).await;
+        let now = crate::join::tests::NOW + 1;
+        let again = list_at(&here.0, None, now).unwrap().unwrap();
+        assert!(again.controllers().contains(&controller));
         assert_eq!(again.peers().machines().count(), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test(start_paused = true)]
+    #[ignore = "the CI runs it to leave a list for the service"]
+    async fn leaves_a_list_for_the_service() {
+        let folder = std::env::var_os("KB_LIST_TO").unwrap();
+        joined_with_a_controller(Path::new(&folder)).await;
     }
 }

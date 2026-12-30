@@ -54,6 +54,7 @@ pub trait Person {
 pub trait JoinKeys: Keys + Clone {
     fn make_confirm(&self, name: &str) -> impl Future<Output = Option<Option<ConfirmKey>>>;
     fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
+    fn keep_confirm(&self, name: &str) -> impl Future<Output = bool>;
     fn delete_confirm(&self, name: &str) -> bool;
 }
 
@@ -183,6 +184,9 @@ async fn exchange<K: JoinKeys, P: Person>(
     } else {
         None
     };
+    if !keys.keep_confirm(name).await {
+        return Err(JoinError::NoKey);
+    }
     let passed = now().checked_sub(since);
     if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
         return Err(Failure::Expired.into());

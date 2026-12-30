@@ -343,6 +343,11 @@ pub struct Accepting {
 }
 
 impl Accepting {
+    pub const fn parts(&self) -> (Session, Side, &Opening, &Opening) {
+        let of = &self.exchange;
+        (of.session, of.side, &of.ours, &of.theirs)
+    }
+
     pub fn to_sign(&self) -> String {
         self.exchange.text(self.exchange.side)
     }

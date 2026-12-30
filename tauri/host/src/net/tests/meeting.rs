@@ -47,6 +47,10 @@ impl JoinKeys for Locker {
         None
     }
 
+    async fn keep_confirm(&self, _name: &str) -> bool {
+        true
+    }
+
     fn delete_confirm(&self, _name: &str) -> bool {
         true
     }
