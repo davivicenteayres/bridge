@@ -73,6 +73,10 @@ private struct VouchNumber: View {
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
+        .task {
+            try? await Task.sleep(for: .milliseconds(50))
+            isTyping = false
+        }
     }
 
     private func send() {
