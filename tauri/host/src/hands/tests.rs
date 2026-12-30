@@ -48,7 +48,7 @@ impl Place {
             .iter()
             .map(|(id, open)| {
                 format!(
-                    r#"{{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"{id}","model":"claude-opus-5-6","name":"Docs","openFromOutside":{open},"program":"claude","shortcut":"doc","skipPermissions":false,"tools":"full"}}"#
+                    r#"{{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"{id}","model":"claude-opus-5-6","name":"Docs","openFromOthers":{open},"openFromOutside":true,"program":"claude","shortcut":"doc","skipPermissions":false,"tools":"full"}}"#
                 )
             })
             .collect();

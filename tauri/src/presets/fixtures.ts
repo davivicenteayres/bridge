@@ -10,6 +10,7 @@ export function preset(over: Partial<Preset> = {}): Preset {
     id: "builder",
     model: "opus",
     name: "Builder",
+    openFromOthers: false,
     openFromOutside: false,
     program: "claude",
     readOutside: false,

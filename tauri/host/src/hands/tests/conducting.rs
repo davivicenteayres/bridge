@@ -632,7 +632,8 @@ fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
     for preset in all["presets"].as_array_mut().unwrap() {
         preset["skipPermissions"] = skips.into();
         preset["readOutside"] = reads.into();
-        preset["openFromOutside"] = is_marked.into();
+        preset["openFromOthers"] = is_marked.into();
+        preset["openFromOutside"] = true.into();
     }
     fs::write(&file, all.to_string()).unwrap();
 }

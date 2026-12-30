@@ -21,10 +21,22 @@ import {
 } from "./presets.ts";
 
 export const outsideTexts = {
-  name: "Pode abrir pelo Windows",
-  on: "A Bridge do Windows pode abrir um agente com este preset neste Mac, na pasta padrão ou numa das Pastas dos projetos, depois do seu Windows Hello.",
-  off: "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello.",
+  name: "Pode abrir de outro computador",
+  on: "Os seus outros computadores podem abrir um agente com este preset aqui, na pasta padrão ou numa das Pastas dos projetos, depois de você confirmar lá.",
+  off: "Só abre por aqui.",
+  onlyHome: "Hoje, só o Windows de casa.",
+  alsoOthers: "Permitir também os outros computadores",
 } as const;
+
+export type Outside = "off" | "onlyHome" | "on";
+
+export const outsideOf = (
+  preset: Pick<Preset, "openFromOthers" | "openFromOutside">,
+  onMac: boolean,
+): Outside => {
+  if (preset.openFromOthers) return "on";
+  return onMac && preset.openFromOutside ? "onlyHome" : "off";
+};
 
 export const readTexts = {
   name: "Pode consultar arquivos fora da pasta",
@@ -121,6 +133,7 @@ export function PresetEditor({
   channels: boolean;
 }) {
   const edited = hasChanges(draft, saved);
+  const outside = outsideOf(draft, onMac);
   const gone = modelGone(choices, draft.model);
   return (
     <Glass className="preset-editor" label={`Preset ${saved.name}`}>
@@ -248,16 +261,23 @@ export function PresetEditor({
             locked={draft.skipPermissions}
           />
         </Row>
-        {onMac ? (
-          <Row title="Pelo Windows" hint="elo com o Windows">
-            <Switch
-              name={outsideTexts.name}
-              on={draft.openFromOutside}
-              turn={(on) => change({ openFromOutside: on })}
-              says={draft.openFromOutside ? outsideTexts.on : outsideTexts.off}
-            />
-          </Row>
-        ) : null}
+        <Row title="De fora" hint="os seus outros computadores">
+          <Switch
+            name={outsideTexts.name}
+            on={outside !== "off"}
+            turn={(on) => change({ openFromOthers: on, openFromOutside: on })}
+            says={outsideTexts[outside]}
+          />
+          {outside === "onlyHome" ? (
+            <button
+              type="button"
+              className="capsule"
+              onClick={() => change({ openFromOthers: true })}
+            >
+              {outsideTexts.alsoOthers}
+            </button>
+          ) : null}
+        </Row>
         <Row title="Instruções extras" hint="o que ele ouve ao nascer">
           <textarea
             aria-label="Instruções extras"

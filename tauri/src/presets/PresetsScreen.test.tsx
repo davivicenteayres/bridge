@@ -40,7 +40,7 @@ test("the list shows every preset with its line and marks, and the first one ope
   expect(page).toContain('<svg class="symbol-icon boltFill"');
   expect(page).toContain('<svg class="symbol-icon lockFill"');
   expect(page).not.toMatch(/[⚡🔒＋]/u);
-  expect(page).toContain('title="Pode abrir pelo Windows"');
+  expect(page).toContain('title="Pode abrir de outro computador"');
   expect(text).toContain("Escreve código e roda testes");
   expect(text).toContain("os agentes viram b-1, b-2, b-3…");
   expect(text).not.toContain("não salvo");
@@ -61,13 +61,23 @@ test("a preset you made can be deleted, not reset", () => {
   expect(text).not.toContain("Voltar ao ccd");
 });
 
-test("the Windows switch shows only on the Mac", () => {
-  const onMac = render({ state: "seen", presets: [mine], choices }, true);
-  expect(onMac).toContain('aria-label="Pode abrir pelo Windows"');
-  expect(plain(onMac)).toContain("neste Mac, na pasta padrão ou numa das Pastas dos projetos");
-  const onWindows = render({ state: "seen", presets: [mine], choices }, false);
-  expect(onWindows).not.toContain('aria-label="Pode abrir pelo Windows"');
-  expect(onWindows).not.toContain("Pelo Windows");
+const drawn = (openFromOthers: boolean, onMac: boolean) =>
+  render({ state: "seen", presets: [{ ...mine, openFromOthers }], choices }, onMac);
+const switchIs = (on: boolean) =>
+  `role="switch" aria-checked="${on}" aria-label="Pode abrir de outro computador"`;
+
+test("a yes given to the Windows at home is not a yes to the other computers", () => {
+  const old = drawn(false, true);
+  expect(old).toContain(switchIs(true));
+  expect(plain(old)).toContain("Hoje, só o Windows de casa.");
+  expect(plain(old)).toContain("Permitir também os outros computadores");
+  expect(drawn(false, false)).toContain(switchIs(false));
+  expect(plain(drawn(false, false))).toContain("Só abre por aqui.");
+  for (const onMac of [true, false]) {
+    expect(drawn(true, onMac)).toContain(switchIs(true));
+    expect(plain(drawn(true, onMac))).toContain("Os seus outros computadores podem abrir");
+    expect(plain(drawn(true, onMac))).not.toContain("Permitir também");
+  }
 });
 
 test("the switches say their state, and acting without asking is orange", () => {

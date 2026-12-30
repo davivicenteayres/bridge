@@ -36,6 +36,7 @@ const fromCore = {
   id: "docs",
   model: "sonnet",
   name: "Docs",
+  openFromOthers: true,
   openFromOutside: true,
   program: "claude",
   readOutside: true,
@@ -46,11 +47,13 @@ const fromCore = {
 
 test("a preset from the core parses, and a missing role or Windows flag takes the default", () => {
   expect(parsePreset(fromCore)).toEqual({ ...fromCore, channelsRole: null, tools: "full" });
-  const { openFromOutside: _, readOutside: _reads, ...old } = fromCore;
+  const { openFromOutside: _, openFromOthers: _others, readOutside: _reads, ...old } = fromCore;
   expect(parsePreset(old)?.readOutside).toBe(false);
   expect(parsePreset({ ...fromCore, readOutside: null })?.readOutside).toBe(false);
   expect(parsePreset({ ...fromCore, readOutside: "sim" })).toBeNull();
   expect(parsePreset(old)?.openFromOutside).toBe(false);
+  expect(parsePreset({ ...old, openFromOutside: true })?.openFromOthers).toBe(false);
+  expect(parsePreset({ ...fromCore, openFromOthers: "sim" })).toBeNull();
   expect(parsePreset({ ...fromCore, openFromOutside: null })?.openFromOutside).toBe(false);
   expect(parsePreset({ ...fromCore, channelsRole: "lead" })?.channelsRole).toBe("lead");
 });

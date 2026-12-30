@@ -48,7 +48,7 @@ impl Place {
         std::fs::write(ours.join("project-folders.json"), folders.to_string()).unwrap();
         let presets = PresetStore::new(ours.join("presets.json"));
         let mut preset = presets.load().unwrap().remove(0);
-        preset.open_from_outside = true;
+        preset.open_from_others = true;
         presets.save(&preset).unwrap();
         let place = Self {
             root,

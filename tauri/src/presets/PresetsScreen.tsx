@@ -3,7 +3,7 @@ import { Character } from "../characters/Character.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { SymbolIcon } from "../shell/Icons.tsx";
 import { drafts, type DraftKeeper } from "./drafts.ts";
-import { PresetEditor, outsideTexts } from "./PresetEditor.tsx";
+import { PresetEditor, outsideOf, outsideTexts } from "./PresetEditor.tsx";
 import {
   canSave,
   differsFromCcd,
@@ -68,6 +68,7 @@ function PresetList({
   choices,
   chosen,
   edited,
+  onMac,
   pick,
   create,
 }: {
@@ -75,6 +76,7 @@ function PresetList({
   choices: Choices;
   chosen: string;
   edited: boolean;
+  onMac: boolean;
   pick: (id: string) => void;
   create: () => void;
 }) {
@@ -97,9 +99,9 @@ function PresetList({
               {preset.id === chosen && edited ? (
                 <span className="dot orange" aria-label="não salvo" />
               ) : null}
-              {preset.openFromOutside ? (
+              {outsideOf(preset, onMac) !== "off" ? (
                 <span className="pill" title={outsideTexts.name}>
-                  Windows
+                  {outsideOf(preset, onMac) === "on" ? "de fora" : "Windows"}
                 </span>
               ) : null}
               {preset.skipPermissions ? (
@@ -251,6 +253,7 @@ export function PresetsBoard({
     <div className="presets">
       <div className="preset-column">
         <PresetList
+          onMac={onMac}
           presets={presets}
           choices={choices}
           chosen={saved.id}

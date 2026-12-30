@@ -106,7 +106,7 @@ impl Core {
         let only_receives = (!self.controls(comes.with)).then_some(comes.with);
         let why = match landing.through.or(only_receives) {
             Some(through) => Some(WhyLeftOut::Through(through)),
-            None => (!preset.open_from_outside).then_some(WhyLeftOut::NotOpenFromOutside),
+            None => (!preset.open_from_others).then_some(WhyLeftOut::NotOpenFromOutside),
         };
         let is_trusted = why.is_none();
         if is_trusted || !(preset.skip_permissions || preset.read_outside) {

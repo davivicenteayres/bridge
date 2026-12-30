@@ -147,6 +147,8 @@ pub struct Preset {
     pub model: PresetModel,
     pub name: String,
     #[serde(default, deserialize_with = "null_is_false")]
+    pub open_from_others: bool,
+    #[serde(default, deserialize_with = "null_is_false")]
     pub open_from_outside: bool,
     pub program: String,
     #[serde(default, deserialize_with = "null_is_false")]
@@ -186,6 +188,7 @@ impl Preset {
             skip_permissions: true,
             channels_role: Some(role.to_owned()),
             built_in: true,
+            open_from_others: false,
             open_from_outside: false,
             read_outside: false,
             extra: Map::new(),
@@ -251,6 +254,7 @@ impl Preset {
             skip_permissions: false,
             channels_role: None,
             built_in: false,
+            open_from_others: false,
             open_from_outside: false,
             read_outside: false,
             extra: Map::new(),
@@ -525,6 +529,7 @@ impl PresetStore {
             name: unique_name(&format!("{} (cópia)", original.name), &all),
             shortcut: String::new(),
             skip_permissions: false,
+            open_from_others: false,
             open_from_outside: false,
             read_outside: false,
             built_in: false,
@@ -908,6 +913,22 @@ mod tests {
     }
 
     #[test]
+    fn a_yes_given_to_the_windows_at_home_is_not_a_yes_to_the_other_computers() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        fs::write(temp.store.path(), file_with("claude-opus-5-6")).unwrap();
+        let mut lead = temp.store.load().unwrap().remove(0);
+        assert!(lead.open_from_outside && !lead.open_from_others);
+        lead.open_from_others = true;
+        temp.store.save(&lead).unwrap();
+        assert!(temp.store.load().unwrap()[0].open_from_others);
+        assert!(!temp.store.duplicate("lead").unwrap().open_from_others);
+        assert!(!temp.store.create("Outro").unwrap().open_from_others);
+        temp.store.reset("lead").unwrap();
+        assert!(!temp.store.load().unwrap()[0].open_from_others);
+    }
+
+    #[test]
     fn the_windows_choice_missing_or_null_is_off_like_in_swift() {
         let temp = TempStore::new();
         fs::create_dir_all(&temp.folder).unwrap();
@@ -955,6 +976,7 @@ mod tests {
             "\"id\"",
             "\"model\"",
             "\"name\"",
+            "\"openFromOthers\"",
             "\"openFromOutside\"",
             "\"program\"",
             "\"readOutside\"",
