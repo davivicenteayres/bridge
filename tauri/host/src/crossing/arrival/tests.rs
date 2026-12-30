@@ -79,8 +79,8 @@ fn what_an_agent_wrote_after_waking_is_never_taken_back() {
     assert_eq!(place.says().unwrap(), "a\nb\nc\n");
     let again = arrivals.land(&id('a'), MAC, &place.at("docs"), 201);
     assert!(matches!(again, Err(ArrivalError::NotReady)));
-    let fate = arrivals.ledger().fate(&id('a'), MAC, AGENT, 202);
-    assert_eq!(fate, Ok(Fate::Arrived));
+    let fate = arrivals.fate(&id('a'), MAC, AGENT, 202).unwrap();
+    assert_eq!(fate, Fate::Arrived);
     drop(arrivals);
     place.open();
     assert_eq!(place.says().unwrap(), "a\nb\nc\n");
@@ -120,12 +120,12 @@ fn closing_between_placing_and_waking_puts_the_old_talk_back() {
             .unwrap();
         assert_eq!(place.says().unwrap(), "a\nb\n");
         if is_dead {
-            arrivals.ledger().fate(&id, MAC, AGENT, 101).unwrap();
+            arrivals.fate(&id, MAC, AGENT, 101).unwrap();
         }
         drop(arrivals);
         let arrivals = place.open();
         assert_eq!(place.says().unwrap(), "a\n");
-        arrivals.ledger().fate(&id, MAC, AGENT, 201).unwrap();
+        arrivals.fate(&id, MAC, AGENT, 201).unwrap();
         let late = arrivals.land(&id, MAC, &docs, 202);
         assert!(matches!(late, Err(ArrivalError::NotReady)));
         assert_eq!(place.says().unwrap(), "a\n");
@@ -150,7 +150,7 @@ fn landing_and_never_arrives_agree_on_which_talk_stays() {
             let fate = scope.spawn(|| {
                 gate.wait();
                 std::thread::sleep(std::time::Duration::from_micros(u64::from(number) * 50));
-                arrivals.ledger().fate(&id, MAC, AGENT, 101).unwrap()
+                arrivals.fate(&id, MAC, AGENT, 101).unwrap()
             });
             (landing.join().unwrap(), fate.join().unwrap())
         });
@@ -191,4 +191,70 @@ fn a_computer_that_cannot_take_the_talk_says_it_before_anything_moves() {
     fs::create_dir_all(&long).unwrap();
     let told = arrivals.home().can_take(&long, &crossings);
     assert!(matches!(told, Err(HomeError::FolderName)));
+}
+
+#[test]
+fn landing_twice_at_once_wakes_one_and_keeps_its_talk() {
+    let place = Place::new();
+    for number in 0..40_u32 {
+        fs::write(place.talk(), "a\n").unwrap();
+        let arrivals = place.open();
+        let id = CrossingId::new(&format!("{number:032x}")).unwrap();
+        place.receives(&arrivals, &id, "a\nb\n");
+        let docs = place.at("docs");
+        let gate = std::sync::Barrier::new(2);
+        let land = &|late: u32| {
+            gate.wait();
+            std::thread::sleep(std::time::Duration::from_micros(500) * late);
+            matches!(arrivals.land(&id, MAC, &docs, 101), Ok(Landed::Wake(_)))
+        };
+        let woke = std::thread::scope(|scope| {
+            let both = [0, number].map(|late| scope.spawn(move || land(late)));
+            both.map(|one| usize::from(one.join().unwrap()))
+        });
+        assert_eq!(woke.iter().sum::<usize>(), 1);
+        assert_eq!(place.says().unwrap(), "a\nb\n");
+        arrivals.landed(&id, MAC, false, 102).unwrap();
+    }
+}
+
+#[test]
+fn a_crossing_that_ends_leaves_no_open_talk_on_the_disk() {
+    let place = Place::new();
+    let arrivals = place.open();
+    let old = 100 + crate::crossing::ledger::PARTS_LIFE_SECONDS;
+    let ends: [&dyn Fn(&CrossingId); 4] = [
+        &|id| {
+            let fate = arrivals.fate(id, MAC, AGENT, 101).unwrap();
+            assert_eq!(fate, Fate::NeverArrives);
+        },
+        &|_| arrivals.sweep(old).unwrap(),
+        &|_| arrivals.stop_receiving(MAC, 101).unwrap(),
+        &|_| arrivals.forget(MAC, 101).unwrap(),
+    ];
+    for (end, digit) in ends.iter().zip(['a', 'b', 'c', 'd']) {
+        place.receives(&arrivals, &id(digit), "a\n");
+        let folder = arrivals.ledger().folder_of(&id(digit));
+        arrivals.sweep(101).unwrap();
+        assert!(folder.join(UNPACKED).is_dir());
+        end(&id(digit));
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 1, "{digit}");
+        assert!(arrivals.prepare(&id(digit), MAC).is_err());
+    }
+}
+
+#[test]
+fn waking_written_with_an_error_ends_asleep_and_frees_the_way() {
+    let place = Place::new();
+    let arrivals = place.open();
+    place.receives(&arrivals, &id('a'), "a\n");
+    arrivals
+        .land(&id('a'), MAC, &place.at("docs"), 101)
+        .unwrap();
+    let told = arrivals.not_woken(&id('a'), MAC, LedgerError::Disk, 102);
+    assert_eq!(told.unwrap(), Landed::StaysAsleep);
+    let known = arrivals.ledger().get(&id('a')).unwrap().unwrap();
+    assert!(known.phase == Phase::Arrived && known.is_asleep);
+    assert_eq!(place.says().unwrap(), "a\n");
+    place.receives(&arrivals, &id('b'), "a\nb\n");
 }

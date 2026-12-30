@@ -256,14 +256,19 @@ impl Ledger {
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
     }
 
-    pub fn waking(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
+    pub(super) fn waking(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        now: u64,
+    ) -> Result<(), LedgerError> {
         let _turn = self.turn();
         self.step(id, with, &[Phase::Receiving], now, |known| {
             known.phase = Phase::Waking;
         })
     }
 
-    pub fn arrived(
+    pub(super) fn arrived(
         &self,
         id: &CrossingId,
         with: MachineId,
@@ -278,7 +283,7 @@ impl Ledger {
         self.drop_parts(id)
     }
 
-    pub fn fate(
+    pub(super) fn fate(
         &self,
         id: &CrossingId,
         with: MachineId,
@@ -417,7 +422,7 @@ impl Ledger {
         })
     }
 
-    pub fn sweep(&self, now: u64) -> Result<(), LedgerError> {
+    pub(super) fn sweep(&self, now: u64) -> Result<(), LedgerError> {
         let _turn = self.turn();
         self.for_each_readable(|known| {
             let is_old = now.saturating_sub(known.since) >= PARTS_LIFE_SECONDS;
@@ -429,11 +434,11 @@ impl Ledger {
         })
     }
 
-    pub fn stop_receiving(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
+    pub(super) fn stop_receiving(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
         self.drop_of(with, false, now)
     }
 
-    pub fn forget(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
+    pub(super) fn forget(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
         self.drop_of(with, true, now)
     }
 
