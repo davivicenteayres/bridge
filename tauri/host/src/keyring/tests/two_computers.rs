@@ -389,7 +389,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let landing = json!({"name": "docs-1", "preset": home.place.preset, "project": PROJECT});
     let bring = json!({"bringHere": {"from": on, "agent": first, "landing": landing}});
     let moved = home.does(&bring);
-    assert!(moved["moved"]["arrived"].is_object(), "{moved}");
+    assert_eq!(moved["moved"]["arrived"], "awake", "{moved}");
     assert_eq!(server.agent("docs-1"), None);
     assert_eq!(home.id_of("docs-1"), first);
     assert!(home.place.talk(&first).contains("e um é"));
@@ -398,7 +398,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let landing = json!({"name": "docs-1", "preset": preset, "project": PROJECT});
     let send = json!({"sendAway": {"to": on, "agent": first, "landing": landing}});
     let moved = home.does(&send);
-    assert!(moved["moved"]["arrived"].is_object(), "{moved}");
+    assert_eq!(moved["moved"]["arrived"], "awake", "{moved}");
     assert_eq!(home.agent("docs-1"), None);
     assert_eq!(server.id_of("docs-1"), first);
 
@@ -419,6 +419,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
     let refused = home.does(&open("depois"));
     assert!(refused["done"]["opened"].is_null(), "{refused}");
+    step(&format!("recusado: {refused}"));
     let (mut home, server) = (home.reopens(), server.reopens());
     let refused = home.does(&open("depois"));
     assert!(refused["done"]["opened"].is_null(), "{refused}");
