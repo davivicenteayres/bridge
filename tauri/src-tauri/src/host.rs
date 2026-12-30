@@ -16,6 +16,31 @@ struct Screen {
     kept: Vec<Told>,
 }
 
+#[cfg(windows)]
+use bridge_win_sys::open_page;
+
+#[cfg(not(windows))]
+fn open_page(_: &str) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+fn opened(told: Told) -> Told {
+    match told {
+        Told::Opens { errand, ref url } => match open_page(url) {
+            Ok(()) => told,
+            Err(why) => {
+                log::write(
+                    Level::Warn,
+                    Area::Elo,
+                    &format!("a página do login não abriu: {why}"),
+                );
+                Told::PageRefused { errand }
+            }
+        },
+        _ => told,
+    }
+}
+
 impl Screen {
     fn hear(&mut self, told: Told) {
         match &self.channel {
@@ -64,6 +89,7 @@ impl Host {
             let folder = bridge_folder.join("computers");
             let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
             let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
+                let told = opened(told);
                 held(&hears).hear(told);
             });
             keeper.wake();
@@ -109,4 +135,10 @@ pub fn host_cancel(host: State<'_, Host>, errand: u64) {
     if let Some(keeper) = &host.keeper {
         keeper.cancel(errand);
     }
+}
+
+#[tauri::command]
+pub fn host_typed(host: State<'_, Host>, errand: u64, number: String) -> Result<(), Unasked> {
+    let keeper = host.keeper.as_ref().ok_or(Unasked::NotOpen)?;
+    keeper.typed(errand, &number)
 }

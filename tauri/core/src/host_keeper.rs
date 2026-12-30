@@ -304,6 +304,16 @@ impl HostKeeper {
         }
     }
 
+    pub fn typed(&self, errand: u64, number: &str) -> Result<(), Unasked> {
+        let is_number = number.len() == 6 && number.bytes().all(|it| it.is_ascii_digit());
+        let mut state = self.0.held();
+        let talk = state.talk.as_mut();
+        let talk = talk.filter(|talk| is_number && talk.going.contains(&errand));
+        let line = json!({"typed": {"errand": errand, "number": number}}).to_string();
+        talk.and_then(|talk| talk.writes.send(line).ok())
+            .ok_or(Unasked::NotOpen)
+    }
+
     pub fn stop(&self) {
         let shared = &*self.0;
         let mut state = shared.held();

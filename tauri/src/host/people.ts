@@ -12,7 +12,8 @@ export type AccountRequest =
   | { kind: "cancelDeletion" }
   | { kind: "join" }
   | { kind: "forget"; machine: string }
-  | { kind: "startAgain" };
+  | { kind: "startAgain" }
+  | { kind: "switchAccount" };
 
 export type AccountMachine = {
   number: number;
@@ -75,6 +76,7 @@ const accountWhys = [
   "needsAVouch",
   "tooManyTries",
   "noKey",
+  "notOpenYet",
   "failed",
 ] as const;
 export type AccountWhy = (typeof accountWhys)[number];
@@ -98,6 +100,7 @@ export type AccountEnded =
   | { account: Account }
   | { accountDeletedLater: { at: number } }
   | { joined: { machine: string } }
+  | { switchedAccount: { hasLeft: boolean } }
   | { notDone: AccountWhy };
 
 export type AccountNews =
@@ -128,6 +131,16 @@ const identity = (value: unknown) => {
   const read = text(value);
   return /^[0-9a-f]{64}$/.test(read) ? read : refuse();
 };
+
+export type Forgotten = { machine: string; notTold: string[] };
+
+export const readMachines = (value: unknown): string[] => list(value).map(identity);
+
+export const readForgotten = (value: unknown): Forgotten[] =>
+  list(value).map((gone) => {
+    const read = fields(gone);
+    return { machine: identity(read["machine"]), notTold: readMachines(read["notTold"]) };
+  });
 
 const system = (value: unknown) => among(systems, value);
 
@@ -188,6 +201,8 @@ function ended(value: unknown): AccountEnded {
       return { accountDeletedLater: { at: count(fields(inside)["at"]) } };
     case "joined":
       return { joined: { machine: identity(fields(inside)["machine"]) } };
+    case "switchedAccount":
+      return { switchedAccount: { hasLeft: flag(fields(inside)["hasLeft"]) } };
     case "notDone":
       return { notDone: among(accountWhys, inside) };
     default:

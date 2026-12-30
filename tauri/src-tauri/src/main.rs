@@ -459,6 +459,7 @@ fn main() -> ExitCode {
             host::host_number,
             host::host_ask,
             host::host_cancel,
+            host::host_typed,
             first_open,
             first_open_passage,
             agents::list_agents,

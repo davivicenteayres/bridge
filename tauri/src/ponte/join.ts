@@ -2,6 +2,7 @@ import type { Computer } from "../computer.ts";
 import type { AccountEnded, AccountNews, Met } from "../host/people.ts";
 
 export type Joining =
+  | { at: "calling" }
   | { at: "waiting" }
   | { at: "numbers"; met: Met; endsAt: number }
   | { at: "confirming"; met: Met; endsAt: number; typed: string }
@@ -20,6 +21,7 @@ export const STEPS = [
 export type After = "again" | "account" | "close";
 export type Failure = { title: string; lines: string[]; first: After; second: After | null };
 
+export const calling: Joining = { at: "calling" };
 export const waiting: Joining = { at: "waiting" };
 
 const again = (title: string, line: string): Failure => ({
@@ -109,6 +111,7 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
 }
 
 const reached: Record<Joining["at"], number> = {
+  calling: 0,
   waiting: 0,
   numbers: 2,
   confirming: 3,
@@ -121,6 +124,9 @@ const reached: Record<Joining["at"], number> = {
 export const stepOf = (joining: Joining): number =>
   joining.at === "failed" ? joining.step : reached[joining.at];
 
+const isEarly = (joining: Joining): joining is Extract<Joining, { at: "calling" | "waiting" }> =>
+  joining.at === "calling" || joining.at === "waiting";
+
 const isUnsure = (ended: AccountEnded) =>
   ended === "unknown" ||
   ended === "unsure" ||
@@ -130,12 +136,10 @@ export function hear(joining: Joining, news: AccountNews, now: number, here: Com
   if (joining.at === "joined" || joining.at === "unsure" || joining.at === "failed") return joining;
   if (news === "waitsForOther") return joining.at === "waiting" ? joining : waiting;
   if (news === "waitsForTheirYes") {
-    return joining.at === "waiting"
-      ? joining
-      : { at: "theirs", met: joining.met, endsAt: joining.endsAt };
+    return isEarly(joining) ? joining : { at: "theirs", met: joining.met, endsAt: joining.endsAt };
   }
   if ("met" in news) {
-    return joining.at === "waiting"
+    return isEarly(joining)
       ? { at: "numbers", met: news.met, endsAt: now + news.met.secondsLeft * 1000 }
       : joining;
   }

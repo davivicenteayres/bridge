@@ -1,0 +1,332 @@
+import type { Computer } from "../computer.ts";
+import { calling, hear, send, type Joining } from "../ponte/join.ts";
+import type { HostDesk, HostEvent } from "./desk.ts";
+import type {
+  Account,
+  AccountEnded,
+  AccountNews,
+  AccountRequest,
+  AccountWhy,
+  Forgotten,
+  Provider,
+} from "./people.ts";
+
+export type Owner = { name: string; provider: Provider };
+
+export type LoginFailure = { why: AccountWhy | "noPage" | "lost"; times: number };
+
+export type Login =
+  | { at: "asking"; with: Provider }
+  | { at: "browser"; with: Provider }
+  | { at: "failed"; with: Provider; failure: LoginFailure };
+
+export type Done =
+  | { kind: "left" }
+  | { kind: "removed" }
+  | { kind: "deleted" }
+  | { kind: "deletedLater"; at: number }
+  | { kind: "kept" }
+  | { kind: "forgot"; machine: string }
+  | { kind: "startedAgain" }
+  | { kind: "switched"; hasLeft: boolean };
+
+export type Refused = { kind: AccountRequest["kind"]; why: AccountWhy | "unsure" };
+
+export type AccountView = {
+  isIn: boolean | null;
+  account: Account | null;
+  owner: Owner | null;
+  login: Login | null;
+  joining: Joining | null;
+  doing: AccountRequest["kind"] | null;
+  done: Done | null;
+  refused: Refused | null;
+  forgotten: readonly Forgotten[];
+  forgotYou: readonly string[];
+};
+
+export type OwnerMemory = { read: () => Owner | null; keep: (owner: Owner | null) => void };
+
+const nothing: AccountView = {
+  isIn: null,
+  account: null,
+  owner: null,
+  login: null,
+  joining: null,
+  doing: null,
+  done: null,
+  refused: null,
+  forgotten: [],
+  forgotYou: [],
+};
+
+const whyOf = (ended: AccountEnded): AccountWhy | null =>
+  typeof ended === "object" && "notDone" in ended ? ended.notDone : null;
+
+export class AccountStore {
+  private view: AccountView;
+  private readonly listeners = new Set<() => void>();
+  private readonly going = new Map<number, AccountRequest>();
+  private failures = 0;
+
+  constructor(
+    private readonly desk: HostDesk,
+    private readonly memory: OwnerMemory,
+    private readonly here: Computer,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.view = { ...nothing, owner: memory.read() };
+  }
+
+  readonly read = () => this.view;
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  look(): void {
+    if (!this.isGoing("account")) void this.ask({ kind: "account" });
+  }
+
+  login(provider: Provider): void {
+    if (this.isGoing("login")) return;
+    this.put({ login: { at: "asking", with: provider } });
+    void this.ask({ kind: "login", with: provider });
+  }
+
+  join(): void {
+    if (this.isGoing("join")) return;
+    this.put({ joining: calling });
+    void this.ask({ kind: "join" });
+  }
+
+  do(
+    request: Exclude<AccountRequest, { kind: "account" } | { kind: "login" } | { kind: "join" }>,
+  ): void {
+    if (this.view.doing !== null) return;
+    this.put({ doing: request.kind, done: null, refused: null });
+    void this.ask(request);
+  }
+
+  type(number: string): void {
+    const { joining } = this.view;
+    const [errand] = [...this.going].find(([, { kind }]) => kind === "join") ?? [];
+    if (joining === null || errand === undefined) return;
+    const sent = send(joining, number);
+    if (sent === joining) return;
+    this.put({ joining: sent });
+    void this.desk.typed(errand, number).then((isTyped) => {
+      if (!isTyped && this.view.joining === sent) this.put({ joining });
+    });
+  }
+
+  giveUp(kind: "login" | "join" | "deleteAccount"): void {
+    for (const [errand, request] of this.going) {
+      if (request.kind !== kind) continue;
+      this.going.delete(errand);
+      this.desk.cancel(errand).catch(() => {});
+    }
+    if (kind === "login") this.put({ login: null });
+    else if (kind === "join") this.put({ joining: null });
+    else if (this.view.doing === kind) this.put({ doing: null });
+    if (kind !== "join") this.look();
+  }
+
+  closeJoining(): void {
+    if (this.isGoing("join")) this.giveUp("join");
+    else this.put({ joining: null });
+  }
+
+  dismiss(): void {
+    this.put({ done: null, refused: null });
+  }
+
+  rename(name: string): void {
+    const { owner } = this.view;
+    if (owner) this.keepOwner({ ...owner, name });
+  }
+
+  hear(event: HostEvent): void {
+    switch (event.kind) {
+      case "forgotten":
+        return this.put({ forgotten: event.all });
+      case "forgotYou":
+        return this.put({ forgotYou: event.by });
+      case "opens":
+        return this.opened(event.errand);
+      case "pageRefused": {
+        const request = this.going.get(event.errand);
+        if (!request) return;
+        this.desk.cancel(event.errand).catch(() => {});
+        return this.lost(event.errand, request, "noPage");
+      }
+      case "account":
+        return this.news(event.errand, event.what);
+      case "news":
+        if ("ended" in event.what && this.going.has(event.errand)) {
+          const { ended } = event.what;
+          if (ended === "cancelled" || ended === "unsure")
+            return this.news(event.errand, { ended });
+        }
+        return;
+      case "closed":
+        for (const errand of event.left) {
+          const request = this.going.get(errand);
+          if (request) this.lost(errand, request, "lost");
+        }
+        return;
+      default:
+        return;
+    }
+  }
+
+  private isGoing(kind: AccountRequest["kind"]): boolean {
+    return [...this.going.values()].some((one) => one.kind === kind);
+  }
+
+  private put(some: Partial<AccountView>): void {
+    this.view = { ...this.view, ...some };
+    for (const listener of this.listeners) listener();
+  }
+
+  private keepOwner(owner: Owner | null): void {
+    this.memory.keep(owner);
+    this.put({ owner });
+  }
+
+  private async ask(request: AccountRequest): Promise<void> {
+    const errand = await this.desk.number().catch(() => null);
+    if (errand === null) return this.lost(-1, request, "lost");
+    this.going.set(errand, request);
+    const unasked = await this.desk.askAccount(request, errand);
+    if (unasked === null || !this.going.has(errand)) return;
+    if (request.kind === "account") {
+      this.going.delete(errand);
+      return this.out();
+    }
+    this.lost(errand, request, "lost");
+  }
+
+  private out(): void {
+    this.put({ isIn: false, account: null });
+  }
+
+  private opened(errand: number): void {
+    const { login } = this.view;
+    if (this.going.get(errand)?.kind === "login" && login)
+      this.put({ login: { at: "browser", with: login.with } });
+  }
+
+  private news(errand: number, news: AccountNews): void {
+    const request = this.going.get(errand);
+    if (!request) return;
+    if (request.kind === "join") {
+      if (this.view.joining)
+        this.put({ joining: hear(this.view.joining, news, this.now(), this.here) });
+      if (typeof news === "object" && "ended" in news) {
+        this.going.delete(errand);
+        this.look();
+      }
+      return;
+    }
+    if (typeof news !== "object" || !("ended" in news)) return;
+    this.going.delete(errand);
+    this.end(request, news.ended);
+  }
+
+  private end(request: AccountRequest, ended: AccountEnded): void {
+    switch (request.kind) {
+      case "account":
+        if (typeof ended === "object" && "account" in ended)
+          return this.put({ isIn: true, account: ended.account });
+        if (whyOf(ended) === "notInAnAccount") return this.out();
+        return;
+      case "login":
+        return this.entered(request.with, ended);
+      default:
+        return this.finished(request, ended);
+    }
+  }
+
+  private entered(provider: Provider, ended: AccountEnded): void {
+    if (typeof ended === "object" && "entered" in ended) {
+      this.failures = 0;
+      this.keepOwner({ name: ended.entered.name ?? "", provider });
+      this.put({ login: null, isIn: true });
+      return this.look();
+    }
+    if (ended === "cancelled" || ended === "givenUp") {
+      this.put({ login: null });
+      return this.look();
+    }
+    this.failed(provider, whyOf(ended) ?? "lost");
+  }
+
+  private failed(provider: Provider, why: LoginFailure["why"]): void {
+    this.failures += 1;
+    const failure = { why, times: this.failures };
+    this.put({ login: { at: "failed", with: provider, failure } });
+    this.look();
+  }
+
+  private finished(request: AccountRequest, ended: AccountEnded): void {
+    const done = doneOf(request, ended);
+    if (done === null) {
+      const isGivenUp = ended === "cancelled" || ended === "givenUp";
+      const refused: Refused | null = isGivenUp
+        ? null
+        : { kind: request.kind, why: whyOf(ended) ?? "unsure" };
+      this.put({ doing: null, refused });
+      return this.look();
+    }
+    this.put({ doing: null, done });
+    if (["left", "deleted", "startedAgain", "switched"].includes(done.kind)) {
+      this.keepOwner(null);
+      return this.out();
+    }
+    this.look();
+  }
+
+  private lost(errand: number, request: AccountRequest, why: "noPage" | "lost"): void {
+    this.going.delete(errand);
+    switch (request.kind) {
+      case "account":
+        return;
+      case "login":
+        return this.failed(request.with, why);
+      case "join": {
+        const { joining } = this.view;
+        if (!joining) return;
+        const mayHaveJoined = joining.at === "confirming" || joining.at === "theirs";
+        const ended: AccountEnded = mayHaveJoined ? "unsure" : { notDone: "failed" };
+        this.put({ joining: hear(joining, { ended }, this.now(), this.here) });
+        return this.look();
+      }
+      default:
+        this.put({ doing: null, refused: { kind: request.kind, why: "unsure" } });
+        this.look();
+    }
+  }
+}
+
+function doneOf(request: AccountRequest, ended: AccountEnded): Done | null {
+  if (ended === "leftAccount") return { kind: "left" };
+  if (ended === "accountDeleted") return { kind: "deleted" };
+  if (ended === "startAgain") return { kind: "startedAgain" };
+  if (ended === "accountChanged") {
+    if (request.kind === "wasNotMe") return { kind: "removed" };
+    if (request.kind === "cancelDeletion") return { kind: "kept" };
+    return null;
+  }
+  if (request.kind === "forget" && (ended === "forgot" || ended === "notForgot"))
+    return ended === "forgot" ? { kind: "forgot", machine: request.machine } : null;
+  if (typeof ended !== "object") return null;
+  if ("accountDeletedLater" in ended)
+    return { kind: "deletedLater", at: ended.accountDeletedLater.at };
+  if ("switchedAccount" in ended)
+    return { kind: "switched", hasLeft: ended.switchedAccount.hasLeft };
+  return null;
+}

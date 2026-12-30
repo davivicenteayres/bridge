@@ -22,6 +22,7 @@ public enum Joining: Equatable, Sendable {
         }
     }
 
+    case calling
     case waiting
     case numbers(Meeting)
     case confirming(Meeting, typed: String)
@@ -34,7 +35,7 @@ public enum Joining: Equatable, Sendable {
 
     public var step: Int {
         switch self {
-        case .waiting: 0
+        case .calling, .waiting: 0
         case .numbers: 2
         case .confirming, .theirs, .unsure: 3
         case .joined: Self.steps.count
@@ -52,7 +53,7 @@ public enum Joining: Equatable, Sendable {
     var meeting: Meeting? {
         switch self {
         case .numbers(let meeting), .confirming(let meeting, _), .theirs(let meeting): meeting
-        case .waiting, .joined, .unsure, .failed: nil
+        case .calling, .waiting, .joined, .unsure, .failed: nil
         }
     }
 
@@ -64,7 +65,7 @@ public enum Joining: Equatable, Sendable {
         case .waitsForOther: return .waiting
         case .waitsForTheirYes: return meeting.map { .theirs($0) } ?? self
         case .met(let met):
-            guard self == .waiting else { return self }
+            guard self == .calling || self == .waiting else { return self }
             return .numbers(Meeting(met: met, endsAt: now.addingTimeInterval(Double(met.secondsLeft))))
         case .ended(.joined(let machine)): return .joined(machine)
         case .ended(.unknown), .ended(.unsure), .ended(.notDone(.incomplete)): return .unsure
@@ -161,6 +162,7 @@ public enum DemoJoin: String, Sendable, CaseIterable {
 
     public static func next(after joining: Joining, now: Date = .now) -> HostNews? {
         switch joining {
+        case .calling: .waitsForOther
         case .waiting: met(now)
         case .confirming: .waitsForTheirYes
         case .theirs: done

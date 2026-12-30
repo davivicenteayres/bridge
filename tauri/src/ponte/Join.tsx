@@ -249,6 +249,14 @@ function Step({
   acts: JoinActs;
 }) {
   switch (joining.at) {
+    case "calling":
+      return (
+        <>
+          <JoinIcon kind="two" />
+          <h2>Falando com o servidor…</h2>
+          <Cancel onClose={acts.onClose} />
+        </>
+      );
     case "waiting":
       return (
         <>

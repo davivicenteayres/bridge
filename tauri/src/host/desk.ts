@@ -13,10 +13,24 @@ import {
   type Request,
   type Unasked,
 } from "./words.ts";
+import {
+  readAccountNews,
+  readForgotten,
+  readMachines,
+  wireOfAccount,
+  type AccountNews,
+  type AccountRequest,
+  type Forgotten,
+} from "./people.ts";
 
 export type HostEvent =
   | { kind: "ready" }
   | { kind: "news"; errand: number; what: News }
+  | { kind: "account"; errand: number; what: AccountNews }
+  | { kind: "opens"; errand: number }
+  | { kind: "pageRefused"; errand: number }
+  | { kind: "forgotten"; all: Forgotten[] }
+  | { kind: "forgotYou"; by: string[] }
   | { kind: "crosses"; errand: number; crossing: string }
   | { kind: "confirming"; errand: number; isOpen: boolean }
   | { kind: "settled"; crossing: string; how: Moved }
@@ -28,6 +42,8 @@ export type HostDesk = {
   number: () => Promise<number>;
   ask: (request: Request, errand: number) => Promise<Unasked | null>;
   cancel: (errand: number) => Promise<void>;
+  askAccount: (request: AccountRequest, errand: number) => Promise<Unasked | null>;
+  typed: (errand: number, number: string) => Promise<boolean>;
 };
 
 const isNumber = (value: unknown): value is number =>
@@ -42,7 +58,15 @@ export function readEvent(value: unknown): HostEvent | null {
   try {
     switch (name) {
       case "news":
-        return isNumber(errand) ? { kind: "news", errand, what: readNews(what) } : null;
+        return isNumber(errand) ? newsOf(errand, what) : null;
+      case "opens":
+        return isNumber(errand) ? { kind: "opens", errand } : null;
+      case "pageRefused":
+        return isNumber(errand) ? { kind: "pageRefused", errand } : null;
+      case "forgotten":
+        return { kind: "forgotten", all: readForgotten(inside) };
+      case "forgotYou":
+        return { kind: "forgotYou", by: readMachines(inside) };
       case "crosses":
         return isNumber(errand) && typeof crossing === "string"
           ? { kind: "crosses", errand, crossing }
@@ -70,9 +94,26 @@ export function readEvent(value: unknown): HostEvent | null {
   }
 }
 
+function newsOf(errand: number, what: unknown): HostEvent {
+  try {
+    return { kind: "news", errand, what: readNews(what) };
+  } catch {
+    return { kind: "account", errand, what: readAccountNews(what) };
+  }
+}
+
 const isEnd = (what: unknown) => typeof what === "object" && what !== null && "ended" in what;
 
 const unaskedWords: readonly Unasked[] = ["notOpen", "tooLong", "alreadyAsked"];
+
+async function askHost(what: unknown, errand: number): Promise<Unasked | null> {
+  try {
+    await invoke("host_ask", { errand, what });
+    return null;
+  } catch (why) {
+    return unaskedWords.find((word) => word === why) ?? "notOpen";
+  }
+}
 
 export const coreDesk: HostDesk = {
   watch: async (on) => {
@@ -83,15 +124,14 @@ export const coreDesk: HostDesk = {
     await invoke("host_watch", { onEvent });
   },
   number: () => invoke<number>("host_number"),
-  ask: async (request, errand) => {
-    try {
-      await invoke("host_ask", { errand, what: wireOf(request) });
-      return null;
-    } catch (why) {
-      return unaskedWords.find((word) => word === why) ?? "notOpen";
-    }
-  },
+  ask: (request, errand) => askHost(wireOf(request), errand),
   cancel: (errand) => invoke("host_cancel", { errand }),
+  askAccount: (request, errand) => askHost(wireOfAccount(request), errand),
+  typed: (errand, number) =>
+    invoke("host_typed", { errand, number }).then(
+      () => true,
+      () => false,
+    ),
 };
 
 const agentOf = (
@@ -182,6 +222,8 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
       void play(request, errand);
       return Promise.resolve(null);
     },
+    askAccount: () => Promise.resolve("notOpen"),
+    typed: () => Promise.resolve(false),
     cancel: (errand) => {
       end(errand, () => "cancelled");
       return Promise.resolve();

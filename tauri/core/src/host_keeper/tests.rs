@@ -123,6 +123,30 @@ fn a_request_goes_out_and_its_news_come_back() {
 }
 
 #[test]
+fn the_number_typed_reaches_only_the_join_that_is_going() {
+    let script = format!(
+        r#"{READY}; read asked; read typed
+        case "$typed" in *'"typed"'*'"errand":1'*'"number":"042917"'*) ;; *) exit 3;; esac
+        echo '{{"news":{{"errand":1,"what":"waitsForTheirYes"}}}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let errand = kept.keeper.number();
+    assert_eq!(kept.keeper.typed(errand, "042917"), Err(Unasked::NotOpen));
+    assert_eq!(kept.keeper.ask(errand, &json!("join")), Ok(()));
+    for wrong in ["", "42917", "04291７", "042 917", "0429171"] {
+        assert_eq!(kept.keeper.typed(errand, wrong), Err(Unasked::NotOpen));
+    }
+    assert_eq!(
+        kept.keeper.typed(errand + 1, "042917"),
+        Err(Unasked::NotOpen)
+    );
+    assert_eq!(kept.keeper.typed(errand, "042917"), Ok(()));
+    assert_eq!(kept.next(), Told::Ready);
+    let what = json!("waitsForTheirYes");
+    assert_eq!(kept.next(), Told::News { errand, what });
+}
+
+#[test]
 fn nothing_opens_without_a_list_until_there_is_one() {
     let kept = Kept::with(&format!("{READY}; cat"), false);
     kept.keeper.wake();

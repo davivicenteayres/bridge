@@ -135,8 +135,13 @@ export class HostStore {
   private readonly lookAgain = new Set<string>();
   private isDown = false;
   private isFollowing = false;
+  private readonly others = new Set<(event: HostEvent) => void>();
 
-  constructor(private readonly desk: HostDesk) {}
+  constructor(readonly desk: HostDesk) {}
+
+  alsoTell(hears: (event: HostEvent) => void): void {
+    this.others.add(hears);
+  }
 
   readonly read = () => this.view;
 
@@ -151,7 +156,10 @@ export class HostStore {
     if (this.isFollowing) return;
     this.isFollowing = true;
     this.desk
-      .watch((event) => this.hear(event))
+      .watch((event) => {
+        this.hear(event);
+        for (const hears of this.others) hears(event);
+      })
       .catch(() => {
         this.isFollowing = false;
       });
@@ -254,6 +262,8 @@ export class HostStore {
           return this.change(event.errand, () => ({ leftOut }));
         }
         return this.end(event.errand, event.what.ended);
+      default:
+        return;
     }
   }
 

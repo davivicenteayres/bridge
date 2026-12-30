@@ -127,6 +127,10 @@ public actor HostKeeper {
         }
     }
 
+    public func typed(_ number: String, for errand: UInt64) async -> Bool {
+        await talk?.typed(number, for: errand) ?? false
+    }
+
     public func cancel(_ errand: UInt64) async {
         await talk?.cancel(errand)
     }

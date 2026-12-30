@@ -12,6 +12,7 @@ private final class QuietDesk: HostDesk {
     func number() async -> UInt64 { 1 }
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) { throw .notOpen }
     func cancel(_ errand: UInt64) async {}
+    func typed(_ number: String, for errand: UInt64) async -> Bool { false }
 }
 
 private actor CountingDesk: HostDesk {
@@ -26,6 +27,7 @@ private actor CountingDesk: HostDesk {
     }
     func ask(_ request: HostRequest, as errand: UInt64) { asked.append(errand) }
     func cancel(_ errand: UInt64) {}
+    func typed(_ number: String, for errand: UInt64) -> Bool { false }
 }
 
 @MainActor @Suite("O painel de outro computador", .serialized)

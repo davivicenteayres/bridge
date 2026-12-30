@@ -29,6 +29,17 @@ struct JoiningTests {
         #expect(joined == .joined(machine) && joined.hearing(.waitsForOther) == joined)
     }
 
+    @Test("só espera pelo outro depois de o servidor responder")
+    func theServerAnswersFirst() {
+        #expect(Joining.calling.hearing(.waitsForOther) == .waiting)
+        #expect(Joining.calling.hearing(.met(met), now: Self.start) == numbers)
+        guard case .failed(let why, step: 0) = Joining.calling.hearing(.ended(.notDone(.noAnswer))) else {
+            Issue.record("a server that does not answer is not a wait")
+            return
+        }
+        #expect(why.title == "Sem ligação com o servidor")
+    }
+
     @Test("o número vai inteiro, uma vez, e nunca o daqui, digitado ou colado")
     func theNumberIsTheOtherOne() {
         #expect(numbers.sending("73026") == numbers && numbers.sending("73026a") == numbers)

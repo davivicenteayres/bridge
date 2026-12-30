@@ -20,6 +20,8 @@ mod job;
 #[cfg(windows)]
 mod message;
 #[cfg(windows)]
+mod page;
+#[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
 mod registry;
@@ -60,6 +62,8 @@ pub use instance::{
 pub use job::Job;
 #[cfg(windows)]
 pub use message::show_message;
+#[cfg(windows)]
+pub use page::open_page;
 #[cfg(windows)]
 pub use pipe::{
     ELO_INSTANCES, ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe,

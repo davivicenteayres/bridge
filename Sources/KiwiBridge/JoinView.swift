@@ -44,6 +44,10 @@ struct JoinView: View {
 
     @ViewBuilder private var step: some View {
         switch joining {
+        case .calling:
+            icons("laptopcomputer", "pc")
+            title("Falando com o servidor…")
+            cancel(until: nil)
         case .waiting:
             icons("laptopcomputer", "pc")
             title("Abra “Juntar computador” no outro também")

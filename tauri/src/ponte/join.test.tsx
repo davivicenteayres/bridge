@@ -11,6 +11,7 @@ import {
   onlyDigits,
   send,
   stepOf,
+  calling,
   waiting,
   type Joining,
 } from "./join.ts";
@@ -49,6 +50,14 @@ test("joining goes from waiting to joined, one step at a time", () => {
   const all = [waiting, numbers, confirming, theirs, joined];
   expect(all.map(({ at }) => at)).toEqual(["waiting", "numbers", "confirming", "theirs", "joined"]);
   expect(all.map(stepOf)).toEqual([0, 2, 3, 3, 4]);
+});
+
+test("it waits for the other only after the server answers", () => {
+  expect(shown(calling)).toContain("Falando com o servidor…");
+  expect(told(calling, "waitsForOther")).toEqual(waiting);
+  expect(told(calling, { met })).toEqual(numbers);
+  const failed = told(calling, { ended: { notDone: "noAnswer" } });
+  expect(shown(failed)).toContain("Sem ligação com o servidor");
 });
 
 test("a number goes only whole, and only once", () => {

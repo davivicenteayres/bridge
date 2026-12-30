@@ -57,6 +57,7 @@ function opening(word: JoinWord, here: Computer): Joining {
 }
 
 const next: Partial<Record<Joining["at"], (here: Computer) => AccountNews>> = {
+  calling: () => "waitsForOther",
   waiting: (here) => ({ met: metIn(here) }),
   confirming: () => "waitsForTheirYes",
   theirs: () => done,
