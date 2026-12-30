@@ -9,7 +9,10 @@ struct HostPanel: View {
     let presetsHere: [Preset]
     let projectsHere: [String]
     var demoForm: String?
+    var forget: (() -> Void)?
+    var asksToForget = false
     @State private var form: HostForm?
+    @State private var isForgetting = false
 
     private var list: HostAgentList? { model.lists[computer.machine] }
 
@@ -54,6 +57,8 @@ struct HostPanel: View {
             form = Self.form(named: demoForm, theirs: list?.agents ?? [], mine: movable)
         }
         .onChange(of: computer.id) { form = nil }
+        .task { if asksToForget { isForgetting = true } }
+        .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), forget: forget ?? {}) }
         .sheet(item: $form) { form in
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
@@ -98,6 +103,7 @@ struct HostPanel: View {
                 .buttonStyle(.glass)
                 .disabled(list?.presets.isEmpty != false)
                 .help(noPresets ?? "Abre um agente em \(computer.called)")
+            if forget != nil { Button("Esquecer…") { isForgetting = true }.buttonStyle(.glass) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -113,6 +119,40 @@ struct HostPanel: View {
 
     private func projects(for form: HostForm) -> [String] {
         if case .bring = form { projectsHere } else { list?.projects ?? [] }
+    }
+}
+
+struct ForgetSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let forget: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Esquecer “\(name)”?").scaledFont(.title2) { $0.bold() }
+            Text("A ligação cai agora, e ele só volta se você juntar os dois outra vez.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("• Os agentes já abertos nele continuam lá.")
+                Text("• Os seus outros computadores também o esquecem, assim que souberem.")
+            }
+            Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                GrowingButton("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                GrowingButton("Esquecer", role: .destructive) {
+                    dismiss()
+                    forget()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Tone.alert)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(24)
+        .frame(width: 480)
     }
 }
 

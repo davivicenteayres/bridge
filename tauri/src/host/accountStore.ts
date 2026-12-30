@@ -1,4 +1,5 @@
 import type { Computer } from "../computer.ts";
+import { nameOf } from "../ponte/hub.ts";
 import { calling, hear, send, type Joining } from "../ponte/join.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
 import type {
@@ -44,6 +45,7 @@ export type AccountView = {
   refused: Refused | null;
   forgotten: readonly Forgotten[];
   forgotYou: readonly string[];
+  names: Readonly<Record<string, string>>;
 };
 
 export type OwnerMemory = { read: () => Owner | null; keep: (owner: Owner | null) => void };
@@ -60,6 +62,7 @@ const nothing: AccountView = {
   refused: null,
   forgotten: [],
   forgotYou: [],
+  names: {},
 };
 
 const whyOf = (ended: AccountEnded): AccountWhy | null =>
@@ -155,6 +158,10 @@ export class AccountStore {
 
   hear(event: HostEvent): void {
     switch (event.kind) {
+      case "computers": {
+        const seen = event.all.map((one) => [one.machine, nameOf(one)]);
+        return this.put({ names: { ...this.view.names, ...Object.fromEntries(seen) } });
+      }
       case "forgotten":
         return this.put({ forgotten: event.all });
       case "forgotYou":

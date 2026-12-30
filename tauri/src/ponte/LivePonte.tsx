@@ -10,6 +10,7 @@ import { usePresets } from "../presets/presets.ts";
 import { useAccount } from "../profile/LiveProfile.tsx";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { ForgetNotices } from "./Forget.tsx";
 import { drawnAs, HOME, nameOf, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
@@ -48,7 +49,8 @@ export function LivePonte({
   onProfile: () => void;
 }) {
   const view = useHost(hosts);
-  const { account, joining, isIn } = useAccount(accounts);
+  const people = useAccount(accounts);
+  const { account, joining, isIn } = people;
   const [chosen, setChosen] = useState(HOME);
   const mine = hereComputer(here) ?? "windows";
   const ours = useMine();
@@ -94,6 +96,7 @@ export function LivePonte({
   return (
     <>
       <HostNotices store={hosts} className="host-notices" />
+      <ForgetNotices view={people} />
       <LiveBridgeTab
         here={here}
         demo={demo}
@@ -117,6 +120,7 @@ export function LivePonte({
               computer={{ machine: picked.machine, name: nameOf(picked) }}
               store={hosts}
               here={ours}
+              onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
             />
           ) : null
         }

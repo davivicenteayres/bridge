@@ -20,6 +20,8 @@ const words = [
   "hub",
   "hubOther",
   "hubFull",
+  "hubForget",
+  "hubForgot",
   "join",
   "joinNumbers",
   "joinConfirm",

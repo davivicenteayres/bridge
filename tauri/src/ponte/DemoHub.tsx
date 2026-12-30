@@ -11,10 +11,11 @@ import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
+import { ForgetNotices } from "./Forget.tsx";
 import { HOME, nameOf, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 
-const hubWords = ["hub", "hubOther", "hubFull"] as const;
+const hubWords = ["hub", "hubOther", "hubFull", "hubForget", "hubForgot"] as const;
 type HubWord = (typeof hubWords)[number];
 
 export const isHubWord = (word: DemoComputer | null): word is HubWord =>
@@ -48,17 +49,28 @@ const loose: AccountMachine = {
   enteredByCode: false,
 };
 
+const laptop = "06".repeat(32);
+const forgot = {
+  forgotten: [{ machine: server.machine, notTold: [laptop] }],
+  names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
+  done: null,
+  refused: null,
+};
+
 export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word: DemoComputer }) {
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk()));
-  const [chosen, setChosen] = useState(word === "hubOther" ? server.machine : HOME);
+  const [chosen, setChosen] = useState(
+    word === "hubOther" || word === "hubForget" ? server.machine : HOME,
+  );
   const view = useHost(store);
   useEffect(() => {
     store.follow();
     for (const one of [server, ...more.filter(({ waiting }) => !waiting)])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store]);
-  const computers = word === "hubFull" ? [server, ...more] : [server];
+  const [forgets, setForgets] = useState(word === "hubForgot");
+  const computers = forgets ? [] : word === "hubFull" ? [server, ...more] : [server];
   const mine = hereComputer(here) ?? "windows";
   const inTheAccount =
     word === "hubFull"
@@ -76,32 +88,37 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
   const picked = computers.find(({ machine }) => machine === chosen);
   if (joins) return <DemoJoin here={mine} word={joins} onClose={() => setJoins(null)} />;
   return (
-    <LiveBridgeTab
-      here={here}
-      demo={demo}
-      asks={asks}
-      renderHub={(home) => (
-        <Hub
-          here={{
-            name: computerName(mine),
-            line: "você está aqui",
-            drawn: mine === "mac" ? "note" : "desk",
-          }}
-          spokes={spokesOf(home, { ...view, computers }, inTheAccount)}
-          chosen={chosen}
-          onChoose={setChosen}
-          onJoin={() => setJoins("join")}
-        />
-      )}
-      other={
-        picked ? (
-          <HostPanel
-            computer={{ machine: picked.machine, name: nameOf(picked) }}
-            store={store}
-            here={demoHere}
+    <>
+      {forgets ? <ForgetNotices view={forgot} /> : null}
+      <LiveBridgeTab
+        here={here}
+        demo={demo}
+        asks={asks}
+        renderHub={(home) => (
+          <Hub
+            here={{
+              name: computerName(mine),
+              line: "você está aqui",
+              drawn: mine === "mac" ? "note" : "desk",
+            }}
+            spokes={spokesOf(home, { ...view, computers }, inTheAccount)}
+            chosen={chosen}
+            onChoose={setChosen}
+            onJoin={() => setJoins("join")}
           />
-        ) : null
-      }
-    />
+        )}
+        other={
+          picked ? (
+            <HostPanel
+              computer={{ machine: picked.machine, name: nameOf(picked) }}
+              store={store}
+              here={demoHere}
+              asksToForget={word === "hubForget"}
+              onForget={() => setForgets(true)}
+            />
+          ) : null
+        }
+      />
+    </>
   );
 }

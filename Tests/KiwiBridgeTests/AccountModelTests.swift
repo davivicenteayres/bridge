@@ -175,6 +175,26 @@ struct AccountModelTests {
         #expect(model.hasRemoved && model.doing == nil)
     }
 
+    @Test("esquecer diz quem ainda não soube, e acaba quando todos sabem")
+    func forgetting() async throws {
+        let tower = try #require(HostMachine(String(repeating: "02", count: 32)))
+        let server = try #require(HostMachine(String(repeating: "03", count: 32)))
+        let desk = AskedDesk()
+        let model = model(desk)
+        let known = [(tower, "Torre"), (server, "Servidor")].map {
+            HostComputer(machine: $0.0, name: $0.1, system: nil, controls: false, waiting: false)
+        }
+        model.hear(.computers(known))
+        model.act(.forget(tower))
+        try await asked(desk, 1)
+        model.hear(.computers(Array(known.dropFirst())))
+        model.hear(.forgotten([HostForgotten(machine: tower, notTold: [server])]))
+        model.hear(.news(errand: 1, .ended(.forgot)))
+        #expect(model.forgottenLines == ["“Torre” foi esquecido. Ainda não soube: Servidor."])
+        model.hear(.forgotten([]))
+        #expect(model.forgottenLines == ["“Torre” foi esquecido."])
+    }
+
     @Test("o log só se oferece à segunda falha a abrir")
     func theLog() {
         #expect(!LoginFailure(why: .lost, times: 1).mayNeedTheLog && LoginFailure(why: .lost, times: 2).mayNeedTheLog)

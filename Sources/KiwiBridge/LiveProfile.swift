@@ -113,7 +113,10 @@ struct LivePonte: View {
             JoinView(joining: joining, name: name(joining), acts: acts(joining))
         } else {
             BridgeView(
-                hub: HubAround(host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen) {
+                hub: HubAround(
+                    host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
+                    notices: account.forgottenLines, forget: { account.act(.forget($0)) }
+                ) {
                     if account.isIn == true { account.join() } else { profile() }
                 }
             )

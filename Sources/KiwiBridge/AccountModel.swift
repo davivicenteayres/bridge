@@ -53,6 +53,9 @@ import Observation
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
     private(set) var forgotYou: [HostMachine] = []
+    private(set) var names: [HostMachine: String] = [:]
+    private(set) var justForgot: HostMachine?
+    private(set) var hasFailedToForget = false
 
     private let desk: any HostDesk
     private let memory: OwnerMemory
@@ -116,6 +119,12 @@ import Observation
     func dismiss() {
         hasRemoved = false
         problem = nil
+        justForgot = nil
+        hasFailedToForget = false
+    }
+
+    var forgottenLines: [String] {
+        (hasFailedToForget ? [AccountProfile.unsure] : []) + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot)
     }
 
     func rename(_ name: String) {
@@ -139,7 +148,8 @@ import Observation
             if let request = going[errand] { hear(news, of: request, errand) }
         case .closed(_, let left):
             for errand in left { if let request = going[errand] { lost(errand, request, .lost) } }
-        case .ready, .crosses, .answered, .settled, .computers: break
+        case .computers(let all): for one in all { names[one.machine] = ComputerHub.name(of: one) }
+        case .ready, .crosses, .answered, .settled: break
         }
     }
 
@@ -243,7 +253,9 @@ import Observation
             keep(nil)
             return out()
         case .accountChanged: hasRemoved = request.isRemoval
-        case .accountDeletedLater, .forgot, .cancelled, .givenUp: break
+        case .forgot: if case .forget(let machine) = request { justForgot = machine }
+        case .notForgot: hasFailedToForget = true
+        case .accountDeletedLater, .cancelled, .givenUp: break
         case .notDone(let why): problem = .refused(why)
         default: problem = .unsure
         }

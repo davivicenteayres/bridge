@@ -12,6 +12,13 @@ struct BridgeView: View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: scene.title, subtitle: scene.subtitle)
             if let host = hub?.host ?? host { HostNotices(model: host) }
+            ForEach(hub?.notices ?? [], id: \.self) { notice in
+                Text(notice)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .cardGlass(in: .rect(cornerRadius: 14))
+            }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)
@@ -51,7 +58,8 @@ struct BridgeView: View {
                 }
                 HostPanel(
                     computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
-                    presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : []
+                    presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : [],
+                    forget: hub.forget.map { forget in { forget(other.machine) } }, asksToForget: hub.asksToForget
                 )
                 .id(other.id)
             } else {

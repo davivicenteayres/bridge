@@ -2849,3 +2849,7 @@ body:has(.join-card) .footer > .secondary {
   order: -1;
   margin-right: auto;
 }
+
+ul.ask-steps {
+  list-style: disc;
+}

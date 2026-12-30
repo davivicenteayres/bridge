@@ -316,6 +316,11 @@ public struct HostComputer: Sendable, Equatable, Decodable {
 public struct HostForgotten: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let notTold: [HostMachine]
+
+    public init(machine: HostMachine, notTold: [HostMachine]) {
+        self.machine = machine
+        self.notTold = notTold
+    }
 }
 
 public struct HostMet: Sendable, Equatable, Decodable {

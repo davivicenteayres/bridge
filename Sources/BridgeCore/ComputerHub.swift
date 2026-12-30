@@ -129,6 +129,18 @@ public enum ComputerHub {
             + account.filter { one in !one.isYou && !one.isForgotten && !computers.contains { $0.machine == one.machine } }.map(alone)
     }
 
+    public static func forgottenLines(_ forgotten: [HostForgotten], names: [HostMachine: String], just: HostMachine? = nil) -> [String] {
+        func quoted(_ machine: HostMachine) -> String { names[machine].map { "“\($0)”" } ?? "Um computador" }
+        let waiting = forgotten.filter { !$0.notTold.isEmpty }
+        let told = just.flatMap { just in waiting.contains { $0.machine == just } ? nil : "\(quoted(just)) foi esquecido." }
+        return [told].compactMap(\.self)
+            + waiting.map { one in
+                let others = one.notTold.map { names[$0] ?? "outro computador" }
+                let all = others.count == 1 ? others[0] : others.dropLast().joined(separator: ", ") + " e " + (others.last ?? "")
+                return "\(quoted(one.machine)) foi esquecido. \(others.count == 1 ? "Ainda não soube" : "Ainda não souberam"): \(all)."
+            }
+    }
+
     public static let view = CGRect(x: 0, y: 0, width: 1180, height: 340)
     static let places: [(x: Double, y: Double)] = [(-285, -122), (285, -122), (-285, 122), (285, 122)]
 
@@ -169,15 +181,20 @@ public struct DemoHub: Sendable {
     public let computers: [HostComputer]
     public let account: [HostAccount.Computer]
     public let choosesAnother: Bool
+    public let asksToForget: Bool
+    public let forgets: Bool
+    public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
-        guard ["hub", "hubOther", "hubFull"].contains(word) else { return nil }
+        guard ["hub", "hubOther", "hubFull", "hubForget", "hubForgot"].contains(word) else { return nil }
         func one(_ at: Int, _ name: String?, _ system: HostAccount.System, waiting: Bool = false) -> HostComputer? {
             HostMachine(String(repeating: "0\(at)", count: 32)).map {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
             }
         }
-        choosesAnother = word == "hubOther"
+        choosesAnother = word == "hubOther" || word == "hubForget"
+        asksToForget = word == "hubForget"
+        forgets = word == "hubForgot"
         let server = one(2, "Servidor", .linux)
         guard word == "hubFull" else {
             computers = [server].compactMap(\.self)

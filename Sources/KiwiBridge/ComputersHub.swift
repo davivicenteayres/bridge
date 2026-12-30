@@ -20,6 +20,9 @@ struct HubAround {
     var account: [HostAccount.Computer] = []
     var book = FirstOpenColors.book
     @Binding var chosen: String
+    var notices: [String] = []
+    var forget: ((HostMachine) -> Void)?
+    var asksToForget = false
     let join: () -> Void
 
     @MainActor var other: HostComputer? { computers.first { !$0.waiting && $0.machine.text == chosen } }
@@ -196,6 +199,7 @@ struct ComputersHubDemo: View {
     @State private var host: HostModel?
     @State private var chosen: String
     @State private var joins: DemoJoin?
+    @State private var forgets: Bool
 
     static var asked: DemoHub? {
         let args = CommandLine.arguments
@@ -210,16 +214,28 @@ struct ComputersHubDemo: View {
         self.book = book
         _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(), phrases: $0) })
         _joins = State(initialValue: JoinDemo.asked)
+        _forgets = State(initialValue: demo.forgets)
         _chosen = State(initialValue: demo.choosesAnother ? demo.computers.first?.machine.text ?? ComputerHub.home : ComputerHub.home)
+    }
+
+    private var notices: [String] {
+        guard let server = demo.computers.first, let laptop = DemoHub.laptop else { return [] }
+        return ComputerHub.forgottenLines(
+            [HostForgotten(machine: server.machine, notTold: [laptop])], names: [server.machine: "Servidor", laptop: "Mac do trabalho"])
     }
 
     var body: some View {
         if let joins {
             JoinDemo(joins) { self.joins = nil }
         } else if let host {
-            BridgeView(hub: HubAround(host: host, computers: demo.computers, account: demo.account, book: book, chosen: $chosen) { joins = .join })
-                .task { await host.follow() }
-                .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
+            BridgeView(
+                hub: HubAround(
+                    host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
+                    notices: forgets ? notices : [], forget: { _ in forgets = true }, asksToForget: demo.asksToForget
+                ) { joins = .join }
+            )
+            .task { await host.follow() }
+            .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }
     }
 }
