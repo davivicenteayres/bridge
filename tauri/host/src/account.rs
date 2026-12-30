@@ -92,6 +92,7 @@ pub enum Why {
     ForgottenHere,
     NeedsAVouch,
     NotVouched,
+    AnsweredElsewhere,
     TooManyTries,
     NoKey,
     NotOpenYet,

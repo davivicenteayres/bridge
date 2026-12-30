@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::task::{Context, Waker};
 
 use bridge_accounts::book::{AccountKey, Book as Accounts, System, Way};
 use tokio::time::timeout;
@@ -388,6 +389,28 @@ async fn a_server_that_says_another_account_does_not_open_the_bridges_of_this_on
     inside.heard(inside.login(), Word::Known, account).await;
     assert_eq!(inside.standing(), Standing::AnotherAccount);
     is_apart(&sides).await;
+}
+
+#[tokio::test]
+async fn an_answer_still_being_weighed_does_not_undo_what_the_person_did_meanwhile() {
+    let (sides, [inside, _], _) = met().await;
+    for comes_back in [false, true] {
+        enters(&inside, ONE).await;
+        let account = Some("two".to_owned());
+        let mut heard = Box::pin(inside.heard(inside.login(), Word::Known, account));
+        {
+            let _busy = sides[0].list.lock().unwrap();
+            let mut waker = Context::from_waker(Waker::noop());
+            assert!(heard.as_mut().poll(&mut waker).is_pending());
+        }
+        inside.left();
+        if comes_back {
+            enters(&inside, ONE).await;
+        }
+        heard.await;
+        let stays = [Standing::Cut, Standing::Fine][usize::from(comes_back)];
+        assert_eq!(inside.standing(), stays);
+    }
 }
 
 #[test]

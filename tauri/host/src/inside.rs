@@ -181,7 +181,12 @@ impl Inside {
 
     pub async fn heard(&self, login: u64, word: Word, account: Option<String>) {
         if word == Word::Known && account.is_some() && self.is_not_of(login, account.as_ref()) {
-            return self.entered(account).await;
+            let has_computers = self.host.has_computers().await;
+            return self.change(|state| {
+                if state.login == login {
+                    enter(state, account, has_computers);
+                }
+            });
         }
         let now = (self.clock)();
         self.change(|state| {
@@ -234,18 +239,7 @@ impl Inside {
 
     pub async fn entered(&self, account: Option<String>) {
         let has_computers = self.host.has_computers().await;
-        self.change(|state| {
-            state.login += 1;
-            let kept = &mut state.kept;
-            kept.not_known = None;
-            let is_new = kept.account.is_none() && kept.closed.is_none();
-            let is_the_same = kept.account.is_some() && kept.account == account;
-            if is_new || is_the_same || !has_computers {
-                (kept.account, kept.entered, kept.closed) = (account, None, None);
-            } else {
-                (kept.entered, kept.closed) = (account, Some(Closed::OtherAccount));
-            }
-        });
+        self.change(|state| enter(state, account, has_computers));
     }
 
     pub fn is_over(&self) {
@@ -305,5 +299,18 @@ impl Inside {
 
     fn held(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn enter(state: &mut State, account: Option<String>, has_computers: bool) {
+    state.login += 1;
+    let kept = &mut state.kept;
+    kept.not_known = None;
+    let is_new = kept.account.is_none() && kept.closed.is_none();
+    let is_the_same = kept.account.is_some() && kept.account == account;
+    if is_new || is_the_same || !has_computers {
+        (kept.account, kept.entered, kept.closed) = (account, None, None);
+    } else {
+        (kept.entered, kept.closed) = (account, Some(Closed::OtherAccount));
     }
 }

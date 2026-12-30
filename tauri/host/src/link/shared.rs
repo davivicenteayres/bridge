@@ -380,6 +380,7 @@ fn of_joining() -> Vec<News> {
         Done::Vouched,
         Done::NotDone(account::Why::WrongNumberThere),
         Done::NotDone(account::Why::NotVouched),
+        Done::NotDone(account::Why::AnsweredElsewhere),
     ];
     news.extend(vouched.map(|done| News::Ended(Ended::OfAccount(done))));
     news
@@ -538,12 +539,14 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             on: TO,
             seconds_left: 240,
             joins: Some(FROM),
+            answered: false,
         },
         VouchAsked {
             request: 5,
             on: FROM,
             seconds_left: 9,
             joins: None,
+            answered: true,
         },
     ];
     others.extend([asked, Vec::new()].map(ToBridge::VouchAsked));

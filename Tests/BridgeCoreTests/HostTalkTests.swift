@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 64 && shared.others.count == 26)
+        #expect(news.count == 65 && shared.others.count == 26)
         #expect(
             Array(news[29..<32]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -215,9 +215,11 @@ extension HostTalk {
         }
         #expect(vouches.map(\.count) == [2, 0] && vouches[0].map(\.request) == [4, 5] && vouches[0].map(\.on) == [there, here])
         #expect(vouches[0].map(\.joins) == [here, nil] && vouches[0].map(\.secondsLeft) == [240, 9])
+        #expect(vouches[0].map(\.answered) == [false, true])
         let waits = news[59...60].map { if case .waitsForAVouch(let wait) = $0 { wait.by } else { nil } as [HostMachine]? }
         #expect(waits == [[there], []])
-        #expect(Array(news[61...]) == [.ended(.vouched), .ended(.notDone(.wrongNumberThere)), .ended(.notDone(.notVouched))])
+        #expect(news[61] == .ended(.vouched))
+        #expect(Array(news[62...]) == [.wrongNumberThere, .notVouched, .answeredElsewhere].map { .ended(.notDone($0)) })
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
