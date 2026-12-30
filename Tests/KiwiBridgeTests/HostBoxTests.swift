@@ -20,6 +20,7 @@ private actor NumberedDesk: HostDesk {
     func ask(_ request: HostRequest, as errand: UInt64) { asked[errand] = request }
     func cancel(_ errand: UInt64) {}
     func typed(_ number: String, for errand: UInt64) -> Bool { true }
+    func goesOn(_ errand: UInt64) {}
     func watch(_ isWatched: Bool) {}
 }
 
