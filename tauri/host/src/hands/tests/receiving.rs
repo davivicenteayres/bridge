@@ -54,6 +54,7 @@ async fn carry(from: &There, to: &There, digit: char) -> Total {
 fn land(digit: char) -> Following {
     Following::Land {
         crossing: id(digit),
+        accepted: None,
     }
 }
 

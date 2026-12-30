@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bridge_core::CommandRunner;
@@ -21,6 +21,7 @@ const SCRATCH: &str = "code-scratch";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Before {
+    folder: PathBuf,
     on: String,
     branch: String,
     branch_was: Option<Sha>,
@@ -154,6 +155,7 @@ pub async fn place(
         fs::copy(&index, crossing.join(INDEX))?;
     }
     let before = Before {
+        folder: repo.folder().to_owned(),
         on: now.branch,
         branch: snapshot.branch.clone(),
         branch_was: repo
@@ -171,6 +173,10 @@ pub async fn place(
             kept_aside: undo(repo, agent, crossing).await?,
         }),
     }
+}
+
+pub fn folder_in(crossing: &Path) -> Result<Option<PathBuf>, CodeWhy> {
+    Ok(written(crossing)?.map(|before| before.folder))
 }
 
 pub async fn undo(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<Option<String>, CodeWhy> {
@@ -324,7 +330,7 @@ fn asks_for_a_filter(attributes: &str) -> bool {
     })
 }
 
-async fn is_not_elsewhere(repo: &Repo, branch: &str) -> Result<(), CodeWhy> {
+pub async fn is_not_elsewhere(repo: &Repo, branch: &str) -> Result<(), CodeWhy> {
     let here = fs::canonicalize(repo.folder())?;
     let wanted = format!("branch refs/heads/{branch}");
     let listed = repo.says(&["worktree", "list", "--porcelain"]).await?;

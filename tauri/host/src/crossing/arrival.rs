@@ -10,6 +10,7 @@ use super::parcel::{Incoming, PieceError};
 use crate::peers::MachineId;
 
 const LEAVING: &str = "leaving";
+const CODE: &str = "code";
 const UNPACKED: &str = "unpacked";
 const UNPACKING: &str = "unpacking";
 
@@ -85,6 +86,15 @@ impl Arrivals {
 
     pub fn drop_leaving(&self, id: &CrossingId) {
         drop(fs::remove_file(self.leaving_of(id)));
+        drop(fs::remove_dir_all(self.code_of(id)));
+    }
+
+    pub fn code_of(&self, id: &CrossingId) -> PathBuf {
+        self.ledger.folder_of(id).join(CODE)
+    }
+
+    pub fn unpacked_of(&self, id: &CrossingId) -> PathBuf {
+        self.ledger.folder_of(id).join(UNPACKED)
     }
 
     pub fn keep(

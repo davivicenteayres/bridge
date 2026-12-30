@@ -194,6 +194,7 @@ impl There {
         let giving = Moving::Give(Giving {
             crossing,
             agent: AGENT.to_owned(),
+            code: None,
         });
         let data = serde_json::to_string(&giving).unwrap();
         self.hands.act(from, Action::Move, &data, &|| true).await
@@ -335,6 +336,7 @@ async fn one_forgotten_while_it_stops_is_turned_on_again_here() {
     let giving = Moving::Give(Giving {
         crossing: id('a'),
         agent: AGENT.to_owned(),
+        code: None,
     });
     let data = serde_json::to_string(&giving).unwrap();
     let agent = there.agent.clone();

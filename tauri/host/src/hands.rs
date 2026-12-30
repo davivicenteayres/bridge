@@ -19,6 +19,7 @@ use crate::crossing::ledger::{CrossingId, Holds};
 use crate::order::Action;
 use crate::peers::MachineId;
 
+mod carrying;
 mod conducting;
 mod moving;
 mod receiving;
@@ -26,6 +27,7 @@ mod shelf;
 mod stuck;
 mod waiting;
 
+pub use carrying::{Accepts, Answers, CodeThere, Digest, Offer, Room, Wanted, WithCode};
 pub use conducting::{
     BIG, Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told,
 };
@@ -200,6 +202,27 @@ pub enum Why {
     SeatsUnread,
     MessagesWaiting,
     CodeToSend,
+    CodeNotThere,
+    CodeNotYet,
+    CodeBelow,
+    CodeNoBranch,
+    CodeShallow,
+    CodeMidway,
+    CodeFilters,
+    CodeHidden,
+    CodeInnerRepo,
+    CodeOtherRepo,
+    CodeFolderChanged,
+    CodeSomeoneThere,
+    CodeLosesCommits,
+    CodeBranchElsewhere,
+    CodeNames,
+    CodeTooBig,
+    CodeLink,
+    CodeNewFiles,
+    CodeNotAccepted,
+    CodeNotUndone,
+    CodeUnread,
     TalkUnread,
     TalkUnpackable,
     TalkTooBig,
@@ -227,6 +250,8 @@ pub enum Outcome {
     Opened(Opened),
     Said(Said),
     Leaving(Leaving),
+    Code(CodeThere),
+    Room(Room),
     Followed(Followed),
     NotDone(Why),
 }

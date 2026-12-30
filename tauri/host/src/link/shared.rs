@@ -84,7 +84,11 @@ fn both_sides_read_and_sign_the_same_words() {
         },
         landing: landing(Some(MachineId::new([5; 32]))),
     });
-    let giving = Moving::Give(Giving { crossing, agent });
+    let giving = Moving::Give(Giving {
+        crossing,
+        agent,
+        code: None,
+    });
     let mut asked = Vec::new();
     for (action, data) in [
         (Action::Agents, String::new()),
@@ -260,6 +264,7 @@ fn news() -> Vec<News> {
         is_told: false,
         stood: None,
         left_out: left_out(Some(WhyLeftOut::ClaudeCodeWontRead), false, true),
+        kept_aside: None,
     };
     let agents = AgentList {
         agents: vec![Agent {

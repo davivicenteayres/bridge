@@ -1,0 +1,400 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+
+use bridge_core::CommandRunner;
+use serde::{Deserialize, Serialize};
+
+use super::moving::{Mover, theirs};
+use super::{Core, Why};
+use crate::code::guarded::{Guarded, guarded};
+use crate::code::packing::{fetch, haves, pack};
+use crate::code::placing::{
+    self, NotPlaced, Standing, branch_of, can_open, fits_here, follows, may_take, place, settle,
+    standing, undo,
+};
+use crate::code::repo::{CodeWhy, Repo, Sha, is_a_branch};
+use crate::code::snapshot::{Shape, Snapshot, shape, take, unsaved};
+use crate::crossing::bundle::{PHOTO, WORK, new_folder};
+use crate::crossing::home::TalkId;
+use crate::crossing::ledger::{Crossing, CrossingId, Landing, Phase};
+use crate::order::Base64Bytes;
+use crate::peers::MachineId;
+
+const MOST_ROOTS: usize = 20;
+const MOST_NEW: usize = 200;
+const MOST_NEW_BYTES: usize = 24 * 1024;
+const LOOKING: &str = "code-looking";
+
+pub type Digest = Base64Bytes<32>;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Offer {
+    pub branch: String,
+    pub base: Sha,
+    pub roots: Vec<Sha>,
+    pub shape: Shape,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CodeThere {
+    pub offer: Offer,
+    pub seen: Sha,
+    pub new: Vec<String>,
+    pub more_new: usize,
+    pub others: usize,
+    pub guards: Digest,
+    pub someone_else: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Room {
+    pub haves: Vec<Sha>,
+    pub branch: Option<Sha>,
+    pub guards: Option<Digest>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Wanted {
+    pub seen: Sha,
+    pub haves: Vec<Sha>,
+    pub branch: Option<Sha>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<Digest>,
+}
+
+pub type Answers<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+pub type Accepts<'a> = &'a (dyn Fn(Guarded) -> Answers<'a> + Send + Sync + 'a);
+
+#[derive(Clone, Copy)]
+pub struct WithCode<'a> {
+    pub seen: &'a Sha,
+    pub accepts: Accepts<'a>,
+}
+
+pub(super) struct Ready {
+    repo: Repo,
+    snapshot: Snapshot,
+}
+
+impl From<CodeWhy> for Why {
+    fn from(why: CodeWhy) -> Self {
+        match why {
+            CodeWhy::NotTheTop => Self::CodeBelow,
+            CodeWhy::NoBranch | CodeWhy::NoCommit => Self::CodeNoBranch,
+            CodeWhy::Shallow => Self::CodeShallow,
+            CodeWhy::Midway => Self::CodeMidway,
+            CodeWhy::Filters => Self::CodeFilters,
+            CodeWhy::HiddenChanges => Self::CodeHidden,
+            CodeWhy::InnerRepo => Self::CodeInnerRepo,
+            CodeWhy::OtherRepo => Self::CodeOtherRepo,
+            CodeWhy::FolderChanged => Self::CodeFolderChanged,
+            CodeWhy::LosesCommits => Self::CodeLosesCommits,
+            CodeWhy::BranchOpenElsewhere => Self::CodeBranchElsewhere,
+            CodeWhy::OddNames | CodeWhy::NamesDoNotFit => Self::CodeNames,
+            CodeWhy::TooBig => Self::CodeTooBig,
+            CodeWhy::LinkInClaude => Self::CodeLink,
+            CodeWhy::FolderTaken => Self::ProjectOutside,
+            CodeWhy::NotUndone => Self::CodeNotUndone,
+            CodeWhy::NotTheSame | CodeWhy::Git | CodeWhy::Disk => Self::CodeUnread,
+        }
+    }
+}
+
+impl Mover {
+    pub(super) fn code_leaving(&self, id: &CrossingId) -> Option<PathBuf> {
+        let code = self.arrivals.code_of(id);
+        code.join(PHOTO).is_file().then_some(code)
+    }
+
+    pub(super) fn repo_runner(&self) -> Arc<dyn CommandRunner> {
+        Arc::clone(&self.runner)
+    }
+
+    async fn repo_at(&self, folder: &str) -> Result<Repo, Why> {
+        let found = Repo::at(self.repo_runner(), Path::new(folder)).await?;
+        found.ok_or(Why::CodeNotThere)
+    }
+
+    fn looking(&self) -> PathBuf {
+        self.arrivals.ledger().folder().join(LOOKING)
+    }
+}
+
+impl Core {
+    pub(super) async fn code_there(&self, agent: &str) -> Result<CodeThere, Why> {
+        let mover = self.mover()?;
+        let session = self.running(agent).await?;
+        let repo = mover.repo_at(&session.cwd).await?;
+        let photo = take(&repo, &mover.looking()).await?;
+        let left = unsaved(&repo, &photo).await?;
+        let mut bytes = 0;
+        let shown = left.new.iter().take(MOST_NEW).take_while(|path| {
+            bytes += path.len();
+            bytes <= MOST_NEW_BYTES
+        });
+        let new: Vec<String> = shown.cloned().collect();
+        let more_new = left.new.len() - new.len();
+        let mut roots = repo.roots().await?;
+        roots.truncate(MOST_ROOTS);
+        Ok(CodeThere {
+            guards: guarded(&repo, None, &photo.tree).await?.sha256,
+            offer: Offer {
+                branch: photo.branch,
+                base: photo.base,
+                roots,
+                shape: shape(&repo, &photo.tree).await?,
+            },
+            seen: photo.tree,
+            new,
+            more_new,
+            others: left.others,
+            someone_else: self.someone_else_in(&session.cwd, agent).await?,
+        })
+    }
+
+    pub(super) async fn room_for(
+        &self,
+        agent: &str,
+        landing: &Landing,
+        offer: &Offer,
+    ) -> Result<Room, Why> {
+        let mover = self.mover()?;
+        let agent_id = TalkId::new(agent).ok_or(Why::NotUnderstood)?;
+        if !is_a_branch(&offer.branch) || offer.roots.len() > MOST_ROOTS {
+            return Err(Why::NotUnderstood);
+        }
+        let folder = self.shelf.folder_of(landing.project.as_deref())?;
+        let repo = mover.repo_at(&folder).await?;
+        let roots = repo.roots().await?;
+        if !offer.roots.iter().any(|root| roots.contains(root)) {
+            return Err(Why::CodeOtherRepo);
+        }
+        fits_here(offer.shape)?;
+        if self.someone_else_in(&folder, agent).await? {
+            return Err(Why::CodeSomeoneThere);
+        }
+        let stands = standing(&repo, &agent_id, mover.arrivals.ledger().folder()).await?;
+        let Standing::Ready(now) = stands else {
+            return Err(Why::CodeFolderChanged);
+        };
+        placing::is_not_elsewhere(&repo, &offer.branch).await?;
+        Ok(Room {
+            haves: haves(&repo).await?,
+            branch: branch_of(&repo, &offer.branch).await?,
+            guards: guarded(&repo, None, &now.tree)
+                .await
+                .ok()
+                .map(|it| it.sha256),
+        })
+    }
+
+    pub(super) async fn everything_that_orders_claude(
+        &self,
+        agent: &str,
+        seen: &Sha,
+    ) -> Result<Guarded, Why> {
+        let session = self.running(agent).await?;
+        let repo = self.mover()?.repo_at(&session.cwd).await?;
+        Ok(guarded(&repo, None, seen).await?)
+    }
+
+    pub(super) async fn may_leave(&self, folder: &str, wanted: &Wanted) -> Result<(), Why> {
+        let mover = self.mover()?;
+        let repo = mover.repo_at(folder).await?;
+        photographed(&repo, &mover.looking(), wanted)
+            .await
+            .map(drop)
+    }
+
+    pub(super) async fn pack_code(
+        &self,
+        id: &CrossingId,
+        agent: &str,
+        folder: &str,
+        wanted: &Wanted,
+    ) -> Result<(), Why> {
+        let mover = self.mover()?;
+        let agent = TalkId::new(agent).ok_or(Why::NotFound)?;
+        let repo = mover.repo_at(folder).await?;
+        let photo = photographed(&repo, &mover.looking(), wanted).await?;
+        let code = mover.arrivals.code_of(id);
+        clear(&code)?;
+        new_folder(&code).map_err(|_| Why::CodeUnread)?;
+        pack(&repo, &agent, &photo, &wanted.haves, &code.join(WORK)).await?;
+        let text = serde_json::to_vec(&photo).map_err(|_| Why::CodeUnread)?;
+        fs::write(code.join(PHOTO), text).map_err(|_| Why::CodeUnread)
+    }
+
+    pub(super) async fn what_came(
+        &self,
+        from: MachineId,
+        id: &CrossingId,
+    ) -> Result<Option<Guarded>, Why> {
+        let _turn = self.changing.lock().await;
+        let mover = self.mover()?;
+        let known = theirs(mover.arrivals.ledger().get(id), from)?;
+        self.unpacked(from, id).await?;
+        let Some(ready) = self.code_in(&known).await? else {
+            return Ok(None);
+        };
+        let now = take(&ready.repo, &mover.looking()).await?;
+        let shown = guarded(&ready.repo, Some(&now.tree), &ready.snapshot.tree).await?;
+        Ok(Some(shown))
+    }
+
+    pub(super) async fn code_in(&self, known: &Crossing) -> Result<Option<Ready>, Why> {
+        let mover = self.mover()?;
+        let code = mover.arrivals.unpacked_of(&known.id).join("code");
+        if !code.join(PHOTO).is_file() {
+            return Ok(None);
+        }
+        if known
+            .landing
+            .as_ref()
+            .is_some_and(|it| it.through.is_some())
+        {
+            return Err(Why::CodeNotYet);
+        }
+        let photo = fs::read(code.join(PHOTO)).map_err(|_| Why::CodeUnread)?;
+        let snapshot: Snapshot = serde_json::from_slice(&photo).map_err(|_| Why::TalkUnpackable)?;
+        if !is_a_branch(&snapshot.branch) {
+            return Err(Why::TalkUnpackable);
+        }
+        let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
+        let landing = known.landing.as_ref().ok_or(Why::CrossingClosed)?;
+        let folder = self.shelf.folder_of(landing.project.as_deref())?;
+        let repo = mover.repo_at(&folder).await?;
+        let work = code.join(WORK);
+        let work = work.is_file().then_some(work);
+        fetch(&repo, &agent, &snapshot, work.as_deref()).await?;
+        can_open(&repo, &snapshot.tree).await?;
+        Ok(Some(Ready { repo, snapshot }))
+    }
+
+    pub(super) async fn place_code(
+        &self,
+        known: &Crossing,
+        ready: &Ready,
+        accepted: Option<Digest>,
+    ) -> Result<(), Why> {
+        let mover = self.mover()?;
+        let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
+        let folder = ready.repo.folder().to_string_lossy();
+        if self.someone_else_in(&folder, &known.agent).await? {
+            return Err(Why::CodeSomeoneThere);
+        }
+        let crossing = mover.arrivals.ledger().folder_of(&known.id);
+        let Standing::Ready(now) = standing(&ready.repo, &agent, &crossing).await? else {
+            return Err(Why::CodeFolderChanged);
+        };
+        may_take(&ready.repo, &ready.snapshot.branch, &ready.snapshot.base).await?;
+        let shown = guarded(&ready.repo, Some(&now.tree), &ready.snapshot.tree).await?;
+        if !shown.changes.is_empty() && accepted != Some(shown.sha256) {
+            return Err(Why::CodeNotAccepted);
+        }
+        let placed = place(&ready.repo, &agent, &ready.snapshot, &crossing).await;
+        placed.map_err(|NotPlaced { why, kept_aside }| {
+            self.is_kept_aside(&known.id, kept_aside.as_deref());
+            why.into()
+        })
+    }
+
+    pub(super) async fn take_code_back(&self, known: &Crossing) -> Result<(), Why> {
+        let mover = self.mover()?;
+        let crossing = mover.arrivals.ledger().folder_of(&known.id);
+        let Some(folder) = placing::folder_in(&crossing)? else {
+            return Ok(());
+        };
+        let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
+        let repo = Repo::new(mover.repo_runner(), &folder);
+        let kept = undo(&repo, &agent, &crossing).await?;
+        self.is_kept_aside(&known.id, kept.as_deref());
+        Ok(())
+    }
+
+    pub(super) async fn code_stays(&self, known: &Crossing) -> Result<(), Why> {
+        let mover = self.mover()?;
+        let crossing = mover.arrivals.ledger().folder_of(&known.id);
+        let Some(folder) = placing::folder_in(&crossing)? else {
+            return Ok(());
+        };
+        let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
+        let repo = Repo::new(mover.repo_runner(), &folder);
+        Ok(settle(&repo, &agent, &crossing).await?)
+    }
+
+    pub(super) async fn finish_code(&self) {
+        let Ok(mover) = self.mover() else { return };
+        for known in mover.arrivals.ledger().all_readable().unwrap_or_default() {
+            let ended = match known.phase {
+                Phase::Dead | Phase::Receiving | Phase::Asked => self.take_code_back(&known).await,
+                Phase::Arrived | Phase::GaveWay => self.code_stays(&known).await,
+                _ => Ok(()),
+            };
+            if ended.is_err() {
+                eprintln!("bridge-host: o código de uma mudança ficou por arrumar.");
+            }
+        }
+    }
+
+    fn is_kept_aside(&self, id: &CrossingId, name: Option<&str>) {
+        let Some(name) = name else { return };
+        let kept = self
+            .mover()
+            .map(|mover| mover.arrivals.ledger().kept_aside(id, name));
+        if !matches!(kept, Ok(Ok(()))) {
+            eprintln!("bridge-host: uma cópia do código ficou em {name}.");
+        }
+    }
+
+    async fn someone_else_in(&self, folder: &str, agent: &str) -> Result<bool, Why> {
+        let list = self.sessions.list().await;
+        if list.problem.is_some() {
+            return Err(Why::ListUnread);
+        }
+        let real = |path: &str| fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+        let folder = real(folder);
+        Ok(list.sessions.iter().any(|one| {
+            one.is_alive()
+                && one.session_id.as_deref() != Some(agent)
+                && real(&one.cwd).starts_with(&folder)
+        }))
+    }
+}
+
+async fn photographed(repo: &Repo, scratch: &Path, wanted: &Wanted) -> Result<Snapshot, Why> {
+    let photo = take(repo, scratch).await?;
+    follows(repo, wanted.branch.as_ref(), &photo.base).await?;
+    let words = [
+        "diff-tree",
+        "-r",
+        "-z",
+        "--no-renames",
+        "--name-only",
+        "--diff-filter=A",
+        wanted.seen.as_str(),
+        photo.tree.as_str(),
+    ];
+    if !repo.paths(&words).await?.is_empty() {
+        return Err(Why::CodeNewFiles);
+    }
+    if let Some(accepted) = wanted.accepted
+        && guarded(repo, None, &photo.tree).await?.sha256 != accepted
+    {
+        return Err(Why::CodeNotAccepted);
+    }
+    Ok(photo)
+}
+
+fn clear(folder: &Path) -> Result<(), Why> {
+    match fs::remove_dir_all(folder) {
+        Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(Why::CodeUnread),
+        _ => Ok(()),
+    }
+}

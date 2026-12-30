@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::time::Instant;
 
+use super::carrying::{CodeThere, Digest, Room, Wanted, WithCode};
 use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
 };
@@ -132,6 +133,7 @@ pub struct Errand<'a> {
     pub opens_without: OpensWithout<'a>,
     pub big: u64,
     pub goes_big: GoesBig<'a>,
+    pub code: Option<WithCode<'a>>,
 }
 
 impl Errand<'_> {
@@ -164,7 +166,7 @@ pub enum Moved {
 
 #[derive(Clone, Copy)]
 enum Asked {
-    NotYet,
+    NotYet(Option<Digest>),
     Never(Because),
     MayBeAwake,
 }
@@ -172,9 +174,16 @@ enum Asked {
 impl Asked {
     const fn because(self) -> Option<Because> {
         match self {
-            Self::NotYet => None,
+            Self::NotYet(_) => None,
             Self::Never(why) => Some(why),
             Self::MayBeAwake => Some(Because::LineLost),
+        }
+    }
+
+    const fn accepted(self) -> Option<Digest> {
+        match self {
+            Self::NotYet(accepted) => accepted,
+            Self::Never(_) | Self::MayBeAwake => None,
         }
     }
 }
@@ -223,9 +232,15 @@ impl CoreHands {
         if (errand.is_cancelled)() {
             return Moved::Stayed(Because::Cancelled);
         }
+        let code = match self.code_to_send(far, agent, &landing, errand).await {
+            Ok(code) => code,
+            Err(why) => return Moved::Stayed(why),
+        };
+        let accepted = code.as_ref().and_then(|code| code.accepted);
         let giving = Moving::Give(Giving {
             crossing: crossing.clone(),
             agent: agent.to_owned(),
+            code,
         });
         let total = match self.locally(far.machine(), Action::Move, &giving).await {
             Outcome::Leaving(Leaving { total, .. }) => total,
@@ -268,7 +283,7 @@ impl CoreHands {
             Err(why) => return self.end_of(far, &crossing, Asked::Never(why)).await,
         };
         let carried = self.carry_there(far, taking, at, errand).await;
-        let asked = carried.map_or_else(Asked::Never, |()| Asked::NotYet);
+        let asked = carried.map_or_else(Asked::Never, |()| Asked::NotYet(accepted));
         self.end_of(far, &crossing, asked).await
     }
 
@@ -286,12 +301,26 @@ impl CoreHands {
         let Some(crossing) = random_crossing() else {
             return Moved::Stayed(Because::Refused(Why::Failed));
         };
+        let code = match self.code_to_bring(far, agent, &landing, errand).await {
+            Ok(code) => code,
+            Err(why) => return Moved::Stayed(why),
+        };
         match core.ask_for(far.machine(), &crossing, agent, landing).await {
             Ok(left_out) => (errand.opens_without)(left_out),
             Err(why) => return Moved::Stayed(Because::Refused(why)),
         }
-        let carried = self.carry_here(far, &crossing, agent, errand).await;
-        let asked = carried.map_or_else(Asked::Never, |()| Asked::NotYet);
+        let giving = Giving {
+            crossing: crossing.clone(),
+            agent: agent.to_owned(),
+            code,
+        };
+        let asked = match self.carry_here(far, giving, errand).await {
+            Ok(()) => match self.accepts_what_came(far, &crossing, errand).await {
+                Ok(accepted) => Asked::NotYet(accepted),
+                Err(why) => Asked::Never(why),
+            },
+            Err(why) => Asked::Never(why),
+        };
         self.end_of(far, &crossing, asked).await
     }
 
@@ -333,6 +362,85 @@ impl CoreHands {
             ends.push((known.id, end));
         }
         ends
+    }
+
+    async fn code_to_send(
+        &self,
+        far: &impl Far,
+        agent: &str,
+        landing: &Landing,
+        errand: Errand<'_>,
+    ) -> Result<Option<Wanted>, Because> {
+        let Some(code) = errand.code else {
+            return Ok(None);
+        };
+        let here = self.0.code_there(agent).await.map_err(Because::Refused)?;
+        let asked = Following::Room {
+            agent: agent.to_owned(),
+            landing: landing.clone(),
+            offer: here.offer,
+        };
+        let room = room(insist(|| far.follow(&asked)).await?)?;
+        if room.guards != Some(here.guards) {
+            let orders = self.0.everything_that_orders_claude(agent, &here.seen);
+            let orders = orders.await.map_err(Because::Refused)?;
+            if orders.sha256 != here.guards
+                || (!orders.changes.is_empty() && !(code.accepts)(orders).await)
+            {
+                return Err(Because::Refused(Why::CodeNotAccepted));
+            }
+        }
+        Ok(Some(Wanted {
+            seen: code.seen.clone(),
+            haves: room.haves,
+            branch: room.branch,
+            accepted: Some(here.guards),
+        }))
+    }
+
+    async fn code_to_bring(
+        &self,
+        far: &impl Far,
+        agent: &str,
+        landing: &Landing,
+        errand: Errand<'_>,
+    ) -> Result<Option<Wanted>, Because> {
+        let Some(code) = errand.code else {
+            return Ok(None);
+        };
+        let asked = Following::Code {
+            agent: agent.to_owned(),
+        };
+        let there = code_there(insist(|| far.follow(&asked)).await?)?;
+        let room = self.0.room_for(agent, landing, &there.offer).await;
+        let room = room.map_err(Because::Refused)?;
+        Ok(Some(Wanted {
+            seen: code.seen.clone(),
+            haves: room.haves,
+            branch: room.branch,
+            accepted: None,
+        }))
+    }
+
+    async fn accepts_what_came(
+        &self,
+        far: &impl Far,
+        id: &CrossingId,
+        errand: Errand<'_>,
+    ) -> Result<Option<Digest>, Because> {
+        let Some(code) = errand.code else {
+            return Ok(None);
+        };
+        let came = self.0.what_came(far.machine(), id).await;
+        let Some(came) = came.map_err(Because::Refused)? else {
+            return Ok(None);
+        };
+        let digest = came.sha256;
+        if came.changes.is_empty() || (code.accepts)(came).await {
+            Ok(Some(digest))
+        } else {
+            Err(Because::Refused(Why::CodeNotAccepted))
+        }
     }
 
     async fn carry_there(
@@ -379,14 +487,11 @@ impl CoreHands {
     async fn carry_here(
         &self,
         far: &impl Far,
-        id: &CrossingId,
-        agent: &str,
+        giving: Giving,
         errand: Errand<'_>,
     ) -> Result<(), Because> {
-        let giving = Moving::Give(Giving {
-            crossing: id.clone(),
-            agent: agent.to_owned(),
-        });
+        let id = &giving.crossing.clone();
+        let giving = Moving::Give(giving);
         let begun = if (errand.is_cancelled)() {
             Err(Lost::NeverSent)
         } else {
@@ -451,6 +556,7 @@ impl CoreHands {
             Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Arrived | Phase::Dead => {
                 let landing = Following::Land {
                     crossing: id.clone(),
+                    accepted: asked.accepted(),
                 };
                 let mut because = because;
                 if because.is_none() && known.phase == Phase::Receiving {
@@ -531,6 +637,7 @@ impl CoreHands {
         if because.is_none() {
             let landing = Following::Land {
                 crossing: id.clone(),
+                accepted: asked.accepted(),
             };
             match insist(|| far.follow(&landing)).await {
                 Ok(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
@@ -855,6 +962,22 @@ async fn again(tries: &mut usize, why: Lost) -> Result<(), Lost> {
     }
     tokio::time::sleep(BETWEEN_TRIES).await;
     Ok(())
+}
+
+fn room(answer: Outcome) -> Result<Room, Because> {
+    match answer {
+        Outcome::Room(room) => Ok(room),
+        Outcome::NotDone(why) => Err(Because::Refused(why)),
+        _ => Err(Because::Refused(Why::NotUnderstood)),
+    }
+}
+
+fn code_there(answer: Outcome) -> Result<CodeThere, Because> {
+    match answer {
+        Outcome::Code(there) => Ok(there),
+        Outcome::NotDone(why) => Err(Because::Refused(why)),
+        _ => Err(Because::Refused(Why::NotUnderstood)),
+    }
 }
 
 fn have(answer: Outcome) -> Result<u64, Because> {

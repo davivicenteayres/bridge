@@ -107,6 +107,8 @@ pub struct Crossing {
     pub stood: Option<Stood>,
     #[serde(default)]
     pub left_out: LeftOut,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_aside: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +150,7 @@ pub struct Process {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Code {
+    Goes,
     AllSent,
     NotChecked,
 }
@@ -435,6 +438,7 @@ impl Ledger {
                 is_told: false,
                 stood: None,
                 left_out: LeftOut::default(),
+                kept_aside: None,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -472,6 +476,7 @@ impl Ledger {
             is_told: false,
             stood: None,
             left_out: LeftOut::default(),
+            kept_aside: None,
         })
     }
 
@@ -501,6 +506,13 @@ impl Ledger {
         let _turn = self.turn();
         let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
         known.left_out = left_out;
+        self.write(&known)
+    }
+
+    pub fn kept_aside(&self, id: &CrossingId, name: &str) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        known.kept_aside = Some(name.to_owned());
         self.write(&known)
     }
 
@@ -576,6 +588,7 @@ impl Ledger {
                 is_told: false,
                 stood: None,
                 left_out: LeftOut::default(),
+                kept_aside: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -664,6 +677,7 @@ impl Ledger {
             is_told: false,
             stood: stopped.stood,
             left_out: LeftOut::default(),
+            kept_aside: None,
         })
     }
 

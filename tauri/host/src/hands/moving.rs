@@ -8,6 +8,7 @@ use bridge_core::sessions::{Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
+use super::carrying::{Digest, Offer, Wanted};
 use super::receiving::{Comes, Taking};
 use super::{Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
@@ -48,18 +49,47 @@ pub enum Moving {
 pub struct Giving {
     pub crossing: CrossingId,
     pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Wanted>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Following {
-    Release { crossing: CrossingId, total: Total },
-    Back { crossing: CrossingId },
-    Fits { agent: String, landing: Landing },
-    Have { crossing: CrossingId },
-    Land { crossing: CrossingId },
-    Fate { crossing: CrossingId, agent: String },
-    GiveWay { crossing: CrossingId },
+    Release {
+        crossing: CrossingId,
+        total: Total,
+    },
+    Back {
+        crossing: CrossingId,
+    },
+    Fits {
+        agent: String,
+        landing: Landing,
+    },
+    Code {
+        agent: String,
+    },
+    Room {
+        agent: String,
+        landing: Landing,
+        offer: Offer,
+    },
+    Have {
+        crossing: CrossingId,
+    },
+    Land {
+        crossing: CrossingId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accepted: Option<Digest>,
+    },
+    Fate {
+        crossing: CrossingId,
+        agent: String,
+    },
+    GiveWay {
+        crossing: CrossingId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,8 +185,19 @@ impl Core {
                 let fits = self.can_land(&agent, &landing, comes).await;
                 fits.map(Followed::Fits)
             }
+            Following::Code { agent } => {
+                return self.code_there(&agent).await.map(Outcome::Code);
+            }
+            Following::Room {
+                agent,
+                landing,
+                offer,
+            } => {
+                let room = self.room_for(&agent, &landing, &offer).await;
+                return room.map(Outcome::Room);
+            }
             Following::Have { crossing } => self.have(from, &crossing),
-            Following::Land { crossing } => self.land(from, &crossing).await,
+            Following::Land { crossing, accepted } => self.land(from, &crossing, accepted).await,
             Following::Fate { crossing, agent } => self.fate(from, &crossing, &agent).await,
         };
         if followed.as_ref().is_err_and(waits) {
@@ -167,6 +208,7 @@ impl Core {
 
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
         self.stop_what_was_asked();
+        self.finish_code().await;
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }
@@ -239,7 +281,8 @@ impl Core {
         if listed.is_some_and(|one| one.is_alive()) {
             return Err(Why::StillRunning);
         }
-        if Some(weighed(&talk).await?) == known.total {
+        let code = mover.code_leaving(&known.id);
+        if Some(weighed(&talk, code).await?) == known.total {
             Ok(())
         } else {
             Err(Why::TalkChanged)
@@ -319,11 +362,17 @@ impl Core {
         if held(&self.waiting).count(&giving.agent) > 0 {
             return Err(Why::MessagesWaiting);
         }
-        let code = mover.code_of(&session.cwd).await?;
+        let code = match &giving.code {
+            Some(wanted) => {
+                self.may_leave(&session.cwd, wanted).await?;
+                Code::Goes
+            }
+            None => mover.code_of(&session.cwd).await?,
+        };
         let talk = TalkId::new(&giving.agent).ok_or(Why::NotFound)?;
         let talk = mover.arrivals.home().find(&talk);
         let talk = talk.map_err(|_| Why::TalkUnread)?.ok_or(Why::TalkUnread)?;
-        weighed(&talk).await?;
+        weighed(&talk, None).await?;
         let process = session.pid.map(|pid| Process {
             pid,
             started: (mover.look.started)(pid),
@@ -340,7 +389,7 @@ impl Core {
         ledger
             .paused(id, from, &giving.agent, stopped, now())
             .map_err(refused)?;
-        let packed = self.stop_and_pack(mover, id, &session, &talk).await;
+        let packed = self.stop_and_pack(mover, giving, &session, &talk).await;
         let left = packed.and_then(|total| {
             go(still)?;
             ledger.weighed(id, from, total).map_err(refused)?;
@@ -365,7 +414,7 @@ impl Core {
     async fn stop_and_pack(
         &self,
         mover: &Mover,
-        id: &CrossingId,
+        giving: &Giving,
         session: &Session,
         talk: &Talk,
     ) -> Result<Total, Why> {
@@ -380,8 +429,14 @@ impl Core {
             }
             tokio::time::sleep(LOOK_EVERY).await;
         }
+        let id = &giving.crossing;
+        if let Some(wanted) = &giving.code {
+            self.pack_code(id, &giving.agent, &session.cwd, wanted)
+                .await?;
+        }
+        let code = mover.code_leaving(id);
         let (talk, out) = (talk.clone(), mover.arrivals.leaving_of(id));
-        blocking(move || pack(&talk.file, &talk.beside, None, &out)).await
+        blocking(move || pack(&talk.file, &talk.beside, code.as_deref(), &out)).await
     }
 
     async fn release(
@@ -652,9 +707,9 @@ pub(super) const fn refused(why: LedgerError) -> Why {
     }
 }
 
-async fn weighed(talk: &Talk) -> Result<Total, Why> {
+async fn weighed(talk: &Talk, code: Option<PathBuf>) -> Result<Total, Why> {
     let talk = talk.clone();
-    blocking(move || weigh(&talk.file, &talk.beside, None)).await
+    blocking(move || weigh(&talk.file, &talk.beside, code.as_deref())).await
 }
 
 async fn blocking(

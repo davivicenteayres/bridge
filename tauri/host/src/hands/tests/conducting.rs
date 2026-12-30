@@ -138,6 +138,7 @@ async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
             wire.asked_big.lock().unwrap().push(bytes);
             Box::pin(std::future::ready(wire.says))
         },
+        code: None,
     };
     if brings {
         let hands = &here.hands;
@@ -777,6 +778,7 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
         opens_without: &|_| {},
         big: BIG,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
     };
     let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Cancelled));
