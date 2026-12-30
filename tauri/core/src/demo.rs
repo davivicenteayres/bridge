@@ -1108,7 +1108,7 @@ impl DemoRunner {
     }
 
     fn answer(&self, request: &CommandRequest) -> CommandResult {
-        let words: Vec<&str> = if request.executable == "/bin/zsh" {
+        let words: Vec<&str> = if request.executable == crate::claude::LOGIN_SHELL {
             request
                 .arguments
                 .iter()

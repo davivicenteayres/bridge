@@ -1,9 +1,10 @@
-use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bridge_accounts::book::{AccountKey, Book, System, Way};
 use bridge_accounts::providers::{App, Providers};
 use bridge_accounts::web::Server as Accounts;
+
+use tokio::task::JoinHandle;
 
 use super::*;
 use crate::client::{Call, Line, Meet, Said, Server, ServerError, Web};
@@ -50,7 +51,7 @@ pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
 
 pub(crate) async fn accounts_at(port: u16, ids: [MachineId; 2]) -> (String, Folder) {
     let folder = Folder::new();
-    let place = accounts_in(&folder, port, 1, ids).await;
+    let (place, _) = accounts_in(&folder, port, 1, ids).await;
     (place, folder)
 }
 
@@ -59,8 +60,16 @@ pub(crate) async fn accounts_in(
     port: u16,
     account: u8,
     ids: [MachineId; 2],
-) -> String {
-    let mut book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
+) -> (String, JoinHandle<()>) {
+    let mut tries = 0;
+    let mut book = loop {
+        match Book::open(&folder.0, AccountKey::new(&[42; 32])) {
+            Ok(book) => break book,
+            Err(why) => assert!(tries < 100, "the server before still has it: {why}"),
+        }
+        tries += 1;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     for id in ids {
         let entered = book.enter([account; 32], *id.bytes(), Way::Browser, System::Linux, 0);
         entered.unwrap();
@@ -73,8 +82,8 @@ pub(crate) async fn accounts_in(
     let accounts = Accounts::new(NAME, RELAY_KEY, providers, book, Box::new(Instant::now)).unwrap();
     let door = Accounts::door(port).await.unwrap();
     let place = format!("http://{}", door.local_addr().unwrap());
-    tokio::spawn(Arc::clone(&accounts).serve(door));
-    place
+    let serving = tokio::spawn(async move { drop(accounts.serve(door).await) });
+    (place, serving)
 }
 
 pub(crate) fn line_to(place: &str, lost: Option<&'static str>) -> Loses {

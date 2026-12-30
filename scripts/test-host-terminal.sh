@@ -73,6 +73,15 @@ asks env XDG_RUNTIME_DIR=/tmp "$host" join
 grep -q "não é só deste usuário" "$work/said" || fail "aceitou uma pasta de todos"
 asks "$work/without" login
 [ "$code" = 1 ] || fail "sem servidor deu $code"
+mkdir -p "$work/node/bin" "$work/empty"
+printf '#!/bin/sh\n' >"$work/node/bin/claude"
+chmod 755 "$work/node/bin/claude" "$work/node/bin"
+asks env HOME="$work/empty" XDG_DATA_HOME="$work/data" PATH="$work/node/bin:/usr/bin:/bin" "$host" find-claude
+[ "$code" = 0 ] || fail "find-claude deu $code"
+[ "$(cat "$work/data/KiwiBridge/computers/claude")" = "$work/node/bin/claude" ] || fail "find-claude não guardou o caminho"
+asks env HOME="$work/empty" XDG_DATA_HOME="$work/empty" PATH=/usr/bin:/bin "$host" find-claude
+[ "$code" = 1 ] || fail "find-claude sem Claude deu $code"
+grep -q "Não achei o Claude" "$work/said" || fail "find-claude não diz que não achou"
 asks "$host" forget
 [ "$code" = 2 ] || fail "um comando que não existe deu $code"
 

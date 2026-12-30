@@ -79,7 +79,7 @@ fn windows(
 }
 
 fn claude_arguments(call: &Call) -> Vec<String> {
-    if call.executable == "/bin/zsh" {
+    if call.executable == crate::claude::LOGIN_SHELL {
         call.arguments.iter().skip(6).cloned().collect()
     } else {
         call.arguments.clone()
@@ -206,7 +206,7 @@ async fn starting_on_the_mac_runs_claude_in_the_folder_with_the_preset_options()
     assert_eq!(started.name.as_deref(), Some("side-project-b1"));
     assert!(!started.is_copy());
     let call = &runner.calls()[0];
-    assert_eq!(call.executable, "/bin/zsh");
+    assert_eq!(call.executable, crate::claude::LOGIN_SHELL);
     assert_eq!(call.arguments[4], "/Users/dev/code/side-project");
     assert_eq!(call.arguments[5], "/opt/claude");
     assert_eq!(

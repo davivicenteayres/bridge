@@ -39,7 +39,7 @@ fn seats(world: &World) -> String {
 }
 
 fn answer(world: &mut World, call: &Call) -> CommandResult {
-    let (program, words) = if call.executable == "/bin/zsh" {
+    let (program, words) = if call.executable == crate::claude::LOGIN_SHELL {
         ("claude", call.arguments.iter().skip(6).cloned().collect())
     } else {
         ("kiwi", call.arguments.clone())
