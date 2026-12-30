@@ -16,6 +16,7 @@ public struct HostErrand: Sendable, Equatable {
     public internal(set) var step: Step = .asking
     public internal(set) var leftOut: HostLeftOut?
     public internal(set) var crossing: String?
+    public internal(set) var seat: HostSeat?
     public internal(set) var ended: HostEnded?
     public internal(set) var notAsked: HostUnasked?
 
@@ -97,7 +98,7 @@ public struct HostErrands: Sendable, Equatable {
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
         case .news(let number, .isBig(let bytes)): change(number) { $0.step = .big(bytes: bytes) }
-        case .news(let number, .leavesSeat(let seat)): change(number) { $0.step = .seat(seat) }
+        case .news(let number, .leavesSeat(let seat)): change(number) { ($0.step, $0.seat) = (.seat(seat), seat) }
         case .news(let number, .ordersClaude(let asked)): change(number) { $0.step = .claude(asked, since: .now) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
         case .news(let number, .ended(let ended)):

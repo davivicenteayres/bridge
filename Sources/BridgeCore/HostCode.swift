@@ -121,10 +121,12 @@ public struct HostKeptAside: Sendable, Equatable, Decodable {
 public struct HostSeat: Sendable, Equatable, Decodable {
     public let channel: String
     public let handle: String
+    public let release: String
 
-    public init(channel: String, handle: String) {
+    public init(channel: String, handle: String, release: String) {
         self.channel = channel
         self.handle = handle
+        self.release = release
     }
 }
 

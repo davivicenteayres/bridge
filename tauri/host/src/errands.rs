@@ -13,7 +13,7 @@ use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
     Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
-    Lost, May, Moved, MuteHere, Opening, Orders, Outcome, Saying, SeatThere, Stuck, Which, Why,
+    Lost, May, Moved, MuteHere, Opening, Orders, Outcome, Saying, SeatLeft, Stuck, Which, Why,
     WithCode,
 };
 use crate::joins::{Asked, of_list};
@@ -140,7 +140,7 @@ pub enum News {
     IsBig {
         bytes: u64,
     },
-    LeavesSeat(SeatThere),
+    LeavesSeat(SeatLeft),
     OrdersClaude {
         changes: Vec<Change>,
         seconds_left: u64,

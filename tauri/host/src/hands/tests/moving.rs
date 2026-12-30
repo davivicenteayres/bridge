@@ -26,7 +26,7 @@ pub(crate) struct Agent {
     pub(crate) last_words: bool,
     pub(crate) version: &'static str,
     pub(crate) blocks: Option<PathBuf>,
-    pub(crate) can_sit: bool,
+    pub(crate) no_seat: Option<&'static str>,
 }
 
 pub(crate) struct There {
@@ -88,7 +88,7 @@ impl There {
             last_words: false,
             version: "2.1.358 (Claude Code)",
             blocks: None,
-            can_sit: true,
+            no_seat: None,
         }));
         Self::with(place, agent)
     }
@@ -111,12 +111,14 @@ impl There {
             if call.executable == "/opt/kiwi" && has("hold") {
                 return CommandResult::success("a-token-of-more-than-20-letters\n");
             }
+            if call.executable == "/opt/kiwi" && has("release") {
+                return CommandResult::success("");
+            }
             if call.executable == "/opt/kiwi" && has("bind") {
-                return if now.can_sit {
-                    CommandResult::success("")
-                } else {
-                    CommandResult::failure(1, "não deu")
-                };
+                return now.no_seat.map_or_else(
+                    || CommandResult::success(""),
+                    |why| CommandResult::failure(1, why),
+                );
             }
             if call.executable == "/opt/kiwi" {
                 return CommandResult::success(now.seats.clone());
@@ -617,7 +619,7 @@ async fn the_seat_waits_here_and_comes_back_with_the_agent() {
 #[tokio::test(start_paused = true)]
 async fn a_seat_that_does_not_come_back_is_told_and_tried_every_minute() {
     let (there, kept) = left_its_seat().await;
-    there.agent().can_sit = false;
+    there.agent().no_seat = Some("não deu");
     there.hands.turn_on_what_never_left().await;
     assert!(there.hands.mute_here().await.is_empty());
     let back = Following::Back { crossing: id('a') };
@@ -626,7 +628,7 @@ async fn a_seat_that_does_not_come_back_is_told_and_tried_every_minute() {
     assert_eq!((mute.len(), &*mute[0].channel), (1, "docs"));
     tokio::time::sleep(std::time::Duration::from_secs(61)).await;
     assert!(kept.is_file() && there.did("bind") >= 2);
-    there.agent().can_sit = true;
+    there.agent().no_seat = None;
     tokio::time::sleep(std::time::Duration::from_secs(61)).await;
     assert!(!kept.exists());
     assert!(there.hands.mute_here().await.is_empty());
@@ -639,8 +641,55 @@ async fn without_kiwi_the_token_stays() {
     let held = bridge_core::session_end::HeldSeat::kept("docs".into(), "b1".into(), "x".into());
     assert!(without.bind(&held, AGENT, "/work/docs").await.is_some());
     there.agent().seats = "?".to_owned();
-    there.agent().can_sit = false;
+    there.agent().no_seat = Some("não deu");
     let back = Following::Back { crossing: id('a') };
     there.follow(MAC, &back).await;
     assert!(kept.is_file());
+}
+
+#[tokio::test(start_paused = true)]
+async fn while_the_agent_is_away_nothing_runs_for_its_seat() {
+    let (there, kept) = left_its_seat().await;
+    let known = there.arrivals.ledger().all_readable().unwrap();
+    let gone = Following::Release {
+        crossing: id('a'),
+        total: known[0].total.unwrap(),
+    };
+    let released = there.follow(MAC, &gone).await;
+    assert!(
+        matches!(released, Outcome::Followed(Followed::Released { .. })),
+        "{released:?}"
+    );
+    there.hands.turn_on_what_never_left().await;
+    let before = there.runner.calls().len();
+    tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+    assert!(there.hands.mute_here().await.is_empty());
+    assert_eq!(there.runner.calls().len(), before);
+    assert!(kept.is_file());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_with_a_new_seat_in_the_channel_frees_the_old_one() {
+    let (there, kept) = left_its_seat().await;
+    there.agent().no_seat = Some("não deu");
+    let back = Following::Back { crossing: id('a') };
+    there.follow(MAC, &back).await;
+    assert!(kept.is_file());
+    let binds = there.did("bind");
+    there.agent().seats = format!(
+        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b2","session":"{AGENT}","running":true}}]}}"#
+    );
+    there.hands.turn_on_what_never_left().await;
+    assert_eq!((there.did("release"), there.did("bind")), (1, binds));
+    assert!(!kept.exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_token_the_kiwi_no_longer_knows_is_thrown_away() {
+    let (there, kept) = left_its_seat().await;
+    there.agent().no_seat = Some("kiwi: b1 in docs isn't held: kiwi seat hold first");
+    let back = Following::Back { crossing: id('a') };
+    there.follow(MAC, &back).await;
+    assert_eq!(there.did("bind"), 1);
+    assert!(!kept.exists());
 }

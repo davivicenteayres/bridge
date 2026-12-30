@@ -23,7 +23,7 @@ use crate::computer::Computer;
 use crate::models::{self, ModelList};
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
-pub use checks::folder_problem;
+pub use checks::{folder_problem, is_valid_short_id};
 pub use launch::{
     NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,

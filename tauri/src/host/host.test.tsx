@@ -430,6 +430,19 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
   expect(errand()?.step).toBe("asking");
 });
 
+test("a seat that was not held says how to free it, with its names", async () => {
+  const { store, end } = fakeDesk();
+  await store.ask({ kind: "bringHere", on, agent, landing }, shown);
+  const release = "kiwi -c docs --as b1 seat release --stale --force";
+  const seat = { channel: "docs", handle: "b1", release };
+  const line = () => store.read().errands.map(lineOf).join("");
+  store.hear({ kind: "news", errand: 1, what: { leavesSeat: seat } });
+  store.goesOn(1);
+  end(1, { moved: { stayed: { refused: "seatNotHeld" } } });
+  expect(line()).toContain(`por isso não o parei. Se ele ficar mudo no canal, rode “${release}”`);
+  expect(line()).not.toContain("{");
+});
+
 test("a stuck agent has its button, that goes away while it is asked", async () => {
   const { asked, store, end } = fakeDesk();
   const drawn = (startsOpen: boolean) =>

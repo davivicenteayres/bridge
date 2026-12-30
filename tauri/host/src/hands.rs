@@ -34,7 +34,7 @@ pub use conducting::{
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
-pub use seats::{MuteHere, SeatThere};
+pub use seats::{MuteHere, SeatLeft, SeatThere};
 pub use shelf::Shelf;
 pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};

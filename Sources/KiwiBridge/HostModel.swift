@@ -251,8 +251,8 @@ struct HostWarning: Equatable, Identifiable {
 
     func line(_ errand: HostErrand) -> String {
         if let why = errand.notAsked { return phrases.notAsked(why, errand.shown) }
-        guard let ended = errand.ended else { return phrases.step(errand.step, of: errand.request, errand.shown) }
-        return phrases.end(ended, of: errand.request, errand.shown) ?? ""
+        guard errand.ended != nil else { return phrases.step(errand.step, of: errand.request, errand.shown) }
+        return phrases.end(errand) ?? ""
     }
 
     func hear(_ event: HostEvent) {

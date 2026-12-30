@@ -239,7 +239,7 @@ extension HostTalk {
         #expect(
             Array(news[66...]) == [
                 .isBig(bytes: 94_371_841),
-                .leavesSeat(HostSeat(channel: "docs", handle: "b1")),
+                .leavesSeat(HostSeat(channel: "docs", handle: "b1", release: "kiwi -c docs --as b1 seat release --stale --force")),
                 .ordersClaude(
                     HostOrdersAsked(
                         changes: [

@@ -10,6 +10,7 @@ import type { Path, Reach } from "./people.ts";
 import {
   another,
   endLine,
+  freeSeatLine,
   isLook,
   changesCrossings,
   isMove,
@@ -37,6 +38,7 @@ import {
   type HostCode,
   type KeptAside,
   type Mute,
+  type Seat,
 } from "./words.ts";
 
 export type HostComputer = {
@@ -53,6 +55,7 @@ export type Errand = {
   step: Step;
   leftOut: LeftOut | null;
   crossing: string | null;
+  seat: Seat | null;
   ended: Ended | null;
   notAsked: Unasked | null;
 };
@@ -124,7 +127,10 @@ export const asksToGoOn = (step: Step): boolean =>
 
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
-  if (errand.ended !== null) return endLine(errand.ended, errand.request, errand.shown);
+  if (errand.ended !== null)
+    return (
+      endLine(errand.ended, errand.request, errand.shown) + freeSeatLine(errand.ended, errand.seat)
+    );
   return stepLine(errand.step, errand.request, errand.shown);
 }
 
@@ -294,6 +300,7 @@ export class HostStore {
       shown,
       step: "asking",
       leftOut: null,
+      seat: null,
       crossing: null,
       ended: null,
       notAsked: null,
@@ -391,8 +398,8 @@ export class HostStore {
           return this.change(event.errand, () => ({ step }));
         }
         if ("leavesSeat" in event.what) {
-          const step = { seat: event.what.leavesSeat };
-          return this.change(event.errand, () => ({ step }));
+          const seat = event.what.leavesSeat;
+          return this.change(event.errand, () => ({ step: { seat }, seat }));
         }
         if ("ordersClaude" in event.what) {
           const step = { claude: event.what.ordersClaude, since: Date.now() };

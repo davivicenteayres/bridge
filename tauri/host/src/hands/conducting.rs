@@ -10,7 +10,7 @@ use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
 };
 use super::receiving::{Comes, Taking};
-use super::seats::{MuteHere, SeatThere};
+use super::seats::{MuteHere, SeatLeft, SeatThere};
 use super::stuck::May;
 use super::{Core, CoreHands, Hands, Outcome, Why};
 use crate::crossing::bundle::Total;
@@ -135,7 +135,7 @@ pub type Cancelled<'a> = &'a (dyn Fn() -> bool + Send + Sync + 'a);
 
 pub type OpensWithout<'a> = &'a (dyn Fn(LeftOut) + Send + Sync + 'a);
 pub type Said<'a> = Pin<Box<dyn Future<Output = Result<(), Because>> + Send + 'a>>;
-pub type LeavesSeat<'a> = &'a (dyn Fn(SeatThere) -> Said<'a> + Send + Sync + 'a);
+pub type LeavesSeat<'a> = &'a (dyn Fn(SeatLeft) -> Said<'a> + Send + Sync + 'a);
 pub type GoesBig<'a> = &'a (dyn Fn(u64) -> Said<'a> + Send + Sync + 'a);
 
 #[derive(Clone, Copy)]
@@ -154,7 +154,10 @@ impl Errand<'_> {
         let Some(seat) = seat else {
             return Ok(false);
         };
-        (self.leaves_seat)(seat).await?;
+        if !seat.is_sound() {
+            return Err(Because::Refused(Why::NotUnderstood));
+        }
+        (self.leaves_seat)(seat.into()).await?;
         self.goes_ahead().map(|()| true)
     }
 

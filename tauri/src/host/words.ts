@@ -49,7 +49,7 @@ export type Stuck = {
   may: "turnOn" | "turnOnAnyway" | "cancel";
 };
 export type Mute = { agent: string; name: string | null; channel: string };
-export type Seat = { channel: string; handle: string };
+export type Seat = { channel: string; handle: string; release: string };
 export type KeptAside = {
   crossing: string;
   name: string | null;
@@ -473,7 +473,13 @@ export function readNews(value: unknown): News {
       return { isBig: count(fields(inside)["bytes"]) };
     case "leavesSeat": {
       const seat = fields(inside);
-      return { leavesSeat: { channel: text(seat["channel"]), handle: text(seat["handle"]) } };
+      return {
+        leavesSeat: {
+          channel: text(seat["channel"]),
+          handle: text(seat["handle"]),
+          release: text(seat["release"]),
+        },
+      };
     }
     case "ordersClaude":
       return {
@@ -693,6 +699,18 @@ export const unreadableLine = (howMany: number) =>
 
 export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
   fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
+
+export function freeSeatLine(end: Ended, seat: Seat | null): string {
+  const isStuck =
+    typeof end === "object" &&
+    "moved" in end &&
+    typeof end.moved === "object" &&
+    "stayed" in end.moved &&
+    typeof end.moved.stayed === "object" &&
+    end.moved.stayed.refused === "seatNotHeld";
+  if (!isStuck || seat === null) return "";
+  return ` ${fill(bundled.stuck.freeSeat, nobody, { release: seat.release })}`;
+}
 
 export const muteLine = ({ name, channel }: Mute) =>
   fill(bundled.stuck.mute, shownAs(name ?? "um agente", ""), { channel: clean(channel) });

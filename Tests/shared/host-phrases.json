@@ -1636,7 +1636,8 @@
   "news": {
    "leavesSeat": {
     "channel": "docs",
-    "handle": "b1"
+    "handle": "b1",
+    "release": "kiwi -c docs --as b1 seat release --stale --force"
    }
   },
   "says": [
@@ -1648,7 +1649,8 @@
   "news": {
    "leavesSeat": {
     "channel": "docs",
-    "handle": "b1"
+    "handle": "b1",
+    "release": "kiwi -c docs --as b1 seat release --stale --force"
    }
   },
   "says": [
@@ -1660,7 +1662,8 @@
   "news": {
    "leavesSeat": {
     "channel": "docs",
-    "handle": "b1"
+    "handle": "b1",
+    "release": "kiwi -c docs --as b1 seat release --stale --force"
    }
   },
   "says": [
@@ -1672,7 +1675,8 @@
   "news": {
    "leavesSeat": {
     "channel": "docs",
-    "handle": "b1"
+    "handle": "b1",
+    "release": "kiwi -c docs --as b1 seat release --stale --force"
    }
   },
   "says": [

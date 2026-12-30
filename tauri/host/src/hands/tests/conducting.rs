@@ -34,7 +34,7 @@ pub(super) struct Wire<'a> {
     says: Result<(), Because>,
     asked_big: StdMutex<Vec<u64>>,
     pub(super) leaves: Result<(), Because>,
-    pub(super) asked_seat: StdMutex<Vec<SeatThere>>,
+    pub(super) asked_seat: StdMutex<Vec<SeatLeft>>,
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
     left_out: StdMutex<Vec<LeftOut>>,

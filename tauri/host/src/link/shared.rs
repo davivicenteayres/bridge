@@ -1,6 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::crossing::ledger::KeptAside;
-use crate::hands::{KeptHere, MuteHere, SeatThere};
+use crate::hands::{KeptHere, MuteHere, SeatLeft};
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -457,9 +457,10 @@ fn news() -> Vec<News> {
         sign,
         text: text.to_owned(),
     };
-    news.push(News::LeavesSeat(SeatThere {
+    news.push(News::LeavesSeat(SeatLeft {
         channel: "docs".to_owned(),
         handle: "b1".to_owned(),
+        release: "kiwi -c docs --as b1 seat release --stale --force".to_owned(),
     }));
     news.push(News::OrdersClaude {
         changes: vec![
