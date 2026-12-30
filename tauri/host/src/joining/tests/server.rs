@@ -37,7 +37,13 @@ pub(crate) struct Scene {
     _accounts: Folder,
 }
 
+pub(crate) const RELAY_KEY: [u8; 32] = [43; 32];
+
 pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
+    accounts_at(0, ids).await
+}
+
+pub(crate) async fn accounts_at(port: u16, ids: [MachineId; 2]) -> (String, Folder) {
     let folder = Folder::new();
     let mut book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
     for id in ids {
@@ -49,8 +55,8 @@ pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
         secret: "none".to_owned(),
     };
     let providers = Providers::new(NAME, app(), app(), app()).unwrap();
-    let accounts = Accounts::new(NAME, providers, book, Box::new(Instant::now)).unwrap();
-    let door = Accounts::door(0).await.unwrap();
+    let accounts = Accounts::new(NAME, RELAY_KEY, providers, book, Box::new(Instant::now)).unwrap();
+    let door = Accounts::door(port).await.unwrap();
     let place = format!("http://{}", door.local_addr().unwrap());
     tokio::spawn(Arc::clone(&accounts).serve(door));
     (place, folder)

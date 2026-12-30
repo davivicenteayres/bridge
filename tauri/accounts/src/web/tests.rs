@@ -58,7 +58,7 @@ async fn open() -> Open {
     let (ahead, start) = (Arc::new(AtomicU64::new(0)), Instant::now());
     let hand = Arc::clone(&ahead);
     let clock = move || start + Duration::from_secs(hand.load(Ordering::Relaxed));
-    let server = Server::new(OURS, providers, book, Box::new(clock)).unwrap();
+    let server = Server::new(OURS, [43; 32], providers, book, Box::new(clock)).unwrap();
     let door = Server::door(0).await.unwrap();
     assert!(door.local_addr().unwrap().ip().is_loopback());
     let address = format!("http://{}", door.local_addr().unwrap());
@@ -611,4 +611,36 @@ async fn one_forgotten_may_still_leave_its_word_to_who_forgot_it() {
     assert_eq!(left.status, 200);
     let got = open.ask(&other_one, "notices", "{}").await.body;
     assert!(got.contains(&mac.id()) && got.contains("Ynll"));
+}
+
+#[tokio::test]
+async fn our_relay_hears_only_who_has_a_bridge() {
+    let (open, mac, windows, alone) = (
+        open().await,
+        Computer::new(1),
+        Computer::new(2),
+        Computer::new(3),
+    );
+    for computer in [&mac, &windows, &alone] {
+        open.enter(computer).await;
+    }
+    let other = |it: &Computer| format!(r#"{{"machine":"{}"}}"#, it.id());
+    let all = [&mac, &windows, &alone, &Computer::new(4)].map(|it| format!(r#""{}""#, it.id()));
+    let body = format!(r#"{{"machines":[{}]}}"#, all.join(","));
+    let asks = |key: [u8; 32]| {
+        let request = open.client.post(format!("{}/relay-may", open.door));
+        request
+            .header(RELAY, HEXLOWER.encode(&key))
+            .body(body.clone())
+    };
+    open.ask(&mac, "say-bridge", &other(&windows)).await;
+    assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
+    open.ask(&windows, "say-bridge", &other(&mac)).await;
+    let may = got(asks([43; 32])).await.body;
+    assert_eq!(may, format!(r#"{{"may":[{},{}]}}"#, all[0], all[1]));
+    assert_eq!(got(asks([42; 32])).await.status, 404);
+    let from_outside = asks([43; 32]).header(ADDRESS, "192.0.2.1");
+    assert_eq!(got(from_outside).await.status, 404);
+    open.ask(&mac, "forget", &other(&windows)).await;
+    assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
 }

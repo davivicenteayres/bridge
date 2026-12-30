@@ -20,6 +20,7 @@ pub struct Round {
     pub arrived: Vec<(MachineId, EndpointAddr)>,
     pub wrong_clocks: BTreeSet<MachineId>,
     pub mail: Vec<(MachineId, Vec<u8>)>,
+    pub may_relay: Option<bool>,
     pub failed: Option<ServerError>,
 }
 
@@ -151,6 +152,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         } = self.server.ask("addresses", &Nothing {}).await?;
         let with = with.into_iter().filter(|it| wanted.has(it.machine));
         let with: Vec<One> = with.collect();
+        round.may_relay = Some(!with.is_empty());
         for one in &with {
             if let Some(Bytes(letter)) = &one.letter {
                 self.read(one.machine, letter, now, round);

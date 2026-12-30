@@ -9,7 +9,7 @@ use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::{Instant, sleep_until};
 
 use crate::client::{Line, ServerError};
-use crate::net::Host;
+use crate::net::{Host, relay_config};
 use crate::peers::MachineId;
 use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
@@ -71,6 +71,7 @@ pub struct Touch<L, S, H> {
     pub settles: Option<H>,
     pub entered: Arc<Notify>,
     pub watched: watch::Receiver<bool>,
+    pub is_relayed: bool,
 }
 
 #[derive(Default)]
@@ -179,7 +180,12 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         aside
             .settling
             .retain(|machine, it| it.is_running || all.contains(machine));
-        let round = self.trade(&bridges, &aside.out, now).await?;
+        let round = self.trade(&bridges, &aside.out, now).await;
+        let may_relay = round.as_ref().map_or(Some(false), |it| it.may_relay);
+        if let Some(may_relay) = may_relay {
+            self.relayed(may_relay).await;
+        }
+        let round = round?;
         for (machine, address) in round.arrived {
             self.addresses.put(machine, address);
             for tries in [&mut aside.settling, &mut aside.telling] {
@@ -193,6 +199,21 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,
         })
+    }
+
+    async fn relayed(&mut self, may_relay: bool) {
+        if self.is_relayed == may_relay {
+            return;
+        }
+        self.is_relayed = may_relay;
+        for relay in &self.relays {
+            if may_relay {
+                let config = Arc::new(relay_config(relay));
+                self.endpoint.insert_relay(relay.clone(), config).await;
+            } else {
+                self.endpoint.remove_relay(relay).await;
+            }
+        }
     }
 
     fn lacks_one(&self) -> bool {

@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use iroh::test_utils::run_relay_server;
-use iroh::tls::CaTlsConfig;
+use bridge_relay::door::Asks;
+use bridge_relay::{Place, Relay};
+use iroh::EndpointId;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
@@ -19,13 +20,32 @@ const EXCHANGE: [u8; 32] = [7; 32];
 const SOON: Duration = Duration::from_secs(30);
 
 fn only_by_relay(builder: Builder) -> Builder {
-    let trusts = CaTlsConfig::insecure_skip_verify();
-    builder.clear_ip_transports().ca_tls_config(trusts)
+    builder.clear_ip_transports()
 }
 
 fn by_both(builder: Builder) -> Builder {
     let builder = only_by_relay(builder).bind_addr("127.0.0.1:0");
     builder.unwrap()
+}
+
+struct Everyone;
+
+impl Asks for Everyone {
+    async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
+        Some(machines.iter().copied().collect())
+    }
+}
+
+pub(super) async fn our_relay<A: Asks>(asks: A) -> (RelayUrl, Relay<A>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let place = format!("http://{}", listener.local_addr().unwrap());
+    let url: RelayUrl = place.parse().unwrap();
+    let place = Place {
+        url: url.clone(),
+        listener,
+        finds_addresses: None,
+    };
+    (url, Relay::open(place, asks).await.unwrap())
 }
 
 async fn online(builder: Builder) -> Endpoint {
@@ -121,7 +141,7 @@ impl Far {
 
 #[tokio::test]
 async fn far_from_home_an_order_and_an_agent_go_by_the_relay() {
-    let (_map, relay, _server) = run_relay_server().await.unwrap();
+    let (relay, _open) = our_relay(Everyone).await;
     for brings in [false, true] {
         let (here, there) = pair(brings);
         let far = Far::new(&there, &relay, only_by_relay).await;
@@ -140,7 +160,7 @@ async fn far_from_home_an_order_and_an_agent_go_by_the_relay() {
 
 #[tokio::test]
 async fn two_that_meet_by_the_relay_find_the_direct_way() {
-    let (_map, relay, _server) = run_relay_server().await.unwrap();
+    let (relay, _open) = our_relay(Everyone).await;
     let (_here, there) = pair(false);
     let far = Far::new(&there, &relay, by_both).await;
     assert_eq!(far.is_seen().await, How::Direct);

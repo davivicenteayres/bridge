@@ -28,5 +28,6 @@ bridge-win-sys = { path = "../win-sys" }
 
 [dev-dependencies]
 bridge-accounts = { path = "../accounts" }
-iroh = { version = "=1.7.0", default-features = false, features = ["test-utils"] }
+bridge-relay = { path = "../relay" }
+iroh = { version = "=1.7.0", default-features = false, features = ["unstable-net-report"] }
 tokio = { version = "1", features = ["net", "rt-multi-thread", "test-util"] }

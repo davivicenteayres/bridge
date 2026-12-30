@@ -4,10 +4,11 @@ cd "$(dirname "$0")/../tauri"
 work=$(mktemp -d)
 door=""
 server=""
+relay=""
 stop() {
   [ -z "$1" ] || { kill "$1" 2>/dev/null && wait "$1" 2>/dev/null; } || true
 }
-trap 'stop "$door"; stop "$server"; rm -rf "${work:?}"' EXIT
+trap 'stop "$door"; stop "$server"; stop "$relay"; rm -rf "${work:?}"' EXIT
 fail() {
   echo "test-accounts-log: $1" >&2
   cat "$work"/*.log >&2 || true
@@ -15,12 +16,13 @@ fail() {
 }
 mkdir "$work/bin" "$work/secrets"
 ../scripts/get-caddy.sh "$work/bin"
-cargo build -p bridge-accounts --bin bridge-accounts --locked
+cargo build -p bridge-accounts -p bridge-relay --bins --locked
 printf '2a%.0s' {1..32} >"$work/secrets/account-key"
+printf '2b%.0s' {1..32} >"$work/secrets/relay-key"
 for app in github google google-codes; do
   printf 'id-%s\nSECRETAPP\n' "$app" >"$work/secrets/$app"
 done
-export KB_ORIGIN=https://localhost:8443 KB_PORT=8700 KB_HTTP_PORT=8080 KB_FOLDER="$work/accounts"
+export KB_ORIGIN=https://localhost:8443 KB_PORT=8700 KB_RELAY_PORT=8701 KB_HTTP_PORT=8080 KB_FOLDER="$work/accounts"
 export CREDENTIALS_DIRECTORY="$work/secrets" XDG_DATA_HOME="$work/caddy" XDG_CONFIG_HOME="$work/caddy"
 person=127.0.0.77
 ask() {
@@ -48,8 +50,32 @@ leaks() {
 server=$!
 open_door accounts/front/Caddyfile "$work/door.log"
 visit 400 401
+relay_key=$(cat "$work/secrets/relay-key")
+[ "$(ask -d '{"machines":[]}' -H "x-bridge-relay: $relay_key" "$KB_ORIGIN/relay-may")" = 404 ] || fail "a pergunta do relé responde a quem está de fora"
+[ "$(curl -s -d '{"machines":[]}' -H "x-bridge-relay: $relay_key" "http://127.0.0.1:$KB_PORT/relay-may")" = '{"may":[]}' ] || fail "o servidor não responde ao relé"
 stop "$server"
 server=""
+certificates="$work/caddy/caddy/certificates/local/localhost"
+for end in crt key; do
+  cp "$certificates/localhost.$end" "$work/secrets/certificates_local_localhost_localhost.$end"
+done
+./target/debug/bridge-relay >"$work/relay.log" 2>&1 &
+relay=$!
+for _ in {1..50}; do
+  [ "$(ask "$KB_ORIGIN/ping")" = 200 ] && break
+  sleep 0.2
+done
+[ "$(ask "$KB_ORIGIN/ping")" = 200 ] || fail "o relé não responde pela porta de entrada"
+KB_FRONT_ROOT="$work/caddy/caddy/pki/authorities/local/root.crt" \
+  cargo test -p bridge-host --lib --locked -- --ignored --exact net::tests::meeting::touching::through_the_real_front_door_two_far_apart_meet_and_one_learns_its_address \
+  || fail "dois computadores longe um do outro não se encontram pelo nosso relé"
+kill -0 "$relay" || fail "o relé fechou sozinho"
+stop "$relay"
+relay=""
+[ -s "$work/relay.log" ] || fail "o relé não disse as contagens"
+if grep -vE '^bridge-relay: [0-9]+ dentro, [0-9]+ recusados, [0-9]+ MB passados\.$' "$work/relay.log"; then
+  fail "o relé escreve mais do que contagens"
+fi
 visit 502 502
 stop "$door"
 door=""
@@ -95,4 +121,4 @@ visit 502 502
 stop "$door"
 door=""
 leaks "$work/loud.log" >/dev/null || fail "sem a regra do log nada aparece, e o teste não prova nada"
-echo "test-accounts-log: nem a porta de entrada nem o servidor guardam endereço, bilhete, código ou state."
+echo "test-accounts-log: nem a porta de entrada, nem o servidor, nem o relé guardam endereço, bilhete, código ou state."

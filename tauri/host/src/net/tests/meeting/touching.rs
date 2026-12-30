@@ -1,15 +1,21 @@
 use std::rc::Rc;
 use std::sync::Mutex;
 
+use iroh::Watcher;
+use iroh::tls::CaTlsConfig;
+use rustls::pki_types::CertificateDer;
+use rustls::pki_types::pem::PemObject;
 use tokio::time::timeout;
 
 use super::*;
 use crate::client::{Server, ServerError};
 use crate::forgetting::mailed;
-use crate::joining::tests::server::{Loses, NAME, accounts_with, line_to};
+use crate::joining::tests::server::{Loses, NAME, RELAY_KEY, accounts_at, accounts_with, line_to};
+use crate::net::tests::far::our_relay;
+use crate::net::with_relays_later;
 use crate::post::Post;
 use crate::roads::{Addresses, Settler};
-use crate::touch::{Settles, State, Touch};
+use crate::touch::{Answers, Settles, State, Touch};
 
 const SOON: Duration = Duration::from_secs(40);
 
@@ -33,6 +39,7 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         settles: None,
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
+        is_relayed: false,
     }
 }
 
@@ -386,4 +393,122 @@ async fn whoever_enters_the_account_again_finds_the_other_in_seconds() {
         let took = found.await.unwrap();
         assert!(took < Duration::from_secs(12), "{took:?}");
     }
+}
+
+type Watching = Touch<Loses, Signs, Settler>;
+
+fn far_apart(builder: Builder) -> Pin<Box<dyn Future<Output = Endpoint> + Send>> {
+    let builder = with_relays_later(builder).clear_ip_transports();
+    Box::pin(async { builder.bind().await.unwrap() })
+}
+
+async fn while_both_keep(both: [Watching; 2], says: impl Fn(&State), person: impl Future) {
+    let [of_a, of_b] = both;
+    let met = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(&says) => unreachable!(),
+            () = of_b.keep(&says) => unreachable!(),
+            _ = person => {}
+        }
+    });
+    assert!(met.await.is_ok());
+}
+
+fn with_relay(side: &Side, place: &str, relay: &RelayUrl) -> Watching {
+    Touch {
+        relays: vec![relay.clone()],
+        ..touch(side, place, None)
+    }
+}
+
+#[tokio::test]
+async fn two_far_apart_open_with_no_bridge_join_and_meet_by_our_relay() {
+    let Pair { sides: [a, b], .. } = pair_that(true, far_apart).await;
+    assert!(a.endpoint.bound_sockets().is_empty() && b.endpoint.bound_sockets().is_empty());
+    let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let asks = bridge_relay::door::Accounts::new(&place, &RELAY_KEY).unwrap();
+    let (url, relay) = our_relay(asks).await;
+    let both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
+    let person = async {
+        until(|| a.has(&b) && b.has(&a)).await;
+        assert_eq!(relay.counts().inside, 2);
+        assert!(b.host.leave(a.keys.identity(), Leaving::Forgotten).await);
+        while relay.counts().inside > 0 {
+            relay.ask_again().await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    while_both_keep(both, |_| (), person).await;
+}
+
+#[tokio::test]
+async fn with_our_relay_down_the_direct_ones_go_on_and_the_server_is_not_blamed() {
+    let near: Opens = |builder| Box::pin(at_home(with_relays_later(builder)));
+    let Pair { sides: [a, b], .. } = pair_that(true, near).await;
+    let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let asks = bridge_relay::door::Accounts::new(&place, &RELAY_KEY).unwrap();
+    let (url, relay) = our_relay(asks).await;
+    let mut both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
+    let watched = [0, 1].map(|_| tokio::sync::watch::Sender::new(true));
+    for (touch, watched) in both.iter_mut().zip(&watched) {
+        touch.watched = watched.subscribe();
+    }
+    let reached = Mutex::new(Vec::new());
+    let says = |state: &State| reached.lock().unwrap().push(state.reach().server);
+    let person = async {
+        until(|| a.has(&b) && b.has(&a) && relay.counts().inside == 2).await;
+        drop(relay);
+        let there = url.socket_addrs(|| None).unwrap()[0];
+        while tokio::net::TcpStream::connect(there).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for _ in 0..3 {
+            assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    while_both_keep(both, says, person).await;
+    let reached = reached.into_inner().unwrap();
+    assert!(
+        !reached.is_empty() && reached.iter().all(|it| *it == Answers::Ok),
+        "{reached:?}"
+    );
+}
+
+fn trusting_the_front_door(builder: Builder) -> Builder {
+    let root = std::env::var("KB_FRONT_ROOT").unwrap();
+    let root = CertificateDer::from_pem_file(root).unwrap();
+    builder.ca_tls_config(CaTlsConfig::custom_roots([root]))
+}
+
+#[tokio::test]
+#[ignore = "needs the real front door and relay: scripts/test-accounts-log.sh"]
+async fn through_the_real_front_door_two_far_apart_meet_and_one_learns_its_address() {
+    let url: RelayUrl = std::env::var("KB_ORIGIN").unwrap().parse().unwrap();
+    let port = std::env::var("KB_PORT").unwrap().parse().unwrap();
+    let opens: Opens = |builder| far_apart(trusting_the_front_door(builder));
+    let Pair { sides: [a, b], .. } = pair_that(true, opens).await;
+    let (place, _folder) = accounts_at(port, [a.keys.identity(), b.keys.identity()]).await;
+    let both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
+    let person = async {
+        until(|| a.has(&b) && b.has(&a)).await;
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));
+    };
+    while_both_keep(both, |_| (), person).await;
+    let builder = secured(SecretKey::generate(), &[url], Guests::default());
+    let builder = trusting_the_front_door(builder).clear_ip_transports();
+    let alone = builder
+        .bind_addr("127.0.0.1:0")
+        .unwrap()
+        .bind()
+        .await
+        .unwrap();
+    let mut reports = alone.net_report();
+    let learns = async {
+        while !reports.get().is_some_and(|it| it.global_v4.is_some()) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    assert!(timeout(SOON, learns).await.is_ok(), "{:?}", reports.get());
 }

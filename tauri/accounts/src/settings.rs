@@ -9,6 +9,7 @@ pub struct Settings {
     pub port: u16,
     pub folder: PathBuf,
     pub key: [u8; 32],
+    pub relay: [u8; 32],
     pub github: App,
     pub google: App,
     pub google_codes: App,
@@ -23,7 +24,8 @@ impl Settings {
             origin: origin.ok_or("KB_ORIGIN")?,
             port: port.filter(|it| *it != 0).ok_or("KB_PORT")?,
             folder: var("KB_FOLDER").ok_or("KB_FOLDER")?.into(),
-            key: key(&secrets).ok_or("account-key")?,
+            key: key(&secrets.join("account-key")).ok_or("account-key")?,
+            relay: key(&secrets.join("relay-key")).ok_or("relay-key")?,
             github: app(&secrets.join("github")).ok_or("github")?,
             google: app(&secrets.join("google")).ok_or("google")?,
             google_codes: app(&secrets.join("google-codes")).ok_or("google-codes")?,
@@ -31,13 +33,13 @@ impl Settings {
     }
 }
 
-fn is_origin(text: &str) -> bool {
+pub fn is_origin(text: &str) -> bool {
     let page = reqwest::Url::parse(text).ok();
     page.is_some_and(|it| it.scheme() == "https" && it.origin().ascii_serialization() == text)
 }
 
-fn key(secrets: &Path) -> Option<[u8; 32]> {
-    let text = std::fs::read_to_string(secrets.join("account-key")).ok()?;
+pub fn key(place: &Path) -> Option<[u8; 32]> {
+    let text = std::fs::read_to_string(place).ok()?;
     HEXLOWER
         .decode(text.trim().as_bytes())
         .ok()?
@@ -89,6 +91,8 @@ mod tests {
         };
         assert_eq!(read().err(), Some("account-key"));
         std::fs::write(folder.join("account-key"), "2a".repeat(32) + "\n").unwrap();
+        assert_eq!(read().err(), Some("relay-key"));
+        std::fs::write(folder.join("relay-key"), "2b".repeat(32)).unwrap();
         for name in ["github", "google", "google-codes"] {
             std::fs::write(folder.join(name), "only-an-id\n").unwrap();
             assert_eq!(read().err(), Some(name));
@@ -96,6 +100,7 @@ mod tests {
         }
         let settings = read().ok().unwrap();
         assert_eq!((settings.key, settings.port), ([42; 32], 8700));
+        assert_eq!(settings.relay, [43; 32]);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

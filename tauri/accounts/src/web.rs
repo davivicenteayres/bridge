@@ -3,6 +3,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use aws_lc_rs::constant_time::verify_slices_are_equal;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -22,7 +23,7 @@ use tokio::net::TcpListener;
 use crate::book::{self, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
-use crate::letters::{self, Letters};
+use crate::letters::{self, Letters, has_any_bridge};
 use crate::login::{self, Logins, Provider, Secret, Wish};
 use crate::meet::{self, LONGEST_MESSAGE, Meetings, Next, Side};
 use crate::providers::{Failed, Polled, Providers, why};
@@ -34,6 +35,7 @@ mod tests;
 pub const FROM: &str = "x-bridge-from";
 pub const NONCE: &str = "x-bridge-nonce";
 pub const SIGNATURE: &str = "x-bridge-signature";
+pub const RELAY: &str = "x-bridge-relay";
 pub const ADDRESS: &str = "x-forwarded-for";
 pub const LONGEST_BODY: usize = 8 * 1024;
 const TIDIES_EVERY: Duration = Duration::from_secs(60);
@@ -52,6 +54,7 @@ pub struct Counts {
 
 pub struct Server {
     origin: String,
+    relay: Secret,
     clock: Clock,
     providers: Providers,
     counter: Mutex<Counter>,
@@ -242,6 +245,17 @@ struct Proof {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Relayed {
+    machines: Vec<Hex>,
+}
+
+#[derive(Serialize)]
+struct May {
+    may: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Leave {
     machine: Hex,
     notice: String,
@@ -285,10 +299,17 @@ struct Machine {
 }
 
 impl Server {
-    pub fn new(origin: &str, providers: Providers, book: Book, clock: Clock) -> Option<Arc<Self>> {
+    pub fn new(
+        origin: &str,
+        relay: Secret,
+        providers: Providers,
+        book: Book,
+        clock: Clock,
+    ) -> Option<Arc<Self>> {
         let counter = Counter::new(origin, clock())?;
         Some(Arc::new(Self {
             origin: origin.to_owned(),
+            relay,
             clock,
             providers,
             counter: Mutex::new(counter),
@@ -313,6 +334,7 @@ impl Server {
         Router::new()
             .route("/v1/nonce", get(nonce))
             .route("/v1/{action}", post(asked))
+            .route("/relay-may", post(relay_may))
             .route("/go/{ticket}", get(go))
             .route("/back/{provider}", get(back))
             .layer(DefaultBodyLimit::max(LONGEST_BODY))
@@ -335,6 +357,21 @@ impl Server {
             ended = async { axum::serve(door, self.router()).await } => ended,
             () = tidying => Ok(()),
         }
+    }
+
+    async fn may_relay(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
+        let key = headers.get(RELAY).map(|value| value.as_bytes());
+        let key = key.and_then(|text| HEXLOWER.decode(text).ok());
+        let is_ours = key.is_some_and(|key| verify_slices_are_equal(&key, &self.relay).is_ok());
+        if !is_ours || headers.contains_key(ADDRESS) {
+            return Err(No(StatusCode::NOT_FOUND, "unknownAction"));
+        }
+        let Relayed { machines } = read(body)?;
+        let may = self.on_disk(move |book| {
+            let may = machines.into_iter().filter(|it| has_any_bridge(book, it.0));
+            Ok(may.map(|it| HEXLOWER.encode(&it.0)).collect())
+        });
+        said(&May { may: may.await? })
     }
 
     async fn tidy(self: &Arc<Self>) {
@@ -751,6 +788,10 @@ async fn nonce(State(server): State<Arc<Server>>) -> Response {
     let nonce = held(&server.counter).nonce(server.now());
     let nonce = nonce.ok_or(No(StatusCode::SERVICE_UNAVAILABLE, "noRandom"));
     answered(nonce.map(|nonce| HEXLOWER.encode(&nonce)))
+}
+
+async fn relay_may(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
+    answered(server.may_relay(&headers, &body).await)
 }
 
 async fn asked(

@@ -140,6 +140,14 @@ fn may_post(book: &Book, machine: Identity) -> bool {
     account.is_some_and(|account| !account.is_forgotten(machine))
 }
 
+pub fn has_any_bridge(book: &Book, machine: Identity) -> bool {
+    let account = book.account_of(machine);
+    account.is_some_and(|account| {
+        let mut others = account.machines();
+        others.any(|other| have_a_bridge(book, machine, other))
+    })
+}
+
 fn have_a_bridge(book: &Book, one: Identity, other: Identity) -> bool {
     let account = book.account_of(one);
     may_post(book, one)

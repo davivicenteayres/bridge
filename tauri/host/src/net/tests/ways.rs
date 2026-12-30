@@ -199,6 +199,7 @@ async fn a_move_cut_short_ends_when_the_other_answers_later_at_the_same_address(
         }),
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
+        is_relayed: false,
     };
     let key = house.key.again();
     let bridge = tokio::task::spawn_blocking(move || {

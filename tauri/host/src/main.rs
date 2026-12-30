@@ -18,14 +18,14 @@ use bridge_host::launch::{
 };
 use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
-use bridge_host::net::{Host, secured};
+use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
 use bridge_host::touch::{State, Touch};
 use bridge_host::visits::Visits;
-use iroh::SecretKey;
+use iroh::{RelayUrl, SecretKey};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
@@ -129,8 +129,11 @@ async fn serve(
     talk: Option<Talk>,
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
-    let relays = match mode {
-        Mode::Serve | Mode::Join => Vec::new(),
+    let relays: Vec<RelayUrl> = match mode {
+        Mode::Serve | Mode::Join => ACCOUNTS
+            .and_then(|place| place.parse().ok())
+            .into_iter()
+            .collect(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
     };
     let Some(data) = data_folder() else {
@@ -160,7 +163,11 @@ async fn serve(
         host.keep_members(Box::new(book));
     }
     let signs = identity.clone();
-    let endpoint = match secured(identity, &relays, host.guests()).bind().await {
+    let mut builder = secured(identity, &relays, host.guests());
+    if mode != Mode::Weigh && !relays.is_empty() {
+        builder = with_relays_later(builder);
+    }
+    let endpoint = match builder.bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {
             eprintln!("bridge-host: não abriu a rede.");
@@ -239,6 +246,7 @@ async fn serve(
             settles,
             entered,
             watched,
+            is_relayed: false,
         })
     });
     let says = |state: &State| {

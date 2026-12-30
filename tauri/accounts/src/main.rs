@@ -32,7 +32,13 @@ async fn run() -> Result<(), String> {
     let providers = providers.map_err(|_| "não preparei o GitHub e o Google")?;
     let book = Book::open(&settings.folder, AccountKey::new(&settings.key));
     let book = book.map_err(|why| format!("não abri as contas: {why}"))?;
-    let server = Server::new(&settings.origin, providers, book, Box::new(Instant::now));
+    let server = Server::new(
+        &settings.origin,
+        settings.relay,
+        providers,
+        book,
+        Box::new(Instant::now),
+    );
     let server = server.ok_or("não preparei o servidor")?;
     let door = Server::door(settings.port).await;
     let door = door.map_err(|why| format!("não abri a porta: {why}"))?;

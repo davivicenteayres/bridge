@@ -214,11 +214,7 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
     let relay_mode = if relays.is_empty() {
         RelayMode::Disabled
     } else {
-        RelayMode::Custom(RelayMap::from_iter(
-            relays
-                .iter()
-                .map(|url| RelayConfig::new(url.clone(), Some(Default::default()))),
-        ))
+        RelayMode::Custom(RelayMap::from_iter(relays.iter().map(relay_config)))
     };
     Endpoint::builder(presets::Empty)
         .crypto_provider(Arc::new(provider))
@@ -227,6 +223,14 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .relay_mode(relay_mode)
         .max_tls_tickets(0)
         .hooks(Gate(guests))
+}
+
+pub fn relay_config(url: &RelayUrl) -> RelayConfig {
+    RelayConfig::new(url.clone(), Some(Default::default()))
+}
+
+pub fn with_relays_later(builder: Builder) -> Builder {
+    builder.relay_mode(RelayMode::Custom(RelayMap::empty()))
 }
 
 pub fn stays_in(relays: &[RelayUrl], address: &EndpointAddr) -> bool {

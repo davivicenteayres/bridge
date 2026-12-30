@@ -342,9 +342,9 @@ jobs:
           rustup toolchain install
           rustc --version
       - name: clippy
-        run: cargo clippy -p bridge-host -p bridge-accounts --all-targets --locked -- -D warnings
+        run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test -p bridge-host -p bridge-accounts --locked
+        run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
       - name: the accounts server and its front door keep nobody in the log
         run: ../scripts/test-accounts-log.sh
       - name: the accounts server and its front door as services
