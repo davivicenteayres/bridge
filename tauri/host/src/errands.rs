@@ -83,7 +83,7 @@ pub enum Ended {
 
 pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
-    fn to(&self, machine: MachineId, errand: u64) -> Option<Self::Road>;
+    fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
 }
 
 pub async fn serve(
@@ -120,7 +120,7 @@ async fn done(link: &Link, hands: &CoreHands, roads: &impl Roads, wish: &Wish) -
         opens_without: &|left_out| news(News::OpensWithout(left_out)),
     };
     match wish.what.clone() {
-        Wanted::SendAway { to, agent, landing } => match roads.to(to, wish.errand) {
+        Wanted::SendAway { to, agent, landing } => match roads.to(to, Some(wish.errand)) {
             Some(road) => Ended::Moved(hands.send_away(&road, &agent, landing, errand).await),
             None => Ended::NoRoad,
         },
@@ -128,7 +128,7 @@ async fn done(link: &Link, hands: &CoreHands, roads: &impl Roads, wish: &Wish) -
             from,
             agent,
             landing,
-        } => match roads.to(from, wish.errand) {
+        } => match roads.to(from, Some(wish.errand)) {
             Some(road) => Ended::Moved(hands.bring_here(&road, &agent, landing, errand).await),
             None => Ended::NoRoad,
         },
@@ -169,7 +169,7 @@ async fn order(
     action: Action,
     data: &str,
 ) -> Ended {
-    let Some(road) = roads.to(on, wish.errand) else {
+    let Some(road) = roads.to(on, Some(wish.errand)) else {
         return Ended::NoRoad;
     };
     if wish.is_given_up() {

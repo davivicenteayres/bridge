@@ -14,6 +14,7 @@ use crate::crossing::ledger::sync_folder;
 use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::{LIST_HEADER, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
+use crate::roads::Bridged;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -359,6 +360,18 @@ impl<K: Keys> Roster<K> {
     pub fn transcript_of(&self, machine: MachineId) -> Option<[u8; 32]> {
         let bridge = self.body.bridges.get(self.find(machine)?)?;
         bridge.proof()?.transcript().ok()
+    }
+
+    pub fn bridged(&self, machine: MachineId) -> Option<Bridged> {
+        let bridge = self.body.bridges.get(self.find(machine)?)?;
+        if bridge.waiting_since.is_some() {
+            return None;
+        }
+        Some(Bridged {
+            there: bridge.theirs.role.into(),
+            exchange: bridge.proof()?.transcript().ok()?,
+            name: bridge.name.clone(),
+        })
     }
 
     pub fn has_forgotten(&self, machine: MachineId) -> bool {

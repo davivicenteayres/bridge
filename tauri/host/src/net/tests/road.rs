@@ -183,17 +183,22 @@ async fn the_true_order_is_signed_once_with_or_without_the_pass() {
 }
 
 #[tokio::test]
-async fn cancelling_a_move_with_the_pass_box_open_signs_no_move() {
-    for brings in [false, true] {
+async fn cancelling_a_move_with_the_box_open_sends_nothing() {
+    for (brings, role) in [
+        (false, Role::Receives),
+        (true, Role::Receives),
+        (false, Role::Controls),
+        (true, Role::Controls),
+    ] {
         let (here, there) = pair(brings);
         let house = house_of(&there).await;
-        house.host.set_role(Role::Receives);
+        house.host.set_role(role);
         let (signed, pressed) = (Arc::default(), Arc::new(AtomicU64::new(0)));
         let key = Signs(house.key.again(), Arc::clone(&signed));
         let finger = Presses(Some(house.finger.again()), Arc::clone(&pressed));
         let door = house.door(house.mac.clone()).await;
         let address = house.address.clone();
-        let road = Road::new(door, address, Vec::new(), Role::Receives, key, finger);
+        let road = Road::new(door, address, Vec::new(), role, key, finger);
         let is_past_the_box = || pressed.load(Ordering::Relaxed) == 1;
         let errand = Errand {
             told: &|_, _| {},
@@ -207,7 +212,9 @@ async fn cancelling_a_move_with_the_pass_box_open_signs_no_move() {
             hands.send_away(&road, AGENT, landing(), errand).await
         };
         assert_eq!(moved, Moved::Stayed(Because::Cancelled), "{brings}");
-        assert!(is_past_the_box() && !signed.lock().unwrap().contains(&Action::Move));
+        assert!(is_past_the_box());
+        let has_signed = signed.lock().unwrap().contains(&Action::Move);
+        assert!(role == Role::Controls || !has_signed);
         assert_eq!(there.did("stop"), 0);
         let from = if brings { &there } else { &here };
         assert!(from.agent().status.is_some());

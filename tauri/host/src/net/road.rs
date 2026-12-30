@@ -118,6 +118,9 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S
             Ok(order) => order,
             Err(why) => return Err(never_sent(&mut line, why)),
         };
+        if is_cancelled() {
+            return Err(Lost::NeverSent);
+        }
         let answer = caller.send(&order).await;
         heard(&mut line, answer)
     }

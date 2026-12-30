@@ -27,6 +27,10 @@ impl ChipSigner {
         is_a_list.then(|| self.sign_text(text)).flatten()
     }
 
+    pub fn sign_order(&self, order: &Unsigned) -> Option<[u8; 64]> {
+        self.sign_text(&order.text())
+    }
+
     fn sign_text(&self, text: &str) -> Option<[u8; 64]> {
         if !is_order_text(text) {
             return None;
@@ -38,6 +42,6 @@ impl ChipSigner {
 
 impl OrderSigner for ChipSigner {
     async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
-        self.sign_text(&order.text())
+        self.sign_order(order)
     }
 }

@@ -66,7 +66,7 @@ struct OneRoad(CoreHands);
 impl Roads for OneRoad {
     type Road = Direct;
 
-    fn to(&self, machine: MachineId, _errand: u64) -> Option<Direct> {
+    fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
         (machine == THERE).then(|| Direct(self.0.clone()))
     }
 }

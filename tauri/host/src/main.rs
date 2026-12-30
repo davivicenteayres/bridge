@@ -1,10 +1,11 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bridge_host::desk::Desk;
+use bridge_host::errands;
 use bridge_host::hands::CoreHands;
 use bridge_host::keyring::{Keyring, list_at, role_here};
 use bridge_host::launch::{
@@ -14,6 +15,7 @@ use bridge_host::link::{End, Link, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
+use bridge_host::roads::{Addresses, Ways};
 use bridge_host::roster::{Roster, has_a_list};
 use iroh::SecretKey;
 use tokio::sync::{mpsc, oneshot};
@@ -50,7 +52,10 @@ fn main() -> ExitCode {
             eprintln!("bridge-host: não abro como administrador nem como root.");
         }
         Verdict::NoBridge => say("sem ponte, nada a abrir."),
-        Verdict::Open => return open(mode, peers, list, told_to_close(until, heard)),
+        Verdict::Open => {
+            let (talk, end) = heard.unzip();
+            return open(mode, peers, list, talk, told_to_close(until, end));
+        }
     }
     ExitCode::from(verdict.exit_code())
 }
@@ -60,7 +65,13 @@ fn now() -> u64 {
     since.map_or(0, |since| since.as_secs())
 }
 
-type Heard = (oneshot::Receiver<End>, mpsc::Receiver<Wish>);
+struct Talk {
+    link: Arc<Link>,
+    wishes: mpsc::Receiver<Wish>,
+}
+
+type Ending = oneshot::Receiver<End>;
+type Heard = (Talk, Ending);
 type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
 fn read_list(until: Until) -> Result<ListRead, String> {
@@ -68,9 +79,8 @@ fn read_list(until: Until) -> Result<ListRead, String> {
     let folder = data.join("KiwiBridge").join("computers");
     let talks = until == Until::Bridge && has_a_list(&folder);
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
-    let (link, heard) = link
-        .map(|(link, end, wishes)| (link, (end, wishes)))
-        .unzip();
+    let heard = link.map(|(link, end, wishes)| (Talk { link, wishes }, end));
+    let link = heard.as_ref().map(|(talk, _)| Arc::clone(&talk.link));
     let list = list_at(&folder, link, now()).map_err(|why| why.to_string())?;
     Ok((list, heard))
 }
@@ -79,13 +89,14 @@ fn open(
     mode: Mode,
     peers: Peers,
     list: Option<Roster<Keyring>>,
+    talk: Option<Talk>,
     closed: impl Future<Output = ()>,
 ) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     match runtime {
-        Ok(runtime) => runtime.block_on(serve(mode, peers, list, closed)),
+        Ok(runtime) => runtime.block_on(serve(mode, peers, list, talk, closed)),
         Err(why) => {
             eprintln!("bridge-host: não começou: {why}");
             ExitCode::FAILURE
@@ -97,6 +108,7 @@ async fn serve(
     mode: Mode,
     peers: Peers,
     list: Option<Roster<Keyring>>,
+    talk: Option<Talk>,
     closed: impl Future<Output = ()>,
 ) -> ExitCode {
     let relays = match mode {
@@ -113,13 +125,18 @@ async fn serve(
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode == Mode::Serve);
-    let book = list.map(|list| {
+    let list = list.map(|list| Arc::new(Mutex::new(list)));
+    let book = list.clone().map(|list| {
         let hands = hands.clone();
         let tell = Box::new(move |controllers| hands.these_control(controllers));
-        Book::new(Arc::new(Mutex::new(list)), tell)
+        Book::new(list, tell)
     });
     hands.turn_on_what_never_left().await;
-    let host = Host::new(Desk::new(here, role, peers), Box::new(hands), Box::new(say));
+    let host = Host::new(
+        Desk::new(here, role, peers),
+        Box::new(hands.clone()),
+        Box::new(say),
+    );
     if let Some(book) = book {
         host.keep_members(Box::new(book));
     }
@@ -130,6 +147,19 @@ async fn serve(
             return ExitCode::FAILURE;
         }
     };
+    if let (Some(Talk { link, wishes }), Some(list)) = (talk, list) {
+        let ways = Ways {
+            endpoint: endpoint.clone(),
+            relays,
+            link: Arc::clone(&link),
+            addresses: Addresses::default(),
+            find: Box::new(move |machine| {
+                let list = list.lock().unwrap_or_else(PoisonError::into_inner);
+                list.bridged(machine)
+            }),
+        };
+        tokio::spawn(errands::serve(link, hands, Arc::new(ways), wishes));
+    }
     say("aberto.");
     tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => {}
@@ -158,12 +188,12 @@ fn say(line: &str) {
     drop(writeln!(std::io::stderr(), "bridge-host: {line}"));
 }
 
-async fn told_to_close(until: Until, heard: Option<Heard>) {
+async fn told_to_close(until: Until, end: Option<Ending>) {
     match until {
         Until::Parent => parent_gone().await,
         Until::System => std::future::pending().await,
         Until::Bridge => {
-            let Some((end, _wishes)) = heard else { return };
+            let Some(end) = end else { return };
             if end.await == Ok(End::NotUnderstood) {
                 eprintln!("bridge-host: não entendi a Bridge, e fechei.");
             }

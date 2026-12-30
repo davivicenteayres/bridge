@@ -16,5 +16,6 @@ pub mod net;
 pub mod order;
 pub mod peers;
 pub mod process;
+pub mod roads;
 pub mod roster;
 pub mod signing;
