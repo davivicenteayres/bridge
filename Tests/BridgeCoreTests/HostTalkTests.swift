@@ -223,7 +223,7 @@ extension HostTalk {
         ]
         #expect([news[42], news[44], news[45]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
         #expect(
-            Array(news[45...]) == whys.map { .ended(.notDone($0)) } + [
+            Array(news[46...]) == whys.map { .ended(.notDone($0)) } + [
                 .ended(.youChanged), .ended(.computerNamed), .isBig(bytes: 94_371_841), .ended(.moved(.stayed(.noAnswer))),
             ])
         let you = shared.others.compactMap { line in
