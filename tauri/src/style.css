@@ -1637,19 +1637,40 @@ dialog > .window-buttons {
   margin: 14px 0 16px;
 }
 
-.orders section,
-.orders-side {
+.orders section {
   display: grid;
   gap: 4px;
 }
 
-.orders pre {
-  margin: 0;
-  padding: 10px;
+.orders-lines {
+  padding: 8px 0;
   border-radius: var(--corner-control);
   background: var(--divider);
+}
+
+.orders-lines p {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 1px 10px;
+  color: var(--secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.orders-lines [data-sign="comes"],
+.orders-lines [data-sign="goes"] {
+  color: inherit;
+  font-weight: 600;
+}
+
+.orders-lines [data-sign="comes"] {
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+}
+
+.orders-lines [data-sign="goes"] {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
 }
 
 .sheet .preset-field textarea {

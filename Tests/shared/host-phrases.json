@@ -1578,24 +1578,44 @@
     "changes": [
      {
       "path": ".claude/settings.json",
-      "was": {
-       "text": "{}\n",
-       "isCut": false
-      },
-      "now": {
-       "text": "{\"hooks\"",
-       "isCut": true
-      }
+      "kind": "edited",
+      "lines": [
+       {
+        "sign": "skips",
+        "text": ""
+       },
+       {
+        "sign": "stays",
+        "text": "{"
+       },
+       {
+        "sign": "goes",
+        "text": "  \"a\": 1"
+       },
+       {
+        "sign": "comes",
+        "text": "  \"a\": 2"
+       }
+      ],
+      "come": 5,
+      "go": 1,
+      "isCut": true
      },
      {
       "path": ".mcp.json",
-      "was": null,
-      "now": {
-       "text": "{}\n",
-       "isCut": false
-      }
+      "kind": "added",
+      "lines": [
+       {
+        "sign": "comes",
+        "text": "{}"
+       }
+      ],
+      "come": 1,
+      "go": 0,
+      "isCut": false
      }
-    ]
+    ],
+    "secondsLeft": 600
    }
   },
   "says": [
@@ -1609,24 +1629,44 @@
     "changes": [
      {
       "path": ".claude/settings.json",
-      "was": {
-       "text": "{}\n",
-       "isCut": false
-      },
-      "now": {
-       "text": "{\"hooks\"",
-       "isCut": true
-      }
+      "kind": "edited",
+      "lines": [
+       {
+        "sign": "skips",
+        "text": ""
+       },
+       {
+        "sign": "stays",
+        "text": "{"
+       },
+       {
+        "sign": "goes",
+        "text": "  \"a\": 1"
+       },
+       {
+        "sign": "comes",
+        "text": "  \"a\": 2"
+       }
+      ],
+      "come": 5,
+      "go": 1,
+      "isCut": true
      },
      {
       "path": ".mcp.json",
-      "was": null,
-      "now": {
-       "text": "{}\n",
-       "isCut": false
-      }
+      "kind": "added",
+      "lines": [
+       {
+        "sign": "comes",
+        "text": "{}"
+       }
+      ],
+      "come": 1,
+      "go": 0,
+      "isCut": false
      }
-    ]
+    ],
+    "secondsLeft": 600
    }
   },
   "says": [
@@ -1640,24 +1680,44 @@
     "changes": [
      {
       "path": ".claude/settings.json",
-      "was": {
-       "text": "{}\n",
-       "isCut": false
-      },
-      "now": {
-       "text": "{\"hooks\"",
-       "isCut": true
-      }
+      "kind": "edited",
+      "lines": [
+       {
+        "sign": "skips",
+        "text": ""
+       },
+       {
+        "sign": "stays",
+        "text": "{"
+       },
+       {
+        "sign": "goes",
+        "text": "  \"a\": 1"
+       },
+       {
+        "sign": "comes",
+        "text": "  \"a\": 2"
+       }
+      ],
+      "come": 5,
+      "go": 1,
+      "isCut": true
      },
      {
       "path": ".mcp.json",
-      "was": null,
-      "now": {
-       "text": "{}\n",
-       "isCut": false
-      }
+      "kind": "added",
+      "lines": [
+       {
+        "sign": "comes",
+        "text": "{}"
+       }
+      ],
+      "come": 1,
+      "go": 0,
+      "isCut": false
      }
-    ]
+    ],
+    "secondsLeft": 600
    }
   },
   "says": [
@@ -1671,24 +1731,44 @@
     "changes": [
      {
       "path": ".claude/settings.json",
-      "was": {
-       "text": "{}\n",
-       "isCut": false
-      },
-      "now": {
-       "text": "{\"hooks\"",
-       "isCut": true
-      }
+      "kind": "edited",
+      "lines": [
+       {
+        "sign": "skips",
+        "text": ""
+       },
+       {
+        "sign": "stays",
+        "text": "{"
+       },
+       {
+        "sign": "goes",
+        "text": "  \"a\": 1"
+       },
+       {
+        "sign": "comes",
+        "text": "  \"a\": 2"
+       }
+      ],
+      "come": 5,
+      "go": 1,
+      "isCut": true
      },
      {
       "path": ".mcp.json",
-      "was": null,
-      "now": {
-       "text": "{}\n",
-       "isCut": false
-      }
+      "kind": "added",
+      "lines": [
+       {
+        "sign": "comes",
+        "text": "{}"
+       }
+      ],
+      "come": 1,
+      "go": 0,
+      "isCut": false
      }
-    ]
+    ],
+    "secondsLeft": 600
    }
   },
   "says": [

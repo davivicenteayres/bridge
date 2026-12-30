@@ -27,7 +27,7 @@ pub const QUICK: Duration = Duration::from_secs(5);
 const MOST_UNREAD: usize = 256;
 const MOST_ERRANDS: usize = 32;
 const TO_GO_ON: Duration = Duration::from_mins(2);
-const TO_READ_IT_ALL: Duration = Duration::from_mins(10);
+pub const TO_READ_IT_ALL: Duration = Duration::from_mins(10);
 const GLANCE: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

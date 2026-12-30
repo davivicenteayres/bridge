@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bridge_core::ProcessRunner;
 
-use super::guarded::{guarded, is_guarded};
+use super::guarded::{Kind, Sign, guarded, is_guarded};
 use super::packing::{fetch, haves, left_ref, pack};
 use super::placing::{
     Apart, Standing, branch_of, fits_here, follows, may_take, open_apart, place, safe_address,
@@ -312,8 +312,15 @@ async fn what_can_give_orders_to_claude_is_shown_with_what_it_was() {
         .unwrap();
     let paths: Vec<_> = shown.changes.iter().map(|one| one.path.as_str()).collect();
     assert_eq!(paths, [".claude/settings.json", "web/.mcp.json"]);
-    assert_eq!(shown.changes[0].was.as_ref().unwrap().text, "{}\n");
-    assert!(shown.changes[1].was.is_none());
+    assert_eq!(shown.changes[0].kind, Kind::Edited);
+    let lines = |sign| {
+        let lines = shown.changes[0].lines.iter();
+        lines.filter(|line| line.sign == sign).count()
+    };
+    assert_eq!(lines(Sign::Goes), 1);
+    assert_eq!(lines(Sign::Comes), shown.changes[0].come);
+    assert_eq!(shown.changes[1].kind, Kind::Added);
+    assert_eq!(shown.changes[1].go, 0);
     let same = guarded(&there, Some(&photo.tree), &photo.tree)
         .await
         .unwrap();
@@ -639,4 +646,39 @@ async fn an_object_git_would_not_make_is_refused_on_the_way_in() {
     let got = fetch(&there, &agent(), &bad, Some(&bundle)).await;
     assert_eq!(got, Err(CodeWhy::Git));
     assert_eq!(two.git("there", &["for-each-ref", "refs/kiwibridge"]), "");
+}
+
+#[tokio::test]
+async fn a_long_file_shows_only_what_changes_and_says_how_much_when_cut() {
+    let two = Two::new();
+    let long = |rule: &str| {
+        let line = |at: usize| match at {
+            60 => format!("rule {rule}\n"),
+            _ => format!("line {at}\n"),
+        };
+        (0..120).map(line).collect::<String>()
+    };
+    let settings = "here/.claude/settings.json";
+    two.write("here/.gitattributes", "* -diff\n");
+    two.write(settings, &long("old"));
+    two.save("here", "settings");
+    let first = two.photo("here").await.unwrap();
+    two.write(settings, &long("new"));
+    let second = two.photo("here").await.unwrap();
+    let here = two.repo("here").await;
+    let shown = guarded(&here, Some(&first.tree), &second.tree);
+    let mut change = shown.await.unwrap().changes.remove(0);
+    let said: Vec<_> = change.lines.iter().map(|it| (it.sign, &*it.text)).collect();
+    assert_eq!(said.len(), 10);
+    assert_eq!(said[0], (Sign::Skips, ""));
+    assert_eq!(said[1], (Sign::Stays, "line 57"));
+    assert_eq!(said[4], (Sign::Goes, "rule old"));
+    assert_eq!(said[5], (Sign::Comes, "rule new"));
+    assert_eq!(said[9], (Sign::Skips, ""));
+    assert!(!change.is_cut);
+    change.cut(10);
+    assert_eq!((change.come, change.go, change.is_cut), (1, 1, true));
+    assert_eq!(change.lines.last().unwrap().text, "lin");
+    change.cut(0);
+    assert!(change.lines.iter().all(|line| line.text.is_empty()));
 }

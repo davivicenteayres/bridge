@@ -517,7 +517,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
     case isBig(bytes: UInt64)
-    case ordersClaude([HostClaudeChange])
+    case ordersClaude(HostOrdersAsked)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -530,10 +530,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
 
     private struct Big: Decodable {
         let bytes: UInt64
-    }
-
-    private struct Orders: Decodable {
-        let changes: [HostClaudeChange]
     }
 
     private struct Goes: Decodable {
@@ -552,7 +548,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
         case "isBig": self = .isBig(bytes: try one.read(Big.self).bytes)
-        case "ordersClaude": self = .ordersClaude(try one.read(Orders.self).changes)
+        case "ordersClaude": self = .ordersClaude(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)
         case "met": self = .met(try one.read())

@@ -35,6 +35,7 @@ import {
   machineOf,
   nameProblem,
   noPresetsLine,
+  ordersLine,
   shownAs,
   unstick,
   type HostAgent,
@@ -77,7 +78,9 @@ function ErrandCard({
       <div className="host-errand-acts">
         {!over && typeof step === "object" && "claude" in step ? (
           <ReadOrders
-            changes={step.claude}
+            asked={step.claude}
+            since={step.since}
+            from={ordersLine(errand.request, errand.shown)}
             startOpen={startsReading}
             onAccept={() => store.goesOn(errand.number)}
             onRefuse={() => store.cancel(errand.number)}

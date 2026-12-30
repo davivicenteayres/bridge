@@ -303,7 +303,8 @@ struct HostWarning: Equatable, Identifiable {
     private func closeLooks() {
         for errand in errands.inSight where errand.request.isLook && errand.isOver {
             if case .code(let machine, let agent) = errand.request {
-                let seen: HostCodeSeen = if case .code(let code) = errand.ended { .seen(code) } else { .not(phrases.noCode(errand.ended)) }
+                let why = phrases.noCode(errand.ended, isComing: machine != nil)
+                let seen: HostCodeSeen = if case .code(let code) = errand.ended { .seen(code) } else { .not(why) }
                 codes[HostCodeKey(machine: machine, agent: agent)] = seen
                 errands.dismiss(errand.number)
                 continue

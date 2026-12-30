@@ -302,10 +302,12 @@ struct HostErrandRow: View {
             if errand.isOver {
                 GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
-                if case .claude(let changes) = errand.step {
+                if case .claude(let asked, let since) = errand.step {
                     GrowingButton(model.phrases.code(.see)) { isReading = true }.buttonStyle(.glassProminent).controlSize(.small)
                         .sheet(isPresented: $isReading) {
-                            HostOrdersSheet(changes: changes, phrases: model.phrases, accept: { model.goesOn(errand) }, refuse: { model.cancel(errand) })
+                            HostOrdersSheet(
+                                asked: asked, since: since, from: model.phrases.orders(of: errand.request, errand.shown), phrases: model.phrases,
+                                accept: { model.goesOn(errand) }, refuse: { model.cancel(errand) })
                         }
                 } else if errand.step.asksToGoOn {
                     GrowingButton("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)

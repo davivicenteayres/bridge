@@ -7,19 +7,41 @@ use super::repo::{CodeWhy, Entry, Repo, Sha, folded};
 use crate::order::Base64Bytes;
 
 const MOST_SHOWN: usize = 64 * 1024;
+const MOST_COMPARED: usize = 4_000_000;
+const AROUND: usize = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Added,
+    Removed,
+    Edited,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sign {
+    Comes,
+    Goes,
+    Stays,
+    Skips,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Line {
+    pub sign: Sign,
+    pub text: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Change {
     pub path: String,
-    pub was: Option<Shown>,
-    pub now: Option<Shown>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Shown {
-    pub text: String,
+    pub kind: Kind,
+    pub lines: Vec<Line>,
+    pub come: usize,
+    pub go: usize,
     pub is_cut: bool,
 }
 
@@ -31,19 +53,39 @@ pub struct Guarded {
 }
 
 impl Change {
-    pub fn sides(&mut self) -> impl Iterator<Item = &mut Shown> {
-        self.was.iter_mut().chain(self.now.iter_mut())
+    fn of(path: &str, kind: Kind, lines: Vec<Line>) -> Self {
+        let count = |sign| lines.iter().filter(|line| line.sign == sign).count();
+        let mut change = Self {
+            path: path.to_owned(),
+            kind,
+            come: count(Sign::Comes),
+            go: count(Sign::Goes),
+            lines,
+            is_cut: false,
+        };
+        change.cut(MOST_SHOWN);
+        change
     }
-}
 
-impl Shown {
     pub fn cut(&mut self, most: usize) {
-        let mut end = most.min(self.text.len());
-        while !self.text.is_char_boundary(end) {
-            end -= 1;
+        let mut left = most;
+        let mut kept = 0;
+        for line in &mut self.lines {
+            let mut end = left.min(line.text.len());
+            while !line.text.is_char_boundary(end) {
+                end -= 1;
+            }
+            let is_whole = end == line.text.len();
+            line.text.truncate(end);
+            if !is_whole {
+                kept += usize::from(end > 0);
+                self.is_cut = true;
+                break;
+            }
+            kept += 1;
+            left -= end;
         }
-        self.is_cut |= end < self.text.len();
-        self.text.truncate(end);
+        self.lines.truncate(kept);
     }
 }
 
@@ -69,11 +111,7 @@ pub async fn guarded(repo: &Repo, here: Option<&Sha>, comes: &Sha) -> Result<Gua
     {
         let (before, after) = (was.get(path), now.get(path));
         if before != after {
-            changes.push(Change {
-                path: path.clone(),
-                was: shown(repo, before).await?,
-                now: shown(repo, after).await?,
-            });
+            changes.push(change(repo, path, before, after).await?);
         }
     }
     Ok(Guarded {
@@ -108,16 +146,112 @@ fn found(entries: Vec<Entry>) -> Found {
         .collect()
 }
 
-async fn shown(repo: &Repo, one: Option<&(String, Sha)>) -> Result<Option<Shown>, CodeWhy> {
-    let Some((_, sha)) = one else {
-        return Ok(None);
+async fn change(
+    repo: &Repo,
+    path: &str,
+    was: Option<&(String, Sha)>,
+    now: Option<&(String, Sha)>,
+) -> Result<Change, CodeWhy> {
+    let (kind, lines) = match (was, now) {
+        (Some((_, was)), Some((_, now))) if was == now => (Kind::Edited, Vec::new()),
+        (Some((_, was)), Some((_, now))) => {
+            let (was, now) = (blob(repo, was).await?, blob(repo, now).await?);
+            (Kind::Edited, different(&was, &now))
+        }
+        (Some((_, was)), None) => (Kind::Removed, all(&blob(repo, was).await?, Sign::Goes)),
+        (None, Some((_, now))) => (Kind::Added, all(&blob(repo, now).await?, Sign::Comes)),
+        (None, None) => (Kind::Edited, Vec::new()),
     };
-    let mut shown = Shown {
-        text: blob(repo, sha).await?,
-        is_cut: false,
-    };
-    shown.cut(MOST_SHOWN);
-    Ok(Some(shown))
+    Ok(Change::of(path, kind, lines))
+}
+
+fn all(text: &str, sign: Sign) -> Vec<Line> {
+    lines_of(text)
+        .into_iter()
+        .map(|it| line(sign, it))
+        .collect()
+}
+
+fn line(sign: Sign, text: &str) -> Line {
+    Line {
+        sign,
+        text: text.trim_end_matches('\n').to_owned(),
+    }
+}
+
+fn lines_of(text: &str) -> Vec<&str> {
+    text.split_inclusive('\n').collect()
+}
+
+fn different(was: &str, now: &str) -> Vec<Line> {
+    let (was, now) = (lines_of(was), lines_of(now));
+    let starts = same(was.iter().zip(&now));
+    let (was_left, now_left) = (&was[starts..], &now[starts..]);
+    let ends = same(was_left.iter().rev().zip(now_left.iter().rev()));
+    let was_middle = &was_left[..was_left.len() - ends];
+    let now_middle = &now_left[..now_left.len() - ends];
+    let mut every: Vec<Line> = Vec::with_capacity(was.len() + now.len());
+    every.extend(was[..starts].iter().map(|it| line(Sign::Stays, it)));
+    every.extend(compared(was_middle, now_middle));
+    let tail = &was_left[was_left.len() - ends..];
+    every.extend(tail.iter().map(|it| line(Sign::Stays, it)));
+    near_a_change(every)
+}
+
+fn same<'a>(pairs: impl Iterator<Item = (&'a &'a str, &'a &'a str)>) -> usize {
+    pairs.take_while(|(was, now)| was == now).count()
+}
+
+fn compared(was: &[&str], now: &[&str]) -> Vec<Line> {
+    let wide = now.len() + 1;
+    let mut lines = Vec::new();
+    let (mut at, mut to) = (0, 0);
+    if was.len().saturating_mul(now.len()) <= MOST_COMPARED {
+        let mut common = vec![0_u32; (was.len() + 1) * wide];
+        for row in (0..was.len()).rev() {
+            for column in (0..now.len()).rev() {
+                common[row * wide + column] = if was[row] == now[column] {
+                    common[(row + 1) * wide + column + 1] + 1
+                } else {
+                    common[(row + 1) * wide + column].max(common[row * wide + column + 1])
+                };
+            }
+        }
+        while at < was.len() && to < now.len() {
+            if was[at] == now[to] {
+                lines.push(line(Sign::Stays, was[at]));
+                at += 1;
+                to += 1;
+            } else if common[(at + 1) * wide + to] >= common[at * wide + to + 1] {
+                lines.push(line(Sign::Goes, was[at]));
+                at += 1;
+            } else {
+                lines.push(line(Sign::Comes, now[to]));
+                to += 1;
+            }
+        }
+    }
+    lines.extend(was[at..].iter().map(|it| line(Sign::Goes, it)));
+    lines.extend(now[to..].iter().map(|it| line(Sign::Comes, it)));
+    lines
+}
+
+fn near_a_change(every: Vec<Line>) -> Vec<Line> {
+    let changes = |line: &Line| matches!(line.sign, Sign::Comes | Sign::Goes);
+    let mut is_near = vec![false; every.len()];
+    for (at, _) in every.iter().enumerate().filter(|(_, it)| changes(it)) {
+        let last = (at + AROUND + 1).min(every.len());
+        is_near[at.saturating_sub(AROUND)..last].fill(true);
+    }
+    let mut kept: Vec<Line> = Vec::new();
+    for (it, is_near) in every.into_iter().zip(is_near) {
+        if is_near {
+            kept.push(it);
+        } else if kept.last().is_none_or(|last| last.sign != Sign::Skips) {
+            kept.push(line(Sign::Skips, ""));
+        }
+    }
+    kept
 }
 
 async fn sum(repo: &Repo, all: &Found) -> Result<Base64Bytes<32>, CodeWhy> {

@@ -380,7 +380,7 @@ export class HostStore {
           return this.change(event.errand, () => ({ step }));
         }
         if ("ordersClaude" in event.what) {
-          const step = { claude: event.what.ordersClaude };
+          const step = { claude: event.what.ordersClaude, since: Date.now() };
           return this.change(event.errand, () => ({ step }));
         }
         if ("opensWithout" in event.what) {
@@ -472,7 +472,10 @@ export class HostStore {
       const { ended } = errand;
       const read = typeof ended === "object" ? ended : null;
       if (errand.request.kind === "code") {
-        const seen = read && "code" in read ? read.code : { not: noCodeLine(ended) };
+        const seen =
+          read && "code" in read
+            ? read.code
+            : { not: noCodeLine(ended, errand.request.on !== null) };
         const key = codeKey(errand.request.on, errand.request.agent);
         this.put({ codes: { ...this.view.codes, [key]: seen } });
         continue;

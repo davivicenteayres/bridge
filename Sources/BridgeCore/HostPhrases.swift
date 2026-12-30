@@ -45,8 +45,10 @@ public struct HostPhrases: Sendable, Decodable {
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
     public enum Code: String, CaseIterable, Sendable {
-        case title, looking, send, bring, branch, changed, new, newMore, someoneElse, stays, needsFolder, onlyTalk, cannot, notSeen
-        case see, ordersTitle, ordersNote, added, removed, edited, was, now, cut, accept, refuse
+        case title, looking, send, bring, branch, branchComes, changed, new, newMore, someoneElse, someoneElseComes, ignored, ignoredComes, stays
+        case needsFolder, needsFolderComes, onlyTalk, onlyTalkComes, cannot, cannotComes, notSeen, notSeenComes
+        case see, ordersTitle, ordersNote, ordersCome, ordersGo, refusing, added, removed, edited, counts, onlyMode, cut, skips, comes, goes, lastMinute
+        case accept, refuse
     }
 
     private static let unreadable = "unreadable"
@@ -163,24 +165,34 @@ public struct HostPhrases: Sendable, Decodable {
 
     public func code(_ word: Code) -> String { code[word.rawValue] ?? "" }
 
-    public func code(_ there: HostCode) -> [String] {
+    public func code(_ there: HostCode, isComing: Bool) -> [String] {
         let nobody = HostShown(agent: "", there: "")
-        var said = [fill(code[Code.branch.rawValue], nobody, ["branch": HostShown.clean(there.branch)])]
+        var said = [fill(code[(isComing ? Code.branchComes : .branch).rawValue], nobody, ["branch": HostShown.clean(there.branch)])]
         if there.others > 0 { said.append(fill(code[Code.changed.rawValue], nobody, ["count": String(there.others)])) }
         if !there.new.isEmpty {
             let files = there.new.map(HostShown.clean).joined(separator: ", ")
             let which: Code = there.moreNew > 0 ? .newMore : .new
             said.append(fill(code[which.rawValue], nobody, ["files": files, "count": String(there.moreNew)]))
         }
-        if there.someoneElse { said.append(code(.someoneElse)) }
-        return said + [code(.stays)]
+        if there.someoneElse { said.append(code(isComing ? .someoneElseComes : .someoneElse)) }
+        return said + [code(isComing ? .ignoredComes : .ignored), code(.stays)]
     }
 
-    public func noCode(_ ended: HostEnded?) -> String {
+    public func orders(of request: HostRequest, _ shown: HostShown) -> String {
+        let which: Code = if case .bringHere = request { .ordersCome } else { .ordersGo }
+        return fill(code[which.rawValue], shown)
+    }
+
+    public func counts(_ change: HostClaudeChange) -> String {
+        guard !change.lines.isEmpty || change.isCut else { return code(.onlyMode) }
+        return fill(code[Code.counts.rawValue], HostShown(agent: "", there: ""), ["come": String(change.come), "go": String(change.go)])
+    }
+
+    public func noCode(_ ended: HostEnded?, isComing: Bool) -> String {
         switch ended {
         case .refused(let why) where why != .unsure, .done(.notDone(let why)) where why != .unsure:
-            fill(code[Code.cannot.rawValue], HostShown(agent: "", there: ""), ["why": word(why)])
-        default: code(.notSeen)
+            fill(code[(isComing ? Code.cannotComes : .cannot).rawValue], HostShown(agent: "", there: ""), ["why": word(why)])
+        default: code(isComing ? .notSeenComes : .notSeen)
         }
     }
 

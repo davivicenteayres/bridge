@@ -239,10 +239,15 @@ extension HostTalk {
         #expect(
             Array(news[66...]) == [
                 .isBig(bytes: 94_371_841),
-                .ordersClaude([
-                    HostClaudeChange(path: ".claude/settings.json", was: .init(text: "{}\n"), now: .init(text: "{\"hooks\"", isCut: true)),
-                    HostClaudeChange(path: ".mcp.json", was: nil, now: .init(text: "{}\n")),
-                ]),
+                .ordersClaude(
+                    HostOrdersAsked(
+                        changes: [
+                            HostClaudeChange(
+                                path: ".claude/settings.json", kind: .edited,
+                                lines: [.init(.skips), .init(.stays, "{"), .init(.goes, "  \"a\": 1"), .init(.comes, "  \"a\": 2")],
+                                come: 5, go: 1, isCut: true),
+                            HostClaudeChange(path: ".mcp.json", kind: .added, lines: [.init(.comes, "{}")], come: 1, go: 0),
+                        ], secondsLeft: 600)),
                 .ended(.code(HostCode(branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true))),
                 .ended(.moved(.stayed(.noAnswer))),
             ])

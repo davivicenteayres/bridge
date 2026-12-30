@@ -58,8 +58,16 @@ export type HostListed = {
   vouched?: string[];
 };
 
-export type ClaudeSide = { text: string; isCut: boolean };
-export type ClaudeChange = { path: string; was: ClaudeSide | null; now: ClaudeSide | null };
+export type ClaudeLine = { sign: "comes" | "goes" | "stays" | "skips"; text: string };
+export type ClaudeChange = {
+  path: string;
+  kind: "added" | "removed" | "edited";
+  lines: ClaudeLine[];
+  come: number;
+  go: number;
+  isCut: boolean;
+};
+export type OrdersAsked = { changes: ClaudeChange[]; secondsLeft: number };
 export type HostCode = {
   branch: string;
   seen: string;
@@ -92,7 +100,7 @@ export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
   | { isBig: number }
-  | { ordersClaude: ClaudeChange[] }
+  | { ordersClaude: OrdersAsked }
   | { ended: Ended };
 
 export type Landing = { name: string; preset: string; project: string | null };
@@ -115,7 +123,7 @@ export type Step =
   | "confirming"
   | { at: number; of: number }
   | { big: number }
-  | { claude: ClaudeChange[] };
+  | { claude: OrdersAsked; since: number };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -333,17 +341,23 @@ function codeThere(value: unknown): HostCode {
   };
 }
 
-function side(value: unknown): ClaudeSide {
+function claudeLine(value: unknown): ClaudeLine {
   const read = fields(value);
-  return { text: text(read["text"]), isCut: flag(read["isCut"]) };
+  return {
+    sign: among(["comes", "goes", "stays", "skips"], read["sign"]),
+    text: text(read["text"]),
+  };
 }
 
 function claudeChange(value: unknown): ClaudeChange {
   const read = fields(value);
   return {
     path: text(read["path"]),
-    was: orNull(side, read["was"]),
-    now: orNull(side, read["now"]),
+    kind: among(["added", "removed", "edited"], read["kind"]),
+    lines: list(read["lines"]).map(claudeLine),
+    come: count(read["come"]),
+    go: count(read["go"]),
+    isCut: flag(read["isCut"]),
   };
 }
 
@@ -417,7 +431,12 @@ export function readNews(value: unknown): News {
     case "isBig":
       return { isBig: count(fields(inside)["bytes"]) };
     case "ordersClaude":
-      return { ordersClaude: list(fields(inside)["changes"]).map(claudeChange) };
+      return {
+        ordersClaude: {
+          changes: list(fields(inside)["changes"]).map(claudeChange),
+          secondsLeft: count(fields(inside)["secondsLeft"]),
+        },
+      };
     case "opensWithout":
       return { opensWithout: leftOut(inside) };
     case "ended":
@@ -554,11 +573,12 @@ export const codeWords = bundled.code;
 
 const nobody = shownAs("", "");
 
-export function codeLines(there: HostCode): string[] {
+export function codeLines(there: HostCode, isComing: boolean): string[] {
   const more = String(there.moreNew);
   const files = there.new.map(clean).join(", ");
+  const branch = isComing ? codeWords.branchComes : codeWords.branch;
   return [
-    fill(codeWords.branch, nobody, { branch: clean(there.branch) }),
+    fill(branch, nobody, { branch: clean(there.branch) }),
     ...(there.others > 0 ? [fill(codeWords.changed, nobody, { count: String(there.others) })] : []),
     ...(files === ""
       ? []
@@ -568,16 +588,27 @@ export function codeLines(there: HostCode): string[] {
             count: more,
           }),
         ]),
-    ...(there.someoneElse ? [codeWords.someoneElse] : []),
+    ...(there.someoneElse ? [isComing ? codeWords.someoneElseComes : codeWords.someoneElse] : []),
+    isComing ? codeWords.ignoredComes : codeWords.ignored,
     codeWords.stays,
   ];
 }
 
-export function noCodeLine(end: Ended | null): string {
-  if (typeof end !== "object" || end === null || !("refused" in end)) return codeWords.notSeen;
-  if (end.refused === "unsure") return codeWords.notSeen;
-  return fill(codeWords.cannot, nobody, { why: bundled.why[end.refused] });
+export function noCodeLine(end: Ended | null, isComing: boolean): string {
+  const refused = typeof end === "object" && end !== null && "refused" in end ? end.refused : null;
+  if (refused === null || refused === "unsure")
+    return isComing ? codeWords.notSeenComes : codeWords.notSeen;
+  const cannot = isComing ? codeWords.cannotComes : codeWords.cannot;
+  return fill(cannot, nobody, { why: bundled.why[refused] });
 }
+
+export const ordersLine = (request: Request, shown: HostShown): string =>
+  fill(request.kind === "bringHere" ? codeWords.ordersCome : codeWords.ordersGo, shown);
+
+export const countsLine = ({ lines, come, go, isCut }: ClaudeChange): string =>
+  lines.length === 0 && !isCut
+    ? codeWords.onlyMode
+    : fill(codeWords.counts, nobody, { come: String(come), go: String(go) });
 
 export const visible = (value: string): string =>
   value.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, (hidden) =>

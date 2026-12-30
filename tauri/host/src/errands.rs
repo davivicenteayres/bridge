@@ -16,7 +16,7 @@ use crate::hands::{
     Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
 };
 use crate::joins::{Asked, of_list};
-use crate::link::{Link, ToBridge, Wish};
+use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
 use crate::login::Provider;
 use crate::order::Action;
 use crate::peers::MachineId;
@@ -138,6 +138,7 @@ pub enum News {
     },
     OrdersClaude {
         changes: Vec<Change>,
+        seconds_left: u64,
     },
     OpenPage {
         url: String,
@@ -245,7 +246,10 @@ async fn done(
         let Some(changes) = in_a_line(shown.changes) else {
             return Box::pin(std::future::ready(false));
         };
-        news(News::OrdersClaude { changes });
+        news(News::OrdersClaude {
+            changes,
+            seconds_left: TO_READ_IT_ALL.as_secs(),
+        });
         Box::pin(wish.is_accepted())
     };
     let errand = Errand {
@@ -367,8 +371,8 @@ async fn done(
 
 fn in_a_line(mut changes: Vec<Change>) -> Option<Vec<Change>> {
     for most in [usize::MAX, 16 * 1024, 4 * 1024, 1024, 256, 0] {
-        for shown in changes.iter_mut().flat_map(Change::sides) {
-            shown.cut(most);
+        for change in &mut changes {
+            change.cut(most);
         }
         if serde_json::to_string(&changes).ok()?.len() <= MOST_TO_SHOW {
             return Some(changes);

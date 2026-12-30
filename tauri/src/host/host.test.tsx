@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "../App.tsx";
-import { CodeField, OrdersCard } from "./HostCode.tsx";
+import { CodeField, OrdersCard, untilLastMinute } from "./HostCode.tsx";
 import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
@@ -33,6 +33,9 @@ import {
   type Request,
   type Unasked,
   codeLines,
+  ordersLine,
+  type ClaudeLine,
+  type OrdersAsked,
 } from "./words.ts";
 
 const on = "02".repeat(32);
@@ -53,7 +56,8 @@ function said(name: string, news: unknown): string[] {
   const read = readNews(news);
   if ("goes" in read) return [stepLine(read.goes, request, shown)];
   if ("isBig" in read) return [stepLine({ big: read.isBig }, request, shown)];
-  if ("ordersClaude" in read) return [stepLine({ claude: read.ordersClaude }, request, shown)];
+  if ("ordersClaude" in read)
+    return [stepLine({ claude: read.ordersClaude, since: 0 }, request, shown)];
   if ("opensWithout" in read) return leftLines(read.opensWithout, shown);
   const line = endLine(read.ended, request, shown);
   return line === "" ? [] : [line];
@@ -540,11 +544,12 @@ test("the sheet looks at the code, and what goes is what was shown", async () =>
   end(1, news.ended);
   const seen = store.read().codes[codeKey(on, agent)];
   if (typeof seen !== "object" || !("seen" in seen)) throw new Error("not seen");
-  expect(codeLines(seen)).toEqual([
-    "Vai a branch “work”, com o que ainda não tem commit.",
+  expect(codeLines(seen, true)).toEqual([
+    "Vem a branch “work”, com o que ainda não tem commit.",
     "Arquivos mudados: 2.",
     "Arquivos novos: docs/new.md e mais 3.",
-    "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
+    "Outro agente trabalha nessa pasta. O trabalho dele também vem.",
+    "O que o .gitignore esconde, como .env, não vem.",
     "Os arquivos ficam também na pasta de onde saem. Se você mudar os dois lados, vai ter de escolher.",
   ]);
   expect(store.read().problems).toEqual({});
@@ -552,7 +557,7 @@ test("the sheet looks at the code, and what goes is what was shown", async () =>
   await settled();
   end(2, { refused: "codeNotThere" });
   expect(store.read().codes[codeKey(on, agent)]).toEqual({
-    not: "Só a conversa vai: a pasta desse projeto não tem Git nesse computador.",
+    not: "Só a conversa vem: a pasta desse projeto não tem Git nesse computador.",
   });
 });
 
@@ -569,15 +574,43 @@ test("code goes only from a folder of a project, and only if it was seen", () =>
     expect(other).not.toContain("checkbox");
 });
 
-test("what orders Claude is shown before and after, with nothing hidden", () => {
-  const changes = [
-    { path: ".mcp.json", was: null, now: { text: "a\u202eb\n\tc", isCut: true } },
-    { path: ".claude/x", was: { text: "velho", isCut: false }, now: null },
+test("what orders Claude shows the lines that change, with nothing hidden", () => {
+  const change = { path: ".mcp.json", kind: "added", come: 40, go: 1, isCut: true } as const;
+  const lines: ClaudeLine[] = [
+    { sign: "skips", text: "" },
+    { sign: "goes", text: "velho" },
+    { sign: "comes", text: "a\u202eb\tc" },
   ];
+  const asked: OrdersAsked = {
+    secondsLeft: 600,
+    changes: [
+      { ...change, lines },
+      { ...change, path: ".claude/x", kind: "edited", lines: [], come: 0, go: 0, isCut: false },
+    ],
+  };
   const html = renderToStaticMarkup(
-    <OrdersCard changes={changes} onAccept={() => {}} onRefuse={() => {}} />,
+    <OrdersCard
+      asked={asked}
+      since={0}
+      from={ordersLine({ kind: "bringHere", on, agent, landing }, shown)}
+      onAccept={() => {}}
+      onRefuse={() => {}}
+    />,
   );
-  for (const words of ["a⟨U+202E⟩b\n\tc", "Arquivo novo", "Arquivo apagado", "velho"])
+  for (const words of [
+    "a⟨U+202E⟩b\tc",
+    'data-sign="comes"',
+    "Entra: ",
+    "Sai: ",
+    "linhas iguais",
+    "Arquivo novo · linhas que entram: 40, linhas que saem: 1",
+    "Muda só a permissão de executar o arquivo.",
+    "Estas mudanças vêm de Servidor.",
+    "o agente continua onde está",
+  ])
     expect(html).toContain(words);
   expect(html.match(/Mostrado só em parte/g)).toHaveLength(1);
+  expect(html).not.toContain("primary");
+  expect(untilLastMinute(600, 1000, 1000)).toBe(540_000);
+  expect(untilLastMinute(600, 0, 700_000)).toBe(0);
 });

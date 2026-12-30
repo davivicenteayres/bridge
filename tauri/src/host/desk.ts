@@ -13,7 +13,8 @@ import {
   type Request,
   type Stuck,
   type Unasked,
-  type ClaudeChange,
+  type ClaudeLine,
+  type OrdersAsked,
   type HostCode,
   isLook,
 } from "./words.ts";
@@ -227,21 +228,40 @@ const demoCode: HostCode = {
   others: 2,
   someoneElse: false,
 };
-const demoOrders: ClaudeChange[] = [
-  {
-    path: ".claude/settings.json",
-    was: { text: '{\n  "permissions": { "allow": ["Read"] }\n}\n', isCut: false },
-    now: {
-      text: '{\n  "permissions": { "allow": ["Read", "Bash(make test)"] }\n}\n',
+const demoLines = (sign: ClaudeLine["sign"], ...texts: string[]) =>
+  texts.map((text) => ({ sign, text }));
+const demoOrders: OrdersAsked = {
+  secondsLeft: 600,
+  changes: [
+    {
+      path: ".claude/settings.json",
+      kind: "edited",
+      lines: [
+        ...demoLines("skips", ""),
+        ...demoLines("stays", '  "permissions": {', '    "allow": ['),
+        ...demoLines("goes", '      "Read"'),
+        ...demoLines("comes", '      "Read",', '      "Bash(make test)"'),
+        ...demoLines("stays", "    ]", "  }"),
+      ],
+      come: 2,
+      go: 1,
       isCut: false,
     },
-  },
-  {
-    path: ".mcp.json",
-    was: null,
-    now: { text: '{\n  "mcpServers": { "notas": { "command": "notas-mcp" } }\n}\n', isCut: false },
-  },
-];
+    {
+      path: ".mcp.json",
+      kind: "added",
+      lines: demoLines(
+        "comes",
+        "{",
+        '  "mcpServers": { "notas": { "command": "notas-mcp" } }',
+        "}",
+      ),
+      come: 3,
+      go: 0,
+      isCut: false,
+    },
+  ],
+};
 const demoBig = 180 * 1024 * 1024;
 const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
   (may, at) => ({

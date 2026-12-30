@@ -59,23 +59,42 @@ public struct HostCode: Sendable, Equatable, Decodable {
 }
 
 public struct HostClaudeChange: Sendable, Equatable, Decodable {
-    public struct Side: Sendable, Equatable, Decodable {
-        public let text: String
-        public let isCut: Bool
+    public enum Kind: String, Sendable, Decodable { case added, removed, edited }
+    public enum Sign: String, Sendable, Decodable { case comes, goes, stays, skips }
 
-        public init(text: String, isCut: Bool = false) {
+    public struct Line: Sendable, Equatable, Decodable {
+        public let sign: Sign
+        public let text: String
+
+        public init(_ sign: Sign, _ text: String = "") {
+            self.sign = sign
             self.text = text
-            self.isCut = isCut
         }
     }
 
     public let path: String
-    public let was: Side?
-    public let now: Side?
+    public let kind: Kind
+    public let lines: [Line]
+    public let come: Int
+    public let go: Int
+    public let isCut: Bool
 
-    public init(path: String, was: Side?, now: Side?) {
+    public init(path: String, kind: Kind, lines: [Line], come: Int, go: Int, isCut: Bool = false) {
         self.path = path
-        self.was = was
-        self.now = now
+        self.kind = kind
+        self.lines = lines
+        self.come = come
+        self.go = go
+        self.isCut = isCut
+    }
+}
+
+public struct HostOrdersAsked: Sendable, Equatable, Decodable {
+    public let changes: [HostClaudeChange]
+    public let secondsLeft: UInt64
+
+    public init(changes: [HostClaudeChange], secondsLeft: UInt64) {
+        self.changes = changes
+        self.secondsLeft = secondsLeft
     }
 }

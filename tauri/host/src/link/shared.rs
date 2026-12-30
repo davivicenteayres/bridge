@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
-use crate::code::guarded::Change;
+use crate::code::guarded::{self, Change, Line, Sign};
 use crate::code::repo::Sha;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Allows;
@@ -418,23 +418,35 @@ fn news() -> Vec<News> {
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
     news.push(News::IsBig { bytes: 94_371_841 });
-    let shown = |text: &str, is_cut| crate::code::guarded::Shown {
+    let line = |sign, text: &str| Line {
+        sign,
         text: text.to_owned(),
-        is_cut,
     };
     news.push(News::OrdersClaude {
         changes: vec![
             Change {
                 path: ".claude/settings.json".to_owned(),
-                was: Some(shown("{}\n", false)),
-                now: Some(shown("{\"hooks\"", true)),
+                kind: guarded::Kind::Edited,
+                lines: vec![
+                    line(Sign::Skips, ""),
+                    line(Sign::Stays, "{"),
+                    line(Sign::Goes, "  \"a\": 1"),
+                    line(Sign::Comes, "  \"a\": 2"),
+                ],
+                come: 5,
+                go: 1,
+                is_cut: true,
             },
             Change {
                 path: ".mcp.json".to_owned(),
-                was: None,
-                now: Some(shown("{}\n", false)),
+                kind: guarded::Kind::Added,
+                lines: vec![line(Sign::Comes, "{}")],
+                come: 1,
+                go: 0,
+                is_cut: false,
             },
         ],
+        seconds_left: 600,
     });
     news.push(News::Ended(Ended::Code(CodeThere {
         offer: Offer {
