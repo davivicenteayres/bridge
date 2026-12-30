@@ -210,15 +210,52 @@ struct Code {
     wait: u64,
 }
 
+#[derive(Clone, Copy)]
+enum Wants {
+    ToEnter(System),
+    ToDelete,
+}
+
 #[derive(Serialize)]
-struct Entered {
-    entered: bool,
+#[serde(rename_all = "camelCase", tag = "state")]
+enum Ended {
+    NotYet,
+    Entered,
+    Deleted,
+    DeletedLater { at: u64 },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proof {
+    pass: Hex,
+    secret: Hex,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Leave {
+    machine: Hex,
+    notice: String,
+}
+
+#[derive(Serialize)]
+struct Left {
+    machine: String,
+    notice: String,
+}
+
+#[derive(Serialize)]
+struct Notices {
+    notices: Vec<Left>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Seen {
     has_no_owner: bool,
+    deleted_at: Option<u64>,
+    not_delivered: Vec<u64>,
     machines: Vec<Machine>,
 }
 
@@ -280,7 +317,9 @@ impl Server {
     ) -> Result<T, No> {
         let server = Arc::clone(self);
         apart(tokio::task::spawn_blocking(move || {
-            act(&mut held(&server.book))
+            let mut book = held(&server.book);
+            let _ = book.delete_the_due(unix_now());
+            act(&mut book)
         }))
         .await
     }
@@ -336,11 +375,53 @@ impl Server {
             }
             "code-ask" => {
                 let Me { system } = read(body)?;
-                let server = Arc::clone(self);
-                apart(tokio::spawn(
-                    async move { server.ask_code(who, system).await },
-                ))
+                self.end_code(who, Wants::ToEnter(system)).await
+            }
+            "code-delete" => {
+                let Nothing {} = read(body)?;
+                self.end_code(who, Wants::ToDelete).await
+            }
+            "delete" => {
+                let Proof { pass, secret } = read(body)?;
+                let account =
+                    held(&self.logins).finish(who.from, &pass.0, &secret.0, self.now())?;
+                self.end(who.from, account, Way::Browser, Wants::ToDelete)
+                    .await
+            }
+            "delete-cancel" => {
+                let Nothing {} = read(body)?;
+                self.on_disk(move |book| Ok(book.cancel_the_deletion(who.from, unix_now())?))
+                    .await?;
+                said(&Nothing {})
+            }
+            "notice" => {
+                let Leave { machine, notice } = read(body)?;
+                let text = BASE64.decode(notice.as_bytes()).map_err(|_| BAD_BODY)?;
+                self.on_disk(move |book| {
+                    Ok(book.leave_a_notice(who.from, machine.0, text, unix_now())?)
+                })
+                .await?;
+                said(&Nothing {})
+            }
+            "notices" => {
+                let Nothing {} = read(body)?;
+                self.on_disk(move |book| {
+                    let notices = book.notices_for(who.from).into_iter();
+                    let notices = notices.map(|(by, text)| Left {
+                        machine: HEXLOWER.encode(&by),
+                        notice: BASE64.encode(&text),
+                    });
+                    said(&Notices {
+                        notices: notices.collect(),
+                    })
+                })
                 .await
+            }
+            "notices-read" => {
+                let Nothing {} = read(body)?;
+                self.on_disk(move |book| Ok(book.notices_were_read(who.from, unix_now())?))
+                    .await?;
+                said(&Nothing {})
             }
             "account" => {
                 let Nothing {} = read(body)?;
@@ -493,8 +574,19 @@ impl Server {
     async fn finish(self: &Arc<Self>, who: Who, asked: Finish) -> Said {
         let (pass, secret) = (asked.pass.0, asked.secret.0);
         let account = held(&self.logins).finish(who.from, &pass, &secret, self.now())?;
-        self.enter(who.from, account, (Way::Browser, asked.system))
-            .await
+        self.end(
+            who.from,
+            account,
+            Way::Browser,
+            Wants::ToEnter(asked.system),
+        )
+        .await
+    }
+
+    async fn end_code(self: &Arc<Self>, who: Who, wants: Wants) -> Said {
+        let server = Arc::clone(self);
+        let asking = async move { server.ask_code(who, wants).await };
+        apart(tokio::spawn(asking)).await
     }
 
     async fn open_code(&self, who: Who, provider: Provider) -> Said {
@@ -509,17 +601,17 @@ impl Server {
         })
     }
 
-    async fn ask_code(self: &Arc<Self>, who: Who, system: System) -> Said {
+    async fn ask_code(self: &Arc<Self>, who: Who, wants: Wants) -> Said {
         let (place, opened) = held(&self.codes).ask(who.from, self.now())?;
         let polled = self.providers.poll(&opened, unix_now()).await?;
         let Some(number) = self.ended(who.from, place, polled)? else {
-            return said(&Entered { entered: false });
+            return said(&Ended::NotYet);
         };
         let account = login::Account {
             provider: opened.provider,
             number,
         };
-        self.enter(who.from, account, (Way::Code, system)).await
+        self.end(who.from, account, Way::Code, wants).await
     }
 
     fn ended(&self, from: Identity, place: Place, polled: Polled) -> Result<Option<String>, No> {
@@ -538,18 +630,25 @@ impl Server {
         number
     }
 
-    async fn enter(
+    async fn end(
         self: &Arc<Self>,
         machine: Identity,
         account: login::Account,
-        (way, system): (Way, System),
+        way: Way,
+        wants: Wants,
     ) -> Said {
-        let entering = move |book: &mut Book| {
-            let account = book.id_of(&account);
-            Ok(book.enter(account, machine, way, system, unix_now())?)
+        let server = Arc::clone(self);
+        let ending = move |book: &mut Book| {
+            let (account, now) = (book.id_of(&account), unix_now());
+            let Wants::ToEnter(system) = wants else {
+                let at = book.ask_to_delete(machine, account, way, now)?;
+                held(&server.letters).forget_the_cut(book);
+                return Ok(at.map_or(Ended::Deleted, |at| Ended::DeletedLater { at }));
+            };
+            book.enter(account, machine, way, system, now)?;
+            Ok(Ended::Entered)
         };
-        self.on_disk(entering).await?;
-        said(&Entered { entered: true })
+        said(&self.on_disk(ending).await?)
     }
 
     async fn change(
@@ -718,8 +817,12 @@ fn see(book: &Book, from: Identity) -> Said {
     });
     let mut machines: Vec<Machine> = shown.collect();
     machines.sort_by_key(|it| it.number);
+    let not_delivered = book.not_delivered(from).into_iter();
+    let not_delivered = not_delivered.filter_map(|it| account.number_of(it));
     said(&Seen {
         has_no_owner: account.has_no_owner(),
+        deleted_at: book.deleted_at(from),
+        not_delivered: not_delivered.collect(),
         machines,
     })
 }
@@ -863,6 +966,9 @@ impl From<book::Refused> for No {
             Why::TooManyNow => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
             Why::TooManyToday => Self(StatusCode::CONFLICT, "tooManyToday"),
             Why::NotThere => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::AnotherAccount => Self(StatusCode::CONFLICT, "anotherAccount"),
+            Why::MayNotCancel => Self(StatusCode::CONFLICT, "mayNotCancel"),
+            Why::TooLong => BAD_BODY,
             Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),
             Why::Disk => Self(StatusCode::SERVICE_UNAVAILABLE, "disk"),
         }

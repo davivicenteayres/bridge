@@ -449,3 +449,105 @@ fn an_account_with_a_hidden_machine_does_not_open() {
     fs::write(folder.file(), file.to_string()).unwrap();
     assert_eq!(folder.book().unreadable(), 1);
 }
+
+#[test]
+fn a_deletion_that_waits_happens_in_seven_days_even_after_opening_again() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let thief = [3; 32];
+    book.enter(ACCOUNT, thief, Way::Browser, System::Mac, 0)
+        .unwrap();
+    let other = book.ask_to_delete(thief, OTHER, Way::Browser, DAY);
+    assert_eq!(other, Err(Refused::AnotherAccount));
+    let at = book.ask_to_delete(thief, ACCOUNT, Way::Browser, DAY);
+    assert_eq!(at, Ok(Some(8 * DAY)));
+    let again = book.ask_to_delete(thief, ACCOUNT, Way::Browser, 2 * DAY);
+    assert_eq!(again, Ok(Some(8 * DAY)), "asking again changes nothing");
+    let mut book = {
+        drop(book);
+        folder.book()
+    };
+    assert_eq!(book.delete_the_due(8 * DAY - 1), Ok(0));
+    assert_eq!(book.deleted_at(MAC), Some(8 * DAY));
+    assert_eq!(book.delete_the_due(8 * DAY), Ok(1));
+    assert!(!book.is_in(MAC) && !folder.file().exists());
+    assert_eq!(book.delete_the_due(9 * DAY), Ok(0));
+}
+
+#[test]
+fn the_owner_stops_a_deletion_and_the_thief_does_not() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let thief = [3; 32];
+    book.enter(ACCOUNT, thief, Way::Browser, System::Mac, 0)
+        .unwrap();
+    book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
+    assert_eq!(book.cancel_the_deletion(MAC, 0), Ok(()));
+    assert_eq!(book.deleted_at(MAC), None);
+    let by_code = book.ask_to_delete(MAC, ACCOUNT, Way::Code, 0);
+    assert_eq!(by_code, Ok(Some(DELETED_AFTER)), "a code always waits");
+    assert_eq!(
+        book.cancel_the_deletion(thief, 0),
+        Err(Refused::MayNotCancel)
+    );
+    assert_eq!(book.ask_to_delete(MAC, ACCOUNT, Way::Browser, 0), Ok(None));
+    assert!(!folder.file().exists());
+}
+
+#[test]
+fn the_only_computer_deletes_at_once_even_by_code() {
+    let folder = Folder::new();
+    let mut book = folder.book();
+    book.enter(ACCOUNT, MAC, Way::Code, System::Linux, 0)
+        .unwrap();
+    assert_eq!(book.ask_to_delete(MAC, ACCOUNT, Way::Code, 0), Ok(None));
+    assert!(!book.is_in(MAC));
+}
+
+#[test]
+fn a_blocked_account_is_cleaned_in_seven_days_and_its_notices_wait_until_then() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    for (by, gone) in [(MAC, WINDOWS), (WINDOWS, MAC)] {
+        let forgets = book.change(by, 0, |account| account.forget(by, gone));
+        assert_eq!(forgets, Ok(Ok(())));
+        assert_eq!(book.leave_a_notice(by, gone, vec![1], 0), Ok(()));
+    }
+    let long = vec![0; LONGEST_NOTICE + 1];
+    assert_eq!(
+        book.leave_a_notice(MAC, WINDOWS, long, 0),
+        Err(Refused::TooLong)
+    );
+    let at = book.ask_to_delete(WINDOWS, ACCOUNT, Way::Browser, 0);
+    assert_eq!(at, Ok(Some(DELETED_AFTER)), "nobody is the owner");
+    drop(book);
+    let mut book = folder.book();
+    assert_eq!(book.notices_for(WINDOWS), [(MAC, vec![1])]);
+    assert_eq!(book.not_delivered(MAC), [MAC, WINDOWS]);
+    assert_eq!(book.delete_the_due(DELETED_AFTER), Ok(1));
+    let entered = book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, DELETED_AFTER);
+    assert_eq!(entered, Ok(()));
+    assert!(!book.account_of(MAC).unwrap().has_no_owner());
+}
+
+#[test]
+fn an_account_the_disk_does_not_delete_holds_back_no_other() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let thief = [3; 32];
+    book.enter(ACCOUNT, thief, Way::Browser, System::Mac, 0)
+        .unwrap();
+    for (account, first, second) in [(OTHER, [5; 32], [6; 32]), ([102; 32], [7; 32], [8; 32])] {
+        for machine in [first, second] {
+            book.enter(account, machine, Way::Browser, System::Mac, 0)
+                .unwrap();
+        }
+        book.ask_to_delete(second, account, Way::Browser, 0)
+            .unwrap();
+    }
+    book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
+    fs::remove_file(folder.file()).unwrap();
+    fs::create_dir(folder.file()).unwrap();
+    assert_eq!(book.delete_the_due(DELETED_AFTER), Err(Refused::Disk));
+    assert!(!book.is_in([5; 32]) && !book.is_in([7; 32]));
+}

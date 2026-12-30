@@ -132,16 +132,26 @@ impl Open {
         (state.unwrap().1.into_owned(), cookie)
     }
 
-    async fn enter(&self, by: &Computer) {
+    async fn pass(&self, by: &Computer) -> String {
         let (state, cookie) = self.go(by, "google").await;
         self.fake.says("/google/token", 200, &proof(&good()));
         self.fake.says("/google/revoke", 200, "");
         let back = format!("/back/google?state={state}&code=c0de");
         let home = self.get(&back, &cookie).await.location;
         let pass = home.strip_prefix("http://127.0.0.1:5000/entered?pass=");
-        let finish = finish(pass.unwrap());
+        pass.unwrap().to_owned()
+    }
+
+    async fn delete(&self, by: &Computer) -> Got {
+        let ask = finish(&self.pass(by).await).replace(r#","system":"mac""#, "");
+        self.ask(by, "delete", &ask).await
+    }
+
+    async fn enter(&self, by: &Computer) {
+        let pass = self.pass(by).await;
+        let finish = finish(&pass);
         let entered = self.ask(by, "login-finish", &finish).await;
-        assert_eq!(entered.body, r#"{"entered":true}"#);
+        assert_eq!(entered.body, r#"{"state":"entered"}"#);
         let again = self.ask(by, "login-finish", &finish).await;
         assert_eq!(again.status, 409, "a pass is good once");
     }
@@ -241,13 +251,13 @@ async fn a_code_enters_and_only_receives() {
     assert_eq!(open.ask(&linux, "code-ask", LINUX).await.status, 429);
     open.wait(5);
     let waiting = open.ask(&linux, "code-ask", LINUX).await;
-    assert_eq!(waiting.body, r#"{"entered":false}"#);
+    assert_eq!(waiting.body, r#"{"state":"notYet"}"#);
     open.fake
         .says("/google/token", 200, r#"{"access_token":"t0k"}"#);
     open.fake.says("/google/user", 200, r#"{"sub":"42"}"#);
     open.wait(5);
     let entered = open.ask(&linux, "code-ask", LINUX).await;
-    assert_eq!(entered.body, r#"{"entered":true}"#);
+    assert_eq!(entered.body, r#"{"state":"entered"}"#);
     let mac = Computer::new(1);
     open.enter(&mac).await;
     let seen = open.ask(&mac, "account", "{}").await.body;
@@ -472,4 +482,52 @@ async fn two_computers_meet_through_the_server() {
     assert_eq!(open.ask(&mac, "join-give-up", "{}").await.status, 200);
     let cut = open.ask(&windows, "join-next", r#"{"seen":0}"#).await;
     assert_eq!(cut.body, r#"{"error":"joinNotOpen"}"#);
+}
+
+#[tokio::test]
+async fn deleting_asks_for_a_new_login_and_waits_unless_it_is_the_owner() {
+    let (open, mac, windows) = (open().await, Computer::new(1), Computer::new(2));
+    open.enter(&mac).await;
+    open.enter(&windows).await;
+    let bare = open.ask(&windows, "delete", "{}").await;
+    assert_eq!(bare.status, 400, "no login, no deletion");
+    let later = open.delete(&windows).await.body;
+    assert!(later.starts_with(r#"{"state":"deletedLater","at":"#));
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(
+        !seen.contains(r#""deletedAt":null"#),
+        "the owner sees it coming"
+    );
+    assert_eq!(open.ask(&mac, "delete-cancel", "{}").await.status, 200);
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(seen.contains(r#""deletedAt":null"#));
+    let now = open.delete(&mac).await;
+    assert_eq!(now.body, r#"{"state":"deleted"}"#);
+    assert_eq!(open.ask(&windows, "account", "{}").await.status, 409);
+}
+
+#[tokio::test]
+async fn a_notice_waits_for_the_one_that_was_forgotten() {
+    let (open, mac, stolen) = (open().await, Computer::new(1), Computer::new(2));
+    open.enter(&mac).await;
+    open.enter(&stolen).await;
+    let notice = format!(r#"{{"machine":"{}","notice":"Ynll"}}"#, stolen.id());
+    let early = open.ask(&mac, "notice", &notice).await;
+    assert_eq!(early.status, 409, "it was not forgotten");
+    for (by, with) in [(&mac, &stolen), (&stolen, &mac)] {
+        open.ask(by, "say-bridge", &other(with)).await;
+    }
+    open.ask(&mac, "forget", &other(&stolen)).await;
+    assert_eq!(open.ask(&mac, "notice", &notice).await.status, 200);
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(seen.contains(r#""notDelivered":[2]"#));
+    let got = open.ask(&stolen, "notices", "{}").await.body;
+    let id = mac.id();
+    let wanted = format!(r#"{{"notices":[{{"machine":"{id}","notice":"Ynll"}}]}}"#);
+    assert_eq!(got, wanted);
+    open.ask(&stolen, "notices-read", "{}").await;
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(seen.contains(r#""notDelivered":[]"#));
+    let again = open.ask(&stolen, "notices", "{}").await.body;
+    assert_eq!(again, wanted, "it is kept after being read");
 }
