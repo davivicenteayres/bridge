@@ -441,6 +441,12 @@
     "errand": 7,
     "what": "startAgain"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "switchAccount"
+   }
   }
  ],
  "news": [
@@ -790,6 +796,30 @@
     "errand": 7,
     "what": {
      "ended": "startAgain"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "switchedAccount": {
+       "hasLeft": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "switchedAccount": {
+       "hasLeft": false
+      }
+     }
     }
    }
   },

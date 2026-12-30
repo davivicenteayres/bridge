@@ -95,5 +95,34 @@ kill "$agent"
 [ -f "$work/data/KiwiBridge/computers/computers.json" ] || fail "tirar o serviço levou a lista"
 asks "$host" uninstall
 [ "$code" = 0 ] || fail "uninstall outra vez deu $code"
+
+KB_PROGRAM="$work/service" cargo test -p bridge-host --lib --locked -- --ignored --exact service::tests::installs_in_a_real_system || fail "não instalou outra vez"
+soon is_open || fail "o serviço não reabriu para recomeçar"
+export XDG_DATA_HOME="$work/data"
+list="$work/data/KiwiBridge/computers"
+cp "$list/identity" "$work/before"
+types() {
+  code=0
+  printf '%s\n' "$1" | timeout 60 "$host" start-over >"$work/said" 2>&1 || code=$?
+  cat "$work/said"
+}
+types s
+[ "$code" = 1 ] || fail "recomeçou sem um sim inteiro"
+is_open || fail "sem um sim, o serviço fechou"
+cmp -s "$list/identity" "$work/before" || fail "sem um sim, mudou a identidade"
+types sim
+[ "$code" = 0 ] || fail "start-over deu $code"
+grep -q "ainda aparece na conta" "$work/said" || fail "start-over não diz que o servidor não respondeu"
+cmp -s "$list/identity" "$work/before" && fail "start-over deixou a mesma identidade"
+asks "$host" join
+[ "$code" = 1 ] || fail "join logo depois de recomeçar deu $code"
+grep -q "servidor da Bridge não respondeu" "$work/said" || fail "logo depois de recomeçar, o join não abriu"
+cp "$list/identity" "$work/before"
+types sim
+[ "$code" = 0 ] || fail "start-over sem serviço aberto deu $code"
+cmp -s "$list/identity" "$work/before" && fail "sem serviço aberto, ficou a mesma identidade"
+pkill -f "sleep 987" || true
+asks "$host" uninstall
+[ "$code" = 0 ] || fail "uninstall no fim deu $code"
 rm -rf "${work:?}"
-echo "test-host-terminal: o terminal pede ao serviço sem o parar, e um comando tira-o sem fechar os agentes."
+echo "test-host-terminal: o terminal pede ao serviço sem o parar, um comando tira-o sem fechar os agentes, e outro recomeça do zero."

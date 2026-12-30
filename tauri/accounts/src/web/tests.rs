@@ -654,6 +654,7 @@ async fn our_relay_hears_only_who_has_a_bridge() {
     assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
 }
 
+const NOBODY: &str = r#"{"state":"nobody"}"#;
 const NOT_YET: &str = r#"{"error":"notOpenYet"}"#;
 
 impl Open {
@@ -664,7 +665,19 @@ impl Open {
 
     async fn allows(&self, action: &str) -> String {
         let admin = AccountKey::new(&[42; 32]).admin();
-        got(self.inside(action, admin)).await.body
+        let request = self.inside(action, admin);
+        got(request.body(r#"{"at":null}"#)).await.body
+    }
+
+    async fn undoes(&self) -> String {
+        let seen: serde_json::Value =
+            serde_json::from_str(&self.allows("allow-undo").await).unwrap();
+        assert_eq!(seen["state"], "entered");
+        let admin = AccountKey::new(&[42; 32]).admin();
+        let agreed = format!(r#"{{"at":{}}}"#, seen["at"]);
+        got(self.inside("allow-undo", admin).body(agreed))
+            .await
+            .body
     }
 
     async fn enters(&self, by: &Computer, number: &str) -> Got {
@@ -685,7 +698,7 @@ impl Open {
 async fn nobody_new_enters_until_one_is_let_in_and_then_it_closes() {
     let (open, one, other) = (open_to(false).await, Computer::new(1), Computer::new(2));
     assert_eq!(open.enters(&one, "42").await.body, NOT_YET);
-    assert_eq!(open.allows("allow-next").await, r#"{"isDone":true}"#);
+    assert_eq!(open.allows("allow-next").await, "{}");
     assert_eq!(open.enters(&one, "42").await.body, ENTERED);
     assert_eq!(open.enters(&other, "43").await.body, NOT_YET);
     assert_eq!(open.enters(&other, "42").await.body, ENTERED);
@@ -697,14 +710,14 @@ async fn nobody_new_enters_until_one_is_let_in_and_then_it_closes() {
 #[tokio::test]
 async fn who_came_first_is_undone_and_its_account_is_deleted() {
     let (open, thief, person) = (open_to(false).await, Computer::new(1), Computer::new(2));
-    assert_eq!(open.allows("allow-undo").await, r#"{"isDone":false}"#);
+    assert_eq!(open.allows("allow-undo").await, NOBODY);
     open.allows("allow-next").await;
     assert_eq!(open.enters(&thief, "66").await.body, ENTERED);
     assert_eq!(open.enters(&person, "42").await.body, NOT_YET);
-    assert_eq!(open.allows("allow-undo").await, r#"{"isDone":true}"#);
+    assert_eq!(open.undoes().await, r#"{"state":"undone"}"#);
     assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
     assert_eq!(open.enters(&thief, "66").await.body, NOT_YET);
-    assert_eq!(open.allows("allow-undo").await, r#"{"isDone":false}"#);
+    assert_eq!(open.allows("allow-undo").await, NOBODY);
     open.allows("allow-next").await;
     assert_eq!(open.enters(&person, "42").await.body, ENTERED);
 }

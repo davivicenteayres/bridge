@@ -102,8 +102,8 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
         let has_accepted = AtomicBool::new(false);
         let typed = asked.typed.take();
         let whole = async {
-            (asked.news)(News::WaitsForOther);
-            let (session, side, with) = match self.server.meet(role).await {
+            let waits = || (asked.news)(News::WaitsForOther);
+            let (session, side, with) = match self.server.meet(role, waits).await {
                 Ok(Meet::Met {
                     session,
                     side,

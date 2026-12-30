@@ -23,6 +23,7 @@ use bridge_host::peers::{MachineId, Peers};
 use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
+use bridge_host::starting_again::Again;
 use bridge_host::touch::{State, Touch};
 use bridge_host::visits::Visits;
 use iroh::{RelayUrl, SecretKey};
@@ -187,10 +188,18 @@ async fn serve(
     let entered = Arc::new(Notify::new());
     let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
     let (expecting, moving) = (Arc::clone(&host), hands.clone());
+    let (starting, crossing) = (Arc::clone(&host), hands.clone());
     let people = to_server().zip(to_server()).zip(list);
     let people = people.map(|((ours, joining), list)| {
         Arc::new(Here {
             entered: Arc::clone(&entered),
+            starts_over: Box::new(move || {
+                let (host, hands) = (Arc::clone(&starting), crossing.clone());
+                Box::pin(async move {
+                    let is_free = Box::new(move || !hands.has_one_open());
+                    host.start_again(Again::SwitchesAccount, is_free).await
+                })
+            }),
             account: People::new(ours),
             joins: Joins {
                 server: joining,
@@ -260,12 +269,12 @@ async fn serve(
             None => std::future::pending().await,
         }
     };
-    let hears_the_terminal = hears_the_terminal(people.filter(|_| is_alone));
+    let hears_the_terminal = hears_the_terminal(people.filter(|_| is_alone), mode);
     say("aberto.");
     let code = tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => ExitCode::FAILURE,
         () = keeps_in_touch => ExitCode::FAILURE,
-        () = hears_the_terminal => ExitCode::FAILURE,
+        () = hears_the_terminal => ExitCode::SUCCESS,
         code = closed => code,
     };
     endpoint.close().await;
@@ -339,7 +348,7 @@ async fn parent_gone() {
 }
 
 #[cfg(windows)]
-fn hears_the_terminal(_: Option<Arc<Here>>) -> impl Future<Output = ()> {
+fn hears_the_terminal(_: Option<Arc<Here>>, _: Mode) -> impl Future<Output = ()> {
     std::future::pending()
 }
 
@@ -362,16 +371,21 @@ mod terminal {
     use std::path::Path;
     use std::process::ExitCode;
     use std::sync::Arc;
+    use std::time::Duration;
 
     use bridge_host::account::Here;
     use bridge_host::door::{Door, NoAnswer, NoPlace, place};
     use bridge_host::keyring::list_or_new;
     use bridge_host::launch::{Command, Mode, Verdict, is_privileged};
     use bridge_host::service::{self, Failed};
-    use bridge_host::terminal::{Ended, Screen, Terminal, join, knock, login, why_not, yes};
+    use bridge_host::terminal::{
+        Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, start_over, why_not, yes,
+    };
 
     use super::{ACCOUNTS, by_the_bridge, list_folder, now, open, say};
 
+    const CLOSES_IN: usize = 100;
+    const LOOKS_EVERY: Duration = Duration::from_millis(200);
     const ASKS: &str = "Deixar a Bridge sempre aberta neste computador, como serviço do seu \
                         usuário? Sem isso, este computador só responde com este terminal aberto.";
     const MAY_NEED_SUDO: &str = "Para continuar depois de sair do SSH, este sistema pode pedir \
@@ -379,7 +393,7 @@ mod terminal {
     const NEEDS_SUDO: &str = "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para \
                               ela continuar: sudo loginctl enable-linger \"$USER\"";
 
-    pub fn hears_the_terminal(people: Option<Arc<Here>>) -> impl Future<Output = ()> {
+    pub fn hears_the_terminal(people: Option<Arc<Here>>, mode: Mode) -> impl Future<Output = ()> {
         let door = people
             .filter(|_| cfg!(target_os = "linux"))
             .and_then(|people| {
@@ -389,11 +403,14 @@ mod terminal {
                 }
                 Some((door?, people))
             });
-        async {
-            match door {
-                Some((door, people)) => door.keep(&*people).await,
-                None => std::future::pending().await,
+        async move {
+            if let Some((door, people)) = door {
+                door.keep(&*people).await;
+                if mode == Mode::Serve {
+                    return;
+                }
             }
+            std::future::pending().await
         }
     }
 
@@ -427,7 +444,11 @@ mod terminal {
             return ExitCode::FAILURE;
         };
         let screen = Terminal::open();
-        match runtime.block_on(knock(&place)) {
+        let is_over = command == Command::StartOver;
+        if is_over && !runtime.block_on(agrees_to_start_over(&screen)) {
+            return ExitCode::FAILURE;
+        }
+        let code = match runtime.block_on(knock(&place)) {
             Ok(knock) => {
                 drop(knock);
                 code_of(runtime.block_on(run(command, &place, &screen)))
@@ -440,19 +461,35 @@ mod terminal {
                 screen.say(why_not(why));
                 ExitCode::FAILURE
             }
+        };
+        if is_over && code == ExitCode::SUCCESS && !has_closed() {
+            screen.say("O programa antigo ainda não fechou. Espere um minuto antes de juntar.");
+            return ExitCode::FAILURE;
         }
+        code
+    }
+
+    fn has_closed() -> bool {
+        (0..CLOSES_IN).any(|_| {
+            let is_free = list_folder().is_some_and(|it| list_or_new(&it, None, now()).is_ok());
+            if !is_free {
+                std::thread::sleep(LOOKS_EVERY);
+            }
+            is_free
+        })
     }
 
     async fn run(command: Command, place: &Path, screen: &Terminal) -> Ended {
         match command {
             Command::Login(with) => login(place, with, screen).await,
+            Command::StartOver => start_over(place, screen).await,
             Command::Join | Command::Uninstall => join(place, screen).await,
         }
     }
 
     const fn code_of(ended: Ended) -> ExitCode {
         match ended {
-            Ended::Entered | Ended::Joined => ExitCode::SUCCESS,
+            Ended::Entered | Ended::Joined | Ended::StartedOver => ExitCode::SUCCESS,
             Ended::Not => ExitCode::FAILURE,
         }
     }
@@ -474,6 +511,10 @@ mod terminal {
             let ended = run(command, place, screen).await;
             if ended != Ended::Joined {
                 return code_of(ended);
+            }
+            if service::folder().is_some_and(|it| service::is_installed(&it)) {
+                installs.set(true);
+                return ExitCode::SUCCESS;
             }
             let user = rustix::process::geteuid().as_raw();
             if !service::stays_after_leaving(&service::Here, user) {

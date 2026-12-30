@@ -17,6 +17,7 @@ use crate::peers::MachineId;
 pub const HEADER: &str = "kiwibridge-accounts-v1";
 const ANSWER_LIFE: Duration = Duration::from_secs(10);
 const LONGEST_ANSWER: usize = 512 * 1024;
+const FIRST_TRIES: usize = 3;
 const ASKS_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -274,9 +275,9 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
         (self.sign)(text)
     }
 
-    pub async fn meet(&self, role: Role) -> Result<Meet, ServerError> {
+    pub async fn meet(&self, role: Role, waits: impl Fn()) -> Result<Meet, ServerError> {
         let whole = Duration::from_secs(LASTS_SECONDS);
-        let met = timeout(whole, self.wait_to_meet(role)).await;
+        let met = timeout(whole, self.wait_to_meet(role, waits)).await;
         met.unwrap_or_else(|_| Err(ServerError::Refused("expired".to_owned())))
     }
 
@@ -293,13 +294,18 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
         }
     }
 
-    async fn wait_to_meet(&self, role: Role) -> Result<Meet, ServerError> {
+    async fn wait_to_meet(&self, role: Role, waits: impl Fn()) -> Result<Meet, ServerError> {
         let role = match role {
             Role::Controls => "controls",
             Role::Receives => "receives",
         };
         let mut said = self.ask("join", &Join { role }).await;
+        let (mut has_answered, mut tries) = (false, 1);
         loop {
+            if said.is_ok() && !has_answered {
+                has_answered = true;
+                waits();
+            }
             match said {
                 Ok(Joining::TwoOthers { others }) => return Ok(Meet::TwoOthers(others)),
                 Ok(Joining::Met {
@@ -317,9 +323,11 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
                         with,
                     });
                 }
-                Ok(Joining::Waiting) | Err(ServerError::NoAnswer) => sleep(self.every).await,
+                Ok(Joining::Waiting) => {}
+                Err(ServerError::NoAnswer) if has_answered || tries < FIRST_TRIES => tries += 1,
                 Err(why) => return Err(why),
             }
+            sleep(self.every).await;
             said = self.ask("join-next", &JoinNext { seen: 0 }).await;
             if matches!(&said, Err(ServerError::Refused(why)) if why == "joinNotOpen") {
                 said = self.ask("join", &Join { role }).await;

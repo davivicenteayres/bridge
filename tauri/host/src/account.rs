@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,11 +11,11 @@ use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
-use crate::joins::Joins;
+use crate::joins::{Joins, of_list};
 use crate::keyring::Keyring;
 use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
-use crate::roster::Roster;
+use crate::roster::{Roster, RosterError};
 
 #[cfg(test)]
 mod tests;
@@ -26,10 +27,25 @@ const OUT: &str = "notInAnAccount";
 
 pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 
+pub type StartsOver =
+    Box<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), RosterError>> + Send>> + Send + Sync>;
+
 pub struct Here {
     pub account: Desk<Web>,
     pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
     pub entered: Arc<Notify>,
+    pub starts_over: StartsOver,
+}
+
+impl Here {
+    pub async fn switch_account(&self) -> Result<bool, Why> {
+        (self.starts_over)().await.map_err(of_list)?;
+        let left = self.account.leave().await;
+        Ok(matches!(
+            left,
+            Done::LeftAccount | Done::NotDone(Why::NotInAnAccount)
+        ))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

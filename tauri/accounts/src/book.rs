@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock::Clock;
 use crate::groups::{Account, Deletion};
-use crate::guests::{Guests, List};
+use crate::guests::{Guests, List, Undo};
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
 use crate::shelf::{Found, Shelf, encoded, table, words};
@@ -234,28 +234,45 @@ impl Book {
 
     #[cfg(test)]
     pub fn put_on_the_list(&mut self, account: AccountId) {
-        let list = self.guests.list.clone().unwrap().with(account);
+        let list = self.guests.list.clone().unwrap().with(account, 0);
         self.keep_guests(list).unwrap();
     }
 
     pub fn allow_next(&mut self, at: Instant) -> Result<(), Refused> {
-        if self.guests.list.is_none() {
-            return Err(Refused::Unreadable);
+        let list = self.guests.list.as_ref().ok_or(Refused::Unreadable)?;
+        let kept = list.keeping_the_last();
+        if *list != kept {
+            self.keep_guests(kept)?;
         }
         self.guests.since = Some(at);
         Ok(())
     }
 
-    pub fn undo_the_last(&mut self) -> Result<bool, Refused> {
-        let list = self.guests.list.as_ref().ok_or(Refused::Unreadable)?;
-        let Some(last) = list.last() else {
-            return Ok(false);
-        };
-        let list = list.without_the_last();
+    pub fn undo_the_last(
+        &mut self,
+        agreed: Option<u64>,
+        (now, at): (u64, Instant),
+    ) -> Result<Undo, Refused> {
+        let was_open = self.guests.is_open(at);
         self.guests.since = None;
+        if was_open {
+            return Ok(Undo::Closed);
+        }
+        let list = self.guests.list.as_ref().ok_or(Refused::Unreadable)?;
+        let Some((last, seconds)) = list.last(now) else {
+            return Ok(Undo::Nobody);
+        };
+        let entered_at = list.entered_at();
+        if agreed != Some(entered_at) {
+            return Ok(Undo::Entered {
+                at: entered_at,
+                seconds,
+            });
+        }
+        let list = list.without_the_last();
         self.delete(last)?;
         self.keep_guests(list)?;
-        Ok(true)
+        Ok(Undo::Undone)
     }
 
     fn keep_guests(&mut self, list: List) -> Result<(), Refused> {
@@ -279,7 +296,7 @@ impl Book {
         if !self.guests.is_open(at) {
             return Err(Refused::NotOpenYet);
         }
-        self.keep_guests(list.with(into))?;
+        self.keep_guests(list.with(into, now))?;
         let entered = self.enter(into, machine, way, system, now);
         if entered.is_ok() {
             self.guests.since = None;

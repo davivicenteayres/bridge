@@ -372,7 +372,7 @@ impl Shared {
             Some("login" | "join") => true,
             Some(
                 "account" | "logout" | "wasNotMe" | "deleteAccount" | "cancelDeletion"
-                | "startAgain",
+                | "startAgain" | "switchAccount",
             ) => self.list().is_some(),
             _ => false,
         }
@@ -560,7 +560,8 @@ impl Shared {
                 None
             }
             Line::News { errand, what } => {
-                talk.is_leaving |= what == json!({"ended": "startAgain"});
+                let ended = &what["ended"];
+                talk.is_leaving |= ended == "startAgain" || ended.get("switchedAccount").is_some();
                 let is_known = if what.get("ended").is_some() {
                     talk.going.remove(&errand)
                 } else {

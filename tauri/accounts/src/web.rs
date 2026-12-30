@@ -23,6 +23,7 @@ use tokio::net::TcpListener;
 use crate::book::{self, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
+use crate::guests::Undo;
 use crate::letters::{self, Letters, has_any_bridge};
 use crate::login::{self, Logins, Provider, Secret, Wish};
 use crate::meet::{self, LONGEST_MESSAGE, Meetings, Next, Side};
@@ -251,10 +252,19 @@ struct Relayed {
     machines: Vec<Hex>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Undoing {
+    at: Option<u64>,
+}
+
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Allowed {
-    is_done: bool,
+#[serde(rename_all = "camelCase", tag = "state")]
+enum AfterUndo {
+    Closed,
+    Nobody,
+    Entered { at: u64, seconds: u64 },
+    Undone,
 }
 
 #[derive(Serialize)]
@@ -384,19 +394,24 @@ impl Server {
         from_inside(headers, ADMIN, &self.admin)?;
         let at = self.now();
         self.on_disk(move |book| Ok(book.allow_next(at)?)).await?;
-        said(&Allowed { is_done: true })
+        said(&Nothing {})
     }
 
-    async fn allow_undo(self: &Arc<Self>, headers: &HeaderMap) -> Said {
+    async fn allow_undo(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
         from_inside(headers, ADMIN, &self.admin)?;
+        let Undoing { at: agreed } = read(body)?;
         let server = Arc::clone(self);
         let undo = move |book: &mut Book| {
-            let is_done = book.undo_the_last()?;
+            let undone = book.undo_the_last(agreed, (unix_now(), server.now()))?;
             held(&server.letters).forget_the_cut(book);
-            Ok(is_done)
+            Ok(undone)
         };
-        let is_done = self.on_disk(undo).await?;
-        said(&Allowed { is_done })
+        said(&match self.on_disk(undo).await? {
+            Undo::Closed => AfterUndo::Closed,
+            Undo::Nobody => AfterUndo::Nobody,
+            Undo::Entered { at, seconds } => AfterUndo::Entered { at, seconds },
+            Undo::Undone => AfterUndo::Undone,
+        })
     }
 
     async fn tidy(self: &Arc<Self>) {
@@ -820,8 +835,12 @@ async fn allow_next(State(server): State<Arc<Server>>, headers: HeaderMap) -> Re
     answered(server.allow_next(&headers).await)
 }
 
-async fn allow_undo(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
-    answered(server.allow_undo(&headers).await)
+async fn allow_undo(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    answered(server.allow_undo(&headers, &body).await)
 }
 
 fn from_inside(headers: &HeaderMap, name: &str, ours: &Secret) -> Result<(), No> {

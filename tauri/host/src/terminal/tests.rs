@@ -40,6 +40,7 @@ struct Fake {
     logins: RefCell<Vec<Provider>>,
     typed: RefCell<Vec<String>>,
     waits: bool,
+    over: Result<bool, Why>,
 }
 
 impl People for Fake {
@@ -86,6 +87,10 @@ impl People for Fake {
             () = gone => Done::GivenUp,
         }
     }
+
+    async fn start_over(&self) -> Result<bool, Why> {
+        self.over
+    }
 }
 
 async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended, Paper, Fake) {
@@ -99,6 +104,7 @@ async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended,
         logins: RefCell::default(),
         typed: RefCell::default(),
         waits,
+        over: Err(Why::Failed),
     };
     let paper = Paper {
         types: RefCell::new(types.iter().copied().collect()),
@@ -167,4 +173,58 @@ async fn with_nobody_at_the_door_it_says_so() {
     let ended = join(Path::new("/nowhere/door"), &paper).await;
     assert_eq!(ended, Ended::Not);
     assert_eq!(paper.said.borrow().len(), 1);
+}
+
+#[tokio::test]
+async fn only_a_whole_yes_starts_over() {
+    for (typed, agrees) in [
+        (vec!["sim"], true),
+        (vec![" Sim "], true),
+        (vec!["s"], false),
+        (vec![""], false),
+        (vec![], false),
+    ] {
+        let paper = Paper {
+            types: RefCell::new(typed.into()),
+            said: RefCell::default(),
+        };
+        assert_eq!(agrees_to_start_over(&paper).await, agrees);
+        let said = paper.said.borrow();
+        assert!(said[0].contains("As pontes deste computador caem"));
+        assert_eq!(said.last().unwrap() == "Nada mudou.", !agrees);
+    }
+}
+
+#[tokio::test]
+async fn starting_over_says_what_is_left_to_do() {
+    for over in [Ok(true), Ok(false), Err(Why::Moving)] {
+        let folder = Folder::new();
+        fs::create_dir(&folder.0).unwrap();
+        let place = folder.0.join("door");
+        let door = Door::open(&place).unwrap();
+        let people = Fake {
+            joins: RefCell::default(),
+            logins: RefCell::default(),
+            typed: RefCell::default(),
+            waits: false,
+            over,
+        };
+        let paper = Paper {
+            types: RefCell::default(),
+            said: RefCell::default(),
+        };
+        let both = async {
+            tokio::select! {
+                biased;
+                ended = start_over(&place, &paper) => ended,
+                () = async { door.keep(&people).await; pending().await } => unreachable!(),
+            }
+        };
+        let ended = timeout(Duration::from_secs(5), both).await.unwrap();
+        let text = paper.said.borrow().join("\n");
+        assert_eq!(ended == Ended::StartedOver, over.is_ok());
+        assert_eq!(text.contains("escolha Esquecer no antigo"), over.is_ok());
+        assert_eq!(text.contains("ainda aparece na conta"), over == Ok(false));
+        assert_eq!(text.contains("mudando de computador"), over.is_err());
+    }
 }

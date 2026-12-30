@@ -276,16 +276,20 @@ extension HostKeeper {
         await keeper.stop()
     }
 
-    @Test func startingAgainLetsTheNextLoginReachTheNewProgram() async throws {
+    @Test(arguments: [
+        (HostRequest.startAgain, HostEnded.startAgain, #""startAgain""#),
+        (.switchAccount, .switchedAccount(hasLeft: true), #"{"switchedAccount":{"hasLeft":true}}"#),
+    ])
+    func startingAgainLetsTheNextLoginReachTheNewProgram(asked: HostRequest, ended: HostEnded, said: String) async throws {
         let computer = Computer(closingAfter: 0, hasNothingToDo: true)
         let keeper = computer.keeper()
         var events = keeper.events.makeAsyncIterator()
         await keeper.start()
         #expect(await events.next() == .ready)
-        let errand = try await keeper.ask(.startAgain)
+        let errand = try await keeper.ask(asked)
         let old = try #require(computer.pipes.withLock { $0.first })
-        old.say(#"{"news":{"errand":\#(errand),"what":{"ended":"startAgain"}}}"#)
-        #expect(await events.next() == .news(errand: errand, .ended(.startAgain)))
+        old.say(#"{"news":{"errand":\#(errand),"what":{"ended":\#(said)}}}"#)
+        #expect(await events.next() == .news(errand: errand, .ended(ended)))
         async let login = keeper.ask(.login(with: .github))
         try await Task.sleep(for: .milliseconds(60))
         #expect(old.lines.count == 1)

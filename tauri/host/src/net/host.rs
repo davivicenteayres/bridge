@@ -26,6 +26,7 @@ use crate::members::{Leaving, Members};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
+use crate::starting_again::Again;
 
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
@@ -396,13 +397,17 @@ impl Host {
         drop(kept.await);
     }
 
-    pub async fn start_again(self: &Arc<Self>, is_free: IsFree) -> Result<(), RosterError> {
+    pub async fn start_again(
+        self: &Arc<Self>,
+        again: Again,
+        is_free: IsFree,
+    ) -> Result<(), RosterError> {
         let host = Arc::clone(self);
         let done = tokio::task::spawn_blocking(move || {
             let _one_at_a_time = held(&host.door);
             let members = host.members.get().ok_or(RosterError::NotThere)?;
             let is_free = || held(&host.doing).is_empty() && is_free();
-            let left = members.start_again(&is_free)?;
+            let left = members.start_again(again, &is_free)?;
             host.guests.only_these_are_out([]);
             host.guests.only_these_are_called([]);
             for machine in left {

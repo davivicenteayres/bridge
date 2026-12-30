@@ -190,6 +190,7 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         Wanted::Join,
         Wanted::Forget { machine: TO },
         Wanted::StartAgain,
+        Wanted::SwitchAccount,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -287,6 +288,8 @@ fn news() -> Vec<News> {
         Ended::Forgot,
         Ended::NotForgot,
         Ended::StartAgain,
+        Ended::SwitchedAccount { has_left: true },
+        Ended::SwitchedAccount { has_left: false },
     ];
     let mut news = vec![
         News::Goes { at: 4, total },

@@ -179,7 +179,10 @@ public actor HostKeeper {
                 if closing == .nothingToDo { timesIdle += 1 }
                 self.talk = nil
             }
-            if case .news(_, .ended(.startAgain)) = event { isLeaving = true }
+            switch event {
+            case .news(_, .ended(.startAgain)), .news(_, .ended(.switchedAccount)): isLeaving = true
+            default: break
+            }
             if event == .ready, isWatched { await talk.watch(true) }
             told.yield(event)
         }

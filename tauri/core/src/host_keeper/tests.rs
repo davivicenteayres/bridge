@@ -263,34 +263,40 @@ fn with_a_list_but_no_bridge_the_account_still_answers() {
 }
 
 #[test]
-fn starting_again_lets_the_next_login_reach_the_new_program() {
-    let script = format!(
-        r#"{READY}; if [ "$1" = --join ]; then read line; echo "$line" > "$KEPT/new"; cat >/dev/null; exit 0; fi
-        read line; echo '{{"news":{{"errand":1,"what":{{"ended":"startAgain"}}}}}}'; sleep 0.3"#
-    );
-    let kept = Kept::with(&script, true);
-    kept.keeper.wake();
-    assert_eq!(kept.next(), Told::Ready);
-    assert_eq!(kept.keeper.ask(1, &json!("startAgain")), Ok(()));
-    let ended = json!({"ended": "startAgain"});
-    assert_eq!(
-        kept.next(),
-        Told::News {
-            errand: 1,
-            what: ended
+fn starting_again_or_in_another_account_lets_the_next_login_reach_the_new_program() {
+    let switched = json!({"switchedAccount": {"hasLeft": true}});
+    for (asked, ended) in [
+        ("startAgain", json!("startAgain")),
+        ("switchAccount", switched),
+    ] {
+        let ended = json!({"ended": ended});
+        let script = format!(
+            r#"{READY}; if [ "$1" = --join ]; then read line; echo "$line" > "$KEPT/new"; cat >/dev/null; exit 0; fi
+        read line; echo '{{"news":{{"errand":1,"what":{ended}}}}}';  sleep 0.3"#
+        );
+        let kept = Kept::with(&script, true);
+        kept.keeper.wake();
+        assert_eq!(kept.next(), Told::Ready);
+        assert_eq!(kept.keeper.ask(1, &json!(asked)), Ok(()));
+        assert_eq!(
+            kept.next(),
+            Told::News {
+                errand: 1,
+                what: ended
+            }
+        );
+        let login = json!({"login": {"with": "github"}});
+        assert_eq!(kept.keeper.ask(2, &login), Ok(()));
+        assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
+        assert_eq!(kept.next(), Told::Ready);
+        let started = Instant::now();
+        let arrived = || std::fs::read_to_string(kept.folder.join("new")).unwrap_or_default();
+        while !arrived().contains("login") && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
         }
-    );
-    let login = json!({"login": {"with": "github"}});
-    assert_eq!(kept.keeper.ask(2, &login), Ok(()));
-    assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
-    assert_eq!(kept.next(), Told::Ready);
-    let started = Instant::now();
-    let arrived = || std::fs::read_to_string(kept.folder.join("new")).unwrap_or_default();
-    while !arrived().contains("login") && started.elapsed() < Duration::from_secs(5) {
-        std::thread::sleep(Duration::from_millis(20));
+        assert!(arrived().contains("login"));
+        assert_eq!(kept.openings().last().map(String::as_str), Some("x--join"));
     }
-    assert!(arrived().contains("login"));
-    assert_eq!(kept.openings().last().map(String::as_str), Some("x--join"));
 }
 
 #[test]

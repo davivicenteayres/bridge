@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::env::var_os;
 use std::fs;
 use std::io;
@@ -16,7 +16,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use crate::account::{Done, Here};
+use crate::account::{Done, Here, Why};
 use crate::client::Short;
 use crate::errands::News;
 use crate::joins::Asked;
@@ -36,6 +36,7 @@ const LAST_WORDS: Duration = Duration::from_secs(5);
 pub enum Says {
     Login { with: Provider },
     Join,
+    StartOver,
     Number(String),
     GivesUp,
 }
@@ -56,6 +57,9 @@ pub enum Tells {
     },
     WaitsForTheirYes,
     Ended(Done),
+    StartedOver {
+        has_left: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +81,8 @@ pub trait People {
         asked: Asked<impl Fn(News)>,
         is_given_up: impl Fn() -> bool,
     ) -> impl Future<Output = Done>;
+
+    fn start_over(&self) -> impl Future<Output = Result<bool, Why>>;
 }
 
 impl People for Here {
@@ -95,6 +101,10 @@ impl People for Here {
 
     async fn join(&self, asked: Asked<impl Fn(News)>, is_given_up: impl Fn() -> bool) -> Done {
         self.joins.join(asked, is_given_up).await
+    }
+
+    async fn start_over(&self) -> Result<bool, Why> {
+        self.switch_account().await
     }
 }
 
@@ -147,7 +157,7 @@ impl Door {
     }
 
     async fn keep_for(&self, whom: u32, people: &impl People) {
-        let mut serving: Option<Pin<Box<dyn Future<Output = ()> + '_>>> = None;
+        let mut serving: Option<Pin<Box<dyn Future<Output = bool> + '_>>> = None;
         loop {
             let served = async {
                 match &mut serving {
@@ -156,7 +166,12 @@ impl Door {
                 }
             };
             tokio::select! {
-                () = served => serving = None,
+                is_over = served => {
+                    if is_over {
+                        return;
+                    }
+                    serving = None;
+                }
                 came = self.listener.accept() => match came {
                     Ok((line, _)) if !is_by(&line, whom) => {}
                     Ok((line, _)) if serving.is_some() => say_busy(&line),
@@ -201,15 +216,16 @@ async fn heard<T: DeserializeOwned>(from: &mut BufReader<impl AsyncRead + Unpin>
     serde_json::from_slice(&line).ok()
 }
 
-async fn serve(line: UnixStream, people: &impl People) {
+async fn serve(line: UnixStream, people: &impl People) -> bool {
     let (from, mut to) = line.into_split();
     let mut from = BufReader::new(from);
     if !put(&mut to, &Tells::Open { version: VERSION }).await {
-        return;
+        return false;
     }
     let Ok(Some(first)) = timeout(FIRST_WORD, heard(&mut from)).await else {
-        return;
+        return false;
     };
+    let is_over = Cell::new(false);
     let is_given_up = AtomicBool::new(false);
     let gives_up = || is_given_up.store(true, Ordering::Relaxed);
     let was_given_up = || is_given_up.load(Ordering::Relaxed);
@@ -230,6 +246,14 @@ async fn serve(line: UnixStream, people: &impl People) {
                 };
                 people.join(asked, was_given_up).await
             }
+            Says::StartOver => match people.start_over().await {
+                Ok(has_left) => {
+                    is_over.set(true);
+                    drop(tells.send(Tells::StartedOver { has_left }));
+                    return;
+                }
+                Err(why) => Done::NotDone(why),
+            },
             Says::Number(_) | Says::GivesUp => return,
         };
         drop(tells.send(Tells::Ended(done)));
@@ -263,6 +287,7 @@ async fn serve(line: UnixStream, people: &impl People) {
         }
     };
     drop(timeout(LAST_WORDS, last).await);
+    is_over.get()
 }
 
 fn told_of(news: News) -> Option<Tells> {

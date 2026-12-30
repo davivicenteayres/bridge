@@ -55,6 +55,7 @@ impl Screen for Terminal {
 pub enum Ended {
     Entered,
     Joined,
+    StartedOver,
     Not,
 }
 
@@ -98,6 +99,47 @@ pub async fn join(place: &Path, screen: &impl Screen) -> Ended {
             done => return not(done, screen),
         }
     }
+}
+
+pub async fn agrees_to_start_over(screen: &impl Screen) -> bool {
+    screen
+        .say("As pontes deste computador caem, e ele sai da conta. Os agentes abertos continuam.");
+    let typed = screen.ask("Para recomeçar, escreva sim:").await;
+    let agrees = typed.is_some_and(|typed| typed.trim().to_lowercase() == "sim");
+    if !agrees {
+        screen.say("Nada mudou.");
+    }
+    agrees
+}
+
+pub async fn start_over(place: &Path, screen: &impl Screen) -> Ended {
+    let has_left = match knock(place).await {
+        Err(why) => {
+            screen.say(why_not(why));
+            return Ended::Not;
+        }
+        Ok(knock) => {
+            let (mut hears, mut speaks) = knock.split();
+            speaks.say(&Says::StartOver).await;
+            match hears.next().await {
+                Some(Tells::StartedOver { has_left }) => has_left,
+                Some(Tells::Ended(done)) => return not(Some(done), screen),
+                _ => {
+                    screen.say(
+                        "O bridge-host fechou a meio e não sei se recomeçou. Corra outra vez: bridge-host start-over",
+                    );
+                    return Ended::Not;
+                }
+            }
+        }
+    };
+    screen.say("Este computador recomeçou, e as pontes dele caíram.");
+    if !has_left {
+        screen.say("O servidor não respondeu, por isso o antigo ainda aparece na conta.");
+    }
+    screen.say("Nos seus outros computadores, escolha Esquecer no antigo.");
+    screen.say("Para juntar este de novo: bridge-host join");
+    Ended::StartedOver
 }
 
 async fn provider(screen: &impl Screen) -> Option<Provider> {
@@ -227,7 +269,7 @@ async fn talk(
             }
             Tells::WaitsForTheirYes => screen.say("À espera do sim no outro computador."),
             Tells::Ended(done) => return Some(done),
-            Tells::Open { .. } | Tells::Busy => {}
+            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } => {}
         }
     }
 }
@@ -266,7 +308,7 @@ const fn said(why: Why) -> &'static str {
         Why::SaidNo => "O login foi recusado na página. Nada mudou.",
         Why::Busy => "Há outro pedido a andar. Tente daqui a pouco.",
         Why::InAnotherAccount | Why::AnotherAccount => {
-            "Este computador já está noutra conta. Saia dela primeiro."
+            "Este computador já está noutra conta. Para trocar, corra bridge-host start-over e junte de novo."
         }
         Why::NotOpenYet => "A Bridge ainda não está aberta a novas contas.",
         Why::NotInAnAccount => "Este computador ainda não está na conta: bridge-host login",
@@ -282,7 +324,10 @@ const fn said(why: Why) -> &'static str {
         Why::Incomplete => {
             "Este aceitou, mas não sei se o outro terminou. Veja nele e, se for preciso, junte os dois de novo."
         }
-        Why::ForgottenHere | Why::Forgotten => "Este computador foi esquecido na sua conta.",
+        Why::ForgottenHere | Why::Forgotten => {
+            "Este computador foi esquecido na sua conta. Para voltar, corra bridge-host start-over e junte de novo."
+        }
+        Why::Moving => "Há um agente mudando de computador. Espere ele chegar e tente de novo.",
         Why::TooManyMachines | Why::TooManyToday | Why::TooManyTries => {
             "Foram tentativas ou computadores demais. Tente mais tarde."
         }

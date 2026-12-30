@@ -360,6 +360,10 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         let name: String?
     }
 
+    private struct Switched: Decodable {
+        let hasLeft: Bool
+    }
+
     private struct Later: Decodable {
         let at: UInt64
     }
@@ -376,6 +380,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case refused(HostWhy)
     case done(HostOutcome)
     case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
+    case switchedAccount(hasLeft: Bool)
     case entered(name: String?)
     case account(HostAccount)
     case accountDeletedLater(at: UInt64)
@@ -403,6 +408,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "forgot": try one.alone(.forgot)
             case "notForgot": try one.alone(.notForgot)
             case "startAgain": try one.alone(.startAgain)
+            case "switchedAccount": .switchedAccount(hasLeft: try one.read(Switched.self).hasLeft)
             case "entered": .entered(name: try one.read(Entered.self).name)
             case "account": .account(try one.read())
             case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)

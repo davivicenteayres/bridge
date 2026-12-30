@@ -298,3 +298,40 @@ async fn another_controller_is_refused_before_any_number() {
     assert_eq!(at_a, Done::NotDone(Why::OtherStopped));
     assert_eq!(*b.news.borrow(), [News::WaitsForOther]);
 }
+
+#[tokio::test]
+async fn with_the_server_down_from_the_start_it_says_so_and_waits_for_nobody() {
+    let two = two(BOTH).await;
+    let a = &two.seats[0];
+    a.table.server.line().is_down.set(true);
+    assert_eq!(a.joins().await, Done::NotDone(Why::NoAnswer));
+    assert!(a.news.borrow().is_empty());
+    let heard = a.table.server.line().heard.borrow().len();
+    assert_eq!(heard, 4, "three tries and one to give up");
+}
+
+#[tokio::test]
+async fn a_server_that_goes_down_while_it_waits_and_comes_back_is_waited_for() {
+    let two = two(BOTH).await;
+    let [a, b] = &two.seats;
+    let line = a.table.server.line();
+    let person = async {
+        a.sees(|it| *it == News::WaitsForOther).await;
+        line.is_down.set(true);
+        let before = line.heard.borrow().len();
+        while line.heard.borrow().len() < before + 6 {
+            sleep(Duration::from_millis(5)).await;
+        }
+        line.is_down.set(false);
+        let people = async {
+            let (at_a, at_b) = tokio::join!(a.number(), b.number());
+            a.types(at_b);
+            b.types(at_a);
+        };
+        tokio::join!(b.joins(), people).0
+    };
+    let (at_a, at_b) = tokio::join!(a.joins(), person);
+    for end in [at_a, at_b] {
+        assert!(matches!(end, Done::Joined { .. }), "{end:?}");
+    }
+}

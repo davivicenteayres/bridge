@@ -61,6 +61,10 @@ fn is_ours(place: &Path) -> io::Result<Option<bool>> {
     }
 }
 
+pub fn is_installed(folder: &Path) -> bool {
+    matches!(is_ours(&folder.join(NAME)), Ok(Some(true)))
+}
+
 pub fn install(system: &impl System, folder: &Path, program: &Path) -> Result<(), Failed> {
     let text = text(program).ok_or(Failed::OddPath)?;
     let place = folder.join(NAME);
@@ -141,7 +145,9 @@ mod tests {
         let (folder, system) = (Folder::new(), Fake::default());
         let units = folder.0.join("systemd").join("user");
         assert_eq!(uninstall(&system, &units), Ok(false));
+        assert!(!is_installed(&units));
         install(&system, &units, Path::new(PROGRAM)).unwrap();
+        assert!(is_installed(&units));
         let text = fs::read_to_string(units.join(NAME)).unwrap();
         assert!(text.contains(&format!("\nExecStart=\"{PROGRAM}\"\n")));
         assert!(text.contains("\nKillMode=process\n"));

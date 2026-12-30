@@ -12,6 +12,7 @@ use crate::members::{Leaving, Transcript};
 use crate::net::{Caller, Host, Road};
 use crate::peers::MachineId;
 use crate::roster::RosterError;
+use crate::starting_again::Again;
 use crate::touch::Settles;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,7 +186,7 @@ impl Roads for Ways {
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
-        self.host.start_again(is_free).await
+        self.host.start_again(Again::WasForgotten, is_free).await
     }
 }
 

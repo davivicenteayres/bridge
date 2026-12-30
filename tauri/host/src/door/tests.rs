@@ -9,13 +9,17 @@ use super::*;
 use crate::account::{Desk, Signs};
 use crate::client::{Server, System, Web};
 use crate::confirm::Role;
+use crate::forgetting::notice_text;
 use crate::join::tests::NOW;
-use crate::joining::tests::server::{NAME as SERVER, accounts_with};
+use crate::joining::tests::server::{NAME as SERVER, accounts_in};
 use crate::joining::tests::{Safe, list_of};
 use crate::joins::Joins;
-use crate::keyring::list_or_new;
+use crate::keyring::{Keyring, list_or_new};
+use crate::order::Base64Bytes;
 use crate::peers::MachineId;
 use crate::roster::tests::Folder;
+use crate::roster::{Keys, Roster};
+use crate::starting_again::{Again, start_again};
 
 const SOON: Duration = Duration::from_secs(5);
 
@@ -23,6 +27,7 @@ const SOON: Duration = Duration::from_secs(5);
 struct Fake {
     ended: RefCell<Vec<String>>,
     going: Cell<usize>,
+    is_moving: Cell<bool>,
 }
 
 impl Fake {
@@ -93,6 +98,10 @@ impl People for Fake {
             Done::Entered { name: Some(number) }
         };
         self.until(is_given_up, types).await
+    }
+
+    async fn start_over(&self) -> Result<bool, Why> {
+        (!self.is_moving.get()).then_some(true).ok_or(Why::Moving)
     }
 }
 
@@ -210,6 +219,7 @@ async fn only_what_a_person_does_at_the_terminal_passes() {
     let long = format!(r#"{{"number":"{}"}}"#, "1".repeat(20_000));
     for line in [
         r#""startAgain""#,
+        r#""switchAccount""#,
         r#""account""#,
         r#""logout""#,
         r#"{"forget":{"machine":"01"}}"#,
@@ -315,41 +325,69 @@ async fn the_door_is_only_ours_and_goes_when_it_closes() {
 }
 
 #[tokio::test]
-#[cfg_attr(
-    not(target_os = "linux"),
-    ignore = "only a Linux joins with its own keys"
-)]
-async fn a_linux_joins_a_controller_through_the_door_and_the_real_server() {
+async fn starting_over_closes_the_door_only_when_it_is_done() {
     let room = room();
-    let (here, there) = (Folder::new(), Folder::new());
-    let list = list_or_new(&here.0, None, NOW).unwrap();
-    let safe = Safe::new(Role::Controls);
-    let secrets = [list.keys().secret().clone(), safe.secret_for_tests()];
-    let ids = secrets.each_ref().map(|it| *it.public().as_bytes());
-    let ids = ids.map(MachineId::new);
-    let (place, _accounts) = accounts_with(ids).await;
-    let server = |at: usize| {
-        let secret = secrets[at].clone();
-        let signs: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
-        Server::new(Web::plain(&place), SERVER.to_owned(), ids[at], signs)
+    room.people.is_moving.set(true);
+    let person = async {
+        let mut knock = Knock::at(&room.place).await.unwrap();
+        assert!(knock.say(&Says::StartOver).await);
+        let refused = Tells::Ended(Done::NotDone(Why::Moving));
+        assert_eq!(knock.hear().await, Some(refused));
+        room.people.is_moving.set(false);
+        let mut next = loop {
+            if let Ok(next) = Knock::at(&room.place).await {
+                break next;
+            }
+        };
+        assert!(next.say(&Says::StartOver).await);
+        next.hear().await
     };
-    let expected = Arc::new(Mutex::new(Vec::new()));
-    let expects = Arc::clone(&expected);
-    let linux = Here {
-        account: Desk::new(server(0)),
+    let both = async { tokio::join!(room.door.keep(&room.people), person).1 };
+    let ended = timeout(SOON, both).await.unwrap();
+    assert_eq!(ended, Some(Tells::StartedOver { has_left: true }));
+}
+
+type Kept = Arc<Mutex<Roster<Keyring>>>;
+
+fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
+    let list = list_or_new(&folder.0, None, NOW).unwrap();
+    let secret = list.keys().secret().clone();
+    let id = list.keys().identity();
+    let list = Arc::new(Mutex::new(list));
+    let server = || {
+        let secret = secret.clone();
+        let signs: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
+        Server::new(Web::plain(place), SERVER.to_owned(), id, signs)
+    };
+    let starting = Arc::clone(&list);
+    let here = Here {
+        account: Desk::new(server()),
         joins: Joins {
-            server: server(0),
-            list: Arc::new(Mutex::new(list)),
-            expects: Box::new(move |machine| expects.lock().unwrap().push(machine)),
+            server: server(),
+            list: Arc::clone(&list),
+            expects: Box::new(|_| ()),
             is_moving: Box::new(|_| false),
             now: || NOW,
             one: tokio::sync::Mutex::new(()),
         },
         entered: Arc::default(),
+        starts_over: Box::new(move || {
+            let list = Arc::clone(&starting);
+            Box::pin(async move {
+                start_again(&mut list.lock().unwrap(), Again::SwitchesAccount, &|| true)
+            })
+        }),
     };
+    (here, list, id)
+}
+
+async fn joins_through_the_door(linux: &Here, place: &str, safe: &Rc<Safe>) -> [Done; 2] {
+    let (room, there) = (room(), Folder::new());
+    let secret = safe.secret_for_tests();
+    let signs: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
     let mac = Joins {
-        server: server(1),
-        list: Rc::new(list_of(&there, &safe)),
+        server: Server::new(Web::plain(place), SERVER.to_owned(), safe.identity(), signs),
+        list: Rc::new(list_of(&there, safe)),
         expects: Box::new(|_| ()),
         is_moving: Box::new(|_| false),
         now: || NOW,
@@ -385,18 +423,64 @@ async fn a_linux_joins_a_controller_through_the_door_and_the_real_server() {
     };
     let both = async {
         tokio::select! {
-            () = room.door.keep(&linux) => unreachable!(),
-            ends = async { tokio::join!(person, mac.join(asked, || false)) } => ends,
+            () = room.door.keep(linux) => unreachable!(),
+            (here, there) = async { tokio::join!(person, mac.join(asked, || false)) } => [here, there],
         }
     };
-    let ends = timeout(Duration::from_secs(20), both).await.unwrap();
-    let [linux, mac] = ids;
-    assert_eq!(
-        ends,
-        (
-            Done::Joined { machine: mac },
-            Done::Joined { machine: linux }
-        )
-    );
-    assert_eq!(*expected.lock().unwrap(), [mac]);
+    timeout(Duration::from_secs(20), both).await.unwrap()
+}
+
+#[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only a Linux joins with its own keys"
+)]
+async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_account() {
+    for was_forgotten in [true, false] {
+        let (folder, accounts) = (Folder::new(), Folder::new());
+        let safes = [Safe::new(Role::Controls), Safe::new(Role::Controls)];
+        let first = list_or_new(&folder.0, None, NOW).unwrap().keys().identity();
+        let mac = safes[0].identity();
+        let place = accounts_in(&accounts, 0, 1, [first, mac]).await;
+        let (linux, list, old) = linux_at(&place, &folder);
+        assert_eq!(first, old);
+        let joined = joins_through_the_door(&linux, &place, &safes[0]).await;
+        let both = [mac, old].map(|machine| Done::Joined { machine });
+        assert_eq!(joined, both);
+        if was_forgotten {
+            let mut list = list.lock().unwrap();
+            let said = list.transcript_of(mac).unwrap();
+            list.met(mac, &said, NOW).unwrap();
+            let signed = safes[0].sign_list(&notice_text(mac, old)).unwrap();
+            let signature = Base64Bytes(signed.try_into().unwrap());
+            list.was_forgotten_by(mac, signature).unwrap();
+        }
+        let room = room();
+        let person = async {
+            let mut knock = Knock::at(&room.place).await.unwrap();
+            assert!(knock.say(&Says::StartOver).await);
+            knock.hear().await
+        };
+        let ((), ended) = tokio::join!(room.door.keep(&linux), person);
+        assert_eq!(ended, Some(Tells::StartedOver { has_left: true }));
+        drop((linux, list));
+        let new = list_or_new(&folder.0, None, NOW).unwrap();
+        assert!(!new.has_bridges() && new.forgotten_by().next().is_none());
+        let id = new.keys().identity();
+        assert_ne!(id, old);
+        drop(new);
+        let (account, safe) = if was_forgotten {
+            (1, &safes[0])
+        } else {
+            (2, &safes[1])
+        };
+        let machine = safe.identity();
+        let place = accounts_in(&accounts, 0, account, [id, machine]).await;
+        let (linux, _list, _) = linux_at(&place, &folder);
+        let joined = joins_through_the_door(&linux, &place, safe).await;
+        assert_eq!(
+            joined,
+            [machine, id].map(|machine| Done::Joined { machine })
+        );
+    }
 }

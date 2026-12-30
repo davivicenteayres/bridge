@@ -11,6 +11,7 @@ pub const JOIN: &str = "--join";
 pub enum Command {
     Login(Option<Provider>),
     Join,
+    StartOver,
     Uninstall,
 }
 
@@ -77,6 +78,7 @@ pub fn command_of<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<Comman
         ("login", Some("github"), None) => Some(Command::Login(Some(Provider::GitHub))),
         ("login", Some("google"), None) => Some(Command::Login(Some(Provider::Google))),
         ("join", None, _) => Some(Command::Join),
+        ("start-over", None, _) => Some(Command::StartOver),
         ("uninstall", None, _) => Some(Command::Uninstall),
         _ => None,
     }
@@ -177,12 +179,14 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_has_three_commands_and_no_other() {
+    fn the_terminal_has_four_commands_and_no_other() {
         let google = Some(Provider::Google);
         for (words, wanted) in [
             (&["login"][..], Some(Command::Login(None))),
             (&["login", "google"], Some(Command::Login(google))),
             (&["join"], Some(Command::Join)),
+            (&["start-over"], Some(Command::StartOver)),
+            (&["start-over", "now"], None),
             (&["uninstall"], Some(Command::Uninstall)),
             (&["login", "other"], None),
             (&["join", "now"], None),

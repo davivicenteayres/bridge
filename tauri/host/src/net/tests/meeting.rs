@@ -17,6 +17,7 @@ use crate::order::is_list_text;
 use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
+use crate::starting_again::Again;
 
 #[derive(Clone)]
 struct Locker(Arc<Computer>);
@@ -62,7 +63,11 @@ impl JoinKeys for Locker {
         true
     }
 
-    fn start_again(list: &mut Roster<Self>, is_free: &dyn Fn() -> bool) -> Result<(), RosterError> {
+    fn start_again(
+        list: &mut Roster<Self>,
+        _: Again,
+        is_free: &dyn Fn() -> bool,
+    ) -> Result<(), RosterError> {
         is_free().then_some(()).ok_or(RosterError::Moving)?;
         list.was_replaced();
         Ok(())
@@ -618,10 +623,18 @@ async fn one_that_starts_again_has_no_bridge_left_open() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     a.goes_to_meet(&b).await.unwrap();
     let there = b.keys.identity();
-    let refused = a.host.start_again(Box::new(|| false)).await;
+    let refused = a
+        .host
+        .start_again(Again::WasForgotten, Box::new(|| false))
+        .await;
     assert_eq!(refused, Err(RosterError::Moving));
     assert!(a.bridges.of(there).is_some() && a.has(&b));
-    assert_eq!(a.host.start_again(Box::new(|| true)).await, Ok(()));
+    assert_eq!(
+        a.host
+            .start_again(Again::WasForgotten, Box::new(|| true))
+            .await,
+        Ok(())
+    );
     assert!(a.bridges.machines().is_empty() && !a.has(&b));
     assert!(b.sees(&a).await.is_err());
     assert!(!a.host.leave(there, Leaving::Forgotten).await);

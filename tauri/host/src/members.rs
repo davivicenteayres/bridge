@@ -9,6 +9,7 @@ use crate::order::OrderSignature;
 use crate::peers::{MachineId, Peer};
 use crate::roads::Bridges;
 use crate::roster::{Roster, RosterError};
+use crate::starting_again::Again;
 
 pub type Transcript = [u8; 32];
 pub type TellControllers = Box<dyn Fn(BTreeSet<MachineId>) + Send + Sync>;
@@ -54,7 +55,11 @@ pub trait Members: Send + Sync {
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
         BTreeMap::new()
     }
-    fn start_again(&self, _is_free: &dyn Fn() -> bool) -> Result<BTreeSet<MachineId>, RosterError> {
+    fn start_again(
+        &self,
+        _again: Again,
+        _is_free: &dyn Fn() -> bool,
+    ) -> Result<BTreeSet<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
     fn is_called(&self, _machine: MachineId, _called: Called) {}
@@ -212,9 +217,13 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.list().mail()
     }
 
-    fn start_again(&self, is_free: &dyn Fn() -> bool) -> Result<BTreeSet<MachineId>, RosterError> {
+    fn start_again(
+        &self,
+        again: Again,
+        is_free: &dyn Fn() -> bool,
+    ) -> Result<BTreeSet<MachineId>, RosterError> {
         let mut list = self.list();
-        K::start_again(&mut list, is_free)?;
+        K::start_again(&mut list, again, is_free)?;
         let left = list.machines();
         self.cut().extend(&left);
         self.publish(&list);
