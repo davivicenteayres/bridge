@@ -4,16 +4,18 @@ import Foundation
 extension AppModel {
     private var leaving: HomeLeaving { HomeLeaving(road: road, keys: eloKeys) }
 
-    private func mustWait(for by: HomeRoad.By) -> Bool {
-        !hasRecovered || !busy.canStartElo || by != .us && !stuckRecords.isEmpty
-    }
+    private var isAtWork: Bool { !hasRecovered || !busy.canStartElo || leavingStuck != nil }
 
     func homeIsGone(_ machine: HostMachine, name: String?, by: HomeRoad.By) {
-        leave { try $0.ends(machine, home: homeMachine, name: name, by: by, waits: mustWait(for: by)) }
+        leave { try $0.ends(machine, home: homeMachine, name: name, by: by, waits: by != .us || isAtWork) }
+        Task { await settleHome() }
     }
 
-    func settleHome() {
-        guard let homeKept, homeKept.isWaiting, !mustWait(for: homeKept.by) else { return }
+    func settleHome() async {
+        guard let homeKept, homeKept.isWaiting, !isAtWork else { return }
+        if homeKept.by != .us {
+            guard await service.stuckCrossings().isEmpty, !isAtWork else { return }
+        }
         leave { try $0.finish() }
     }
 

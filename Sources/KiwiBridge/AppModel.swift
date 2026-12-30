@@ -180,7 +180,7 @@ final class AppModel {
 
     func refresh() async {
         if history == nil { Task { await refreshHistory() } }
-        settleHome()
+        await settleHome()
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
