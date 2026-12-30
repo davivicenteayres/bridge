@@ -671,3 +671,31 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
     assert_eq!((here.did("stop"), wire.steps()), (1, 1));
     check(&here, &there, moved, false, "after it stopped");
 }
+
+#[tokio::test(start_paused = true)]
+async fn one_cut_at_any_step_but_the_order_still_arrives() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let whole = Wire::new(&there, None);
+        assert_eq!(
+            go(&here, &whole, brings).await,
+            Moved::Arrived(Arrival::Awake)
+        );
+        for step in 0..whole.steps() {
+            for fault in [Fault::Request, Fault::Answer] {
+                let (here, there) = pair(brings);
+                let wire = Wire::new(&there, Some((step, fault)));
+                let moved = go(&here, &wire, brings).await;
+                let is_the_order = step == usize::from(!brings);
+                let end = if is_the_order {
+                    Moved::Stayed(Because::LineLost)
+                } else {
+                    Moved::Arrived(Arrival::Awake)
+                };
+                let place = format!("{brings} {step} {fault:?}");
+                assert_eq!(moved, end, "{place}");
+                check(&here, &there, moved, brings, &place);
+            }
+        }
+    }
+}

@@ -399,9 +399,9 @@ impl CoreHands {
             let landing = Following::Land {
                 crossing: id.clone(),
             };
-            match far.follow(&landing).await {
-                Ok(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
-                Ok(Outcome::NotDone(why)) => because = Some(Because::Refused(why)),
+            match insist(|| far.follow(&landing)).await {
+                Some(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
+                Some(Outcome::NotDone(why)) => because = Some(Because::Refused(why)),
                 _ => because = Some(Because::LineLost),
             }
         }
