@@ -149,6 +149,8 @@ pub struct Preset {
     #[serde(default, deserialize_with = "null_is_false")]
     pub open_from_outside: bool,
     pub program: String,
+    #[serde(default, deserialize_with = "null_is_false")]
+    pub read_outside: bool,
     pub shortcut: String,
     pub skip_permissions: bool,
     pub tools: PresetTools,
@@ -156,6 +158,7 @@ pub struct Preset {
     pub extra: Map<String, Value>,
 }
 
+const READ_HOOK: &str = r#"{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","if":"Read(~/**)","command":"echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'","shell":"powershell","onFailure":"continue"}]}]}"#;
 pub const MCP_CONFIG_PATH: &str = "$HOME/.claude/ccd-mcp.json";
 pub const WINDOW_MIN: i64 = 50_000;
 pub const WINDOW_MAX: i64 = 1_000_000;
@@ -184,6 +187,7 @@ impl Preset {
             channels_role: Some(role.to_owned()),
             built_in: true,
             open_from_outside: false,
+            read_outside: false,
             extra: Map::new(),
         }
     }
@@ -248,6 +252,7 @@ impl Preset {
             channels_role: None,
             built_in: false,
             open_from_outside: false,
+            read_outside: false,
             extra: Map::new(),
         }
     }
@@ -307,8 +312,13 @@ impl Preset {
     pub fn settings_json(&self, models: &ModelList) -> String {
         let window = self.context_window;
         let model = models.argument(&self.model);
+        let reading = if self.read_outside && !self.skip_permissions {
+            format!(",\"hooks\":{READ_HOOK}")
+        } else {
+            String::new()
+        };
         format!(
-            "{{\"autoCompactWindow\":{window},\"modelSettings\":{{\"{model}\":{{\"autoCompactWindow\":{window}}}}}}}"
+            "{{\"autoCompactWindow\":{window},\"modelSettings\":{{\"{model}\":{{\"autoCompactWindow\":{window}}}}}{reading}}}"
         )
     }
 }
@@ -516,6 +526,7 @@ impl PresetStore {
             shortcut: String::new(),
             skip_permissions: false,
             open_from_outside: false,
+            read_outside: false,
             built_in: false,
             extra: Map::new(),
             ..original.clone()
@@ -946,6 +957,7 @@ mod tests {
             "\"name\"",
             "\"openFromOutside\"",
             "\"program\"",
+            "\"readOutside\"",
             "\"shortcut\"",
             "\"skipPermissions\"",
             "\"tools\"",
@@ -996,6 +1008,61 @@ mod tests {
         let all = temp.store.load().unwrap();
         assert_eq!(all[6].id, a.id);
         assert_eq!(all[7].id, b.id);
+    }
+
+    #[test]
+    fn reading_outside_approves_only_the_read_tool_in_the_user_folder() {
+        let mut preset = Preset::blank("docs", "Docs");
+        preset.read_outside = true;
+        let args = preset.claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[]);
+        assert_eq!(args.iter().filter(|word| *word == "--settings").count(), 1);
+        let settings: Value =
+            serde_json::from_str(&preset.settings_json(&ModelList::in_code())).unwrap();
+        assert_eq!(settings["autoCompactWindow"], 200_000);
+        assert!(settings.get("permissions").is_none());
+        let said =
+            r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}"#;
+        assert_eq!(
+            settings["hooks"],
+            serde_json::json!({"PreToolUse": [{"matcher": "Read", "hooks": [{
+                "type": "command", "if": "Read(~/**)", "command": format!("echo '{said}'"),
+                "shell": "powershell", "onFailure": "continue"
+            }]}]})
+        );
+        assert!(serde_json::from_str::<Value>(said).is_ok());
+        preset.skip_permissions = true;
+        assert!(
+            !preset
+                .settings_json(&ModelList::in_code())
+                .contains("hooks")
+        );
+    }
+
+    #[test]
+    fn no_preset_turns_hooks_off_or_adds_a_folder_and_none_reads_outside_from_the_start() {
+        let mut reads = Preset::blank("docs", "Docs");
+        reads.read_outside = true;
+        for preset in Preset::built_ins().iter().chain([&reads]) {
+            for word in preset.claude_args(&ModelList::in_code(), MCP_CONFIG_PATH, &[]) {
+                assert!(!word.contains("disableAllHooks") && !word.starts_with("--add-dir"));
+            }
+        }
+        assert!(
+            Preset::built_ins()
+                .iter()
+                .all(|preset| !preset.read_outside)
+        );
+        assert!(!Preset::blank("a", "A").read_outside);
+        let temp = TempStore::new();
+        temp.store.save(&reads).unwrap();
+        assert!(!temp.store.duplicate("docs").unwrap().read_outside);
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        fs::write(
+            temp.store.path(),
+            text.replace("\"readOutside\": true,", ""),
+        )
+        .unwrap();
+        assert!(temp.store.load().unwrap().iter().all(|p| !p.read_outside));
     }
 
     #[test]

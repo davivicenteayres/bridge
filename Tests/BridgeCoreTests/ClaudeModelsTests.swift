@@ -75,7 +75,7 @@ import Testing
         let list = try #require(ModelList.answer(in: Self.newer))
         var preset = Preset.blank()
         preset.model = .sonnet
-        let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: list)
+        let options = SessionLaunch.options(for: preset, mcpConfig: nil, models: list, on: .windows)
         let flag = try #require(options.firstIndex(of: "--model"))
         #expect(options[flag + 1] == "sonnet")
         #expect(BackgroundSessions.optionsProblem(options) == nil)

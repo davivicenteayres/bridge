@@ -38,6 +38,7 @@ const fromCore = {
   name: "Docs",
   openFromOutside: true,
   program: "claude",
+  readOutside: true,
   shortcut: "doc",
   skipPermissions: false,
   tools: "full",
@@ -45,7 +46,10 @@ const fromCore = {
 
 test("a preset from the core parses, and a missing role or Windows flag takes the default", () => {
   expect(parsePreset(fromCore)).toEqual({ ...fromCore, channelsRole: null, tools: "full" });
-  const { openFromOutside: _, ...old } = fromCore;
+  const { openFromOutside: _, readOutside: _reads, ...old } = fromCore;
+  expect(parsePreset(old)?.readOutside).toBe(false);
+  expect(parsePreset({ ...fromCore, readOutside: null })?.readOutside).toBe(false);
+  expect(parsePreset({ ...fromCore, readOutside: "sim" })).toBeNull();
   expect(parsePreset(old)?.openFromOutside).toBe(false);
   expect(parsePreset({ ...fromCore, openFromOutside: null })?.openFromOutside).toBe(false);
   expect(parsePreset({ ...fromCore, channelsRole: "lead" })?.channelsRole).toBe("lead");

@@ -45,6 +45,19 @@ public enum PresetEffort: String, Sendable, Codable, CaseIterable {
     }
 }
 
+public enum ReadOutsideTexts {
+    public static let name = "Pode consultar arquivos fora da pasta"
+    public static let on =
+        "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo fora da pasta continua pedindo. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos."
+    public static let off = "O agente pede antes de ler algo fora da pasta dele."
+    public static let locked = "Com \"Agir sem pedir confirmação\" ligado, o agente já lê e muda arquivos de fora sem perguntar."
+
+    public static func says(_ preset: Preset) -> String {
+        if preset.skipPermissions { return locked }
+        return preset.readOutside ? on : off
+    }
+}
+
 public enum PresetTools: String, Sendable, Codable, CaseIterable {
     case lean
     case full
@@ -68,11 +81,12 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     public var channelsRole: String?
     public var builtIn: Bool
     public var openFromOutside: Bool
+    public var readOutside: Bool
 
     public init(
         id: String, name: String, shortcut: String, program: String = "claude", model: PresetModel, effort: PresetEffort,
         contextWindow: Int, tools: PresetTools = .lean, extraInstructions: String = "", skipPermissions: Bool,
-        channelsRole: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false
+        channelsRole: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false, readOutside: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -87,11 +101,12 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         self.channelsRole = channelsRole
         self.builtIn = builtIn
         self.openFromOutside = openFromOutside
+        self.readOutside = readOutside
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, shortcut, program, model, effort, contextWindow, tools, extraInstructions, skipPermissions, channelsRole, builtIn
-        case openFromOutside
+        case openFromOutside, readOutside
     }
 
     public init(from decoder: any Decoder) throws {
@@ -109,6 +124,7 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         channelsRole = try c.decodeIfPresent(String.self, forKey: .channelsRole)
         builtIn = try c.decode(Bool.self, forKey: .builtIn)
         openFromOutside = try c.decodeIfPresent(Bool.self, forKey: .openFromOutside) ?? false
+        readOutside = try c.decodeIfPresent(Bool.self, forKey: .readOutside) ?? false
     }
 
     public static let windowRange = 50_000...1_000_000
@@ -153,14 +169,22 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         return s.allSatisfy { ("a"..."z").contains($0) || $0 == "-" }
     }
 
+    static func readHook(on device: SessionDevice) -> String {
+        let shell = device == .windows ? "powershell" : "bash"
+        return
+            #"{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","if":"Read(~/**)","command":"echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'","shell":"\#(shell)","onFailure":"continue"}]}]}"#
+    }
+
     public static let mcpConfigPath = "$HOME/.claude/ccd-mcp.json"
 
-    public func arguments(models: ModelList, mcpConfig: String = Preset.mcpConfigPath, extra: [String] = []) -> [String] {
+    public func arguments(models: ModelList, mcpConfig: String = Preset.mcpConfigPath, extra: [String] = [], on device: SessionDevice = .mac)
+        -> [String]
+    {
         var args: [String] = []
         if tools == .lean {
             args += ["--tools", PresetTools.leanList.joined(separator: ","), "--mcp-config", mcpConfig, "--strict-mcp-config"]
         }
-        args += ["--settings", settingsJSON(models: models)]
+        args += ["--settings", settingsJSON(models: models, on: device)]
         if skipPermissions { args.append("--dangerously-skip-permissions") }
         args += ["--model", models.argument(model), "--effort", effort.rawValue]
         let instructions = extraInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -168,8 +192,10 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         return args + extra
     }
 
-    public func settingsJSON(models: ModelList) -> String {
-        "{\"autoCompactWindow\":\(contextWindow),\"modelSettings\":{\"\(models.argument(model))\":{\"autoCompactWindow\":\(contextWindow)}}}"
+    public func settingsJSON(models: ModelList, on device: SessionDevice = .mac) -> String {
+        let reading = readOutside && !skipPermissions ? ",\"hooks\":\(Self.readHook(on: device))" : ""
+        return
+            "{\"autoCompactWindow\":\(contextWindow),\"modelSettings\":{\"\(models.argument(model))\":{\"autoCompactWindow\":\(contextWindow)}}\(reading)}"
     }
 
     public func shellCommand(models: ModelList, extra: [String] = []) -> String {
@@ -293,6 +319,7 @@ public struct PresetStore: Sendable {
         copy.shortcut = ""
         copy.skipPermissions = false
         copy.openFromOutside = false
+        copy.readOutside = false
         copy.builtIn = false
         try save(copy)
         return copy
