@@ -30,6 +30,7 @@ pub trait Orders: Sync {
         &self,
         action: Action,
         data: &str,
+        is_cancelled: Cancelled<'_>,
     ) -> impl Future<Output = Result<Outcome, Lost>> + Send;
 }
 

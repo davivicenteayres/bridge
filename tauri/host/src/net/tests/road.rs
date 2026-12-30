@@ -119,28 +119,65 @@ async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() 
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
     let which = serde_json::json!({"agent": AGENT}).to_string();
-    let stopped = road.order(Action::Stop, &which).await;
+    let stopped = road.order(Action::Stop, &which, &|| false).await;
     assert!(matches!(stopped, Ok(Outcome::Stopped(_))), "{stopped:?}");
 }
 
+struct Signs(TestKey, Arc<Mutex<Vec<Action>>>);
+
+impl OrderSigner for Signs {
+    async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
+        self.1.lock().unwrap().push(order.action);
+        self.0.sign(order).await
+    }
+}
+
+struct Presses(Option<TestKey>, Arc<AtomicU64>);
+
+impl Confirmer for Presses {
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        self.0.as_ref()?.confirm(what).await
+    }
+}
+
 #[tokio::test]
-async fn looking_at_one_that_controls_asks_for_the_pass_and_a_refusal_sends_nothing() {
-    for refuses in [false, true] {
+async fn the_true_order_is_signed_once_with_or_without_the_pass() {
+    for role in [Role::Controls, Role::Receives] {
         let (_here, there) = pair(true);
         let house = house_of(&there).await;
-        let endpoint = house.door(house.mac.clone()).await;
-        let address = house.address.clone();
+        house.host.set_role(role);
+        let (signed, pressed) = (Arc::default(), Arc::new(AtomicU64::new(0)));
         let which = serde_json::json!({"agent": AGENT}).to_string();
-        let key = house.key.again();
-        let stopped = if refuses {
-            let road = Road::new(endpoint, address, Vec::new(), Role::Controls, key, Nobody);
-            road.order(Action::Stop, &which).await
-        } else {
-            let finger = house.finger.again();
-            let road = Road::new(endpoint, address, Vec::new(), Role::Controls, key, finger);
-            road.order(Action::Stop, &which).await
+        let road = |finger| {
+            let key = Signs(house.key.again(), Arc::clone(&signed));
+            let finger = Presses(finger, Arc::clone(&pressed));
+            let (address, mac) = (house.address.clone(), house.mac.clone());
+            let door = house.door(mac);
+            async move { Road::new(door.await, address, Vec::new(), role, key, finger) }
         };
-        assert_eq!(stopped == Err(Lost::NotConfirmed), refuses, "{stopped:?}");
-        assert_eq!(there.did("stop"), usize::from(!refuses));
+        let signs = || {
+            let signed = signed.lock().unwrap();
+            signed
+                .iter()
+                .filter(|action| **action == Action::Stop)
+                .count()
+        };
+        let refused = road(None).await;
+        let stopped = refused.order(Action::Stop, &which, &|| false).await;
+        assert_eq!((stopped, signs()), (Err(Lost::NotConfirmed), 0));
+        let road = road(Some(house.finger.again())).await;
+        let is_past_the_box = || pressed.load(Ordering::Relaxed) == 2;
+        let stopped = road.order(Action::Stop, &which, &is_past_the_box).await;
+        assert_eq!((stopped, signs()), (Err(Lost::NeverSent), 0));
+        assert_eq!(there.did("stop"), 0);
+        for times in 1..=2 {
+            there.agent().status = Some("idle");
+            there.agent().is_listed = true;
+            let stopped = road.order(Action::Stop, &which, &|| false).await;
+            assert!(matches!(stopped, Ok(Outcome::Stopped(_))), "{stopped:?}");
+            assert_eq!((signs(), there.did("stop")), (times, times));
+        }
+        assert_eq!(pressed.load(Ordering::Relaxed), 2);
     }
 }

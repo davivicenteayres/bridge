@@ -5,7 +5,7 @@ use super::caller::{CallError, Caller, NoPiece};
 use super::{Answer, machine_of_address};
 use crate::confirm::{Need, Role};
 use crate::crossing::ledger::CrossingId;
-use crate::hands::{Far, Following, Lost, Moving, Orders, Outcome, Why};
+use crate::hands::{Cancelled, Far, Following, Lost, Moving, Orders, Outcome, Why};
 use crate::order::Action;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, OrderSigner};
@@ -47,36 +47,67 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         }
         line.as_ref().ok_or(Lost::Line)
     }
+
+    async fn look(&self, line: &mut Option<Caller>) -> Result<Answer, Lost> {
+        let caller = self.dialled(line).await;
+        let caller = caller.map_err(|_| Lost::NeverSent)?;
+        let answer = caller.act(&self.signer, Action::Agents, "").await;
+        answer.map_err(|why| never_sent(line, why))
+    }
+
+    async fn with_pass(&self, line: &mut Option<Caller>) -> Result<Option<Answer>, Lost> {
+        let answer = self.look(line).await?;
+        if answer != Answer::NeedsPass {
+            return Ok(Some(answer));
+        }
+        let caller = self.dialled(line).await.map_err(|_| Lost::NeverSent)?;
+        let passed = caller.day_pass(&self.confirmer, self.there.pass()).await;
+        match passed {
+            Ok(Answer::PassTaken) => Ok(None),
+            Ok(_) => Err(Lost::NotConfirmed),
+            Err(why) => Err(never_sent(line, why)),
+        }
+    }
 }
 
 impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S, C> {
-    async fn order(&self, action: Action, data: &str) -> Result<Outcome, Lost> {
+    async fn order(
+        &self,
+        action: Action,
+        data: &str,
+        is_cancelled: Cancelled<'_>,
+    ) -> Result<Outcome, Lost> {
         let mut line = self.line.lock().await;
-        let mut has_asked = false;
-        loop {
-            let caller = self.dialled(&mut line).await;
-            let caller = caller.map_err(|_| Lost::NeverSent)?;
-            let order = if self.there.needs(action) == Need::EachTime {
-                let (signer, confirmer) = (&self.signer, &self.confirmer);
-                caller.confirmed(signer, confirmer, action, data).await
-            } else {
-                caller.ordered(&self.signer, action, data).await
-            };
-            let order = match order {
-                Ok(order) => order,
-                Err(why) => return Err(never_sent(&mut line, why)),
-            };
-            let answer = caller.send(&order).await;
-            if has_asked || answer != Ok(Answer::NeedsPass) {
-                return heard(&mut line, answer);
-            }
-            has_asked = true;
-            match caller.day_pass(&self.confirmer, self.there.pass()).await {
-                Ok(Answer::PassTaken) => {}
-                Ok(_) => return Err(Lost::NotConfirmed),
-                Err(why) => return Err(never_sent(&mut line, why)),
-            }
+        let need = self.there.needs(action);
+        if need == Need::DayPass && action != Action::Agents {
+            self.with_pass(&mut line).await?;
         }
+        if is_cancelled() {
+            return Err(Lost::NeverSent);
+        }
+        if action == Action::Agents {
+            return match self.with_pass(&mut line).await? {
+                Some(answer) => heard(&mut line, Ok(answer)),
+                None => self
+                    .look(&mut line)
+                    .await
+                    .and_then(|answer| heard(&mut line, Ok(answer))),
+            };
+        }
+        let caller = self.dialled(&mut line).await;
+        let caller = caller.map_err(|_| Lost::NeverSent)?;
+        let order = if need == Need::EachTime {
+            let (signer, confirmer) = (&self.signer, &self.confirmer);
+            caller.confirmed(signer, confirmer, action, data).await
+        } else {
+            caller.ordered(&self.signer, action, data).await
+        };
+        let order = match order {
+            Ok(order) => order,
+            Err(why) => return Err(never_sent(&mut line, why)),
+        };
+        let answer = caller.send(&order).await;
+        heard(&mut line, answer)
     }
 }
 
@@ -87,7 +118,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
 
     async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
         let data = serde_json::to_string(moving).map_err(|_| Lost::NeverSent)?;
-        self.order(Action::Move, &data).await
+        self.order(Action::Move, &data, &|| false).await
     }
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {

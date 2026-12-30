@@ -1,10 +1,12 @@
+use std::fmt;
+
 use serde::Serialize;
 
 use crate::confirm::{Allows, confirm_text, pass_text};
 use crate::order::{Action, Nonce, signed_text};
 use crate::peers::MachineId;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Unsigned {
     pub from: MachineId,
@@ -12,6 +14,17 @@ pub struct Unsigned {
     pub action: Action,
     pub data: String,
     pub nonce: Nonce,
+}
+
+impl fmt::Debug for Unsigned {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Unsigned")
+            .field("from", &self.from)
+            .field("to", &self.to)
+            .field("action", &self.action)
+            .field("bytes", &self.data.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Unsigned {

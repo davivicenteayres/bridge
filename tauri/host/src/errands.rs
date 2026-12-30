@@ -175,7 +175,7 @@ async fn order(
     if wish.is_given_up() {
         return Ended::Cancelled;
     }
-    match road.order(action, data).await {
+    match road.order(action, data, &|| wish.is_given_up()).await {
         Ok(outcome) => Ended::Done(outcome),
         Err(Lost::Line) => Ended::Unsure,
         Err(_) if wish.is_given_up() => Ended::Cancelled,

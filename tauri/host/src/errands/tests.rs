@@ -5,8 +5,10 @@ use serde_json::{Value, json};
 use super::*;
 use crate::hands::tests::conducting::{pair, two_awake};
 use crate::hands::tests::moving::{AGENT, There};
-use crate::hands::{Following, Hands, Lost, Moving, Outcome};
-use crate::order::Action;
+use crate::hands::{Cancelled, Following, Hands, Lost, Moving, Outcome};
+use crate::link::Question;
+use crate::order::{Action, Base64Bytes, Order};
+use crate::signing::Unsigned;
 
 const HERE: MachineId = MachineId::new([1; 32]);
 const THERE: MachineId = MachineId::new([2; 32]);
@@ -20,7 +22,12 @@ impl Direct {
 }
 
 impl Orders for Direct {
-    async fn order(&self, action: Action, data: &str) -> Result<Outcome, Lost> {
+    async fn order(
+        &self,
+        action: Action,
+        data: &str,
+        _is_cancelled: Cancelled<'_>,
+    ) -> Result<Outcome, Lost> {
         self.act(action, data.to_owned()).await
     }
 }
@@ -200,4 +207,34 @@ async fn stopping_opening_and_talking_go_through_the_bridge_too() {
     let what = json!({"agents": {"on": MachineId::new([5; 32])}});
     let (_bridge, _, ended) = bridge.asks(5, what).await;
     assert_eq!(ended, json!("noRoad"));
+}
+
+#[test]
+fn what_the_person_wrote_is_in_no_printed_form() {
+    let secret = "o texto da pessoa";
+    let to = THERE;
+    let opening = json!({"on": to, "opening": {"preset": "docs", "message": secret}});
+    let saying = json!({"on": to, "saying": {"agent": AGENT, "text": secret}});
+    for what in [json!({"open": opening}), json!({"say": saying})] {
+        let wanted: Wanted = serde_json::from_value(what).unwrap();
+        assert!(!format!("{wanted:?}").contains(secret));
+    }
+    let order = Unsigned {
+        from: HERE,
+        to,
+        action: Action::Message,
+        data: secret.to_owned(),
+        nonce: Base64Bytes([1; 32]),
+    };
+    let asked = Question::SignOrder(order);
+    assert!(!format!("{asked:?}").contains(secret));
+    let order = Order {
+        to,
+        action: Action::Message,
+        data: secret.to_owned(),
+        nonce: Base64Bytes([1; 32]),
+        signature: Base64Bytes([0; 64]),
+        confirmation: None,
+    };
+    assert!(!format!("{order:?}").contains(secret));
 }

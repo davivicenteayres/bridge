@@ -97,7 +97,7 @@ pub struct OpenPreset {
     pub skips_permissions: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Opening {
     pub preset: String,
@@ -114,6 +114,16 @@ pub struct Opening {
 pub struct Saying {
     pub agent: String,
     pub text: String,
+}
+
+impl fmt::Debug for Opening {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opening")
+            .field("preset", &self.preset)
+            .field("project", &self.project)
+            .field("letters", &self.message.chars().count())
+            .finish_non_exhaustive()
+    }
 }
 
 impl fmt::Debug for Saying {
