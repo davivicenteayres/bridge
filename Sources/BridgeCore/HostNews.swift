@@ -297,7 +297,7 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let machines: [Computer]
 }
 
-public struct HostComputer: Sendable, Equatable, Decodable {
+public struct HostListed: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let name: String?
     public let system: HostAccount.System?
