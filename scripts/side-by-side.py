@@ -51,14 +51,14 @@ def look(image):
     return seen.mean[0] / 255, seen.stddev[0] / 255
 
 
-def pair(mac, windows, title, glass, font):
+def pair(mac, windows, title, glass, font, older):
     sides = [side.resize((side.width * HEIGHT // side.height, HEIGHT), Image.Resampling.LANCZOS) for side in (mac, windows)]
     left, right = (side.width for side in sides)
     joined = Image.new("RGB", (left + right + GAP * 3, HEIGHT + HEADER + GAP), BACKGROUND)
     joined.paste(sides[0], (GAP, HEADER))
     joined.paste(sides[1], (GAP * 2 + left, HEADER))
     draw = ImageDraw.Draw(joined)
-    draw.text((GAP, HEADER - 18), f"Mac · {title}", fill=INK, font=font, anchor="ls")
+    draw.text((GAP, HEADER - 18), f"Mac{older} · {title}", fill=INK, font=font, anchor="ls")
     suffix = f" · {glass}" if glass else ""
     draw.text((GAP * 2 + left, HEADER - 18), f"Windows · {title}{suffix}", fill=INK, font=font, anchor="ls")
     return joined
@@ -78,12 +78,15 @@ def wanted():
 
 
 def main():
-    if len(sys.argv) != 5:
-        fail("uso: python3 scripts/side-by-side.py <prints do Mac> <prints do Windows> <saída> <sha de 7>")
+    if len(sys.argv) not in (5, 6):
+        fail("uso: python3 scripts/side-by-side.py <prints do Mac> <prints do Windows> <saída> <sha de 7> [<sha de 7 dos prints do Mac, se for outro>]")
     mac_folder, windows_folder, out = (Path(folder) for folder in sys.argv[1:4])
     sha = sys.argv[4]
-    if not re.fullmatch("[0-9a-f]{7}", sha):
-        fail(f"o sha devia ter 7 letras de hexa, e é '{sha}'.")
+    mac_sha = sys.argv[5] if len(sys.argv) == 6 else sha
+    for one in (sha, mac_sha):
+        if not re.fullmatch("[0-9a-f]{7}", one):
+            fail(f"o sha devia ter 7 letras de hexa, e é '{one}'.")
+    older = f" ({mac_sha})" if mac_sha != sha else ""
     face = next((font for font in FONTS if Path(font).exists()), None)
     if face is None:
         fail(f"não achei a letra dos títulos: {', '.join(FONTS)}")
@@ -96,7 +99,7 @@ def main():
         name = f"{infix}{section}-{theme}{colors}-{sha}.png"
         images = []
         for side, path in (
-            ("Mac", mac_folder / f"bridge-mac-{section}-{theme}{colors}-{sha}.png"),
+            ("Mac", mac_folder / f"bridge-mac-{section}-{theme}{colors}-{mac_sha}.png"),
             (label, windows_folder / f"bridge-windows-{name}"),
         ):
             image = load(path)
@@ -109,7 +112,7 @@ def main():
             looks[side, section, theme + colors] = mean
             images.append(image)
         if len(images) == 2:
-            pair(*images, title, GLASSES.get(glass), font).save(out / f"pair-{name}")
+            pair(*images, title, GLASSES.get(glass), font, older).save(out / f"pair-{name}")
             made.append(f"pair-{name}")
     for side in ["Mac", "Windows", *(f"Windows {glass}" for glass in GLASSES)]:
         for section in SECTIONS:
