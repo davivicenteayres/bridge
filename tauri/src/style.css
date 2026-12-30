@@ -862,6 +862,12 @@ dialog > .window-buttons {
   margin-left: auto;
 }
 
+/* Only the cards in sight are laid out when the tab opens. */
+.card.settings {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
 .settings h2 {
   font-size: var(--text-headline);
   font-weight: 600;
@@ -2018,11 +2024,16 @@ dialog > .window-buttons {
   width: 100%;
 }
 
-.folder-buttons {
+.rows .folder-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.rows .folder-buttons {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex: none;
   gap: 8px;
+  margin-left: auto;
 }
 
 .message-balloon {
