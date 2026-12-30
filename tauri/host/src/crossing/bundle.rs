@@ -13,6 +13,7 @@ const HEADER: &[u8] = b"kiwibridge-crossing-v1\n";
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 6;
 const LONGEST_PATH: usize = 400;
+const LEFT_BY_THE_FINDER: &str = ".DS_Store";
 const BLOCK: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +74,15 @@ pub fn total_of(file: &Path) -> Result<Total, BundleError> {
 }
 
 pub fn unpack(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
+    new_folder(folder)?;
+    let opened = open_into(bundle, folder);
+    if opened.is_err() {
+        fs::remove_dir_all(folder)?;
+    }
+    opened
+}
+
+fn open_into(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
     let size = fs::metadata(bundle)?.len();
     let mut reader = BufReader::new(File::open(bundle)?);
     let mut header = [0; HEADER.len()];
@@ -127,6 +137,16 @@ pub fn unpack(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
     Ok(())
 }
 
+fn new_folder(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)
+}
+
 pub fn new_file(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -168,6 +188,9 @@ fn gather(
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let kind = entry.file_type()?;
+        if kind.is_file() && entry.file_name() == LEFT_BY_THE_FINDER {
+            continue;
+        }
         let name = entry.file_name().into_string();
         above.push(name.map_err(|_| BundleError::NotOurs)?);
         if kind.is_dir() && above.len() < MAX_DEPTH {

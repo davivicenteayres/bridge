@@ -13,7 +13,6 @@ impl Folder {
         let name = format!("bridge-host-bundle-{}-{number}", std::process::id());
         let folder = Self(std::env::temp_dir().join(name));
         fs::create_dir_all(folder.at("from/beside/subagents")).unwrap();
-        fs::create_dir_all(folder.at("to")).unwrap();
         folder
     }
 
@@ -55,6 +54,7 @@ fn the_talk_and_what_is_beside_it_arrive_the_same() {
     folder.write("from/talk.jsonl", &talk);
     folder.write("from/beside/subagents/um dois.jsonl", b"sub");
     folder.write("from/beside/vazio.txt", b"");
+    folder.write("from/beside/.DS_Store", b"finder");
     let total = folder.pack().unwrap();
     assert_eq!(total_of(&folder.at("bundle")).unwrap(), total);
     let incoming = Incoming::at(&folder.at("incoming"), total).unwrap();
@@ -71,6 +71,7 @@ fn the_talk_and_what_is_beside_it_arrive_the_same() {
     let sub = fs::read(folder.at("to/beside/subagents/um dois.jsonl"));
     assert_eq!(sub.unwrap(), b"sub");
     assert_eq!(fs::read(folder.at("to/beside/vazio.txt")).unwrap(), b"");
+    assert!(!folder.at("to/beside/.DS_Store").exists());
 }
 
 #[test]
@@ -140,6 +141,7 @@ fn no_name_in_a_bundle_leaves_its_folder() {
         );
         let told = unpack(&folder.at("bundle"), &folder.at("to"));
         assert!(matches!(told, Err(BundleError::NotOurs)), "{name:?}");
+        assert!(!folder.at("to").exists());
     }
 }
 
@@ -170,6 +172,7 @@ fn a_bundle_cut_short_repeated_or_of_something_else_is_refused() {
         folder.write("bundle", &bytes);
         let told = unpack(&folder.at("bundle"), &folder.at("to"));
         assert!(matches!(told, Err(BundleError::NotOurs)), "{bytes:?}");
+        assert!(!folder.at("to").exists());
     }
 }
 
@@ -185,6 +188,9 @@ fn a_link_beside_the_talk_is_never_followed_and_the_files_are_only_of_the_person
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o600);
+    unpack(&folder.at("bundle"), &folder.at("to")).unwrap();
+    let mode = fs::metadata(folder.at("to")).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
     fs::remove_file(folder.at("bundle")).unwrap();
     symlink("/etc/hosts", folder.at("from/beside/atalho")).unwrap();
     assert!(matches!(folder.pack(), Err(BundleError::NotOurs)));

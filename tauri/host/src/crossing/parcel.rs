@@ -56,7 +56,8 @@ impl Incoming {
         if piece.is_empty() || piece.len() > PIECE || now > self.total.bytes {
             return Err(PieceError::TooMuch);
         }
-        let mut file = OpenOptions::new().append(true).open(&self.file)?;
+        let mut file = OpenOptions::new().write(true).open(&self.file)?;
+        file.seek(SeekFrom::Start(have))?;
         if let Err(why) = file.write_all(piece) {
             file.set_len(have)?;
             return Err(why.into());
@@ -65,7 +66,10 @@ impl Incoming {
     }
 
     pub fn check(&self) -> Result<(), PieceError> {
-        File::open(&self.file)?.sync_all()?;
+        OpenOptions::new()
+            .write(true)
+            .open(&self.file)?
+            .sync_all()?;
         match total_of(&self.file) {
             Ok(total) if total == self.total => Ok(()),
             Ok(_) => {
