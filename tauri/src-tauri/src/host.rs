@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
+use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -13,6 +14,31 @@ const MOST_KEPT: usize = 256;
 struct Screen {
     channel: Option<Channel<Told>>,
     kept: Vec<Told>,
+}
+
+#[cfg(windows)]
+use bridge_win_sys::open_page;
+
+#[cfg(not(windows))]
+fn open_page(_: &str) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+fn opened(told: Told) -> Told {
+    match told {
+        Told::Opens { errand, ref url } => match open_page(url) {
+            Ok(()) => told,
+            Err(why) => {
+                log::write(
+                    Level::Error,
+                    Area::Elo,
+                    &format!("a página do login não abriu: {why}"),
+                );
+                Told::PageRefused { errand }
+            }
+        },
+        _ => told,
+    }
 }
 
 impl Screen {
@@ -43,6 +69,7 @@ fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
 pub struct Host {
     keeper: Option<Arc<HostKeeper>>,
     screen: Arc<Mutex<Screen>>,
+    has_accounts: bool,
 }
 
 impl Host {
@@ -50,24 +77,32 @@ impl Host {
         Self {
             keeper: None,
             screen: Arc::default(),
+            has_accounts: false,
         }
     }
 
     pub fn at(bridge_folder: &Path) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
         let program = std::env::current_exe().ok();
+        let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
+        let has_accounts = accounts.is_some();
         let keeper = program.as_deref().and_then(Path::parent).map(|beside_us| {
             let says = Arc::new(|line: &str| log::write(Level::Info, Area::Elo, line));
             let open = beside(beside_us.to_owned(), says);
             let hears = Arc::clone(&screen);
             let folder = bridge_folder.join("computers");
-            let keeper = HostKeeper::new(folder, Pace::default(), open, move |told| {
+            let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
+                let told = opened(told);
                 held(&hears).hear(told);
             });
             keeper.wake();
             Arc::new(keeper)
         });
-        Self { keeper, screen }
+        Self {
+            keeper,
+            screen,
+            has_accounts,
+        }
     }
 
     pub fn stop(&self) {
@@ -107,4 +142,32 @@ pub fn host_cancel(host: State<'_, Host>, errand: u64) {
     if let Some(keeper) = &host.keeper {
         keeper.cancel(errand);
     }
+}
+
+#[tauri::command]
+pub fn host_typed(host: State<'_, Host>, errand: u64, number: String) -> Result<(), Unasked> {
+    let keeper = host.keeper.as_ref().ok_or(Unasked::NotOpen)?;
+    keeper.typed(errand, &number)
+}
+
+#[tauri::command]
+pub fn host_watched(host: State<'_, Host>, is_watched: bool) {
+    if let Some(keeper) = &host.keeper {
+        keeper.watch(is_watched);
+    }
+}
+
+#[tauri::command]
+pub fn host_accounts(host: State<'_, Host>) -> bool {
+    host.has_accounts && host.keeper.is_some()
+}
+
+#[tauri::command]
+pub fn open_provider(with: &str) -> Result<(), String> {
+    let page = match with {
+        "github" => "https://github.com/settings/security",
+        "google" => "https://myaccount.google.com/security",
+        _ => return Err("não conheço essa conta.".to_owned()),
+    };
+    open_page(page).map_err(|why| why.to_string())
 }

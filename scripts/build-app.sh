@@ -25,12 +25,15 @@ cp Resources/menubar.png Resources/menubar@2x.png Resources/demo-story.json Reso
 [ -s "$APP/Contents/Resources/text-sizes.json" ] || { echo "build-app: os tamanhos do texto não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/host-phrases.json" ] || { echo "build-app: as frases dos outros computadores não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/first-open.json" ] || { echo "build-app: as cores da primeira abertura não entraram no .app" >&2; exit 1; }
+ACCOUNTS=${KIWIBRIDGE_ACCOUNTS:-}
+case $ACCOUNTS in *[!a-z0-9.:/-]*) echo "build-app: KIWIBRIDGE_ACCOUNTS tem de ser https://servidor" >&2; exit 1 ;; esac
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>com.kiwiinit.kiwibridge</string>
+  ${ACCOUNTS:+<key>KBAccounts</key><string>$ACCOUNTS</string>}
   <key>CFBundleName</key><string>Bridge</string>
   <key>CFBundleDisplayName</key><string>Bridge</string>
   <key>CFBundleExecutable</key><string>KiwiBridge</string>

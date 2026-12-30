@@ -84,15 +84,7 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
-    private func openLog() {
-        let file = LogFile()
-        try? FileManager.default.createDirectory(at: file.folder, withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: file.url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([file.url])
-        } else {
-            NSWorkspace.shared.open(file.folder)
-        }
-    }
+    private func openLog() { LogFile().show() }
 }
 
 struct SettingsCard<Content: View>: View {
@@ -216,6 +208,17 @@ struct EloKeysRows: View {
         }
         if let notice = model.eloNotice, model.pairCard == nil {
             Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension LogFile {
+    @MainActor func show() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(folder)
         }
     }
 }

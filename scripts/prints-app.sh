@@ -41,7 +41,7 @@ shoot() {
     cat "$log" >&2
     exit 1
   fi
-  sleep 5
+  sleep "${SHOT_WAIT:-5}"
   if ! kill -0 "$pid" 2>/dev/null; then
     echo "prints-app: o app fechou sozinho na aba $section ($theme$extra). O que ele escreveu:" >&2
     cat "$log" >&2
@@ -102,6 +102,26 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
+for word in hub hubOther hubFull hubForget hubForgot startAgain startAgainAll; do
+  shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+shoot bridge light "bridge-mac-computer-hubFull-light-$sha.png" --demo-computer hubFull --demo-narrow
+for word in joinNumbers joinConfirm joinTheirs joinDone joinWrong joinUnsure; do
+  shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+for word in joinNumbers joinWrong; do
+  shoot bridge light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
+done
+SHOT_WAIT=1 shoot bridge dark "bridge-mac-computer-join-$sha.png" --demo-computer join --demo-narrow
+SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
+SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring --demo-text-size maximo
+for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto enter enterOther enterSwitched; do
+  shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+for word in profile profileMarked; do
+  shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
+done
+shoot profile light "bridge-mac-computer-profile-maximo-$sha.png" --demo-computer profile --demo-narrow --demo-text-size maximo
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp

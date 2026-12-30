@@ -30,7 +30,8 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
-import { ponteHeading, quickLine } from "./ponteHeading.ts";
+import { macState, type Home } from "../ponte/hub.ts";
+import { ponteHeading, timeLine } from "./ponteHeading.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
 import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
 import {
@@ -207,6 +208,8 @@ export function BridgeTab({
   mode = null,
   asks = noTrayAsks,
   dayEnd = null,
+  renderHub = null,
+  other: another = null,
 }: {
   here: Here;
   demo: Demo;
@@ -217,6 +220,8 @@ export function BridgeTab({
   mode?: WindowsModeControl | null;
   asks?: TrayAsks;
   dayEnd?: DayEnd | null;
+  renderHub?: ((home: Home) => ReactNode) | null;
+  other?: ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -255,33 +260,50 @@ export function BridgeTab({
   return (
     <Page title={heading.title} lines={[{ text: heading.line }]}>
       {computer === "windows" && mac ? <StuckCards cards={mac.stuck} /> : null}
-      <div className="stage">
-        <PlaceCard place={mine.place} here note={mine.note} />
-        <div className="crossing">
-          {button ? (
-            <button
-              type="button"
-              className="capsule primary big"
-              disabled={!canBring}
-              onClick={() => moves.run("toWindows", comingIds)}
-            >
-              {button}
-            </button>
+      {renderHub?.({
+        name: computerName(there),
+        drawn: there === "mac" ? "note" : "desk",
+        ...macState(
+          computer === "windows" ? mac : { link: "live", noAnswer: false },
+          therePlace?.agents.length ?? 0,
+        ),
+      })}
+      {another === null ? (
+        <div className="stage">
+          <PlaceCard place={mine.place} here note={mine.note} />
+          <div className="crossing">
+            {button ? (
+              <button
+                type="button"
+                className="capsule primary big"
+                disabled={!canBring}
+                onClick={() => moves.run("toWindows", comingIds)}
+              >
+                {button}
+              </button>
+            ) : null}
+            <MoveNoteLine moves={moves} />
+            {button && !moves.running ? (
+              <p className="secondary small">{timeLine(coming.length)}</p>
+            ) : null}
+            {staying.map((agent) => (
+              <p key={agent.name} className="secondary small">
+                {stayLine(agent, there)}
+              </p>
+            ))}
+            {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
+          </div>
+          {therePlace ? (
+            <PlaceCard place={therePlace} here={false} note={fromMac?.note ?? null} />
           ) : null}
-          <MoveNoteLine moves={moves} />
-          {button && !moves.running ? <p className="secondary small">{quickLine}</p> : null}
-          {staying.map((agent) => (
-            <p key={agent.name} className="secondary small">
-              {stayLine(agent, there)}
-            </p>
-          ))}
-          {computer === "windows" ? windowsButtons(countOf(sessions, mine.place)) : null}
         </div>
-        {therePlace ? (
-          <PlaceCard place={therePlace} here={false} note={fromMac?.note ?? null} />
-        ) : null}
-      </div>
-      {computer === "windows" && dayEnd ? (
+      ) : (
+        <>
+          <MoveNoteLine moves={moves} />
+          {another}
+        </>
+      )}
+      {computer === "windows" && dayEnd && another === null ? (
         <DayEndCard
           facts={dayEndFacts(mine.place, fromMac ? therePlace : undefined, mode, moves.can("park"))}
           dayEnd={dayEnd}
@@ -296,10 +318,14 @@ export function LiveBridgeTab({
   here,
   demo,
   asks = noTrayAsks,
+  renderHub = null,
+  other: another = null,
 }: {
   here: Here;
   demo: Demo;
   asks?: TrayAsks;
+  renderHub?: ((home: Home) => ReactNode) | null;
+  other?: ReactNode;
 }) {
   const mac = useSharedMacView();
   const { agents } = useAgents();
@@ -315,6 +341,8 @@ export function LiveBridgeTab({
       moves={moves}
       mode={mode}
       dayEnd={dayEnd}
+      renderHub={renderHub}
+      other={another}
     />
   );
 }

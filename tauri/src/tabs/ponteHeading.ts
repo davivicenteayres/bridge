@@ -12,7 +12,8 @@ export type PonteState = {
   there: number;
 };
 
-export const quickLine = "Leva menos de 1 minuto. Ninguém perde o que estava fazendo.";
+export const timeLine = (agents: number): string =>
+  `${agents === 1 ? "Costuma levar menos de 1 minuto." : "Um de cada vez, cerca de 1 minuto cada um."} Ninguém perde o que estava fazendo.`;
 
 export function ponteHeading({
   mac,

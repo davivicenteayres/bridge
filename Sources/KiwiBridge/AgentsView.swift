@@ -176,7 +176,7 @@ struct ComputerSection: View {
                         .scaledFont(.caption) { $0.bold() }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
-                        .foregroundStyle(.live)
+                        .foregroundStyle(.liveText)
                         .background(.live.opacity(0.14), in: .capsule)
                 }
                 Spacer(minLength: 0)

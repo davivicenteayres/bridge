@@ -61,6 +61,7 @@ struct Tone: ShapeStyle {
             guard let text = environment.palette.tones?.decideText else { return Color(hex: 0x9A3F00) }
             return Color(ThemeRGBA(red: text.red * 0.88, green: text.green * 0.88, blue: text.blue * 0.88, alpha: text.alpha))
         }
+        if name == .liveText, environment.colorScheme == .light, environment.palette.tones == nil { return Color(hex: 0x17692C) }
         return environment.palette[name]
     }
 }
@@ -69,6 +70,16 @@ struct ChannelsTint: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color {
         Color(hex: environment.colorScheme == .dark ? 0xC4B5FD : 0x43298F)
     }
+}
+
+struct QuietText: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.palette.tones.map { Color($0.ink2) } ?? Color.primary.opacity(0.78)
+    }
+}
+
+extension ShapeStyle where Self == QuietText {
+    static var quietText: QuietText { QuietText() }
 }
 
 extension ShapeStyle where Self == ChannelsTint {

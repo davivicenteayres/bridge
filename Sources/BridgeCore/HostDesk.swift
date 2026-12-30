@@ -6,6 +6,8 @@ public protocol HostDesk: Sendable {
     func number() async -> UInt64
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked)
     func cancel(_ errand: UInt64) async
+    func typed(_ number: String, for errand: UInt64) async -> Bool
+    func watch(_ isWatched: Bool) async
 }
 
 extension HostKeeper: HostDesk {}
@@ -33,6 +35,10 @@ public actor DemoHostDesk: HostDesk {
     public func ask(_ request: HostRequest, as errand: UInt64) {
         going[errand] = Task { await self.play(request, errand) }
     }
+
+    public func typed(_ number: String, for errand: UInt64) -> Bool { going[errand] != nil }
+
+    public func watch(_ isWatched: Bool) {}
 
     public func cancel(_ errand: UInt64) {
         guard let task = going.removeValue(forKey: errand) else { return }

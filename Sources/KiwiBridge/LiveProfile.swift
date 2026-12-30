@@ -1,0 +1,209 @@
+import BridgeCore
+import SwiftUI
+
+struct EnterView: View {
+    static let inBrowser = "Termine de entrar no navegador. Esta tela espera por você."
+
+    let login: AccountModel.Login?
+    var hasLeftOld: Bool?
+    let enter: (HostProvider) -> Void
+    let giveUp: () -> Void
+    let change: () -> Void
+    let openLog: () -> Void
+    @State private var isChanging = false
+
+    static func leftOld(_ hasLeft: Bool) -> String {
+        (hasLeft ? "" : "O servidor não respondeu, e ele ainda aparece na conta antiga. ")
+            + "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
+    }
+
+    private var failure: (HostProvider, LoginFailure)? {
+        if case .failed(let provider, let failure) = login { (provider, failure) } else { nil }
+    }
+
+    private var says: [String] {
+        switch login {
+        case nil: []
+        case .asking(let provider): ["Abrindo o \(AccountOwner(name: "", provider: provider).site)…"]
+        case .browser: [Self.inBrowser]
+        case .failed(let provider, let failure): failure.lines(provider)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
+            if let hasLeftOld {
+                card {
+                    Text("Este computador saiu da conta antiga").scaledFont(.headline)
+                    Text(Self.leftOld(hasLeftOld))
+                }
+            }
+            card {
+                Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
+                ForEach(says, id: \.self) { Text($0) }
+                HStack(spacing: 8) {
+                    if login == nil || failure != nil {
+                        GrowingButton("Entrar com GitHub") { enter(.github) }
+                        GrowingButton("Entrar com Google") { enter(.google) }
+                    } else {
+                        GrowingButton("Cancelar", action: giveUp)
+                    }
+                    if failure?.1.why == .said(.inAnotherAccount) { GrowingButton("Trocar de conta…") { isChanging = true } }
+                    if failure?.1.mayNeedTheLog == true { GrowingButton("Abrir o log", action: openLog) }
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .preference(key: QuietFooter.self, value: true)
+        .sheet(isPresented: $isChanging) {
+            ProfileSheet(
+                ask: .change, profile: nil,
+                acts: ProfileActs(rename: { _ in }, leave: {}, change: change, remove: { _ in }, delete: {}, keep: {}, openSite: {})
+            ) {}
+        }
+    }
+
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10, content: content)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardGlass(in: .rect(cornerRadius: 20))
+    }
+}
+
+struct LiveProfile: View {
+    let host: HostModel
+    let account: AccountModel
+
+    private var owner: AccountOwner { account.owner ?? AccountOwner(name: "", provider: .github) }
+
+    private var problem: String? {
+        if let problem = account.problem { return problem.line }
+        guard case .failed(let provider, let failure) = account.login else { return nil }
+        return failure.lines(provider).joined(separator: " ")
+    }
+
+    private var busy: String? {
+        account.isInBrowser ? EnterView.inBrowser : account.doing == nil ? nil : "Falando com o servidor…"
+    }
+
+    var body: some View {
+        content
+            .task { account.look() }
+            .sheet(isPresented: Binding(get: { account.hasRemoved && account.account != nil }, set: { if !$0 { account.dismiss() } })) {
+                if let seen = account.account {
+                    ProfileSheet(ask: .removed, profile: profile(seen), acts: acts) {}
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let seen = account.account {
+            ProfileView(profile: profile(seen), acts: acts, problem: problem, busy: busy)
+        } else if account.isIn == false {
+            EnterView(
+                login: account.login, hasLeftOld: account.hasLeftOld, enter: account.enter, giveUp: account.giveUpLogin,
+                change: { account.act(.switchAccount) }, openLog: { LogFile().show() })
+        } else {
+            PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
+        }
+    }
+
+    private func profile(_ seen: HostAccount) -> AccountProfile {
+        AccountProfile(account: seen, computers: host.computers, owner: owner)
+    }
+
+    private var acts: ProfileActs {
+        ProfileActs(
+            rename: account.rename, leave: { account.act(.logout) }, change: { account.act(.switchAccount) }, remove: { account.act(.wasNotMe(number: $0)) },
+            delete: { account.act(.deleteAccount(with: owner.provider)) }, keep: { account.act(.cancelDeletion) },
+            openSite: {
+                let page = owner.provider == .github ? "https://github.com/settings/security" : "https://myaccount.google.com/security"
+                if let page = URL(string: page) { NSWorkspace.shared.open(page) }
+            })
+    }
+}
+
+struct LivePonte: View {
+    let host: HostModel
+    let account: AccountModel
+    let profile: () -> Void
+    @State private var chosen = ComputerHub.home
+    @State private var isAsking = false
+
+    private var known: [HostComputer] { host.computers.filter { !$0.waiting } }
+
+    var body: some View {
+        if let by = account.forgotYou.first, isAsking || account.joining?.wasForgotten == true {
+            let isAll = host.computers.allSatisfy { account.forgotYou.contains($0.machine) }
+            StartAgainView(
+                name: account.names[by], isAll: isAll, problem: account.problem?.line, isBusy: account.doing != nil,
+                forget: {
+                    account.act(.forget(by))
+                    if !isAll { leave() }
+                }, start: { account.act(.startAgain) }, close: leave)
+        } else if let joining = account.joining {
+            JoinView(joining: joining, name: name(joining), acts: acts(joining))
+        } else {
+            BridgeView(
+                hub: HubAround(
+                    host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
+                    notices: account.forgottenLines + ComputerHub.reachLines(host.reach, among: host.computers, since: account.since),
+                    forget: { account.act(.forget($0)) }
+                ) {
+                    if !account.forgotYou.isEmpty {
+                        isAsking = true
+                    } else if account.isIn == true {
+                        account.join()
+                    } else {
+                        profile()
+                    }
+                }
+            )
+            .task { account.look() }
+            .task {
+                for await _ in NotificationCenter.default.notifications(named: NSApplication.didChangeOcclusionStateNotification).map({ _ in }) {
+                    host.watchAll(isInSight)
+                }
+            }
+            .onAppear { host.watchAll(isInSight) }
+            .onDisappear { host.watchAll(false) }
+            .task(id: known.map(\.id)) { for computer in known { host.look(at: computer) } }
+        }
+    }
+
+    private var isInSight: Bool { NSApplication.shared.occlusionState.contains(.visible) }
+
+    private func leave() {
+        isAsking = false
+        account.closeJoining()
+    }
+
+    private func machine(_ joining: Joining) -> HostMachine? {
+        if case .joined(let machine) = joining { machine } else { nil }
+    }
+
+    private func name(_ joining: Joining) -> String? {
+        machine(joining).flatMap { machine in host.computers.first { $0.machine == machine } }.map(ComputerHub.name)
+    }
+
+    private func acts(_ joining: Joining) -> JoinActs {
+        JoinActs(
+            send: account.type,
+            again: {
+                account.closeJoining()
+                account.join()
+            }, close: account.closeJoining,
+            account: {
+                account.closeJoining()
+                profile()
+            },
+            openAgent: {
+                if let machine = machine(joining) { chosen = machine.text }
+                account.closeJoining()
+            }, rename: { _ in })
+    }
+}

@@ -997,7 +997,24 @@ if ($Demo) {
       @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
-      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" }
+      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
+      @{ Word = "hub"; Says = "Juntar computador" },
+      @{ Word = "hubOther"; Says = "docs-b2" },
+      @{ Word = "hubFull"; Says = "Loja" },
+      @{ Word = "hubForget"; Says = "Vai vender ou dar" },
+      @{ Word = "hubForgot"; Says = "foi esquecido" },
+      @{ Word = "startAgain"; Says = "do zero" },
+      @{ Word = "joinNumbers"; Says = "no outro" },
+      @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
+      @{ Word = "joinWrong"; Says = "pode estar no meio" },
+      @{ Word = "profile"; Says = "Computadores nesta conta" },
+      @{ Word = "profileMarked"; Says = "Quem pediu foi" },
+      @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
+      @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
+      @{ Word = "profilePhoto"; Says = "Tirar a foto" },
+      @{ Word = "enter"; Says = "Entrar com GitHub" },
+      @{ Word = "enterOther"; Says = "outra conta" },
+      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {
@@ -1009,6 +1026,23 @@ if ($Demo) {
     finally {
       if (-not $ponte.HasExited) { & taskkill /PID $ponte.Id /T /F | Out-Null }
     }
+  }
+  $tight = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFull", "--demo-text-size", "maximo")
+  try {
+    $bring = "Trazer o @exp pra c$([char]0xE1)"
+    $page = Wait-Page $tight { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_.Contains("batem") }).Count -gt 0 } "com seis computadores e um aviso, no texto Máximo"
+    $box = Set-ShotFrame $tight "com seis computadores e um aviso, no texto Máximo" 916 600
+    Save-Screen (Join-Path $shots "bridge-windows-computer-hubFull-maximo-900-$sha.png") $box
+    if (-not $page.Ready) { Fail-Page $page "com seis computadores e um aviso, no texto Máximo, a Ponte devia dizer '$bring' e o aviso dos relógios. O que ela diz: $($page.Texts -join ' | ')" }
+    $button = Find-Named $tight $bring
+    if ($null -eq $button) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia estar à vista sem rolar." }
+    if ($null -ne $box) {
+      $low = $button.Current.BoundingRectangle.Bottom
+      if ($low -gt $box.Bottom - 75) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia acabar acima do esmaecido do rodapé, e acaba em $low numa janela que acaba em $($box.Bottom)." }
+    }
+  }
+  finally {
+    if (-not $tight.HasExited) { & taskkill /PID $tight.Id /T /F | Out-Null }
   }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {

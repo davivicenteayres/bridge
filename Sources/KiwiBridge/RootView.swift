@@ -2,7 +2,7 @@ import BridgeCore
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case agents, bridge, presets, requests, history, settings
+    case agents, bridge, presets, requests, history, settings, profile
     var id: Self { self }
 
     var title: String {
@@ -13,8 +13,11 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .requests: "Pedidos"
         case .history: "Histórico"
         case .settings: "Ajustes"
+        case .profile: "Perfil"
         }
     }
+
+    static func shown(hasProfile: Bool) -> [AppTab] { allCases.filter { hasProfile || $0 != .profile } }
 
     init?(argument: String) {
         switch argument {
@@ -25,16 +28,19 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     static var fromArguments: AppTab {
         let args = CommandLine.arguments
-        guard let i = args.firstIndex(of: "--section"), i + 1 < args.count else { return .agents }
-        return AppTab(argument: args[i + 1]) ?? .agents
+        if ProfileDemo.asked != nil { return .profile }
+        guard let i = args.firstIndex(of: "--section"), i + 1 < args.count, let tab = AppTab(argument: args[i + 1]) else { return .agents }
+        return tab == .profile ? .agents : tab
     }
 }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
+    @Environment(HostModel.self) private var host: HostModel?
     @State private var tab = AppTab.fromArguments
     @State private var leavingTo: AppTab?
+    @State private var quietFooter = false
     @AppStorage(AutoAccept.key) private var acceptsAlone: Bool?
     @State private var askedInDemo = !CommandLine.arguments.contains("--demo-ask")
     @State private var scroll = ScrollPosition(edge: .top)
@@ -65,11 +71,26 @@ struct RootView: View {
                 Group {
                     switch tab {
                     case .agents: AgentsView()
-                    case .bridge: if model.isDemo, HostPanelDemo.isWanted { HostPanelDemo() } else { BridgeView() }
+                    case .bridge:
+                        if model.isDemo, let hub = ComputersHubDemo.asked {
+                            ComputersHubDemo(hub)
+                        } else if model.isDemo, HostPanelDemo.isWanted {
+                            HostPanelDemo()
+                        } else if let host, let account = host.account {
+                            LivePonte(host: host, account: account) { choose(.profile) }
+                        } else {
+                            BridgeView()
+                        }
                     case .presets: PresetsView(model: model)
                     case .requests: RequestsView()
                     case .history: HistoryView()
                     case .settings: SettingsView()
+                    case .profile:
+                        if let demo = ProfileDemo.asked {
+                            ProfileDemo(demo: demo)
+                        } else if let host, let account = host.account {
+                            LiveProfile(host: host, account: account)
+                        }
                     }
                 }
                 .padding(.horizontal, 32)
@@ -98,10 +119,11 @@ struct RootView: View {
                 }
             }
             .scrollEdgeEffectHidden()
+            .onPreferenceChange(QuietFooter.self) { [$quietFooter] in $quietFooter.wrappedValue = $0 }
             .mask { EdgeFade() }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusFooter()
+            StatusFooter(isQuiet: quietFooter)
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
                 .contentShape(.rect)
@@ -138,7 +160,7 @@ struct RootView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge)
+                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, letter: letter)
             }
             ToolbarItem {
                 Button {
@@ -153,6 +175,11 @@ struct RootView: View {
                 .help("Olhar os computadores agora")
             }
         }
+    }
+
+    private var letter: String? {
+        if let demo = ProfileDemo.asked { return demo.rawValue.hasPrefix("enter") ? "" : DemoProfile.owner.letter }
+        return host?.account.map { $0.isIn == false ? "" : $0.owner?.letter ?? "" }
     }
 
     private func choose(_ next: AppTab) {
@@ -189,14 +216,16 @@ struct RootView: View {
 struct TabStrip: View {
     @Binding var selection: AppTab
     let badge: (AppTab) -> Int
+    var letter: String?
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
+            ForEach(Array(AppTab.shown(hasProfile: letter != nil).enumerated()), id: \.element) { index, tab in
                 Button {
                     withAnimation(.smooth(duration: 0.2)) { selection = tab }
                 } label: {
                     HStack(spacing: 6) {
+                        if tab == .profile, let letter { Face(letter: letter) }
                         Text(tab.title)
                             .fontWeight(.semibold)
                             .hidden()
@@ -248,14 +277,15 @@ struct PageHeader: View {
 
 struct StatusFooter: View {
     @Environment(AppModel.self) private var model
+    var isQuiet = false
 
     var body: some View {
         HStack(spacing: 8) {
             if model.isDemo {
                 Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
             }
-            Text(line).scaledFont(.caption).foregroundStyle(.secondary)
-            if let status = model.status {
+            if !isQuiet { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
+            if !isQuiet, let status = model.status {
                 Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)

@@ -11,8 +11,19 @@ import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
-import { HostNotices } from "./host/HostPanel.tsx";
-import { DemoPonte, hostStore, parseDemoComputer, type DemoComputer } from "./host/live.tsx";
+import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
+import { isJoinWord } from "./ponte/DemoJoin.tsx";
+import { LivePonte } from "./ponte/LivePonte.tsx";
+import { demoName, DemoProfile, isProfileWord } from "./profile/DemoProfile.tsx";
+import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
+import { HostNotices, useHost } from "./host/HostPanel.tsx";
+import {
+  accountStore,
+  DemoPonte,
+  hostStore,
+  parseDemoComputer,
+  type DemoComputer,
+} from "./host/live.tsx";
 import { asksBefore, drafts } from "./presets/drafts.ts";
 import { LeaveDrafts } from "./presets/LeaveDrafts.tsx";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
@@ -46,6 +57,8 @@ function Content({
   marked,
   asks,
   demoComputer,
+  hasAccounts,
+  onProfile,
 }: {
   tab: TabId;
   here: Here;
@@ -54,12 +67,28 @@ function Content({
   marked: string | null;
   asks: TrayAsks;
   demoComputer: DemoComputer | null;
+  hasAccounts: boolean;
+  onProfile: () => void;
 }) {
+  const { computers } = useHost(hostStore);
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      if (demoComputer !== null) return <DemoPonte word={demoComputer} />;
+      if (isHubWord(demoComputer) || isJoinWord(demoComputer))
+        return <DemoHub here={here} asks={asks} word={demoComputer} />;
+      if (demoComputer !== null && !isProfileWord(demoComputer))
+        return <DemoPonte word={demoComputer} />;
+      if (hasAccounts)
+        return (
+          <LivePonte
+            here={here}
+            asks={asks}
+            hosts={hostStore}
+            accounts={accountStore}
+            onProfile={onProfile}
+          />
+        );
       return (
         <>
           <HostNotices store={hostStore} className="host-notices" />
@@ -74,6 +103,15 @@ function Content({
       return <HistoryTab here={here} />;
     case "settings":
       return <SettingsTab here={here} link={link} />;
+    case "profile":
+      if (isProfileWord(demoComputer)) return <DemoProfile here={here} word={demoComputer} />;
+      return hasAccounts ? (
+        <LiveProfile
+          store={accountStore}
+          computers={computers}
+          here={hereComputer(here) ?? "windows"}
+        />
+      ) : null;
   }
 }
 
@@ -86,6 +124,7 @@ export function Shell({
   focus = null,
   asks = noTrayAsks,
   demoComputer = null,
+  hasAccounts = false,
 }: {
   here: Here;
   link?: EloLinkState | null;
@@ -95,6 +134,7 @@ export function Shell({
   focus?: BuildFocus | null;
   asks?: TrayAsks;
   demoComputer?: DemoComputer | null;
+  hasAccounts?: boolean;
 }) {
   const [open, setOpen] = useState(() => opening(start, focus !== null));
   if (start !== open.start) setOpen(arrived(open, start));
@@ -116,6 +156,9 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
+  const { owner, isIn } = useAccount(accountStore);
+  const isDemoProfile = isProfileWord(demoComputer);
+  const hasProfile = isDemoProfile || hasAccounts;
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
   const waiting = waitingBuilds(useSharedMacView());
@@ -130,14 +173,14 @@ export function Shell({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (covered || leaving !== null) return;
-      const next = tabForKeys(event, mac);
+      const next = tabForKeys(event, mac, hasProfile);
       if (!next) return;
       event.preventDefault();
       choose(next);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, covered, leaving, choose]);
+  }, [mac, covered, leaving, choose, hasProfile]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
   const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
@@ -145,7 +188,20 @@ export function Shell({
     <div className="shell">
       <div className="frame" inert={covered}>
         <WindowRow own={ownFrame}>
-          <Tabs selected={tab} onSelect={choose} badges={{ requests: waiting }} />
+          <Tabs
+            selected={tab}
+            onSelect={choose}
+            badges={{ requests: waiting }}
+            profile={
+              isDemoProfile
+                ? demoName(demoComputer)
+                : hasAccounts
+                  ? isIn === false
+                    ? ""
+                    : (owner?.name ?? "")
+                  : null
+            }
+          />
           <RefreshButton />
           {ownFrame ? <WindowCorner /> : null}
         </WindowRow>
@@ -158,9 +214,17 @@ export function Shell({
             marked={focus?.request ?? null}
             asks={asks}
             demoComputer={demoComputer}
+            hasAccounts={hasAccounts}
+            onProfile={() => choose("profile")}
           />
         </main>
-        <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
+        <Footer
+          isAboutHome={tab !== "profile"}
+          here={here}
+          link={link}
+          demo={status.demo}
+          channels={status.channels}
+        />
       </div>
       {leaving !== null && !covered ? (
         <LeaveDrafts
@@ -185,7 +249,7 @@ export function Shell({
 
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
-  const [start, setStart] = useState<TabId>(firstTab);
+  const [startAsked, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
   const status = useShellStatus();
@@ -194,11 +258,22 @@ export function App() {
   const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
+  const [hasAccounts, setHasAccounts] = useState(false);
   const [demoComputer, setDemoComputer] = useState<DemoComputer | null>(null);
+  const start = isProfileWord(demoComputer) ? "profile" : startAsked;
 
   useEffect(() => {
     hostStore.follow();
     let current = true;
+    invoke("host_accounts").then(
+      (has) => {
+        if (current && has === true) {
+          setHasAccounts(true);
+          accountStore.look();
+        }
+      },
+      () => {},
+    );
     invoke("demo_computer").then(
       (word) => {
         if (current) setDemoComputer(parseDemoComputer(word));
@@ -314,6 +389,7 @@ export function App() {
           focus={focus}
           asks={asks}
           demoComputer={demoComputer}
+          hasAccounts={hasAccounts}
         />
       </MacViewProvider>
     </RefreshContext>

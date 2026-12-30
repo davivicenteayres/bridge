@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub use serde_json::Value;
 use serde_json::json;
 
+use crate::host_page::Accounts;
 use crate::tunnel::{GOODBYE, Hears, PROGRAM, listen, start};
 
 const VERSION: u32 = 1;
@@ -20,6 +21,8 @@ const LIST: &str = "computers.json";
 pub enum Told {
     Ready,
     News { errand: u64, what: Value },
+    Opens { errand: u64, url: String },
+    PageRefused { errand: u64 },
     Crosses { errand: u64, crossing: String },
     Confirming { errand: u64, is_open: bool },
     Settled { crossing: String, how: Value },
@@ -147,6 +150,7 @@ struct Talk {
     is_ready: bool,
     is_leaving: bool,
     going: BTreeSet<u64>,
+    may_open: BTreeSet<u64>,
 }
 
 impl Talk {
@@ -176,6 +180,7 @@ struct Shared {
     folder: PathBuf,
     pace: Pace,
     open: Open,
+    accounts: Option<Accounts>,
     tell: Tell,
 }
 
@@ -229,6 +234,7 @@ impl HostKeeper {
         folder: PathBuf,
         pace: Pace,
         open: Open,
+        accounts: Option<Accounts>,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> Self {
         Self(Arc::new(Shared {
@@ -237,6 +243,7 @@ impl HostKeeper {
             folder,
             pace,
             open,
+            accounts,
             tell: Box::new(tell),
         }))
     }
@@ -273,8 +280,12 @@ impl HostKeeper {
                 if !talk.going.insert(errand) {
                     return Err(Unasked::AlreadyAsked);
                 }
+                if opens_a_page(what) {
+                    talk.may_open.insert(errand);
+                }
                 return talk.writes.send(line).map_err(|_| {
                     talk.going.remove(&errand);
+                    talk.may_open.remove(&errand);
                     Unasked::NotOpen
                 });
             }
@@ -297,14 +308,19 @@ impl HostKeeper {
     }
 
     pub fn cancel(&self, errand: u64) {
-        if let Some(talk) = &self.0.held().talk
-            && talk.going.contains(&errand)
-        {
-            drop(
-                talk.writes
-                    .send(json!({"givesUp": {"errand": errand}}).to_string()),
-            );
+        if let Some(talk) = &mut self.0.held().talk {
+            talk.gives_up(errand);
         }
+    }
+
+    pub fn typed(&self, errand: u64, number: &str) -> Result<(), Unasked> {
+        let is_number = number.len() == 6 && number.bytes().all(|it| it.is_ascii_digit());
+        let mut state = self.0.held();
+        let talk = state.talk.as_mut();
+        let talk = talk.filter(|talk| is_number && talk.going.contains(&errand));
+        let line = json!({"typed": {"errand": errand, "number": number}}).to_string();
+        talk.and_then(|talk| talk.writes.send(line).ok())
+            .ok_or(Unasked::NotOpen)
     }
 
     pub fn watch(&self, is_watched: bool) {
@@ -332,6 +348,35 @@ impl HostKeeper {
             drop(shared.until_it_leaves(state));
         }
     }
+}
+
+impl Talk {
+    fn gives_up(&mut self, errand: u64) {
+        self.may_open.remove(&errand);
+        if self.going.contains(&errand) {
+            let line = json!({"givesUp": {"errand": errand}}).to_string();
+            drop(self.writes.send(line));
+        }
+    }
+
+    fn opens(&mut self, errand: u64, page: &Value, accounts: Option<&Accounts>) -> Told {
+        let page = page.get("url").and_then(Value::as_str);
+        let ours = page.filter(|page| accounts.is_some_and(|ours| ours.is_ours(page)));
+        match ours {
+            Some(url) if self.may_open.remove(&errand) => Told::Opens {
+                errand,
+                url: url.to_owned(),
+            },
+            _ => {
+                self.gives_up(errand);
+                Told::PageRefused { errand }
+            }
+        }
+    }
+}
+
+fn opens_a_page(what: &Value) -> bool {
+    what.get("login").is_some() || what.get("deleteAccount").is_some()
 }
 
 impl Drop for HostKeeper {
@@ -485,6 +530,7 @@ impl Shared {
                     is_ready: false,
                     is_leaving: false,
                     going: BTreeSet::new(),
+                    may_open: BTreeSet::new(),
                 });
             }
         }
@@ -563,6 +609,7 @@ impl Shared {
                 let ended = &what["ended"];
                 talk.is_leaving |= ended == "startAgain" || ended.get("switchedAccount").is_some();
                 let is_known = if what.get("ended").is_some() {
+                    talk.may_open.remove(&errand);
                     talk.going.remove(&errand)
                 } else {
                     talk.going.contains(&errand)
@@ -570,7 +617,10 @@ impl Shared {
                 if !is_known {
                     return None;
                 }
-                Some(Told::News { errand, what })
+                Some(match what.get("openPage") {
+                    Some(page) => talk.opens(errand, page, self.accounts.as_ref()),
+                    None => Told::News { errand, what },
+                })
             }
             Line::Crosses { errand, crossing } => talk
                 .going

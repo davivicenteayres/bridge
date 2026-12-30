@@ -5,6 +5,10 @@ use super::*;
 const READY: &str = r#"echo '{"ready":{"version":1}}'"#;
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+fn accounts() -> Option<Accounts> {
+    Accounts::new("https://ours.example")
+}
+
 struct Kept {
     keeper: HostKeeper,
     told: mpsc::Receiver<Told>,
@@ -48,7 +52,7 @@ impl Kept {
             opened(Path::new(program), &arguments, &deaf)
         });
         let (says, told) = mpsc::channel();
-        let keeper = HostKeeper::new(folder.clone(), pace, open, move |what| {
+        let keeper = HostKeeper::new(folder.clone(), pace, open, accounts(), move |what| {
             drop(says.send(what));
         });
         Self {
@@ -116,6 +120,30 @@ fn a_request_goes_out_and_its_news_come_back() {
     for told in expected {
         assert_eq!(kept.next(), told);
     }
+}
+
+#[test]
+fn the_number_typed_reaches_only_the_join_that_is_going() {
+    let script = format!(
+        r#"{READY}; read asked; read typed
+        case "$typed" in *'"typed"'*'"errand":1'*'"number":"042917"'*) ;; *) exit 3;; esac
+        echo '{{"news":{{"errand":1,"what":"waitsForTheirYes"}}}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let errand = kept.keeper.number();
+    assert_eq!(kept.keeper.typed(errand, "042917"), Err(Unasked::NotOpen));
+    assert_eq!(kept.keeper.ask(errand, &json!("join")), Ok(()));
+    for wrong in ["", "42917", "04291７", "042 917", "0429171"] {
+        assert_eq!(kept.keeper.typed(errand, wrong), Err(Unasked::NotOpen));
+    }
+    assert_eq!(
+        kept.keeper.typed(errand + 1, "042917"),
+        Err(Unasked::NotOpen)
+    );
+    assert_eq!(kept.keeper.typed(errand, "042917"), Ok(()));
+    assert_eq!(kept.next(), Told::Ready);
+    let what = json!("waitsForTheirYes");
+    assert_eq!(kept.next(), Told::News { errand, what });
 }
 
 #[test]
@@ -219,6 +247,41 @@ fn a_host_that_ignores_the_goodbye_is_killed() {
         .args(["-0", pid.trim()])
         .output();
     assert!(!alive.unwrap().status.success());
+}
+
+#[test]
+fn only_our_own_page_opens_and_only_once_for_whoever_asked() {
+    let good = format!("https://ours.example/go/{}", "ab".repeat(32));
+    let page = |url: &str| {
+        format!(r#"echo '{{"news":{{"errand":1,"what":{{"openPage":{{"url":"{url}"}}}}}}}}'"#)
+    };
+    let gives_up = r#"read line; case "$line" in *givesUp*) ;; *) exit 3;; esac"#;
+    let refused = Told::PageRefused { errand: 1 };
+    let opens = Told::Opens {
+        errand: 1,
+        url: good.clone(),
+    };
+    let login = json!({"login": {"with": "github"}});
+    let bad = "https://ours.example.bad/go/ab";
+    for (asked, pages, expected) in [
+        (&login, vec![good.as_str(), &good], vec![&opens, &refused]),
+        (&login, vec![bad], vec![&refused]),
+        (&json!("account"), vec![good.as_str()], vec![&refused]),
+    ] {
+        let pages: Vec<String> = pages.into_iter().map(page).collect();
+        let script = format!(
+            "{READY}; read line; {}; {gives_up}; exec sleep 60",
+            pages.join("; ")
+        );
+        let kept = Kept::with(&script, true);
+        kept.keeper.wake();
+        assert_eq!(kept.next(), Told::Ready);
+        kept.keeper.ask(1, asked).unwrap();
+        for told in expected {
+            assert_eq!(&kept.next(), told);
+        }
+        assert!(kept.told.recv_timeout(Duration::from_millis(200)).is_err());
+    }
 }
 
 #[test]

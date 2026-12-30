@@ -1,5 +1,5 @@
+import AppKit
 import BridgeCore
-import Foundation
 import Observation
 
 extension HostComputer: Identifiable {
@@ -31,6 +31,8 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var computers: [HostComputer] = []
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
+    private(set) var paths: [HostMachine: HostPath] = [:]
+    private(set) var reach: HostReach?
     private let desk: any HostDesk
     private var watched: HostComputer?
     private(set) var looking: Set<HostMachine> = []
@@ -38,31 +40,43 @@ struct HostWarning: Equatable, Identifiable {
     private var lookAgain: Set<HostMachine> = []
     private var isDown = false
     private var following: Task<Void, Never>?
+    private var watching: Task<Void, Never>?
+    @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
         self.desk = desk
         self.phrases = phrases
     }
 
+    func hasAccounts(_ memory: OwnerMemory, now: @escaping () -> Date = { .now }) {
+        account = AccountModel(desk: desk, memory: memory, now: now)
+    }
+
     static func here(
         in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
         program: URL? = Bundle.main.url(forAuxiliaryExecutable: "bridge-host"),
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json")),
+        accounts: HostAccounts? = HostAccounts(Bundle.main.object(forInfoDictionaryKey: "KBAccounts") as? String)
     ) -> HostModel? {
         guard let program, let phrases else { return nil }
         let asker = Asker()
         let keys = HostChipKeys { box in await asker.model?.reason(box) }
         let keeper = HostKeeper(
             list: { HostList.read(in: folder) },
-            open: { joining in HostTalk.open(program, joining: joining, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
+            open: { joining in HostTalk.open(program, joining: joining, keys: keys, accounts: accounts) { BridgeLog.write(.info, .elo, $0) } })
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
+        if accounts != nil {
+            model.hasAccounts(.standard)
+            model.account?.openPage = { NSWorkspace.shared.open($0) }
+        }
         return model
     }
 
     func start() {
         guard following == nil else { return }
         following = Task { await follow() }
+        account?.look()
     }
 
     func wake() {
@@ -109,6 +123,14 @@ struct HostWarning: Equatable, Identifiable {
         if watched == computer { watched = nil }
     }
 
+    func watchAll(_ isWatched: Bool) {
+        let before = watching
+        watching = Task {
+            await before?.value
+            await desk.watch(isWatched)
+        }
+    }
+
     func look(at computer: HostComputer) {
         guard looking.insert(computer.machine).inserted else { return }
         ask(.agents(on: computer.machine), HostShown(agent: "", there: computer.called))
@@ -147,11 +169,16 @@ struct HostWarning: Equatable, Identifiable {
     }
 
     func hear(_ event: HostEvent) {
+        account?.hear(event)
         errands.hear(event)
         if case .news(let number, .ended) = event { giveBack(number) }
         closeLooks()
         switch event {
-        case .closed: isDown = true
+        case .closed:
+            isDown = true
+            (paths, reach) = ([:], nil)
+        case .path(let path): paths[path.machine] = path
+        case .reach(let reach): self.reach = reach
         case .computers(let all): computers = all
         case .ready:
             isDown = false

@@ -4,13 +4,15 @@ import SwiftUI
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
+    var hub: HubAround?
 
     var body: some View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: scene.title, subtitle: scene.subtitle)
-            if let host { HostNotices(model: host) }
+            if let host = hub?.host ?? host { HostNotices(model: host) }
+            if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)
@@ -36,14 +38,32 @@ struct BridgeView: View {
                 .cardGlass(in: .rect(cornerRadius: 14))
             }
 
-            HStack(alignment: .top, spacing: 16) {
-                PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
-                BridgeColumn(scene: scene, plan: plan)
-                    .frame(width: 250)
-                PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
+            if let hub {
+                ComputersHub(
+                    spokes: hub.spokes(scene.asSpoke), chosen: hub.chosen, book: hub.book, hasNotices: !hub.notices.isEmpty, choose: { hub.chosen = $0 },
+                    join: hub.join)
             }
 
-            ShutdownCard()
+            if let hub, let other = hub.other {
+                if scene.kind == .crossing {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(scene.title)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                HostPanel(
+                    computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
+                    presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : [],
+                    forget: hub.forget.map { forget in { forget(other.machine) } },
+                    entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
+                    mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
+                    asksToForget: hub.asksToForget
+                )
+                .id(other.id)
+            } else {
+                homeBridge(scene, plan)
+            }
 
             if let run = model.modeRun {
                 ModeRunPanel(run: run)
@@ -52,12 +72,25 @@ struct BridgeView: View {
                 ProblemsBox(problems: problems)
             }
 
-            Text("Automático: desligado. Fica pra uma fase seguinte.")
-                .scaledFont(.caption)
-                .foregroundStyle(.tertiary)
+            if hub == nil {
+                Text("Automático: desligado. Fica pra uma fase seguinte.")
+                    .scaledFont(.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
         .task { await model.refreshPonte(force: true) }
+    }
+
+    @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
+            BridgeColumn(scene: scene, plan: plan)
+                .frame(width: 250)
+            PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
+        }
+
+        ShutdownCard()
     }
 }
 
@@ -260,13 +293,13 @@ struct PlaceCard: View {
                     .frame(width: 44, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(computer.name).scaledFont(.title2) { $0.bold() }
+                        Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
                         if isHere {
                             Label("você está aqui", systemImage: "mappin")
                                 .scaledFont(.caption) { $0.bold() }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 2)
-                                .foregroundStyle(.live)
+                                .foregroundStyle(.liveText)
                                 .background(.live.opacity(0.14), in: .capsule)
                         } else {
                             Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary)
@@ -436,7 +469,7 @@ struct BridgeColumn: View {
         }
         if let files = plan.filesLine, model.bringAsk == nil { note(files) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
-            note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
+            note("\(CrossingPlan.timeLine(plan.coming.count)) Ninguém perde o que estava fazendo.")
         }
         freeButton(prominent: false)
     }
@@ -567,7 +600,7 @@ struct BridgeColumn: View {
         } else if let line = model.busy.eloLine {
             eloWorking(line)
         } else {
-            note("Leva menos de 1 minuto. Cada um continua de onde parou.")
+            note("\(CrossingPlan.timeLine(came.count)) Cada um continua de onde parou.")
         }
         if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", verb: "vai") {
             note(files)

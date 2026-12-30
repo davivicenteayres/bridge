@@ -32,10 +32,7 @@ struct FirstOpenView: View {
     let onDone: () -> Void
     @State private var part: FirstOpenAsked.Part
     @State private var jumped = false
-    @AppStorage(ThemeChoice.modeKey) private var mode: String?
-    @AppStorage(ThemeChoice.darkKey) private var dark: String?
-    @AppStorage(ThemeChoice.lightKey) private var light: String?
-    @Environment(\.colorScheme) private var scheme
+    private var chosenColors = ChosenColors()
     @Environment(\.stillMotion) private var still
 
     init(
@@ -51,11 +48,7 @@ struct FirstOpenView: View {
         _part = State(initialValue: asked.part)
     }
 
-    private var colors: FirstOpenColors {
-        let chosen = choice ?? ThemeChoice(mode: mode, dark: dark, light: light)
-        let side: ThemeSide = scheme == .dark ? .dark : .light
-        return FirstOpenColors(side: side, theme: chosen.theme(in: Palette.book, side: side), book: book)
-    }
+    private var colors: FirstOpenColors { chosenColors.colors(choice, book: book) }
 
     var body: some View {
         let colors = colors

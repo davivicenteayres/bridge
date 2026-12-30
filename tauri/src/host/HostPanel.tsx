@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
+import { ForgetAsk } from "../ponte/Forget.tsx";
 import { sendsNow } from "../sessions/message.ts";
 import { ActionIcon } from "../shell/ActionIcon.tsx";
 import { Glass } from "../shell/Glass.tsx";
@@ -435,13 +436,28 @@ type PanelProps = {
   here: HostHere;
   startForm?: HostForm | null;
   chosen?: string;
+  onForget?: () => void;
+  homeAccess?: string | null;
+  entered?: string | null;
+  asksToForget?: boolean;
 };
 
 export function HostPanel(props: PanelProps) {
   return <OnePanel key={props.computer.machine} {...props} />;
 }
 
-function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProps) {
+function OnePanel({
+  computer,
+  store,
+  here,
+  startForm = null,
+  chosen,
+  onForget,
+  homeAccess = null,
+  entered = null,
+  asksToForget = false,
+}: PanelProps) {
+  const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
   const [form, setForm] = useState(startForm);
   useEffect(() => store.watch(computer), [store, computer]);
@@ -498,6 +514,11 @@ function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProp
           >
             <SymbolIcon name="plus" /> Agente
           </button>
+          {onForget ? (
+            <button type="button" className="capsule" onClick={() => setForgetting(true)}>
+              Esquecer…
+            </button>
+          ) : null}
         </div>
         {problem ? (
           <div className="host-problem">
@@ -531,6 +552,15 @@ function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProp
           <p className="secondary">{list ? "Nenhum agente aberto." : "Procurando os agentes…"}</p>
         ) : null}
       </Glass>
+      {isForgetting && onForget ? (
+        <ForgetAsk
+          name={there}
+          home={homeAccess}
+          entered={entered}
+          onDone={() => setForgetting(false)}
+          onForget={onForget}
+        />
+      ) : null}
       {form ? (
         <Modal onCancel={() => setForm(null)}>
           <HostFormCard

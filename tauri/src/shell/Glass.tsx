@@ -31,15 +31,22 @@ export function Glass({
 export function Page({
   title,
   lines,
+  back,
   children,
 }: {
   title: string;
   lines: { text: string; problem?: boolean }[];
+  back?: { label: string; onClick: () => void };
   children: ReactNode;
 }) {
   return (
     <div className="page">
       <header className="page-head">
+        {back ? (
+          <button type="button" className="link back" onClick={back.onClick}>
+            ‹ {back.label}
+          </button>
+        ) : null}
         <h1>{title}</h1>
         {lines.map((line) => (
           <p key={line.text} className={line.problem ? "problem" : undefined}>

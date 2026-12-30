@@ -17,6 +17,8 @@ public enum HostEvent: Sendable, Equatable {
     case news(errand: UInt64, HostNews)
     case crosses(errand: UInt64, crossing: String)
     case answered(errand: UInt64)
+    case opens(errand: UInt64, URL)
+    case pageRefused(errand: UInt64)
     case settled(crossing: String, HostMoved)
     case computers([HostComputer])
     case forgotten([HostForgotten])
@@ -224,14 +226,19 @@ public actor HostTalk {
     private let told: AsyncStream<HostEvent>.Continuation
     private let pipe: any EloPipe
     private let keys: any HostKeys
+    private let accounts: HostAccounts?
     private let hadNothingToDo: @Sendable () async -> Bool
+    private var mayOpen: Set<UInt64> = []
     private var kept = HostGuard()
     private var going: Set<UInt64> = []
     private var boxes: [UInt64: (errand: UInt64, task: Task<Void, Never>)] = [:]
     private var isReady = false
     private var isClosed = false
 
-    public init(pipe: any EloPipe, keys: any HostKeys, hadNothingToDo: @escaping @Sendable () async -> Bool = { false }) {
+    public init(
+        pipe: any EloPipe, keys: any HostKeys, accounts: HostAccounts? = nil, hadNothingToDo: @escaping @Sendable () async -> Bool = { false }
+    ) {
+        self.accounts = accounts
         self.hadNothingToDo = hadNothingToDo
         self.pipe = pipe
         self.keys = keys
@@ -256,6 +263,7 @@ public actor HostTalk {
         else { throw .tooLong }
         guard !going.contains(errand), kept.keep(request, as: errand) else { throw .alreadyAsked }
         going.insert(errand)
+        if request.opensAPage { mayOpen.insert(errand) }
         pipe.send(line)
     }
 
@@ -296,6 +304,10 @@ public actor HostTalk {
         case .neverMind(let given): boxes.removeValue(forKey: given.number)?.task.cancel()
         case .news(let news):
             guard going.contains(news.errand) else { return false }
+            if case .openPage(let text) = news.what {
+                open(text, for: news.errand)
+                return true
+            }
             if case .ended = news.what {
                 going.remove(news.errand)
                 forget(news.errand)
@@ -310,6 +322,14 @@ public actor HostTalk {
         case .reach(let reach): told.yield(.reach(reach))
         }
         return true
+    }
+
+    private func open(_ text: String, for errand: UInt64) {
+        guard mayOpen.remove(errand) != nil, kept.isKept(errand), let page = accounts?.page(text) else {
+            told.yield(.pageRefused(errand: errand))
+            return cancel(errand)
+        }
+        told.yield(.opens(errand: errand, page))
     }
 
     private func answer(_ ask: HostAsk) {
@@ -379,6 +399,7 @@ public actor HostTalk {
 
     private func forget(_ errand: UInt64) {
         kept.drop(errand)
+        mayOpen.remove(errand)
         for box in boxes.values where box.errand == errand { box.task.cancel() }
     }
 
@@ -409,9 +430,9 @@ public actor HostTalk {
 
 extension HostTalk {
     public static func open(
-        _ program: URL, joining: Bool = false, keys: any HostKeys, says: @escaping @Sendable (String) -> Void
+        _ program: URL, joining: Bool = false, keys: any HostKeys, accounts: HostAccounts? = nil, says: @escaping @Sendable (String) -> Void
     ) -> HostTalk? {
         let pipe = ProcessEloPipe.start(program.path, joining ? ["--join"] : [], limit: maxLineBytes, says: says)
-        return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys) { await pipe.leftWell() } }
+        return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys, accounts: accounts) { await pipe.leftWell() } }
     }
 }

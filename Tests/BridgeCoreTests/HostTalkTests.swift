@@ -62,8 +62,8 @@ extension HostTalk {
         let talk: HostTalk
         let running: Task<Void, Never>
 
-        init(_ keys: FakeHostKeys = FakeHostKeys(), isReady: Bool = true) async {
-            let talk = HostTalk(pipe: pipe, keys: keys)
+        init(_ keys: FakeHostKeys = FakeHostKeys(), accounts: String? = nil, isReady: Bool = true) async {
+            let talk = HostTalk(pipe: pipe, keys: keys, accounts: HostAccounts(accounts))
             self.talk = talk
             running = Task { await talk.run() }
             guard isReady else { return }
@@ -92,6 +92,76 @@ extension HostTalk {
         let pass = #"{"pass":{"from":"\#(from)","to":"\#(there.text)","allows":"lookAndStop","nonce":"\#(nonce)"}}"#
         let what = word == "signOrder" ? parts : #"{"bridge":"\#(String(repeating: "ab", count: 16))","what":\#(pass)}"#
         return #"{"asks":{"number":\#(number),"errand":\#(errand),"what":{"\#(word)":\#(what)}}}"#
+    }
+
+    private static let ours = "https://ours.example"
+    private static let ticket = String(repeating: "ab", count: 32)
+
+    private func page(_ url: String) -> String { #"{"news":{"errand":1,"what":{"openPage":{"url":"\#(url)"}}}}"# }
+
+    @Test(arguments: [HostRequest.login(with: .github), .deleteAccount(with: .google)])
+    func onlyOurPageOpensAndOnlyOnce(request: HostRequest) async throws {
+        let bridge = await Bridge(accounts: Self.ours)
+        _ = try await bridge.talk.ask(request)
+        let url = "\(Self.ours)/go/\(Self.ticket)"
+        bridge.pipe.say(page(url))
+        #expect(await bridge.next() == .opens(errand: 1, try #require(URL(string: url))))
+        bridge.pipe.say(page(url))
+        #expect(await bridge.next() == .pageRefused(errand: 1))
+        await bridge.pipe.waitFor(2)
+        #expect(bridge.pipe.lines.last?.contains("givesUp") == true)
+    }
+
+    private struct Pages: Decodable {
+        struct Addresses: Decodable {
+            let good: [String]
+            let bad: [String]
+        }
+        let address: String
+        let opens: [String]
+        let refused: [String]
+        let addresses: Addresses
+    }
+
+    @Test func theTwoBridgesOpenTheSamePages() throws {
+        let file = Self.file.deletingLastPathComponent().appending(path: "host-pages.json")
+        let pages = try JSONDecoder().decode(Pages.self, from: Data(contentsOf: file))
+        let accounts = try #require(HostAccounts(pages.address))
+        #expect(!pages.opens.isEmpty && !pages.refused.isEmpty && !pages.addresses.bad.isEmpty)
+        for url in pages.opens { #expect(accounts.page(url)?.absoluteString == url) }
+        for url in pages.refused { #expect(accounts.page(url) == nil, "\(url)") }
+        for address in pages.addresses.good { #expect(HostAccounts(address) != nil, "\(address)") }
+        for address in pages.addresses.bad { #expect(HostAccounts(address) == nil, "\(address)") }
+    }
+
+    @Test(arguments: ["https://evil.example/go/\(ticket)", "http://ours.example/go/\(ticket)", ""])
+    func anotherPageIsRefusedAndTheErrandGivenUp(url: String) async throws {
+        let bridge = await Bridge(accounts: Self.ours)
+        _ = try await bridge.talk.ask(.login(with: .github))
+        bridge.pipe.say(page(url))
+        #expect(await bridge.next() == .pageRefused(errand: 1))
+        await bridge.pipe.waitFor(2)
+        #expect(bridge.pipe.lines.last?.contains("givesUp") == true)
+    }
+
+    @Test func noPageOpensForAnotherErrandOrWithoutAnAddress() async throws {
+        let url = "\(Self.ours)/go/\(Self.ticket)"
+        for request in [HostRequest.account, .logout, .join, .cancelDeletion, stop] {
+            let bridge = await Bridge(accounts: Self.ours)
+            _ = try await bridge.talk.ask(request)
+            bridge.pipe.say(page(url))
+            #expect(await bridge.next() == .pageRefused(errand: 1))
+        }
+        let given = await Bridge(accounts: Self.ours)
+        _ = try await given.talk.ask(.login(with: .github))
+        await given.talk.cancel(1)
+        given.pipe.say(page(url))
+        #expect(await given.next() == .pageRefused(errand: 1))
+        let unknown = await Bridge()
+        _ = try await unknown.talk.ask(.login(with: .github))
+        unknown.pipe.say(page(url))
+        #expect(await unknown.next() == .pageRefused(errand: 1))
+        #expect(HostAccounts(nil) == nil)
     }
 
     @Test func everyLineOfTheHostIsRead() throws {

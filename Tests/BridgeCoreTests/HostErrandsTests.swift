@@ -26,14 +26,14 @@ import Testing
 
     @Test func everyEndSaysSomethingWhole() {
         var ends: [HostEnded] = [
-            .noRoad, .notSent, .notConfirmed, .cancelled, .unsure, .forgotten,
+            .noRoad, .notSent, .notConfirmed, .cancelled, .unsure, .forgotten, .joinAgain,
             .done(.stopped(.init(stillListed: false, seatStuck: false))), .done(.stopped(.init(stillListed: true, seatStuck: false))),
             .done(.stopped(.init(stillListed: true, seatStuck: true))), .done(.opened(.init(name: "b1", withoutReading: false))),
             .done(.opened(.init(name: "b1", withoutReading: true))), .done(.said(.delivered)), .done(.said(.queued)),
         ]
         ends += [.back, .backAsleep, .copyAwake, .neverArrives, .thePersonTurnedItOn, .gaveWay].map { .here($0) }
         for arrival in [HostArrival.awake, .asleep, .copyAwake] { ends += [.moved(.arrived(arrival)), .here(.arrived(arrival))] }
-        var because: [HostBecause] = [.notConfirmed, .lineLost, .cancelled, .twoAwake, .forgotten]
+        var because: [HostBecause] = [.notConfirmed, .lineLost, .cancelled, .twoAwake, .forgotten, .joinAgain]
         because += HostWhy.allCases.map { .refused($0) }
         ends += because.flatMap { [.moved(.stayed($0)), .moved(.unsettled($0))] }
         ends += HostWhy.allCases.flatMap { [.refused($0), .done(.notDone($0))] }

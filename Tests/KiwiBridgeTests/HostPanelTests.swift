@@ -12,6 +12,8 @@ private final class QuietDesk: HostDesk {
     func number() async -> UInt64 { 1 }
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) { throw .notOpen }
     func cancel(_ errand: UInt64) async {}
+    func typed(_ number: String, for errand: UInt64) async -> Bool { false }
+    func watch(_ isWatched: Bool) async {}
 }
 
 private actor CountingDesk: HostDesk {
@@ -26,6 +28,9 @@ private actor CountingDesk: HostDesk {
     }
     func ask(_ request: HostRequest, as errand: UInt64) { asked.append(errand) }
     func cancel(_ errand: UInt64) {}
+    func typed(_ number: String, for errand: UInt64) -> Bool { false }
+    private(set) var watched: [Bool] = []
+    func watch(_ isWatched: Bool) { watched.append(isWatched) }
 }
 
 @MainActor @Suite("O painel de outro computador", .serialized)
@@ -100,6 +105,22 @@ struct HostPanelTests {
         try await asked(desk, 2)
         model.hear(.ready)
         try await asked(desk, 3)
+    }
+
+    @Test("o caminho de cada um fica guardado até o anfitrião cair, e o anfitrião sabe, por ordem, se a Ponte está à vista")
+    func theWayIsKept() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        model.hear(.path(HostPath(machine: computer.machine, how: .direct)))
+        model.hear(.reach(HostReach(server: .noAnswer)))
+        #expect(model.paths[computer.machine]?.how == .direct && model.reach?.server == .noAnswer)
+        let spoke = ComputerHub.spokes(home: nil, computers: [computer], lists: [:], problems: [], paths: model.paths).first
+        #expect(spoke?.line == "Ligado direto" && spoke?.isLinked == true)
+        model.hear(.closed(.hostGone, left: []))
+        #expect(model.paths.isEmpty && model.reach == nil)
+        for isWatched in [true, false, true] { model.watchAll(isWatched) }
+        for _ in 0..<100 where await desk.watched.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await desk.watched == [true, false, true])
     }
 
     @Test("com o painel à vista a lista renova-se, e com o anfitrião em baixo não")

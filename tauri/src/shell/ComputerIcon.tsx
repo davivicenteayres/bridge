@@ -15,6 +15,12 @@ export function ComputerIcon({ kind }: { kind: string }) {
           <rect x="9" y="10" width="30" height="21" rx="3" />
           <rect x="4" y="34.5" width="40" height="4.5" rx="2.2" />
         </>
+      ) : kind === "server" ? (
+        <>
+          <rect x="7" y="7" width="34" height="9" rx="3" />
+          <rect x="7" y="20" width="34" height="9" rx="3" />
+          <rect x="7" y="33" width="34" height="9" rx="3" />
+        </>
       ) : (
         <>
           <rect x="14" y="5" width="20" height="38" rx="3.5" />

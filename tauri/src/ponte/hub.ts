@@ -1,0 +1,208 @@
+import type { MacView } from "../mac/macView.ts";
+import { agentCount } from "../shell/places.ts";
+import type { AccountMachine, Path, Reach, System } from "../host/people.ts";
+import type { HostView } from "../host/store.ts";
+import { clean, NAMELESS, type HostListed } from "../host/words.ts";
+import type { Machine } from "../firstOpen/shapes.ts";
+
+export type Spoke = {
+  key: string;
+  name: string;
+  line: string;
+  under: string | null;
+  entered?: string | null;
+  isWell: boolean;
+  drawn: Machine;
+  isLinked: boolean;
+  opens: "home" | "panel" | "join";
+};
+
+export type Home = {
+  name: string;
+  drawn: Machine;
+  line: string;
+  isWell: boolean;
+  isLinked: boolean;
+};
+
+const looking = { line: "Procurando…", isWell: true, isLinked: false };
+const silent = { line: "Não responde agora", isWell: false, isLinked: false };
+
+export function macState(mac: Pick<MacView, "link" | "noAnswer"> | null, agents: number) {
+  if (mac === null) return looking;
+  if (mac.noAnswer || mac.link !== "live") return silent;
+  return { line: agentCount(agents), isWell: true, isLinked: true };
+}
+
+const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
+const hour = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+export function enteredAt(since: number, now: Date): string {
+  const at = new Date(since * 1000);
+  const isToday = at.toDateString() === now.toDateString();
+  return isToday ? `entrou hoje, ${hour.format(at)}` : `entrou em ${day.format(at)}`;
+}
+
+export const HOME = "home";
+export const SEEN_AROUND = 4;
+
+export const aSystem: Record<System, string> = {
+  mac: "Um Mac",
+  windows: "Um Windows",
+  linux: "Um Linux",
+};
+const machineOf: Record<System, Machine> = { mac: "note", windows: "desk", linux: "server" };
+
+export const drawnAs = (system: System | null): Machine =>
+  system === null ? "note" : machineOf[system];
+
+const isNameless = ({ name }: Pick<HostListed, "name">) =>
+  name === null || clean(name) === NAMELESS;
+
+export function nameOf({ name, system }: Pick<HostListed, "name" | "system">): string {
+  const said = name === null ? NAMELESS : clean(name);
+  if (said !== NAMELESS) return said;
+  return system === null ? "Outro computador" : aSystem[system];
+}
+
+const unnamed: readonly string[] = [...Object.values(aSystem), "Outro computador"];
+
+export const enteredOf = (
+  name: string,
+  since: number | undefined,
+  now = new Date(),
+): string | null => (since !== undefined && unnamed.includes(name) ? enteredAt(since, now) : null);
+
+export function quoted(name: string, since: number | undefined, now: Date): string {
+  const entered = enteredOf(name, since, now);
+  return entered === null ? `“${name}”` : `“${name}” (${entered})`;
+}
+
+const some = (many: number, one: string, more: string) => `${many} ${many === 1 ? one : more}`;
+
+export function seenAgo(last: number, now: Date): string {
+  const minutes = Math.floor((now.getTime() / 1000 - last) / 60);
+  if (minutes < 1) return "Visto há menos de 1 minuto";
+  if (minutes < 60) return `Visto há ${some(minutes, "minuto", "minutos")}`;
+  if (minutes < 24 * 60) return `Visto há ${some(Math.floor(minutes / 60), "hora", "horas")}`;
+  return `Visto há ${some(Math.floor(minutes / (24 * 60)), "dia", "dias")}`;
+}
+
+const ways = { direct: "Ligado direto", internet: "Ligado pela internet" };
+
+export function reachLines(
+  reach: Reach | null,
+  computers: readonly Pick<HostListed, "machine" | "name" | "system">[],
+  since: Readonly<Record<string, number>> = {},
+  now = new Date(),
+): string[] {
+  if (reach === null) return [];
+  const wrong = computers.filter(({ machine }) => reach.wrongClocks.includes(machine));
+  return [
+    ...(reach.server === "noAnswer"
+      ? ["Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha."]
+      : []),
+    ...wrong.map(
+      (one) =>
+        `A hora deste computador e a de ${quoted(nameOf(one), since[one.machine], now)} não batem. Acerte os dois relógios para eles se ligarem.`,
+    ),
+  ];
+}
+
+function joined(
+  one: HostListed,
+  view: Pick<HostView, "lists" | "problems"> & { paths?: Readonly<Record<string, Path>> },
+  since: number | null,
+  now: Date,
+): Spoke {
+  const entered = isNameless(one) && since !== null ? enteredAt(since, now) : null;
+  const spoke = {
+    key: one.machine,
+    name: nameOf(one),
+    drawn: drawnAs(one.system),
+    opens: "panel" as const,
+  };
+  if (one.waiting) {
+    return {
+      ...spoke,
+      line: "Esperando o primeiro encontro",
+      under: "Deixe os dois ligados e com internet",
+      entered,
+      isWell: false,
+      isLinked: false,
+    };
+  }
+  const path = view.paths?.[one.machine];
+  const isLost = path?.how === "none";
+  if (isLost || view.problems[one.machine] !== undefined) {
+    const last = isLost ? path.lastSeen : null;
+    return { ...spoke, ...silent, entered, under: last === null ? null : seenAgo(last, now) };
+  }
+  const list = view.lists[one.machine];
+  const way = path && path.how !== "none" ? ways[path.how] : null;
+  if (list === undefined) {
+    return way === null
+      ? { ...spoke, ...looking, under: entered }
+      : { ...spoke, line: way, under: entered, isWell: true, isLinked: true };
+  }
+  return {
+    ...spoke,
+    line: agentCount(list.agents.length),
+    under: entered ?? way,
+    isWell: true,
+    isLinked: true,
+  };
+}
+
+const alone = (machine: AccountMachine, now: Date): Spoke => ({
+  key: `account:${machine.number}`,
+  name: aSystem[machine.saysItIs],
+  line: "Sem ponte",
+  under: enteredAt(machine.since, now),
+  isWell: true,
+  drawn: drawnAs(machine.saysItIs),
+  isLinked: false,
+  opens: "join",
+});
+
+export function spokesOf(
+  home: Home | null,
+  view: Pick<HostView, "computers" | "lists" | "problems"> & Partial<Pick<HostView, "paths">>,
+  inTheAccount: readonly AccountMachine[] = [],
+  now = new Date(),
+): Spoke[] {
+  const mine: Spoke[] = home
+    ? [
+        {
+          key: HOME,
+          name: home.name,
+          line: home.line,
+          under: "Na rede de casa",
+          isWell: home.isWell,
+          drawn: home.drawn,
+          isLinked: home.isLinked,
+          opens: "home",
+        },
+      ]
+    : [];
+  return [
+    ...mine,
+    ...view.computers.map((one) => {
+      const known = inTheAccount.find(({ machine }) => machine === one.machine);
+      return joined(one, view, known?.since ?? null, now);
+    }),
+    ...inTheAccount
+      .filter((one) => !one.isYou && !one.isForgotten)
+      .filter((one) => !view.computers.some(({ machine }) => machine === one.machine))
+      .map((one) => alone(one, now)),
+  ];
+}
+
+export function around(spokes: readonly Spoke[]): { seen: Spoke[]; rest: Spoke[]; places: number } {
+  const seen = spokes.slice(0, SEEN_AROUND);
+  return {
+    seen,
+    rest: spokes.slice(SEEN_AROUND),
+    places: Math.min(SEEN_AROUND, seen.length + 1),
+  };
+}

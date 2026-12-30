@@ -1,0 +1,43 @@
+{
+  "address": "https://ours.example",
+  "opens": [
+    "https://ours.example/go/abababababababababababababababababababababababababababababababab"
+  ],
+  "refused": [
+    "http://ours.example/go/abababababababababababababababababababababababababababababababab",
+    "https://evil.example/go/abababababababababababababababababababababababababababababababab",
+    "https://ours.example.evil.example/go/abababababababababababababababababababababababababababababababab",
+    "https://ours.example@evil.example/go/abababababababababababababababababababababababababababababababab",
+    "https://ours.example:444/go/abababababababababababababababababababababababababababababababab",
+    "HTTPS://ours.example/go/abababababababababababababababababababababababababababababababab",
+    "https://ours.example/go/abababababababababababababababababababababababababababababababab?next=x",
+    "https://ours.example/go/abababababababababababababababababababababababababababababababab/..",
+    "https://ours.example/go/abababababababababababababababababababababababababababababababab\n",
+    " https://ours.example/go/abababababababababababababababababababababababababababababababab",
+    "https://ours.example/go/abababababababababababababababababababababababababababababababa",
+    "https://ours.example/go/ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "https://ours.example/go/éééééééééééééééééééééééééééééééé",
+    "https://ours.example/other/abababababababababababababababababababababababababababababababab",
+    "https://ours.example/go/",
+    "file:///etc/hosts",
+    ""
+  ],
+  "addresses": {
+    "good": [
+      "https://ours.example",
+      "https://127.0.0.1:9"
+    ],
+    "bad": [
+      "http://ours.example",
+      "https://",
+      "https://ours.example/",
+      "https://ours.example/x",
+      "https://ours.example?x",
+      "https://ours.example#x",
+      "https://a@ours.example",
+      "https://a:b@ours.example",
+      "https://ours example",
+      ""
+    ]
+  }
+}
