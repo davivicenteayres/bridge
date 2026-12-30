@@ -23,6 +23,7 @@ pub enum Lost {
     NeverSent,
     Line,
     NotConfirmed,
+    Forgotten,
 }
 
 pub trait Orders: Sync {
@@ -63,6 +64,7 @@ pub enum Because {
     LineLost,
     Cancelled,
     TwoAwake,
+    Forgotten,
 }
 
 pub type Told<'a> = &'a (dyn Fn(u64, Total) + Send + Sync + 'a);
@@ -95,11 +97,29 @@ pub enum Moved {
     Unsettled(Because),
 }
 
+#[derive(Clone, Copy)]
+enum Asked {
+    NotYet,
+    Never(Because),
+    MayBeAwake,
+}
+
+impl Asked {
+    const fn because(self) -> Option<Because> {
+        match self {
+            Self::NotYet => None,
+            Self::Never(why) => Some(why),
+            Self::MayBeAwake => Some(Because::LineLost),
+        }
+    }
+}
+
 impl From<Lost> for Because {
     fn from(why: Lost) -> Self {
         match why {
             Lost::Line | Lost::NeverSent => Self::LineLost,
             Lost::NotConfirmed => Self::NotConfirmed,
+            Lost::Forgotten => Self::Forgotten,
         }
     }
 }
@@ -129,9 +149,10 @@ impl CoreHands {
             landing: landing.clone(),
         };
         match insist(|| far.follow(&fits)).await {
-            Some(Outcome::Followed(Followed::Fits(left_out))) => (errand.opens_without)(left_out),
-            Some(Outcome::NotDone(why)) => return Moved::Stayed(Because::Refused(why)),
-            _ => return Moved::Stayed(Because::LineLost),
+            Ok(Outcome::Followed(Followed::Fits(left_out))) => (errand.opens_without)(left_out),
+            Ok(Outcome::NotDone(why)) => return Moved::Stayed(Because::Refused(why)),
+            Ok(_) => return Moved::Stayed(Because::LineLost),
+            Err(why) => return Moved::Stayed(why.into()),
         }
         if (errand.is_cancelled)() {
             return Moved::Stayed(Because::Cancelled);
@@ -143,8 +164,8 @@ impl CoreHands {
         let total = match self.locally(far.machine(), Action::Move, &giving).await {
             Outcome::Leaving(Leaving { total, .. }) => total,
             Outcome::NotDone(why) => {
-                let because = Some(Because::Refused(why));
-                return self.end_of(far, &crossing, because).await;
+                let because = Because::Refused(why);
+                return self.end_of(far, &crossing, Asked::Never(because)).await;
             }
             _ => return Moved::Unsettled(Because::Refused(Why::Failed)),
         };
@@ -163,7 +184,7 @@ impl CoreHands {
             .await;
         let at = match begun {
             Ok(answer) => have(answer),
-            Err(why @ (Lost::NeverSent | Lost::NotConfirmed)) => {
+            Err(why @ (Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten)) => {
                 let back = core.never_sent(&crossing).await;
                 let why = if (errand.is_cancelled)() {
                     Because::Cancelled
@@ -176,10 +197,11 @@ impl CoreHands {
         };
         let at = match at {
             Ok(at) => at,
-            Err(why) => return self.end_of(far, &crossing, Some(why)).await,
+            Err(why) => return self.end_of(far, &crossing, Asked::Never(why)).await,
         };
-        let because = self.carry_there(far, taking, at, errand).await.err();
-        self.end_of(far, &crossing, because).await
+        let carried = self.carry_there(far, taking, at, errand).await;
+        let asked = carried.map_or_else(Asked::Never, |()| Asked::NotYet);
+        self.end_of(far, &crossing, asked).await
     }
 
     pub async fn bring_here(
@@ -200,15 +222,16 @@ impl CoreHands {
             Ok(left_out) => (errand.opens_without)(left_out),
             Err(why) => return Moved::Stayed(Because::Refused(why)),
         }
-        let because = self.carry_here(far, &crossing, agent, errand).await.err();
-        self.end_of(far, &crossing, because).await
+        let carried = self.carry_here(far, &crossing, agent, errand).await;
+        let asked = carried.map_or_else(Asked::Never, |()| Asked::NotYet);
+        self.end_of(far, &crossing, asked).await
     }
 
     pub async fn settle(&self, far: &impl Far) -> Vec<(CrossingId, Moved)> {
         let _alone = self.0.conducting.lock().await;
         let mut ends = Vec::new();
         for known in self.0.open_with(far.machine()) {
-            let end = self.end_of(far, &known.id, Some(Because::LineLost)).await;
+            let end = self.end_of(far, &known.id, Asked::MayBeAwake).await;
             ends.push((known.id, end));
         }
         ends
@@ -271,7 +294,7 @@ impl CoreHands {
         } else {
             far.begin(&giving, errand.is_cancelled).await
         };
-        if let Err(Lost::NeverSent | Lost::NotConfirmed) = begun {
+        if let Err(Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten) = begun {
             self.0.never_asked(id).await;
             if (errand.is_cancelled)() {
                 return Err(Because::Cancelled);
@@ -308,7 +331,8 @@ impl CoreHands {
         errand.goes_on(at, total)
     }
 
-    async fn end_of(&self, far: &impl Far, id: &CrossingId, because: Option<Because>) -> Moved {
+    async fn end_of(&self, far: &impl Far, id: &CrossingId, asked: Asked) -> Moved {
+        let because = asked.because();
         let there = far.machine();
         let why = because.unwrap_or(Because::LineLost);
         let known = match self.0.known(id) {
@@ -317,7 +341,7 @@ impl CoreHands {
             Err(_) => return Moved::Unsettled(why),
         };
         match known.phase {
-            Phase::Sent => self.end_there(far, &known, because).await,
+            Phase::Sent => self.end_there(far, &known, asked).await,
             Phase::Released => Moved::Arrived(Arrival::Awake),
             Phase::Back if known.is_open() => self.end_of_two(far, &known, why).await,
             Phase::Paused | Phase::Back | Phase::GaveWay => Moved::Stayed(why),
@@ -361,12 +385,12 @@ impl CoreHands {
             agent: known.agent.clone(),
         };
         let arrival = match insist(|| far.follow(&fate)).await {
-            Some(Outcome::Followed(Followed::NeverArrives | Followed::GaveWay)) => {
+            Ok(Outcome::Followed(Followed::NeverArrives | Followed::GaveWay)) => {
                 self.0.is_told(id);
                 return Moved::Stayed(why);
             }
-            Some(Outcome::Followed(Followed::Arrived(arrival))) => arrival,
-            Some(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
+            Ok(Outcome::Followed(Followed::Arrived(arrival))) => arrival,
+            Ok(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
             _ => return Moved::Unsettled(why),
         };
         let Some(total) = known.total else {
@@ -386,29 +410,31 @@ impl CoreHands {
             crossing: id.clone(),
         };
         match insist(|| far.follow(&way)).await {
-            Some(Outcome::Followed(Followed::GaveWay)) => {
+            Ok(Outcome::Followed(Followed::GaveWay)) => {
                 self.0.is_told(id);
                 Moved::Stayed(why)
             }
-            Some(Outcome::NotDone(Why::StillRunning)) => Moved::Unsettled(Because::TwoAwake),
-            Some(Outcome::NotDone(why)) => Moved::Unsettled(Because::Refused(why)),
+            Ok(Outcome::NotDone(Why::StillRunning)) => Moved::Unsettled(Because::TwoAwake),
+            Ok(Outcome::NotDone(why)) => Moved::Unsettled(Because::Refused(why)),
             _ => Moved::Unsettled(why),
         }
     }
 
-    async fn end_there(&self, far: &impl Far, known: &Crossing, because: Option<Because>) -> Moved {
+    async fn end_there(&self, far: &impl Far, known: &Crossing, asked: Asked) -> Moved {
         let there = far.machine();
         let (id, agent) = (known.id.clone(), known.agent.clone());
-        let mut because = because;
+        let mut because = asked.because();
+        let never_told_to_wake = matches!(asked, Asked::Never(_));
         let mut arrival = None;
         if because.is_none() {
             let landing = Following::Land {
                 crossing: id.clone(),
             };
             match insist(|| far.follow(&landing)).await {
-                Some(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
-                Some(Outcome::NotDone(why)) => because = Some(Because::Refused(why)),
-                _ => because = Some(Because::LineLost),
+                Ok(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
+                Ok(Outcome::NotDone(why)) => because = Some(Because::Refused(why)),
+                Ok(_) => because = Some(Because::LineLost),
+                Err(why) => because = Some(why.into()),
             }
         }
         let why = because.unwrap_or(Because::LineLost);
@@ -417,18 +443,18 @@ impl CoreHands {
                 crossing: id.clone(),
                 agent,
             };
-            match insist(|| far.follow(&fate)).await {
-                Some(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
-                Some(Outcome::Followed(Followed::NeverArrives)) => {
-                    let back = Following::Back { crossing: id };
-                    let back = match self.locally(there, Action::Follow, &back).await {
-                        Outcome::Followed(followed) => Ok(followed),
-                        Outcome::NotDone(why) => Err(why),
-                        _ => Err(Why::Failed),
-                    };
-                    return stayed(back, why);
+            let fate = insist(|| far.follow(&fate)).await;
+            let is_gone = fate == Err(Lost::Forgotten);
+            match fate {
+                Ok(Outcome::Followed(Followed::Arrived(how))) => arrival = Some(how),
+                Ok(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
+                Ok(Outcome::Followed(Followed::NeverArrives)) => {
+                    return self.back_here(there, id, why).await;
                 }
-                Some(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
+                _ if is_gone && never_told_to_wake => {
+                    return self.back_here(there, id, Because::Forgotten).await;
+                }
+                _ if is_gone => return Moved::Unsettled(Because::Forgotten),
                 _ => return Moved::Unsettled(why),
             }
         }
@@ -446,6 +472,16 @@ impl CoreHands {
         }
     }
 
+    async fn back_here(&self, there: MachineId, id: CrossingId, why: Because) -> Moved {
+        let back = Following::Back { crossing: id };
+        let back = match self.locally(there, Action::Follow, &back).await {
+            Outcome::Followed(followed) => Ok(followed),
+            Outcome::NotDone(why) => Err(why),
+            _ => Err(Why::Failed),
+        };
+        stayed(back, why)
+    }
+
     async fn tell_it_arrived(&self, far: &impl Far, known: &Crossing, arrival: Arrival) -> Moved {
         let Ok(Some(Crossing {
             total: Some(total), ..
@@ -458,11 +494,11 @@ impl CoreHands {
             total,
         };
         match insist(|| far.follow(&release)).await {
-            Some(Outcome::Followed(Followed::Released { .. })) => {
+            Ok(Outcome::Followed(Followed::Released { .. })) => {
                 self.0.is_told(&known.id);
                 Moved::Arrived(arrival)
             }
-            Some(Outcome::Followed(Followed::ThePersonTurnedItOn)) => {
+            Ok(Outcome::Followed(Followed::ThePersonTurnedItOn)) => {
                 let way = Following::GiveWay {
                     crossing: known.id.clone(),
                 };
@@ -473,7 +509,11 @@ impl CoreHands {
                     _ => Moved::Unsettled(Because::LineLost),
                 }
             }
-            Some(Outcome::NotDone(why)) => Moved::Unsettled(Because::Refused(why)),
+            Ok(Outcome::NotDone(why)) => Moved::Unsettled(Because::Refused(why)),
+            Err(Lost::Forgotten) => {
+                self.0.is_told(&known.id);
+                Moved::Arrived(arrival)
+            }
             _ => Moved::Unsettled(Because::LineLost),
         }
     }
@@ -488,11 +528,12 @@ impl CoreHands {
             crossing: known.id.clone(),
         };
         let ended = match insist(|| far.follow(&back)).await {
-            Some(Outcome::Followed(Followed::Back)) => because,
-            Some(Outcome::NotDone(Why::CrossingClosed)) => because,
-            Some(Outcome::Followed(Followed::BackAsleep)) => Because::Refused(Why::StoppedNotBack),
-            Some(Outcome::Followed(Followed::CopyAwake)) => Because::Refused(Why::CopyAwake),
-            Some(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
+            Ok(Outcome::Followed(Followed::Back)) => because,
+            Ok(Outcome::NotDone(Why::CrossingClosed)) => because,
+            Ok(Outcome::Followed(Followed::BackAsleep)) => Because::Refused(Why::StoppedNotBack),
+            Ok(Outcome::Followed(Followed::CopyAwake)) => Because::Refused(Why::CopyAwake),
+            Ok(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
+            Err(Lost::Forgotten) => Because::Forgotten,
             _ => return Moved::Unsettled(because),
         };
         self.0.is_told(&known.id);
@@ -669,20 +710,22 @@ fn stayed(back: Result<Followed, Why>, why: Because) -> Moved {
     }
 }
 
-async fn insist<F: Future<Output = Result<Outcome, Lost>>>(ask: impl Fn() -> F) -> Option<Outcome> {
+async fn insist<F: Future<Output = Result<Outcome, Lost>>>(
+    ask: impl Fn() -> F,
+) -> Result<Outcome, Lost> {
     let mut tries = 0;
     loop {
         match ask().await {
-            Ok(answer) => return Some(answer),
-            Err(why) => again(&mut tries, why).await.ok()?,
+            Ok(answer) => return Ok(answer),
+            Err(why) => again(&mut tries, why).await?,
         }
     }
 }
 
-async fn again(tries: &mut usize, why: Lost) -> Result<(), Because> {
+async fn again(tries: &mut usize, why: Lost) -> Result<(), Lost> {
     *tries += 1;
     if *tries >= TRIES || why != Lost::Line {
-        return Err(why.into());
+        return Err(why);
     }
     tokio::time::sleep(BETWEEN_TRIES).await;
     Ok(())

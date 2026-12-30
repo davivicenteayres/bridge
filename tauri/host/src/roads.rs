@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
+use tokio::sync::watch;
 
 use crate::confirm::Role;
 use crate::errands::Roads;
@@ -17,7 +18,30 @@ pub struct Bridged {
     pub name: String,
 }
 
-pub type FindBridge = Box<dyn Fn(MachineId) -> Option<Bridged> + Send + Sync>;
+#[derive(Clone, Default)]
+pub struct Bridges(Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>);
+
+impl Bridges {
+    pub fn put(&self, all: BTreeMap<MachineId, Bridged>) {
+        self.0.send_replace(all);
+    }
+
+    pub fn cut(&self, machine: MachineId) {
+        self.0.send_modify(|all| drop(all.remove(&machine)));
+    }
+
+    pub fn of(&self, machine: MachineId) -> Option<Bridged> {
+        self.0.borrow().get(&machine).cloned()
+    }
+
+    pub async fn gone(&self, machine: MachineId, exchange: Transcript) {
+        let mut seen = self.0.subscribe();
+        let is_gone = |all: &BTreeMap<MachineId, Bridged>| {
+            all.get(&machine).map(|bridged| bridged.exchange) != Some(exchange)
+        };
+        drop(seen.wait_for(is_gone).await);
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct Addresses(Arc<Mutex<BTreeMap<MachineId, EndpointAddr>>>);
@@ -43,20 +67,20 @@ pub struct Ways {
     pub relays: Vec<RelayUrl>,
     pub link: Arc<Link>,
     pub addresses: Addresses,
-    pub find: FindBridge,
+    pub bridges: Bridges,
 }
 
 impl Roads for Ways {
     type Road = Road<here::Signer, here::Signer>;
 
     fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road> {
-        let bridged = (self.find)(machine)?;
+        let bridged = self.bridges.of(machine)?;
         let address = self.addresses.of(machine)?;
         let signer = here::signer(&self.link, errand, &bridged.name);
         let confirmer = signer.clone();
         let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
         let road = Road::new(endpoint, address, relays, bridged.there, signer, confirmer);
-        Some(road.of_exchange(bridged.exchange))
+        Some(road.of_bridge(self.bridges.clone(), bridged.exchange))
     }
 }
 

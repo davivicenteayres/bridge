@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
+use crate::disk::lock_soon;
 use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::{LIST_HEADER, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
@@ -255,7 +256,7 @@ impl<K: Keys> Roster<K> {
             .truncate(false)
             .write(true)
             .open(folder.join("lock"))?;
-        match lock.try_lock() {
+        match lock_soon(&lock) {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Err(RosterError::AlreadyOpen),
             Err(TryLockError::Error(why)) => return Err(why.into()),
@@ -362,16 +363,18 @@ impl<K: Keys> Roster<K> {
         bridge.proof()?.transcript().ok()
     }
 
-    pub fn bridged(&self, machine: MachineId) -> Option<Bridged> {
-        let bridge = self.body.bridges.get(self.find(machine)?)?;
-        if bridge.waiting_since.is_some() {
-            return None;
-        }
-        Some(Bridged {
-            there: bridge.theirs.role.into(),
-            exchange: bridge.proof()?.transcript().ok()?,
-            name: bridge.name.clone(),
-        })
+    pub fn bridged(&self) -> BTreeMap<MachineId, Bridged> {
+        let met = self.body.bridges.iter();
+        met.filter(|bridge| bridge.waiting_since.is_none())
+            .filter_map(|bridge| {
+                let bridged = Bridged {
+                    there: bridge.theirs.role.into(),
+                    exchange: bridge.proof()?.transcript().ok()?,
+                    name: bridge.name.clone(),
+                };
+                Some((bridge.machine(), bridged))
+            })
+            .collect()
     }
 
     pub fn has_forgotten(&self, machine: MachineId) -> bool {

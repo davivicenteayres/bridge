@@ -161,9 +161,12 @@ impl Host {
         relays: &[RelayUrl],
     ) -> Result<(), CallError> {
         let machine = machine_of_address(&address);
-        let members = self.members.get();
-        let ours = members.and_then(|members| members.transcript_of(machine));
-        let ours = ours.ok_or(CallError::NotTheSame)?;
+        let host = Arc::clone(self);
+        let ours = tokio::task::spawn_blocking(move || {
+            let members = host.members.get()?;
+            members.transcript_of(machine)
+        });
+        let ours = ours.await.ok().flatten().ok_or(CallError::NotTheSame)?;
         let _line = Caller::meet(endpoint, address, relays, ours).await?;
         match self.same_bridge(machine, ours).await {
             Answer::SameBridge(_) => Ok(()),

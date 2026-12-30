@@ -79,6 +79,7 @@ pub enum Ended {
     NotConfirmed,
     Cancelled,
     Unsure,
+    Forgotten,
 }
 
 pub trait Roads: Send + Sync + 'static {
@@ -178,6 +179,7 @@ async fn order(
     match road.order(action, data, &|| wish.is_given_up()).await {
         Ok(outcome) => Ended::Done(outcome),
         Err(Lost::Line) => Ended::Unsure,
+        Err(Lost::Forgotten) => Ended::Forgotten,
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,

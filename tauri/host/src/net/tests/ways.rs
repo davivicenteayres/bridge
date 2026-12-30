@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write, pipe};
 
 use serde_json::{Value, json};
@@ -9,13 +10,13 @@ use crate::hands::tests::moving::AGENT;
 use crate::link::Link;
 use crate::members::{Leaving, Members, Transcript};
 use crate::order::encoded;
-use crate::roads::{Addresses, Bridged, Ways};
+use crate::roads::{Addresses, Bridged, Bridges, Ways};
 use crate::roster::RosterError;
 use crate::signing::UnsignedPass;
 
 const EXCHANGE: Transcript = [7; 32];
 
-struct Same;
+pub(super) struct Same;
 
 impl Members for Same {
     fn waiting(&self, _now: u64) -> Vec<MachineId> {
@@ -76,18 +77,19 @@ async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
         let addresses = Addresses::default();
         assert!(!addresses.put(MachineId::new([9; 32]), house.address.clone()));
         let known = house.there;
+        let bridges = Bridges::default();
+        let bridged = Bridged {
+            there: Role::Controls,
+            exchange,
+            name: "uma".to_owned(),
+        };
+        bridges.put(BTreeMap::from([(known, bridged)]));
         let ways = Ways {
             endpoint: house.door(house.mac.clone()).await,
             relays: Vec::new(),
             link: Arc::clone(&link),
             addresses: addresses.clone(),
-            find: Box::new(move |machine| {
-                (machine == known).then(|| Bridged {
-                    there: Role::Controls,
-                    exchange,
-                    name: "uma".to_owned(),
-                })
-            }),
+            bridges,
         };
         tokio::spawn(errands::serve(
             link,

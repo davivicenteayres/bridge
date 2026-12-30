@@ -7,8 +7,9 @@ use crate::confirm::{Need, Role};
 use crate::crossing::ledger::CrossingId;
 use crate::hands::{Cancelled, Far, Following, Lost, Moving, Orders, Outcome, Why};
 use crate::members::Transcript;
-use crate::order::Action;
+use crate::order::{Action, Order};
 use crate::peers::MachineId;
+use crate::roads::Bridges;
 use crate::signing::{Confirmer, OrderSigner};
 
 pub struct Road<S, C> {
@@ -18,7 +19,7 @@ pub struct Road<S, C> {
     there: Role,
     signer: S,
     confirmer: C,
-    exchange: Option<Transcript>,
+    bridge: Option<(Bridges, Transcript)>,
     line: Mutex<Option<Caller>>,
 }
 
@@ -38,21 +39,32 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
             there,
             signer,
             confirmer,
-            exchange: None,
+            bridge: None,
             line: Mutex::default(),
         }
     }
 
-    pub fn of_exchange(mut self, exchange: Transcript) -> Self {
-        self.exchange = Some(exchange);
+    pub fn of_bridge(mut self, bridges: Bridges, exchange: Transcript) -> Self {
+        self.bridge = Some((bridges, exchange));
         self
+    }
+
+    async fn while_bridged<T>(&self, work: impl Future<Output = T> + Send) -> Result<T, Lost> {
+        let Some((bridges, exchange)) = &self.bridge else {
+            return Ok(work.await);
+        };
+        tokio::select! {
+            biased;
+            () = bridges.gone(machine_of_address(&self.address), *exchange) => Err(Lost::Forgotten),
+            done = work => Ok(done),
+        }
     }
 
     async fn dialled<'a>(&self, line: &'a mut Option<Caller>) -> Result<&'a Caller, Lost> {
         if line.is_none() {
             let (endpoint, address) = (&self.endpoint, self.address.clone());
-            let caller = match self.exchange {
-                Some(ours) => Caller::meet(endpoint, address, &self.relays, ours).await,
+            let caller = match &self.bridge {
+                Some((_, ours)) => Caller::meet(endpoint, address, &self.relays, *ours).await,
                 None => Caller::dial(endpoint, address, &self.relays).await,
             };
             *line = Some(caller.map_err(|_| Lost::Line)?);
@@ -82,6 +94,50 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
     }
 }
 
+impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
+    async fn agents(&self, line: &mut Option<Caller>) -> Result<Outcome, Lost> {
+        let answer = match self.with_pass(line).await? {
+            Some(answer) => answer,
+            None => self.look(line).await?,
+        };
+        heard(line, Ok(answer))
+    }
+
+    async fn ready(
+        &self,
+        line: &mut Option<Caller>,
+        action: Action,
+        data: &str,
+        is_cancelled: Cancelled<'_>,
+    ) -> Result<Order, Lost> {
+        let need = self.there.needs(action);
+        if need == Need::DayPass {
+            self.with_pass(line).await?;
+        }
+        if is_cancelled() {
+            return Err(Lost::NeverSent);
+        }
+        let caller = self.dialled(line).await.map_err(|_| Lost::NeverSent)?;
+        let order = if need == Need::EachTime {
+            let (signer, confirmer) = (&self.signer, &self.confirmer);
+            caller.confirmed(signer, confirmer, action, data).await
+        } else {
+            caller.ordered(&self.signer, action, data).await
+        };
+        let order = order.map_err(|why| never_sent(line, why))?;
+        if is_cancelled() {
+            return Err(Lost::NeverSent);
+        }
+        Ok(order)
+    }
+
+    async fn follows(&self, line: &mut Option<Caller>, data: &str) -> Result<Outcome, Lost> {
+        let caller = self.dialled(line).await?;
+        let answer = caller.act(&self.signer, Action::Follow, data).await;
+        heard(line, answer)
+    }
+}
+
 impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S, C> {
     async fn order(
         &self,
@@ -90,39 +146,21 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S
         is_cancelled: Cancelled<'_>,
     ) -> Result<Outcome, Lost> {
         let mut line = self.line.lock().await;
-        let need = self.there.needs(action);
-        if need == Need::DayPass && action != Action::Agents {
-            self.with_pass(&mut line).await?;
-        }
-        if is_cancelled() {
-            return Err(Lost::NeverSent);
-        }
         if action == Action::Agents {
-            return match self.with_pass(&mut line).await? {
-                Some(answer) => heard(&mut line, Ok(answer)),
-                None => self
-                    .look(&mut line)
-                    .await
-                    .and_then(|answer| heard(&mut line, Ok(answer))),
-            };
+            let agents = self.while_bridged(self.agents(&mut line)).await;
+            return unless_forgotten(&mut line, agents)?;
         }
-        let caller = self.dialled(&mut line).await;
-        let caller = caller.map_err(|_| Lost::NeverSent)?;
-        let order = if need == Need::EachTime {
-            let (signer, confirmer) = (&self.signer, &self.confirmer);
-            caller.confirmed(signer, confirmer, action, data).await
-        } else {
-            caller.ordered(&self.signer, action, data).await
-        };
-        let order = match order {
-            Ok(order) => order,
-            Err(why) => return Err(never_sent(&mut line, why)),
-        };
-        if is_cancelled() {
-            return Err(Lost::NeverSent);
+        let ready = self.ready(&mut line, action, data, is_cancelled);
+        let ready = self.while_bridged(ready).await;
+        let order = unless_forgotten(&mut line, ready)??;
+        let caller = line.as_ref().ok_or(Lost::NeverSent)?;
+        match self.while_bridged(caller.send(&order)).await {
+            Ok(answer) => heard(&mut line, answer),
+            Err(_) => {
+                hang_up(&mut line);
+                Err(Lost::Line)
+            }
         }
-        let answer = caller.send(&order).await;
-        heard(&mut line, answer)
     }
 }
 
@@ -139,15 +177,18 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
         let data = serde_json::to_string(following).map_err(|_| Lost::Line)?;
         let mut line = self.line.lock().await;
-        let caller = self.dialled(&mut line).await?;
-        let answer = caller.act(&self.signer, Action::Follow, &data).await;
-        heard(&mut line, answer)
+        let followed = self.while_bridged(self.follows(&mut line, &data)).await;
+        unless_forgotten(&mut line, followed)?
     }
 
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
         let mut line = self.line.lock().await;
-        let caller = self.dialled(&mut line).await?;
-        let piece = caller.piece(crossing, at).await;
+        let piece = async {
+            let caller = self.dialled(&mut line).await?;
+            Ok(caller.piece(crossing, at).await)
+        };
+        let piece = self.while_bridged(piece).await;
+        let piece = unless_forgotten(&mut line, piece)??;
         carried(&mut line, piece)
     }
 
@@ -158,10 +199,21 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
         piece: &[u8],
     ) -> Result<Result<u64, Why>, Lost> {
         let mut line = self.line.lock().await;
-        let caller = self.dialled(&mut line).await?;
-        let kept = caller.give_piece(crossing, at, piece).await;
+        let kept = async {
+            let caller = self.dialled(&mut line).await?;
+            Ok(caller.give_piece(crossing, at, piece).await)
+        };
+        let kept = self.while_bridged(kept).await;
+        let kept = unless_forgotten(&mut line, kept)??;
         carried(&mut line, kept)
     }
+}
+
+fn unless_forgotten<T>(line: &mut Option<Caller>, done: Result<T, Lost>) -> Result<T, Lost> {
+    if done.is_err() {
+        hang_up(line);
+    }
+    done
 }
 
 fn heard(line: &mut Option<Caller>, answer: Result<Answer, CallError>) -> Result<Outcome, Lost> {

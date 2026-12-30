@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bridge_host::desk::Desk;
@@ -125,12 +125,12 @@ async fn serve(
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode == Mode::Serve);
-    let list = list.map(|list| Arc::new(Mutex::new(list)));
-    let book = list.clone().map(|list| {
+    let book = list.map(|list| {
         let hands = hands.clone();
         let tell = Box::new(move |controllers| hands.these_control(controllers));
-        Book::new(list, tell)
+        Book::new(Arc::new(Mutex::new(list)), tell)
     });
+    let bridges = book.as_ref().map(Book::bridges);
     hands.turn_on_what_never_left().await;
     let host = Host::new(
         Desk::new(here, role, peers),
@@ -147,16 +147,13 @@ async fn serve(
             return ExitCode::FAILURE;
         }
     };
-    if let (Some(Talk { link, wishes }), Some(list)) = (talk, list) {
+    if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges) {
         let ways = Ways {
             endpoint: endpoint.clone(),
             relays,
             link: Arc::clone(&link),
             addresses: Addresses::default(),
-            find: Box::new(move |machine| {
-                let list = list.lock().unwrap_or_else(PoisonError::into_inner);
-                list.bridged(machine)
-            }),
+            bridges,
         };
         tokio::spawn(errands::serve(link, hands, Arc::new(ways), wishes));
     }

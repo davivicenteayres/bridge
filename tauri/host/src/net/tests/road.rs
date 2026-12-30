@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+
+use super::ways::Same;
 use super::*;
 use crate::crossing::bundle::Total;
 use crate::hands::tests::conducting::pair;
@@ -5,6 +8,7 @@ use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
 use crate::hands::{Arrival, Because, Errand, Lost, Moved, Orders};
 use crate::net::Road;
+use crate::roads::{Bridged, Bridges};
 
 const LONG: usize = PIECE * 3 + 77;
 
@@ -219,4 +223,78 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
         let from = if brings { &there } else { &here };
         assert!(from.agent().status.is_some());
     }
+}
+
+fn bridged(house: &House, there: Role) -> Bridges {
+    let bridges = Bridges::default();
+    let bridged = Bridged {
+        there,
+        exchange: [7; 32],
+        name: "uma".to_owned(),
+    };
+    bridges.put(BTreeMap::from([(house.there, bridged)]));
+    bridges
+}
+
+struct Forgets(TestKey, Bridges, MachineId);
+
+impl Confirmer for Forgets {
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+        self.1.cut(self.2);
+        tokio::task::yield_now().await;
+        self.0.confirm(what).await
+    }
+}
+
+#[tokio::test]
+async fn forgetting_with_the_box_open_sends_no_true_order() {
+    for role in [Role::Receives, Role::Controls] {
+        let (here, there) = pair(false);
+        let house = house_of(&there).await;
+        house.host.set_role(role);
+        house.host.keep_members(Box::new(Same));
+        let bridges = bridged(&house, role);
+        let signed = Arc::default();
+        let key = Signs(house.key.again(), Arc::clone(&signed));
+        let finger = Forgets(house.finger.again(), bridges.clone(), house.there);
+        let door = house.door(house.mac.clone()).await;
+        let address = house.address.clone();
+        let road = Road::new(door, address, Vec::new(), role, key, finger);
+        let road = road.of_bridge(bridges, [7; 32]);
+        let errand = Errand {
+            told: &|_, _| {},
+            is_cancelled: &|| false,
+            opens_without: &|_| {},
+        };
+        let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
+        assert_eq!(moved, Moved::Stayed(Because::Forgotten));
+        assert!(here.agent().status.is_some() && there.agent().status.is_none());
+        assert!(!signed.lock().unwrap().contains(&Action::Move));
+    }
+}
+
+#[tokio::test]
+async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
+    let (here, there) = pair(false);
+    std::fs::write(talk_of(&here.place), long_talk()).unwrap();
+    let house = house_of(&there).await;
+    house.host.keep_members(Box::new(Same));
+    let bridges = bridged(&house, Role::Controls);
+    let road = road(&house).await.of_bridge(bridges.clone(), [7; 32]);
+    let seen = Mutex::new(Vec::new());
+    let told = |at: u64, _: Total| {
+        seen.lock().unwrap().push(at);
+        if at > 0 {
+            bridges.cut(house.there);
+        }
+    };
+    let errand = Errand {
+        told: &told,
+        is_cancelled: &|| false,
+        opens_without: &|_| {},
+    };
+    let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
+    assert_eq!(moved, Moved::Stayed(Because::Forgotten));
+    assert_eq!(*seen.lock().unwrap(), [0, PIECE as u64]);
+    assert!(here.agent().status.is_some() && there.agent().status.is_none());
 }

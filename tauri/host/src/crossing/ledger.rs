@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bundle::{MAX_TOTAL, Total, new_file, new_folder};
 use super::parcel::{Incoming, PieceError};
+use crate::disk::lock_soon;
 use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
@@ -268,7 +269,7 @@ impl Ledger {
             .truncate(false)
             .write(true)
             .open(folder.join("lock"))?;
-        match lock.try_lock() {
+        match lock_soon(&lock) {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Err(LedgerError::AlreadyOpen),
             Err(TryLockError::Error(why)) => return Err(why.into()),

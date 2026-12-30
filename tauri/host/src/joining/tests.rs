@@ -511,9 +511,9 @@ async fn the_second_controller_only_enters_with_the_yes_of_the_first_and_in_time
             Ok(first)
         );
         let said = held(&lists[0]).transcript_of(first).unwrap();
-        assert_eq!(held(&lists[0]).bridged(first), None);
+        assert_eq!(held(&lists[0]).bridged().get(&first), None);
         held(&lists[0]).met(first, &said, clock()).unwrap();
-        let bridged = held(&lists[0]).bridged(first).unwrap();
+        let bridged = held(&lists[0]).bridged().remove(&first).unwrap();
         assert_eq!((bridged.there, bridged.exchange), (Role::Controls, said));
         assert!(
             held(&lists[0])
