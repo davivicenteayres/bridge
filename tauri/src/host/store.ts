@@ -269,6 +269,9 @@ export class HostStore {
     this.giveBack(number);
     this.closeLooks();
     const errand = this.find(number);
+    const crossing = errand?.crossing;
+    if (crossing && saysTwoAwake(ended) && !this.view.twoAwake.includes(crossing))
+      this.put({ twoAwake: [...this.view.twoAwake, crossing] });
     if (errand && this.watched && this.watched.machine === machineOf(errand.request))
       this.lookAnew(this.watched);
   }

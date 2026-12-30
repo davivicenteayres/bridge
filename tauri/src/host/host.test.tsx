@@ -193,6 +193,22 @@ test("a lost line ends a move as unsettled, and it may still settle", async () =
   expect(errand && isGood(errand) && lineOf(errand)).toBe("“docs-1” chegou aqui e já está ligado.");
 });
 
+test("closing the card does not close the two awake warning", async () => {
+  for (const moved of [{ stayed: "twoAwake" }, { unsettled: "twoAwake" }] as const) {
+    const { store, end } = fakeDesk();
+    await store.ask({ kind: "bringHere", on, agent, landing }, shown);
+    store.hear({ kind: "crosses", errand: 1, crossing: "x" });
+    end(1, { moved });
+    expect(warningsOf(store.read())).toEqual([]);
+    store.dismiss(1);
+    expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
+      "“docs-1” está ligado aqui e em Servidor. Pare um dos dois.",
+    ]);
+    store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+    expect(warningsOf(store.read())).toEqual([]);
+  }
+});
+
 test("two awake warns without any computer chosen and learns the name", async () => {
   const { asked, store, end } = fakeDesk();
   store.hear({ kind: "settled", crossing: "x", how: { unsettled: "twoAwake" } });

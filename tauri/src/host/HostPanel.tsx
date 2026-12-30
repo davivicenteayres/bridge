@@ -425,19 +425,19 @@ export type HostHere = {
   projects: readonly string[];
 };
 
-export function HostPanel({
-  computer,
-  store,
-  here,
-  startForm = null,
-  chosen,
-}: {
+type PanelProps = {
   computer: HostComputer;
   store: HostStore;
   here: HostHere;
   startForm?: HostForm | null;
   chosen?: string;
-}) {
+};
+
+export function HostPanel(props: PanelProps) {
+  return <OnePanel key={props.computer.machine} {...props} />;
+}
+
+function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProps) {
   const view = useHost(store);
   const [form, setForm] = useState(startForm);
   useEffect(() => store.watch(computer), [store, computer]);

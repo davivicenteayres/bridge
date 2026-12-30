@@ -53,6 +53,7 @@ struct HostPanel: View {
             guard form == nil, let demoForm else { return }
             form = Self.form(named: demoForm, theirs: list?.agents ?? [], mine: movable)
         }
+        .onChange(of: computer.id) { form = nil }
         .sheet(item: $form) { form in
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),

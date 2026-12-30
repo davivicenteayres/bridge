@@ -171,6 +171,20 @@ import Testing
         #expect(errands.warnings.map(\.shown) == [shown])
     }
 
+    @Test func dismissingTheRequestDoesNotDismissTwoAwake() {
+        for how in [HostMoved.stayed(.twoAwake), .unsettled(.twoAwake)] {
+            var errands = HostErrands()
+            errands.add(1, send, shown)
+            errands.hear(.crosses(errand: 1, crossing: "x"))
+            errands.hear(.news(errand: 1, .ended(.moved(how))))
+            #expect(errands.warnings.isEmpty)
+            errands.dismiss(1)
+            #expect(errands.warnings.map(\.shown) == [shown])
+            errands.hear(.settled(crossing: "x", .arrived(.awake)))
+            #expect(errands.warnings.isEmpty)
+        }
+    }
+
     @Test func theWarningIsOnlySilentWhileTheRequestSaysTheSame() {
         var errands = HostErrands()
         errands.add(1, send, shown)
