@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bridge_core::session_end;
@@ -11,15 +12,23 @@ use super::{Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
-use crate::crossing::ledger::{Crossing, CrossingId, LedgerError, Phase, Proof};
+use crate::crossing::ledger::{
+    Code, Crossing, CrossingId, Hold, LedgerError, Phase, Process, Proof,
+};
+use crate::crossing::parcel::{PIECE, piece_at};
 use crate::peers::MachineId;
-use crate::process::is_gone;
+use crate::process::{is_gone, started};
 
 const LOOK_EVERY: Duration = Duration::from_millis(200);
 const LOOKS: usize = 150;
 const GIT_PATIENCE: Duration = Duration::from_secs(20);
 
-pub type IsGone = Box<dyn Fn(i64) -> bool + Send + Sync>;
+const LOOK_AGAIN: Duration = Duration::from_secs(15);
+
+pub struct Look {
+    pub is_gone: Box<dyn Fn(i64) -> bool + Send + Sync>,
+    pub started: Box<dyn Fn(i64) -> Option<String> + Send + Sync>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -50,22 +59,16 @@ pub struct Leaving {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Code {
-    AllSent,
-    NotChecked,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum Followed {
     Released { still_listed: bool },
     Back,
     BackAsleep,
+    CopyAwake,
 }
 
 pub struct Mover {
     pub arrivals: Arc<Arrivals>,
-    pub is_gone: IsGone,
+    pub look: Look,
     pub runner: Arc<dyn CommandRunner>,
 }
 
@@ -77,7 +80,7 @@ pub enum Moves {
 
 impl Core {
     pub(super) async fn move_agent(
-        &self,
+        self: &Arc<Self>,
         from: MachineId,
         data: &str,
         still: Still<'_>,
@@ -85,7 +88,11 @@ impl Core {
         let Moving::Give(giving) = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
         go(still)?;
-        self.give(from, &giving, still).await.map(Outcome::Leaving)
+        let given = self.give(from, &giving, still).await;
+        if given == Err(Why::DidNotLeave) {
+            self.wait_for_the_rest();
+        }
+        given.map(Outcome::Leaving)
     }
 
     pub(super) async fn follow(
@@ -104,22 +111,96 @@ impl Core {
         followed.map(Outcome::Followed)
     }
 
-    pub(super) async fn turn_on_what_never_left(&self) {
-        let _turn = self.changing.lock().await;
-        let Ok(mover) = self.mover() else { return };
-        let Ok(all) = mover.arrivals.ledger().all() else {
-            return;
-        };
-        for known in all.iter().filter(|known| known.phase == Phase::Paused) {
-            let _asleep = self.never_left(known).await.is_err();
+    pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
+        if self.is_still_leaving().await {
+            self.wait_for_the_rest();
         }
     }
 
-    pub(super) fn is_moving(&self, agent: &str) -> Result<bool, Why> {
+    fn wait_for_the_rest(self: &Arc<Self>) {
+        if self.waits_for_the_rest.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(LOOK_AGAIN).await;
+                if !core.is_still_leaving().await {
+                    return;
+                }
+            }
+        });
+    }
+
+    async fn is_still_leaving(&self) -> bool {
+        let _turn = self.changing.lock().await;
+        let all = self.mover().map(|mover| mover.arrivals.ledger().all());
+        let mut is_waiting = false;
+        for known in all.into_iter().flatten().flatten() {
+            if known.phase == Phase::Paused {
+                is_waiting |= self.never_left(&known).await == Err(Why::DidNotLeave);
+            }
+        }
+        if !is_waiting {
+            self.waits_for_the_rest.store(false, Ordering::Release);
+        }
+        is_waiting
+    }
+
+    pub(super) async fn piece(
+        &self,
+        from: MachineId,
+        id: &CrossingId,
+        at: u64,
+    ) -> Result<Vec<u8>, Why> {
+        let mover = self.mover()?;
+        let known = theirs(mover.arrivals.ledger().get(id), from)?;
+        let total = known.total.filter(|_| known.phase == Phase::Sent);
+        let total = total.ok_or(Why::CrossingClosed)?;
+        if at >= total.bytes {
+            return Err(Why::CrossingClosed);
+        }
+        if at + PIECE as u64 >= total.bytes {
+            self.is_as_it_left(mover, &known).await?;
+        }
+        let file = mover.arrivals.leaving_of(id);
+        let read = tokio::task::spawn_blocking(move || piece_at(&file, at)).await;
+        match read {
+            Ok(Ok(piece)) => Ok(piece),
+            _ => Err(Why::TalkUnread),
+        }
+    }
+
+    async fn is_as_it_left(&self, mover: &Mover, known: &Crossing) -> Result<(), Why> {
+        let talk = TalkId::new(&known.agent).ok_or(Why::TalkUnread)?;
+        let talk = mover.arrivals.home().find(&talk);
+        let talk = talk.map_err(|_| Why::TalkUnread)?.ok_or(Why::TalkUnread)?;
+        let listed = self.listed(&known.agent).await?;
+        if listed.is_some_and(|one| one.is_alive()) {
+            return Err(Why::StillRunning);
+        }
+        if Some(weighed(&talk).await?) == known.total {
+            Ok(())
+        } else {
+            Err(Why::TalkChanged)
+        }
+    }
+
+    pub(super) fn holds(&self, agent: &str, is_alive: bool) -> Result<bool, Why> {
+        let hold = match &self.moves {
+            Moves::Off => return Ok(false),
+            Moves::Unread => return Err(Why::CrossingsUnread),
+            Moves::On(mover) => mover.arrivals.ledger().holds(agent).map_err(refused)?,
+        };
+        Ok(hold == Hold::Leaving || (hold == Hold::Left && !is_alive))
+    }
+
+    pub(super) fn forget_crossings(&self, from: MachineId, for_good: bool) -> bool {
         match &self.moves {
-            Moves::Off => Ok(false),
-            Moves::Unread => Err(Why::CrossingsUnread),
-            Moves::On(mover) => mover.arrivals.ledger().holds(agent).map_err(refused),
+            Moves::Off => true,
+            Moves::Unread => false,
+            Moves::On(mover) if for_good => mover.arrivals.forget(from, now()).is_ok(),
+            Moves::On(mover) => mover.arrivals.stop_receiving(from, now()).is_ok(),
         }
     }
 
@@ -160,9 +241,13 @@ impl Core {
         let talk = mover.arrivals.home().find(&talk);
         let talk = talk.map_err(|_| Why::TalkUnread)?.ok_or(Why::TalkUnread)?;
         weighed(&talk).await?;
+        let process = session.pid.map(|pid| Process {
+            pid,
+            started: (mover.look.started)(pid),
+        });
         go(still)?;
         ledger
-            .paused(id, from, &giving.agent, now())
+            .paused(id, from, &giving.agent, process, code, now())
             .map_err(refused)?;
         let packed = self.stop_and_pack(mover, id, &session, &talk).await;
         let left = packed.and_then(|total| {
@@ -193,7 +278,7 @@ impl Core {
         let pid = session.pid.ok_or(Why::NotRunning)?;
         self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
         let mut looks = 0;
-        while !(mover.is_gone)(pid) {
+        while !(mover.look.is_gone)(pid) {
             looks += 1;
             if looks > LOOKS {
                 return Err(Why::DidNotLeave);
@@ -217,19 +302,7 @@ impl Core {
             if known.phase != Phase::Sent || known.total != Some(total) {
                 return Err(Why::CrossingClosed);
             }
-            let talk = TalkId::new(&known.agent).ok_or(Why::TalkUnread)?;
-            let talk = mover.arrivals.home().find(&talk);
-            let talk = talk.map_err(|_| Why::TalkUnread)?.ok_or(Why::TalkUnread)?;
-            if self
-                .listed(&known.agent)
-                .await?
-                .is_some_and(|one| one.is_alive())
-            {
-                return Err(Why::StillRunning);
-            }
-            if weighed(&talk).await? != total {
-                return Err(Why::TalkChanged);
-            }
+            self.is_as_it_left(mover, &known).await?;
         }
         ledger.release(id, from, total, now()).map_err(refused)?;
         mover.arrivals.drop_leaving(id);
@@ -254,6 +327,13 @@ impl Core {
 
     async fn never_left(&self, known: &Crossing) -> Result<(), Why> {
         let mover = self.mover()?;
+        if known
+            .process
+            .as_ref()
+            .is_some_and(|one| mover.look.runs(one))
+        {
+            return Err(Why::DidNotLeave);
+        }
         mover.arrivals.drop_leaving(&known.id);
         let turned = self.turn_on(&known.agent).await;
         mover
@@ -263,6 +343,7 @@ impl Core {
             .map_err(refused)?;
         match turned {
             Followed::BackAsleep => Err(Why::StoppedNotBack),
+            Followed::CopyAwake => Err(Why::CopyAwake),
             _ => Ok(()),
         }
     }
@@ -276,7 +357,13 @@ impl Core {
             name: None,
         };
         match self.sessions.wake(&request).await {
-            Ok(Woken::Back(started)) if !started.is_copy() => Followed::Back,
+            Ok(Woken::Back(started)) if started.is_copy() => {
+                match self.sessions.stop(&started.short_id).await {
+                    Ok(()) => Followed::BackAsleep,
+                    Err(_) => Followed::CopyAwake,
+                }
+            }
+            Ok(Woken::Back(_)) => Followed::Back,
             Ok(Woken::AlreadyRunning(_)) => Followed::Back,
             _ => Followed::BackAsleep,
         }
@@ -292,6 +379,16 @@ impl Core {
     }
 }
 
+impl Look {
+    fn runs(&self, process: &Process) -> bool {
+        if (self.is_gone)(process.pid) {
+            return false;
+        }
+        let started = (self.started)(process.pid);
+        process.started.is_none() || started.is_none() || started == process.started
+    }
+}
+
 impl Moves {
     pub fn here(crossings: &Path, home: Option<&str>, runner: Arc<dyn CommandRunner>) -> Self {
         let opened = projects_of(home)
@@ -299,7 +396,10 @@ impl Moves {
         opened.map_or(Self::Unread, |arrivals| {
             Self::On(Mover {
                 arrivals: Arc::new(arrivals),
-                is_gone: Box::new(is_gone),
+                look: Look {
+                    is_gone: Box::new(is_gone),
+                    started: Box::new(started),
+                },
                 runner,
             })
         })
@@ -346,7 +446,7 @@ fn again(known: &Crossing, from: MachineId, agent: &str) -> Result<Leaving, Why>
     total
         .map(|total| Leaving {
             total,
-            code: Code::NotChecked,
+            code: known.code.unwrap_or(Code::NotChecked),
         })
         .ok_or(Why::CrossingClosed)
 }

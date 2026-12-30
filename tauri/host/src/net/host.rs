@@ -126,9 +126,15 @@ impl Host {
     }
 
     pub fn forget(&self, peer: MachineId) {
+        self.hang_up(peer);
+        if !self.worker.forget(peer) {
+            (self.journal)("não apaguei tudo o que era do computador esquecido.");
+        }
+    }
+
+    fn hang_up(&self, peer: MachineId) {
         self.guests.remove(peer);
         held(&self.desk).forget(peer);
-        self.worker.forget(peer);
         for line in held(&self.open).values() {
             if peer_of(line) == peer {
                 line.close(FORGOTTEN.into(), b"forgotten");
@@ -137,7 +143,10 @@ impl Host {
     }
 
     pub fn change_peer(&self, machine: MachineId, peer: Peer) {
-        self.forget(machine);
+        self.hang_up(machine);
+        if !self.worker.change(machine) {
+            (self.journal)("não parei tudo o que vinha do computador que trocou de chave.");
+        }
         held(&self.desk).change_peer(machine, peer);
         self.guests.add(machine);
     }
@@ -268,7 +277,7 @@ impl Host {
             let still = || held(&host.desk).standing(from) == standing;
             let outcome = host.worker.act(from, action, &data, &still).await;
             if !still() {
-                host.worker.forget(from);
+                let _stopped = host.worker.change(from);
             }
             drop(place);
             outcome

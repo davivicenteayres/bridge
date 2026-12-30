@@ -247,6 +247,7 @@ fn a_long_list_is_cut_and_says_how_many_stayed_out() {
         can_stop: true,
         running_since_ms: Some(1.0),
         messages_waiting: 0,
+        is_moving: false,
     };
     let list = fitting(AgentList {
         agents: vec![agent; 1000],
@@ -574,7 +575,9 @@ async fn on_linux_forgetting_whoever_is_being_delivered_leaves_the_next_message_
         assert_eq!(other, Outcome::Said(Said::Queued));
         assert_eq!(linux.say("meu").await, Outcome::Said(Said::Queued));
         let hands = Arc::clone(&linux.hands);
-        *linux.during.lock().unwrap() = Some(Box::new(move || hands.forget(OTHER)));
+        *linux.during.lock().unwrap() = Some(Box::new(move || {
+            assert!(hands.forget(OTHER));
+        }));
         set(&linux, "idle");
         tokio::time::sleep(LOOK_AGAIN + LOOK_AGAIN / 2).await;
         assert_eq!(linux.done(), ["stop", "do outro"]);

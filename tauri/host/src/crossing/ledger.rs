@@ -68,6 +68,30 @@ pub struct Crossing {
     pub is_asleep: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_by: Option<Proof>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<Process>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Code>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Process {
+    pub pid: i64,
+    pub started: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Code {
+    AllSent,
+    NotChecked,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Free,
+    Leaving,
+    Left,
 }
 
 impl Crossing {
@@ -251,6 +275,8 @@ impl Ledger {
                 since: now,
                 is_asleep: false,
                 back_by: None,
+                process: None,
+                code: None,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -308,6 +334,8 @@ impl Ledger {
                 since: now,
                 is_asleep: false,
                 back_by: None,
+                process: None,
+                code: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -324,18 +352,21 @@ impl Ledger {
         }
     }
 
-    pub fn holds(&self, agent: &str) -> Result<bool, LedgerError> {
+    pub fn holds(&self, agent: &str) -> Result<Hold, LedgerError> {
         let _turn = self.turn();
-        let all = self.read_all()?;
-        let theirs = all
+        let mut theirs = self.read_all()?;
+        theirs.retain(|known| known.agent.eq_ignore_ascii_case(agent));
+        if theirs
             .iter()
-            .filter(|known| known.agent.eq_ignore_ascii_case(agent));
-        let has_left = |known: &&Crossing| matches!(known.phase, Phase::Paused | Phase::Sent);
-        let is_released = theirs
-            .clone()
-            .max_by_key(|known| known.since)
-            .is_some_and(|last| last.phase == Phase::Released);
-        Ok(is_released || theirs.clone().any(|known| has_left(&known)))
+            .any(|known| matches!(known.phase, Phase::Paused | Phase::Sent))
+        {
+            return Ok(Hold::Leaving);
+        }
+        let last = theirs.iter().max_by_key(|known| known.since);
+        Ok(match last.map(|last| last.phase) {
+            Some(Phase::Released) => Hold::Left,
+            _ => Hold::Free,
+        })
     }
 
     pub fn paused(
@@ -343,6 +374,8 @@ impl Ledger {
         id: &CrossingId,
         with: MachineId,
         agent: &str,
+        process: Option<Process>,
+        code: Code,
         now: u64,
     ) -> Result<(), LedgerError> {
         let _turn = self.turn();
@@ -364,6 +397,8 @@ impl Ledger {
             since: now,
             is_asleep: false,
             back_by: None,
+            process,
+            code: Some(code),
         })
     }
 

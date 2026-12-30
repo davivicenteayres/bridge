@@ -17,8 +17,9 @@ use super::{
     secured,
 };
 use crate::confirm::{Allows, ConfirmKey, Role};
+use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Moment, NONCE_LIFE};
-use crate::hands::{Doing, Hands, Outcome, Still, Stopped, Why};
+use crate::hands::{Doing, Hands, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
@@ -89,8 +90,18 @@ struct Work {
 struct Worker(Arc<Work>);
 
 impl Hands for Worker {
-    fn forget(&self, from: MachineId) {
+    fn piece<'a>(&'a self, _from: MachineId, _crossing: &'a CrossingId, _at: u64) -> Piece<'a> {
+        Box::pin(async { Err(Why::NotYet) })
+    }
+
+    fn change(&self, from: MachineId) -> bool {
         self.0.forgotten.lock().unwrap().push(from);
+        true
+    }
+
+    fn forget(&self, from: MachineId) -> bool {
+        self.0.forgotten.lock().unwrap().push(from);
+        true
     }
 
     fn forget_everyone(&self) {}

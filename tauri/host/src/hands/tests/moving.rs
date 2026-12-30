@@ -2,7 +2,7 @@ use super::*;
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{Total, total_of};
 use crate::crossing::home::{Home, folder_name};
-use crate::crossing::ledger::{CrossingId, Phase};
+use crate::crossing::ledger::{Code, CrossingId, Phase};
 
 const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
 const SHORT: &str = "7d86d518";
@@ -15,6 +15,8 @@ struct Agent {
     git: Option<(&'static str, &'static str)>,
     seats: String,
     comes_back: bool,
+    comes_as_copy: bool,
+    copy_runs: bool,
     is_listed: bool,
     last_words: bool,
 }
@@ -25,6 +27,8 @@ struct There {
     runner: Arc<FakeRunner>,
     hands: CoreHands,
     arrivals: Arc<Arrivals>,
+    process_stays: Arc<AtomicBool>,
+    process_begun: Arc<AtomicU64>,
 }
 
 fn talk_of(place: &Place) -> PathBuf {
@@ -53,6 +57,8 @@ impl There {
             git: Some(("", "")),
             seats: NO_SEATS.to_owned(),
             comes_back: true,
+            comes_as_copy: false,
+            copy_runs: false,
             is_listed: true,
             last_words: false,
         }));
@@ -78,7 +84,13 @@ impl There {
                     one["pid"] = 4242.into();
                     one["status"] = status.into();
                 }
-                let all = if now.is_listed { vec![one] } else { Vec::new() };
+                let mut all = if now.is_listed { vec![one] } else { Vec::new() };
+                if now.copy_runs {
+                    all.push(serde_json::json!({
+                        "id": "c9f0f45b", "cwd": cwd, "kind": "background", "startedAt": 4, "pid": 4300,
+                        "sessionId": "c9f0f45b-b982-4015-a022-6f47f914e5a1", "name": "docs-1", "state": "done",
+                    }));
+                }
                 return CommandResult::success(serde_json::Value::from(all).to_string());
             }
             if has("stop") {
@@ -92,6 +104,10 @@ impl There {
                 if !now.comes_back {
                     return CommandResult::failure(1, "não deu");
                 }
+                if now.comes_as_copy {
+                    now.copy_runs = true;
+                    return CommandResult::success("backgrounded · c9f0f45b\n");
+                }
                 now.status = Some("idle");
                 return CommandResult::success(format!("backgrounded · {SHORT}\n"));
             }
@@ -101,9 +117,19 @@ impl There {
         let crossings = place.0.join("KiwiBridge").join("crossings");
         let arrivals = Arc::new(Arrivals::open(&crossings, home, 100).unwrap());
         let looks = AtomicU64::new(0);
+        let (process_stays, process_begun) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicU64::new(7)),
+        );
+        let (stays, begun) = (process_stays.clone(), process_begun.clone());
         let mover = Mover {
             arrivals: arrivals.clone(),
-            is_gone: Box::new(move |_| looks.fetch_add(1, Ordering::Relaxed) > 1),
+            look: Look {
+                is_gone: Box::new(move |_| {
+                    looks.fetch_add(1, Ordering::Relaxed) > 1 && !stays.load(Ordering::Relaxed)
+                }),
+                started: Box::new(move |_| Some(begun.load(Ordering::Relaxed).to_string())),
+            },
             runner: runner.clone(),
         };
         let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
@@ -121,6 +147,8 @@ impl There {
             runner,
             hands,
             arrivals,
+            process_stays,
+            process_begun,
         }
     }
 
@@ -277,7 +305,9 @@ async fn a_bridge_that_closed_before_sending_turns_it_on_when_it_opens() {
     for (was_sent, resumes) in [(false, 1), (true, 0)] {
         let there = There::new();
         let ledger = there.arrivals.ledger();
-        ledger.paused(&id('a'), MAC, AGENT, 100).unwrap();
+        ledger
+            .paused(&id('a'), MAC, AGENT, None, Code::AllSent, 100)
+            .unwrap();
         if was_sent {
             let total = Total {
                 bytes: 1,
@@ -321,4 +351,96 @@ async fn one_that_does_not_come_back_is_told() {
     there.agent().comes_back = true;
     let done = Outcome::Followed(Followed::Back);
     assert_eq!(there.follow(MAC, &back).await, done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn it_never_comes_back_while_the_old_process_lives() {
+    let there = There::new();
+    there.process_stays.store(true, Ordering::Relaxed);
+    assert_eq!(there.give(MAC, id('a')).await, not(Why::DidNotLeave));
+    tokio::time::sleep(LOOK_AGAIN * 4).await;
+    there.hands.turn_on_what_never_left().await;
+    assert_eq!(
+        (there.did("--resume"), there.phase('a')),
+        (0, Some(Phase::Paused))
+    );
+    there.process_stays.store(false, Ordering::Relaxed);
+    tokio::time::sleep(LOOK_AGAIN * 2).await;
+    assert_eq!(
+        (there.did("--resume"), there.phase('a')),
+        (1, Some(Phase::Back))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_process_with_the_same_number_does_not_hold_it() {
+    let there = There::new();
+    there.process_stays.store(true, Ordering::Relaxed);
+    assert_eq!(there.give(MAC, id('a')).await, not(Why::DidNotLeave));
+    there.process_begun.store(8, Ordering::Relaxed);
+    tokio::time::sleep(LOOK_AGAIN * 2).await;
+    assert_eq!(
+        (there.did("--resume"), there.phase('a')),
+        (1, Some(Phase::Back))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_that_opens_instead_is_stopped() {
+    let there = There::new();
+    there.left('a').await;
+    there.agent().comes_as_copy = true;
+    let back = Following::Back { crossing: id('a') };
+    let told = there.follow(MAC, &back).await;
+    assert_eq!(told, Outcome::Followed(Followed::BackAsleep));
+    assert_eq!((there.did("stop"), there.did("c9f0f45b")), (2, 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_piece_is_kept_when_the_agent_or_its_talk_moved_on() {
+    let there = There::new();
+    let total = there.left('a').await;
+    let piece = there.hands.piece(MAC, &id('a'), 0).await.unwrap();
+    assert_eq!(piece.len() as u64, total.bytes);
+    let of_another = there.hands.piece(OTHER, &id('a'), 0).await;
+    assert_eq!(of_another, Err(Why::CrossingClosed));
+    let past = there.hands.piece(MAC, &id('a'), total.bytes).await;
+    assert_eq!(past, Err(Why::CrossingClosed));
+    there.agent().status = Some("idle");
+    let awake = there.hands.piece(MAC, &id('a'), 0).await;
+    assert_eq!(awake, Err(Why::StillRunning));
+    there.agent().status = None;
+    fs::write(talk_of(&there.place), "a\nmais\n").unwrap();
+    let changed = there.hands.piece(MAC, &id('a'), 0).await;
+    assert_eq!(changed, Err(Why::TalkChanged));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_left_and_is_awake_here_again_hears_messages() {
+    let there = There::new();
+    let total = there.left('a').await;
+    let release = Following::Release {
+        crossing: id('a'),
+        total,
+    };
+    there.follow(MAC, &release).await;
+    there.agent().is_listed = true;
+    assert_eq!(there.say().await, not(Why::Moving));
+    there.agent().status = Some("idle");
+    assert_ne!(there.say().await, not(Why::Moving));
+}
+
+#[tokio::test(start_paused = true)]
+async fn forgetting_the_computer_takes_the_package_and_leaves_the_agent_told() {
+    let there = There::new();
+    there.left('a').await;
+    assert!(there.hands.change(MAC));
+    assert!(there.arrivals.leaving_of(&id('a')).exists());
+    assert!(there.hands.forget(MAC));
+    assert!(!there.arrivals.leaving_of(&id('a')).exists());
+    let Outcome::Agents(list) = there.hands.act(MAC, Action::Agents, "", &|| true).await else {
+        panic!("no list");
+    };
+    assert!(list.agents[0].is_moving);
+    assert_eq!(there.did("--resume"), 0);
 }

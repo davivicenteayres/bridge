@@ -168,6 +168,11 @@ impl Arrivals {
     pub fn forget(&self, with: MachineId, now: u64) -> Result<(), ArrivalError> {
         let _turn = held(&self.turn);
         let forgotten = self.ledger.forget(with, now);
+        for known in self.ledger.readable()? {
+            if known.with == with {
+                self.drop_leaving(&known.id);
+            }
+        }
         self.tidy_all()?;
         Ok(forgotten?)
     }

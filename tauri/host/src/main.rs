@@ -54,7 +54,7 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
     };
     let identity = SecretKey::generate();
     let here = MachineId::new(*identity.public().as_bytes());
-    let hands = CoreHands::here(data);
+    let hands = CoreHands::here(data, mode == Mode::Serve);
     hands.turn_on_what_never_left().await;
     let host = Host::new(
         Desk::new(here, Role::default(), peers),

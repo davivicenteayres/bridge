@@ -14,6 +14,7 @@ use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
+use crate::crossing::ledger::CrossingId;
 use crate::order::Action;
 use crate::peers::MachineId;
 
@@ -21,7 +22,7 @@ mod moving;
 mod shelf;
 mod waiting;
 
-pub use moving::{Code, Followed, Following, Giving, IsGone, Leaving, Mover, Moves, Moving};
+pub use moving::{Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use shelf::Shelf;
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
@@ -31,6 +32,7 @@ const LONGEST_NAME: usize = 80;
 const MOST_CHOICES: usize = 50;
 
 pub type Doing<'a> = Pin<Box<dyn Future<Output = Outcome> + Send + 'a>>;
+pub type Piece<'a> = Pin<Box<dyn Future<Output = Result<Vec<u8>, Why>> + Send + 'a>>;
 pub type Still<'a> = &'a (dyn Fn() -> bool + Send + Sync);
 pub type Parked = Box<dyn Fn() -> ParkedRead + Send + Sync>;
 
@@ -42,7 +44,9 @@ pub trait Hands: Send + Sync {
         data: &'a str,
         still: Still<'a>,
     ) -> Doing<'a>;
-    fn forget(&self, from: MachineId);
+    fn piece<'a>(&'a self, from: MachineId, crossing: &'a CrossingId, at: u64) -> Piece<'a>;
+    fn change(&self, from: MachineId) -> bool;
+    fn forget(&self, from: MachineId) -> bool;
     fn forget_everyone(&self);
 }
 
@@ -57,6 +61,7 @@ pub struct Agent {
     pub can_stop: bool,
     pub running_since_ms: Option<f64>,
     pub messages_waiting: usize,
+    pub is_moving: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -157,6 +162,7 @@ pub enum Why {
     TalkTooBig,
     TalkChanged,
     DidNotLeave,
+    CopyAwake,
     StillRunning,
     Moving,
     OneAtATime,
@@ -191,6 +197,7 @@ struct Core {
     waiting: std::sync::Mutex<Waiting>,
     watching: AtomicBool,
     moves: Moves,
+    waits_for_the_rest: AtomicBool,
 }
 
 impl CoreHands {
@@ -224,10 +231,11 @@ impl CoreHands {
             waiting: std::sync::Mutex::default(),
             watching: AtomicBool::new(false),
             moves,
+            waits_for_the_rest: AtomicBool::new(false),
         }))
     }
 
-    pub fn here(data: PathBuf) -> Self {
+    pub fn here(data: PathBuf, crosses: bool) -> Self {
         let host = ClaudeHost::detect();
         let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
         let computer = host.computer;
@@ -241,7 +249,11 @@ impl CoreHands {
         let parked: Parked =
             Box::new(move || agents::parked_on(computer, || ParkedStore::windows_in(&data).load()));
         let accepter = Arc::new(PtyAccepter::new(host.clone()));
-        let moves = Moves::here(&crossings, host.home.as_deref(), runner.clone());
+        let moves = if crosses {
+            Moves::here(&crossings, host.home.as_deref(), runner.clone())
+        } else {
+            Moves::Off
+        };
         let sessions = Sessions::new(host, runner).with_accepter(accepter);
         let restarts = cfg!(target_os = "linux");
         Self::with(sessions, kiwi, parked, shelf, restarts, moves)
@@ -358,7 +370,7 @@ impl Core {
         let _turn = self.changing.lock().await;
         go(still)?;
         let session = self.background(&saying.agent).await?;
-        if self.is_moving(&saying.agent)? {
+        if self.holds(&saying.agent, session.is_alive())? {
             return Err(Why::Moving);
         }
         go(still)?;
@@ -440,7 +452,7 @@ impl Core {
             held(&self.waiting).lose_all(agent, Why::Stopped);
             return;
         }
-        if self.is_moving(agent) != Ok(false) {
+        if self.holds(agent, session.is_alive()) != Ok(false) {
             return;
         }
         let Some((number, text)) = held(&self.waiting).send_first(agent) else {
@@ -459,6 +471,7 @@ impl Core {
         let id = line.session_id.clone()?;
         Some(Agent {
             messages_waiting: held(&self.waiting).count(&id),
+            is_moving: self.holds(&id, line.running_since_ms.is_some()) == Ok(true),
             id,
             name: short(&line.label),
             project: short(&line.folder_name),
@@ -500,8 +513,18 @@ impl Core {
 }
 
 impl Hands for CoreHands {
-    fn forget(&self, from: MachineId) {
+    fn piece<'a>(&'a self, from: MachineId, crossing: &'a CrossingId, at: u64) -> Piece<'a> {
+        Box::pin(self.0.piece(from, crossing, at))
+    }
+
+    fn change(&self, from: MachineId) -> bool {
         held(&self.0.waiting).forget(from);
+        self.0.forget_crossings(from, false)
+    }
+
+    fn forget(&self, from: MachineId) -> bool {
+        held(&self.0.waiting).forget(from);
+        self.0.forget_crossings(from, true)
     }
 
     fn forget_everyone(&self) {
