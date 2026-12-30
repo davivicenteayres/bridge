@@ -27,7 +27,7 @@ struct StartAgainView: View {
             }
             VStack(spacing: 12) {
                 Text(title).scaledFont(.title2) { $0.bold() }
-                Text("Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta outra vez. Os agentes continuam.")
+                Text("Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta de novo. Os agentes continuam.")
                 Text(
                     isAll
                         ? "Se não foi você, esqueça \(it) primeiro. Depois, comece do zero."
@@ -35,7 +35,7 @@ struct StartAgainView: View {
                 if let problem { Text(problem).foregroundStyle(.decideText) }
                 HStack(spacing: 8) {
                     GrowingButton("Esquecer \(it)", action: forget).buttonStyle(.bordered)
-                    GrowingButton("Começar do zero", action: start).buttonStyle(.glassProminent).tint(Tone.live)
+                    GrowingButton("Começar do zero", action: start).buttonStyle(.bordered)
                 }
                 .disabled(isBusy)
             }

@@ -30,13 +30,14 @@ const one = (at: string, system: HostListed["system"]): HostListed => ({
   waiting: false,
 });
 
-test("the old access at home is said only of the one computer that can be it", () => {
+test("the old access at home is said of any computer that may be it, when it is set up", () => {
   const mac = one("02", "mac");
-  const linux = one("03", "linux");
-  expect(homeLine(mac, [mac, linux], "windows", true)).toBe(
-    "Na rede de casa, este Windows ainda consegue abrir e parar agentes nele.",
+  expect(homeLine(mac, "windows", true)).toBe(
+    "Se este é o Mac de casa, este Windows ainda consegue abrir e parar agentes nele pela rede de casa.",
   );
-  expect(homeLine(mac, [mac, linux], "windows", false)).toBeNull();
-  expect(homeLine(linux, [mac, linux], "windows", true)).toBeNull();
-  expect(homeLine(mac, [mac, one("04", "mac")], "windows", true)).toBeNull();
+  expect(homeLine(mac, "windows", false)).toBeNull();
+  expect(homeLine(one("03", "linux"), "windows", true)).toBeNull();
+  expect(homeLine(one("04", "windows"), "mac", true)).toContain(
+    "Se este é o Windows de casa, este Mac",
+  );
 });

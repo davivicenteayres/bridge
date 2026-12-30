@@ -10,7 +10,7 @@ struct HostPanel: View {
     let projectsHere: [String]
     var demoForm: String?
     var forget: (() -> Void)?
-    var isAtHome = false
+    var mayBeHome = false
     var asksToForget = false
     @State private var form: HostForm?
     @State private var isForgetting = false
@@ -59,7 +59,7 @@ struct HostPanel: View {
         }
         .onChange(of: computer.id) { form = nil }
         .task { if asksToForget { isForgetting = true } }
-        .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), isAtHome: isAtHome, forget: forget ?? {}) }
+        .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), mayBeHome: mayBeHome, forget: forget ?? {}) }
         .sheet(item: $form) { form in
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
@@ -126,7 +126,7 @@ struct HostPanel: View {
 struct ForgetSheet: View {
     @Environment(\.dismiss) private var dismiss
     let name: String
-    var isAtHome = false
+    var mayBeHome = false
     let forget: () -> Void
 
     var body: some View {
@@ -136,7 +136,7 @@ struct ForgetSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("• Os agentes já abertos nele continuam lá.")
                 Text("• Os seus outros computadores também o esquecem, assim que souberem.")
-                if isAtHome { Text("• Na rede de casa, este Mac ainda consegue abrir e parar agentes nele.") }
+                if mayBeHome { Text("• Se este é o Windows de casa, este Mac ainda consegue abrir e parar agentes nele pela rede de casa.") }
             }
             Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
                 .padding(12)

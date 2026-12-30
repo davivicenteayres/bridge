@@ -86,6 +86,11 @@ final class AppModel {
         registeredKeys = eloKeys.load()
     }
 
+    private static let homeAnswered = "homeWindowsAnswered"
+    var hasHomeAccess: Bool {
+        !registeredKeys.isEmpty || status?.windows == .reachable || (!isDemo && UserDefaults.standard.bool(forKey: Self.homeAnswered))
+    }
+
     var mode: BridgeStatus.Mode? { status?.mode }
     var isSwitching: Bool { modeRun?.isRunning == true }
 
@@ -154,6 +159,7 @@ final class AppModel {
         async let mac: Void = refreshMacAgents()
         let status = await service.status()
         self.status = status
+        if status.windows == .reachable, !isDemo { UserDefaults.standard.set(true, forKey: Self.homeAnswered) }
         switch status.mode {
         case .code:
             async let seats = service.windowsSeats()

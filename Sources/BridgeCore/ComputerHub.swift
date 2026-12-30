@@ -129,9 +129,7 @@ public enum ComputerHub {
             + account.filter { one in !one.isYou && !one.isForgotten && !computers.contains { $0.machine == one.machine } }.map(alone)
     }
 
-    public static func isAtHome(_ one: HostComputer, among computers: [HostComputer]) -> Bool {
-        one.system == .windows && computers.count { $0.system == .windows } == 1
-    }
+    public static func mayBeHome(_ one: HostComputer, hasHome: Bool) -> Bool { hasHome && one.system == .windows }
 
     public static func forgottenLines(_ forgotten: [HostForgotten], names: [HostMachine: String], just: HostMachine? = nil) -> [String] {
         func quoted(_ machine: HostMachine) -> String { names[machine].map { "“\($0)”" } ?? "Um computador" }

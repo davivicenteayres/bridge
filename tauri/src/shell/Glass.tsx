@@ -43,7 +43,7 @@ export function Page({
     <div className="page">
       <header className="page-head">
         {back ? (
-          <button type="button" className="link" onClick={back.onClick}>
+          <button type="button" className="link back" onClick={back.onClick}>
             ‹ {back.label}
           </button>
         ) : null}

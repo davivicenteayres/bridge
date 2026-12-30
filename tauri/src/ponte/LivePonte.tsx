@@ -154,7 +154,7 @@ export function LivePonte({
               computer={{ machine: picked.machine, name: nameOf(picked) }}
               store={hosts}
               here={ours}
-              homeAccess={homeLine(picked, view.computers, mine, hasHome)}
+              homeAccess={homeLine(picked, mine, hasHome)}
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
             />
           ) : null

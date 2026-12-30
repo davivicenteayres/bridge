@@ -59,7 +59,7 @@ struct BridgeView: View {
                 HostPanel(
                     computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
                     presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : [],
-                    forget: hub.forget.map { forget in { forget(other.machine) } }, isAtHome: ComputerHub.isAtHome(other, among: hub.computers),
+                    forget: hub.forget.map { forget in { forget(other.machine) } }, mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
                     asksToForget: hub.asksToForget
                 )
                 .id(other.id)

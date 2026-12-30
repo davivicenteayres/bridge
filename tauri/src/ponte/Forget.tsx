@@ -50,17 +50,10 @@ export function ForgetNotices({
   );
 }
 
-export function homeLine(
-  one: HostListed,
-  computers: readonly HostListed[],
-  here: Computer,
-  hasHome: boolean,
-): string | null {
-  const isHome =
-    one.system === other(here) &&
-    computers.filter(({ system }) => system === one.system).length === 1;
-  return hasHome && isHome
-    ? `Na rede de casa, este ${computerName(here)} ainda consegue abrir e parar agentes nele.`
+export function homeLine(one: HostListed, here: Computer, hasHome: boolean): string | null {
+  const there = other(here);
+  return hasHome && one.system === there
+    ? `Se este é o ${computerName(there)} de casa, este ${computerName(here)} ainda consegue abrir e parar agentes nele pela rede de casa.`
     : null;
 }
 

@@ -24,6 +24,11 @@ test("who forgot this computer is named, and the bridges that stay are said", ()
   expect(shown(null, false)).toContain("Outro computador seu esqueceu este");
 });
 
+test("neither button stands out, for starting again drops every bridge", () => {
+  expect(shown("Torre", false)).not.toContain("primary");
+  expect(shown("Torre", true)).not.toContain("primary");
+});
+
 const failed = (notDone: "forgottenHere" | "wrongNumber") => ({
   at: "failed" as const,
   why: failureOf({ notDone }, "windows"),

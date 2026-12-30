@@ -31,8 +31,8 @@ export function StartAgain({
         <div className="join-step">
           <h2>{title}</h2>
           <p>
-            Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta
-            outra vez. Os agentes continuam.
+            Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta de
+            novo. Os agentes continuam.
           </p>
           <p>
             {isAll
@@ -44,7 +44,7 @@ export function StartAgain({
             <button type="button" className="capsule" disabled={isBusy} onClick={onForget}>
               Esquecer {it}
             </button>
-            <button type="button" className="capsule primary" disabled={isBusy} onClick={onStart}>
+            <button type="button" className="capsule" disabled={isBusy} onClick={onStart}>
               Começar do zero
             </button>
           </div>

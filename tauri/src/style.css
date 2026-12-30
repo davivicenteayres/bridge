@@ -943,6 +943,10 @@ dialog > .window-buttons {
   cursor: pointer;
 }
 
+.link.back {
+  color: var(--secondary);
+}
+
 .more {
   display: grid;
   gap: 6px;
