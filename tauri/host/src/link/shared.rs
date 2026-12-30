@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
-use crate::client::System;
+use crate::client::{Short, System};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -165,6 +165,7 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             with: Provider::Google,
         },
         Wanted::CancelDeletion,
+        Wanted::Join,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -270,7 +271,55 @@ fn news() -> Vec<News> {
         url: "https://ours.example/go/ab".to_owned(),
     });
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
+    news.extend(of_joining());
     news
+}
+
+fn of_joining() -> Vec<News> {
+    let with = Short {
+        number: 2,
+        since: 5,
+        says_it_is: System::Linux,
+        entered_by_code: true,
+    };
+    let mut news = vec![
+        News::WaitsForOther,
+        News::Met {
+            number: "042917".to_owned(),
+            seconds_left: 300,
+            with,
+        },
+        News::WaitsForTheirYes,
+    ];
+    let mut ends = vec![Done::Joined { machine: TO }];
+    ends.extend(
+        [
+            account::Why::TwoOthers,
+            account::Why::OnlyReceives,
+            account::Why::WrongNumber,
+            account::Why::OtherStopped,
+            account::Why::Incomplete,
+            account::Why::NotAccepted,
+            account::Why::AlreadyThere,
+            account::Why::NeedsAVouch,
+            account::Why::TooManyTries,
+            account::Why::NoKey,
+        ]
+        .map(Done::NotDone),
+    );
+    news.extend(
+        ends.into_iter()
+            .map(|done| News::Ended(Ended::OfAccount(done))),
+    );
+    news
+}
+
+#[test]
+fn the_number_the_person_types_is_read_as_text() {
+    let [line] = shared("typed").try_into().unwrap();
+    let number = "042917".to_owned();
+    let typed: FromBridge = serde_json::from_value(line).unwrap();
+    assert_eq!(typed, FromBridge::Typed { errand: 7, number });
 }
 
 fn of_account() -> [Done; 11] {

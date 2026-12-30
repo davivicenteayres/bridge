@@ -208,3 +208,23 @@ async fn an_errand_is_heard_given_up_and_never_numbered_twice() {
     assert_eq!(end.await, Ok(End::NotUnderstood));
     assert!(wishes.recv().await.is_none());
 }
+
+#[tokio::test]
+async fn only_the_first_number_typed_counts_and_only_while_it_was_asked() {
+    let (read, mut says) = pipe().unwrap();
+    let (_reads, write) = pipe().unwrap();
+    let (link, _end, mut wishes) = Link::over(read, write);
+    let early = b"{\"typed\":{\"errand\":3,\"number\":\"000000\"}}\n";
+    says.write_all(early).unwrap();
+    says.write_all(b"{\"wants\":{\"errand\":3,\"what\":\"join\"}}\n")
+        .unwrap();
+    let wish = wishes.recv().await.unwrap();
+    let typed = wish.typed().unwrap();
+    assert!(wish.typed().is_none());
+    says.write_all(
+        b"{\"typed\":{\"errand\":3,\"number\":\"042917\"}}\n{\"typed\":{\"errand\":3,\"number\":\"111111\"}}\n",
+    )
+    .unwrap();
+    assert_eq!(typed.await, Ok("042917".to_owned()));
+    link.ended(3, Ended::NoRoad);
+}

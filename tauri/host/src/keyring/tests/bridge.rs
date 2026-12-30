@@ -25,6 +25,7 @@ struct Chip {
 struct Bridge {
     chip: Arc<Mutex<Chip>>,
     is_silent: Arc<AtomicBool>,
+    errands: Arc<Mutex<Vec<Value>>>,
 }
 
 fn new_key() -> EcdsaKeyPair {
@@ -64,6 +65,7 @@ impl Bridge {
                 if asks.is_null() || bridge.is_silent.load(Ordering::Relaxed) {
                     continue;
                 }
+                bridge.errands.lock().unwrap().push(asks["errand"].clone());
                 let answer = bridge.answer(&asks["what"]);
                 let said = json!({"answers": {"number": asks["number"], "answer": answer}});
                 if says.write_all(format!("{said}\n").as_bytes()).is_err() {
@@ -162,4 +164,17 @@ fn a_bridge_that_does_not_answer_is_never_taken_for_no_key() {
     assert_eq!(keys.orders(), Err(CouldNotAsk));
     assert_eq!(keys.sign_list(LIST_HEADER), None);
     assert!(!keys.delete_confirm("one"));
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn what_joining_asks_the_bridge_says_whose_request_it_is() {
+    let (here, bridge) = (Folder::new(), Bridge::default());
+    let keys = keys(&here, &bridge).asked_in(Some(7));
+    assert_eq!(keys.orders(), Ok(None));
+    let name = "ab".repeat(16);
+    assert!(keys.make_confirm(&name).await.is_some());
+    assert!(keys.keep_confirm(&name).await);
+    let said = [json!(null), json!(null), json!(7), json!(7), json!(7)];
+    assert_eq!(*bridge.errands.lock().unwrap(), said);
 }

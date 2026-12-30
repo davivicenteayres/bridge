@@ -419,6 +419,12 @@
     "errand": 7,
     "what": "cancelDeletion"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "join"
+   }
   }
  ],
  "news": [
@@ -885,6 +891,147 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": "waitsForOther"
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "met": {
+      "number": "042917",
+      "secondsLeft": 300,
+      "with": {
+       "number": 2,
+       "since": 5,
+       "saysItIs": "linux",
+       "enteredByCode": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": "waitsForTheirYes"
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "joined": {
+       "machine": "0202020202020202020202020202020202020202020202020202020202020202"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "twoOthers"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "onlyReceives"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "wrongNumber"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "otherStopped"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "incomplete"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notAccepted"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "alreadyThere"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "needsAVouch"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "tooManyTries"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "noKey"
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -966,6 +1113,14 @@
       "bridge": "abababababababababababababababab"
      }
     }
+   }
+  }
+ ],
+ "typed": [
+  {
+   "typed": {
+    "errand": 7,
+    "number": "042917"
    }
   }
  ]

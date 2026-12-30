@@ -320,6 +320,10 @@ pub struct Compared {
 }
 
 impl Compared {
+    pub const fn machine(&self) -> MachineId {
+        self.exchange.theirs.card.identity
+    }
+
     pub fn shown_here(&self) -> String {
         self.exchange.number(self.exchange.side)
     }

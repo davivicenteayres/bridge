@@ -10,6 +10,7 @@ pub mod errands;
 pub mod hands;
 pub mod join;
 pub mod joining;
+pub mod joins;
 pub mod keyring;
 pub mod launch;
 pub mod letter;

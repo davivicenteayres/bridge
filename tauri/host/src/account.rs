@@ -1,15 +1,19 @@
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::Mutex as Turn;
 use tokio::time::sleep;
 
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
+use crate::joins::Joins;
+use crate::keyring::Keyring;
 use crate::login::{LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
+use crate::roster::Roster;
 
 #[cfg(test)]
 mod tests;
@@ -19,7 +23,11 @@ const LONGEST_NAME: usize = 100;
 const OUT: &str = "notInAnAccount";
 
 pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
-pub type Here = Desk<Web>;
+
+pub struct Here {
+    pub account: Desk<Web>,
+    pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +52,16 @@ pub enum Why {
     NoPower,
     SameGroup,
     NotNewer,
+    TwoOthers,
+    OnlyReceives,
+    WrongNumber,
+    OtherStopped,
+    Incomplete,
+    NotAccepted,
+    AlreadyThere,
+    NeedsAVouch,
+    TooManyTries,
+    NoKey,
     Failed,
 }
 
@@ -85,6 +103,7 @@ pub enum Done {
     AccountChanged,
     AccountDeleted,
     AccountDeletedLater { at: u64 },
+    Joined { machine: MachineId },
     GivenUp,
     Unknown,
     NotDone(Why),
@@ -123,14 +142,14 @@ enum Fell {
 
 pub struct Desk<L> {
     server: Server<L, Signs>,
-    one: Mutex<()>,
+    one: Turn<()>,
 }
 
 impl<L: Line> Desk<L> {
     pub const fn new(server: Server<L, Signs>) -> Self {
         Self {
             server,
-            one: Mutex::const_new(()),
+            one: Turn::const_new(()),
         }
     }
 
@@ -291,7 +310,10 @@ impl<L: Line> Desk<L> {
     }
 }
 
-async fn unless<T>(is_given_up: impl Fn() -> bool, work: impl Future<Output = T>) -> Option<T> {
+pub(crate) async fn unless<T>(
+    is_given_up: impl Fn() -> bool,
+    work: impl Future<Output = T>,
+) -> Option<T> {
     let given_up = async {
         while !is_given_up() {
             sleep(LOOKS_EVERY).await;
@@ -304,7 +326,7 @@ async fn unless<T>(is_given_up: impl Fn() -> bool, work: impl Future<Output = T>
     }
 }
 
-fn not_done(why: ServerError) -> Done {
+pub(crate) fn not_done(why: ServerError) -> Done {
     Done::NotDone(match why {
         ServerError::NoAnswer => Why::NoAnswer,
         ServerError::Strange => Why::Failed,

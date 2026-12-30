@@ -28,6 +28,10 @@ impl Bridges {
         self.0.send_replace(all);
     }
 
+    pub fn look_again(&self) {
+        self.0.send_modify(|_| {});
+    }
+
     pub fn cut(&self, machine: MachineId) {
         self.0.send_modify(|all| drop(all.remove(&machine)));
     }

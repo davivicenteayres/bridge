@@ -481,7 +481,7 @@ pub(crate) type Vouches = (Rc<Safe>, Duration);
 pub(crate) async fn joins<K: JoinKeys>(
     (here, vouches): (&Mutex<Roster<K>>, Option<Vouches>),
     there: &List,
-    now: &dyn Fn() -> u64,
+    now: &(dyn Fn() -> u64 + Sync),
 ) -> [Result<MachineId, JoinError>; 2] {
     let (mine, theirs): (Screen, Screen) = Default::default();
     let (mut line, mut other) = pair_of_lines();

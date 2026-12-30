@@ -87,16 +87,27 @@ private final class FakeHostKeys: HostKeys {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 35 && shared.others.count == 10)
+        #expect(news.count == 49 && shared.others.count == 10)
         #expect(
             Array(news[23..<26]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
             ])
         #expect(
-            Array(news[28...]) == [
+            Array(news[28..<35]) == [
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
+        guard case .met(let met) = news[36] else {
+            Issue.record("nobody met")
+            return
+        }
+        #expect(met.number == "042917" && met.secondsLeft == 300 && met.with.saysItIs == .linux && met.with.enteredByCode)
+        let whys: [HostAccountWhy] = [
+            .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .alreadyThere, .needsAVouch, .tooManyTries,
+            .noKey,
+        ]
+        #expect([news[35], news[37], news[38]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[39...]) == whys.map { .ended(.notDone($0)) })
         guard case .ended(.account(let account)) = news[27] else {
             Issue.record("no account")
             return

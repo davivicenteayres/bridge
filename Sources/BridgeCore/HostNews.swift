@@ -255,7 +255,9 @@ public struct HostCrossing: Sendable, Equatable, Decodable {
 public enum HostAccountWhy: String, Sendable, Decodable {
     case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
-    case notThere, forgotten, noPower, sameGroup, notNewer, failed
+    case notThere, forgotten, noPower, sameGroup, notNewer
+    case twoOthers, onlyReceives, wrongNumber, otherStopped, incomplete, notAccepted
+    case alreadyThere, needsAVouch, tooManyTries, noKey, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {
@@ -285,7 +287,24 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let machines: [Computer]
 }
 
+public struct HostMet: Sendable, Equatable, Decodable {
+    public struct Other: Sendable, Equatable, Decodable {
+        public let number: UInt64
+        public let since: UInt64
+        public let saysItIs: HostAccount.System
+        public let enteredByCode: Bool
+    }
+
+    public let number: String
+    public let secondsLeft: UInt64
+    public let with: Other
+}
+
 public enum HostEnded: Sendable, Equatable, Decodable {
+    private struct Joined: Decodable {
+        let machine: HostMachine
+    }
+
     private struct Entered: Decodable {
         let name: String?
     }
@@ -309,6 +328,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case entered(name: String?)
     case account(HostAccount)
     case accountDeletedLater(at: UInt64)
+    case joined(HostMachine)
     case notDone(HostAccountWhy)
     case leftAccount, accountChanged, accountDeleted, givenUp, unknown
 
@@ -331,6 +351,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "entered": .entered(name: try one.read(Entered.self).name)
             case "account": .account(try one.read())
             case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)
+            case "joined": .joined(try one.read(Joined.self).machine)
             case "notDone": .notDone(try one.read())
             case "leftAccount": try one.alone(.leftAccount)
             case "accountChanged": try one.alone(.accountChanged)
@@ -346,6 +367,8 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
     case openPage(url: String)
+    case waitsForOther, waitsForTheirYes
+    case met(HostMet)
     case ended(HostEnded)
 
     private struct Page: Decodable {
@@ -368,6 +391,9 @@ public enum HostNews: Sendable, Equatable, Decodable {
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
+        case "waitsForOther": self = try one.alone(.waitsForOther)
+        case "met": self = .met(try one.read())
+        case "waitsForTheirYes": self = try one.alone(.waitsForTheirYes)
         case "ended": self = .ended(try one.read())
         default: throw one.unknown
         }

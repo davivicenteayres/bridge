@@ -4,11 +4,12 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bridge_host::account::{Desk as People, Signs};
+use bridge_host::account::{Desk as People, Here, Signs};
 use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
+use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::launch::{
     Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
@@ -135,10 +136,11 @@ async fn serve(
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode != Mode::Weigh);
-    let book = list.map(|list| {
+    let list = list.map(|list| Arc::new(Mutex::new(list)));
+    let book = list.clone().map(|list| {
         let hands = hands.clone();
         let tell = Box::new(move |controllers| hands.these_control(controllers));
-        Book::new(Arc::new(Mutex::new(list)), tell)
+        Book::new(list, tell)
     });
     let bridges = book.as_ref().map(Book::bridges);
     hands.turn_on_what_never_left().await;
@@ -172,14 +174,34 @@ async fn serve(
             relays: relays.clone(),
             link: Arc::clone(&link),
             addresses: addresses.clone(),
-            bridges,
+            bridges: bridges.clone(),
         });
-        let people = to_server().map(|server| Arc::new(People::new(server)));
+        let expecting = Arc::clone(&host);
+        let people = to_server().zip(to_server()).zip(list);
+        let people = people.map(|((ours, joining), list)| Here {
+            account: People::new(ours),
+            joins: Joins {
+                server: joining,
+                list,
+                expects: Box::new(move |machine| {
+                    expecting.expect(machine);
+                    bridges.look_again();
+                }),
+                now,
+                one: tokio::sync::Mutex::new(()),
+            },
+        });
         settles = Some(Settler {
             hands: hands.clone(),
             ways: Arc::clone(&ways),
         });
-        tokio::spawn(errands::serve(link, hands, ways, people, wishes));
+        tokio::spawn(errands::serve(
+            link,
+            hands,
+            ways,
+            people.map(Arc::new),
+            wishes,
+        ));
     }
     let touch = bridges.and_then(|bridges| {
         Some(Touch {

@@ -4,11 +4,13 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 use crate::account::{self, Here};
+use crate::client::Short;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
 use crate::hands::{
     CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
 };
+use crate::joins::Asked;
 use crate::link::{Link, ToBridge, Wish};
 use crate::login::Provider;
 use crate::order::Action;
@@ -66,14 +68,27 @@ pub enum Wanted {
         with: Provider,
     },
     CancelDeletion,
+    Join,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum News {
-    Goes { at: u64, total: Total },
+    Goes {
+        at: u64,
+        total: Total,
+    },
     OpensWithout(LeftOut),
-    OpenPage { url: String },
+    OpenPage {
+        url: String,
+    },
+    WaitsForOther,
+    Met {
+        number: String,
+        seconds_left: u64,
+        with: Short,
+    },
+    WaitsForTheirYes,
     Ended(Ended),
 }
 
@@ -177,10 +192,8 @@ async fn done(
         | Wanted::Account
         | Wanted::WasNotMe { .. }
         | Wanted::DeleteAccount { .. }
-        | Wanted::CancelDeletion) => {
-            let opens = |url| news(News::OpenPage { url });
-            Ended::OfAccount(of_account(people, what, wish, opens).await)
-        }
+        | Wanted::CancelDeletion
+        | Wanted::Join) => Ended::OfAccount(of_account(people, what, wish, news).await),
     }
 }
 
@@ -188,13 +201,26 @@ async fn of_account(
     people: Option<&Here>,
     what: Wanted,
     wish: &Wish,
-    opens: impl Fn(String),
+    news: impl Fn(News),
 ) -> account::Done {
     let Some(people) = people else {
         return account::Done::NotDone(account::Why::NoServer);
     };
+    let Here {
+        account: people,
+        joins,
+    } = people;
     let is_given_up = || wish.is_given_up();
+    let opens = |url| news(News::OpenPage { url });
     match what {
+        Wanted::Join => {
+            let asked = Asked {
+                errand: wish.errand,
+                typed: wish.typed(),
+                news,
+            };
+            joins.join(asked, is_given_up).await
+        }
         Wanted::Login { with } => people.enter(with, opens, is_given_up).await,
         Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
         Wanted::Logout => people.leave().await,

@@ -487,6 +487,17 @@ impl<K: Keys> Roster<K> {
         Ok(())
     }
 
+    pub fn may_add(&self, machine: MachineId, now: u64) -> Result<(), RosterError> {
+        if self.has_forgotten(machine) {
+            return Err(RosterError::Forgotten);
+        }
+        let mut bridges = self.body.bridges.iter();
+        if bridges.any(|bridge| bridge.machine() == machine && !bridge.is_over(now)) {
+            return Err(RosterError::AlreadyThere);
+        }
+        Ok(())
+    }
+
     pub fn needs_a_vouch(&self, now: u64) -> bool {
         let mut bridges = self.body.bridges.iter();
         self.role() == Role::Receives && bridges.any(|bridge| !bridge.is_over(now))

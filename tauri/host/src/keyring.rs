@@ -74,6 +74,8 @@ pub const fn role_here() -> Role {
 pub struct Keyring {
     secret: SecretKey,
     link: Option<Arc<Link>>,
+    #[cfg(unix)]
+    errand: Option<u64>,
     #[cfg(windows)]
     making: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
 }
@@ -83,6 +85,8 @@ impl Keyring {
         Ok(Self {
             secret: identity_at(folder)?,
             link: None,
+            #[cfg(unix)]
+            errand: None,
             #[cfg(windows)]
             making: Arc::default(),
         })
@@ -268,7 +272,7 @@ mod here {
         }
 
         async fn bytes(&self, what: Question) -> Option<Vec<u8>> {
-            match self.link.as_ref()?.ask(None, what).await {
+            match self.link.as_ref()?.ask(self.errand, what).await {
                 Ok(Answer::Bytes(bytes)) => Some(bytes),
                 _ => None,
             }
@@ -349,7 +353,9 @@ mod here {
             }
             let Some(link) = &self.link else { return false };
             let bridge = name.to_owned();
-            let kept = link.ask(None, Question::KeepConfirmKey { bridge }).await;
+            let kept = link
+                .ask(self.errand, Question::KeepConfirmKey { bridge })
+                .await;
             kept == Ok(Answer::Done)
         }
 
@@ -359,6 +365,10 @@ mod here {
             }
             let bridge = name.to_owned();
             self.ask_now(Question::DeleteConfirmKey { bridge }) == Ok(Answer::Done)
+        }
+
+        fn asked_in(self, errand: Option<u64>) -> Self {
+            Self { errand, ..self }
         }
     }
 }

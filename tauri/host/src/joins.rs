@@ -1,0 +1,162 @@
+use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use tokio::sync::{Mutex as Turn, oneshot};
+use tokio::time::Instant;
+
+use crate::account::{Done, Signs, Why, not_done, unless};
+use crate::client::{Line, Meet, Server, Short};
+use crate::errands::News;
+use crate::join::{Failure, LASTS_SECONDS, Proof};
+use crate::joining::{JoinError, JoinKeys, Meeting, Person, join};
+use crate::peers::MachineId;
+use crate::roster::{Roster, RosterError, Vouch};
+
+#[cfg(test)]
+mod tests;
+
+pub type Expects = Box<dyn Fn(MachineId) + Send + Sync>;
+pub type Now = fn() -> u64;
+
+pub struct Joins<L, B> {
+    pub server: Server<L, Signs>,
+    pub list: B,
+    pub expects: Expects,
+    pub now: Now,
+    pub one: Turn<()>,
+}
+
+pub struct Asked<N> {
+    pub errand: u64,
+    pub news: N,
+    pub typed: Option<oneshot::Receiver<String>>,
+}
+
+struct Typist<'a, N> {
+    asked: &'a Asked<N>,
+    typed: Mutex<Option<oneshot::Receiver<String>>>,
+    with: Short,
+    until: Instant,
+    has_accepted: &'a AtomicBool,
+}
+
+impl<N: Fn(News)> Person for Typist<'_, N> {
+    fn errand(&self) -> Option<u64> {
+        Some(self.asked.errand)
+    }
+
+    async fn type_the_other_number(&self, shown_here: &str) -> Option<String> {
+        let typed = self
+            .typed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()?;
+        let left = self.until.saturating_duration_since(Instant::now());
+        (self.asked.news)(News::Met {
+            number: shown_here.to_owned(),
+            seconds_left: left.as_secs(),
+            with: self.with,
+        });
+        typed.await.ok()
+    }
+
+    async fn vouch_for(&self, _proof: &Proof) -> Option<Vouch> {
+        None
+    }
+
+    fn accepts(&self) {
+        self.has_accepted.store(true, Ordering::Relaxed);
+        (self.asked.news)(News::WaitsForTheirYes);
+    }
+}
+
+impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
+    pub async fn join(
+        &self,
+        mut asked: Asked<impl Fn(News)>,
+        is_given_up: impl Fn() -> bool,
+    ) -> Done {
+        let Some(_one) = unless(&is_given_up, self.one.lock()).await else {
+            return Done::GivenUp;
+        };
+        let role = {
+            let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = (self.now)();
+            if list.needs_a_vouch(now) {
+                return Done::NotDone(Why::NeedsAVouch);
+            }
+            if let Err(why) = list.can_join(now) {
+                return Done::NotDone(of_list(why));
+            }
+            list.role()
+        };
+        let has_accepted = AtomicBool::new(false);
+        let typed = asked.typed.take();
+        let whole = async {
+            (asked.news)(News::WaitsForOther);
+            let (session, side, with) = match self.server.meet(role).await {
+                Ok(Meet::Met {
+                    session,
+                    side,
+                    with,
+                }) => (session, side, with),
+                Ok(Meet::TwoOthers(_)) => return Err(Done::NotDone(Why::TwoOthers)),
+                Err(why) => return Err(not_done(why)),
+            };
+            let person = Typist {
+                asked: &asked,
+                typed: Mutex::new(typed),
+                with,
+                until: Instant::now() + Duration::from_secs(LASTS_SECONDS),
+                has_accepted: &has_accepted,
+            };
+            let meeting = Meeting {
+                session,
+                side,
+                person: &person,
+                now: &self.now,
+            };
+            let joined = join(&self.list, &mut self.server.wire(), &meeting).await;
+            joined.map_err(|why| Done::NotDone(why_of(why)))
+        };
+        let why = match unless(is_given_up, whole).await {
+            Some(Ok(machine)) => {
+                (self.expects)(machine);
+                return Done::Joined { machine };
+            }
+            Some(Err(why)) => why,
+            None => Done::GivenUp,
+        };
+        let _ = self.server.give_up().await;
+        if has_accepted.load(Ordering::Relaxed) {
+            return Done::NotDone(Why::Incomplete);
+        }
+        why
+    }
+}
+
+const fn why_of(why: JoinError) -> Why {
+    match why {
+        JoinError::Exchange(Failure::Expired) => Why::Expired,
+        JoinError::Exchange(Failure::WrongNumber) => Why::WrongNumber,
+        JoinError::Exchange(Failure::NobodyControls) => Why::OnlyReceives,
+        JoinError::Exchange(_) | JoinError::NotUnderstood => Why::Failed,
+        JoinError::List(why) => of_list(why),
+        JoinError::Cut => Why::OtherStopped,
+        JoinError::NoKey | JoinError::NoOrderKey => Why::NoKey,
+        JoinError::NotAccepted => Why::NotAccepted,
+    }
+}
+
+const fn of_list(why: RosterError) -> Why {
+    match why {
+        RosterError::AlreadyJoining => Why::Busy,
+        RosterError::AlreadyThere => Why::AlreadyThere,
+        RosterError::Forgotten => Why::Forgotten,
+        RosterError::NeedsAVouch => Why::NeedsAVouch,
+        RosterError::TooManyTries => Why::TooManyTries,
+        _ => Why::Failed,
+    }
+}
