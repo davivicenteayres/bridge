@@ -1,0 +1,290 @@
+import BridgeCore
+import SwiftUI
+
+struct QuietFooter: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+struct JoinActs {
+    var send: (String) -> Void
+    var again: () -> Void
+    var close: () -> Void
+    var account: () -> Void
+    var openAgent: () -> Void
+    var rename: (String) -> Void
+}
+
+struct JoinView: View {
+    let joining: Joining
+    let name: String
+    let acts: JoinActs
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Button(action: acts.close) { Label("Ponte", systemImage: "chevron.left").scaledFont(.callout) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                Text("Juntar computador").scaledFont(.largeTitle) { $0.bold() }
+            }
+            VStack(spacing: 14) {
+                VStack(spacing: 8) { step }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: 620, minHeight: 280)
+                    .cardGlass(in: .rect(cornerRadius: 18))
+                JoinSteps(joining: joining)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .preference(key: QuietFooter.self, value: true)
+    }
+
+    @ViewBuilder private var step: some View {
+        switch joining {
+        case .waiting:
+            icons("laptopcomputer", "pc")
+            title("Abra “Juntar computador” no outro também")
+            line("Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.")
+            hint("Num Linux, escreva `bridge-host join` no terminal dele.")
+            cancel(until: nil)
+        case .numbers(let meeting): JoinNumbers(meeting: meeting, acts: acts)
+        case .confirming(let meeting, let typed):
+            icons("touchid")
+            title("Confirme com o Touch ID")
+            line("O Touch ID vai mostrar o número que você digitou: **\(Joining.spaced(typed))**.")
+            hint("Sem a confirmação, nada fica ligado.")
+            cancel(until: meeting.endsAt)
+        case .theirs(let meeting):
+            icons("laptopcomputer", "pc")
+            title("Falta confirmar no outro computador")
+            line("Este já está pronto. Digite lá o número daqui e confirme.")
+            JoinDigits(number: meeting.met.number, isMine: true)
+            hint("Se ele não confirmar, nada passa entre os dois.")
+            cancel(until: meeting.endsAt)
+        case .joined: JoinedStep(name: name, acts: acts)
+        case .unsure:
+            mark("questionmark.circle.fill", .decide)
+            title("Não sei se o outro terminou")
+            line("Junte os dois outra vez.")
+            HStack(spacing: 8) {
+                Button("Fechar", action: acts.close).buttonStyle(.bordered)
+                Button("Juntar de novo", action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
+            }
+        case .failed(let why, _):
+            mark("xmark.circle.fill", .alert)
+            title(why.title)
+            ForEach(why.lines, id: \.self) { line($0) }
+            HStack(spacing: 8) {
+                if let second = why.second { after(second).buttonStyle(.bordered) }
+                if why.first == .close {
+                    after(.close).foregroundStyle(.background).buttonStyle(.borderedProminent).tint(.primary)
+                } else {
+                    after(why.first).buttonStyle(.glassProminent).tint(Tone.live)
+                }
+            }
+        }
+    }
+
+    private func icons(_ names: String...) -> some View {
+        HStack(spacing: 10) { ForEach(names, id: \.self) { Image(systemName: $0) } }.font(.system(size: 34)).accessibilityHidden(true)
+    }
+
+    private func mark(_ name: String, _ tone: Tone) -> some View {
+        Image(systemName: name).font(.system(size: 40)).foregroundStyle(tone).accessibilityHidden(true)
+    }
+
+    private func title(_ words: String) -> some View { Text(words).scaledFont(.title2) { $0.bold() }.fixedSize(horizontal: false, vertical: true) }
+
+    private func line(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
+
+    private func hint(_ words: String) -> some View { line(words).scaledFont(.callout).foregroundStyle(.secondary) }
+
+    private func after(_ after: Joining.After) -> some View {
+        switch after {
+        case .again: Button("Tentar de novo", action: acts.again)
+        case .account: Button("Ver a conta", action: acts.account)
+        case .close: Button("Fechar", action: acts.close)
+        }
+    }
+
+    private func cancel(until end: Date?) -> some View {
+        HStack(spacing: 10) {
+            Button("Cancelar", action: acts.close).buttonStyle(.bordered)
+            if let end { JoinLeft(end: end) }
+        }
+    }
+}
+
+private struct JoinLeft: View {
+    let end: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Text(Joining.left(until: end, now: context.date)).monospacedDigit().scaledFont(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct JoinDigits: View {
+    @Environment(\.textScale) private var scale
+    let number: String
+    var isMine = false
+    var isActive = false
+
+    var body: some View {
+        let digits = Array(number)
+        HStack(spacing: 6) {
+            ForEach(0..<6, id: \.self) { at in
+                Text(at < digits.count ? String(digits[at]) : " ")
+                    .scaledFont(.title2) { $0.monospaced().bold() }
+                    .frame(width: 34 * scale, height: 38 * scale)
+                    .background(.quaternary, in: .rect(cornerRadius: 8))
+                    .overlay {
+                        if isActive, at == digits.count { RoundedRectangle(cornerRadius: 8).stroke(.primary, lineWidth: 2) }
+                    }
+                    .padding(.leading, at == 3 ? 10 : 0)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("O número deste computador: \(digits.map(String.init).joined(separator: " "))")
+        .accessibilityHidden(!isMine)
+    }
+}
+
+private struct JoinNumbers: View {
+    let meeting: Joining.Meeting
+    let acts: JoinActs
+    @State private var typed = ""
+    @State private var opened = Date()
+    @FocusState private var isTyping: Bool
+
+    private var isOwn: Bool { Joining.isOwn(typed, meeting.met) }
+
+    var body: some View {
+        Text(LocalizedStringKey(Joining.found(meeting.met, now: opened))).fixedSize(horizontal: false, vertical: true)
+        Text("O número deste computador").scaledFont(.callout) { $0.bold() }
+        JoinDigits(number: meeting.met.number, isMine: true)
+        Text("Digite o número que aparece no outro").scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
+        JoinDigits(number: typed, isActive: isTyping)
+            .overlay {
+                TextField("", text: $typed)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(.clear)
+                    .tint(.clear)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+                    .accessibilityLabel("Digite o número que aparece no outro")
+                    .focused($isTyping)
+                    .onSubmit(send)
+                    .onChange(of: typed) { typed = Joining.digits(typed) }
+            }
+            .task { isTyping = true }
+        Text(isOwn ? "Esse é o número daqui. Digite o que aparece no outro." : "Digite só um número que você está vendo num computador seu.")
+            .scaledFont(.callout)
+            .foregroundStyle(isOwn ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
+            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 10) {
+            Button("Cancelar", action: acts.close).buttonStyle(.bordered)
+            Button("Continuar", action: send)
+                .buttonStyle(.glassProminent)
+                .tint(Tone.live)
+                .disabled(!Joining.isWhole(typed) || isOwn)
+            JoinLeft(end: meeting.endsAt)
+        }
+    }
+
+    private func send() {
+        if Joining.isWhole(typed), !isOwn { acts.send(typed) }
+    }
+}
+
+private struct JoinedStep: View {
+    let name: String
+    let acts: JoinActs
+    @State private var mine = ""
+
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(Tone.live).accessibilityHidden(true)
+        Text("Os dois estão ligados").scaledFont(.title2) { $0.bold() }
+        Text("O outro diz chamar-se “\(name)”. Você pode dar outro nome; ele muda só neste computador.")
+            .fixedSize(horizontal: false, vertical: true)
+        TextField("Nome do outro computador", text: $mine)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 280)
+            .onAppear { mine = name }
+            .onSubmit(keep)
+        HStack(spacing: 8) {
+            Button("Ver na Ponte") {
+                keep()
+                acts.close()
+            }
+            .buttonStyle(.bordered)
+            Button("Abrir um agente nele") {
+                keep()
+                acts.openAgent()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Tone.live)
+        }
+    }
+
+    private func keep() {
+        let chosen = String(mine.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+        if !chosen.isEmpty, chosen != name { acts.rename(chosen) }
+    }
+}
+
+private struct JoinSteps: View {
+    let joining: Joining
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ForEach(Array(Joining.steps.enumerated()), id: \.offset) { at, words in
+                let isDone = at < joining.step
+                let isBad = at == joining.step && joining.isBad
+                Label {
+                    Text(words).scaledFont(.callout) { at <= joining.step ? $0.bold() : $0 }
+                } icon: {
+                    Image(systemName: isDone ? "checkmark.circle.fill" : isBad ? "xmark.circle.fill" : "circle")
+                        .foregroundStyle(isDone ? AnyShapeStyle(Tone.live) : isBad ? AnyShapeStyle(Tone.alert) : AnyShapeStyle(.secondary))
+                }
+                .foregroundStyle(at <= joining.step ? .primary : .secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(isDone ? "feito" : isBad ? "falhou" : at == joining.step ? "agora" : "por fazer")
+            }
+        }
+    }
+}
+
+struct JoinDemo: View {
+    let demo: DemoJoin
+    let close: () -> Void
+    @State private var joining: Joining
+
+    static var asked: DemoJoin? {
+        let args = CommandLine.arguments
+        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap(DemoJoin.init)
+    }
+
+    init(_ demo: DemoJoin, close: @escaping () -> Void) {
+        self.demo = demo
+        self.close = close
+        _joining = State(initialValue: demo.opening())
+    }
+
+    var body: some View {
+        JoinView(
+            joining: joining, name: "Torre",
+            acts: JoinActs(
+                send: { joining = joining.sending($0) }, again: { joining = .waiting }, close: close, account: close, openAgent: close, rename: { _ in })
+        )
+        .task(id: joining) {
+            guard demo == .join, let news = DemoJoin.next(after: joining) else { return }
+            guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
+            joining = joining.hearing(news)
+        }
+    }
+}

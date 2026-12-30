@@ -195,10 +195,11 @@ struct ComputersHubDemo: View {
     var book = FirstOpenColors.book
     @State private var host: HostModel?
     @State private var chosen: String
+    @State private var joins: DemoJoin?
 
     static var asked: DemoHub? {
         let args = CommandLine.arguments
-        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap { DemoHub(word: $0) }
+        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap { DemoHub(word: JoinDemo.asked == nil ? $0 : "hub") }
     }
 
     init(
@@ -208,12 +209,15 @@ struct ComputersHubDemo: View {
         self.demo = demo
         self.book = book
         _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(), phrases: $0) })
+        _joins = State(initialValue: JoinDemo.asked)
         _chosen = State(initialValue: demo.choosesAnother ? demo.computers.first?.machine.text ?? ComputerHub.home : ComputerHub.home)
     }
 
     var body: some View {
-        if let host {
-            BridgeView(hub: HubAround(host: host, computers: demo.computers, account: demo.account, book: book, chosen: $chosen) {})
+        if let joins {
+            JoinDemo(joins) { self.joins = nil }
+        } else if let host {
+            BridgeView(hub: HubAround(host: host, computers: demo.computers, account: demo.account, book: book, chosen: $chosen) { joins = .join })
                 .task { await host.follow() }
                 .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }

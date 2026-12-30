@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AccountEnded, AccountNews, Met } from "../host/people.ts";
+import { readAccountNews, type AccountEnded, type AccountNews, type Met } from "../host/people.ts";
 import { lookWhileShown } from "../shell/looking.ts";
+import joinEnds from "../../../Tests/shared/join-ends.json" with { type: "json" };
 import { Join } from "./Join.tsx";
-import { hear, leftOf, onlyDigits, send, stepOf, waiting, type Joining } from "./join.ts";
+import {
+  failureOf,
+  hear,
+  leftOf,
+  onlyDigits,
+  send,
+  stepOf,
+  waiting,
+  type Joining,
+} from "./join.ts";
 
 const met: Met = {
   number: "048291",
@@ -152,4 +162,14 @@ test("back from the tray, the time left is the real one, not where it stopped", 
   turn(false);
   stop();
   expect(seen).toEqual(["Acaba em 5:00", "Acaba em 3:00", "Acaba em 0:00"]);
+});
+
+test("both apps say the same at every end", () => {
+  expect(joinEnds.length).toBe(30);
+  for (const { here, why, ...said } of joinEnds) {
+    const computer = here === "mac" ? "mac" : "windows";
+    const read = readAccountNews({ ended: { notDone: why } });
+    const ended = typeof read === "object" && "ended" in read ? read.ended : "unknown";
+    expect(failureOf(ended, computer)).toEqual(said as ReturnType<typeof failureOf>);
+  }
 });

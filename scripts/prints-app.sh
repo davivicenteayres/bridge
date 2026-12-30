@@ -106,6 +106,13 @@ for word in hub hubOther hubFull; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot bridge light "bridge-mac-computer-hubFull-light-$sha.png" --demo-computer hubFull --demo-narrow
+for word in joinNumbers joinConfirm joinTheirs joinDone joinWrong joinUnsure; do
+  shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+for word in joinNumbers joinWrong; do
+  shoot bridge light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
+done
+SHOT_WAIT=1 shoot bridge dark "bridge-mac-computer-join-$sha.png" --demo-computer join --demo-narrow
 SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready

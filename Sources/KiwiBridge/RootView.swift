@@ -35,6 +35,7 @@ struct RootView: View {
     @Environment(GateModel.self) private var gate
     @State private var tab = AppTab.fromArguments
     @State private var leavingTo: AppTab?
+    @State private var quietFooter = false
     @AppStorage(AutoAccept.key) private var acceptsAlone: Bool?
     @State private var askedInDemo = !CommandLine.arguments.contains("--demo-ask")
     @State private var scroll = ScrollPosition(edge: .top)
@@ -105,10 +106,11 @@ struct RootView: View {
                 }
             }
             .scrollEdgeEffectHidden()
+            .onPreferenceChange(QuietFooter.self) { [$quietFooter] in $quietFooter.wrappedValue = $0 }
             .mask { EdgeFade() }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusFooter()
+            StatusFooter(isQuiet: quietFooter)
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
                 .contentShape(.rect)
@@ -255,14 +257,15 @@ struct PageHeader: View {
 
 struct StatusFooter: View {
     @Environment(AppModel.self) private var model
+    var isQuiet = false
 
     var body: some View {
         HStack(spacing: 8) {
             if model.isDemo {
                 Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
             }
-            Text(line).scaledFont(.caption).foregroundStyle(.secondary)
-            if let status = model.status {
+            if !isQuiet { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
+            if !isQuiet, let status = model.status {
                 Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
