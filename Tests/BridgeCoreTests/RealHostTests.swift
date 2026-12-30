@@ -34,7 +34,7 @@ private struct TestKeys: HostKeys, Decodable {
     func makeConfirmKey(for bridge: BridgeName) throws -> Data { throw CocoaError(.featureUnsupported) }
     func keepConfirmKey(of bridge: BridgeName) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
-    func confirm(_ box: HostBox) async -> Data? { nil }
+    func confirm(_ box: HostBox) async -> HostConfirmed { .refused }
 }
 
 @Suite(

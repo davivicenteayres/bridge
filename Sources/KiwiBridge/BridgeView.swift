@@ -18,7 +18,9 @@ struct BridgeView: View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
-            if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
+            if let hub, !hub.notices.isEmpty {
+                HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)
+            }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)
@@ -501,15 +503,17 @@ struct BridgeColumn: View {
         } else if let blocked = plan.blocked {
             Label(blocked, systemImage: "bolt.slash")
                 .scaledFont(.callout) { $0.bold() }
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .multilineTextAlignment(.center)
+                .warningPlate()
         }
         if let notice = model.bringNotice, model.bringAsk == nil {
             Label(notice, systemImage: "touchid")
                 .scaledFont(.callout) { $0.bold() }
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
         }
         ForEach(plan.stayLines(), id: \.self) { line in
             note(line)
@@ -658,8 +662,9 @@ struct BridgeColumn: View {
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
                 .scaledFont(.caption)
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
         }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
     }
@@ -667,9 +672,10 @@ struct BridgeColumn: View {
     private func switchedOff(_ refusal: String) -> some View {
         Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
             .scaledFont(.caption)
-            .foregroundStyle(.decide)
+            .foregroundStyle(.decideText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            .warningPlate()
     }
 
     private func eloWorking(_ line: String) -> some View {

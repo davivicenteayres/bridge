@@ -35,6 +35,8 @@ export function DemoVouch({ word, here }: { word: VouchWord; here: Computer }) {
       acts={{
         onAnswer: (typed) =>
           setVouching(typed === null ? null : { asked: vouching.asked, at: "confirming", typed }),
+        onType: () => undefined,
+        onRetry: () => undefined,
         onClose: () => setVouching(null),
       }}
     />

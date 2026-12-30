@@ -65,6 +65,9 @@ pub trait Members: Send + Sync {
     fn controls(&self, _machine: MachineId) -> bool {
         false
     }
+    fn goes_with(&self, _machine: MachineId) -> BTreeSet<MachineId> {
+        BTreeSet::new()
+    }
     fn is_called(&self, _machine: MachineId, _called: Called) {}
     fn listed(&self, _now: u64) -> Vec<Listed> {
         Vec::new()
@@ -236,6 +239,12 @@ impl<K: JoinKeys + Send> Members for Book<K> {
     fn controls(&self, machine: MachineId) -> bool {
         let list = self.list();
         list.controllers().contains(&machine) && !self.cut().contains(&machine)
+    }
+
+    fn goes_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
+        let mut going = self.list().leaving_with(machine);
+        going.remove(&machine);
+        going
     }
 
     fn is_called(&self, machine: MachineId, called: Called) {

@@ -23,7 +23,7 @@ use crate::desk::{Desk, Moment, NONCE_LIFE};
 use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
-use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
+use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned};
 
 struct TestKey(EcdsaKeyPair, Vec<u8>);
 
@@ -51,16 +51,17 @@ impl TestKey {
 }
 
 impl Confirmer for TestKey {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
-        self.signs(&what.text()).map(|signature| signature.to_vec())
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+        let signed = self.signs(&what.text());
+        signed.map(|it| it.to_vec()).ok_or(NoYes::Failed)
     }
 }
 
-struct Nobody;
+struct Nobody(NoYes);
 
 impl Confirmer for Nobody {
-    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
-        None
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+        Err(self.0)
     }
 }
 
@@ -612,8 +613,16 @@ async fn on_a_computer_that_controls_each_open_needs_the_person() {
         caller.act(key, Action::Open, data).await,
         Ok(Answer::NeedsConfirmation)
     );
-    let nobody = caller.act_confirmed(key, &Nobody, Action::Open, data).await;
-    assert_eq!(nobody, Err(CallError::NotConfirmed));
+    for (why, end) in [
+        (NoYes::SaidNo, CallError::NotConfirmed),
+        (NoYes::Failed, CallError::NotSigned),
+    ] {
+        let nobody = Nobody(why);
+        let opened = caller.act_confirmed(key, &nobody, Action::Open, data);
+        assert_eq!(opened.await, Err(end));
+        let pass = caller.day_pass(&nobody, Allows::Everything).await;
+        assert_eq!(pass, Err(end));
+    }
     let by_the_order_key = caller.act_confirmed(key, key, Action::Open, data).await;
     assert_eq!(by_the_order_key, Ok(Answer::Refused));
     let by_the_person = caller.act_confirmed(key, finger, Action::Open, data).await;
@@ -646,7 +655,7 @@ async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
 struct Counting<'a>(&'a TestKey, AtomicU64);
 
 impl Confirmer for Counting<'_> {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.fetch_add(1, Ordering::Relaxed);
         self.0.confirm(what).await
     }

@@ -57,18 +57,38 @@ struct HostJoining: Sendable, Equatable, Decodable {
     let ours: HostCard
     let theirs: HostCard
 
-    var text: String {
-        let (a, b) = isSideA ? (ours, theirs) : (theirs, ours)
-        let transcript = hash([
-            label("transcript"), session.bytes, commitment(a, "a"), commitment(b, "b"), a.framed, a.salt.bytes, b.framed, b.salt.bytes,
-        ])
-        let written = transcript.map { String(UInt16($0) + 0x100, radix: 16).dropFirst() }.joined()
-        return ConfirmChipKey.headers[2]
-            + "side:\(isSideA ? "a" : "b")\ntranscript:\(written)\na:\(a.identity.text)\nb:\(b.identity.text)\naccepted\n"
+    var text: String { signed("side:\(isSideA ? "a" : "b")", "accepted") }
+
+    var numberThere: String {
+        let side = Data((isSideA ? "b" : "a").utf8)
+        let number = hash([label("number"), transcript, side]).prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) } % 1_000_000
+        let digits = String(number)
+        return String(repeating: "0", count: 6 - digits.count) + digits
+    }
+
+    func vouchText(by machine: HostMachine) -> String { signed("vouch:\(machine.text)", "vouched") }
+
+    func isAskedOf(_ machine: HostMachine) -> Bool {
+        ours.role == .receives && theirs.role == .controls && Set([ours.identity, theirs.identity, machine]).count == 3
     }
 
     func isOurs(orders: Data, confirms: Data) -> Bool {
         ours.role == .controls && ours.orders?.bytes == orders && ours.confirms == .enclave(confirms) && ours.identity != theirs.identity
+    }
+
+    private var sides: (a: HostCard, b: HostCard) { isSideA ? (ours, theirs) : (theirs, ours) }
+
+    private var transcript: Data {
+        let (a, b) = sides
+        return hash([
+            label("transcript"), session.bytes, commitment(a, "a"), commitment(b, "b"), a.framed, a.salt.bytes, b.framed, b.salt.bytes,
+        ])
+    }
+
+    private func signed(_ first: String, _ last: String) -> String {
+        let written = transcript.map { String(UInt16($0) + 0x100, radix: 16).dropFirst() }.joined()
+        return ConfirmChipKey.headers[2]
+            + "\(first)\ntranscript:\(written)\na:\(sides.a.identity.text)\nb:\(sides.b.identity.text)\n\(last)\n"
     }
 
     private func commitment(_ card: HostCard, _ side: String) -> Data {

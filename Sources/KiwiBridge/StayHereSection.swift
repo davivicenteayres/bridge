@@ -18,7 +18,7 @@ struct StayHereSection: View {
         SettingsCard("Nunca sai daqui", note: SettingsTexts.stayHere) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.decide)
+                    .foregroundStyle(.decideText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if list.entries.isEmpty, problem == nil {

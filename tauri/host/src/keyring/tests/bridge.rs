@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::confirm::{confirm_text, pass_text};
 use crate::join::tests::text_from;
-use crate::join::{Session, Side};
+use crate::join::{Proof, Session, Side};
 use crate::order::{Base64Bytes, LIST_HEADER, encoded, is_list_text, signed_text};
 use crate::roster::KeptCard;
 use crate::roster::tests::Folder;
@@ -53,6 +53,21 @@ fn text_of(joining: &Value) -> String {
     let is_side_a = joining["isSideA"].as_bool().unwrap();
     let side = if is_side_a { Side::A } else { Side::B };
     text_from(Session(session.0), side, opening("ours"), opening("theirs"))
+}
+
+fn text_to_vouch(asked: &Value) -> String {
+    let joining = &asked["joining"];
+    let opening = |which: &str| part::<KeptCard>(joining, which).read().unwrap();
+    let is_side_a: bool = part(joining, "isSideA");
+    let proof = Proof {
+        session: Session(part::<Base64Bytes<32>>(joining, "session").0),
+        side: if is_side_a { Side::A } else { Side::B },
+        ours: opening("ours"),
+        theirs: opening("theirs"),
+        signed_here: Vec::new(),
+        signed_there: Vec::new(),
+    };
+    proof.text_to_vouch(part(asked, "by"))
 }
 
 fn part<T: serde::de::DeserializeOwned>(of: &Value, name: &str) -> T {
@@ -161,6 +176,7 @@ impl Bridge {
             "signOrder" => signed(&chip.orders[parts["from"].as_str().unwrap()], &order(parts)),
             "confirm" if chip.declines => json!("nothing"),
             "confirm" => signed(&chip.made[&name], &to_confirm(&parts["what"])),
+            "vouch" => signed(&chip.made[&name], &text_to_vouch(parts)),
             "acceptJoin" => signed(&chip.made[&name], &text_of(&parts["joining"])),
             other => panic!("nobody asks {other}"),
         }
@@ -223,6 +239,20 @@ async fn what_joining_asks_the_bridge_says_whose_request_it_is() {
     let name = "ab".repeat(16);
     assert!(keys.make_confirm(&name).await.is_some());
     assert!(keys.keep_confirm(&name).await);
-    let said = [json!(null), json!(null), json!(7), json!(7), json!(7)];
+    let [proof, _] = crate::join::tests::known_vouching();
+    let what = crate::vouching::giving::ToVouch {
+        by: keys.identity(),
+        proof: &proof,
+        text: "",
+    };
+    assert!(keys.vouch(&name, &what).await.is_ok());
+    let said = [
+        json!(null),
+        json!(null),
+        json!(7),
+        json!(7),
+        json!(7),
+        json!(7),
+    ];
     assert_eq!(*bridge.errands.lock().unwrap(), said);
 }

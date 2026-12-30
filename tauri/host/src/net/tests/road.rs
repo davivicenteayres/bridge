@@ -170,9 +170,9 @@ impl OrderSigner for Signs {
 struct Presses(Option<TestKey>, Arc<AtomicU64>);
 
 impl Confirmer for Presses {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.fetch_add(1, Ordering::Relaxed);
-        self.0.as_ref()?.confirm(what).await
+        self.0.as_ref().ok_or(NoYes::SaidNo)?.confirm(what).await
     }
 }
 
@@ -293,7 +293,7 @@ fn bridged(house: &House, there: Role) -> Bridges {
 struct Forgets(TestKey, Bridges, MachineId);
 
 impl Confirmer for Forgets {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.cut(self.2);
         tokio::task::yield_now().await;
         self.0.confirm(what).await

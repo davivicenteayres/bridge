@@ -79,5 +79,25 @@
       "Nada foi ligado. Comece de novo no computador novo."
     ],
     "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "noAnswer"
+    },
+    "title": "Não sei se a autorização chegou",
+    "lines": [
+      "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "noServer"
+    },
+    "title": "Não deu para autorizar",
+    "lines": [
+      "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
+    ],
+    "isGood": false
   }
 ]

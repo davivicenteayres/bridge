@@ -30,6 +30,8 @@ use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
 use crate::starting_again::Again;
+use crate::vouching::going::GoesWith;
+use crate::vouching::{Doorbell, Landed, Petitions};
 
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
@@ -59,6 +61,8 @@ pub struct Host {
     members: OnceLock<Box<dyn Members>>,
     about_you: OnceLock<Arc<AboutYou>>,
     names: OnceLock<Arc<Names>>,
+    bell: Doorbell,
+    goes_with: OnceLock<Arc<GoesWith>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
@@ -101,8 +105,14 @@ impl Host {
             members: OnceLock::new(),
             about_you: OnceLock::new(),
             names: OnceLock::new(),
+            bell: Doorbell::default(),
+            goes_with: OnceLock::new(),
             door: Mutex::default(),
         })
+    }
+
+    pub fn bell(&self) -> Doorbell {
+        self.bell.clone()
     }
 
     pub fn guests(&self) -> Guests {
@@ -213,6 +223,9 @@ impl Host {
             for one in &mut listed {
                 if let Some(name) = host.names.get().and_then(|it| it.of(one.machine)) {
                     one.name = Some(name);
+                }
+                if let Some(goes_with) = host.goes_with.get() {
+                    one.vouched = goes_with.of(one.machine);
                 }
             }
             listed
@@ -420,6 +433,16 @@ impl Host {
             (self.journal)("não consegui guardar os nomes dos computadores.");
         }
         drop(self.names.set(names));
+    }
+
+    pub async fn keep_who_goes_with(self: &Arc<Self>, goes_with: Arc<GoesWith>) {
+        let listed = self.listed().await;
+        goes_with.keep_only(&listed.into_iter().map(|it| it.machine).collect());
+        drop(self.goes_with.set(goes_with));
+    }
+
+    pub fn goes_with(&self) -> Option<Arc<GoesWith>> {
+        self.goes_with.get().map(Arc::clone)
     }
 
     pub fn names(&self) -> Option<Arc<Names>> {
@@ -780,6 +803,9 @@ impl Host {
         if matches!(asked, Asked::AboutYou | Asked::PhotoOfYou(_)) {
             return Some(self.about_the_person(asked, line.peer).await);
         }
+        if matches!(asked, Asked::Petitions | Asked::Vouch { .. }) {
+            return Some(Reply::Words(self.about_a_vouch(asked, line.peer).await));
+        }
         if let Asked::Forgot(notices) = asked {
             let answer = self.hear(line.peer, notices).await;
             return Some(Reply::Words(answer));
@@ -799,6 +825,26 @@ impl Host {
                 }
             }
         }))
+    }
+
+    async fn about_a_vouch(self: &Arc<Self>, asked: Asked, from: MachineId) -> Answer {
+        let host = Arc::clone(self);
+        let goes_with = tokio::task::spawn_blocking(move || {
+            let members = host.members.get().filter(|it| it.controls(from));
+            members.map(|it| it.goes_with(from))
+        });
+        let goes_with = goes_with.await.ok().flatten();
+        match (goes_with, asked) {
+            (Some(leave_with_you), Asked::Petitions) => Answer::Petitions(Petitions {
+                leave_with_you,
+                ..self.bell.seen_by(from, self.now())
+            }),
+            (Some(_), Asked::Vouch { of, says }) => {
+                Answer::Vouched(self.bell.hear(from, of, says, self.now()).await)
+            }
+            (None, Asked::Vouch { .. }) => Answer::Vouched(Landed::NotThere),
+            _ => Answer::Refused,
+        }
     }
 
     async fn about_the_person(self: &Arc<Self>, asked: Asked, from: MachineId) -> Reply {
@@ -823,7 +869,9 @@ impl Host {
             | Asked::Forgot(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
-            | Asked::PhotoOfYou(_) => Err(Refusal::NotAPeer),
+            | Asked::PhotoOfYou(_)
+            | Asked::Petitions
+            | Asked::Vouch { .. } => Err(Refusal::NotAPeer),
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)

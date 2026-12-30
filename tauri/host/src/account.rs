@@ -19,6 +19,7 @@ use crate::login::page::{DELETE, LOGIN, Words};
 use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError};
+use crate::vouching::giving::Vouches;
 
 #[cfg(test)]
 mod tests;
@@ -45,6 +46,7 @@ pub struct Here {
     pub inside: Option<Arc<Inside>>,
     #[cfg(unix)]
     pub looks: Looks,
+    pub vouches: Option<Arc<Vouches<Keyring>>>,
 }
 
 impl Here {

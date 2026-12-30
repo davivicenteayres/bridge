@@ -30,10 +30,10 @@ struct ModeRunPanel: View {
             ForEach(run.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .scaledFont(.callout) { $0.weight(.semibold) }
-                    .foregroundStyle(.decide)
+                    .foregroundStyle(.decideText)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .toneGlass(.decide, 0.3, in: .rect(cornerRadius: 10))
+                    .toneGlass(.decide, 0.15, in: .rect(cornerRadius: 10))
             }
 
             if let result = run.result {

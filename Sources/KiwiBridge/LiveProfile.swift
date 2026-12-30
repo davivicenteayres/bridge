@@ -163,7 +163,8 @@ struct LivePonte: View {
                         + ComputerHub.pontesLines(
                             account.standing, host.reach, among: host.computers, since: account.since),
                     forget: { account.act(.forget($0)) },
-                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers), standing: account.standing, names: account.names
+                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers), standing: account.standing, names: account.names,
+                    enter: profile
                 ) {
                     if !account.forgotYou.isEmpty {
                         isAsking = true

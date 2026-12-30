@@ -309,3 +309,12 @@ async fn a_yes_to_another_errand_is_no_yes_and_the_wait_ends() {
     let said = told_to_go_on(r#"{"goesOn":{"errand":9}}"#).await;
     assert_eq!(said, Err(Because::NoAnswer));
 }
+
+#[test]
+fn only_a_box_the_person_closed_counts_as_a_no() {
+    assert_eq!(yes_of::<()>(Ok(Answer::Bytes(vec![7]))), Ok(vec![7]));
+    assert_eq!(yes_of::<()>(Ok(Answer::Nothing)), Err(NoYes::SaidNo));
+    for broken in [Ok(Answer::Failed), Ok(Answer::Done), Err(())] {
+        assert_eq!(yes_of(broken), Err(NoYes::Failed));
+    }
+}

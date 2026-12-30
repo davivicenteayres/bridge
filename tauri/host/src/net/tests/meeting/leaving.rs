@@ -265,7 +265,7 @@ async fn what_the_disk_did_not_keep_cuts_anyway_and_is_written_later() {
 struct NeverAnswers(Arc<Notify>);
 
 impl Confirmer for NeverAnswers {
-    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.0.notify_one();
         std::future::pending().await
     }
@@ -321,6 +321,7 @@ async fn nobody_joins_while_the_bridges_are_of_another_account() {
         is_moving: Box::new(|_| false),
         now: || NOW,
         one: tokio::sync::Mutex::new(()),
+        bell: Default::default(),
     };
     let join = async || {
         let asked = Asked {

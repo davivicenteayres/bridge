@@ -58,6 +58,7 @@ pub enum Tells {
         with: Short,
     },
     WaitsForTheirYes,
+    WaitsForAVouch,
     Ended(Done),
     StartedOver {
         has_left: bool,
@@ -316,6 +317,7 @@ fn told_of(news: News) -> Option<Tells> {
             with,
         }),
         News::WaitsForTheirYes => Some(Tells::WaitsForTheirYes),
+        News::WaitsForAVouch { .. } => Some(Tells::WaitsForAVouch),
         _ => None,
     }
 }

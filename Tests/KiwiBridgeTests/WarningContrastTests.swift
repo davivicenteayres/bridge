@@ -12,6 +12,12 @@ struct WarningContrastTests {
         return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
 
+    private func light(_ color: ThemeRGBA, tinted tint: ThemeRGBA, _ share: Double) -> Double {
+        light(
+            tint.red * share + color.red * (1 - share), tint.green * share + color.green * (1 - share),
+            tint.blue * share + color.blue * (1 - share))
+    }
+
     private func contrast(_ one: Double, _ other: Double) -> Double { (max(one, other) + 0.05) / (min(one, other) + 0.05) }
 
     private func warning(_ palette: Palette, _ scheme: ColorScheme) -> Double {
@@ -38,6 +44,10 @@ struct WarningContrastTests {
                 let text = warning(Palette(tones: tones), scheme)
                 for back in behind + [tones.bg, tones.card].map({ light($0.red, $0.green, $0.blue) }) {
                     #expect(contrast(text, back) >= 4.5, "\(side) \(tones.decideText) \(contrast(text, back))")
+                }
+                for back in [tones.bg, tones.card] {
+                    let pill = light(back, tinted: tones.decide, 0.15)
+                    #expect(contrast(text, pill) >= 4.5, "\(side) \(tones.decideText) \(contrast(text, pill))")
                 }
             }
         }

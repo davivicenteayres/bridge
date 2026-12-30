@@ -1,7 +1,7 @@
 import type { Computer } from "../computer.ts";
 import { nameOf } from "../ponte/hub.ts";
 import { calling, hear, send, type Joining } from "../ponte/join.ts";
-import { nextOf, saidOf, timed, type Asked, type Vouching } from "../ponte/vouch.ts";
+import { afterAnswer, nextOf, timed, type Asked, type Vouching } from "../ponte/vouch.ts";
 import { openOfAccount } from "../profile/photo.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
 import type {
@@ -93,6 +93,7 @@ export class AccountStore {
   private failures = 0;
   private asked: Asked[] = [];
   private readonly replied = new Set<number>();
+  private typing: number | null = null;
 
   constructor(
     private readonly desk: HostDesk,
@@ -189,12 +190,24 @@ export class AccountStore {
 
   vouch(typed: string | null): void {
     const { vouching } = this.view;
-    if (vouching?.at !== "asking") return;
+    const isRefusal = vouching?.at === "over" && vouching.mayRetry && typed === null;
+    if (!vouching || (vouching.at !== "asking" && !isRefusal)) return;
     const { asked } = vouching;
     this.replied.add(asked.request);
     this.put({ vouching: typed === null ? null : { asked, at: "confirming", typed } });
     void this.ask({ kind: "vouch", request: asked.request, typed });
     this.showAsked();
+  }
+
+  retryVouch(): void {
+    const { vouching } = this.view;
+    if (vouching?.at === "over" && vouching.mayRetry)
+      this.put({ vouching: { asked: vouching.asked, at: "asking" } });
+  }
+
+  typesVouch(hasTyped: boolean): void {
+    const { vouching } = this.view;
+    this.typing = hasTyped && vouching?.at === "asking" ? vouching.asked.request : null;
   }
 
   closeVouch(): void {
@@ -274,7 +287,8 @@ export class AccountStore {
 
   private showAsked(): void {
     const { vouching } = this.view;
-    const next = nextOf(vouching, this.asked, this.replied);
+    const isTyping = vouching !== null && this.typing === vouching.asked.request;
+    const next = nextOf(vouching, this.asked, this.replied, isTyping, this.now());
     if (next !== vouching) this.put({ vouching: next });
   }
 
@@ -284,8 +298,9 @@ export class AccountStore {
     const { asked } = vouching;
     const name = this.view.names[asked.on];
     const on = name === undefined ? "um computador seu" : `“${name}”`;
-    const said = saidOf(ended, this.here, on);
-    this.put({ vouching: said === null ? null : { asked, at: "over", said } });
+    const next = afterAnswer(asked, ended, this.asked, this.here, on);
+    if (next?.at === "over" && next.mayRetry) this.replied.delete(request);
+    this.put({ vouching: next });
     this.showAsked();
   }
 

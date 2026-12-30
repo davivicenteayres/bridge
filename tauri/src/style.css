@@ -396,7 +396,12 @@ dialog > .window-buttons {
 
 .pill.orange {
   color: var(--orange-text);
-  background: color-mix(in srgb, var(--orange) 15%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--orange) 15%, transparent),
+      color-mix(in srgb, var(--orange) 15%, transparent)
+    ),
+    var(--glass);
 }
 
 .pill.red {
@@ -811,7 +816,12 @@ dialog > .window-buttons {
   font-size: var(--text-callout);
   font-weight: 600;
   color: var(--orange-text);
-  background: color-mix(in srgb, var(--orange) 15%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--orange) 15%, transparent),
+      color-mix(in srgb, var(--orange) 15%, transparent)
+    ),
+    var(--glass);
 }
 
 .request-rows {
@@ -860,6 +870,12 @@ dialog > .window-buttons {
 
 .when {
   margin-left: auto;
+}
+
+/* Only the cards in sight are laid out when the tab opens. */
+.card.settings {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
 }
 
 .settings h2 {
@@ -1056,7 +1072,7 @@ dialog > .window-buttons {
 }
 
 .orange-text {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 
 .preset-side {
@@ -1606,7 +1622,7 @@ dialog > .window-buttons {
 }
 
 .warning {
-  color: var(--orange);
+  color: var(--orange-text);
   line-height: 1.4;
 }
 
@@ -1751,7 +1767,7 @@ dialog > .window-buttons {
 }
 
 .history-card .orange {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 
 .day-end {
@@ -2018,11 +2034,16 @@ dialog > .window-buttons {
   width: 100%;
 }
 
-.folder-buttons {
+.rows .folder-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.rows .folder-buttons {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex: none;
   gap: 8px;
+  margin-left: auto;
 }
 
 .message-balloon {
@@ -2144,6 +2165,20 @@ dialog > .window-buttons {
   gap: 10px;
   padding: 10px 0;
   border-top: 1px solid var(--divider);
+}
+
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.notice-row > div {
+  flex: 1;
+}
+
+.notice-row > button {
+  flex: none;
 }
 
 .host-warning {
@@ -2457,9 +2492,18 @@ dialog > .window-buttons {
   text-align: left;
 }
 
+.spoke:has(.spoke-trouble) {
+  background: var(--glass);
+}
+
 .spoke:hover,
 .spoke[aria-pressed="true"] {
   background: var(--fill);
+}
+
+.spoke:has(.spoke-trouble):hover,
+.spoke[aria-pressed="true"]:has(.spoke-trouble) {
+  background: linear-gradient(var(--fill), var(--fill)), var(--glass);
 }
 
 .spoke > b,
@@ -2535,7 +2579,7 @@ dialog > .window-buttons {
 .hub-rest {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 4px 6px;
 }
 
 .hub-rest > .spoke {

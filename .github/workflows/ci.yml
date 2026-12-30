@@ -328,7 +328,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tauri == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash

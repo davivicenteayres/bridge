@@ -14,7 +14,7 @@ private struct NoKeys: HostKeys {
     func keepConfirmKey(of bridge: BridgeName) throws {}
     func deleteOrderKey(of machine: HostMachine) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
-    func confirm(_ box: HostBox) async -> Data? { nil }
+    func confirm(_ box: HostBox) async -> HostConfirmed { .refused }
 }
 
 extension HostKeeper {

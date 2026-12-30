@@ -206,6 +206,41 @@ impl KeptCard {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptProof {
+    session: Key,
+    is_side_a: bool,
+    ours: KeptCard,
+    theirs: KeptCard,
+    signed_here: Key,
+    signed_there: Key,
+}
+
+impl KeptProof {
+    pub fn keep(proof: &Proof) -> Self {
+        Self {
+            session: Key(proof.session.0.to_vec()),
+            is_side_a: proof.side == Side::A,
+            ours: KeptCard::keep(&proof.ours),
+            theirs: KeptCard::keep(&proof.theirs),
+            signed_here: Key(proof.signed_here.clone()),
+            signed_there: Key(proof.signed_there.clone()),
+        }
+    }
+
+    pub fn read(&self) -> Option<Proof> {
+        Some(Proof {
+            session: Session(self.session.0.as_slice().try_into().ok()?),
+            side: if self.is_side_a { Side::A } else { Side::B },
+            ours: self.ours.read()?,
+            theirs: self.theirs.read()?,
+            signed_here: self.signed_here.0.clone(),
+            signed_there: self.signed_there.0.clone(),
+        })
+    }
+}
+
 impl Bridge {
     fn keep(name: &str, proof: &Proof, vouch: Option<Vouch>, now: u64) -> Self {
         Self {
@@ -754,7 +789,12 @@ impl<K: Keys> Roster<K> {
         Ok((next, left))
     }
 
-    fn leaving_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
+    pub fn is_vouched(&self, proof: &Proof, vouch: &Vouch) -> bool {
+        let bridge = Bridge::keep("", proof, Some(vouch.clone()), 0);
+        has_its_vouch(self.role(), &bridge, &self.body.bridges)
+    }
+
+    pub fn leaving_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
         let mut leaving = BTreeSet::from([machine]);
         for bridge in &self.body.bridges {
             if let Some(vouch) = &bridge.vouched

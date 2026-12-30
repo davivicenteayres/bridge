@@ -154,6 +154,7 @@ struct ComputerHubTests {
         let standing: HostStanding
         let line: String?
         let word: String?
+        let enter: String?
     }
 
     @Test("sem conta, a roda e o aviso dizem-no, com as mesmas palavras nos dois apps")
@@ -173,6 +174,7 @@ struct ComputerHubTests {
             let about = ComputerHub.pontesLines(said.standing, HostReach(server: .noAnswer), among: [torre])
             #expect(about.count == (said.line == nil ? 0 : 1) + (said.word == nil ? 1 : 0) && (said.line.map(about.contains) ?? true))
             #expect(ComputerHub.pontesLines(said.standing, nil, among: []).isEmpty)
+            #expect(ComputerHub.enterWord(said.standing, among: [torre]) == said.enter && ComputerHub.enterWord(said.standing, among: []) == nil)
         }
     }
 }

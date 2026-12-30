@@ -38,11 +38,15 @@ pub async fn keep_telling(
     tells: impl Fn(ToBridge),
 ) {
     let mut named = host.names().map(|it| it.seen());
+    let mut going = host.goes_with().map(|it| it.seen());
     let (mut last, mut last_gone, mut last_by) = (None, Vec::new(), Vec::new());
     loop {
         seen.mark_unchanged();
         if let Some(named) = &mut named {
             named.mark_unchanged();
+        }
+        if let Some(going) = &mut going {
+            going.mark_unchanged();
         }
         let now = host.listed().await;
         let one_waits = now.iter().any(|it| it.waiting);
@@ -67,6 +71,7 @@ pub async fn keep_telling(
                 }
             }
             () = renamed(&mut named) => {}
+            () = renamed(&mut going) => {}
             () = sleep(WHILE_ONE_WAITS), if one_waits => {}
         }
     }

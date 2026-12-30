@@ -28,6 +28,7 @@ struct HubAround {
     var showsAllStuck = false
     var standing = HostStanding.fine
     var names: [HostMachine: String] = [:]
+    var enter: () -> Void = {}
     let join: () -> Void
 
     @MainActor func other(_ home: ComputerHub.Home) -> HostComputer? {
@@ -76,12 +77,17 @@ extension PonteScene {
 
 struct HubNotices: View {
     let lines: [String]
+    var enterWord: String?
+    var enter: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let enterWord { GrowingButton(enterWord, action: enter).buttonStyle(.bordered) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
     }
@@ -197,7 +203,7 @@ struct ComputersHub: View {
             }
             .multilineTextAlignment(isLeft ? .trailing : .leading)
         }
-        .buttonStyle(HubButton(isChosen: isChosen))
+        .buttonStyle(HubButton(isChosen: isChosen, warns: !spoke.isWell))
         .help(spoke.name)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
@@ -205,13 +211,16 @@ struct ComputersHub: View {
 
 private struct HubButton: ButtonStyle {
     let isChosen: Bool
+    var warns = false
     @State private var isOver = false
+    @Environment(\.palette) private var palette
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(isChosen || isOver || configuration.isPressed ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
+            .background(warns ? palette.base : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
             .contentShape(.rect(cornerRadius: 10))
             .onHover { isOver = $0 }
     }
@@ -225,7 +234,7 @@ private struct HubRow: Layout {
         var x = 0.0, y = 0.0, line = 0.0, widest = 0.0
         for subview in subviews {
             let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 2, 0) }
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 4, 0) }
             all.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
             x += size.width + spacing
             line = max(line, size.height)

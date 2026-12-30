@@ -94,18 +94,18 @@ struct MessageBalloon: View {
         }
     }
 
-    private var line: (text: String, color: Color)? {
+    private var line: (text: String, color: AnyShapeStyle)? {
         if let outcome = draft.outcome {
             let color =
                 switch outcome.tone {
-                case .good: palette[.live]
-                case .waiting: palette[.decide]
-                case .bad: palette[.alert]
+                case .good: AnyShapeStyle(palette[.live])
+                case .waiting: AnyShapeStyle(.decideText)
+                case .bad: AnyShapeStyle(palette[.alert])
                 }
             return (outcome.says, color)
         }
-        if let problem = draft.problem { return (problem, palette[.decide]) }
-        return draft.sending ? ("Enviando…", .secondary) : nil
+        if let problem = draft.problem { return (problem, AnyShapeStyle(.decideText)) }
+        return draft.sending ? ("Enviando…", AnyShapeStyle(.secondary)) : nil
     }
 
     private func send() {

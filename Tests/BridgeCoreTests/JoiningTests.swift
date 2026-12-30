@@ -121,7 +121,7 @@ struct JoiningTests {
     func sameWordsForAYes() throws {
         let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/vouch-ends.json")
         let ends = try JSONDecoder().decode([VouchEnd].self, from: Data(contentsOf: file))
-        #expect(ends.count == 9)
+        #expect(ends.count == 11)
         for end in ends {
             let said = Vouching.said(end.ended, on: "“Servidor”")
             #expect(said?.title == end.title && said?.lines ?? [] == end.lines && said?.isGood ?? false == end.isGood)

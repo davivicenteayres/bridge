@@ -12,6 +12,7 @@ use super::bridge::Bridge;
 
 const PATIENCE: Duration = Duration::from_secs(90);
 const AFTER_REOPENING: Duration = Duration::from_secs(15);
+const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
 const PROJECT: &str = "side-project";
 
 struct Place {
@@ -257,10 +258,19 @@ fn joins_by_the_terminal(home: &mut Computer) -> (Typed, String) {
 
 impl Computer {
     fn until(&mut self, what: &str, wants: impl Fn(&Value) -> Option<Value>) -> Value {
+        self.until_within(PATIENCE, what, wants)
+    }
+
+    fn until_within(
+        &mut self,
+        patience: Duration,
+        what: &str,
+        wants: impl Fn(&Value) -> Option<Value>,
+    ) -> Value {
         if let Some(at) = self.unread.iter().position(|line| wants(line).is_some()) {
             return wants(&self.unread.remove(at)).unwrap();
         }
-        let until = Instant::now() + PATIENCE;
+        let until = Instant::now() + patience;
         loop {
             let left = until.saturating_duration_since(Instant::now());
             let line = self.heard.recv_timeout(left);
@@ -429,6 +439,94 @@ fn join(one: &mut Computer, here: u64, other: &mut Computer, is_right: bool) -> 
     types(one, here, number);
     types(other, there, &shown_here);
     [one.news(here, "ended"), other.news(there, "ended")]
+}
+
+struct AsksForAYes {
+    at_server: u64,
+    at_new: u64,
+    request: Value,
+    shown_by_new: String,
+}
+
+fn asks_for_a_yes(
+    home: &mut Computer,
+    server: &mut Computer,
+    new: &mut Computer,
+    on: &str,
+) -> AsksForAYes {
+    let (at_server, at_new) = (server.wants(&json!("join")), new.wants(&json!("join")));
+    let shown_by_server = shown(&server.news(at_server, "met"));
+    let shown_by_new = shown(&new.news(at_new, "met"));
+    types(server, at_server, &shown_by_new);
+    types(new, at_new, &shown_by_server);
+    server.news(at_server, "waitsForAVouch");
+    new.news(at_new, "waitsForAVouch");
+    let request = home.until("it is asked for a yes", |line| {
+        let asked = line["vouchAsked"].as_array()?.first()?;
+        assert_eq!(asked["on"], on, "{asked}");
+        (asked["answered"] == false).then(|| asked["request"].clone())
+    });
+    AsksForAYes {
+        at_server,
+        at_new,
+        request,
+        shown_by_new,
+    }
+}
+
+fn is_asked_nothing(home: &mut Computer) {
+    home.until("nothing is asked any more", |line| {
+        let asked = line["vouchAsked"].as_array()?;
+        asked.is_empty().then_some(Value::Null)
+    });
+}
+
+fn a_second_one_that_controls_needs_a_yes(home: &mut Computer, server: &mut Computer, on: &str) {
+    let mut second = Place::new("second", true).opens();
+    second.enters();
+
+    step("um segundo que controla: o número errado não o deixa entrar");
+    let asks = asks_for_a_yes(home, server, &mut second, on);
+    let number = &asks.shown_by_new;
+    let wrong = if number == "000000" {
+        "000001"
+    } else {
+        "000000"
+    };
+    let answer = json!({"vouch": {"request": asks.request, "typed": wrong}});
+    assert_eq!(home.does(&answer)["notDone"], "wrongNumber");
+    let ended = server.news(asks.at_server, "ended");
+    assert_eq!(ended["notDone"], "wrongNumberThere", "{ended}");
+    let ended = second.news(asks.at_new, "ended");
+    assert_eq!(ended["notDone"], "wrongNumberThere", "{ended}");
+    is_asked_nothing(home);
+
+    step("um segundo que controla: sem resposta, o tempo acaba e nada fica ligado");
+    let asks = asks_for_a_yes(home, server, &mut second, on);
+    for (one, errand) in [(&mut *server, asks.at_server), (&mut second, asks.at_new)] {
+        let ended = one.until_within(UNTIL_NOBODY_ANSWERS, "nobody answered", |line| {
+            let news = &line["news"];
+            let ended = &news["what"]["ended"];
+            (news["errand"] == json!(errand) && !ended.is_null()).then(|| ended.clone())
+        });
+        let why = &ended["notDone"];
+        assert!(why == "expired" || why == "otherStopped", "{ended}");
+    }
+    is_asked_nothing(home);
+    let refused = second.does(&json!({"agents": {"on": on}}));
+    assert!(refused["done"].is_null(), "it saw without a yes: {refused}");
+
+    step("um segundo que controla: com o sim, entra, e o primeiro continua");
+    let asks = asks_for_a_yes(home, server, &mut second, on);
+    let answer = json!({"vouch": {"request": asks.request, "typed": asks.shown_by_new}});
+    assert_eq!(home.does(&answer), "vouched");
+    let ended = server.news(asks.at_server, "ended");
+    assert!(ended["joined"].is_object(), "{ended}");
+    let ended = second.news(asks.at_new, "ended");
+    assert_eq!(ended["joined"]["machine"], on, "{ended}");
+    is_asked_nothing(home);
+    second.reaches(on);
+    home.reaches(on);
 }
 
 fn gives_up(one: &mut Computer, errand: u64) {
@@ -606,6 +704,8 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let folder = opened["cwd"].as_str().unwrap();
     assert!(folder.ends_with("/Bridge"), "{agents:?}");
     third.closes();
+
+    a_second_one_that_controls_needs_a_yes(&mut home, &mut server, &on);
 
     step("sair da conta: não atende, e o outro continua");
     assert_eq!(server.does(&json!("logout")), "leftAccount");
