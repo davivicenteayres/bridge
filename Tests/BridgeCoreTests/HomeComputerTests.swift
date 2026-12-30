@@ -86,9 +86,12 @@ import Testing
         #expect(ComputerHub.place(ComputerHub.home, twin: twin, isAway: true) == twin.text)
     }
 
-    @Test func lookingOrNeitherAnsweringKeepsHome() throws {
+    @Test func whileHomeIsLookedForTheAccountIsShown() throws {
         let looking = try spokes(.looking, how: .internet)
-        #expect(!ComputerHub.opensInstead(looking.all, twin: looking.twin, home: .looking))
+        #expect(ComputerHub.opensInstead(looking.all, twin: looking.twin, home: .looking))
+    }
+
+    @Test func neitherAnsweringKeepsHome() throws {
         let none = try spokes(.silent, how: .noAnswer)
         #expect(!ComputerHub.opensInstead(none.all, twin: none.twin, home: .silent))
         #expect(ComputerHub.asOne(none.all, twin: nil, isAway: false).count == 2)

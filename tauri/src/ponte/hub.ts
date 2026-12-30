@@ -177,7 +177,7 @@ export function twinOf(
 type Reaches = Pick<Home, "isWell" | "isLinked">;
 
 export function opensInstead(home: Reaches, twin: Reaches | undefined): boolean {
-  return !home.isWell && twin?.isLinked === true;
+  return !home.isLinked && twin?.isLinked === true;
 }
 
 export function placeOf(chosen: string, twin: string | null, isAway: boolean): string {

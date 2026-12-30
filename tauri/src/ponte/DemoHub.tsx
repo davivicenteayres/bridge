@@ -3,6 +3,7 @@ import { computerName } from "../computer.ts";
 import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import { demoDesk } from "../host/desk.ts";
+import { useAway } from "../host/homeComputer.ts";
 import { HostPanel, useHost } from "../host/HostPanel.tsx";
 import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine, Path, Reach } from "../host/people.ts";
@@ -81,7 +82,17 @@ const forgot = {
   refused: null,
 };
 
-export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word: DemoComputer }) {
+export function DemoHub({
+  here,
+  asks,
+  word,
+  onAway,
+}: {
+  here: Here;
+  asks: TrayAsks;
+  word: DemoComputer;
+  onAway: (isAway: boolean) => void;
+}) {
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk()));
   const [chosen, setChosen] = useState(
@@ -105,6 +116,8 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
   const same = listed(7, { name: computerName(theirs), system: theirs });
   const twin = isAway || word === "hubOne" ? same.machine : null;
   const at = placeOf(chosen, twin, isAway);
+  const showsAway = isAway && at === twin;
+  useAway(showsAway, onAway);
   const rest = word === "hubFull" ? [server, ...more] : twin ? [same, server] : [server];
   const computers = forgets ? [] : rest;
   const inTheAccount =
@@ -146,7 +159,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
         here={here}
         demo={demo}
         asks={asks}
-        isAway={isAway && at === twin}
+        isAway={showsAway}
         renderHub={(home) => (
           <Hub
             here={{

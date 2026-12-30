@@ -69,6 +69,7 @@ struct BridgeView: View {
                         entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
                         mayBeHome: ComputerHub.mayBeHome(same, hasHome: true)
                     ) { forget(same.machine) }
+                    .id("account")
                 }
             }
 
@@ -86,6 +87,7 @@ struct BridgeView: View {
             }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
+        .preference(key: QuietFooter.self, value: isAway)
         .task { await model.refreshPonte(force: true) }
     }
 

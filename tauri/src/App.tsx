@@ -59,6 +59,7 @@ function Content({
   demoComputer,
   hasAccounts,
   onProfile,
+  onAway,
 }: {
   tab: TabId;
   here: Here;
@@ -69,6 +70,7 @@ function Content({
   demoComputer: DemoComputer | null;
   hasAccounts: boolean;
   onProfile: () => void;
+  onAway: (isAway: boolean) => void;
 }) {
   const { computers } = useHost(hostStore);
   switch (tab) {
@@ -76,7 +78,7 @@ function Content({
       return <LiveAgentsTab here={here} />;
     case "bridge":
       if (isHubWord(demoComputer) || isJoinWord(demoComputer))
-        return <DemoHub here={here} asks={asks} word={demoComputer} />;
+        return <DemoHub here={here} asks={asks} word={demoComputer} onAway={onAway} />;
       if (demoComputer !== null && !isProfileWord(demoComputer))
         return <DemoPonte word={demoComputer} />;
       if (hasAccounts)
@@ -87,6 +89,7 @@ function Content({
             hosts={hostStore}
             accounts={accountStore}
             onProfile={onProfile}
+            onAway={onAway}
           />
         );
       return (
@@ -162,6 +165,7 @@ export function Shell({
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
   const waiting = waitingBuilds(useSharedMacView());
+  const [isAway, setAway] = useState(false);
 
   const cover = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -216,10 +220,11 @@ export function Shell({
             demoComputer={demoComputer}
             hasAccounts={hasAccounts}
             onProfile={() => choose("profile")}
+            onAway={setAway}
           />
         </main>
         <Footer
-          isAboutHome={tab !== "profile"}
+          isAboutHome={tab !== "profile" && !isAway}
           here={here}
           link={link}
           demo={status.demo}

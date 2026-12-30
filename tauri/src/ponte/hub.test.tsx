@@ -268,13 +268,13 @@ test("away from home the same computer stays linked through the account", () => 
   expect(placeOf(HOME, twin, true)).toBe(twin);
 });
 
-test("while home is looked for, or neither answers, the home one stays", () => {
-  expect(opensInstead({ isWell: true, isLinked: false }, { isWell: true, isLinked: true })).toBe(
-    false,
-  );
-  expect(opensInstead({ isWell: false, isLinked: false }, { isWell: false, isLinked: false })).toBe(
-    false,
-  );
+test("while home is still looked for, the account is shown at once", () => {
+  expect(opensInstead(macState(null, 0), { isWell: true, isLinked: true })).toBe(true);
+});
+
+test("when neither answers the home one stays", () => {
+  const silent = { isWell: false, isLinked: false };
+  expect(opensInstead(silent, silent)).toBe(false);
 });
 
 test("without knowing who is at home, both are shown", () => {

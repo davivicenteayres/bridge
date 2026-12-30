@@ -179,7 +179,7 @@ public enum ComputerHub {
     }
 
     public static func opensInstead(_ all: [Spoke], twin: HostMachine?, home: Reach) -> Bool {
-        guard home == .silent, let twin else { return false }
+        guard let twin, !State(home).isLinked else { return false }
         return all.contains { $0.id == twin.text && $0.isLinked }
     }
 

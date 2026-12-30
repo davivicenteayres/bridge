@@ -5,7 +5,7 @@ import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
-import { useHomeComputer } from "../host/homeComputer.ts";
+import { useAway, useHomeComputer } from "../host/homeComputer.ts";
 import type { HostStore } from "../host/store.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
@@ -59,12 +59,14 @@ export function LivePonte({
   hosts,
   accounts,
   onProfile,
+  onAway,
 }: {
   here: Here;
   asks: TrayAsks;
   hosts: HostStore;
   accounts: AccountStore;
   onProfile: () => void;
+  onAway: (isAway: boolean) => void;
 }) {
   const view = useHost(hosts);
   const people = useAccount(accounts);
@@ -93,6 +95,8 @@ export function LivePonte({
     spokes(null).find(({ key }) => key === twin),
   );
   const at = placeOf(chosen, twin, isAway);
+  const showsAway = isAway && at === twin;
+  useAway(showsAway, onAway);
   const picked = known.find(({ machine }) => machine === at);
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
   const close = () => accounts.closeJoining();
@@ -158,7 +162,7 @@ export function LivePonte({
         here={here}
         demo={demo}
         asks={asks}
-        isAway={isAway && at === twin}
+        isAway={showsAway}
         renderHub={(home) => (
           <Hub
             here={{

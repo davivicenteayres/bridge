@@ -25,3 +25,10 @@ export function useHomeComputer(mac: Seen): string | null {
   useEffect(() => keepHome(mac, localStorage), [mac]);
   return heardAtHome(mac, localStorage);
 }
+
+export function useAway(isAway: boolean, onAway: (isAway: boolean) => void): void {
+  useEffect(() => {
+    onAway(isAway);
+    return () => onAway(false);
+  }, [isAway, onAway]);
+}
