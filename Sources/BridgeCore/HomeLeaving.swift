@@ -107,3 +107,31 @@ public enum HomeClosed {
 
     public static func button(isJoined: Bool) -> String { isJoined ? "Usar também a rede de casa" : "Voltar a usar" }
 }
+
+public enum HomeClosing: Equatable, Sendable {
+    public enum Wait: Equatable, Sendable { case recovery, work, stuckBeingLeft, stuckNotRead, stuck }
+
+    case closes
+    case waits(Wait)
+
+    public struct Facts: Sendable {
+        public var by: HomeRoad.By
+        public var hasRecovered: Bool
+        public var busy: MacBusy
+        public var isLeavingStuck: Bool
+        public var stuck: Int?
+
+        public init(by: HomeRoad.By, hasRecovered: Bool, busy: MacBusy, isLeavingStuck: Bool, stuck: Int?) {
+            (self.by, self.hasRecovered, self.busy, self.isLeavingStuck, self.stuck) = (by, hasRecovered, busy, isLeavingStuck, stuck)
+        }
+    }
+
+    public static func decide(_ facts: Facts) -> HomeClosing {
+        if !facts.hasRecovered { return .waits(.recovery) }
+        if !facts.busy.canStartElo { return .waits(.work) }
+        if facts.isLeavingStuck { return .waits(.stuckBeingLeft) }
+        if facts.by == .us { return .closes }
+        guard let stuck = facts.stuck else { return .waits(.stuckNotRead) }
+        return stuck == 0 ? .closes : .waits(.stuck)
+    }
+}

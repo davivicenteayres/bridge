@@ -90,6 +90,30 @@ struct HomeLeavingTests {
         #expect(away.road.isOpen && away.keys.load().isEmpty)
     }
 
+    @Test("decide fechar ou esperar, e diz por quê")
+    func itClosesOnlyWhenNothingNeedsTheHomeLink() {
+        func decide(
+            _ by: HomeRoad.By, hasRecovered: Bool = true, busy: MacBusy = MacBusy(), isLeavingStuck: Bool = false, stuck: Int? = 0
+        ) -> HomeClosing {
+            .decide(.init(by: by, hasRecovered: hasRecovered, busy: busy, isLeavingStuck: isLeavingStuck, stuck: stuck))
+        }
+        let works = [
+            MacBusy(switching: true), MacBusy(parking: true), MacBusy(crossing: true), MacBusy(elo: .resume),
+        ]
+        for by in [HomeRoad.By.us, .them, .elsewhere] {
+            #expect(decide(by) == .closes)
+            #expect(decide(by, hasRecovered: false) == .waits(.recovery))
+            for busy in works { #expect(decide(by, busy: busy) == .waits(.work)) }
+            #expect(decide(by, isLeavingStuck: true) == .waits(.stuckBeingLeft))
+            #expect(decide(by, busy: works[2], stuck: 1) == .waits(.work))
+        }
+        for by in [HomeRoad.By.them, .elsewhere] {
+            #expect(decide(by, stuck: nil) == .waits(.stuckNotRead))
+            #expect(decide(by, stuck: 2) == .waits(.stuck))
+        }
+        #expect(decide(.us, stuck: nil) == .closes && decide(.us, stuck: 2) == .closes)
+    }
+
     @Test("a folha diz o que se perde, e só segura enquanto o Windows pode responder")
     func theSheetSaysWhatIsLost() {
         typealias Facts = HomeFarewell.Facts
