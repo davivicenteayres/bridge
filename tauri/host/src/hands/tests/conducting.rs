@@ -13,6 +13,7 @@ enum Fault {
     Answer,
     AnswerAndAllAfter,
     AllFrom,
+    ForgottenFrom,
 }
 
 struct Wire<'a> {
@@ -47,6 +48,7 @@ impl<'a> Wire<'a> {
         match self.fault {
             Some((at, Fault::Request)) if at == step => Err(Lost::Line),
             Some((at, Fault::AllFrom)) if at <= step => Err(Lost::Line),
+            Some((at, Fault::ForgottenFrom)) if at <= step => Err(Lost::Forgotten),
             Some((at, Fault::AnswerAndAllAfter)) if at < step => Err(Lost::Line),
             Some((at, Fault::Answer | Fault::AnswerAndAllAfter)) if at == step => {
                 work.await;
@@ -70,7 +72,7 @@ impl Far for Wire<'_> {
         THERE
     }
 
-    async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
+    async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
         if self.refuses_the_box {
             return Err(Lost::NotConfirmed);
         }
@@ -670,4 +672,63 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
     assert_eq!(moved, Moved::Stayed(Because::Cancelled));
     assert_eq!((here.did("stop"), wire.steps()), (1, 1));
     check(&here, &there, moved, false, "after it stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_cut_at_any_step_but_the_order_still_arrives() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let whole = Wire::new(&there, None);
+        assert_eq!(
+            go(&here, &whole, brings).await,
+            Moved::Arrived(Arrival::Awake)
+        );
+        for step in 0..whole.steps() {
+            for fault in [Fault::Request, Fault::Answer] {
+                let (here, there) = pair(brings);
+                let wire = Wire::new(&there, Some((step, fault)));
+                let moved = go(&here, &wire, brings).await;
+                let is_the_order = step == usize::from(!brings);
+                let end = if is_the_order {
+                    Moved::Stayed(Because::LineLost)
+                } else {
+                    Moved::Arrived(Arrival::Awake)
+                };
+                let place = format!("{brings} {step} {fault:?}");
+                assert_eq!(moved, end, "{place}");
+                check(&here, &there, moved, brings, &place);
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let whole = Wire::new(&there, None);
+        go(&here, &whole, brings).await;
+        let last = whole.steps() - 1;
+        for step in 0..=last {
+            let (here, there) = pair(brings);
+            let wire = Wire::new(&there, Some((step, Fault::ForgottenFrom)));
+            let moved = go(&here, &wire, brings).await;
+            let is_awake_here = awake(&here);
+            if step < last {
+                assert_eq!(moved, Moved::Stayed(Because::Forgotten), "{brings} {step}");
+                assert_eq!(is_awake_here, !brings, "{brings} {step}");
+                assert!(!brings || !awake(&there) || step == 0);
+            } else if brings {
+                assert_eq!(
+                    (moved, is_awake_here),
+                    (Moved::Arrived(Arrival::Awake), true)
+                );
+            } else {
+                assert_eq!(moved, Moved::Unsettled(Because::Forgotten));
+                assert!(!is_awake_here && !awake(&there));
+                let on = here.hands.turn_on_here_anyway(AGENT).await;
+                assert!(on.is_ok() && awake(&here), "{on:?}");
+            }
+        }
+    }
 }

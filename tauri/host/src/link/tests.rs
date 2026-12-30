@@ -71,7 +71,7 @@ async fn the_bridge_gets_the_parts_and_never_a_text_to_sign() {
         bridge.answers(&asks["number"], &bytes(9, 64));
         asks
     });
-    let signature = link.signer(Some(5)).sign(&order()).await;
+    let signature = link.signer(Some(5), "uma").sign(&order()).await;
     assert_eq!(signature, Some([9; 64]));
     let (_bridge, asks) = bridge.join().unwrap();
     assert_eq!(asks["errand"], 5);
@@ -91,7 +91,7 @@ async fn each_answer_goes_to_its_own_question_and_only_once() {
         bridge.answers(&two, &bytes(3, 64));
         bridge.answers(&one, &bytes(1, 64));
     });
-    let signer = link.signer(None);
+    let signer = link.signer(None, "uma");
     let order = order();
     let (first, second) = tokio::join!(signer.sign(&order), signer.sign(&order));
     assert_eq!((first, second), (Some([1; 64]), Some([2; 64])));
@@ -112,7 +112,7 @@ async fn a_refusal_or_a_signature_of_another_size_signs_nothing() {
             let number = bridge.reads()["asks"]["number"].clone();
             bridge.answers(&number, &answer);
         });
-        assert_eq!(link.signer(None).sign(&order()).await, None);
+        assert_eq!(link.signer(None, "uma").sign(&order()).await, None);
         drop(bridge.join());
     }
 }
@@ -120,7 +120,7 @@ async fn a_refusal_or_a_signature_of_another_size_signs_nothing() {
 #[tokio::test]
 async fn whoever_gives_up_closes_the_box_in_the_bridge() {
     let (mut bridge, link, mut end) = Bridge::new();
-    let asking = async { link.signer(Some(1)).sign(&order()).await };
+    let asking = async { link.signer(Some(1), "uma").sign(&order()).await };
     let waited = tokio::time::timeout(Duration::from_millis(20), asking).await;
     assert!(waited.is_err());
     let number = bridge.reads()["asks"]["number"].clone();
@@ -168,7 +168,7 @@ async fn what_nobody_understands_ends_it_and_signs_nothing() {
             bridge.reads();
             bridge.says(&line);
         });
-        assert_eq!(link.signer(None).sign(&order()).await, None);
+        assert_eq!(link.signer(None, "uma").sign(&order()).await, None);
         assert_eq!(end.await, Ok(End::NotUnderstood));
         assert_eq!(link.ask_now(Question::OrderKey, QUICK), Err(CouldNotAsk));
         drop(bridge.join());
@@ -182,7 +182,7 @@ async fn a_bridge_that_closes_ends_it_and_signs_nothing() {
         bridge.reads();
         drop(bridge);
     });
-    assert_eq!(link.signer(None).sign(&order()).await, None);
+    assert_eq!(link.signer(None, "uma").sign(&order()).await, None);
     assert_eq!(end.await, Ok(End::BridgeGone));
     bridge.join().unwrap();
 }

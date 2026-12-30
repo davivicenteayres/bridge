@@ -48,7 +48,10 @@ pub enum ToBridge {
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Question {
     SignOrder(Unsigned),
-    Confirm(ToConfirm),
+    Confirm {
+        bridge: String,
+        what: ToConfirm,
+    },
     OrderKey,
     MakeOrderKey,
     SignList {
@@ -160,10 +163,11 @@ impl Link {
         (link, end, wishes)
     }
 
-    pub fn signer(self: &Arc<Self>, errand: Option<u64>) -> LinkSigner {
+    pub fn signer(self: &Arc<Self>, errand: Option<u64>, bridge: &str) -> LinkSigner {
         LinkSigner {
             link: Arc::clone(self),
             errand,
+            bridge: bridge.to_owned(),
         }
     }
 
@@ -305,6 +309,7 @@ impl Drop for Asked<'_> {
 pub struct LinkSigner {
     link: Arc<Link>,
     errand: Option<u64>,
+    bridge: String,
 }
 
 impl LinkSigner {
@@ -325,7 +330,8 @@ impl OrderSigner for LinkSigner {
 
 impl Confirmer for LinkSigner {
     async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
-        self.bytes(Question::Confirm(what.clone())).await
+        let (bridge, what) = (self.bridge.clone(), what.clone());
+        self.bytes(Question::Confirm { bridge, what }).await
     }
 }
 
