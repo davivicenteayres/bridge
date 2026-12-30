@@ -338,3 +338,37 @@ fn one_left_unsure_in_an_account_does_not_enter_another() {
     drop(book);
     assert_eq!(folder.book().unreadable(), 0);
 }
+
+#[test]
+fn accounts_written_by_the_first_version_still_open() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.enter(ACCOUNT, [3; 32], Way::Code, 0).unwrap();
+    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    assert_eq!(forgets, Ok(Ok(())));
+    book.leave([3; 32]).unwrap();
+    let today = fs::read_to_string(folder.file()).unwrap();
+    let first = include_str!("first-version.json").trim_end();
+    assert_eq!(today, first, "a new shape needs a new version");
+    let before = book.account_of(MAC).unwrap().clone();
+    drop(book);
+    fs::write(folder.file(), first).unwrap();
+    let book = folder.book();
+    assert_eq!(book.unreadable(), 0);
+    assert!(*book.account_of(MAC).unwrap() == before);
+    assert!(book.entered_by_code([3; 32]) && !book.is_in([3; 32]));
+}
+
+#[test]
+fn an_account_of_a_newer_version_stays_shut_and_untouched() {
+    let folder = Folder::new();
+    drop(joined(&folder));
+    let written = fs::read_to_string(folder.file()).unwrap();
+    let newer = written.replace("\"version\":1", "\"version\":2");
+    assert_ne!(newer, written);
+    fs::write(folder.file(), &newer).unwrap();
+    let mut book = folder.book();
+    let enters = book.enter(ACCOUNT, MAC, Way::Browser, 0);
+    assert_eq!(enters, Err(Refused::Unreadable));
+    assert_eq!(fs::read_to_string(folder.file()).unwrap(), newer);
+}

@@ -3,12 +3,26 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::{fs, str};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 type Id = [u8; 32];
 
 const MARK: &str = "key-mark";
+const VERSION: u32 = 1;
+
+#[derive(Serialize)]
+struct Written<'a, T> {
+    version: u32,
+    account: &'a T,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Read<T> {
+    version: u32,
+    account: T,
+}
 
 pub struct Shelf {
     folder: PathBuf,
@@ -51,7 +65,10 @@ impl Shelf {
         match fs::read(self.path(id)) {
             Err(why) if why.kind() == io::ErrorKind::NotFound => Found::Nothing,
             Err(_) => Found::Unreadable,
-            Ok(bytes) => serde_json::from_slice(&bytes).map_or(Found::Unreadable, Found::This),
+            Ok(bytes) => match serde_json::from_slice::<Read<T>>(&bytes) {
+                Ok(read) if read.version == VERSION => Found::This(read.account),
+                _ => Found::Unreadable,
+            },
         }
     }
 
@@ -67,7 +84,13 @@ impl Shelf {
     }
 
     pub fn write(&self, id: Id, what: &impl Serialize) -> io::Result<()> {
-        self.replace(&self.path(id), &serde_json::to_vec(what)?)
+        self.replace(
+            &self.path(id),
+            &serde_json::to_vec(&Written {
+                version: VERSION,
+                account: what,
+            })?,
+        )
     }
 
     fn replace(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
