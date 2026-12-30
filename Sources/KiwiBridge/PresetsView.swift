@@ -39,7 +39,11 @@ struct PresetsView: View {
             editorPane.frame(maxWidth: .infinity)
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: Double.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
         .task {
             load()
             await model.refreshModels()
