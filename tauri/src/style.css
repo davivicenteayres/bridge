@@ -198,6 +198,7 @@ dialog > .window-buttons {
 }
 
 .scroll {
+  position: relative;
   overflow: auto;
   mask-image: linear-gradient(
     to bottom,
