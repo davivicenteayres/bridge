@@ -17,7 +17,7 @@ struct JoinActs {
 
 struct JoinView: View {
     let joining: Joining
-    let name: String
+    let name: String?
     let acts: JoinActs
 
     var body: some View {
@@ -202,19 +202,23 @@ private struct JoinNumbers: View {
 }
 
 private struct JoinedStep: View {
-    let name: String
+    let name: String?
     let acts: JoinActs
-    @State private var mine = ""
+    @State private var edited: String?
+
+    private var mine: String { edited ?? name ?? "" }
 
     var body: some View {
         Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(Tone.live).accessibilityHidden(true)
         Text("Os dois estão ligados").scaledFont(.title2) { $0.bold() }
-        Text("O outro diz chamar-se “\(name)”. Você pode dar outro nome; ele muda só neste computador.")
-            .fixedSize(horizontal: false, vertical: true)
-        TextField("Nome do outro computador", text: $mine)
+        Text(
+            name.map { "O outro diz chamar-se “\($0)”. Você pode dar outro nome; ele muda só neste computador." }
+                ?? "Ele ainda não disse como se chama. Você pode dar um nome; ele muda só neste computador."
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        TextField("Nome do outro computador", text: Binding(get: { mine }, set: { edited = $0 }))
             .textFieldStyle(.roundedBorder)
             .frame(maxWidth: 280)
-            .onAppear { mine = name }
             .onSubmit(keep)
         HStack(spacing: 8) {
             Button("Ver na Ponte") {

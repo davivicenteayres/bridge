@@ -181,8 +181,9 @@ function Failed({ why, acts }: { why: Failure; acts: JoinActs }) {
   );
 }
 
-function Joined({ name, acts }: { name: string; acts: JoinActs }) {
-  const [mine, setMine] = useState(name);
+function Joined({ name, acts }: { name: string | null; acts: JoinActs }) {
+  const [edited, setEdited] = useState<string | null>(null);
+  const mine = edited ?? name ?? "";
   const keep = () => {
     if (mine.trim() !== "" && mine !== name) acts.onRename(mine.trim());
   };
@@ -193,8 +194,14 @@ function Joined({ name, acts }: { name: string; acts: JoinActs }) {
       </span>
       <h2>Os dois estão ligados</h2>
       <p>
-        O outro diz chamar-se <b>“{name}”</b>. Você pode dar outro nome; ele muda só neste
-        computador.
+        {name === null ? (
+          "Ele ainda não disse como se chama. Você pode dar um nome; ele muda só neste computador."
+        ) : (
+          <>
+            O outro diz chamar-se <b>“{name}”</b>. Você pode dar outro nome; ele muda só neste
+            computador.
+          </>
+        )}
       </p>
       <input
         type="text"
@@ -202,7 +209,7 @@ function Joined({ name, acts }: { name: string; acts: JoinActs }) {
         aria-label="Nome do outro computador"
         maxLength={64}
         value={mine}
-        onChange={(event) => setMine(event.target.value)}
+        onChange={(event) => setEdited(event.target.value)}
         onBlur={keep}
       />
       <div className="join-buttons">
@@ -238,7 +245,7 @@ function Step({
 }: {
   joining: Joining;
   here: Computer;
-  name: string;
+  name: string | null;
   acts: JoinActs;
 }) {
   switch (joining.at) {
@@ -281,7 +288,7 @@ function Step({
         </>
       );
     case "joined":
-      return <Joined key={name} name={name} acts={acts} />;
+      return <Joined name={name} acts={acts} />;
     case "unsure":
       return (
         <>
@@ -331,7 +338,7 @@ export function Join({
 }: {
   joining: Joining;
   here: Computer;
-  name: string;
+  name: string | null;
   acts: JoinActs;
 }) {
   return (

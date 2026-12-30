@@ -26,12 +26,12 @@ const numbers = told(waiting, { met });
 const confirming = send(numbers, "730264");
 const ends = (ended: AccountEnded) => told(confirming, { ended });
 const nothing = () => undefined;
-const shown = (joining: Joining) =>
+const shown = (joining: Joining, name: string | null = "Torre") =>
   renderToStaticMarkup(
     <Join
       joining={joining}
       here="windows"
-      name="Torre"
+      name={name}
       acts={{
         onSend: nothing,
         onAgain: nothing,
@@ -172,4 +172,13 @@ test("both apps say the same at every end", () => {
     const ended = typeof read === "object" && "ended" in read ? read.ended : "unknown";
     expect(failureOf(ended, computer)).toEqual(said as ReturnType<typeof failureOf>);
   }
+});
+
+test("joined before the other says its name, the screen does not make one up", () => {
+  const joined = ends({ joined: { machine: "03".repeat(32) } });
+  const page = shown(joined, null);
+  expect(page).toContain("ainda não disse como se chama");
+  expect(page).toContain('value=""');
+  expect(page).not.toContain("null");
+  expect(shown(joined)).toContain('value="Torre"');
 });
