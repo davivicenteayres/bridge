@@ -8,8 +8,9 @@ import { colorsOf, cssColors, type Colors } from "./colors.ts";
 import type { Account, LoginDoor } from "./door.ts";
 import { film, WELCOME_AT, welcomeWords, type Layer, type Side } from "./film.ts";
 import { hub, hubTime, LOOP } from "./hub.ts";
+import { startMeter } from "./measure.ts";
 import { paintLayers, type Fonts, type Frame } from "./paint.ts";
-import { pageScreen, play } from "./player.ts";
+import { FRAMES_PER_SECOND, pageScreen, play } from "./player.ts";
 import { glyph, inOut, ramp } from "./shapes.ts";
 import { filmTold, firstOpenTexts as texts } from "./texts.ts";
 
@@ -58,8 +59,9 @@ function Drawing({
   still,
   until,
   at,
-  framesPerSecond,
+  framesPerSecond = FRAMES_PER_SECOND,
   onTime,
+  measured = false,
 }: {
   className: string;
   view: Frame;
@@ -70,6 +72,7 @@ function Drawing({
   at: number | null;
   framesPerSecond?: number | undefined;
   onTime?: (t: number) => void;
+  measured?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef(at ?? 0);
@@ -104,14 +107,25 @@ function Drawing({
       paint(at);
       return undefined;
     }
-    return play(pageScreen, {
-      draw: paint,
+    const meter = measured ? startMeter(framesPerSecond) : null;
+    const stop = play(pageScreen, {
+      draw: (t) => {
+        const from = performance.now();
+        paint(t);
+        meter?.drawn(from, performance.now() - from);
+      },
       still,
       ...(until === undefined ? {} : { until }),
-      ...(framesPerSecond === undefined ? {} : { framesPerSecond }),
+      framesPerSecond,
     });
-  }, [at, still, until, framesPerSecond, paint]);
-  return <canvas className={className} ref={canvas} aria-hidden="true" />;
+    return () => {
+      stop();
+      meter?.stop();
+    };
+  }, [at, still, until, framesPerSecond, measured, paint]);
+  return (
+    <canvas className={className} ref={canvas} data-pace={framesPerSecond} aria-hidden="true" />
+  );
 }
 
 export function Login({
@@ -190,16 +204,20 @@ export function Welcome({
   shown: { title: number; line: number; button: number; rise: number };
   onStart: () => void;
 }) {
+  const region = useRef<HTMLElement>(null);
   const start = useRef<HTMLButtonElement>(null);
   const ready = shown.button > 0;
+  useEffect(() => region.current?.focus(), []);
   useEffect(() => {
     if (ready) start.current?.focus();
   }, [ready]);
   const move = { transform: `translateY(${shown.rise}px)` };
   return (
-    <section className="first-welcome" aria-label={texts.welcome}>
-      <h1 style={{ opacity: shown.title, ...move }}>{texts.welcome}</h1>
-      <p style={{ opacity: shown.line, ...move }}>{linked ? texts.linked : texts.notLinked}</p>
+    <section className="first-welcome" aria-label={texts.welcome} tabIndex={-1} ref={region}>
+      <div className="first-words">
+        <h1 style={{ opacity: shown.title, ...move }}>{texts.welcome}</h1>
+        <p style={{ opacity: shown.line, ...move }}>{linked ? texts.linked : texts.notLinked}</p>
+      </div>
       <button
         type="button"
         ref={start}
@@ -215,12 +233,14 @@ export function Welcome({
 
 const ALL_SHOWN = { title: 1, line: 1, button: 1, rise: 0 };
 
-function Film({
+export function Film({
   here,
   linked,
   calm,
   colors,
   at,
+  framesPerSecond,
+  measured = false,
   onStart,
 }: {
   here: Side;
@@ -228,9 +248,13 @@ function Film({
   calm: boolean;
   colors: Colors;
   at: number | null;
+  framesPerSecond?: number | undefined;
+  measured?: boolean;
   onStart: () => void;
 }) {
   const [jumped, setJumped] = useState(false);
+  const told = useRef<HTMLElement>(null);
+  useEffect(() => told.current?.focus(), []);
   const [words, setWords] = useState<ReturnType<typeof welcomeWords> | null>(null);
   const layers = useCallback(
     (t: number) => film(jumped ? t + WELCOME_AT : t, calm, here),
@@ -255,10 +279,12 @@ function Film({
         colors={colors}
         still={jumped ? 5 : WELCOME_AT + 5}
         at={at}
+        framesPerSecond={framesPerSecond}
+        measured={measured}
         onTime={follow}
       />
       {words === null ? (
-        <section className="first-film" aria-label={texts.filmLabel}>
+        <section className="first-film" aria-label={texts.filmLabel} tabIndex={-1} ref={told}>
           <p className="first-told">{filmTold(here)}</p>
           <button type="button" onClick={() => setJumped(true)}>
             {texts.skip}
@@ -278,6 +304,7 @@ export function FirstOpen({
   part = "login",
   at = null,
   framesPerSecond,
+  measured = false,
   onDone,
 }: {
   here: Side;
@@ -286,6 +313,7 @@ export function FirstOpen({
   part?: Part;
   at?: number | null;
   framesPerSecond?: number;
+  measured?: boolean;
   onDone: () => void;
 }) {
   const [showing, setShowing] = useState<Part>(part);
@@ -308,6 +336,7 @@ export function FirstOpen({
             still={LOOP.from}
             at={at}
             framesPerSecond={framesPerSecond}
+            measured={measured}
           />
           <Login door={door} onEntered={() => setShowing("film")}>
             <Drawing
@@ -322,7 +351,16 @@ export function FirstOpen({
           </Login>
         </div>
       ) : (
-        <Film here={here} linked={linked} calm={calm} colors={colors} at={at} onStart={onDone} />
+        <Film
+          here={here}
+          linked={linked}
+          calm={calm}
+          colors={colors}
+          at={at}
+          framesPerSecond={framesPerSecond}
+          measured={measured}
+          onStart={onDone}
+        />
       )}
       {own ? (
         <WindowRow own={own}>

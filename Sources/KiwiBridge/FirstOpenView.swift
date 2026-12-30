@@ -12,7 +12,7 @@ enum FirstOpenTexts {
     static let sealedMore = "Nem nós conseguimos ler o que passa entre as suas máquinas."
     static let how = "Como funciona"
     static let howMore =
-        "Ao parear, as duas máquinas trocam chaves, e você confere os números nas duas telas. Depois disso, só elas abrem o que passa pela ponte."
+        "Ao parear, as duas máquinas trocam chaves, e você digita em cada uma o número que aparece na outra. Depois disso, só elas abrem o que passa pela ponte."
     static let skip = "Pular"
     static let welcome = "Boas-vindas à Bridge"
     static let linked = "Suas máquinas estão ligadas. Pode começar."
@@ -279,28 +279,30 @@ struct FirstOpenWelcome: View {
 
     var body: some View {
         GeometryReader { proxy in
-            VStack(spacing: 6) {
-                Text(FirstOpenTexts.welcome)
-                    .font(.system(size: 46 * scale, weight: .heavy))
-                    .opacity(words.title)
-                    .offset(y: words.rise)
-                    .accessibilityAddTraits(.isHeader)
-                Text(linked ? FirstOpenTexts.linked : FirstOpenTexts.notLinked)
-                    .font(.system(size: 20 * scale))
-                    .foregroundStyle(colors[.soft])
-                    .opacity(words.line)
-                    .offset(y: words.rise)
-                Spacer(minLength: 0)
+            let place = FirstOpen.WelcomePlace(width: proxy.size.width, height: proxy.size.height, textScale: scale)
+            ZStack {
+                VStack(spacing: FirstOpen.WelcomePlace.gap) {
+                    Text(FirstOpenTexts.welcome)
+                        .font(.system(size: FirstOpen.WelcomePlace.title * place.words, weight: .heavy))
+                        .opacity(words.title)
+                        .offset(y: words.rise)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(linked ? FirstOpenTexts.linked : FirstOpenTexts.notLinked)
+                        .font(.system(size: FirstOpen.WelcomePlace.line * place.words))
+                        .foregroundStyle(colors[.soft])
+                        .opacity(words.line)
+                        .offset(y: words.rise)
+                }
+                .fixedSize()
+                .position(x: proxy.size.width / 2, y: place.wordsY)
                 Button(FirstOpenTexts.start, action: onStart)
                     .buttonStyle(FirstOpenButton(colors: colors, height: 50))
                     .keyboardShortcut(.defaultAction)
                     .frame(width: 190)
                     .opacity(words.button)
                     .disabled(words.button <= 0)
+                    .position(x: proxy.size.width / 2, y: place.buttonY)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: proxy.size.height * 0.41)
-            .offset(y: proxy.size.height * 0.455)
         }
     }
 }

@@ -11,7 +11,7 @@ export const firstOpenTexts = {
   sealedMore: "Nem nós conseguimos ler o que passa entre as suas máquinas.",
   how: "Como funciona",
   howMore:
-    "Ao parear, as duas máquinas trocam chaves, e você confere os números nas duas telas. Depois disso, só elas abrem o que passa pela ponte.",
+    "Ao parear, as duas máquinas trocam chaves, e você digita em cada uma o número que aparece na outra. Depois disso, só elas abrem o que passa pela ponte.",
   skip: "Pular",
   welcome: "Boas-vindas à Bridge",
   linked: "Suas máquinas estão ligadas. Pode começar.",

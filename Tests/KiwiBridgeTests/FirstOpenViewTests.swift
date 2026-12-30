@@ -58,7 +58,8 @@ struct FirstOpenViewTests {
             let t = try #require(Double(words[1]))
             let size = words.count > 4 ? CGSize(width: try #require(Double(words[3])), height: try #require(Double(words[4]))) : Self.whole
             let scheme: ColorScheme = words[2].hasPrefix("light") ? .light : .dark
-            let drawn = try image(part, t, scheme: scheme, calm: words[2].hasSuffix("-calm"), size: size)
+            let textScale = words.count > 5 ? try #require(Double(words[5])) : 1
+            let drawn = try image(part, t, scheme: scheme, calm: words[2].hasSuffix("-calm"), size: size, scale: textScale)
             let png = try #require(NSBitmapImageRep(cgImage: drawn).representation(using: .png, properties: [:]))
             try png.write(to: folder.appending(path: words.joined(separator: "-") + ".png"))
         }

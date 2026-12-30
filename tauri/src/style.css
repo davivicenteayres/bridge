@@ -1916,7 +1916,6 @@ dialog > .window-buttons {
   gap: 8px;
 }
 
-/* The first opening (T13595). Its colors come from Resources/first-open.json, set on .first-open. */
 .first-open {
   position: fixed;
   inset: 0;
@@ -2088,20 +2087,28 @@ dialog > .window-buttons {
   clip-path: inset(50%);
 }
 
+.first-film,
 .first-welcome {
+  outline: none;
+}
+
+.first-welcome {
+  --first-unit: min(100vw / 1280, 100vh / 800);
   position: absolute;
-  inset: 45.5% 24px auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 41%;
+  inset: 0;
   text-align: center;
+}
+
+.first-words {
+  position: absolute;
+  inset: calc(50% + var(--first-unit) * 7) 24px auto;
+  transform: translateY(-50%);
 }
 
 .first-welcome h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-first-welcome);
+  font-size: min(var(--text-first-welcome), var(--first-unit) * 87);
   font-weight: 800;
   line-height: 1.2;
 }
@@ -2109,12 +2116,16 @@ dialog > .window-buttons {
 .first-welcome p {
   margin: 6px 0 0;
   color: var(--first-soft);
-  font-size: var(--text-first-welcome-line);
+  font-size: min(var(--text-first-welcome-line), var(--first-unit) * 38);
+  line-height: 1.25;
 }
 
 .first-welcome button {
+  position: absolute;
+  top: calc(50% + var(--first-unit) * 267);
+  left: 50%;
   min-width: 190px;
-  margin-top: auto;
+  transform: translate(-50%, -50%);
 }
 
 @media (max-height: 620px) {

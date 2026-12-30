@@ -29,6 +29,25 @@ extension FirstOpen {
         public static let all = WelcomeWords(title: 1, line: 1, button: 1, rise: 0)
     }
 
+    public struct WelcomePlace: Equatable, Sendable {
+        public static let title = 46.0
+        public static let line = 20.0
+        public static let gap = 6.0
+        static let middle = 407.0
+        static let room = 164.0
+
+        public let words: Double
+        public let wordsY: Double
+        public let buttonY: Double
+
+        public init(width: Double, height: Double, textScale: Double) {
+            let unit = min(width / 1280, height / 800)
+            words = max(0.1, min(textScale, (Self.room * unit - Self.gap) / ((Self.title + Self.line) * 1.22)))
+            wordsY = height / 2 + (Self.middle - 400) * unit
+            buttonY = height / 2 + 267 * unit
+        }
+    }
+
     static let steps = [("Achou a máquina", 1.6), ("Trocou as chaves", 2.9), ("Conferiu os números", 7.7), ("Abriu o túnel", 11.4)]
 
     static func boxes(_ x: Double, _ y: Double, _ digits: String, typed: Int, _ tint: Tint, _ alpha: Double) -> [Shape] {

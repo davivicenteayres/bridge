@@ -5,7 +5,7 @@ import { themeBook } from "../settings/appearance.ts";
 import { parseAsked } from "./asked.ts";
 import { colorsOf, cssColors } from "./colors.ts";
 import { loginDoor } from "./door.ts";
-import { Login, Welcome } from "./FirstOpen.tsx";
+import { Film, Login, Welcome } from "./FirstOpen.tsx";
 import { filmTold, firstOpenTexts } from "./texts.ts";
 
 const nothing = () => {};
@@ -31,6 +31,25 @@ test("the welcome only says the computers are linked when one is", () => {
   expect(welcomePage(false)).toContain(firstOpenTexts.notLinked);
 });
 
+const filmPage = (framesPerSecond?: number) =>
+  renderToStaticMarkup(
+    <Film
+      here="windows"
+      linked
+      calm={false}
+      colors={colorsOf("dark", null)}
+      at={null}
+      framesPerSecond={framesPerSecond}
+      onStart={nothing}
+    />,
+  );
+
+test("the film draws at the pace it was asked for, and the region takes the focus", () => {
+  expect(filmPage(60)).toContain('data-pace="60"');
+  expect(filmPage()).toContain('data-pace="30"');
+  expect(filmPage()).toContain('tabindex="-1"');
+});
+
 test("the start button cannot be pressed before it shows", () => {
   const page = renderToStaticMarkup(
     <Welcome linked={false} shown={{ ...shown, button: 0 }} onStart={nothing} />,
@@ -52,7 +71,12 @@ test("the film is also told in words, from the side of this computer", () => {
 
 test("only what the core can say opens the first opening", () => {
   const asked = { part: "film", at: 2.5, framesPerSecond: 60 };
-  expect(parseAsked(asked)).toEqual({ part: "film", at: 2.5, framesPerSecond: 60 });
+  expect(parseAsked(asked)).toEqual({
+    part: "film",
+    at: 2.5,
+    framesPerSecond: 60,
+    measured: false,
+  });
   expect(parseAsked({ ...asked, at: null })?.at).toBeNull();
   for (const odd of [
     null,

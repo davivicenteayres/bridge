@@ -264,6 +264,7 @@ export function App() {
         part={first.part}
         at={first.at}
         framesPerSecond={first.framesPerSecond}
+        measured={first.measured}
         onDone={() => setFirst(null)}
       />
     );
