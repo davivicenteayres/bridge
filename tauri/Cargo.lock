@@ -412,6 +412,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bridge-accounts"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+]
+
+[[package]]
 name = "bridge-app"
 version = "0.1.0"
 dependencies = [
