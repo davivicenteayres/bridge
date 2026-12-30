@@ -21,6 +21,8 @@ Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, IntPtr title);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr window, bool altTab);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 '@
 $script:borderSaid = $false
@@ -40,14 +42,14 @@ function Save-Screen([string]$path, $box = $null) {
   $bitmap.Dispose()
 }
 
-function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what, [int]$wide = 1120) {
+function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what, [int]$maxWidth = 1120, [int]$maxHeight = 760) {
   $window = Get-BridgeWindow $process
   if ($null -eq $window) { throw "$what, a página já tinha aparecido, mas o processo não tem uma janela 'Bridge' pra ser posta dentro da tela antes do print." }
   $handle = [IntPtr]$window.Current.NativeWindowHandle
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   $margin = 16
-  $width = [math]::Min($wide, $area.Width - 2 * $margin)
-  $height = [math]::Min(760, $area.Height - 2 * $margin)
+  $width = [math]::Min($maxWidth, $area.Width - 2 * $margin)
+  $height = [math]::Min($maxHeight, $area.Height - 2 * $margin)
   $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
   $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
   Clear-OtherWindows $process.Id
@@ -145,6 +147,80 @@ function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
     $top = $parent
   }
   return $null
+}
+
+function Get-TaskbarButton {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $class = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, "Shell_TrayWnd")
+  $bar = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $class)
+  if ($null -eq $bar) { return $null }
+  $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+  return @($bar.FindAll([System.Windows.Automation.TreeScope]::Descendants, $kind) | Where-Object { $_.Current.Name -like "Bridge*" }) | Select-Object -First 1
+}
+
+function Push-Taskbar([System.Windows.Automation.AutomationElement]$button) {
+  $spot = $button.Current.BoundingRectangle
+  Write-Host "clique na barra de tarefas, em '$($button.Current.Name)' ($spot)."
+  Set-Pointer ([int]($spot.X + $spot.Width / 2)) ([int]($spot.Y + $spot.Height / 2))
+  Start-Sleep -Milliseconds 400
+  Send-Mouse 0x0002
+  Send-Mouse 0x0004
+}
+
+function Wait-Until([scriptblock]$ready, [string]$what) {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while (-not (& $ready)) {
+    if ($clock.Elapsed.TotalSeconds -ge 15) { throw "em 15 s, $what." }
+    Start-Sleep -Milliseconds 250
+  }
+}
+
+function Get-FocusedName {
+  try { return [System.Windows.Automation.AutomationElement]::FocusedElement.Current.Name } catch { return "" }
+}
+
+function Test-MinimizeAndBack {
+  $app = Open-Bridge @("--demo", "--demo-dark", "--demo-first-open", "login")
+  try {
+    $page = Wait-Page $app { param($seen) $seen -contains "Entrar com GitHub" } "no login, antes de minimizar"
+    if (-not $page.Ready) { Fail-Page $page "o login devia mostrar 'Entrar com GitHub'. O que ele diz: $($page.Texts -join ' | ')" }
+    [void](Set-ShotFrame $app "no login, antes de minimizar")
+    $app.Refresh()
+    $handle = $app.MainWindowHandle
+    $how = "pela barra de tarefas"
+    $button = Get-TaskbarButton
+    if ($null -ne $button) {
+      Push-Taskbar $button
+      Start-Sleep -Seconds 3
+      if (-not [Smoke.Snap]::IsIconic($handle)) { Push-Taskbar $button }
+    }
+    else {
+      $how = "pelo Alt+Tab, porque a barra de tarefas deste runner não mostra o botão da Bridge"
+      [void][Smoke.Snap]::PostMessage($handle, 0x0112, [IntPtr]0xF020, [IntPtr]::Zero)
+    }
+    Wait-Until { [Smoke.Snap]::IsIconic($handle) } "a janela devia minimizar ($how)"
+    Wait-Until { @(Get-LinesSince $page.Log $app.StartTime | Where-Object { $_.Contains("parou: a janela") }).Count -eq 1 } "a página devia dizer que parou, com a janela minimizada"
+    if ($null -ne $button) { Push-Taskbar $button } else { [Smoke.Snap]::SwitchToThisWindow($handle, $true) }
+    Wait-Until { -not [Smoke.Snap]::IsIconic($handle) } "a janela devia voltar ($how)"
+    Wait-Until { @(Get-LinesSince $page.Log $app.StartTime | Where-Object { $_.Contains("voltou: a janela") }).Count -eq 1 } "a página devia dizer que voltou, com a janela à vista"
+    Start-Sleep -Seconds 1
+    $box = (Get-BridgeWindow $app).Current.BoundingRectangle
+    $shot = Join-Path $shots "bridge-windows-first-back-$sha.png"
+    $later = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-first-back-$PID.png"
+    Save-Screen $shot $box
+    Start-Sleep -Seconds 1
+    Save-Screen $later $box
+    $same = (Get-FileHash -LiteralPath $shot).Hash -eq (Get-FileHash -LiteralPath $later).Hash
+    Remove-Item -LiteralPath $later -Force
+    if ($same) { throw "de volta à vista ($how), a animação do login devia andar, e dois prints com mais de 1 s entre eles são iguais: a página ficou sem foco ou em branco." }
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
+    $names = @("Entrar com GitHub", "Entrar com Google", "Como funciona")
+    Wait-Until { $names -contains (Get-FocusedName) } "o Tab devia chegar a um botão do login sem clicar, depois de voltar ($how), e o foco está em '$(Get-FocusedName)'"
+    Write-Host "minimizada e de volta $($how): a página parou, voltou, anda, e o Tab chegou a '$(Get-FocusedName)' sem clicar."
+  }
+  finally {
+    if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+  }
 }
 
 function Read-Window([IntPtr]$handle, [switch]$Visible) {
@@ -996,6 +1072,31 @@ if ($Demo) {
     }
     finally {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
+    }
+  }
+  Test-MinimizeAndBack
+  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"))) {
+    $scene = $sample[0]
+    $side = $sample[3]
+    $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
+    $large = "$($sample[4])"
+    $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
+    if ($large) { $options += @("--demo-text-size", "maximo") }
+    $width = if ($large) { 900 } else { 1120 }
+    $height = if ($large) { 600 } else { 760 }
+    $first = Open-Bridge $options
+    try {
+      $page = Wait-Page $first { param($seen) @($seen | Where-Object { $_ -like "*$want*" }).Count -gt 0 } "na primeira abertura ($scene, $side)"
+      $box = if ($page.Ready) { Set-ShotFrame $first "na primeira abertura ($scene, $side$large)" $width $height } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-first-$scene-$side$large-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "a primeira abertura ($scene, $side) devia mostrar '$want'. O que ela diz: $($page.Texts -join ' | ')" }
+      $first.Refresh()
+      foreach ($name in @("Minimizar a janela", "Maximizar a janela", "Fechar a janela")) {
+        if ($null -eq (Find-Named $first $name)) { throw "na primeira abertura ($scene, $side$large), o botão '$name' devia estar à vista, dentro da janela." }
+      }
+    }
+    finally {
+      if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
     }
   }
   foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"), @("cathode-amber", "dark"), @("ember-hollow", "dark"), @("silver-point-light", "light"))) {

@@ -205,6 +205,51 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
     })
 }
 
+pub const DEMO_FIRST_OPEN_FLAG: &str = "--demo-first-open";
+pub const DEMO_FIRST_OPEN_AT_FLAG: &str = "--demo-first-open-at";
+pub const DEMO_FIRST_OPEN_60_FLAG: &str = "--demo-first-open-60";
+pub const DEMO_FIRST_OPEN_MEASURE_FLAG: &str = "--demo-first-open-measure";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FirstOpenPart {
+    Login,
+    Film,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstOpen {
+    pub part: FirstOpenPart,
+    pub at: Option<f64>,
+    pub frames_per_second: u8,
+    pub measured: bool,
+}
+
+pub fn demo_first_open<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<FirstOpen> {
+    let words: Vec<S> = arguments.into_iter().collect();
+    let words: Vec<&str> = words.iter().map(AsRef::as_ref).collect();
+    let part = match demo_word(words.iter(), DEMO_FIRST_OPEN_FLAG)?.as_str() {
+        "login" => FirstOpenPart::Login,
+        "film" => FirstOpenPart::Film,
+        _ => return None,
+    };
+    let at = demo_word(words.iter(), DEMO_FIRST_OPEN_AT_FLAG)
+        .and_then(|word| word.parse::<f64>().ok())
+        .filter(|at| (0.0..=600.0).contains(at));
+    let frames_per_second = if words.contains(&DEMO_FIRST_OPEN_60_FLAG) {
+        60
+    } else {
+        30
+    };
+    Some(FirstOpen {
+        part,
+        at,
+        frames_per_second,
+        measured: words.contains(&DEMO_FIRST_OPEN_MEASURE_FLAG),
+    })
+}
+
 pub const DEMO_MENU_FLAG: &str = "--demo-menu";
 
 pub fn wants_demo_menu<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -1303,6 +1348,76 @@ mod tests {
 
     fn fs_cleanup(folder: &Path) -> std::io::Result<()> {
         std::fs::remove_dir_all(folder)
+    }
+
+    #[test]
+    fn the_first_opening_only_shows_in_the_demo_and_only_with_a_known_part() {
+        let login = FirstOpen {
+            part: FirstOpenPart::Login,
+            at: None,
+            frames_per_second: 30,
+            measured: false,
+        };
+        assert_eq!(demo_first_open(["bridge"]), None);
+        assert_eq!(demo_first_open(["bridge", "--demo"]), None);
+        assert_eq!(
+            demo_first_open(["bridge", "--demo-first-open", "login"]),
+            None
+        );
+        assert_eq!(
+            demo_first_open(["bridge", "--demo", "--demo-first-open", "other"]),
+            None
+        );
+        assert_eq!(
+            demo_first_open(["bridge", "--demo", "--demo-first-open", "login"]),
+            Some(login)
+        );
+        assert_eq!(
+            demo_first_open([
+                "bridge",
+                "--demo",
+                "--demo-first-open",
+                "film",
+                "--demo-first-open-at",
+                "17.5",
+                "--demo-first-open-60",
+                "--demo-first-open-measure",
+            ]),
+            Some(FirstOpen {
+                part: FirstOpenPart::Film,
+                at: Some(17.5),
+                frames_per_second: 60,
+                measured: true,
+            })
+        );
+        for odd in ["-1", "NaN", "inf", "601", "soon"] {
+            assert_eq!(
+                demo_first_open([
+                    "bridge",
+                    "--demo",
+                    "--demo-first-open",
+                    "login",
+                    "--demo-first-open-at",
+                    odd,
+                ]),
+                Some(login)
+            );
+        }
+    }
+
+    #[test]
+    fn the_page_reads_the_first_opening_as_it_expects() -> Result<(), serde_json::Error> {
+        let asked = FirstOpen {
+            part: FirstOpenPart::Film,
+            at: Some(2.5),
+            frames_per_second: 60,
+            measured: false,
+        };
+        assert_eq!(
+            serde_json::to_string(&asked)?,
+            r#"{"part":"film","at":2.5,"framesPerSecond":60,"measured":false}"#
+        );
+        Ok(())
     }
 
     #[test]

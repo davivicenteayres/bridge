@@ -65,6 +65,25 @@ fn start_menu() -> bool {
 }
 
 #[tauri::command]
+fn first_open() -> Option<bridge_core::demo::FirstOpen> {
+    bridge_core::demo::demo_first_open(std::env::args())
+}
+
+#[tauri::command]
+fn first_open_passage(passage: bridge_core::trace::FirstOpenPassage) -> Result<(), String> {
+    if !first_open().is_some_and(|asked| asked.measured) {
+        return Err("a medida só roda com --demo-first-open-measure.".to_owned());
+    }
+    let line = bridge_core::trace::passage_line(&passage)?;
+    bridge_core::log::write(
+        bridge_core::log::Level::Info,
+        bridge_core::log::Area::App,
+        &line,
+    );
+    Ok(())
+}
+
+#[tauri::command]
 fn demo_scroll_to() -> Option<String> {
     bridge_core::demo::demo_scroll_to(std::env::args())
 }
@@ -420,6 +439,8 @@ fn main() -> ExitCode {
             demo_free,
             start_menu,
             demo_scroll_to,
+            first_open,
+            first_open_passage,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,

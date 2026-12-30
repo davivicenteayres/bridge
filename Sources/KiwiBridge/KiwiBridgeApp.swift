@@ -14,6 +14,8 @@ struct KiwiBridgeApp: App {
 
     static let demoColors: ThemeChoice? = isDemo ? ThemeChoice.demo(CommandLine.arguments) : nil
 
+    static let firstOpen = FirstOpenAsked.from(CommandLine.arguments, demo: isDemo)
+
     static let leastWidth = 900.0
 
     static let wantsLeast = isDemo && CommandLine.arguments.contains("--demo-narrow")
