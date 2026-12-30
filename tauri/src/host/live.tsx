@@ -50,7 +50,7 @@ export function DemoPonte({ word }: { word: DemoComputer }) {
   }, [store, word]);
   return (
     <Page title="Ponte" lines={[{ text: `Os agentes de ${computer.name}, vistos daqui.` }]}>
-      <HostNotices store={store} />
+      <HostNotices store={store} className="host-panel" />
       {isReady ? (
         <HostPanel
           computer={computer}

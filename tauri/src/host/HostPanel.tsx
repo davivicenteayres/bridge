@@ -67,14 +67,16 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
   );
 }
 
-export function HostNotices({ store }: { store: HostStore }) {
+export function HostNotices({ store, className }: { store: HostStore; className: string }) {
   const view = useHost(store);
   const alone = view.errands.filter(
     ({ request }) => machineOf(request) === null && !isLook(request),
   );
+  const warnings = warningsOf(view);
+  if (warnings.length === 0 && alone.length === 0) return null;
   return (
-    <>
-      {warningsOf(view).map(({ crossing, line }) => (
+    <div className={className}>
+      {warnings.map(({ crossing, line }) => (
         <Glass key={crossing}>
           <p className="host-warning" role="status">
             ⚠ {line}
@@ -84,7 +86,7 @@ export function HostNotices({ store }: { store: HostStore }) {
       {alone.map((errand) => (
         <ErrandCard key={errand.number} errand={errand} store={store} />
       ))}
-    </>
+    </div>
   );
 }
 

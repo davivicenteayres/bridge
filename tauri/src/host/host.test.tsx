@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Shell } from "../App.tsx";
 import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
 import { firstPreset, HostFormCard, HostNotices, HostPanel, type HostForm } from "./HostPanel.tsx";
+import { hostStore } from "./live.tsx";
 import { draftOf, HostStore, isGood, lineOf, warningsOf, type Errand } from "./store.ts";
 import {
   clean,
@@ -59,6 +61,9 @@ function fakeDesk(unasked: Unasked | null = null) {
 }
 
 const heard = (what: unknown) => readEvent({ news: { errand: 3, what } });
+
+const ponte = () =>
+  renderToStaticMarkup(<Shell here={{ state: "known", computer: "windows" }} start="bridge" />);
 
 const good = (ended: Ended) => isGood({ ended } as Errand);
 
@@ -218,17 +223,30 @@ test("two awake warns without any computer chosen and learns the name", async ()
   expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
     "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.",
   ]);
-  expect(renderToStaticMarkup(<HostNotices store={store} />)).toContain("docs-1");
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toContain(
+    "docs-1",
+  );
   store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
-  expect(renderToStaticMarkup(<HostNotices store={store} />)).toBe("");
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toBe("");
 });
 
 test("without joined computers the Ponte is as it was", () => {
   const { store } = fakeDesk();
   store.follow();
-  expect(renderToStaticMarkup(<HostNotices store={store} />)).toBe("");
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toBe("");
   store.hear({ kind: "closed", left: [] });
-  expect(renderToStaticMarkup(<HostNotices store={store} />)).toBe("");
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toBe("");
+});
+
+test("the whole Ponte tab has nothing of the host until there is something to say", () => {
+  const before = ponte();
+  expect(before).toContain("<h1>");
+  expect(before).not.toContain("host-");
+  hostStore.hear({ kind: "closed", left: [] });
+  expect(ponte()).toBe(before);
+  hostStore.hear({ kind: "crosses", errand: 1, crossing: "x" });
+  hostStore.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+  expect(ponte()).toBe(before);
 });
 
 test("only a clean end is good", () => {

@@ -2001,7 +2001,3 @@ dialog > .window-buttons {
   display: grid;
   gap: 14px;
 }
-
-.host-notices:empty {
-  display: none;
-}

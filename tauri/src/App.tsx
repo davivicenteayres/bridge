@@ -59,9 +59,7 @@ function Content({
       if (demoComputer !== null) return <DemoPonte word={demoComputer} />;
       return (
         <>
-          <div className="host-notices">
-            <HostNotices store={hostStore} />
-          </div>
+          <HostNotices store={hostStore} className="host-notices" />
           <LiveBridgeTab here={here} demo={demo} asks={asks} />
         </>
       );

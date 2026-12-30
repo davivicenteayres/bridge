@@ -213,6 +213,34 @@ struct HostPanelTests {
         #expect(writing.draft(to: "1", on: computer.machine) == "outra")
     }
 
+    private func ponte(_ app: AppModel, _ host: HostModel?) throws -> (size: CGSize, picture: Data) {
+        let page = BridgeView().environment(app).environment(GateModel(demo: true, builds: BuildApprovals())).environment(host)
+            .frame(width: PresetsWidthTests.room)
+        let view = NSHostingView(rootView: page.background(.white))
+        view.appearance = NSAppearance(named: .aqua)
+        let neverShown = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        neverShown.isReleasedWhenClosed = false
+        neverShown.contentView = view
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let drawn = try draw(view, "ponte-\(host == nil ? "antes" : "depois")")
+        return (view.fittingSize, try #require(drawn.tiffRepresentation))
+    }
+
+    @Test("sem computadores juntados, a aba Ponte fica igual")
+    func thePonteIsAsItWas() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-sem-lista-\(UUID().uuidString)")
+        let app = AppModel(demo: true)
+        let host = try #require(HostModel.here(in: folder, program: URL(filePath: "/usr/bin/false"), phrases: phrases))
+        host.start()
+        try await Task.sleep(for: .milliseconds(200))
+        let before = try ponte(app, nil)
+        let after = try ponte(app, host)
+        #expect(before.size.height > 200 && before.size == after.size && before.picture == after.picture)
+        host.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        #expect(try ponte(app, host).size.height > before.size.height)
+    }
+
     @Test("um fim que deixa algo por resolver não leva visto verde")
     func onlyACleanEndIsGood() {
         func isGood(_ ended: HostEnded) -> Bool {
