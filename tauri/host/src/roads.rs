@@ -79,11 +79,16 @@ pub struct Found {
     addresses: BTreeMap<MachineId, EndpointAddr>,
     searched: BTreeSet<MachineId>,
     fresh: BTreeSet<MachineId>,
+    letters: BTreeMap<MachineId, u64>,
 }
 
 impl Found {
     pub fn addresses(&self) -> impl Iterator<Item = (MachineId, &EndpointAddr)> {
         self.addresses.iter().map(|(machine, it)| (*machine, it))
+    }
+
+    pub fn letters(&self, machine: MachineId) -> u64 {
+        self.letters.get(&machine).copied().unwrap_or(0)
     }
 }
 
@@ -99,6 +104,7 @@ impl Addresses {
             let is_new = all.addresses.get(&machine) != Some(&address);
             all.addresses.insert(machine, address);
             all.fresh.insert(machine);
+            *all.letters.entry(machine).or_default() += 1;
             is_new
         });
         true
@@ -110,10 +116,15 @@ impl Addresses {
         });
     }
 
-    pub fn drop_all(&self, is_out: impl Fn(MachineId) -> bool) {
+    pub fn drop_expired(&self, expired: &BTreeMap<MachineId, u64>) {
         self.0.send_if_modified(|all| {
             let before = all.addresses.len();
-            all.addresses.retain(|machine, _| !is_out(*machine));
+            for (machine, letters) in expired {
+                if all.letters(*machine) == *letters {
+                    all.addresses.remove(machine);
+                    all.fresh.remove(machine);
+                }
+            }
             all.addresses.len() != before
         });
     }

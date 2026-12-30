@@ -49,6 +49,7 @@ struct Known {
 pub struct LastSeenAt {
     folder: PathBuf,
     kept: Kept,
+    letters: BTreeMap<MachineId, u64>,
 }
 
 impl LastSeenAt {
@@ -61,6 +62,7 @@ impl LastSeenAt {
                 ports: Ports::default(),
                 addresses: BTreeMap::new(),
             }),
+            letters: BTreeMap::new(),
         }
     }
 
@@ -91,12 +93,12 @@ impl LastSeenAt {
         self.kept.ports = Ports::of(&endpoint);
         let mut last = None;
         loop {
-            self.gather(
+            let expired = self.gather(
                 &seen.borrow_and_update(),
                 &sightings.borrow_and_update(),
                 now(),
             );
-            addresses.drop_all(|machine| !self.kept.addresses.contains_key(&machine));
+            addresses.drop_expired(&expired);
             if last.as_ref() != Some(&self.kept) {
                 last = Some(self.kept.clone());
                 self.write().await;
@@ -113,13 +115,22 @@ impl LastSeenAt {
         }
     }
 
-    fn gather(&mut self, found: &Found, sightings: &BTreeMap<MachineId, u64>, now: u64) {
+    fn gather(
+        &mut self,
+        found: &Found,
+        sightings: &BTreeMap<MachineId, u64>,
+        now: u64,
+    ) -> BTreeMap<MachineId, u64> {
+        let mut expired = BTreeMap::new();
         let before = std::mem::take(&mut self.kept.addresses);
         for (machine, address) in found.addresses() {
             let (address, old) = (packed(address), before.get(&machine));
+            let letters = found.letters(machine);
+            let has_written = self.letters.insert(machine, letters).unwrap_or(0) != letters;
             let old = old.filter(|it| it.address == address);
             let worked = old.map_or(now, |it| {
                 let seen = sightings.get(&machine).copied().unwrap_or(0);
+                let seen = if has_written { now } else { seen };
                 if seen >= it.worked.saturating_add(WRITES_AFTER) {
                     seen
                 } else {
@@ -129,8 +140,11 @@ impl LastSeenAt {
             let known = Known { address, worked };
             if is_recent(&known, now) {
                 self.kept.addresses.insert(machine, known);
+            } else {
+                expired.insert(machine, letters);
             }
         }
+        expired
     }
 
     async fn write(&self) {
