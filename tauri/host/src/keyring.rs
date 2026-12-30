@@ -140,7 +140,6 @@ mod here {
         Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
     };
     use crate::chip::ChipSigner;
-    use crate::net::OrderSigner;
 
     impl Keys for Keyring {
         fn asks(&self) -> Asks {
@@ -169,7 +168,7 @@ mod here {
 
         fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
             match ChipSigner::open() {
-                Ok(key) => key.sign(text).map(|signature| signature.to_vec()),
+                Ok(key) => key.sign_list(text).map(|signature| signature.to_vec()),
                 Err(ChipError::NoKey) => Some(self.sign_as_identity(text)),
                 Err(_) => None,
             }

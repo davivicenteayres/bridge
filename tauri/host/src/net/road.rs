@@ -1,12 +1,13 @@
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::Mutex;
 
-use super::caller::{CallError, Caller, Confirmer, NoPiece, OrderSigner};
+use super::caller::{CallError, Caller, NoPiece};
 use super::{Answer, machine_of_address};
 use crate::crossing::ledger::CrossingId;
 use crate::hands::{Far, Following, Lost, Moving, Outcome, Why};
 use crate::order::Action;
 use crate::peers::MachineId;
+use crate::signing::{Confirmer, OrderSigner};
 
 pub struct Road<S, C> {
     endpoint: Endpoint,

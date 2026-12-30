@@ -7,7 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bridge_host::desk::Desk;
 use bridge_host::hands::CoreHands;
 use bridge_host::keyring::{Keyring, list_at, role_here};
-use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, peers_for, verdict};
+use bridge_host::launch::{Mode, Verdict, is_privileged, keep_stdio, mode_of, peers_for, verdict};
+use bridge_host::link::{self, End, Link};
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::roster::Roster;
@@ -20,6 +21,10 @@ fn main() -> ExitCode {
         eprintln!("bridge-host: argumento desconhecido.");
         return ExitCode::from(2);
     };
+    if keep_stdio().is_err() {
+        eprintln!("bridge-host: não consegui guardar a ligação com a Bridge só pra mim.");
+        return ExitCode::FAILURE;
+    }
     let is_privileged = is_privileged();
     let may_read = mode == Mode::Serve && matches!(is_privileged, Ok(false));
     let list = match may_read.then(read_list).transpose() {
@@ -94,7 +99,7 @@ async fn serve(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitC
     say("aberto.");
     tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => {}
-        () = parent_gone() => {}
+        () = bridge_gone(mode) => {}
     }
     endpoint.close().await;
     ExitCode::SUCCESS
@@ -116,7 +121,17 @@ fn data_folder() -> Option<PathBuf> {
 }
 
 fn say(line: &str) {
-    drop(writeln!(std::io::stdout(), "bridge-host: {line}"));
+    drop(writeln!(std::io::stderr(), "bridge-host: {line}"));
+}
+
+async fn bridge_gone(mode: Mode) {
+    if mode == Mode::Weigh {
+        return parent_gone().await;
+    }
+    let (say, heard) = link::over(std::io::stdin(), std::io::stdout());
+    if Link::new(say).listen(heard).await == End::NotUnderstood {
+        eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+    }
 }
 
 async fn parent_gone() {

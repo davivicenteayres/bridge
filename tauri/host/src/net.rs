@@ -24,7 +24,7 @@ mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use caller::{CallError, Caller, Confirmer, NoPiece, OrderSigner};
+pub use caller::{CallError, Caller, NoPiece};
 pub use host::{Host, Journal};
 pub use road::Road;
 pub use tally::{Refused, TELL_EVERY, Tally};
