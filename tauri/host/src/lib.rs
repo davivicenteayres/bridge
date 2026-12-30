@@ -13,6 +13,7 @@ pub mod keyring;
 pub mod launch;
 pub mod letter;
 pub mod link;
+pub mod login;
 pub mod members;
 pub mod net;
 pub mod order;

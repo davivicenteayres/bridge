@@ -225,6 +225,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
         Err(error.map_or(ServerError::Strange, |it| ServerError::Refused(it.error)))
     }
 
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     pub const fn ours(&self) -> MachineId {
         self.ours
     }
@@ -336,7 +340,7 @@ fn signed_text(server: &str, from: MachineId, action: &str, body: &[u8], nonce: 
     format!("{HEADER}\nserver:{server}\nfrom:{from}\naction:{action}\nbody:{body}\nnonce:{nonce}\n")
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
