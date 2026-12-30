@@ -287,6 +287,7 @@ struct EloSessionsTests {
 
     @Test func theReasonThatCrossesTheLinkIsOneOfTheBridgesOwn() {
         #expect(MessageOutcome.delivered.delivery.kind == "delivered")
+        #expect(MessageOutcome.queuedBehindPermission.delivery.kind == "queued")
         #expect(MessageOutcome.notDelivered(AgentMessage.agentGone).delivery.why == AgentMessage.agentGone)
         for outcome in [MessageOutcome.notDelivered("ENOENT /Users/dev/x"), .unsure("falhou em /Users/dev/x")] {
             #expect(outcome.delivery.why?.contains("/Users") == false)
