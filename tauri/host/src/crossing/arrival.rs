@@ -64,7 +64,9 @@ impl Arrivals {
             keeping: Mutex::default(),
         };
         for known in arrivals.ledger.readable()? {
-            arrivals.tidy(&known)?;
+            if arrivals.tidy(&known).is_err() {
+                arrivals.ledger.is_stuck(&known.id)?;
+            }
         }
         Ok(arrivals)
     }

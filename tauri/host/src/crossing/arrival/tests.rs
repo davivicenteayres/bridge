@@ -258,3 +258,39 @@ fn waking_written_with_an_error_ends_asleep_and_frees_the_way() {
     assert_eq!(place.says().unwrap(), "a\n");
     place.receives(&arrivals, &id('b'), "a\nb\n");
 }
+
+#[test]
+fn a_placement_nobody_can_read_holds_only_itself_until_the_person_sets_it_aside() {
+    let place = Place::new();
+    let (broken, whole) = (id('a'), id('b'));
+    let arrivals = place.open();
+    arrivals.fate(&whole, MAC, AGENT, 100).unwrap();
+    place.receives(&arrivals, &broken, "a\n");
+    let folder = arrivals.ledger().folder_of(&broken);
+    drop(arrivals);
+    let record = folder.join("placing.json");
+    fs::write(&record, "{").unwrap();
+    fs::write(folder.join("before.jsonl"), "a\n").unwrap();
+    for _ in 0..2 {
+        let ledger = place.open();
+        let ledger = ledger.ledger();
+        assert_eq!(ledger.unreadable(), Ok(1));
+        assert!(ledger.all().is_err() && ledger.get(&broken).is_err());
+        assert!(ledger.get(&whole).unwrap().is_some());
+    }
+    let good = fs::read(&record).unwrap();
+    fs::remove_file(&record).unwrap();
+    assert_eq!(place.open().ledger().unreadable(), Ok(0));
+    fs::write(&record, good).unwrap();
+    let arrivals = place.open();
+    assert_eq!(arrivals.ledger().set_unreadable_aside(), Ok(1));
+    assert_eq!(arrivals.ledger().all().unwrap().len(), 1);
+    let aside = folder.with_file_name(format!(
+        "unreadable-{}",
+        folder.file_name().unwrap().to_str().unwrap()
+    ));
+    assert_eq!(
+        fs::read_to_string(aside.join("before.jsonl")).unwrap(),
+        "a\n"
+    );
+}

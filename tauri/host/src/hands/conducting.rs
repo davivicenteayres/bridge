@@ -493,6 +493,23 @@ impl CoreHands {
         Ok(core.turn_on(&known).await)
     }
 
+    pub fn unreadable(&self) -> Result<usize, Why> {
+        self.0
+            .mover()?
+            .arrivals
+            .ledger()
+            .unreadable()
+            .map_err(refused)
+    }
+
+    pub async fn set_unreadable_aside(&self) -> Result<usize, Why> {
+        let core = &self.0;
+        let _alone = core.conducting.try_lock().map_err(|_| Why::OneAtATime)?;
+        let _turn = core.changing.lock().await;
+        let ledger = core.mover()?.arrivals.ledger();
+        ledger.set_unreadable_aside().map_err(refused)
+    }
+
     pub async fn cancel_coming(&self, id: &CrossingId) -> Result<Followed, Why> {
         let core = &self.0;
         let _turn = core.changing.lock().await;

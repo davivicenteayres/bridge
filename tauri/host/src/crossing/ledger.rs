@@ -12,6 +12,7 @@ use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
 const MOST_UNKNOWN: usize = 200;
+const STUCK: &str = "stuck";
 const STATE: &str = "state.json";
 const PARTS: &str = "parts";
 
@@ -260,6 +261,12 @@ impl Ledger {
             folder: folder.to_owned(),
             turn: Mutex::new(lock),
         };
+        for id in ledger.ids()? {
+            match fs::remove_file(ledger.folder_of(&id).join(STUCK)) {
+                Err(why) if why.kind() != io::ErrorKind::NotFound => return Err(why.into()),
+                _ => {}
+            }
+        }
         for mut known in ledger.readable()? {
             if known.phase == Phase::Waking {
                 known.phase = Phase::Arrived;
@@ -310,12 +317,25 @@ impl Ledger {
         Ok(aside)
     }
 
+    pub(super) fn is_stuck(&self, id: &CrossingId) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let folder = self.folder_of(id);
+        new_file(&folder.join(STUCK))?.sync_all()?;
+        Ok(sync_folder(&folder)?)
+    }
+
+    pub fn unreadable(&self) -> Result<usize, LedgerError> {
+        let _turn = self.turn();
+        let ids = self.ids()?;
+        Ok(ids.iter().filter(|id| self.read(id).is_err()).count())
+    }
+
     fn aside(&self, id: &CrossingId) -> PathBuf {
         self.folder.join(format!("unreadable-{}", id.0))
     }
 
     fn read(&self, id: &CrossingId) -> Result<Option<Crossing>, LedgerError> {
-        if self.aside(id).exists() {
+        if self.aside(id).exists() || self.folder_of(id).join(STUCK).exists() {
             return Err(LedgerError::Disk);
         }
         match fs::read(self.folder_of(id).join(STATE)) {
