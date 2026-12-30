@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::net::{IpAddr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
 use aws_lc_rs::digest::{SHA256, digest};
@@ -12,7 +13,7 @@ mod tests;
 pub const HEADER: &str = "kiwibridge-accounts-v1";
 pub const NONCE_LIFE: Duration = Duration::from_secs(60);
 pub const NONCE_BYTES: usize = 16 + 8 + 32;
-const MOST_USED: usize = 100_000;
+const SWEEP_MILLIS: u64 = 1_000;
 
 pub type Nonce = [u8; NONCE_BYTES];
 pub type Identity = [u8; 32];
@@ -47,12 +48,46 @@ pub fn signed_text(
     format!("{HEADER}\nserver:{server}\nfrom:{from}\naction:{action}\nbody:{body}\nnonce:{nonce}\n")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source {
+    Known(Identity),
+    Stranger(IpAddr),
+}
+
+impl Source {
+    pub fn stranger(address: IpAddr) -> Self {
+        Self::Stranger(match address.to_canonical() {
+            IpAddr::V6(it) => {
+                let [a, b, c, d, ..] = it.segments();
+                IpAddr::V6(Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+            }
+            it @ IpAddr::V4(_) => it,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Most {
+    known: usize,
+    stranger: usize,
+    strangers: usize,
+}
+
+const MOST: Most = Most {
+    known: 600,
+    stranger: 60,
+    strangers: 50_000,
+};
+
 pub struct Counter {
     server: String,
     key: Key,
     opened: Instant,
-    used: BTreeMap<[u8; 16], u64>,
-    most_used: usize,
+    used: BTreeMap<[u8; 16], (u64, Source)>,
+    by_source: BTreeMap<Source, usize>,
+    strangers: usize,
+    swept: u64,
+    most: Most,
 }
 
 impl Counter {
@@ -64,7 +99,10 @@ impl Counter {
             key: Key::new(HMAC_SHA256, &secret),
             opened: now,
             used: BTreeMap::new(),
-            most_used: MOST_USED,
+            by_source: BTreeMap::new(),
+            strangers: 0,
+            swept: 0,
+            most: MOST,
         })
     }
 
@@ -78,7 +116,12 @@ impl Counter {
         Some(nonce)
     }
 
-    pub fn accept(&mut self, request: &Request<'_>, now: Instant) -> Result<(), Refusal> {
+    pub fn accept(
+        &mut self,
+        request: &Request<'_>,
+        source: Source,
+        now: Instant,
+    ) -> Result<(), Refusal> {
         let nonce: &Nonce = request.nonce.try_into().map_err(|_| Refusal::BadNonce)?;
         let (made, tag) = nonce.split_at(24);
         hmac::verify(&self.key, made, tag).map_err(|_| Refusal::BadNonce)?;
@@ -93,6 +136,10 @@ impl Counter {
         if self.used.contains_key(&drawn) {
             return Err(Refusal::Repeated);
         }
+        self.sweep(now);
+        if self.is_full_for(source) {
+            return Err(Refusal::Busy);
+        }
         let text = signed_text(
             &self.server,
             &request.from,
@@ -103,14 +150,38 @@ impl Counter {
         UnparsedPublicKey::new(&ED25519, request.from)
             .verify(text.as_bytes(), request.signature)
             .map_err(|_| Refusal::BadSignature)?;
-        if self.used.len() >= self.most_used {
-            self.used.retain(|_, made_at| is_alive(*made_at, now));
+        self.used.insert(drawn, (made_at, source));
+        *self.by_source.entry(source).or_default() += 1;
+        if matches!(source, Source::Stranger(_)) {
+            self.strangers += 1;
         }
-        if self.used.len() >= self.most_used {
-            return Err(Refusal::Busy);
-        }
-        self.used.insert(drawn, made_at);
         Ok(())
+    }
+
+    fn is_full_for(&self, source: Source) -> bool {
+        let used = self.by_source.get(&source).copied().unwrap_or(0);
+        match source {
+            Source::Known(_) => used >= self.most.known,
+            Source::Stranger(_) => {
+                used >= self.most.stranger || self.strangers >= self.most.strangers
+            }
+        }
+    }
+
+    fn sweep(&mut self, now: u64) {
+        if now.saturating_sub(self.swept) < SWEEP_MILLIS {
+            return;
+        }
+        self.swept = now;
+        self.used.retain(|_, (made_at, _)| is_alive(*made_at, now));
+        self.by_source.clear();
+        self.strangers = 0;
+        for (_, source) in self.used.values() {
+            *self.by_source.entry(*source).or_default() += 1;
+            if matches!(source, Source::Stranger(_)) {
+                self.strangers += 1;
+            }
+        }
     }
 
     fn millis(&self, now: Instant) -> u64 {

@@ -9,9 +9,9 @@ mod tests;
 pub enum Refused {
     NotThere,
     Forgotten,
+    NoPower,
     SameGroup,
     NotNewer,
-    HadABridge,
     NeverHadABridge,
 }
 
@@ -21,10 +21,17 @@ pub enum Deletion {
     AfterAWait,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Standing {
+    Full,
+    Loose,
+    Forgotten,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Machine {
     age: u64,
-    is_forgotten: bool,
+    standing: Standing,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -44,8 +51,8 @@ impl Account {
     pub fn enter(&mut self, machine: Identity) {
         if !self.machines.contains_key(&machine) {
             let age = self.draw();
-            let is_forgotten = false;
-            self.machines.insert(machine, Machine { age, is_forgotten });
+            let standing = Standing::Full;
+            self.machines.insert(machine, Machine { age, standing });
         }
     }
 
@@ -54,9 +61,11 @@ impl Account {
     }
 
     pub fn is_forgotten(&self, machine: Identity) -> bool {
-        self.machines
-            .get(&machine)
-            .is_some_and(|it| it.is_forgotten)
+        self.standing(machine) == Some(Standing::Forgotten)
+    }
+
+    pub fn may_join(&self, machine: Identity) -> bool {
+        self.has(machine) && !self.is_forgotten(machine)
     }
 
     pub fn has_bridge(&self, one: Identity, other: Identity) -> bool {
@@ -65,19 +74,26 @@ impl Account {
     }
 
     pub fn say_bridge(&mut self, by: Identity, with: Identity) -> Result<(), Refused> {
-        self.standing(by)?;
-        self.standing(with)?;
+        for machine in [by, with] {
+            match self.standing(machine) {
+                None => return Err(Refused::NotThere),
+                Some(Standing::Forgotten) => return Err(Refused::Forgotten),
+                Some(_) => {}
+            }
+        }
         if by == with {
             return Err(Refused::SameGroup);
         }
         let bridge = self.bridges.entry(pair(by, with)).or_default();
         bridge.said_by.insert(by);
-        bridge.was_whole |= bridge.said_by.len() == 2;
+        if bridge.said_by.len() == 2 {
+            bridge.was_whole = true;
+            self.give_power_to_kin_of(by);
+        }
         Ok(())
     }
 
     pub fn undo_bridge(&mut self, by: Identity, with: Identity) {
-        self.keep_the_age_of(by);
         if let Some(bridge) = self.bridges.get_mut(&pair(by, with)) {
             bridge.said_by.clear();
         }
@@ -90,34 +106,41 @@ impl Account {
         if !self.had_a_bridge(by, gone) {
             return Err(Refused::NeverHadABridge);
         }
-        self.keep_the_age_of(by);
         self.undo_bridge(by, gone);
-        let age = self.draw();
-        self.machines.insert(
-            gone,
-            Machine {
-                age,
-                is_forgotten: true,
-            },
-        );
+        let before = self.kin_of(gone);
+        let kept_age = self.age_of(&before);
+        self.put(gone, Standing::Forgotten);
+        let keepers = if self.is_forgotten(by) {
+            BTreeSet::new()
+        } else {
+            self.kin_of(by)
+        };
+        for &member in before.iter().filter(|&&it| it != gone) {
+            if !keepers.contains(&member) {
+                self.put(member, Standing::Loose);
+            } else if let (Some(it), Some(age)) = (self.machines.get_mut(&member), kept_age) {
+                it.age = age;
+            }
+        }
         Ok(())
     }
 
     pub fn was_not_me(&mut self, by: Identity, gone: Identity) -> Result<(), Refused> {
-        self.standing(by)?;
-        if !self.has(gone) {
-            return Err(Refused::NotThere);
+        match self.standing(by) {
+            None => return Err(Refused::NotThere),
+            Some(Standing::Full) => {}
+            Some(_) => return Err(Refused::NoPower),
         }
-        let ours = self.group_of(by);
-        if ours.contains(&gone) {
-            return Err(Refused::SameGroup);
-        }
-        if ours.iter().any(|&machine| self.had_a_bridge(machine, gone)) {
-            return Err(Refused::HadABridge);
-        }
-        let theirs = self.group_of(gone);
-        if self.age_of(&theirs) <= self.age_of(&ours) {
-            return Err(Refused::NotNewer);
+        let ours = self.kin_of(by);
+        let theirs = self.kin_of(gone);
+        match self.standing(gone) {
+            None => return Err(Refused::NotThere),
+            Some(Standing::Forgotten) => return Err(Refused::Forgotten),
+            Some(_) if ours.contains(&gone) => return Err(Refused::SameGroup),
+            Some(Standing::Full) if self.age_of(&theirs) <= self.age_of(&ours) => {
+                return Err(Refused::NotNewer);
+            }
+            Some(_) => {}
         }
         self.machines.remove(&gone);
         self.bridges.retain(|(a, b), _| *a != gone && *b != gone);
@@ -140,54 +163,57 @@ impl Account {
     }
 
     fn is_of_the_oldest(&self, by: Identity) -> bool {
-        if self.standing(by).is_err() {
+        if self.standing(by) != Some(Standing::Full) {
             return false;
         }
-        let standing = self.machines.values().filter(|it| !it.is_forgotten);
-        let oldest = standing.map(|it| it.age).min();
-        self.age_of(&self.group_of(by)) == oldest
+        let full = self.machines.values();
+        let full = full.filter(|it| it.standing == Standing::Full);
+        self.age_of(&self.kin_of(by)) == full.map(|it| it.age).min()
     }
 
-    fn standing(&self, machine: Identity) -> Result<(), Refused> {
-        match self.machines.get(&machine) {
-            None => Err(Refused::NotThere),
-            Some(it) if it.is_forgotten => Err(Refused::Forgotten),
-            Some(_) => Ok(()),
+    fn standing(&self, machine: Identity) -> Option<Standing> {
+        self.machines.get(&machine).map(|it| it.standing)
+    }
+
+    fn put(&mut self, machine: Identity, standing: Standing) {
+        let age = self.draw();
+        self.machines.insert(machine, Machine { age, standing });
+    }
+
+    fn give_power_to_kin_of(&mut self, machine: Identity) {
+        let kin = self.kin_of(machine);
+        if kin
+            .iter()
+            .any(|&it| self.standing(it) == Some(Standing::Full))
+        {
+            for member in kin {
+                if let Some(it) = self.machines.get_mut(&member) {
+                    it.standing = Standing::Full;
+                }
+            }
         }
     }
 
-    fn group_of(&self, machine: Identity) -> BTreeSet<Identity> {
-        let mut group = BTreeSet::from([machine]);
-        if self.standing(machine).is_err() {
-            return group;
+    fn kin_of(&self, machine: Identity) -> BTreeSet<Identity> {
+        let mut kin = BTreeSet::from([machine]);
+        if !self.may_join(machine) {
+            return kin;
         }
         let mut to_see = vec![machine];
         while let Some(from) = to_see.pop() {
             for &other in self.machines.keys() {
-                let joins = self.standing(other).is_ok() && self.has_bridge(from, other);
-                if joins && group.insert(other) {
+                let is_kin = self.may_join(other) && self.had_a_bridge(from, other);
+                if is_kin && kin.insert(other) {
                     to_see.push(other);
                 }
             }
         }
-        group
+        kin
     }
 
     fn age_of(&self, group: &BTreeSet<Identity>) -> Option<u64> {
         let ages = group.iter().filter_map(|it| self.machines.get(it));
         ages.map(|it| it.age).min()
-    }
-
-    fn keep_the_age_of(&mut self, machine: Identity) {
-        let group = self.group_of(machine);
-        let Some(age) = self.age_of(&group) else {
-            return;
-        };
-        for member in group {
-            if let Some(it) = self.machines.get_mut(&member) {
-                it.age = age;
-            }
-        }
     }
 
     fn had_a_bridge(&self, one: Identity, other: Identity) -> bool {

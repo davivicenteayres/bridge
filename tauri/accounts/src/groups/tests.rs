@@ -50,7 +50,7 @@ fn two_of_the_thief_with_a_bridge_leave_and_take_out_nobody() {
 fn forgetting_the_oldest_does_not_make_the_group_young() {
     let mut account = entered(
         &[MAC, THIEF, WINDOWS, LINUX],
-        &[(MAC, WINDOWS), (MAC, LINUX)],
+        &[(MAC, WINDOWS), (WINDOWS, LINUX)],
     );
     account.forget(WINDOWS, MAC).unwrap();
     for ours in [WINDOWS, LINUX] {
@@ -74,8 +74,8 @@ fn undoing_a_bridge_does_not_make_either_side_young() {
 fn a_stolen_oldest_that_was_forgotten_takes_out_and_cancels_nothing() {
     let mut account = entered(&[MAC, WINDOWS, LINUX], &[(MAC, WINDOWS)]);
     account.forget(WINDOWS, MAC).unwrap();
-    assert_eq!(account.was_not_me(MAC, WINDOWS), Err(Refused::Forgotten));
-    assert_eq!(account.was_not_me(MAC, LINUX), Err(Refused::Forgotten));
+    assert_eq!(account.was_not_me(MAC, WINDOWS), Err(Refused::NoPower));
+    assert_eq!(account.was_not_me(MAC, LINUX), Err(Refused::NoPower));
     assert_eq!(account.say_bridge(MAC, LINUX), Err(Refused::Forgotten));
     assert!(!account.may_cancel_a_deletion(MAC));
     assert_eq!(account.deletion_by(MAC), Ok(Deletion::AfterAWait));
@@ -86,7 +86,7 @@ fn a_stolen_oldest_that_was_forgotten_takes_out_and_cancels_nothing() {
 fn a_stolen_oldest_that_forgets_first_cannot_take_them_out_and_is_still_forgotten() {
     let mut account = entered(&[MAC, WINDOWS], &[(MAC, WINDOWS)]);
     account.forget(MAC, WINDOWS).unwrap();
-    assert_eq!(account.was_not_me(MAC, WINDOWS), Err(Refused::HadABridge));
+    assert_eq!(account.was_not_me(MAC, WINDOWS), Err(Refused::Forgotten));
     assert_eq!(account.forget(WINDOWS, MAC), Ok(()));
     assert!(account.is_forgotten(MAC));
 }
@@ -109,10 +109,64 @@ fn forgetting_each_other_ends_the_same_in_both_orders() {
 }
 
 #[test]
-fn a_stolen_oldest_cannot_take_out_one_it_only_reached_through_another() {
+fn one_reached_only_through_the_forgotten_is_loose_until_a_new_bridge() {
     let mut account = entered(&[MAC, WINDOWS, LINUX], &[(MAC, WINDOWS), (WINDOWS, LINUX)]);
     account.forget(MAC, WINDOWS).unwrap();
-    assert_eq!(account.was_not_me(MAC, LINUX), Err(Refused::NotNewer));
+    has_no_power(&mut account, LINUX, MAC);
+    join(&mut account, MAC, LINUX);
+    assert_eq!(account.deletion_by(LINUX), Ok(Deletion::Now));
+    assert_eq!(account.was_not_me(MAC, LINUX), Err(Refused::SameGroup));
+
+    let mut account = entered(&[MAC, WINDOWS, LINUX], &[(MAC, WINDOWS), (WINDOWS, LINUX)]);
+    account.forget(MAC, WINDOWS).unwrap();
+    assert_eq!(account.was_not_me(MAC, LINUX), Ok(()));
+}
+
+fn has_no_power(account: &mut Account, machine: Identity, over: Identity) {
+    assert_eq!(account.was_not_me(machine, over), Err(Refused::NoPower));
+    assert_eq!(account.deletion_by(machine), Ok(Deletion::AfterAWait));
+    assert!(!account.may_cancel_a_deletion(machine));
+}
+
+#[test]
+fn an_accomplice_cannot_take_out_the_one_a_stolen_computer_forgot() {
+    let mut account = entered(&[MAC, WINDOWS, ACCOMPLICE], &[(MAC, WINDOWS)]);
+    account.forget(MAC, WINDOWS).unwrap();
+    assert_eq!(
+        account.was_not_me(ACCOMPLICE, WINDOWS),
+        Err(Refused::Forgotten)
+    );
+    assert_eq!(account.forget(WINDOWS, MAC), Ok(()));
+}
+
+#[test]
+fn an_accomplice_never_gets_the_age_of_the_person() {
+    for undoes_first in [false, true] {
+        let bridges = [(MAC, WINDOWS), (WINDOWS, ACCOMPLICE)];
+        let mut account = entered(&[MAC, WINDOWS, ACCOMPLICE], &bridges);
+        if undoes_first {
+            account.undo_bridge(ACCOMPLICE, WINDOWS);
+        }
+        account.forget(MAC, WINDOWS).unwrap();
+        has_no_power(&mut account, ACCOMPLICE, MAC);
+        assert_eq!(account.deletion_by(MAC), Ok(Deletion::Now));
+        let mut mutual = account.clone();
+        assert_eq!(account.was_not_me(MAC, ACCOMPLICE), Ok(()));
+
+        mutual.forget(WINDOWS, MAC).unwrap();
+        mutual.enter(LINUX);
+        has_no_power(&mut mutual, ACCOMPLICE, LINUX);
+        assert_eq!(mutual.was_not_me(LINUX, ACCOMPLICE), Ok(()));
+    }
+}
+
+#[test]
+fn a_forgotten_one_that_forgets_back_leaves_no_age_to_anybody() {
+    let mut account = entered(&[MAC, WINDOWS, LINUX], &[(MAC, WINDOWS), (MAC, LINUX)]);
+    account.forget(MAC, WINDOWS).unwrap();
+    account.forget(WINDOWS, MAC).unwrap();
+    has_no_power(&mut account, LINUX, MAC);
+    assert!(account.may_join(LINUX) && !account.may_join(WINDOWS));
 }
 
 #[test]

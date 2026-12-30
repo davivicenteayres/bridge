@@ -1,8 +1,11 @@
+use std::net::Ipv4Addr;
+
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 
 use super::*;
 
 const SERVER: &str = "contas.exemplo";
+const HOME: Source = Source::Stranger(IpAddr::V4(Ipv4Addr::LOCALHOST));
 
 struct Computer(Ed25519KeyPair);
 
@@ -38,8 +41,8 @@ fn a_signed_request_passes_once() {
     let nonce = counter.nonce(now).unwrap();
     let signature = computer.signs(SERVER, "join", b"{}", &nonce);
     let request = asks(&computer, &nonce, &signature);
-    assert_eq!(counter.accept(&request, now), Ok(()));
-    assert_eq!(counter.accept(&request, now), Err(Refusal::Repeated));
+    assert_eq!(counter.accept(&request, HOME, now), Ok(()));
+    assert_eq!(counter.accept(&request, HOME, now), Err(Refusal::Repeated));
 }
 
 #[test]
@@ -78,10 +81,13 @@ fn whatever_changes_after_signing_is_refused() {
         },
     ];
     for request in changed {
-        assert_eq!(counter.accept(&request, now), Err(Refusal::BadSignature));
+        assert_eq!(
+            counter.accept(&request, HOME, now),
+            Err(Refusal::BadSignature)
+        );
     }
     assert_eq!(
-        counter.accept(&good, now),
+        counter.accept(&good, HOME, now),
         Ok(()),
         "a refusal spends nothing"
     );
@@ -94,34 +100,74 @@ fn a_nonce_lasts_a_minute_and_only_where_it_was_made() {
     let nonce = counter.nonce(now).unwrap();
     let signature = computer.signs(SERVER, "join", b"{}", &nonce);
     let request = asks(&computer, &nonce, &signature);
-    let late = counter.accept(&request, now + NONCE_LIFE);
+    let late = counter.accept(&request, HOME, now + NONCE_LIFE);
     assert_eq!(late, Err(Refusal::Expired));
     let mut opened_again = Counter::new(SERVER, now).unwrap();
-    assert_eq!(opened_again.accept(&request, now), Err(Refusal::BadNonce));
+    assert_eq!(
+        opened_again.accept(&request, HOME, now),
+        Err(Refusal::BadNonce)
+    );
     for at in 0..NONCE_BYTES {
         let mut spoiled = nonce;
         spoiled[at] ^= 1;
         let signature = computer.signs(SERVER, "join", b"{}", &spoiled);
         let request = asks(&computer, &spoiled, &signature);
-        assert_eq!(counter.accept(&request, now), Err(Refusal::BadNonce));
+        assert_eq!(counter.accept(&request, HOME, now), Err(Refusal::BadNonce));
     }
     let short = asks(&computer, &nonce[1..], &signature);
-    assert_eq!(counter.accept(&short, now), Err(Refusal::BadNonce));
+    assert_eq!(counter.accept(&short, HOME, now), Err(Refusal::BadNonce));
+}
+
+fn sends(counter: &mut Counter, from: Source, at: Instant) -> Result<(), Refusal> {
+    let computer = Computer::new();
+    let nonce = counter.nonce(at).unwrap();
+    let signature = computer.signs(SERVER, "join", b"{}", &nonce);
+    counter.accept(&asks(&computer, &nonce, &signature), from, at)
 }
 
 #[test]
-fn when_it_is_full_it_refuses_and_never_forgets_a_live_one() {
+fn strangers_fill_only_their_own_place() {
+    let now = Instant::now();
+    let mut counter = Counter::new(SERVER, now).unwrap();
+    counter.most = Most {
+        known: 1,
+        stranger: 2,
+        strangers: 3,
+    };
+    let from = |last| Source::stranger(IpAddr::V4(Ipv4Addr::new(192, 0, 2, last)));
+    let known = |byte| Source::Known([byte; 32]);
+    let busy = Err(Refusal::Busy);
+    for (source, expected) in [
+        (from(1), Ok(())),
+        (from(1), Ok(())),
+        (from(1), busy),
+        (from(2), Ok(())),
+        (from(3), busy),
+        (known(1), Ok(())),
+        (known(1), busy),
+        (known(2), Ok(())),
+    ] {
+        assert_eq!(sends(&mut counter, source, now), expected, "{source:?}");
+    }
+    assert_eq!(sends(&mut counter, from(1), now + NONCE_LIFE), Ok(()));
+}
+
+#[test]
+fn one_house_with_many_addresses_counts_as_one() {
+    let of = |text: &str| Source::stranger(text.parse().unwrap());
+    assert_eq!(of("2001:db8:1:2::1"), of("2001:db8:1:2:ffff::9"));
+    assert_ne!(of("2001:db8:1:2::1"), of("2001:db8:1:3::1"));
+    assert_eq!(of("::ffff:192.0.2.1"), of("192.0.2.1"));
+}
+
+#[test]
+fn one_that_became_known_cannot_send_the_same_again() {
     let (now, computer) = (Instant::now(), Computer::new());
     let mut counter = Counter::new(SERVER, now).unwrap();
-    counter.most_used = 2;
-    let mut send = |at: Instant| {
-        let nonce = counter.nonce(at).unwrap();
-        let signature = computer.signs(SERVER, "join", b"{}", &nonce);
-        counter.accept(&asks(&computer, &nonce, &signature), at)
-    };
-    assert_eq!(
-        [send(now), send(now), send(now)],
-        [Ok(()), Ok(()), Err(Refusal::Busy)]
-    );
-    assert_eq!(send(now + NONCE_LIFE), Ok(()));
+    let nonce = counter.nonce(now).unwrap();
+    let signature = computer.signs(SERVER, "join", b"{}", &nonce);
+    let request = asks(&computer, &nonce, &signature);
+    assert_eq!(counter.accept(&request, HOME, now), Ok(()));
+    let known = Source::Known(computer.identity());
+    assert_eq!(counter.accept(&request, known, now), Err(Refusal::Repeated));
 }
