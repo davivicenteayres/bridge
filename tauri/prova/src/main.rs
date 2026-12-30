@@ -1,3 +1,5 @@
+mod lines;
+mod link;
 mod ours;
 mod route;
 
@@ -5,10 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const FAKE_HOME: &str = "KB_FAKE_CLAUDE_HOME";
-const USAGE: &str = "kb-prova --data PASTA (--fake CAMINHO | --real)
+const USAGE: &str = "kb-prova --data PASTA (--fake CAMINHO | --real | --elo | --elo-key)
 
   --data PASTA    pasta absoluta só da prova: tudo o que ela grava fica ali
   --fake CAMINHO  usa o claude de mentira (é o que o CI faz)
+  --elo-key       cria a chave de teste, se faltar, e diz a parte pública
+  --elo           fala com o Mac pela entrada e saída; quem a chama é a prova do Mac
   --real          usa o Claude Code deste computador; a pasta tem de estar dentro da pessoal";
 const MARK: &str = "kb-prova.txt";
 
@@ -19,21 +23,29 @@ pub struct Place {
     pub fake: Option<String>,
 }
 
+enum Work {
+    Fake(String),
+    Real,
+    Link,
+    LinkKey,
+}
+
 struct Asked {
     data: PathBuf,
-    fake: Option<String>,
+    work: Work,
 }
 
 fn asked(arguments: &[String]) -> Result<Asked, String> {
     let mut data = None;
-    let mut fake = None;
-    let mut real = false;
+    let mut works = Vec::new();
     let mut left = arguments.iter();
     while let Some(word) = left.next() {
         match word.as_str() {
             "--data" => data = left.next().map(PathBuf::from),
-            "--fake" => fake = left.next().cloned(),
-            "--real" => real = true,
+            "--fake" => works.extend(left.next().cloned().map(Work::Fake)),
+            "--real" => works.push(Work::Real),
+            "--elo" => works.push(Work::Link),
+            "--elo-key" => works.push(Work::LinkKey),
             other => return Err(format!("não conheço {other}\n\n{USAGE}")),
         }
     }
@@ -41,10 +53,10 @@ fn asked(arguments: &[String]) -> Result<Asked, String> {
     if !data.is_absolute() {
         return Err("--data tem de ser um caminho absoluto".to_owned());
     }
-    if fake.is_some() == real {
-        return Err(format!("escolha --fake ou --real\n\n{USAGE}"));
+    match (works.pop(), works.is_empty()) {
+        (Some(work), true) => Ok(Asked { data, work }),
+        _ => Err(format!("escolha uma só forma de correr\n\n{USAGE}")),
     }
-    Ok(Asked { data, fake })
 }
 
 fn own_folder(data: &Path) -> Result<(), String> {
@@ -71,8 +83,7 @@ fn personal_folder() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn place(asked: Asked) -> Result<Place, String> {
-    let Asked { data, fake } = asked;
+fn place(data: PathBuf, fake: Option<String>) -> Result<Place, String> {
     if fake.is_some() {
         own_folder(&data)?;
         let home = data.join("home");
@@ -112,17 +123,37 @@ fn again_with_the_fake_home(home: &Path) -> Result<ExitCode, String> {
 
 fn run() -> Result<ExitCode, String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let place = place(asked(&arguments)?)?;
+    let Asked { data, work } = asked(&arguments)?;
+    let fake = match work {
+        Work::Fake(claude) => Some(claude),
+        Work::Real => None,
+        Work::LinkKey => {
+            own_folder(&data)?;
+            println!("{}", link::public_key(&data)?);
+            return Ok(ExitCode::SUCCESS);
+        }
+        Work::Link => {
+            own_folder(&data)?;
+            return wait_for(link::run(&data));
+        }
+    };
+    let place = place(data, fake)?;
     if place.fake.is_some()
         && std::env::var_os(FAKE_HOME).as_deref() != Some(place.home.as_os_str())
     {
         return again_with_the_fake_home(&place.home);
     }
+    wait_for(route::run(&place))
+}
+
+fn wait_for(work: impl Future<Output = bool>) -> Result<ExitCode, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| error.to_string())?;
-    Ok(if runtime.block_on(route::run(&place)) {
+    let passed = runtime.block_on(work);
+    runtime.shutdown_background();
+    Ok(if passed {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

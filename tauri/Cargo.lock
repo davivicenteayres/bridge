@@ -457,6 +457,8 @@ dependencies = [
 name = "bridge-prova"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64 0.23.1",
  "bridge-core",
  "serde",
  "serde_json",

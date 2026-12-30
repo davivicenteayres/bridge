@@ -85,6 +85,7 @@ mod tests {
             cfg!(windows)
         );
         assert_eq!(world.agents(), [other]);
+        assert!(!world.0.join("home").join("Bridge").exists());
     }
 
     #[test]

@@ -888,3 +888,24 @@ ssh windows 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bri
 8. **Um pedido do Windows Hello com a Bridge na bandeja.** Com dois agentes no Mac, clicar em "Trazer 2 pra cá" na Ponte, aprovar o primeiro cartão e fechar a janela na hora. O cartão do segundo agente tem que trazer a janela de volta sozinho, com o cartão do Windows Hello na tela, e o log ganha `A página voltou: a janela está à vista.`
 9. 🔑 **Liberar e religar pela bandeja (T5456).** Com o Windows trabalhando, o menu da bandeja tem "Liberar o Windows" e não tem "Religar". Com a janela fechada, clicar no item: a janela volta na aba Ponte, com "Estacionar quem está lá e liberar" e "Liberar agora, parando no meio" abertos, e nada muda até o "Liberar o Windows" da pergunta. Escolher "Estacionar quem está lá e liberar" e confirmar. Com o Windows livre, o menu passa a ter "Religar o Windows"; clicar traz a janela na Ponte e começa a religar, com os passos à vista. O log ganha `Pela bandeja: Liberar o Windows.` e `Pela bandeja: Religar o Windows.`
 
+# A prova final com os dois computadores (T12801)
+
+O `kb-prova` com `--real`: o mesmo roteiro do CI, com o Mac e o Windows de verdade, por `ssh`, e o Claude Code dos dois. 🔑 Precisa do ok do dono e dos dois computadores na mesma rede. **Nunca rodou assim:** o CI só prova o modo de mentira e que, sem Windows, o modo real não abre nada.
+
+1. Baixar o `kb-prova.exe` do CI do commit a provar (artefato `kb-prova-windows-<sha>`) e pôr em `C:\Users\<você>\kb-prova\kb-prova.exe`.
+2. **No Windows,** o lado dele sozinho, com a caixinha de ler fora da pasta:
+
+   ```powershell
+   & "$HOME\kb-prova\kb-prova.exe" --real --data "$HOME\kb-prova\sozinho"
+   ```
+3. **No Mac,** com o repo no mesmo commit:
+
+   ```sh
+   swift build --product kb-prova
+   .build/debug/kb-prova --real --data ~/kb-prova --windows 'C:\Users\<você>\kb-prova'
+   ```
+
+- **Antes de abrir seja o que for** ela confere a rede, as versões do Claude Code e do kiwi, se há um agente a meio de um trabalho e se a Bridge tem uma travessia por voltar. Se algo falta, diz o quê e escreve `nada foi aberto`.
+- **O que ela usa:** agentes em Haiku, nas pastas `kb-prova`. A regra de ler fora da pasta vale só pra pasta da prova, nunca pra pessoal inteira. A chave do elo é de teste e não pede Windows Hello nem Touch ID.
+- **O que fica:** se tudo passar, só a pasta `kb-prova` de cada lado, que se pode apagar, e a confiança que o Claude Code guardou nela. Se algo falhar, ficam também os arquivos do passo que falhou, pra se ver.
+- **O Claude de verdade pode não obedecer à frase** (por exemplo, não usar o subagente). O passo falha e diz isso: lê o motivo antes de culpar a Bridge.

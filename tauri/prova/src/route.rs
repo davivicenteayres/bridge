@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -11,14 +11,13 @@ use bridge_core::{
 };
 
 use crate::Place;
+use crate::lines::{Lines, Step, steps};
 use crate::ours::{Agent, NOT_OURS, New, Ours};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 const EVERY_READ: &str = "Read(~/**)";
 const HOOK_START: &str = "echo '";
 const BROKEN_START: &str = "kb-nao-existe '";
-
-type Step<T = ()> = Result<T, String>;
 
 struct Route<'a> {
     place: &'a Place,
@@ -30,44 +29,8 @@ struct Route<'a> {
     wait: Duration,
 }
 
-struct Lines {
-    failed: bool,
-    started: Instant,
-}
-
-impl Lines {
-    fn say(&mut self, what: &str, since: Instant, result: &Step) -> bool {
-        let took = since.elapsed().as_secs_f64();
-        match result {
-            Ok(()) => println!("ok     {what} ({took:.1} s)"),
-            Err(why) => {
-                self.failed = true;
-                println!("FALHOU {what} ({took:.1} s): {why}");
-            }
-        }
-        result.is_ok()
-    }
-}
-
-macro_rules! steps {
-    ($lines:ident, $($what:literal => $step:expr),+ $(,)?) => {
-        'steps: {
-            $(
-                let since = Instant::now();
-                let result: Step = $step.await;
-                if !$lines.say($what, since, &result) {
-                    break 'steps;
-                }
-            )+
-        }
-    };
-}
-
 pub async fn run(place: &Place) -> bool {
-    let mut lines = Lines {
-        failed: false,
-        started: Instant::now(),
-    };
+    let mut lines = Lines::new(None);
     println!(
         "kb-prova no {}, com o {}",
         Computer::current().name(),
@@ -100,8 +63,12 @@ pub async fn run(place: &Place) -> bool {
     let since = Instant::now();
     let closed = route.leave(&before).await;
     lines.say("fechar só o que a prova abriu", since, &closed);
-    println!("{:.1} s ao todo", lines.started.elapsed().as_secs_f64());
-    !lines.failed
+    if !lines.failed {
+        let since = Instant::now();
+        let cleaned = route.clean();
+        lines.say("apagar as pastas e as conversas da prova", since, &cleaned);
+    }
+    lines.end()
 }
 
 fn ask_to_say(word: &str) -> String {
@@ -445,6 +412,32 @@ impl<'a> Route<'a> {
                 }));
         }
         Ok(false)
+    }
+
+    fn clean(&self) -> Step {
+        let name: String = self
+            .folder
+            .chars()
+            .map(|character| {
+                if character.is_ascii_alphanumeric() {
+                    character
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let talks = self.place.home.join(".claude").join("projects").join(name);
+        for folder in [
+            talks,
+            PathBuf::from(&self.folder),
+            self.place.base.join("fora"),
+        ] {
+            if folder.is_dir() {
+                std::fs::remove_dir_all(&folder)
+                    .map_err(|error| format!("{}: {error}", folder.display()))?;
+            }
+        }
+        Ok(())
     }
 
     async fn leave(&mut self, before: &BTreeSet<String>) -> Step {

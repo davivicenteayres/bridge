@@ -1,0 +1,149 @@
+import Foundation
+
+@testable import BridgeCore
+
+func ready(_ world: World, _ lines: Lines) async throws -> [Side: Set<String>] {
+    if world.isReal { try await readyForReal(world, lines) }
+    let version = await world.mac.claude(["--version"], in: nil, timeout: .seconds(20))
+    try check(version.succeeded, "o Claude Code do Mac não disse a versão")
+    lines.note("Claude Code do Mac: \(version.stdout.trimmingCharacters(in: .whitespacesAndNewlines))")
+    if await !world.ours.agents.isEmpty {
+        lines.note("a prova anterior deixou agentes abertos: fecho-os")
+        try await world.ours.closeAll()
+    }
+    var before: [Side: Set<String>] = [:]
+    for side in [Side.mac, .windows] {
+        let there = try await world.ours.list(side)
+        if let busy = there.first(where: { $0.isAlive && ($0.status == .busy || $0.state == .working) }) {
+            throw ProofFailure("há um agente a meio de um trabalho no \(side.rawValue) (\(busy.name ?? "sem nome")): espere ele parar")
+        }
+        before[side] = Set(there.compactMap(\.shortID))
+    }
+    return before
+}
+
+func readyForReal(_ world: World, _ lines: Lines) async throws {
+    try check(world.data.path.hasPrefix(world.macHome + "/"), "com --real, --data tem de ser uma pasta de dentro da pessoal")
+    let windows = BackgroundSessions(device: .windows)
+    let version = await windows.claude(["--version"], in: nil, timeout: .seconds(20))
+    try check(version.exitCode != WindowsBridge.sshConnectionFailed && !version.timedOut, "não alcancei o Windows: está ligado, e na mesma rede?")
+    try check(version.succeeded, "o Claude Code do Windows não disse a versão")
+    lines.note("Claude Code do Windows: \(version.stdout.trimmingCharacters(in: .whitespacesAndNewlines))")
+    let kiwi = try await world.ops.kiwiVersions()
+    lines.note("kiwi: \(kiwi.windows) no Windows, \(kiwi.mac) no Mac")
+    if let why = CrossingEngine.versionProblem(windows: kiwi.windows, mac: kiwi.mac) { throw ProofFailure(why) }
+    let folder = CrossingStore.defaultFolder.path
+    let open = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".json") }
+    try check(open.isEmpty, "há \(open.count) agente(s) que a Bridge atravessou e ainda não voltaram: espere, ou mande-os de volta")
+    let tool = await world.publicKey()
+    try check(tool.succeeded, "não achei o kb-prova.exe em \(world.windowsFolder)")
+}
+
+func refusesOthers(_ world: World) async throws {
+    for side in [Side.mac, .windows] {
+        let other = try await world.ours.list(side).lazy.compactMap(\.sessionID).first ?? "0a0a0a0a-0000-4000-8000-000000000000"
+        let tries: [() async throws -> Void] = [
+            { try await world.ours.stop(other, on: side) },
+            { _ = try await world.ours.say("oi", to: other, on: side) },
+            { try await world.ours.close(other) },
+        ]
+        for attempt in tries {
+            do { try await attempt() } catch let refusal as ProofFailure where refusal.description == Ours.notOurs { continue }
+            throw ProofFailure("não recusou um agente alheio no \(side.rawValue)")
+        }
+    }
+}
+
+func opensOnMac(_ world: World) async throws {
+    let folder = try DefaultFolderStore(url: world.data.appending(path: "pasta-padrao.json"), home: world.data).ready()
+    try await opens(world, in: folder, on: .mac)
+}
+
+func opens(_ world: World, in folder: String, on side: Side) async throws {
+    let device: SessionDevice = side == .mac ? .mac : .windows
+    let new = NewSession(device: device, preset: World.preset(), folder: folder, name: "kb-prova-\(side.rawValue.lowercased())", message: "")
+    let listed = BackgroundSessionList(device: device, sessions: try await world.ours.list(side))
+    let request = try SessionLaunch.request(new, among: listed, mcpConfig: nil, models: ClaudeModels.shared.list).get()
+    guard let id = try await world.ours.open(request, on: side).sessionID else { return }
+    try await wait(world.patience, for: "ficar à espera da primeira mensagem") { try await world.ours.look(id, on: side)?.state == .fresh }
+    for word in ["KB-ACORDADO", "KB-DORMIA"] {
+        let outcome = try await world.ours.say("Responda só com esta palavra: \(word) [kb:diz \(word)]", to: id, on: side)
+        try check(outcome == .delivered || outcome == .queued, "a mensagem não entrou: \(outcome)")
+        try await wait(world.patience, for: "acabar de responder") {
+            guard let session = try await world.ours.look(id, on: side) else { return false }
+            return session.isAlive && session.status == .idle && session.state == .done
+        }
+        try await world.ours.stop(id, on: side)
+        try await wait(world.patience, for: "parar") { try await world.ours.look(id, on: side)?.isAlive == false }
+    }
+    try await world.ours.close(id)
+}
+
+func logIsClean(_ world: World) throws {
+    let folder = world.data.appending(path: "log")
+    let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+    var bytes = 0
+    for file in files {
+        let said = try Data(contentsOf: file)
+        bytes += said.count
+        try check(said.firstRange(of: Data("KB-".utf8)) == nil, "achei uma mensagem em \(file.lastPathComponent)")
+    }
+    try check(bytes > 0, "o log está vazio, então isto não prova nada")
+}
+
+func prove(_ world: World) async -> Bool {
+    let lines = Lines()
+    print(world.isReal ? "kb-prova: este Mac e o Windows, com o Claude Code de verdade" : "kb-prova: Windows simulado neste Mac, com o claude de mentira")
+    var before: [Side: Set<String>] = [:]
+    guard await lines.step("conferir antes de começar", { before = try await ready(world, lines) }) else {
+        print("nada foi aberto")
+        return false
+    }
+    await lines.step("recusar um agente que não é da prova") { try await refusesOthers(world) }
+    await lines.step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado e a dormir; parar") { try await opensOnMac(world) }
+
+    let crossing = CrossingProof(world, name: "kb-prova-\(UUID().uuidString.prefix(6).lowercased())")
+    await lines.step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
+    await lines.step("abrir vazio no Windows, a partir do Mac; mensagem acordado e a dormir; parar") {
+        try await opens(world, in: crossing.windowsFolder, on: .windows)
+    }
+    await lines.step("o Windows abre, manda mensagem e para no Mac, com uma chave de teste") {
+        let said = try await LinkProof(world: world).run()
+        for line in said { lines.note(line) }
+        try check(said.filter { $0.hasPrefix("ok ") }.count == 4 && !said.contains { $0.hasPrefix("FALHOU") }, "nem tudo passou no lado do Windows")
+    }
+    var id = ""
+    await lines.step("abrir no Windows o agente que vai atravessar") {
+        let request = SessionStart(
+            name: crossing.name, folder: crossing.windowsFolder, prompt: "Responda só com esta palavra: KB-INICIO [kb:diz KB-INICIO]",
+            options: SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: .windows))
+        id = try await world.ours.open(request, on: .windows).sessionID ?? ""
+        try await crossing.answers("KB-INICIO", id, on: .windows)
+        try await crossing.rests(id, on: .windows)
+    }
+    for round in 1...2 {
+        await lines.step("volta \(round): trabalhar no Windows, com subagente e resultado grande") { try await crossing.work("KB-W\(round)", id, on: .windows) }
+        await lines.step("volta \(round): vir pro Mac com git por enviar") { try await crossing.toTheMac(id, round: round) }
+        await lines.step("volta \(round): trabalhar no Mac, com subagente e resultado grande") { try await crossing.work("KB-M\(round)", id, on: .mac) }
+        await lines.step("volta \(round): voltar pro Windows com git por enviar") { try await crossing.toWindows(id, round: round) }
+    }
+    await lines.step("as mensagens não estão no log") { try logIsClean(world) }
+    await lines.step("fechar só o que a prova abriu", evenAfterFailing: true) {
+        try await world.ours.closeAll()
+        for side in [Side.mac, .windows] {
+            let after = Set(try await world.ours.list(side).compactMap(\.shortID))
+            try check(after.isSuperset(of: before[side] ?? []), "um agente que já existia no \(side.rawValue) saiu da lista durante a prova")
+        }
+    }
+    await lines.step("apagar as pastas e as conversas da prova") { try await world.clean(crossing) }
+    if lines.failed { lines.note("ficaram, pra se ver o que falhou: \(world.data.path) e \(world.windowsFolder)") }
+    return lines.end()
+}
+
+do {
+    let world = try World(try Asked(Array(CommandLine.arguments.dropFirst())))
+    exit(await prove(world) ? 0 : 1)
+} catch {
+    FileHandle.standardError.write(Data("kb-prova: \(error)\n".utf8))
+    exit(2)
+}
