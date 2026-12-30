@@ -47,7 +47,7 @@ pub(super) fn really(call: &Call) -> CommandResult {
 fn git(at: &There, words: &[&str]) -> String {
     let done = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(["-c", "commit.gpgsign=false"])
         .args(words)
         .current_dir(at.place.project())
         .output()
@@ -74,18 +74,24 @@ fn save(at: &There, message: &str) {
 }
 
 fn with_code(brings: bool) -> (There, There) {
+    with_code_and_ends(brings, "false")
+}
+
+fn with_code_and_ends(brings: bool, autocrlf: &str) -> (There, There) {
+    let ends = format!("core.autocrlf={autocrlf}");
     let (here, there) = pair(brings);
     both_control(&here, &there);
     let (from, to) = sides(&here, &there, brings);
     from.agent().runs_git = true;
     to.agent().runs_git = true;
     git(from, &["init", "-q", "-b", "main"]);
+    git(from, &["config", "core.autocrlf", autocrlf]);
     write(from, "a.txt", "a\n");
     write(from, "old.txt", "old\n");
     write(from, ".gitignore", ".env\n");
     save(from, "first");
     let source = from.place.project().to_string_lossy().into_owned();
-    git(to, &["clone", "-q", &source, "."]);
+    git(to, &["clone", "-q", "-c", &ends, &source, "."]);
     git(from, &["switch", "-q", "-c", "work"]);
     write(from, "b.txt", "committed\n");
     save(from, "second");
@@ -196,21 +202,23 @@ async fn one_that_closed_with_the_code_in_place_tidies_it_up_alone_when_it_opens
         go_with(&here, &wire, false, Some((&seen, true))).await;
         wire.steps()
     };
-    let (here, there) = with_code(false);
-    let seen = seen(&here).await;
-    let wire = Wire::new(&there, Some((steps - 1, Fault::AllFrom)));
-    go_with(&here, &wire, false, Some((&seen, true))).await;
-    let known = there.arrivals.ledger().all().unwrap().remove(0);
-    assert_eq!(known.phase, Phase::Receiving);
-    let core = &there.hands.0;
-    core.unpacked(MAC, &known.id).await.unwrap();
-    let ready = core.code_in(&known).await.unwrap().unwrap();
-    core.place_code(&known, &ready, None).await.unwrap();
-    has_all_of_it(&there, "in place");
-    let there = there.reopen();
-    there.hands.turn_on_what_never_left().await;
-    is_as_it_was(&there, "tidied up");
-    leaves_no_journal(&there, "tidied up");
+    for autocrlf in ["false", "true"] {
+        let (here, there) = with_code_and_ends(false, autocrlf);
+        let sha = seen(&here).await;
+        let wire = Wire::new(&there, Some((steps - 1, Fault::AllFrom)));
+        go_with(&here, &wire, false, Some((&sha, true))).await;
+        let known = there.arrivals.ledger().all().unwrap().remove(0);
+        assert_eq!(known.phase, Phase::Receiving);
+        let core = &there.hands.0;
+        core.unpacked(MAC, &known.id).await.unwrap();
+        let ready = core.code_in(&known).await.unwrap().unwrap();
+        core.place_code(&known, &ready, None).await.unwrap();
+        has_all_of_it(&there, autocrlf);
+        let there = there.reopen();
+        there.hands.turn_on_what_never_left().await;
+        is_as_it_was(&there, autocrlf);
+        leaves_no_journal(&there, autocrlf);
+    }
 }
 
 async fn until_it_closes<T>(work: impl Future<Output = T>, rests: usize) -> Option<T> {
@@ -248,8 +256,13 @@ async fn wherever_both_close_the_folder_is_whole_or_as_it_was() {
 
 #[tokio::test(start_paused = true)]
 async fn one_that_cannot_open_there_leaves_the_folder_as_it_was() {
-    for brings in [false, true] {
-        let (here, there) = with_code(brings);
+    for (brings, autocrlf) in [
+        (false, "false"),
+        (true, "false"),
+        (false, "true"),
+        (true, "true"),
+    ] {
+        let (here, there) = with_code_and_ends(brings, autocrlf);
         let (from, to) = sides(&here, &there, brings);
         let seen = seen(from).await;
         {
@@ -259,8 +272,8 @@ async fn one_that_cannot_open_there_leaves_the_folder_as_it_was() {
         let wire = Wire::new(&there, None);
         let moved = go_with(&here, &wire, brings, Some((&seen, true))).await;
         assert_eq!(moved, Moved::Stayed(Because::Refused(Why::Failed)));
-        is_as_it_was(to, "not opened");
-        leaves_no_journal(to, "not opened");
+        is_as_it_was(to, autocrlf);
+        leaves_no_journal(to, autocrlf);
     }
 }
 
