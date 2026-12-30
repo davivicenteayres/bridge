@@ -66,6 +66,11 @@ sudo test ! -e /var/lib/private/bridge-accounts.antes || fail "a cópia das cont
 sudo cp "$work/broken/bridge-accounts" /usr/local/bin/bridge-accounts
 sudo "$work/broken/bridge-servidor" instalar </dev/null >"$said" 2>&1 && fail "aceitou outra vez a que não abre"
 grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "uma atualização cortada a meio perdeu a versão boa"; }
+sudo systemctl stop bridge-accounts
+held=$(sudo stat -c %i /var/lib/private/bridge-accounts)
+sudo mv /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.antes
+sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "não repôs as contas de uma atualização cortada"; }
+[ "$(sudo stat -c %i /var/lib/private/bridge-accounts)" = "$held" ] || fail "perdeu as contas de uma atualização cortada"
 sudo bridge-servidor instalar </dev/null >"$said" 2>&1 && fail "instalou sem pacote"
 sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "instalar outra vez estragou"; }
 [ "$(sums)" = "$kept" ] || fail "instalar outra vez mudou os segredos"

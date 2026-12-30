@@ -100,10 +100,14 @@ ssh -i ~/.ssh/bridge-servidor -o AddKeysToAgent=no -o UseKeychain=no -o Identiti
 
 As três opções impedem o Mac de guardar a chave aberta para outros programas.
 
-**Na primeira vez ele mostra uma impressão digital e pergunta se você confia.** Não responda logo. Abra o servidor na consola do site do fornecedor e rode lá:
+**Na primeira vez ele mostra uma impressão digital e pergunta se você confia.** Não responda logo. Abra o servidor na consola do site do fornecedor e compare:
+
+1. **Sem entrar:** no primeiro arranque, o Ubuntu escreve as impressões na consola, debaixo de `SSH HOST KEY FINGERPRINTS`. Procure a linha que acaba em `(ED25519)`.
+2. **Se a linha já não estiver à vista:** peça ao fornecedor uma senha nova de root (na Hetzner, em "Rescue", "Reset Root Password"), entre com ela na consola e rode a primeira linha. A segunda desliga a senha outra vez; você continua a entrar com a chave.
 
 ```sh
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+passwd -l root
 ```
 
 Só escreva `yes` se as letras depois de `SHA256:` forem iguais. Se não forem, escreva `no` e pare: pode ser outro servidor a fazer-se passar pelo seu.

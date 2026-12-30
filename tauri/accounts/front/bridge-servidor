@@ -206,8 +206,10 @@ copy_accounts() {
 put_accounts_back() {
   systemctl stop bridge-accounts || true
   [ -d /var/lib/private/bridge-accounts.antes ] || return 0
-  rm -rf /var/lib/private/bridge-accounts
+  rm -rf /var/lib/private/bridge-accounts.falhou
+  [ ! -d /var/lib/private/bridge-accounts ] || mv /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.falhou
   mv /var/lib/private/bridge-accounts.antes /var/lib/private/bridge-accounts
+  rm -rf /var/lib/private/bridge-accounts.falhou
 }
 
 put_in_place() {
@@ -238,6 +240,10 @@ install_all() {
     echo "Já instalado: atualizo por cima, sem tocar nos segredos."
   elif [ -e /usr/local/bin/caddy ] && [ ! -e /etc/systemd/system/bridge-door.service ]; then
     fail "já há um caddy nesta máquina. Este servidor tem de ser só para a Bridge"
+  fi
+  if [ ! -d /var/lib/private/bridge-accounts ] && [ -d /var/lib/private/bridge-accounts.antes ]; then
+    echo "Uma atualização parou a meio. Reponho as contas."
+    put_accounts_back
   fi
   if [ -f "$place/github" ]; then echo "Já gravado: github"; else ask_app github; fi
   if [ -f "$place/google" ] && [ -f "$place/google-codes" ]; then
@@ -338,7 +344,7 @@ undo() {
   systemctl disable -q --now bridge-relay bridge-door bridge-accounts || true
   rm -f /etc/systemd/system/bridge-accounts.service /etc/systemd/system/bridge-door.service /etc/systemd/system/bridge-relay.service
   systemctl daemon-reload
-  rm -rf /etc/bridge-accounts /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.antes /var/lib/private/bridge-accounts.novo /var/lib/private/bridge-door
+  rm -rf /etc/bridge-accounts /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.antes /var/lib/private/bridge-accounts.novo /var/lib/private/bridge-accounts.falhou /var/lib/private/bridge-door
   rm -f /var/lib/bridge-accounts /var/lib/bridge-door
   rm -f /usr/local/bin/bridge-accounts /usr/local/bin/bridge-relay /usr/local/bin/caddy /usr/local/bin/bridge-servidor
   rm -rf /usr/local/lib/bridge-servidor /usr/local/lib/bridge-servidor.novo
