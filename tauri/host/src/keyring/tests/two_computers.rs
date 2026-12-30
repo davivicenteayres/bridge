@@ -164,6 +164,9 @@ impl Computer {
         self.until(name, |line| {
             let news = &line["news"];
             let what = &news["what"];
+            if news["errand"] == json!(errand) && *what == json!(name) {
+                return Some(json!(null));
+            }
             let ended = &what["ended"];
             assert!(
                 news["errand"] != json!(errand) || name == "ended" || ended.is_null(),
@@ -172,6 +175,22 @@ impl Computer {
             let is_it = news["errand"] == json!(errand);
             is_it.then(|| what.get(name).cloned()).flatten()
         })
+    }
+
+    fn has_ended(&mut self, errand: u64, within: Duration) -> Option<Value> {
+        let until = Instant::now() + within;
+        while let Ok(line) = self
+            .heard
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+        {
+            self.unread.push(line);
+        }
+        let ended = |line: &Value| {
+            let (news, what) = (&line["news"], &line["news"]["what"]["ended"]);
+            news["errand"] == json!(errand) && !what.is_null()
+        };
+        let at = self.unread.iter().position(ended)?;
+        Some(self.unread.remove(at)["news"]["what"]["ended"].clone())
     }
 
     fn does(&mut self, what: &Value) -> Value {
@@ -241,20 +260,42 @@ impl Computer {
     }
 }
 
-fn join(one: &mut Computer, other: &mut Computer, is_right: bool) -> [Value; 2] {
-    let (here, there) = (one.wants(&json!("join")), other.wants(&json!("join")));
-    let number = |met: &Value| met["number"].as_str().unwrap().to_owned();
-    let shown_there = number(&other.news(there, "met"));
-    let shown_here = number(&one.news(here, "met"));
+fn shown(met: &Value) -> String {
+    text(&met["number"])
+}
+
+fn types(one: &Computer, errand: u64, number: &str) {
+    one.tells(&json!({"typed": {"errand": errand, "number": number}}));
+}
+
+fn join(one: &mut Computer, here: u64, other: &mut Computer, is_right: bool) -> [Value; 2] {
+    let there = other.wants(&json!("join"));
+    let shown_there = shown(&other.news(there, "met"));
+    let shown_here = shown(&one.news(here, "met"));
     assert_ne!(shown_here, shown_there);
-    let types_here = if is_right {
-        shown_there
-    } else {
-        shown_here.clone()
-    };
-    one.tells(&json!({"typed": {"errand": here, "number": types_here}}));
-    other.tells(&json!({"typed": {"errand": there, "number": shown_here}}));
+    let number = if is_right { &shown_there } else { &shown_here };
+    types(one, here, number);
+    types(other, there, &shown_here);
     [one.news(here, "ended"), other.news(there, "ended")]
+}
+
+fn gives_up(one: &mut Computer, errand: u64) {
+    one.tells(&json!({"givesUp": {"errand": errand}}));
+    assert_eq!(one.news(errand, "ended"), "givenUp");
+}
+
+fn waits_while_the_other_gives_up(one: &mut Computer, other: &mut Computer) -> u64 {
+    for _ in 0..5 {
+        let here = one.wants(&json!("join"));
+        one.news(here, "waitsForOther");
+        let there = other.wants(&json!("join"));
+        gives_up(other, there);
+        match one.has_ended(here, Duration::from_secs(4)) {
+            None => return here,
+            Some(ended) => assert_eq!(ended["notDone"], "otherStopped"),
+        }
+    }
+    panic!("it never waited for another try");
 }
 
 fn text(value: &Value) -> String {
@@ -281,11 +322,20 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     server.enters();
 
     step("um número errado não junta");
-    let [wrong, _] = join(&mut home, &mut server, false);
+    let here = home.wants(&json!("join"));
+    let [wrong, _] = join(&mut home, here, &mut server, false);
     assert_eq!(wrong["notDone"], "wrongNumber");
 
-    step("juntar");
-    let [here, there] = join(&mut home, &mut server, true);
+    step("um desiste depois de o outro ver o número");
+    let (here, there) = (home.wants(&json!("join")), server.wants(&json!("join")));
+    home.news(here, "met");
+    server.news(there, "met");
+    gives_up(&mut server, there);
+    assert_eq!(home.news(here, "ended")["notDone"], "otherStopped");
+
+    step("um desiste antes, o outro espera, e a segunda tentativa junta-os");
+    let here = waits_while_the_other_gives_up(&mut home, &mut server);
+    let [here, there] = join(&mut home, here, &mut server, true);
     let on = text(&here["joined"]["machine"]);
     let ours = text(&there["joined"]["machine"]);
     assert_ne!(on, ours);
