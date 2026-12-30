@@ -18,6 +18,7 @@ use crate::keyring::Keyring;
 use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError};
+use crate::vouching::giving::Vouches;
 
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,7 @@ pub struct Here {
     pub starts_over: StartsOver,
     pub about: Option<Arc<AboutYou>>,
     pub inside: Option<Arc<Inside>>,
+    pub vouches: Option<Arc<Vouches<Keyring>>>,
 }
 
 impl Here {

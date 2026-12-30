@@ -283,18 +283,63 @@ async fn one_that_was_forgotten_is_refused_by_name_and_shows_no_number() {
     assert_eq!(at_b, Done::NotDone(Why::OtherStopped));
 }
 
-fn has_met(seat: &Seat, here: &Computer, there: &Computer) {
+fn is_waiting_for(seat: &Seat, here: &Computer, there: &Computer) -> Proof {
     let (proof, _) = joined(here, there);
     let mut list = seat.table.list.lock().unwrap();
     list.add(&"ab".repeat(16), &proof, None, NOW).unwrap();
+    proof
+}
+
+fn has_met(seat: &Seat, here: &Computer, there: &Computer) {
+    let proof = is_waiting_for(seat, here, there);
+    let mut list = seat.table.list.lock().unwrap();
     let said = proof.transcript().unwrap();
     list.met(proof.machine(), &said, NOW).unwrap();
+}
+
+#[tokio::test]
+async fn with_nobody_to_say_yes_yet_it_is_refused_before_any_number() {
+    let two = two(BOTH).await;
+    let [a, b] = &two.seats;
+    let first = Computer::new(Role::Controls);
+    is_waiting_for(b, &two.scene.safes[1].computer, &first);
+    let (at_a, at_b) = tokio::join!(a.joins(), b.joins());
+    assert_eq!(at_b, Done::NotDone(Why::NeedsAVouch));
+    assert_eq!(at_a, Done::NotDone(Why::OtherStopped));
+    assert_eq!(*b.news.borrow(), [News::WaitsForOther]);
+}
+
+#[tokio::test]
+async fn once_it_is_kept_giving_up_does_not_say_that_nothing_was_done() {
+    let two = two(BOTH).await;
+    let [a, b] = &two.seats;
+    let first = Computer::new(Role::Controls);
+    let by = first.card().identity;
+    has_met(b, &two.scene.safes[1].computer, &first);
+    let bell = &b.table.bell;
+    let person = async {
+        let (at_a, at_b) = tokio::join!(a.number(), b.number());
+        a.types(at_b);
+        b.types(at_a);
+        a.sees(|it| matches!(it, News::WaitsForAVouch { .. })).await;
+        let petition = bell.seen_by(by, NOW).open.unwrap();
+        let proof = petition.proof.read().unwrap();
+        b.table.server.line().is_down.set(true);
+        let yes = Verdict::Yes(Signature(vouch(&first, &proof).signature));
+        assert_eq!(bell.hear(by, petition.of, yes, NOW).await, Landed::Taken);
+        assert!(two.transcript(1).is_some());
+        b.closes.set(true);
+        a.closes.set(true);
+    };
+    let (_, at_b, ()) = tokio::join!(a.joins(), b.joins(), person);
+    assert_eq!(at_b, Done::NotDone(Why::Incomplete));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Does {
     Vouches,
     VouchesForAnother,
+    VouchesForAnotherServer,
     IsForgottenMeanwhile,
     SaysNo,
     Nothing,
@@ -305,6 +350,7 @@ async fn another_controller_enters_only_with_the_yes_of_the_first() {
     for does in [
         Does::Vouches,
         Does::VouchesForAnother,
+        Does::VouchesForAnotherServer,
         Does::IsForgottenMeanwhile,
         Does::SaysNo,
         Does::Nothing,
@@ -331,6 +377,11 @@ async fn another_controller_enters_only_with_the_yes_of_the_first() {
                 Does::VouchesForAnother => {
                     let here = &two.scene.safes[1].computer;
                     let another = joined(here, &Computer::new(Role::Controls)).0;
+                    (Landed::Refused, says(&another))
+                }
+                Does::VouchesForAnotherServer => {
+                    let new = &two.scene.safes[0].computer;
+                    let another = joined(&Computer::new(Role::Receives), new).0;
                     (Landed::Refused, says(&another))
                 }
                 Does::IsForgottenMeanwhile => {

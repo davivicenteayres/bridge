@@ -30,6 +30,7 @@ use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
 use crate::starting_again::Again;
+use crate::vouching::going::GoesWith;
 use crate::vouching::{Doorbell, Landed, Petitions};
 
 const HANDSHAKES: usize = 32;
@@ -61,6 +62,7 @@ pub struct Host {
     about_you: OnceLock<Arc<AboutYou>>,
     names: OnceLock<Arc<Names>>,
     bell: Doorbell,
+    goes_with: OnceLock<Arc<GoesWith>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
@@ -104,6 +106,7 @@ impl Host {
             about_you: OnceLock::new(),
             names: OnceLock::new(),
             bell: Doorbell::default(),
+            goes_with: OnceLock::new(),
             door: Mutex::default(),
         })
     }
@@ -220,6 +223,9 @@ impl Host {
             for one in &mut listed {
                 if let Some(name) = host.names.get().and_then(|it| it.of(one.machine)) {
                     one.name = Some(name);
+                }
+                if let Some(goes_with) = host.goes_with.get() {
+                    one.vouched = goes_with.of(one.machine);
                 }
             }
             listed
@@ -427,6 +433,16 @@ impl Host {
             (self.journal)("não consegui guardar os nomes dos computadores.");
         }
         drop(self.names.set(names));
+    }
+
+    pub async fn keep_who_goes_with(self: &Arc<Self>, goes_with: Arc<GoesWith>) {
+        let listed = self.listed().await;
+        goes_with.keep_only(&listed.into_iter().map(|it| it.machine).collect());
+        drop(self.goes_with.set(goes_with));
+    }
+
+    pub fn goes_with(&self) -> Option<Arc<GoesWith>> {
+        self.goes_with.get().map(Arc::clone)
     }
 
     pub fn names(&self) -> Option<Arc<Names>> {

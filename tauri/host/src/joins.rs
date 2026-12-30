@@ -91,6 +91,7 @@ where
     }
 
     fn is_vouched(&self) {
+        self.has_accepted.store(true, Ordering::Relaxed);
         if let Ok(mut rings) = self.rings.try_lock()
             && let Some(rings) = rings.as_mut()
         {
@@ -159,7 +160,15 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
                 let standing = self.inside.as_ref().map(|it| it.standing());
                 match standing {
                     Some(Standing::Cut | Standing::AnotherAccount) => Err(JoinError::NoAccount),
-                    _ => Ok(()),
+                    _ => {
+                        let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+                        let mut may_vouch = list.controllers();
+                        may_vouch.remove(&machine);
+                        if may_vouch.is_empty() && list.needs_a_vouch(machine, (self.now)()) {
+                            return Err(RosterError::NeedsAVouch.into());
+                        }
+                        Ok(())
+                    }
                 }
             };
             let person = Typist {

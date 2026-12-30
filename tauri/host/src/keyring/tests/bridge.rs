@@ -128,6 +128,7 @@ impl Bridge {
                 chip.kept.remove(&name);
                 json!("done")
             }
+            "vouch" => signed(&chip.made[&name], parts["by"].as_str().unwrap()),
             "acceptJoin" => signed(&chip.made[&name], &text_of(&parts["joining"])),
             other => panic!("nobody asks {other}"),
         }
@@ -190,6 +191,20 @@ async fn what_joining_asks_the_bridge_says_whose_request_it_is() {
     let name = "ab".repeat(16);
     assert!(keys.make_confirm(&name).await.is_some());
     assert!(keys.keep_confirm(&name).await);
-    let said = [json!(null), json!(null), json!(7), json!(7), json!(7)];
+    let [proof, _] = crate::join::tests::known_vouching();
+    let what = crate::vouching::giving::ToVouch {
+        by: keys.identity(),
+        proof: &proof,
+        text: "",
+    };
+    assert!(keys.vouch(&name, &what).await.is_some());
+    let said = [
+        json!(null),
+        json!(null),
+        json!(7),
+        json!(7),
+        json!(7),
+        json!(7),
+    ];
     assert_eq!(*bridge.errands.lock().unwrap(), said);
 }

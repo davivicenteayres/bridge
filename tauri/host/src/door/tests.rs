@@ -380,6 +380,7 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
         entered: Arc::default(),
         about: None,
         inside: None,
+        vouches: None,
         starts_over: Box::new(move || {
             let list = Arc::clone(&starting);
             Box::pin(async move {

@@ -9,6 +9,8 @@ use crate::order::{Base64Bytes, encoded};
 use crate::peers::MachineId;
 use crate::roster::{KeptProof, Vouch};
 
+pub mod giving;
+pub mod going;
 #[cfg(test)]
 mod tests;
 

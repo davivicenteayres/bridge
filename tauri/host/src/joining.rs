@@ -16,6 +16,7 @@ use crate::peers::MachineId;
 use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
 use crate::starting_again::Again;
 use crate::vouching::NotVouched;
+use crate::vouching::giving::ToVouch;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -71,6 +72,13 @@ pub trait Person {
 pub trait JoinKeys: Keys + Clone {
     fn make_confirm(&self, name: &str) -> impl Future<Output = Option<Option<ConfirmKey>>>;
     fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
+    fn vouch(
+        &self,
+        _name: &str,
+        _what: &ToVouch<'_>,
+    ) -> impl Future<Output = Option<Vec<u8>>> + Send {
+        std::future::ready(None)
+    }
     fn keep_confirm(&self, name: &str) -> impl Future<Output = bool>;
     fn delete_confirm(&self, name: &str) -> bool;
     fn start_again(

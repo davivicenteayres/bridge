@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::confirm::{Allows, confirm_text, pass_text};
 use crate::crossing::ledger::CrossingId;
-use crate::join::{Accepting, Side};
+use crate::join::{Accepting, Proof, Side};
 use crate::order::{Action, Nonce, encoded, signed_text};
 use crate::peers::MachineId;
 use crate::roster::KeptCard;
@@ -95,6 +95,15 @@ pub struct Joining {
 }
 
 impl Joining {
+    pub fn of_proof(proof: &Proof) -> Self {
+        Self {
+            session: proof.session.0.to_vec(),
+            is_side_a: proof.side == Side::A,
+            ours: KeptCard::keep(&proof.ours),
+            theirs: KeptCard::keep(&proof.theirs),
+        }
+    }
+
     pub fn of(accepting: &Accepting) -> Self {
         let (session, side, ours, theirs) = accepting.parts();
         Self {

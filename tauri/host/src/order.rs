@@ -15,7 +15,7 @@ pub const LIST_HEADER: &str = "kiwibridge-host-list-v1";
 pub const MAX_ORDER_BYTES: usize = 32 * 1024;
 pub const MAX_SIGNED_BYTES: usize = 4096;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Base64Bytes<const N: usize>(pub [u8; N]);
 
 pub type Nonce = Base64Bytes<32>;
