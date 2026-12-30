@@ -44,6 +44,11 @@ public struct HostPhrases: Sendable, Decodable {
     enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
+    public enum Code: String, CaseIterable, Sendable {
+        case title, looking, send, bring, branch, changed, new, newMore, someoneElse, stays, needsFolder, onlyTalk, cannot, notSeen
+        case see, ordersTitle, ordersNote, added, removed, edited, was, now, cut, accept, refuse
+    }
+
     private static let unreadable = "unreadable"
     private static let many = "many"
     private static let linux = "linux"
@@ -54,6 +59,7 @@ public struct HostPhrases: Sendable, Decodable {
     private let noPresets: [String: String]
     private let steps: [String: String]
     private let ends: [String: String]
+    private let code: [String: String]
     private let because: [String: String]
     private let leftOut: [String: String]
     private let why: [String: String]
@@ -62,7 +68,7 @@ public struct HostPhrases: Sendable, Decodable {
         box.keys.elementsEqual(Box.allCases)
             && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many])
             && Set(noPresets.keys) == [Self.linux, Self.other]
-            && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
+            && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
     }
@@ -152,6 +158,29 @@ public struct HostPhrases: Sendable, Decodable {
         case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .youChanged, .givenUp, .unknown,
             .computerNamed, .vouched, .forgot, .notForgot, .startAgain, .switchedAccount:
             nil
+        }
+    }
+
+    public func code(_ word: Code) -> String { code[word.rawValue] ?? "" }
+
+    public func code(_ there: HostCode) -> [String] {
+        let nobody = HostShown(agent: "", there: "")
+        var said = [fill(code[Code.branch.rawValue], nobody, ["branch": HostShown.clean(there.branch)])]
+        if there.others > 0 { said.append(fill(code[Code.changed.rawValue], nobody, ["count": String(there.others)])) }
+        if !there.new.isEmpty {
+            let files = there.new.map(HostShown.clean).joined(separator: ", ")
+            let which: Code = there.moreNew > 0 ? .newMore : .new
+            said.append(fill(code[which.rawValue], nobody, ["files": files, "count": String(there.moreNew)]))
+        }
+        if there.someoneElse { said.append(code(.someoneElse)) }
+        return said + [code(.stays)]
+    }
+
+    public func noCode(_ ended: HostEnded?) -> String {
+        switch ended {
+        case .refused(let why) where why != .unsure, .done(.notDone(let why)) where why != .unsure:
+            fill(code[Code.cannot.rawValue], HostShown(agent: "", there: ""), ["why": word(why)])
+        default: code(.notSeen)
         }
     }
 

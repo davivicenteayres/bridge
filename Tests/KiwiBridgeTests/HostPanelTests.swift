@@ -436,4 +436,38 @@ struct HostPanelTests {
         }
         try draw(host, "painel-\(scale)")
     }
+
+    @Test("a folha vê o código uma vez, e o que não dá para levar diz porquê")
+    func theSheetLooksAtTheCode() async throws {
+        let model = HostModel(desk: DemoHostDesk { _ in }, phrases: phrases)
+        let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
+        let key = HostCodeKey(machine: computer.machine, agent: "2")
+        model.lookAtCode(key, there: "Servidor")
+        #expect(model.codes[key] == .looking)
+        try await until { model.errands.inSight.count == 1 }
+        #expect(model.errands(with: computer.machine).isEmpty)
+        let code = HostCode(branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true)
+        model.hear(.news(errand: 1, .ended(.code(code))))
+        #expect(model.codes[key] == .seen(code))
+        #expect(
+            phrases.code(code) == [
+                "Vai a branch “work”, com o que ainda não tem commit.", "Arquivos mudados: 2.", "Arquivos novos: docs/new.md e mais 3.",
+                "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
+                "Os arquivos ficam também na pasta de onde saem. Se você mudar os dois lados, vai ter de escolher.",
+            ])
+        model.lookAtCode(key, there: "Servidor")
+        try await until { model.errands.inSight.count == 1 }
+        model.hear(.news(errand: 2, .ended(.refused(.codeNotThere))))
+        #expect(model.codes[key] == .not("Só a conversa vai: a pasta desse projeto não tem Git nesse computador."))
+        #expect(model.lookProblems.isEmpty)
+    }
+
+    @Test("as ordens do Claude mostram tudo, mesmo o que não se vê")
+    func nothingIsHiddenInTheOrders() {
+        #expect(HostOrdersSheet.visible("a\u{202E}b\n\tc") == "a⟨U+202E⟩b\n\tc")
+        let side = HostClaudeChange.Side(text: "x")
+        #expect(HostOrdersSheet.kind(HostClaudeChange(path: ".mcp.json", was: nil, now: side)) == .added)
+        #expect(HostOrdersSheet.kind(HostClaudeChange(path: ".mcp.json", was: side, now: nil)) == .removed)
+        #expect(HostOrdersSheet.kind(HostClaudeChange(path: ".mcp.json", was: side, now: side)) == .edited)
+    }
 }

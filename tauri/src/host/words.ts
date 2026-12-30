@@ -550,6 +550,42 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
   return "";
 }
 
+export const codeWords = bundled.code;
+
+const nobody = shownAs("", "");
+
+export function codeLines(there: HostCode): string[] {
+  const more = String(there.moreNew);
+  const files = there.new.map(clean).join(", ");
+  return [
+    fill(codeWords.branch, nobody, { branch: clean(there.branch) }),
+    ...(there.others > 0 ? [fill(codeWords.changed, nobody, { count: String(there.others) })] : []),
+    ...(files === ""
+      ? []
+      : [
+          fill(there.moreNew > 0 ? codeWords.newMore : codeWords.new, nobody, {
+            files,
+            count: more,
+          }),
+        ]),
+    ...(there.someoneElse ? [codeWords.someoneElse] : []),
+    codeWords.stays,
+  ];
+}
+
+export function noCodeLine(end: Ended | null): string {
+  if (typeof end !== "object" || end === null || !("refused" in end)) return codeWords.notSeen;
+  if (end.refused === "unsure") return codeWords.notSeen;
+  return fill(codeWords.cannot, nobody, { why: bundled.why[end.refused] });
+}
+
+export const visible = (value: string): string =>
+  value.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, (hidden) =>
+    hidden === "\n" || hidden === "\t"
+      ? hidden
+      : `⟨U+${(hidden.codePointAt(0) ?? 0).toString(16).toUpperCase()}⟩`,
+  );
+
 export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
 

@@ -20,6 +20,17 @@ extension HostComputer: Identifiable {
     }
 }
 
+struct HostCodeKey: Hashable {
+    let machine: HostMachine?
+    let agent: String
+}
+
+enum HostCodeSeen: Equatable {
+    case looking
+    case seen(HostCode)
+    case not(String)
+}
+
 struct HostWarning: Equatable, Identifiable {
     let id: String
     let text: String
@@ -33,6 +44,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var lookProblems: [HostMachine: String] = [:]
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
+    private(set) var codes: [HostCodeKey: HostCodeSeen] = [:]
     private var kept: [HostStuck] = []
     private var keptUnreadable = 0
     private var isAsking = false
@@ -208,6 +220,12 @@ struct HostWarning: Equatable, Identifiable {
         }
     }
 
+    func lookAtCode(_ key: HostCodeKey, there: String) {
+        guard codes[key] != .looking else { return }
+        codes[key] = .looking
+        ask(.code(on: key.machine, agent: key.agent), HostShown(agent: "", there: there))
+    }
+
     func cancel(_ errand: HostErrand) {
         Task { await desk.cancel(errand.number) }
     }
@@ -284,6 +302,12 @@ struct HostWarning: Equatable, Identifiable {
 
     private func closeLooks() {
         for errand in errands.inSight where errand.request.isLook && errand.isOver {
+            if case .code(let machine, let agent) = errand.request {
+                let seen: HostCodeSeen = if case .code(let code) = errand.ended { .seen(code) } else { .not(phrases.noCode(errand.ended)) }
+                codes[HostCodeKey(machine: machine, agent: agent)] = seen
+                errands.dismiss(errand.number)
+                continue
+            }
             if let machine = errand.request.machine {
                 if case .done(.agents(let list)) = errand.ended {
                     lists[machine] = list

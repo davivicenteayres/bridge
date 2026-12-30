@@ -1,3 +1,4 @@
+import { CodeField, Field, ReadOrders } from "./HostCode.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
@@ -11,6 +12,7 @@ import { ShownIcon } from "../shell/StateIcon.tsx";
 import {
   draftOf,
   asksToGoOn,
+  codeKey,
   isGood,
   isOver,
   lineOf,
@@ -53,7 +55,15 @@ export function firstPreset(presets: readonly HostPreset[]): string {
   return presets.length === 1 && only ? only.id : "";
 }
 
-function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
+function ErrandCard({
+  errand,
+  store,
+  startsReading,
+}: {
+  errand: Errand;
+  store: HostStore;
+  startsReading: boolean;
+}) {
   const over = isOver(errand);
   const { step } = errand;
   const called = (machine: string) => nameOf(store.read(), machine);
@@ -65,7 +75,14 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
         {lineOf(errand)}
       </p>
       <div className="host-errand-acts">
-        {!over && asksToGoOn(step) ? (
+        {!over && typeof step === "object" && "claude" in step ? (
+          <ReadOrders
+            changes={step.claude}
+            startOpen={startsReading}
+            onAccept={() => store.goesOn(errand.number)}
+            onRefuse={() => store.cancel(errand.number)}
+          />
+        ) : !over && asksToGoOn(step) ? (
           <button
             type="button"
             className="capsule primary"
@@ -157,7 +174,7 @@ export function HostNotices({
         />
       )}
       {alone.map((errand) => (
-        <ErrandCard key={errand.number} errand={errand} store={store} />
+        <ErrandCard key={errand.number} errand={errand} store={store} startsReading={false} />
       ))}
     </div>
   );
@@ -354,7 +371,7 @@ function wordsOf(form: HostForm, there: string) {
       const agent = clean(form.agent.name);
       return {
         title: `Trazer “${agent}” pra cá`,
-        note: `“${agent}” vai parar em ${there} e continuar aqui, na mesma conversa. O código da pasta fica lá.`,
+        note: `“${agent}” vai parar em ${there} e continuar aqui, na mesma conversa.`,
         go: "Trazer",
       };
     }
@@ -362,22 +379,11 @@ function wordsOf(form: HostForm, there: string) {
       const agent = clean(form.agent.name);
       return {
         title: `Levar “${agent}” para ${there}`,
-        note: `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa. O código da pasta fica aqui.`,
+        note: `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa.`,
         go: "Levar",
       };
     }
   }
-}
-
-function Field({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <li>
-      <div>
-        <b>{title}</b>
-      </div>
-      <div className="preset-field">{children}</div>
-    </li>
-  );
 }
 
 export function HostFormCard({
@@ -403,11 +409,23 @@ export function HostFormCard({
   );
   const [name, setName] = useState(form.kind === "open" ? "" : form.agent.name);
   const [message, setMessage] = useState("");
+  const [takesCode, setTakesCode] = useState(true);
+  const view = useHost(store);
   const words = wordsOf(form, clean(computer.name));
   const trimmed = name.trim();
   const problem = trimmed === "" ? null : nameProblem(trimmed, form.kind === "open");
   const on = computer.machine;
+  const codeOn = form.kind === "bring" ? on : null;
+  const codeOf =
+    form.kind === "open" ? null : form.kind === "bring" ? form.agent.id : form.agent.sessionId;
+  useEffect(() => {
+    if (codeOf !== null) store.lookAtCode(codeOn, codeOf, computer.name);
+  }, [store, codeOn, codeOf, computer.name]);
+  const seen = codeOf === null ? undefined : (view.codes[codeKey(codeOn, codeOf)] ?? "looking");
+  const goesWith = takesCode && project !== null;
+  const isLooking = goesWith && seen === "looking";
   const go = () => {
+    const code = goesWith && typeof seen === "object" && "seen" in seen ? { code: seen.seen } : {};
     const landing = { name: trimmed, preset, project };
     if (form.kind === "open") {
       const opening = { ...landing, message };
@@ -416,8 +434,8 @@ export function HostFormCard({
       const shown = shownAs(form.agent.name, computer.name);
       void store.ask(
         form.kind === "bring"
-          ? { kind: "bringHere", on, agent: form.agent.id, landing }
-          : { kind: "sendAway", on, agent: form.agent.sessionId, landing },
+          ? { kind: "bringHere", on, agent: form.agent.id, landing, ...code }
+          : { kind: "sendAway", on, agent: form.agent.sessionId, landing, ...code },
         shown,
       );
     }
@@ -464,6 +482,15 @@ export function HostFormCard({
             ))}
           </select>
         </Field>
+        {seen === undefined ? null : (
+          <CodeField
+            seen={seen}
+            hasFolder={project !== null}
+            isComing={form.kind === "bring"}
+            takes={takesCode}
+            onTakes={setTakesCode}
+          />
+        )}
         <Field title="Nome">
           <input aria-label="Nome" value={name} onChange={(event) => setName(event.target.value)} />
           {problem ? <span className="host-warning">{problem}</span> : null}
@@ -487,7 +514,7 @@ export function HostFormCard({
         <button
           type="button"
           className="capsule primary"
-          disabled={preset === "" || trimmed === "" || problem !== null}
+          disabled={preset === "" || trimmed === "" || problem !== null || isLooking}
           onClick={go}
         >
           {words.go}
@@ -508,6 +535,7 @@ type PanelProps = {
   store: HostStore;
   here: HostHere;
   startForm?: HostForm | null;
+  startsReading?: boolean;
   chosen?: string;
   onForget?: () => void;
   homeAccess?: string | null;
@@ -527,6 +555,7 @@ function OnePanel({
   store,
   here,
   startForm = null,
+  startsReading = false,
   chosen,
   onForget,
   homeAccess = null,
@@ -555,7 +584,12 @@ function OnePanel({
       {view.errands
         .filter(({ request }) => machineOf(request) === machine && !isLook(request))
         .map((errand) => (
-          <ErrandCard key={errand.number} errand={errand} store={store} />
+          <ErrandCard
+            key={errand.number}
+            errand={errand}
+            store={store}
+            startsReading={startsReading}
+          />
         ))}
       <Glass label={there}>
         <div className="host-head">

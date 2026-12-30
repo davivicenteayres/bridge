@@ -24,6 +24,9 @@ public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
     public enum Shows: Sendable { case stuck, big }
+    private static let code = HostTree(String(repeating: "ab", count: 20)).map {
+        HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
+    }
     private static let big: UInt64 = 180 * 1024 * 1024
 
     private let shows: Shows?
@@ -69,6 +72,7 @@ public actor DemoHostDesk: HostDesk {
 
     private func play(_ request: HostRequest, _ errand: UInt64) async {
         if case .agents = request { return end(errand, .done(.agents(list))) }
+        if case .code = request { return end(errand, Self.code ?? .noRoad) }
         if request == .crossings { return end(errand, happens(request)) }
         await pause(.seconds(1))
         if shows == .big, request.isMove, going[errand] != nil {

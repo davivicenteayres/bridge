@@ -1617,6 +1617,41 @@ dialog > .window-buttons {
   min-width: 0;
 }
 
+.code-takes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-lines {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.orders {
+  display: grid;
+  gap: 18px;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 14px 0 16px;
+}
+
+.orders section,
+.orders-side {
+  display: grid;
+  gap: 4px;
+}
+
+.orders pre {
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--corner-control);
+  background: var(--divider);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .sheet .preset-field textarea {
   min-height: 64px;
 }

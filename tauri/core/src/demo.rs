@@ -209,6 +209,7 @@ pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
 pub const DEMO_COMPUTER_WORDS: [&str; 39] = [
     "list",
     "moving",
+    "orders",
     "open",
     "bring",
     "send",

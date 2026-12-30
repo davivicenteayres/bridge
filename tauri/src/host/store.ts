@@ -33,6 +33,8 @@ import {
   type Step,
   type Stuck,
   type Unasked,
+  noCodeLine,
+  type HostCode,
 } from "./words.ts";
 
 export type HostComputer = { machine: string; name: string; system?: HostSystem | null };
@@ -61,9 +63,13 @@ export type HostView = {
   drafts: Readonly<Record<string, string>>;
   paths: Readonly<Record<string, Path>>;
   reach: Reach | null;
+  codes: Readonly<Record<string, CodeSeen>>;
   stuck: readonly Stuck[];
   unreadable: number;
 };
+
+export type CodeSeen = "looking" | HostCode | { not: string };
+export const codeKey = (on: string | null, agent: string) => `${on ?? ""} ${agent}`;
 
 export const isOver = (errand: Errand) => errand.ended !== null || errand.notAsked !== null;
 
@@ -187,6 +193,7 @@ const nothing: HostView = {
   twoAwake: [],
   paths: {},
   reach: null,
+  codes: {},
   stuck: [],
   unreadable: 0,
   names: {},
@@ -254,6 +261,13 @@ export class HostStore {
     if (this.view.looking.includes(computer.machine)) return;
     this.put({ looking: [...this.view.looking, computer.machine] });
     void this.ask({ kind: "agents", on: computer.machine }, shownAs("", computer.name));
+  }
+
+  lookAtCode(on: string | null, agent: string, there: string): void {
+    const key = codeKey(on, agent);
+    if (this.view.codes[key] === "looking") return;
+    this.put({ codes: { ...this.view.codes, [key]: "looking" } });
+    void this.ask({ kind: "code", on, agent }, shownAs("", there));
   }
 
   async ask(request: Request, shown: HostShown): Promise<void> {
@@ -457,6 +471,12 @@ export class HostStore {
       this.dismiss(errand.number);
       const { ended } = errand;
       const read = typeof ended === "object" ? ended : null;
+      if (errand.request.kind === "code") {
+        const seen = read && "code" in read ? read.code : { not: noCodeLine(ended) };
+        const key = codeKey(errand.request.on, errand.request.agent);
+        this.put({ codes: { ...this.view.codes, [key]: seen } });
+        continue;
+      }
       if (read && "crossings" in read) {
         const names = read.crossings.map(({ id, machine, name }) => [
           id,

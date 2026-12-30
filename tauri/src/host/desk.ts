@@ -13,6 +13,7 @@ import {
   type Request,
   type Stuck,
   type Unasked,
+  type ClaudeChange,
   type HostCode,
   isLook,
 } from "./words.ts";
@@ -226,6 +227,21 @@ const demoCode: HostCode = {
   others: 2,
   someoneElse: false,
 };
+const demoOrders: ClaudeChange[] = [
+  {
+    path: ".claude/settings.json",
+    was: { text: '{\n  "permissions": { "allow": ["Read"] }\n}\n', isCut: false },
+    now: {
+      text: '{\n  "permissions": { "allow": ["Read", "Bash(make test)"] }\n}\n',
+      isCut: false,
+    },
+  },
+  {
+    path: ".mcp.json",
+    was: null,
+    now: { text: '{\n  "mcpServers": { "notas": { "command": "notas-mcp" } }\n}\n', isCut: false },
+  },
+];
 const demoBig = 180 * 1024 * 1024;
 const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
   (may, at) => ({
@@ -239,7 +255,7 @@ const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as con
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | null = null,
+  shows: "stuck" | "big" | "orders" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -293,6 +309,11 @@ export function demoDesk(
     if (shows === "big" && isMove(request) && going.has(errand)) {
       const said = new Promise<void>((go) => waits.set(errand, go));
       tell({ kind: "news", errand, what: { isBig: demoBig } });
+      await said;
+    }
+    if (shows === "orders" && isMove(request) && going.has(errand)) {
+      const said = new Promise<void>((go) => waits.set(errand, go));
+      tell({ kind: "news", errand, what: { ordersClaude: demoOrders } });
       await said;
     }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {

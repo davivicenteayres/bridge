@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "../App.tsx";
+import { CodeField, OrdersCard } from "./HostCode.tsx";
 import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
@@ -16,6 +17,8 @@ import {
   warningsOf,
   type Errand,
   nameOf,
+  codeKey,
+  type CodeSeen,
 } from "./store.ts";
 import {
   clean,
@@ -29,6 +32,7 @@ import {
   type Ended,
   type Request,
   type Unasked,
+  codeLines,
 } from "./words.ts";
 
 const on = "02".repeat(32);
@@ -522,4 +526,58 @@ test("the line says first what waits for the person, then what goes, what ended 
   end(2, "cancelled");
   expect(doing()).toBe("over");
   expect(doingWith(store.read(), "another")).toBeNull();
+});
+
+test("the sheet looks at the code, and what goes is what was shown", async () => {
+  const { asked, store, end } = fakeDesk();
+  store.lookAtCode(on, agent, "Servidor");
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  expect(asked).toEqual([{ kind: "code", on, agent }]);
+  const read = link.news.map(({ news }) => endedOf(news.what)).find((it) => nameIn(it) === "code");
+  const news = readNews({ ended: read });
+  if (!("ended" in news)) throw new Error("no code");
+  end(1, news.ended);
+  const seen = store.read().codes[codeKey(on, agent)];
+  if (typeof seen !== "object" || !("seen" in seen)) throw new Error("not seen");
+  expect(codeLines(seen)).toEqual([
+    "Vai a branch “work”, com o que ainda não tem commit.",
+    "Arquivos mudados: 2.",
+    "Arquivos novos: docs/new.md e mais 3.",
+    "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
+    "Os arquivos ficam também na pasta de onde saem. Se você mudar os dois lados, vai ter de escolher.",
+  ]);
+  expect(store.read().problems).toEqual({});
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  end(2, { refused: "codeNotThere" });
+  expect(store.read().codes[codeKey(on, agent)]).toEqual({
+    not: "Só a conversa vai: a pasta desse projeto não tem Git nesse computador.",
+  });
+});
+
+const field = (it: CodeSeen, hasFolder: boolean, takes = true) =>
+  renderToStaticMarkup(
+    <CodeField seen={it} hasFolder={hasFolder} isComing takes={takes} onTakes={() => {}} />,
+  );
+
+test("code goes only from a folder of a project, and only if it was seen", () => {
+  const seen = { branch: "work", seen: tree, new: [], moreNew: 0, others: 0, someoneElse: false };
+  expect(field(seen, true)).toContain("Trazer também o código");
+  expect(field(seen, true, false)).toContain("O código fica onde está.");
+  for (const other of [field(seen, false), field("looking", true), field({ not: "x" }, true)])
+    expect(other).not.toContain("checkbox");
+});
+
+test("what orders Claude is shown before and after, with nothing hidden", () => {
+  const changes = [
+    { path: ".mcp.json", was: null, now: { text: "a\u202eb\n\tc", isCut: true } },
+    { path: ".claude/x", was: { text: "velho", isCut: false }, now: null },
+  ];
+  const html = renderToStaticMarkup(
+    <OrdersCard changes={changes} onAccept={() => {}} onRefuse={() => {}} />,
+  );
+  for (const words of ["a⟨U+202E⟩b\n\tc", "Arquivo novo", "Arquivo apagado", "velho"])
+    expect(html).toContain(words);
+  expect(html.match(/Mostrado só em parte/g)).toHaveLength(1);
 });

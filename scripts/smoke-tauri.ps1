@@ -1094,6 +1094,7 @@ if ($Demo) {
   foreach ($shot in @(
       @{ Word = "list"; Says = "docs-b2" },
       @{ Word = "moving"; Says = "Trazendo" },
+      @{ Word = "orders"; Says = "O que muda nas ordens do Claude" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
       @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },

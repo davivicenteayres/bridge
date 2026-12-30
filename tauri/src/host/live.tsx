@@ -17,6 +17,7 @@ hostStore.alsoTell((event) => accountStore.hear(event));
 const words = [
   "list",
   "moving",
+  "orders",
   "open",
   "bring",
   "send",
@@ -65,7 +66,7 @@ const computer: HostComputer = { machine: "02".repeat(32), name: "Servidor" };
 export const demoHere: HostHere = {
   agents: [{ sessionId: "aa11bb22-0000-4000-8000-00000000b001", name: "side-project-b1" }],
   presets: demoList.presets,
-  projects: ["docs", "side-project"],
+  projects: ["docs", "side-project", "web-server"],
 };
 
 function demoForm(word: DemoComputer): HostForm | null {
@@ -78,7 +79,9 @@ function demoForm(word: DemoComputer): HostForm | null {
 }
 
 export function DemoPonte({ word }: { word: DemoComputer }) {
-  const [store] = useState(() => new HostStore(demoDesk()));
+  const [store] = useState(
+    () => new HostStore(demoDesk(undefined, word === "orders" ? "orders" : null)),
+  );
   const [isReady, setReady] = useState(false);
   useEffect(() => {
     store.follow();
@@ -86,7 +89,7 @@ export function DemoPonte({ word }: { word: DemoComputer }) {
     const wait = store.subscribe(() => {
       if (store.read().lists[computer.machine]) setReady(true);
     });
-    if (word === "moving") {
+    if (word === "moving" || word === "orders") {
       const landing = { name: "web-server-rev", preset: "reviewer", project: null };
       void store.ask(
         { kind: "bringHere", on: computer.machine, agent: "2", landing },
@@ -104,6 +107,7 @@ export function DemoPonte({ word }: { word: DemoComputer }) {
           store={store}
           here={demoHere}
           startForm={demoForm(word)}
+          startsReading={word === "orders"}
           {...(word === "send" ? { chosen: "builder" } : {})}
         />
       ) : null}
