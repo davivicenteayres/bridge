@@ -3,10 +3,19 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "test-accounts-service: instala serviços, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/../tauri"
 work=$(mktemp -d)
+why_no_door() {
+  echo "test-accounts-service: quem tem as portas, e o que a porta de entrada diz sem a regra do log:"
+  sudo ss -lntup '( sport = :80 or sport = :443 )'
+  sudo systemctl stop bridge-door
+  sed '/^\t\tinclude /d' accounts/front/Caddyfile >"$work/loud"
+  sudo env KB_ORIGIN=https://localhost KB_PORT=8700 XDG_DATA_HOME="$work/door" XDG_CONFIG_HOME="$work/door" \
+    timeout 10 "$work/caddy" run --adapter caddyfile --config "$work/loud" 2>&1 | tail -20
+}
 fail() {
   echo "test-accounts-service: $1" >&2
   sudo systemctl status --no-pager bridge-accounts bridge-door >&2 || true
   sudo journalctl --no-pager -u bridge-accounts -u bridge-door >&2 || true
+  why_no_door >&2 || true
   exit 1
 }
 ../scripts/get-caddy.sh "$work"
