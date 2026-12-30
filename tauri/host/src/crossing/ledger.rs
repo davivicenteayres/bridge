@@ -70,6 +70,12 @@ pub struct Crossing {
     pub back_by: Option<Proof>,
 }
 
+impl Crossing {
+    fn is_unknown(&self) -> bool {
+        self.phase == Phase::Dead && self.total.is_none()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
     Arrived,
@@ -280,7 +286,7 @@ impl Ledger {
             let all = self.read_all()?;
             let unknown = all
                 .iter()
-                .filter(|other| other.phase == Phase::Dead && other.total.is_none());
+                .filter(|other| other.with == with && other.is_unknown());
             if unknown.count() >= MOST_UNKNOWN {
                 return Err(LedgerError::Full);
             }
@@ -409,25 +415,44 @@ impl Ledger {
 
     pub fn sweep(&self, now: u64) -> Result<(), LedgerError> {
         let _turn = self.turn();
-        for known in self.read_all()? {
+        self.for_each_readable(|known| {
             let is_old = now.saturating_sub(known.since) >= PARTS_LIFE_SECONDS;
-            if known.phase == Phase::Receiving && is_old {
-                self.kill(known, now)?;
-            } else if matches!(known.phase, Phase::Dead | Phase::Arrived) {
-                self.drop_parts(&known.id)?;
+            match known.phase {
+                Phase::Receiving if is_old => self.kill(known, now),
+                Phase::Dead | Phase::Arrived => self.drop_parts(&known.id),
+                _ => Ok(()),
             }
-        }
-        Ok(())
+        })
     }
 
     pub fn forget(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
         let _turn = self.turn();
-        for known in self.read_all()? {
-            if known.with == with && known.phase == Phase::Receiving {
-                self.kill(known, now)?;
+        self.for_each_readable(|known| {
+            if known.with != with {
+                return Ok(());
             }
+            if known.is_unknown() {
+                return Ok(fs::remove_dir_all(self.folder_of(&known.id))?);
+            }
+            if known.phase == Phase::Receiving {
+                return self.kill(known, now);
+            }
+            Ok(())
+        })
+    }
+
+    fn for_each_readable(
+        &self,
+        mut act: impl FnMut(Crossing) -> Result<(), LedgerError>,
+    ) -> Result<(), LedgerError> {
+        let mut worst = Ok(());
+        for id in self.ids()? {
+            let done = self
+                .read(&id)
+                .and_then(|known| known.map_or(Ok(()), &mut act));
+            worst = worst.and(done);
         }
-        Ok(())
+        worst
     }
 
     fn known(&self, id: &CrossingId, with: MachineId) -> Result<Option<Crossing>, LedgerError> {

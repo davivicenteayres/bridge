@@ -131,6 +131,10 @@ fn questions_about_unknown_crossings_have_a_limit_and_then_no_answer() {
     }
     let fate = ledger.fate(&id('f'), MAC, AGENT, 100);
     assert_eq!(fate, Err(LedgerError::Full));
+    let of_another = ledger.fate(&id('e'), OTHER, AGENT, 100);
+    assert_eq!(of_another, Ok(Fate::NeverArrives));
+    ledger.forget(MAC, 101).unwrap();
+    assert_eq!(ledger.all().unwrap().len(), 1);
     assert!(begin(&ledger, &id('f')).is_ok());
 }
 
@@ -246,4 +250,19 @@ fn a_state_that_cannot_be_read_closes_everything() {
     for text in ["", "../a", &"A".repeat(32), &"a".repeat(33)] {
         assert_eq!(CrossingId::new(text), None);
     }
+}
+
+#[test]
+fn forgetting_goes_on_past_a_state_that_cannot_be_read() {
+    let place = Place::new();
+    let ledger = place.open();
+    begin(&ledger, &id('b')).unwrap().add(0, b"01234").unwrap();
+    for broken in ['a', 'c'] {
+        fs::create_dir(ledger.folder_of(&id(broken))).unwrap();
+        fs::write(ledger.folder_of(&id(broken)).join(STATE), "{").unwrap();
+    }
+    assert_eq!(ledger.forget(MAC, 101), Err(LedgerError::Disk));
+    let known = ledger.get(&id('b')).unwrap().unwrap();
+    assert_eq!(known.phase, Phase::Dead);
+    assert!(!ledger.folder_of(&id('b')).join(PARTS).exists());
 }
