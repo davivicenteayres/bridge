@@ -8,7 +8,7 @@ fail() {
 }
 case "${1:-}" in
   mac)
-    shipped="build/Bridge.app"
+    shipped="build/app.noindex/Bridge.app"
     [ -x "$shipped/Contents/MacOS/KiwiBridge" ] || fail "não achei $shipped. Monte antes: scripts/build-app.sh release"
     test_build="$(swift build --show-bin-path)/KiwiBridge"
     [ -f "$test_build" ] || fail "não achei a versão de testes ($test_build). Monte antes: swift build"

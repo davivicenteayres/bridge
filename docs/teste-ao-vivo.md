@@ -365,7 +365,7 @@ commitada de propósito. Guardar no Mac o `git status --porcelain` e o `git rev-
 
 ## R5. O peso da Bridge, em build de release
 
-1. 🔑 **Build de release:** `scripts/build-app.sh` (release é o padrão). **Abrir o `build/Bridge.app`
+1. 🔑 **Build de release:** `scripts/build-app.sh` (release é o padrão). **Abrir o `build/app.noindex/Bridge.app`
    põe uma janela na tela do dono** (#1766): avisar no canal antes e só abrir com o ok dele. Fechar a
    Bridge de debug, se estiver aberta.
 2. **Medir** a Bridge (o processo `KiwiBridge`, sem contar as sessões do Claude), por 5 min, parado na
@@ -487,7 +487,7 @@ e o rodapé diz "Mac · conectado", mas o cartão do Mac não lê, e o "Registra
 do Mac ainda não aceita registro". Pra trocar, com o ok do dono:
 1. Montar a nova num worktree limpo do `main`, com `scripts/build-app.sh`.
 2. Fechar a Bridge do Mac aberta **pelo pid**, nunca pelo AppleScript.
-3. Trocar o `/Applications/Bridge.app` pelo `build/Bridge.app` e abrir.
+3. Trocar o `/Applications/Bridge.app` pelo `build/app.noindex/Bridge.app` e abrir.
 
 O "Elo com o Windows" continua como estava, porque é ajuste salvo.
 

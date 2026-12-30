@@ -10,8 +10,8 @@ esac
 (cd tauri && PATH="$PATH:$HOME/.cargo/bin" cargo build --profile "$PROFILE" --locked -p bridge-host --bin bridge-host)
 swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
-APP="build/Bridge.app"
-rm -rf "$APP" "build/Kiwi Bridge.app"
+APP="build/app.noindex/Bridge.app"
+rm -rf "$APP" build/Bridge.app "build/Kiwi Bridge.app"
 mkdir -p build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
