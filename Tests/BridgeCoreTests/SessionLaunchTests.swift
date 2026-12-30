@@ -58,12 +58,14 @@ private func list(_ sessions: [BackgroundSession] = [], problem: String? = nil) 
     @Test func withoutTheLeanToolsFileTheOptionsNameNoFile() {
         var lean = builder
         lean.tools = .lean
-        let options = SessionLaunch.options(for: lean, mcpConfig: nil, models: .inCode)
+        let options = SessionLaunch.options(for: lean, mcpConfig: nil, models: .inCode, on: .mac)
         #expect(!options.contains("--mcp-config"))
         #expect(!options.contains(Preset.mcpConfigPath))
         #expect(options.contains("--strict-mcp-config"))
         #expect(options.contains("--tools"))
-        #expect(SessionLaunch.options(for: lean, mcpConfig: "/Users/dev/.claude/ccd-mcp.json", models: .inCode).contains("/Users/dev/.claude/ccd-mcp.json"))
+        #expect(
+            SessionLaunch.options(for: lean, mcpConfig: "/Users/dev/.claude/ccd-mcp.json", models: .inCode, on: .mac).contains(
+                "/Users/dev/.claude/ccd-mcp.json"))
     }
 
     @Test func aNameOfALiveSessionIsRefusedAndOneThatSleepsOrRunsInATerminalIsNot() {

@@ -18,7 +18,7 @@ import {
 export type PersonStep = "trustFolder" | "acceptBypass";
 
 export type OpenOutcome =
-  | { outcome: "started"; name: string }
+  | { outcome: "started"; name: string; note: string | null }
   | { outcome: "needsPerson"; step: PersonStep; tried: boolean; command: string | null }
   | { outcome: "refused"; why: string };
 
@@ -34,7 +34,13 @@ export function parseOutcome(value: unknown): OpenOutcome | null {
   if (!isRecord(value)) return null;
   switch (value["outcome"]) {
     case "started":
-      return typeof value["name"] === "string" ? { outcome: "started", name: value["name"] } : null;
+      if (typeof value["name"] !== "string") return null;
+      if (typeof (value["note"] ?? "") !== "string") return null;
+      return {
+        outcome: "started",
+        name: value["name"],
+        note: typeof value["note"] === "string" ? value["note"] : null,
+      };
     case "refused":
       return typeof value["why"] === "string" ? { outcome: "refused", why: value["why"] } : null;
     case "needsPerson": {
@@ -74,8 +80,8 @@ export const sheetTexts = {
   opening: "Abrindo…",
   loading: "Lendo os presets…",
   copy: "Copiar o comando",
-  opened: (name: string, computer: Computer) =>
-    `O agente ${name} abriu em segundo plano no ${computerName(computer)}.`,
+  opened: (name: string, computer: Computer, note: string | null = null) =>
+    `O agente ${name} abriu em segundo plano no ${computerName(computer)}.${note === null ? "" : ` ${note}`}`,
 } as const;
 
 export function acceptWhy(step: PersonStep, computer: Computer): string {
@@ -255,7 +261,7 @@ export type SheetActions = {
 };
 
 export function useNewSession(
-  onOpened: (name: string) => void,
+  onOpened: (name: string, note: string | null) => void,
   calls: SheetCalls = sheetCalls,
 ): { sheet: Sheet; actions: SheetActions } {
   const [sheet, setSheet] = useState<Sheet>(emptySheet);
@@ -356,7 +362,7 @@ export function useNewSession(
               return;
             }
             setSheet((later) => afterOutcome(later, outcome));
-            if (outcome.outcome === "started") onOpened(outcome.name);
+            if (outcome.outcome === "started") onOpened(outcome.name, outcome.note);
           },
           (error: unknown) =>
             setSheet((later) => ({ ...later, opening: false, problem: why(error) })),

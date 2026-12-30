@@ -74,10 +74,10 @@ final class AppModel {
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool, builds: BuildApprovals? = nil) {
+    init(demo: Bool, builds: BuildApprovals? = nil, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
         isDemo = demo
         self.builds = builds
-        service = demo ? DemoService() : WindowsBridge(config: .live())
+        service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
@@ -393,6 +393,10 @@ final class AppModel {
         case failed(String)
     }
 
+    func runningFolders(on computer: Computer) -> [String] {
+        Set((sessions(on: computer)?.sessions ?? []).filter { $0.kind == .background }.map(\.cwd)).sorted()
+    }
+
     func folderChoices(on computer: Computer) async -> FolderChoices {
         await service.folderChoices(on: computer, sessions: sessions(on: computer)?.sessions ?? [])
     }
@@ -414,10 +418,11 @@ final class AppModel {
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
-                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id, skipPermissions: new.preset.skipPermissions) }
+                if !isDemo { OpenedPresets().remember(started, preset: new.preset) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
-                sessionNotice = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                let opened = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
                 Task { await refresh() }
                 return .started
             case .failure(let error):

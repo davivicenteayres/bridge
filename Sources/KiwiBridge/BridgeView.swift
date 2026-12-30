@@ -311,7 +311,7 @@ struct AgentToken: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            Text(token.name).scaledFont(.callout) { $0.bold() }.lineLimit(1)
+            Text(token.name).scaledFont(.callout) { $0.bold() }.lineLimit(1).truncationMode(.middle).help(token.name)
             Text(token.caption)
                 .scaledFont(.caption)
                 .foregroundStyle(.secondary)

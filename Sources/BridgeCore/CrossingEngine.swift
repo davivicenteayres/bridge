@@ -29,6 +29,7 @@ public protocol CrossingOps: Sendable {
     func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation?
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
+    func leaveResults(_ file: CrossingFile, onWindows: Bool) async -> String?
 
     func freeOldSeatOnMac(_ agent: CrossingAgent) async
     func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat?
@@ -48,6 +49,7 @@ public protocol CrossingOps: Sendable {
 
 extension CrossingOps {
     public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool { try await moveToWindows(file) }
+    public func leaveResults(_ file: CrossingFile, onWindows: Bool) async -> String? { nil }
     public func freeOldSeatOnMac(_ agent: CrossingAgent) async {}
     public func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? { nil }
     public func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) {}
@@ -275,6 +277,7 @@ public actor CrossingEngine {
                             kept = try keepLeftover(file.macPath, sessionID: a.sessionID)
                         } else {
                             _ = try await ops.moveToWindows(file)
+                            if file.kind == .conversation, let left = await ops.leaveResults(file, onWindows: false) { warnings.append(left) }
                         }
                         r.moved.removeAll { $0 == file.kind }
                         try? store.save(r)
@@ -350,6 +353,8 @@ public actor CrossingEngine {
         let destination = leftovers.appending(path: "\(sessionID)-\(Int(now().timeIntervalSince1970)).jsonl")
         do {
             try fm.createDirectory(at: leftovers, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let results = (path as NSString).deletingPathExtension
+            if SideFolder.kind(results) != nil { try fm.moveItem(atPath: results, toPath: destination.deletingPathExtension().path) }
             try fm.moveItem(atPath: path, toPath: destination.path)
         } catch {
             throw .failed(.moveConversation, "não consegui guardar a conversa do Mac em \(leftovers.path): \(error.localizedDescription)")

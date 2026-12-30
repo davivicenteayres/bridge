@@ -229,6 +229,7 @@ pub struct OpenAsk<'a> {
 pub enum OpenOutcome {
     Started {
         name: String,
+        note: Option<String>,
         #[serde(skip)]
         short_id: String,
     },
@@ -287,6 +288,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
         Ok(started) => OpenOutcome::Started {
             name: started.name.unwrap_or_else(|| started.short_id.clone()),
             short_id: started.short_id,
+            note: started.without_reading,
         },
         Err(error) => match person_step(&error) {
             Some(step) => OpenOutcome::NeedsPerson {
