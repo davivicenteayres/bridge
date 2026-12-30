@@ -34,7 +34,9 @@ struct OnlyOurs: EloSessions {
         case .sessionMessage(let said): sessionID = said.session
         default: return .notServed
         }
-        do { try await ours.mine(sessionID) } catch { return Elo.Failure(.notAllowed, "\(error)") }
+        do {
+            if case .sessionStop = command { try await ours.mayStop(sessionID) } else { try await ours.mine(sessionID) }
+        } catch { return Elo.Failure(.notAllowed, "\(error)") }
         return nil
     }
 

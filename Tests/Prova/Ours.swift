@@ -35,6 +35,7 @@ actor Ours {
     let computers: [Side: any Computer]
     let file: URL
     private(set) var agents: [Agent]
+    private(set) var sent: Set<String> = []
 
     init(mac: any Computer, windows: any Computer, file: URL) throws {
         computers = [.mac: mac, .windows: windows]
@@ -74,6 +75,11 @@ actor Ours {
         return session
     }
 
+    func mayStop(_ sessionID: String) throws {
+        try mine(sessionID)
+        sent.insert(sessionID)
+    }
+
     func look(_ sessionID: String, on side: Side) async throws -> BackgroundSession? {
         try mine(sessionID)
         return try await list(side).first { $0.sessionID == sessionID }
@@ -86,6 +92,7 @@ actor Ours {
 
     func stop(_ sessionID: String, on side: Side) async throws {
         guard let shortID = try await look(sessionID, on: side)?.shortID else { return }
+        sent.insert(shortID)
         if let problem = await (try computer(side)).stopAgent(shortID) { throw problem }
     }
 
@@ -93,6 +100,7 @@ actor Ours {
         for side in [Side.mac, .windows] {
             guard let there = try await list(side).first(where: { $0.sessionID == agent.sessionID || $0.shortID == agent.shortID }) else { continue }
             guard let shortID = there.shortID else { continue }
+            sent.insert(shortID)
             if there.isAlive, let problem = await (try computer(side)).stopAgent(shortID) { throw problem }
             if let problem = await (try computer(side)).takeOffTheList(shortID) { throw problem }
         }

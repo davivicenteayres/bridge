@@ -1,5 +1,6 @@
 mod lines;
 mod link;
+mod others;
 mod ours;
 mod route;
 
@@ -21,6 +22,15 @@ pub struct Place {
     pub base: PathBuf,
     pub home: PathBuf,
     pub fake: Option<String>,
+}
+
+impl Place {
+    pub fn lock(&self) -> PathBuf {
+        match self.fake {
+            Some(_) => self.data.join("prova.lock"),
+            None => std::env::temp_dir().join("kb-prova.lock"),
+        }
+    }
 }
 
 enum Work {

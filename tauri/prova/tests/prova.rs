@@ -15,15 +15,19 @@ mod tests {
         fn new(name: &str) -> Self {
             let root = std::env::temp_dir().join(format!("kb-prova-{name}-{}", std::process::id()));
             std::fs::remove_dir_all(&root).ok();
-            std::fs::create_dir_all(root.join("home").join("projeto")).unwrap();
+            std::fs::create_dir_all(root.join("alheio")).unwrap();
             std::fs::write(root.join("kb-prova.txt"), "teste").unwrap();
             Self(root)
         }
 
         fn claude(&self, arguments: &[&str]) -> Output {
+            self.claude_in(&self.0.join("alheio"), arguments)
+        }
+
+        fn claude_in(&self, folder: &Path, arguments: &[&str]) -> Output {
             let mut child = Command::new(FAKE)
                 .args(arguments)
-                .current_dir(self.0.join("home").join("projeto"))
+                .current_dir(folder)
                 .env("KB_FAKE_CLAUDE_HOME", self.0.join("home"))
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -34,8 +38,8 @@ mod tests {
             child.wait_with_output().unwrap()
         }
 
-        fn trust(&self) {
-            let answered = self.claude(&["--settings", "{}"]);
+        fn trust_in(&self, folder: &Path) {
+            let answered = self.claude_in(folder, &["--settings", "{}"]);
             assert!(answered.status.success());
         }
 
@@ -63,7 +67,7 @@ mod tests {
     }
 
     fn open_someone_elses(world: &World, message: &str) -> Value {
-        world.trust();
+        world.trust_in(&world.0.join("alheio"));
         let opened = world.claude(&["--bg", "--name", "do-harry", message]);
         assert!(
             opened.status.success(),
@@ -76,7 +80,7 @@ mod tests {
     #[test]
     fn the_whole_route_passes_and_leaves_the_other_agent_as_it_was() {
         let world = World::new("inteira");
-        let other = open_someone_elses(&world, "oi");
+        let other = open_someone_elses(&world, "[kb:ocupado]");
         let (passed, said) = world.prova("2.1.358");
         assert!(passed, "{said}");
         assert!(said.contains("ok     recusar um agente que não é da prova"));
@@ -89,17 +93,34 @@ mod tests {
     }
 
     #[test]
-    fn nothing_opens_while_another_agent_is_working() {
-        let world = World::new("a-meio");
-        let other = open_someone_elses(&world, "[kb:ocupado]");
-        let (passed, said) = world.prova("2.1.358");
-        assert!(!passed);
+    fn an_agent_in_the_test_folder_or_another_proof_running_opens_nothing() {
+        let world = World::new("alheio-na-pasta");
+        let inside = world.0.join("home").join("Bridge");
+        std::fs::create_dir_all(&inside).unwrap();
+        world.trust_in(&inside);
         assert!(
-            said.contains("há um agente a meio de um trabalho (do-harry)"),
+            world
+                .claude_in(&inside, &["--bg", "--name", "do-harry", "oi"])
+                .status
+                .success()
+        );
+        let other = world.agents();
+        let (passed, said) = world.prova("2.1.358");
+        assert!(
+            !passed && said.contains("há um agente que esta prova não abriu"),
             "{said}"
         );
         assert!(said.contains("nada foi aberto"));
-        assert_eq!(world.agents(), [other]);
+
+        let lock = std::fs::File::create(world.0.join("prova.lock")).unwrap();
+        lock.lock().unwrap();
+        let (passed, said) = world.prova("2.1.358");
+        assert!(
+            !passed && said.contains("há outra prova a correr"),
+            "{said}"
+        );
+        assert!(said.contains("nada foi aberto"));
+        assert_eq!(world.agents(), other);
     }
 
     #[cfg(windows)]

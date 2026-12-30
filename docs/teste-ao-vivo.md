@@ -905,7 +905,10 @@ O `kb-prova` com `--real`: o mesmo roteiro do CI, com o Mac e o Windows de verda
    .build/debug/kb-prova --real --data ~/kb-prova --windows 'C:\Users\<você>\kb-prova'
    ```
 
-- **Antes de abrir seja o que for** ela confere a rede, as versões do Claude Code e do kiwi, se há um agente a meio de um trabalho e se a Bridge tem uma travessia por voltar. Se algo falta, diz o quê e escreve `nada foi aberto`.
+- **Antes de abrir seja o que for** ela confere a rede, as versões do Claude Code e do kiwi. Para, diz porquê e escreve `nada foi aberto` se a Bridge do Mac tem uma travessia por voltar, se há um agente que ela não abriu nas pastas da prova, ou se há outra prova a correr no mesmo computador. O lado do Windows sozinho não vê as travessias: quem as guarda é o Mac.
+- **Uma de cada vez:** primeiro o passo 2, depois o 3. A trava é por computador, e uma prova só dá pela do outro lado se ela tiver um agente aberto nesse momento.
+- **Os agentes alheios podem estar a trabalhar.** Ela nunca lhes toca. No fim, se um saiu ou parou, há duas respostas: `FALHOU`, se foi ela que mandou; `AVISO`, se não deu ordem nenhuma. Num `AVISO`, confirma com quem o usa. Uma janela de terminal que se fecha ou recomeça a conversa também dá `AVISO`.
+- **Um agente dela que ficou por anotar** faz falhar, com o id e o computador escritos. Ela não o fecha: fecha-o tu.
 - **O que ela usa:** agentes em Haiku, nas pastas `kb-prova`. A regra de ler fora da pasta vale só pra pasta da prova, nunca pra pessoal inteira. A chave do elo é de teste e não pede Windows Hello nem Touch ID.
 - **O que fica:** se tudo passar, só a pasta `kb-prova` de cada lado, que se pode apagar, e a confiança que o Claude Code guardou nela. Se algo falhar, ficam também os arquivos do passo que falhou, pra se ver.
 - **O Claude de verdade pode não obedecer à frase** (por exemplo, não usar o subagente). O passo falha e diz isso: lê o motivo antes de culpar a Bridge.

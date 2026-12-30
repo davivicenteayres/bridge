@@ -166,6 +166,9 @@ struct World {
             ops: ops, store: CrossingStore(folder: data.appending(path: "crossings")), stayHere: { StayHereList() }, leftovers: data.appending(path: "sobras"))
     }
 
+    var testFolder: String { data.path.hasSuffix("/") ? String(data.path.dropLast()) : data.path }
+    var lock: String { isReal ? "/tmp/kb-prova-\(getuid()).lock" : "\(testFolder)/prova.lock" }
+
     func clean(_ crossing: CrossingProof) async throws {
         func conversations(_ folder: String) -> String { ".claude/projects/\(MacCrossingSide.claudeProjectFolder(folder))" }
         for path in [crossing.windowsRelative, "\(crossing.windowsRelative).bundle", conversations(crossing.windowsFolder)] {

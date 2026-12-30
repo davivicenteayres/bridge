@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bridge_core::log::{self, BridgeLog, LogFile, LoggingRunner};
-use bridge_core::sessions::{MessageOutcome, PtyAccepter, Session, Sessions, State, Status};
+use bridge_core::sessions::{
+    MessageOutcome, PtyAccepter, Session, Sessions, State, Status, options,
+};
 use bridge_core::{
     ClaudeHost, CommandRunner, Computer, DefaultFolder, ModelList, Preset, PresetModel,
     PresetTools, ProcessRunner,
@@ -12,6 +13,7 @@ use bridge_core::{
 
 use crate::Place;
 use crate::lines::{Lines, Step, steps};
+use crate::others::{Others, nothing_loose, only_one};
 use crate::ours::{Agent, NOT_OURS, New, Ours};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
@@ -41,6 +43,14 @@ pub async fn run(place: &Place) -> bool {
         }
     );
     let since = Instant::now();
+    let lock = match only_one(&place.lock()) {
+        Ok(lock) => lock,
+        Err(why) => {
+            lines.say("conferir antes de começar", since, &Err(why));
+            println!("nada foi aberto");
+            return false;
+        }
+    };
     let mut route = match Route::new(place) {
         Ok(route) => route,
         Err(why) => {
@@ -61,13 +71,31 @@ pub async fn run(place: &Place) -> bool {
     };
     route.walk(&mut lines).await;
     let since = Instant::now();
-    let closed = route.leave(&before).await;
+    let closed = route.ours.close_all().await;
     lines.say("fechar só o que a prova abriu", since, &closed);
+    let since = Instant::now();
+    let kept = match route.ours.list().await {
+        Ok(after) => {
+            let loose = nothing_loose(&after, &route.ours, &text(&place.base));
+            lines.say("nenhum agente da prova ficou por fechar", since, &loose);
+            before.compare(&after, route.ours.sent())
+        }
+        Err(why) => Err(why),
+    };
+    for warning in kept.iter().flatten() {
+        println!("{warning}");
+    }
+    lines.say(
+        "a prova não mexeu em nenhum agente alheio",
+        since,
+        &kept.map(drop),
+    );
     if !lines.failed {
         let since = Instant::now();
         let cleaned = route.clean();
         lines.say("apagar as pastas e as conversas da prova", since, &cleaned);
     }
+    drop(lock);
     lines.end()
 }
 
@@ -131,7 +159,7 @@ impl<'a> Route<'a> {
         })
     }
 
-    async fn ready(&mut self) -> Step<BTreeSet<String>> {
+    async fn ready(&mut self) -> Step<Others> {
         let request = self
             .host
             .request(&["--version".to_owned()], None, Duration::from_secs(20))
@@ -148,14 +176,12 @@ impl<'a> Route<'a> {
             );
             self.ours.close_all().await?;
         }
-        let there = self.ours.list().await?;
-        if let Some(busy) = there.iter().find(|session| in_the_middle(session)) {
-            return Err(format!(
-                "há um agente a meio de um trabalho ({}): espere ele parar",
-                busy.name.as_deref().unwrap_or("sem nome")
-            ));
-        }
-        Ok(ids(&there))
+        let others = Others::new(self.ours.list().await?, &text(&self.place.base))?;
+        println!(
+            "       agentes alheios, que ficam como estão: {}",
+            others.count()
+        );
+        Ok(others)
     }
 
     async fn walk(&mut self, lines: &mut Lines) {
@@ -183,10 +209,12 @@ impl<'a> Route<'a> {
     }
 
     async fn refuses_others(&self) -> Step {
-        let other = self
-            .ours
-            .list()
-            .await?
+        let alive = if self.place.fake.is_some() {
+            self.ours.list().await?
+        } else {
+            Vec::new()
+        };
+        let other = alive
             .into_iter()
             .find_map(|session| session.short_id)
             .unwrap_or_else(|| "0a0a0a0a".to_owned());
@@ -203,6 +231,12 @@ impl<'a> Route<'a> {
     }
 
     async fn open(&mut self, name: &str, message: &str, preset: &Preset) -> Step<Agent> {
+        only_reads(
+            options(preset, None, &self.models),
+            self.narrow_rule()?.as_deref(),
+            false,
+            false,
+        )?;
         self.ours
             .open(New {
                 preset,
@@ -210,7 +244,7 @@ impl<'a> Route<'a> {
                 folder: &self.folder,
                 name,
                 message,
-                change: None,
+                options: None,
             })
             .await
     }
@@ -285,28 +319,24 @@ impl<'a> Route<'a> {
         std::fs::create_dir_all(&outside)
             .and_then(|()| std::fs::write(&file, word))
             .map_err(|error| error.to_string())?;
-        let narrow = self.narrow_rule();
-        let change = |option: String| {
-            let option = match &narrow {
-                Some(rule) => option.replace(EVERY_READ, rule),
-                None => option,
-            };
-            if broken {
-                option.replace(HOOK_START, BROKEN_START)
-            } else {
-                option
-            }
-        };
+        let narrow = self.narrow_rule()?;
+        let preset = preset(allowed);
+        let checked = only_reads(
+            options(&preset, None, &self.models),
+            narrow.as_deref(),
+            allowed,
+            broken,
+        )?;
         let changed = allowed && (broken || narrow.is_some());
         let agent = self
             .ours
             .open(New {
-                preset: &preset(allowed),
+                preset: &preset,
                 models: &self.models,
                 folder: &self.folder,
                 name: "kb-prova-de-fora",
                 message: &ask_to_read(&text(&file)),
-                change: changed.then_some(&change),
+                options: changed.then_some(checked),
             })
             .await?;
         if allowed && !broken {
@@ -332,17 +362,19 @@ impl<'a> Route<'a> {
         self.ours.close(&agent.short_id).await
     }
 
-    fn narrow_rule(&self) -> Option<String> {
-        self.place.fake.is_none().then(|| {
-            let inside = self
-                .place
-                .base
-                .strip_prefix(&self.place.home)
-                .map(text)
-                .unwrap_or_default()
-                .replace('\\', "/");
-            format!("Read(~/{inside}/**)")
-        })
+    fn narrow_rule(&self) -> Step<Option<String>> {
+        if self.place.fake.is_some() {
+            return Ok(None);
+        }
+        let inside = self
+            .place
+            .base
+            .strip_prefix(&self.place.home)
+            .map(|inside| text(inside).replace('\\', "/"))
+            .ok()
+            .filter(|inside| !inside.is_empty())
+            .ok_or("a pasta da prova não está dentro da pessoal")?;
+        Ok(Some(format!("Read(~/{inside}/**)")))
     }
 
     async fn log_is_clean(&self) -> Step {
@@ -439,26 +471,84 @@ impl<'a> Route<'a> {
         }
         Ok(())
     }
+}
 
-    async fn leave(&mut self, before: &BTreeSet<String>) -> Step {
-        self.ours.close_all().await?;
-        let after = ids(&self.ours.list().await?);
-        if after.is_superset(before) {
-            Ok(())
-        } else {
-            Err("um agente que já existia saiu da lista durante a prova".to_owned())
+fn only_reads(
+    options: Vec<String>,
+    narrow: Option<&str>,
+    allowed: bool,
+    broken: bool,
+) -> Step<Vec<String>> {
+    let rule = narrow.unwrap_or(EVERY_READ);
+    let options: Vec<String> = options
+        .into_iter()
+        .map(|option| {
+            let option = option.replace(EVERY_READ, rule);
+            if broken {
+                option.replace(HOOK_START, BROKEN_START)
+            } else {
+                option
+            }
+        })
+        .collect();
+    let count = |what: &str| -> usize {
+        options
+            .iter()
+            .map(|option| option.matches(what).count())
+            .sum()
+    };
+    if count("Read(") != count(rule) || count(rule) != usize::from(allowed) {
+        return Err(format!(
+            "não abri: a regra de leitura do agente não é só {rule}"
+        ));
+    }
+    if broken && (count(BROKEN_START) != 1 || count(HOOK_START) != 0) {
+        return Err("não abri: não consegui estragar o hook".to_owned());
+    }
+    Ok(options)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NARROW: &str = "Read(~/kb-prova/**)";
+
+    fn made(allowed: bool) -> Vec<String> {
+        options(&preset(allowed), None, &ModelList::in_code())
+    }
+
+    #[test]
+    fn a_real_test_agent_reads_only_the_proof_folder() {
+        let all = only_reads(made(true), Some(NARROW), true, false)
+            .unwrap()
+            .join(" ");
+        assert!(all.contains(NARROW) && !all.contains(EVERY_READ));
+        assert!(only_reads(made(false), Some(NARROW), false, false).is_ok());
+        assert!(only_reads(made(true), Some(NARROW), false, false).is_err());
+    }
+
+    #[test]
+    fn a_rule_the_proof_does_not_know_opens_nothing() {
+        for other in ["Read(~/*)", "Read(//**)", "Glob(~/**)"] {
+            let changed = made(true)
+                .into_iter()
+                .map(|option| option.replace(EVERY_READ, other))
+                .collect();
+            assert!(
+                only_reads(changed, Some(NARROW), true, false).is_err(),
+                "{other}"
+            );
         }
     }
-}
 
-fn in_the_middle(session: &Session) -> bool {
-    session.is_alive()
-        && (session.status == Some(Status::Busy) || session.state == Some(State::Working))
-}
-
-fn ids(sessions: &[Session]) -> BTreeSet<String> {
-    sessions
-        .iter()
-        .filter_map(|session| session.short_id.clone())
-        .collect()
+    #[test]
+    fn a_hook_that_could_not_be_broken_opens_nothing() {
+        assert!(only_reads(made(true), Some(NARROW), true, true).is_ok());
+        let changed = made(true)
+            .into_iter()
+            .map(|option| option.replace(HOOK_START, "printf '"))
+            .collect();
+        assert!(only_reads(changed, Some(NARROW), true, true).is_err());
+    }
 }

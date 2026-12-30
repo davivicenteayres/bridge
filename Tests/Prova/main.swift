@@ -2,7 +2,7 @@ import Foundation
 
 @testable import BridgeCore
 
-func ready(_ world: World, _ lines: Lines) async throws -> [Side: Set<String>] {
+func ready(_ world: World, _ lines: Lines) async throws -> [Others] {
     if world.isReal { try await readyForReal(world, lines) }
     let version = await world.mac.claude(["--version"], in: nil, timeout: .seconds(20))
     try check(version.succeeded, "o Claude Code do Mac não disse a versão")
@@ -11,19 +11,27 @@ func ready(_ world: World, _ lines: Lines) async throws -> [Side: Set<String>] {
         lines.note("a prova anterior deixou agentes abertos: fecho-os")
         try await world.ours.closeAll()
     }
-    var before: [Side: Set<String>] = [:]
-    for side in [Side.mac, .windows] {
-        let there = try await world.ours.list(side)
-        if let busy = there.first(where: { $0.isAlive && ($0.status == .busy || $0.state == .working) }) {
-            throw ProofFailure("há um agente a meio de um trabalho no \(side.rawValue) (\(busy.name ?? "sem nome")): espere ele parar")
-        }
-        before[side] = Set(there.compactMap(\.shortID))
+    try readsNothingOutside()
+    var before: [Others] = []
+    for (side, folder) in [(Side.mac, world.testFolder), (.windows, world.windowsFolder)] {
+        before.append(try Others(side, try await world.ours.list(side), testFolder: folder))
     }
+    lines.note("agentes alheios, que ficam como estão: \(before.map { "\($0.before.count) no \($0.side.rawValue)" }.joined(separator: ", "))")
     return before
+}
+
+func readsNothingOutside() throws {
+    for device in [SessionDevice.mac, .windows] {
+        let options = SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: device)
+        try check(!options.contains { $0.contains("Read(") }, "o agente de teste ia abrir com licença pra ler fora da pasta")
+    }
 }
 
 func readyForReal(_ world: World, _ lines: Lines) async throws {
     try check(world.data.path.hasPrefix(world.macHome + "/"), "com --real, --data tem de ser uma pasta de dentro da pessoal")
+    let folder = CrossingStore.defaultFolder.path
+    let open = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".json") }
+    try check(open.isEmpty, "há \(open.count) agente(s) que a Bridge atravessou e ainda não voltaram: espere, ou mande-os de volta")
     let windows = BackgroundSessions(device: .windows)
     let version = await windows.claude(["--version"], in: nil, timeout: .seconds(20))
     try check(version.exitCode != WindowsBridge.sshConnectionFailed && !version.timedOut, "não alcancei o Windows: está ligado, e na mesma rede?")
@@ -32,16 +40,14 @@ func readyForReal(_ world: World, _ lines: Lines) async throws {
     let kiwi = try await world.ops.kiwiVersions()
     lines.note("kiwi: \(kiwi.windows) no Windows, \(kiwi.mac) no Mac")
     if let why = CrossingEngine.versionProblem(windows: kiwi.windows, mac: kiwi.mac) { throw ProofFailure(why) }
-    let folder = CrossingStore.defaultFolder.path
-    let open = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".json") }
-    try check(open.isEmpty, "há \(open.count) agente(s) que a Bridge atravessou e ainda não voltaram: espere, ou mande-os de volta")
     let tool = await world.publicKey()
     try check(tool.succeeded, "não achei o kb-prova.exe em \(world.windowsFolder)")
 }
 
 func refusesOthers(_ world: World) async throws {
     for side in [Side.mac, .windows] {
-        let other = try await world.ours.list(side).lazy.compactMap(\.sessionID).first ?? "0a0a0a0a-0000-4000-8000-000000000000"
+        let alive = world.isReal ? [] : try await world.ours.list(side)
+        let other = alive.lazy.compactMap(\.sessionID).first ?? "0a0a0a0a-0000-4000-8000-000000000000"
         let tries: [() async throws -> Void] = [
             { try await world.ours.stop(other, on: side) },
             { _ = try await world.ours.say("oi", to: other, on: side) },
@@ -105,8 +111,14 @@ func logIsClean(_ world: World) throws {
 func prove(_ world: World) async -> Bool {
     let lines = Lines()
     print(world.isReal ? "kb-prova: este Mac e o Windows, com o Claude Code de verdade" : "kb-prova: Windows simulado neste Mac, com o claude de mentira")
-    var before: [Side: Set<String>] = [:]
-    guard await lines.step("conferir antes de começar", { before = try await ready(world, lines) }) else {
+    var before: [Others] = []
+    var only: OnlyOne?
+    defer { only?.release() }
+    let started = await lines.step("conferir antes de começar") {
+        only = try OnlyOne(world.lock)
+        before = try await ready(world, lines)
+    }
+    guard started else {
         print("nada foi aberto")
         return false
     }
@@ -141,9 +153,14 @@ func prove(_ world: World) async -> Bool {
     await lines.step("as mensagens não estão no log") { try logIsClean(world) }
     await lines.step("fechar só o que a prova abriu", evenAfterFailing: true) {
         try await world.ours.closeAll()
-        for side in [Side.mac, .windows] {
-            let after = Set(try await world.ours.list(side).compactMap(\.shortID))
-            try check(after.isSuperset(of: before[side] ?? []), "um agente que já existia no \(side.rawValue) saiu da lista durante a prova")
+    }
+    for (others, folder) in zip(before, [world.testFolder, world.windowsFolder]) {
+        let side = others.side
+        await lines.step("nenhum agente da prova ficou por fechar no \(side.rawValue)", evenAfterFailing: true) {
+            try Others.nothingLoose(try await world.ours.list(side), ours: await world.ours.agents, testFolder: folder, on: side)
+        }
+        await lines.step("a prova não mexeu em nenhum agente alheio no \(side.rawValue)", evenAfterFailing: true) {
+            for warning in try others.compare(try await world.ours.list(side), sent: await world.ours.sent) { print(warning) }
         }
     }
     await lines.step("apagar as pastas e as conversas da prova") { try await world.clean(crossing) }

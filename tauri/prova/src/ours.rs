@@ -1,9 +1,10 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use bridge_core::sessions::{
     MessageOutcome, OpenAsk, OpenOutcome, PersonStep, Session, SessionList, SessionStart, Sessions,
-    open, options,
+    open,
 };
 use bridge_core::{ModelList, Preset};
 use serde::{Deserialize, Serialize};
@@ -16,10 +17,26 @@ pub struct Agent {
     pub session_id: String,
 }
 
+#[derive(Default)]
+pub struct Sent(Mutex<HashSet<String>>);
+
+impl Sent {
+    pub fn note(&self, id: &str) {
+        if let Ok(mut sent) = self.0.lock() {
+            sent.insert(id.to_owned());
+        }
+    }
+
+    pub fn has(&self, id: Option<&str>) -> bool {
+        id.is_some_and(|id| self.0.lock().map_or(true, |sent| sent.contains(id)))
+    }
+}
+
 pub struct Ours {
     sessions: Sessions,
     file: PathBuf,
     agents: Vec<Agent>,
+    sent: Sent,
 }
 
 pub struct New<'a> {
@@ -28,7 +45,7 @@ pub struct New<'a> {
     pub folder: &'a str,
     pub name: &'a str,
     pub message: &'a str,
-    pub change: Option<&'a dyn Fn(String) -> String>,
+    pub options: Option<Vec<String>>,
 }
 
 impl Ours {
@@ -43,6 +60,18 @@ impl Ours {
             sessions,
             file,
             agents,
+            sent: Sent::default(),
+        })
+    }
+
+    pub const fn sent(&self) -> &Sent {
+        &self.sent
+    }
+
+    pub fn knows(&self, session: &Session) -> bool {
+        self.agents.iter().any(|agent| {
+            session.short_id.as_ref() == Some(&agent.short_id)
+                || session.session_id.as_ref() == Some(&agent.session_id)
         })
     }
 
@@ -78,7 +107,7 @@ impl Ours {
             .into_iter()
             .map(|session| session.short_id)
             .collect();
-        let short_id = match new.change {
+        let short_id = match new.options {
             None => {
                 let ask = OpenAsk {
                     preset: new.preset,
@@ -109,15 +138,12 @@ impl Ours {
                     OpenOutcome::Refused { why } => return Err(why),
                 }
             }
-            Some(change) => {
+            Some(options) => {
                 let start = SessionStart {
                     name: new.name.to_owned(),
                     folder: new.folder.to_owned(),
                     prompt: (!new.message.is_empty()).then(|| new.message.to_owned()),
-                    options: options(new.preset, None, new.models)
-                        .into_iter()
-                        .map(change)
-                        .collect(),
+                    options,
                 };
                 self.sessions
                     .accepting(trusts)
@@ -167,6 +193,7 @@ impl Ours {
 
     pub async fn stop(&self, id: &str) -> Result<(), String> {
         let agent = self.mine(id)?;
+        self.sent.note(&agent.short_id);
         self.sessions
             .stop(&agent.short_id)
             .await
@@ -188,6 +215,7 @@ impl Ours {
     }
 
     async fn remove(&self, agent: &Agent) -> Result<(), String> {
+        self.sent.note(&agent.short_id);
         self.sessions
             .remove(&agent.short_id)
             .await
