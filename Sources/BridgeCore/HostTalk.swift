@@ -394,8 +394,10 @@ public actor HostTalk {
 }
 
 extension HostTalk {
-    public static func open(_ program: URL, keys: any HostKeys, says: @escaping @Sendable (String) -> Void) -> HostTalk? {
-        let pipe = ProcessEloPipe.start(program.path, [], limit: maxLineBytes, says: says)
+    public static func open(
+        _ program: URL, joining: Bool = false, keys: any HostKeys, says: @escaping @Sendable (String) -> Void
+    ) -> HostTalk? {
+        let pipe = ProcessEloPipe.start(program.path, joining ? ["--join"] : [], limit: maxLineBytes, says: says)
         return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys) { await pipe.leftWell() } }
     }
 }

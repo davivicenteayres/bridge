@@ -59,6 +59,16 @@ public enum HostRequest: Sendable, Equatable {
     case forget(HostMachine)
     case startAgain
 
+    public enum Opens: Sendable, Equatable { case onlyWithABridge, withAList, always }
+
+    public var opens: Opens {
+        switch self {
+        case .login, .join: .always
+        case .account, .logout, .wasNotMe, .deleteAccount, .cancelDeletion, .startAgain: .withAList
+        default: .onlyWithABridge
+        }
+    }
+
     public var machine: HostMachine? {
         switch self {
         case .agents(let machine), .stop(let machine, _), .open(let machine, _), .say(let machine, _, _),

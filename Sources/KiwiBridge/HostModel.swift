@@ -54,7 +54,7 @@ struct HostWarning: Equatable, Identifiable {
         let keys = HostChipKeys { box in await asker.model?.reason(box) }
         let keeper = HostKeeper(
             list: { HostList.read(in: folder) },
-            open: { HostTalk.open(program, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
+            open: { joining in HostTalk.open(program, joining: joining, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
         return model
