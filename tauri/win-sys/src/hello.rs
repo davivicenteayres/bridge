@@ -9,6 +9,8 @@ use windows::Storage::Streams::IBuffer;
 use windows::core::{Array, HSTRING};
 
 pub const HELLO_KEY: &str = "kiwibridge-elo";
+pub const CONFIRM_KEY: &str = "kiwibridge-confirmacao";
+const CONFIRM_HEADERS: [&str; 2] = ["kiwibridge-host-confirm-v1\n", "kiwibridge-host-pass-v1\n"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HelloError {
@@ -109,6 +111,33 @@ pub fn delete_key() -> Result<(), HelloError> {
     delete_named(HELLO_KEY)
 }
 
+pub fn create_confirm_key() -> Result<Vec<u8>, HelloError> {
+    create_named(CONFIRM_KEY)
+}
+
+pub fn confirm_public_key() -> Result<Option<Vec<u8>>, HelloError> {
+    public_key_named(CONFIRM_KEY)
+}
+
+pub fn confirm(text: &str) -> Result<Vec<u8>, HelloError> {
+    if !is_confirmation(text) {
+        return Err(HelloError::Failed(
+            "o texto não é uma confirmação".to_owned(),
+        ));
+    }
+    sign_named(CONFIRM_KEY, text.as_bytes())
+}
+
+pub fn delete_confirm_key() -> Result<(), HelloError> {
+    delete_named(CONFIRM_KEY)
+}
+
+fn is_confirmation(text: &str) -> bool {
+    CONFIRM_HEADERS
+        .iter()
+        .any(|header| text.starts_with(header))
+}
+
 fn create_named(name: &str) -> Result<Vec<u8>, HelloError> {
     if !hello_supported()? {
         return Err(HelloError::Unsupported);
@@ -198,6 +227,24 @@ mod tests {
             refusal(KeyCredentialStatus::UnknownError),
             HelloError::Failed("status 1".into())
         );
+    }
+
+    #[test]
+    fn the_key_of_confirmation_is_another_and_signs_nothing_else() {
+        assert_ne!(CONFIRM_KEY, HELLO_KEY);
+        for header in CONFIRM_HEADERS {
+            assert!(is_confirmation(&format!("{header}from:a\n")));
+        }
+        for text in [
+            "",
+            "kiwibridge-elo-action-v1\n",
+            "kiwibridge-host-order-v1\nfrom:a\n",
+        ] {
+            assert!(
+                matches!(confirm(text), Err(HelloError::Failed(_))),
+                "{text}"
+            );
+        }
     }
 
     #[test]
