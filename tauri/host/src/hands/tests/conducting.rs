@@ -10,6 +10,7 @@ enum Fault {
     Request,
     Answer,
     AnswerAndAllAfter,
+    AllFrom,
 }
 
 struct Wire<'a> {
@@ -18,6 +19,8 @@ struct Wire<'a> {
     refuses_the_box: bool,
     is_off_for_orders: bool,
     cancels_at: Option<usize>,
+    presses_on: Option<&'a There>,
+    pressed: StdMutex<Vec<Result<Followed, Why>>>,
     step: AtomicU64,
 }
 
@@ -29,6 +32,8 @@ impl<'a> Wire<'a> {
             refuses_the_box: false,
             is_off_for_orders: false,
             cancels_at: None,
+            presses_on: None,
+            pressed: StdMutex::default(),
             step: AtomicU64::new(0),
         }
     }
@@ -37,6 +42,7 @@ impl<'a> Wire<'a> {
         let step = usize::try_from(self.step.fetch_add(1, Ordering::Relaxed)).unwrap();
         match self.fault {
             Some((at, Fault::Request)) if at == step => Err(Lost::Line),
+            Some((at, Fault::AllFrom)) if at <= step => Err(Lost::Line),
             Some((at, Fault::AnswerAndAllAfter)) if at < step => Err(Lost::Line),
             Some((at, Fault::Answer | Fault::AnswerAndAllAfter)) if at == step => {
                 work.await;
@@ -74,6 +80,10 @@ impl Far for Wire<'_> {
     }
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
+        if let (Some(here), Following::Land { crossing }) = (self.presses_on, following) {
+            let pressed = here.hands.turn_on_here_anyway(crossing).await;
+            self.pressed.lock().unwrap().push(pressed);
+        }
         self.carry(self.there.follow(MAC, following)).await
     }
 
@@ -359,4 +369,74 @@ async fn whoever_receives_can_cancel_what_stopped_halfway() {
     assert_eq!(cancelled, Ok(Followed::NeverArrives));
     let free = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
     assert_eq!(free, Outcome::Followed(Followed::Have(0)));
+}
+
+async fn two_awake(brings: bool) -> (There, There) {
+    let (here, there) = pair(brings);
+    here.place.with_choices();
+    there.place.with_choices();
+    let last = if brings { 2 } else { 3 };
+    let fault = if brings {
+        Fault::AllFrom
+    } else {
+        Fault::AnswerAndAllAfter
+    };
+    let wire = Wire::new(&there, Some((last, fault)));
+    let moved = go(&here, &wire, brings).await;
+    assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
+    let from = if brings { &there } else { &here };
+    let open = from.arrivals.ledger().all().unwrap();
+    let on = from.hands.turn_on_here_anyway(&open[0].id).await;
+    assert_eq!(on, Ok(Followed::Back));
+    assert!(awake(&here) && awake(&there));
+    (here, there)
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_awake_are_told_until_one_stops_and_that_one_stays_locked() {
+    let two = Moved::Unsettled(Because::TwoAwake);
+    for brings in [false, true] {
+        for stops_here in [false, true] {
+            for lost in [None, Some(0), Some(1), Some(2)] {
+                let case = format!("{brings} {stops_here} {lost:?}");
+                let (here, there) = two_awake(brings).await;
+                let whole = Wire::new(&there, None);
+                for _ in 0..2 {
+                    let ends = here.hands.settle(&whole).await;
+                    assert_eq!((ends.len(), ends[0].1), (1, two), "{case}");
+                }
+                let (stopped, alive) = if stops_here {
+                    (&here, &there)
+                } else {
+                    (&there, &here)
+                };
+                stopped.agent().status = None;
+                if let Some(step) = lost {
+                    let wire = Wire::new(&there, Some((step, Fault::AnswerAndAllAfter)));
+                    here.hands.settle(&wire).await;
+                }
+                for (_, end) in here.hands.settle(&whole).await {
+                    assert!(!matches!(end, Moved::Unsettled(_)), "{case}: {end:?}");
+                }
+                assert!(here.hands.settle(&whole).await.is_empty(), "{case}");
+                alive.agent().status = None;
+                assert_eq!(stopped.say().await, Outcome::NotDone(Why::Moving), "{case}");
+                assert!(!awake(stopped), "{case}");
+                assert_ne!(alive.say().await, Outcome::NotDone(Why::Moving), "{case}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_it_on_here_is_refused_while_the_crossing_is_under_way() {
+    let (here, there) = pair(false);
+    let mut wire = Wire::new(&there, None);
+    wire.presses_on = Some(&here);
+    let moved = go(&here, &wire, false).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    let pressed = wire.pressed.lock().unwrap().clone();
+    assert!(!pressed.is_empty());
+    assert!(pressed.iter().all(|one| *one == Err(Why::OneAtATime)));
+    check(&here, &there, moved, false, "pressed");
 }

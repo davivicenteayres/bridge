@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bridge_core::sessions::{self, SessionResume, Woken, live_names};
 use serde::{Deserialize, Serialize};
 
-use super::moving::{Arrival, Followed, Mover, now, refused};
+use super::moving::{Arrival, Followed, Mover, now, refused, theirs};
 use super::{Core, LONGEST_NAME, Why};
 use crate::crossing::arrival::{ArrivalError, Arrivals, Landed};
 use crate::crossing::bundle::{BundleError, Total};
@@ -216,12 +216,23 @@ impl Core {
         }
         match mover.arrivals.fate(id, from, agent, now()) {
             Ok(Fate::NeverArrives) => Ok(Followed::NeverArrives),
+            Ok(Fate::GaveWay) => Ok(Followed::GaveWay),
             Ok(Fate::Arrived) => {
                 let known = mover.arrivals.ledger().get(id).map_err(refused)?;
                 self.arrival_of(&known.ok_or(Why::CrossingsUnread)?).await
             }
             Err(why) => Err(not_placed(&why)),
         }
+    }
+
+    pub(super) async fn give_way(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
+        let ledger = self.mover()?.arrivals.ledger();
+        let known = theirs(ledger.get(id), from)?;
+        if known.phase != Phase::GaveWay {
+            self.nobody_awake(&known.agent).await?;
+            ledger.gave_way(id, from, now()).map_err(refused)?;
+        }
+        Ok(Followed::GaveWay)
     }
 
     pub(super) async fn name_is_free(&self, name: &str) -> Result<(), Why> {

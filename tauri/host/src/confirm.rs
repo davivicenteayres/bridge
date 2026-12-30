@@ -70,7 +70,7 @@ impl ConfirmKey {
             .then_some(Self::Hello(spki))
     }
 
-    fn verifies(&self, text: &str, signature: &[u8]) -> bool {
+    pub(crate) fn verifies(&self, text: &str, signature: &[u8]) -> bool {
         match self {
             Self::Enclave(key) => UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key.bytes())
                 .verify(text.as_bytes(), signature)

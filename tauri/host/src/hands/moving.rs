@@ -58,6 +58,7 @@ pub enum Following {
     Have { crossing: CrossingId },
     Land { crossing: CrossingId },
     Fate { crossing: CrossingId, agent: String },
+    GiveWay { crossing: CrossingId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +87,8 @@ pub enum Followed {
     Have(u64),
     Arrived(Arrival),
     NeverArrives,
+    ThePersonTurnedItOn,
+    GaveWay,
 }
 
 pub struct Mover {
@@ -138,6 +141,7 @@ impl Core {
         let followed = match following {
             Following::Release { crossing, total } => self.release(from, &crossing, total).await,
             Following::Back { crossing } => self.back(from, &crossing).await,
+            Following::GiveWay { crossing } => self.give_way(from, &crossing).await,
             Following::Fits { agent, landing } => {
                 let fits = self.can_land(&agent, &landing, false).await;
                 fits.map(|()| Followed::Fits)
@@ -363,6 +367,9 @@ impl Core {
         let mover = self.mover()?;
         let ledger = mover.arrivals.ledger();
         let known = theirs(ledger.get(id), from)?;
+        if known.back_by == Some(Proof::ThePerson) {
+            return self.release_what_came_back(&known, total).await;
+        }
         if known.phase != Phase::Released {
             if known.phase != Phase::Sent || known.total != Some(total) {
                 return Err(Why::CrossingClosed);
@@ -377,6 +384,24 @@ impl Core {
             None => false,
         };
         Ok(Followed::Released { still_listed })
+    }
+
+    async fn release_what_came_back(
+        &self,
+        known: &Crossing,
+        total: Total,
+    ) -> Result<Followed, Why> {
+        let listed = self.listed(&known.agent).await?;
+        let is_alive = listed.as_ref().is_some_and(Session::is_alive);
+        if known.phase == Phase::Back && is_alive {
+            return Ok(Followed::ThePersonTurnedItOn);
+        }
+        let ledger = self.mover()?.arrivals.ledger();
+        let released = ledger.stopped_after_coming_back(&known.id, known.with, total, now());
+        released.map_err(refused)?;
+        Ok(Followed::Released {
+            still_listed: listed.is_some(),
+        })
     }
 
     async fn back(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
@@ -541,7 +566,10 @@ fn again(known: &Crossing, from: MachineId, agent: &str) -> Result<Leaving, Why>
         .ok_or(Why::CrossingClosed)
 }
 
-fn theirs(known: Result<Option<Crossing>, LedgerError>, from: MachineId) -> Result<Crossing, Why> {
+pub(super) fn theirs(
+    known: Result<Option<Crossing>, LedgerError>,
+    from: MachineId,
+) -> Result<Crossing, Why> {
     known
         .map_err(refused)?
         .filter(|known| known.with == from)

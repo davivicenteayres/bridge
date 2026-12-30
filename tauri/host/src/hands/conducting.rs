@@ -272,23 +272,8 @@ impl CoreHands {
         match known.phase {
             Phase::Sent => self.end_there(far, &known, because).await,
             Phase::Released => Moved::Arrived(Arrival::Awake),
-            Phase::Back if known.is_open() => {
-                let fate = Following::Fate {
-                    crossing: id.clone(),
-                    agent: known.agent.clone(),
-                };
-                match insist(|| far.follow(&fate)).await {
-                    Some(Outcome::Followed(Followed::NeverArrives)) => {
-                        self.0.is_told(id);
-                        Moved::Stayed(why)
-                    }
-                    Some(Outcome::Followed(Followed::Arrived(_))) => {
-                        Moved::Unsettled(Because::TwoAwake)
-                    }
-                    _ => Moved::Unsettled(why),
-                }
-            }
-            Phase::Paused | Phase::Back => Moved::Stayed(why),
+            Phase::Back if known.is_open() => self.end_of_two(far, &known, why).await,
+            Phase::Paused | Phase::Back | Phase::GaveWay => Moved::Stayed(why),
             Phase::Dead if !known.is_open() => Moved::Stayed(why),
             Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Arrived | Phase::Dead => {
                 let landing = Following::Land {
@@ -318,6 +303,49 @@ impl CoreHands {
                     _ => Moved::Unsettled(why),
                 }
             }
+        }
+    }
+
+    async fn end_of_two(&self, far: &impl Far, known: &Crossing, why: Because) -> Moved {
+        let there = far.machine();
+        let id = &known.id;
+        let fate = Following::Fate {
+            crossing: id.clone(),
+            agent: known.agent.clone(),
+        };
+        let arrival = match insist(|| far.follow(&fate)).await {
+            Some(Outcome::Followed(Followed::NeverArrives | Followed::GaveWay)) => {
+                self.0.is_told(id);
+                return Moved::Stayed(why);
+            }
+            Some(Outcome::Followed(Followed::Arrived(arrival))) => arrival,
+            Some(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
+            _ => return Moved::Unsettled(why),
+        };
+        let Some(total) = known.total else {
+            return Moved::Unsettled(Because::Refused(Why::CrossingsUnread));
+        };
+        let release = Following::Release {
+            crossing: id.clone(),
+            total,
+        };
+        match self.locally(there, Action::Follow, &release).await {
+            Outcome::Followed(Followed::Released { .. }) => return Moved::Arrived(arrival),
+            Outcome::Followed(Followed::ThePersonTurnedItOn) => {}
+            Outcome::NotDone(why) => return Moved::Unsettled(Because::Refused(why)),
+            _ => return Moved::Unsettled(why),
+        }
+        let way = Following::GiveWay {
+            crossing: id.clone(),
+        };
+        match insist(|| far.follow(&way)).await {
+            Some(Outcome::Followed(Followed::GaveWay)) => {
+                self.0.is_told(id);
+                Moved::Stayed(why)
+            }
+            Some(Outcome::NotDone(Why::StillRunning)) => Moved::Unsettled(Because::TwoAwake),
+            Some(Outcome::NotDone(why)) => Moved::Unsettled(Because::Refused(why)),
+            _ => Moved::Unsettled(why),
         }
     }
 
@@ -387,6 +415,17 @@ impl CoreHands {
                 self.0.is_told(&known.id);
                 Moved::Arrived(arrival)
             }
+            Some(Outcome::Followed(Followed::ThePersonTurnedItOn)) => {
+                let way = Following::GiveWay {
+                    crossing: known.id.clone(),
+                };
+                match self.locally(far.machine(), Action::Follow, &way).await {
+                    Outcome::Followed(Followed::GaveWay) => Moved::Stayed(Because::LineLost),
+                    Outcome::NotDone(Why::StillRunning) => Moved::Unsettled(Because::TwoAwake),
+                    Outcome::NotDone(why) => Moved::Unsettled(Because::Refused(why)),
+                    _ => Moved::Unsettled(Because::LineLost),
+                }
+            }
             Some(Outcome::NotDone(why)) => Moved::Unsettled(Because::Refused(why)),
             _ => Moved::Unsettled(Because::LineLost),
         }
@@ -423,7 +462,9 @@ impl CoreHands {
 
 impl CoreHands {
     pub async fn turn_on_here_anyway(&self, id: &CrossingId) -> Result<Followed, Why> {
-        self.0.turn_back(id, Proof::ThePerson).await
+        let core = &self.0;
+        let _alone = core.conducting.try_lock().map_err(|_| Why::OneAtATime)?;
+        core.turn_back(id, Proof::ThePerson).await
     }
 
     pub async fn cancel_coming(&self, id: &CrossingId) -> Result<Followed, Why> {

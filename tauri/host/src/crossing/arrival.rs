@@ -258,7 +258,7 @@ impl Arrivals {
         let folder: PathBuf = self.ledger.folder_of(&known.id);
         match known.phase {
             Phase::Asked | Phase::Receiving | Phase::Dead => self.home.put_back(&folder)?,
-            Phase::Arrived => self.home.settle(&folder)?,
+            Phase::Arrived | Phase::GaveWay => self.home.settle(&folder)?,
             Phase::Waking | Phase::Paused | Phase::Sent | Phase::Released | Phase::Back => {
                 return Ok(());
             }

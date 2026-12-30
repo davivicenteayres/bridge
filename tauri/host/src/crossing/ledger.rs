@@ -52,6 +52,7 @@ pub enum Phase {
     Sent,
     Released,
     Back,
+    GaveWay,
 }
 
 impl Phase {
@@ -150,7 +151,7 @@ impl Crossing {
                 self.is_brought && !self.is_told
             }
             Phase::Back => self.back_by == Some(Proof::ThePerson) && !self.is_told,
-            Phase::Paused | Phase::Released => false,
+            Phase::Paused | Phase::Released | Phase::GaveWay => false,
         }
     }
 }
@@ -158,6 +159,7 @@ impl Crossing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
     Arrived,
+    GaveWay,
     NeverArrives,
 }
 
@@ -470,6 +472,7 @@ impl Ledger {
         };
         match known.phase {
             Phase::Waking | Phase::Arrived => Ok(Fate::Arrived),
+            Phase::GaveWay => Ok(Fate::GaveWay),
             Phase::Dead => Ok(Fate::NeverArrives),
             Phase::Asked | Phase::Receiving => {
                 self.kill(known, now)?;
@@ -491,7 +494,7 @@ impl Ledger {
             *hold = match known.phase {
                 Phase::Paused | Phase::Sent => Hold::Leaving,
                 _ if *hold == Hold::Leaving => Hold::Leaving,
-                Phase::Released => Hold::Left,
+                Phase::Released | Phase::GaveWay => Hold::Left,
                 Phase::Arrived | Phase::Back => Hold::Free,
                 Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Dead => *hold,
             };
@@ -567,6 +570,37 @@ impl Ledger {
         }
         self.step(id, with, &[Phase::Sent], now, |known| {
             known.phase = Phase::Released;
+        })
+    }
+
+    pub fn stopped_after_coming_back(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        total: Total,
+        now: u64,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        if known.back_by != Some(Proof::ThePerson) || known.total != Some(total) {
+            return Err(LedgerError::NotTheSame);
+        }
+        if known.phase == Phase::Released {
+            return Ok(());
+        }
+        self.step(id, with, &[Phase::Back], now, |known| {
+            known.phase = Phase::Released;
+        })
+    }
+
+    pub fn gave_way(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        if known.phase == Phase::GaveWay {
+            return Ok(());
+        }
+        self.step(id, with, &[Phase::Arrived], now, |known| {
+            known.phase = Phase::GaveWay;
         })
     }
 
