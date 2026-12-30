@@ -21,6 +21,8 @@ Add-Type -Namespace Smoke -Name Snap -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, IntPtr title);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr window, bool altTab);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 '@
 $script:borderSaid = $false
@@ -145,6 +147,68 @@ function Get-TopWindow([System.Windows.Automation.AutomationElement]$element) {
     $top = $parent
   }
   return $null
+}
+
+function Get-TaskbarButton {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $class = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, "Shell_TrayWnd")
+  $bar = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $class)
+  if ($null -eq $bar) { return $null }
+  $kind = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+  return @($bar.FindAll([System.Windows.Automation.TreeScope]::Descendants, $kind) | Where-Object { $_.Current.Name -like "Bridge*" }) | Select-Object -First 1
+}
+
+function Wait-Until([scriptblock]$ready, [string]$what) {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while (-not (& $ready)) {
+    if ($clock.Elapsed.TotalSeconds -ge 15) { throw "em 15 s, $what." }
+    Start-Sleep -Milliseconds 250
+  }
+}
+
+function Get-FocusedName {
+  try { return [System.Windows.Automation.AutomationElement]::FocusedElement.Current.Name } catch { return "" }
+}
+
+function Test-MinimizeAndBack {
+  $app = Open-Bridge @("--demo", "--demo-dark", "--demo-first-open", "login")
+  try {
+    $page = Wait-Page $app { param($seen) $seen -contains "Entrar com GitHub" } "no login, antes de minimizar"
+    if (-not $page.Ready) { Fail-Page $page "o login devia mostrar 'Entrar com GitHub'. O que ele diz: $($page.Texts -join ' | ')" }
+    [void](Set-ShotFrame $app "no login, antes de minimizar")
+    $app.Refresh()
+    $handle = $app.MainWindowHandle
+    $how = "pela barra de tarefas"
+    $button = Get-TaskbarButton
+    $press = $null
+    if ($null -ne $button -and $button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke() }
+    else {
+      $how = "pelo Alt+Tab, porque a barra de tarefas deste runner não mostra o botão da Bridge"
+      [void][Smoke.Snap]::PostMessage($handle, 0x0112, [IntPtr]0xF020, [IntPtr]::Zero)
+    }
+    Wait-Until { [Smoke.Snap]::IsIconic($handle) } "a janela devia minimizar ($how)"
+    Wait-Until { @(Get-LinesSince $page.Log $app.StartTime | Where-Object { $_.Contains("parou: a janela") }).Count -eq 1 } "a página devia dizer que parou, com a janela minimizada"
+    if ($null -ne $press) { $press.Invoke() } else { [Smoke.Snap]::SwitchToThisWindow($handle, $true) }
+    Wait-Until { -not [Smoke.Snap]::IsIconic($handle) } "a janela devia voltar ($how)"
+    Wait-Until { @(Get-LinesSince $page.Log $app.StartTime | Where-Object { $_.Contains("voltou: a janela") }).Count -eq 1 } "a página devia dizer que voltou, com a janela à vista"
+    Start-Sleep -Seconds 1
+    $box = (Get-BridgeWindow $app).Current.BoundingRectangle
+    $shot = Join-Path $shots "bridge-windows-first-back-$sha.png"
+    $later = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-first-back-$PID.png"
+    Save-Screen $shot $box
+    Start-Sleep -Seconds 1
+    Save-Screen $later $box
+    $same = (Get-FileHash -LiteralPath $shot).Hash -eq (Get-FileHash -LiteralPath $later).Hash
+    Remove-Item -LiteralPath $later -Force
+    if ($same) { throw "de volta à vista ($how), a animação do login devia andar, e dois prints com mais de 1 s entre eles são iguais: a página ficou sem foco ou em branco." }
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
+    $names = @("Entrar com GitHub", "Entrar com Google", "Como funciona")
+    Wait-Until { $names -contains (Get-FocusedName) } "o Tab devia chegar a um botão do login sem clicar, depois de voltar ($how), e o foco está em '$(Get-FocusedName)'"
+    Write-Host "minimizada e de volta $($how): a página parou, voltou, anda, e o Tab chegou a '$(Get-FocusedName)' sem clicar."
+  }
+  finally {
+    if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+  }
 }
 
 function Read-Window([IntPtr]$handle, [switch]$Visible) {
@@ -903,6 +967,7 @@ if ($Demo) {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
     }
   }
+  Test-MinimizeAndBack
   foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"))) {
     $scene = $sample[0]
     $side = $sample[3]
