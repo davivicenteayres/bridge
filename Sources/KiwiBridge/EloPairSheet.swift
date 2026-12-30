@@ -47,7 +47,7 @@ struct EloPairSheet: View {
             }
             Label(SettingsTexts.eloPairCheck, systemImage: "exclamationmark.triangle.fill")
                 .scaledFont(.callout)
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
             if let notice = model.eloNotice {
                 Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
@@ -86,7 +86,7 @@ struct EloPairClashSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Label(SettingsTexts.eloPairTitle, systemImage: "exclamationmark.triangle.fill")
                 .scaledFont(.title2) { $0.bold() }
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
             Text(SettingsTexts.eloPairClash)
                 .scaledFont(.callout)
                 .fixedSize(horizontal: false, vertical: true)

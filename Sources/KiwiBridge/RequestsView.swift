@@ -344,7 +344,7 @@ struct RequestRow: View {
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(RequestStyle.short(record)).scaledFont(.callout) { $0.weight(.semibold) }
-                            .foregroundStyle(RequestStyle.color(record.phase, palette))
+                            .foregroundStyle(record.phase == .building ? AnyShapeStyle(.decideText) : AnyShapeStyle(RequestStyle.color(record.phase, palette)))
                         Text(Format.day(record.receivedAt)).scaledFont(.caption).foregroundStyle(.secondary)
                     }
                     Image(systemName: "chevron.right")

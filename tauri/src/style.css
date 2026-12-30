@@ -396,7 +396,12 @@ dialog > .window-buttons {
 
 .pill.orange {
   color: var(--orange-text);
-  background: color-mix(in srgb, var(--orange) 15%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--orange) 15%, transparent),
+      color-mix(in srgb, var(--orange) 15%, transparent)
+    ),
+    var(--glass);
 }
 
 .pill.red {
@@ -811,7 +816,12 @@ dialog > .window-buttons {
   font-size: var(--text-callout);
   font-weight: 600;
   color: var(--orange-text);
-  background: color-mix(in srgb, var(--orange) 15%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--orange) 15%, transparent),
+      color-mix(in srgb, var(--orange) 15%, transparent)
+    ),
+    var(--glass);
 }
 
 .request-rows {
@@ -1062,7 +1072,7 @@ dialog > .window-buttons {
 }
 
 .orange-text {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 
 .preset-side {
@@ -1612,7 +1622,7 @@ dialog > .window-buttons {
 }
 
 .warning {
-  color: var(--orange);
+  color: var(--orange-text);
   line-height: 1.4;
 }
 
@@ -1757,7 +1767,7 @@ dialog > .window-buttons {
 }
 
 .history-card .orange {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 
 .day-end {
@@ -2468,9 +2478,18 @@ dialog > .window-buttons {
   text-align: left;
 }
 
+.spoke:has(.spoke-trouble) {
+  background: var(--glass);
+}
+
 .spoke:hover,
 .spoke[aria-pressed="true"] {
   background: var(--fill);
+}
+
+.spoke:has(.spoke-trouble):hover,
+.spoke[aria-pressed="true"]:has(.spoke-trouble) {
+  background: linear-gradient(var(--fill), var(--fill)), var(--glass);
 }
 
 .spoke > b,

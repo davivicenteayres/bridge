@@ -233,3 +233,80 @@ test("the page never paints with the system's Canvas or CanvasText directly, so 
   const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(style).not.toMatch(/\bCanvas(Text)?\b/);
 });
+
+const mixedHex = (top: string, under: string, share: number): string =>
+  `#${[1, 3, 5]
+    .map((at) => {
+      const [one, other] = [top, under].map((hex) => parseInt(hex.slice(at, at + 2), 16));
+      const part = Math.round((one ?? 0) * share + (other ?? 0) * (1 - share));
+      return part.toString(16).padStart(2, "0");
+    })
+    .join("")}`;
+
+const onPage = (page: string, tints: readonly string[], glow: string, tint: number) => {
+  const across = tints.map((color, at) => mixedHex(color, page, at === 2 ? tint * 0.8 : tint));
+  return [...across, ...across.map((under) => mixedHex(glow, under, tint * 0.7))];
+};
+
+const warningReads = (text: string, tint: string, card: string) => {
+  for (const back of [card, mixedHex(tint, card, 0.15)])
+    expect(contrast(text, back)).toBeGreaterThanOrEqual(4.5);
+};
+
+test("a warning reads at 4.5:1 on every theme, on the plain card and on its own pill", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const darkens = Number(css.match(/var\(--theme-decide-text\) (\d+)%, #000/)?.[1]) / 100;
+  const plain = css.match(/--orange-text: light-dark\((#\w{6}), (#\w{6})\)/);
+  const orange = css.match(/--orange: light-dark\((#\w{6}), (#\w{6})\)/);
+  for (const card of ["#ffffff", "#ececec"])
+    warningReads(plain?.[1] ?? "", orange?.[1] ?? "", card);
+  for (const card of ["#1f1f1f", "#333333"])
+    warningReads(plain?.[2] ?? "", orange?.[2] ?? "", card);
+  for (const item of book?.themes ?? []) {
+    const own = derivedOf(item)?.["decide-text"] ?? "#000000";
+    const text = item.appearance === "light" ? mixedHex(own, "#000000", darkens) : own;
+    for (const card of ["bg", "bg-2"])
+      warningReads(text, item.colors["decide"] ?? "", item.colors[card] ?? "");
+  }
+});
+
+test("a warning on the page itself stands on a plate, and reads at 4.5:1 there, pressed or not", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  expect(style).toMatch(/\.spoke:has\(\.spoke-trouble\) \{\s+background: var\(--glass\);/);
+  const darkens = Number(css.match(/var\(--theme-decide-text\) (\d+)%, #000/)?.[1]) / 100;
+  const plates = [
+    { text: "#9a3f00", ink: "#000000", plate: "#ffffff", glass: 0.97, tint: 0.3, page: "#ffffff" },
+    { text: "#ff9f0a", ink: "#ffffff", plate: "#121014", glass: 0.86, tint: 0.22, page: "#1f1f1f" },
+  ].map((one) => {
+    const isLight = one.tint === 0.3;
+    const tints = isLight ? ["#007aff", "#af52de", "#ff2d55"] : ["#0a84ff", "#bf5af2", "#ff375f"];
+    return { ...one, id: "bridge", tints, glow: isLight ? "#34c759" : "#30d158", wash: 0.1 };
+  });
+  for (const item of book?.themes ?? []) {
+    const isLight = item.appearance === "light";
+    const own = derivedOf(item)?.["decide-text"] ?? "#000000";
+    const color = (name: string) => item.colors[name] ?? "#000000";
+    plates.push({
+      id: item.id,
+      text: isLight ? mixedHex(own, "#000000", darkens) : own,
+      ink: isLight ? "#000000" : "#ffffff",
+      plate: color("bg-2"),
+      glass: isLight ? 0.97 : 0.86,
+      tint: isLight ? 0.3 : 0.22,
+      page: color("bg"),
+      tints: [color("c-blue"), color("c-violet"), color("c-pink")],
+      glow: color("c-green"),
+      wash: Number(color("wash-2").match(/([0-9.]+)\)$/)?.[1]),
+    });
+  }
+  const dim = plates.flatMap((one) =>
+    onPage(one.page, one.tints, one.glow, one.tint).flatMap((under) => {
+      const plate = mixedHex(one.plate, under, one.glass);
+      const pressed = mixedHex(one.ink, plate, one.wash);
+      const worst = Math.min(contrast(one.text, plate), contrast(one.text, pressed));
+      return worst < 4.5 ? [`${one.id} ${worst.toFixed(2)}`] : [];
+    }),
+  );
+  expect(dim).toEqual([]);
+});

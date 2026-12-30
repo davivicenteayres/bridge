@@ -111,7 +111,7 @@ struct ShutdownCard: View {
             .disabled(!model.busy.canPark)
 
             if let problem = model.parkedProblem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
+                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
             }
             if let run = model.parkRun {
                 ParkRunPanel(run: run)
@@ -198,7 +198,7 @@ struct ParkRunPanel: View {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
                     Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -143,7 +143,7 @@ struct PresetsView: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     if let gone = model.models.problem(editor.draft.model) {
                         Label(gone, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.decide).scaledFont(.callout)
+                            .foregroundStyle(.decideText).scaledFont(.callout)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -233,7 +233,7 @@ struct PresetsView: View {
             }
             if let why = editor.draft.problem, editor.hasChanges {
                 Label(why, systemImage: "exclamationmark.circle.fill")
-                    .foregroundStyle(.decide).scaledFont(.callout).padding(.top, 10)
+                    .foregroundStyle(.decideText).scaledFont(.callout).padding(.top, 10)
             }
             Label(
                 "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
@@ -253,7 +253,7 @@ struct PresetsView: View {
                 HStack(spacing: 8) {
                     Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).scaledFont(.title) { $0.bold() }
                     if editor.hasChanges {
-                        Text("não salvo").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
+                        Text("não salvo").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(.decide.opacity(0.15), in: .capsule)
                     }
@@ -295,7 +295,7 @@ struct PresetsView: View {
             Text(name).bold()
             Text(says)
                 .scaledFont(.callout)
-                .foregroundStyle(warns ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
+                .foregroundStyle(warns ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
         }
         .fixedSize(horizontal: false, vertical: true)
     }
