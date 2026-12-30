@@ -97,12 +97,17 @@ import Testing
     }
 
     @Test func whatThePersonAsksGoesInTheWordsTheHostReads() throws {
-        let wants = try JSONDecoder().decode(Wants.self, from: Data(contentsOf: Self.file)).wants
+        let text = try String(contentsOf: Self.file, encoding: .utf8)
+        let pixels = Data(repeating: 7, count: 49_152)
+        let photo = try #require(HostPhoto(pixels: pixels))
+        let shared = Data(text.replacing("PHOTO", with: pixels.base64EncodedString()).utf8)
+        let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
         let all =
             requests + [
                 .turnOnHere(agent: Self.agent), .cancelComing(crossing: String(repeating: "a", count: 32)), .crossings, .setUnreadableAside,
                 .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
-                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount,
+                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
+                .removePhoto,
             ]
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {

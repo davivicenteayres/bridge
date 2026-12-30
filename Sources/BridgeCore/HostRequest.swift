@@ -34,7 +34,7 @@ public struct HostOpening: Sendable, Equatable, Encodable {
     public static func nameProblem(_ name: String) -> String? { BackgroundSessions.nameProblem(name) }
 }
 
-public enum HostProvider: String, Sendable, Encodable {
+public enum HostProvider: String, Sendable, Codable {
     case github, google
 }
 
@@ -58,13 +58,18 @@ public enum HostRequest: Sendable, Equatable {
     case join
     case forget(HostMachine)
     case startAgain, switchAccount
+    case renameMe(String)
+    case choosePhoto(HostPhoto)
+    case useAccountPhoto, removePhoto
 
     public enum Opens: Sendable, Equatable { case onlyWithABridge, withAList, always }
 
     public var opens: Opens {
         switch self {
         case .login, .join: .always
-        case .account, .logout, .wasNotMe, .deleteAccount, .cancelDeletion, .startAgain, .switchAccount: .withAList
+        case .account, .logout, .wasNotMe, .deleteAccount, .cancelDeletion, .startAgain, .switchAccount, .renameMe,
+            .choosePhoto, .useAccountPhoto, .removePhoto:
+            .withAList
         default: .onlyWithABridge
         }
     }
@@ -75,7 +80,7 @@ public enum HostRequest: Sendable, Equatable {
             .sendAway(let machine, _, _), .bringHere(let machine, _, _):
             machine
         case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
-            .cancelDeletion, .join, .forget, .startAgain, .switchAccount:
+            .cancelDeletion, .join, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto:
             nil
         }
     }
@@ -184,6 +189,12 @@ extension HostRequest: Encodable {
         case .join: try alone("join")
         case .startAgain: try alone("startAgain")
         case .switchAccount: try alone("switchAccount")
+        case .renameMe(let name):
+            try inside("renameMe") { try $0.encode(name, forKey: HostName("name")) }
+        case .choosePhoto(let photo):
+            try inside("choosePhoto") { try $0.encode(photo, forKey: HostName("pixels")) }
+        case .useAccountPhoto: try alone("useAccountPhoto")
+        case .removePhoto: try alone("removePhoto")
         case .forget(let machine):
             try inside("forget") { try $0.encode(machine, forKey: HostName("machine")) }
         }

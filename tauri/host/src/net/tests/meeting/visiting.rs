@@ -4,7 +4,9 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::*;
+use crate::about_you::AboutYou;
 use crate::called::Called;
+use crate::photo::{BYTES, Photo};
 use crate::roads::{Addresses, Bridged};
 use crate::visits::{How, Path, Visits};
 
@@ -180,4 +182,72 @@ async fn one_that_did_not_answer_and_calls_is_visited_at_once() {
     let called = Caller::meet(&b.endpoint, a.address.clone(), &[], said).await;
     assert!(called.is_ok());
     seen.until(&[How::None, How::Direct]).await;
+}
+
+fn knows_the_person(side: &Side) -> Arc<AboutYou> {
+    let fetches = Box::new(|_| -> Pin<Box<dyn Future<Output = _> + Send>> {
+        Box::pin(std::future::pending())
+    });
+    let here = side.keys.identity();
+    let about = AboutYou::at(&side.folder.0, here, Box::new(|| NOW), fetches);
+    side.host.keep_about_you(Arc::clone(&about));
+    about
+}
+
+#[tokio::test]
+async fn a_visit_brings_the_name_and_the_photo_of_the_person_and_then_that_it_was_removed() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let (here, there) = (knows_the_person(&a), knows_the_person(&b));
+    let photo = Photo::of((0..=255).cycle().take(BYTES).collect()).unwrap();
+    there.rename("Meu").unwrap();
+    there.choose_photo(Some(photo.clone())).unwrap();
+    a.goes_to_meet(&b).await.unwrap();
+    let seen = visits(&a);
+    assert!(seen.addresses.put(b.keys.identity(), b.address.clone()));
+    seen.until(&[How::Direct]).await;
+    let you = here.you();
+    assert_eq!((you.name.as_deref(), you.photo), (Some("Meu"), Some(photo)));
+    there.choose_photo(None).unwrap();
+    seen.watched.send_replace(false);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    seen.watched.send_replace(true);
+    let is_gone = timeout(SOON, async {
+        while here.you().photo.is_some() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(is_gone.await.is_ok());
+}
+
+#[tokio::test]
+async fn only_one_that_controls_and_still_has_the_bridge_hears_of_the_person() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let about = knows_the_person(&b);
+    about.rename("Meu").unwrap();
+    about
+        .choose_photo(Some(Photo::of(vec![1; BYTES]).unwrap()))
+        .unwrap();
+    let stamp = about.told().has_photo.unwrap().stamp;
+    a.goes_to_meet(&b).await.unwrap();
+    let said = a.host.transcript_for_tests(b.keys.identity());
+    let line = Caller::meet(&a.endpoint, b.address.clone(), &[], said);
+    let line = line.await.unwrap();
+    assert_eq!(line.about_you().await, Ok(about.told()));
+    assert!(line.photo_of_you(stamp).await.is_ok());
+    let other = Photo::of(vec![2; BYTES]).unwrap();
+    about.choose_photo(Some(other)).unwrap();
+    assert!(line.photo_of_you(stamp).await.is_err());
+    about.choose_photo(None).unwrap();
+    assert!(line.photo_of_you(stamp).await.is_err());
+    assert!(a.host.about_you_with(b.keys.identity()).await.is_none());
+    assert!(
+        b.host
+            .about_you_with(MachineId::new([9; 32]))
+            .await
+            .is_none()
+    );
+    let unknown = Caller::dial(&a.endpoint, b.address.clone(), &[]).await;
+    assert!(unknown.unwrap().about_you().await.is_err());
+    b.host.leave(a.keys.identity(), Leaving::Forgotten).await;
+    assert!(b.host.about_you_with(a.keys.identity()).await.is_none());
 }

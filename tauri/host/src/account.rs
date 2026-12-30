@@ -10,6 +10,7 @@ use tokio::sync::Mutex as Turn;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
+use crate::about_you::AboutYou;
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
 use crate::joins::{Joins, of_list};
 use crate::keyring::Keyring;
@@ -35,11 +36,15 @@ pub struct Here {
     pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
     pub entered: Arc<Notify>,
     pub starts_over: StartsOver,
+    pub about: Option<Arc<AboutYou>>,
 }
 
 impl Here {
     pub async fn switch_account(&self) -> Result<bool, Why> {
         (self.starts_over)().await.map_err(of_list)?;
+        if let Some(about) = &self.about {
+            about.is_over();
+        }
         let left = self.account.leave().await;
         Ok(matches!(
             left,
@@ -127,6 +132,7 @@ pub enum Done {
     AccountChanged,
     AccountDeleted,
     AccountDeletedLater { at: u64 },
+    YouChanged,
     Joined { machine: MachineId },
     GivenUp,
     Unknown,
@@ -142,9 +148,10 @@ enum Ended {
     DeletedLater { at: u64 },
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Profile {
     name: Option<String>,
+    photo: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -178,13 +185,15 @@ enum Fell {
 pub struct Desk<L> {
     server: Server<L, Signs>,
     one: Turn<()>,
+    about: Option<Arc<AboutYou>>,
 }
 
 impl<L: Line> Desk<L> {
-    pub const fn new(server: Server<L, Signs>) -> Self {
+    pub const fn new(server: Server<L, Signs>, about: Option<Arc<AboutYou>>) -> Self {
         Self {
             server,
             one: Turn::const_new(()),
+            about,
         }
     }
 
@@ -196,7 +205,7 @@ impl<L: Line> Desk<L> {
     ) -> Done {
         let system = Some(System::here());
         let ended = self.browser("login-finish", with, system, opens, is_given_up);
-        self.entered(ended.await).await
+        self.entered(ended.await, with).await
     }
 
     pub async fn enter_by_code(
@@ -212,7 +221,13 @@ impl<L: Line> Desk<L> {
         if !matches!(ended, Ok(_) | Err(Fell::Lost)) {
             self.give_up().await;
         }
-        self.entered(ended).await
+        let ended = ended.map(|it| match it {
+            Ended::Entered { .. } => Ended::Entered {
+                profile: Profile::default(),
+            },
+            other => other,
+        });
+        self.entered(ended, with).await
     }
 
     async fn by_code(
@@ -256,11 +271,15 @@ impl<L: Line> Desk<L> {
         Err(Fell::Ended(Done::NotDone(Why::Expired)))
     }
 
-    async fn entered(&self, ended: Result<Ended, Fell>) -> Done {
+    async fn entered(&self, ended: Result<Ended, Fell>, with: Provider) -> Done {
         match ended {
-            Ok(Ended::Entered { profile }) => Done::Entered {
-                name: profile.name.as_deref().and_then(clean_name),
-            },
+            Ok(Ended::Entered { profile }) => {
+                let name = profile.name.as_deref().and_then(clean_name);
+                if let Some(about) = &self.about {
+                    about.entered(with, name.as_deref(), profile.photo);
+                }
+                Done::Entered { name }
+            }
             Ok(_) => Done::Unknown,
             Err(Fell::Ended(done)) => done,
             Err(Fell::Lost) => match self.look().await {
@@ -277,7 +296,15 @@ impl<L: Line> Desk<L> {
         is_given_up: impl Fn() -> bool,
     ) -> Done {
         let ended = self.browser("delete", with, None, opens, is_given_up);
-        match ended.await {
+        let done = self.deleted(ended.await).await;
+        if let (Done::AccountDeleted, Some(about)) = (&done, &self.about) {
+            about.account_was_deleted();
+        }
+        done
+    }
+
+    async fn deleted(&self, ended: Result<Ended, Fell>) -> Done {
+        match ended {
             Ok(Ended::Deleted) => Done::AccountDeleted,
             Ok(Ended::DeletedLater { at }) => Done::AccountDeletedLater { at },
             Ok(Ended::Entered { .. } | Ended::NotYet) => Done::Unknown,

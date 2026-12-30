@@ -49,6 +49,11 @@ extension HostTalk {
     private static let old = String(repeating: "01", count: 32)
     private static let ready = #"{"ready":{"version":1}}"#
 
+    private static func shared() throws -> Data {
+        let text = try String(contentsOf: Self.file, encoding: .utf8)
+        return Data(text.replacing("\"PHOTO\"", with: "\"\(String(repeating: "BwcH", count: 16_384))\"").utf8)
+    }
+
     private struct Shared: Decodable {
         struct News: Decodable {
             let news: HostLine.News
@@ -95,10 +100,10 @@ extension HostTalk {
     }
 
     @Test func everyLineOfTheHostIsRead() throws {
-        let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
+        let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 57 && shared.others.count == 17)
+        #expect(news.count == 58 && shared.others.count == 19)
         #expect(
             Array(news[29..<32]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -139,7 +144,12 @@ extension HostTalk {
             .noKey, .forgottenHere, .notOpenYet,
         ]
         #expect([news[41], news[43], news[44]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[45...]) == whys.map { .ended(.notDone($0)) })
+        #expect(Array(news[45...]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged)])
+        let you = shared.others.compactMap { line in
+            if case .you(let you) = line { you } else { nil }
+        }
+        #expect(you.map(\.name) == ["Meu", nil] && you.map(\.provider) == [.github, nil] && you.map(\.hasAccountPhoto) == [true, false])
+        #expect(you.map(\.photo) == [HostPhoto(pixels: Data(repeating: 7, count: 49_152)), nil])
         guard case .ended(.account(let account)) = news[33] else {
             Issue.record("no account")
             return
@@ -258,6 +268,10 @@ extension HostTalk {
         #expect(bridge.pipe.lines.isEmpty)
         #expect(try await bridge.talk.ask(say(String(repeating: "😀", count: 4000))) == 1)
         #expect(bridge.pipe.lines.count == 1)
+        #expect(HostPhoto(pixels: Data(count: 49_151)) == nil && HostPhoto(pixels: Data(count: 49_153)) == nil)
+        let photo = try #require(HostPhoto(pixels: Data(repeating: 255, count: 49_152)))
+        try await bridge.talk.ask(.choosePhoto(photo), as: 2)
+        #expect(bridge.pipe.lines.last?.contains("choosePhoto") == true)
         await bridge.talk.stop()
     }
 

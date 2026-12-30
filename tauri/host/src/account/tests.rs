@@ -60,7 +60,7 @@ fn desk(answers: Answers) -> Desk<Fake> {
     };
     let signs: Signs = Box::new(|_| vec![0; 64]);
     let ours = MachineId::new([1; 32]);
-    Desk::new(Server::new(line, NAME.to_owned(), ours, signs))
+    Desk::new(Server::new(line, NAME.to_owned(), ours, signs), None)
 }
 
 async fn comes_back(desk: &Desk<Fake>, with: &str) {
@@ -222,7 +222,10 @@ fn real(scene: &Scene, at: usize, lost: Option<&'static str>) -> Desk<Loses> {
     let safe = scene.safes[at].secret_for_tests();
     let signs: Signs = Box::new(move |text| safe.sign(text.as_bytes()).to_bytes().to_vec());
     let ours = MachineId::new(*safe_id(scene, at).bytes());
-    Desk::new(Server::new(scene.line(lost), NAME.to_owned(), ours, signs))
+    Desk::new(
+        Server::new(scene.line(lost), NAME.to_owned(), ours, signs),
+        None,
+    )
 }
 
 fn safe_id(scene: &Scene, at: usize) -> MachineId {
@@ -326,8 +329,7 @@ async fn a_code_is_shown_and_asked_about_until_the_person_enters() {
     let entered = json!({"state": "entered", "profile": {"name": "Some One", "photo": null}});
     let not_yet = json!({"state": "notYet"});
     let seen = serde_json::from_str::<Value>(SEEN).unwrap();
-    let name = Some("Some One".to_owned());
-    let all = Done::Entered { name };
+    let all = Done::Entered { name: None };
     let no = |why| Done::NotDone(why);
     let ways: [(Vec<Answered>, Answered, Done, u64); 6] = [
         (

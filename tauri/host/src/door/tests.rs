@@ -366,7 +366,7 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
     };
     let starting = Arc::clone(&list);
     let here = Here {
-        account: Desk::new(server()),
+        account: Desk::new(server(), None),
         joins: Joins {
             server: server(),
             list: Arc::clone(&list),
@@ -376,6 +376,7 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
             one: tokio::sync::Mutex::new(()),
         },
         entered: Arc::default(),
+        about: None,
         starts_over: Box::new(move || {
             let list = Arc::clone(&starting);
             Box::pin(async move {

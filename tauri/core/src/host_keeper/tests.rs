@@ -182,6 +182,15 @@ fn a_request_is_refused_when_too_long_or_repeated() {
     let kept = Kept::with(&format!("{READY}; cat >/dev/null"), true);
     let long = json!("a".repeat(LONGEST_REQUEST));
     assert_eq!(kept.keeper.ask(1, &long), Err(Unasked::TooLong));
+    let photo = |letters| json!({"choosePhoto": {"pixels": "A".repeat(letters)}});
+    for letters in [0, PHOTO_LETTERS - 1, PHOTO_LETTERS + 1] {
+        let asked = kept.keeper.ask(2, &photo(letters));
+        assert_eq!(asked, Err(Unasked::TooLong));
+    }
+    let mut more = photo(PHOTO_LETTERS);
+    more["choosePhoto"]["path"] = json!("there");
+    assert_eq!(kept.keeper.ask(2, &more), Err(Unasked::TooLong));
+    assert_eq!(kept.keeper.ask(2, &photo(PHOTO_LETTERS)), Ok(()));
     assert_eq!(kept.keeper.ask(1, &json!("crossings")), Ok(()));
     assert_eq!(
         kept.keeper.ask(1, &json!("crossings")),

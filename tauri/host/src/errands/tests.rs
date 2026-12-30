@@ -280,3 +280,23 @@ async fn without_a_server_nobody_switches_account_and_the_link_stays() {
     let (_bridge, _, ended) = bridge.asks(4, json!("crossings")).await;
     assert!(ended["crossings"].is_object());
 }
+
+#[test]
+fn each_change_of_the_person_says_how_it_ended() {
+    use crate::account::{Done, Why};
+    let ends = |how| you(None, |_| how);
+    assert_eq!(ends(Ok(())), Done::NotDone(Why::OnlyReceives));
+    let folder = std::env::temp_dir().join("kb-you-that-does-not-exist");
+    let fetches = Box::new(|_| -> std::pin::Pin<Box<dyn Future<Output = _> + Send>> {
+        Box::pin(std::future::pending())
+    });
+    let about = AboutYou::at(&folder, HERE, Box::new(|| 1), fetches);
+    for (how, end) in [
+        (Ok(()), Done::YouChanged),
+        (Err(NotKept::NoName), Done::NotDone(Why::Failed)),
+        (Err(NotKept::Disk), Done::NotDone(Why::Failed)),
+        (Err(NotKept::NoAccountPhoto), Done::NotDone(Why::NotThere)),
+    ] {
+        assert_eq!(you(Some(&*about), |_| how), end);
+    }
+}

@@ -13,6 +13,7 @@ use crate::tunnel::{GOODBYE, Hears, PROGRAM, listen, start};
 const VERSION: u32 = 1;
 const LONGEST_LINE: usize = 256 * 1024;
 const LONGEST_REQUEST: usize = 32 * 1024;
+const PHOTO_LETTERS: usize = 64 * 1024;
 const LIST: &str = "computers.json";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -28,6 +29,7 @@ pub enum Told {
     ForgotYou(Vec<Value>),
     Path(Value),
     Reach(Value),
+    You(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
 }
 
@@ -89,6 +91,7 @@ enum Line {
     ForgotYou(Vec<Value>),
     Path(Value),
     Reach(Value),
+    You(Value),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -98,6 +101,15 @@ pub struct Pace {
     pub long_enough: Duration,
     pub resting: Duration,
     pub patience: Duration,
+}
+
+fn fits(what: &Value) -> bool {
+    let Some(photo) = what.get("choosePhoto") else {
+        return what.to_string().len() <= LONGEST_REQUEST;
+    };
+    let pixels = photo["pixels"].as_str();
+    pixels.is_some_and(|it| it.len() == PHOTO_LETTERS)
+        && *what == json!({"choosePhoto": {"pixels": pixels}})
 }
 
 impl Default for Pace {
@@ -253,7 +265,7 @@ impl HostKeeper {
 
     pub fn ask(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
         let line = json!({"wants": {"errand": errand, "what": what}}).to_string();
-        if what.to_string().len() > LONGEST_REQUEST || line.len() >= LONGEST_LINE {
+        if !fits(what) || line.len() >= LONGEST_LINE {
             return Err(Unasked::TooLong);
         }
         let shared = &self.0;
@@ -585,6 +597,7 @@ impl Shared {
             Line::ForgotYou(by) => Some(Told::ForgotYou(by)),
             Line::Path(path) => Some(Told::Path(path)),
             Line::Reach(reach) => Some(Told::Reach(reach)),
+            Line::You(you) => Some(Told::You(you)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
         })
     }

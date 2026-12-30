@@ -19,7 +19,7 @@ use tokio::time::timeout;
 use crate::launch::PHOTO;
 
 const SIDE: u32 = 128;
-const BYTES: usize = 128 * 128 * 3;
+pub(crate) const BYTES: usize = 128 * 128 * 3;
 const MOST_BYTES: usize = 2 * 1024 * 1024;
 const MOST_SIDE: u32 = 2048;
 const MOST_MEMORY: u64 = 32 * 1024 * 1024;
@@ -41,6 +41,10 @@ impl fmt::Debug for Photo {
 impl Photo {
     pub fn of(pixels: Vec<u8>) -> Option<Self> {
         (pixels.len() == BYTES).then(|| Self(pixels.into()))
+    }
+
+    pub fn pixels(&self) -> &[u8] {
+        &self.0
     }
 
     pub fn read(bytes: &[u8]) -> Option<Self> {
