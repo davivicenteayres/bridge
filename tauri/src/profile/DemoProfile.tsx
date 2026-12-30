@@ -91,6 +91,7 @@ const asks: Partial<Record<ProfileWord, ProfileAsk>> = {
 export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
   const mine = hereComputer(here) ?? "windows";
   const [owner, setOwner] = useState(DEMO_OWNER);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [{ account, computers }] = useState(() =>
     opening(word, mine === "mac", Math.floor(Date.now() / 1000)),
   );
@@ -124,6 +125,13 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
         onDelete: () => undefined,
         onKeep: () => undefined,
         onOpenProvider: () => undefined,
+        photo: {
+          now: photo,
+          hasAccountPhoto: photo !== null,
+          onChoose: setPhoto,
+          onUseAccount: () => setPhoto(null),
+          onRemove: () => setPhoto(null),
+        },
       }}
     />
   );

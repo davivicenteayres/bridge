@@ -2787,6 +2787,21 @@ body:has(.join-card) .footer > .secondary {
   gap: 16px;
 }
 
+.profile-photo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.profile-photo > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--red-text);
+  text-align: right;
+}
+
 .profile-you > .face {
   width: 2.6em;
   height: 2.6em;
@@ -2861,6 +2876,7 @@ body:has(.join-card) .footer > .secondary {
 
 .profile-line > .capsule,
 .profile-end > .capsule,
+.profile-photo > .capsule,
 .profile-buttons > .capsule {
   background: var(--fill);
 }

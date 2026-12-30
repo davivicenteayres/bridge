@@ -1,4 +1,17 @@
-export function Face({ name }: { name: string }) {
+import { useEffect, useRef } from "react";
+import { SIDE, unpacked } from "./photo.ts";
+
+function Photo({ dots }: { dots: Uint8ClampedArray<ArrayBuffer> }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    canvas.current?.getContext("2d")?.putImageData(new ImageData(dots, SIDE, SIDE), 0, 0);
+  }, [dots]);
+  return <canvas ref={canvas} className="face" width={SIDE} height={SIDE} aria-hidden="true" />;
+}
+
+export function Face({ name, photo = null }: { name: string; photo?: string | null }) {
+  const dots = photo === null ? null : unpacked(photo);
+  if (dots !== null) return <Photo dots={dots} />;
   const [first] = name.trim();
   return first === undefined ? (
     <span className="face nobody" aria-hidden="true">

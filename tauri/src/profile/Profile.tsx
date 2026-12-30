@@ -9,6 +9,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import { Face } from "./Face.tsx";
+import { photoProblems, readPhoto, type PhotoProblem } from "./photo.ts";
 import {
   deletingWords,
   markedOf,
@@ -26,6 +27,15 @@ export type ProfileActs = {
   onDelete: () => void;
   onKeep: () => void;
   onOpenProvider: () => void;
+  photo?: PhotoActs;
+};
+
+export type PhotoActs = {
+  now: string | null;
+  hasAccountPhoto: boolean;
+  onChoose: (photo: string) => void;
+  onUseAccount: () => void;
+  onRemove: () => void;
 };
 
 export type ProfileAsk = { at: "leave" } | { at: "switch" } | { at: "delete" } | { at: "removed" };
@@ -37,7 +47,55 @@ const icons: Record<Machine, string> = {
   cloud: "server",
 };
 
-function Nickname({ owner, onRename }: { owner: Owner; onRename: (name: string) => void }) {
+function PhotoButtons({ photo }: { photo: PhotoActs }) {
+  const [problem, setProblem] = useState<PhotoProblem | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  async function choose(file: File | undefined) {
+    if (file === undefined) return;
+    const read = await readPhoto(file);
+    if ("problem" in read) return setProblem(read.problem);
+    setProblem(null);
+    photo.onChoose(read.photo);
+  }
+  return (
+    <div className="profile-photo">
+      <input
+        ref={field}
+        type="file"
+        accept="image/png,image/jpeg"
+        hidden
+        onChange={(event) => {
+          void choose(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+      />
+      <button type="button" className="capsule" onClick={() => field.current?.click()}>
+        Trocar foto…
+      </button>
+      {photo.hasAccountPhoto ? (
+        <button type="button" className="capsule" onClick={photo.onUseAccount}>
+          Usar a da conta
+        </button>
+      ) : null}
+      {photo.now === null ? null : (
+        <button type="button" className="capsule" onClick={photo.onRemove}>
+          Tirar a foto
+        </button>
+      )}
+      {problem === null ? null : <p role="alert">{photoProblems[problem]}</p>}
+    </div>
+  );
+}
+
+function Nickname({
+  owner,
+  photo,
+  onRename,
+}: {
+  owner: Owner;
+  photo: PhotoActs | undefined;
+  onRename: (name: string) => void;
+}) {
   const [edited, setEdited] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   function keep() {
@@ -47,7 +105,7 @@ function Nickname({ owner, onRename }: { owner: Owner; onRename: (name: string) 
   }
   return (
     <Glass className="card profile-you" label="Apelido">
-      <Face name={edited ?? owner.name} />
+      <Face name={edited ?? owner.name} photo={photo?.now ?? null} />
       <label>
         <span className="callout">Apelido</span>
         <input
@@ -63,6 +121,7 @@ function Nickname({ owner, onRename }: { owner: Owner; onRename: (name: string) 
         />
         <small className="secondary">É assim que a Bridge chama você neste computador.</small>
       </label>
+      {photo ? <PhotoButtons photo={photo} /> : null}
     </Glass>
   );
 }
@@ -343,7 +402,7 @@ export function Profile({
           </div>
         </Glass>
       ) : null}
-      <Nickname owner={owner} onRename={acts.onRename} />
+      <Nickname photo={acts.photo} owner={owner} onRename={acts.onRename} />
       <Line
         title={`Entrou com o ${site}`}
         says={`Ligue a verificação em duas etapas no ${site}, se ainda não ligou.`}

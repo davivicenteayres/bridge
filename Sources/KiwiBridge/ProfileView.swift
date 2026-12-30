@@ -5,6 +5,7 @@ struct ProfileActs {
     var rename: (String) -> Void
     var leave: () -> Void
     var change: (() -> Void)?
+    var photo: PhotoActs?
     var remove: (UInt64) -> Void
     var delete: () -> Void
     var keep: () -> Void
@@ -16,14 +17,69 @@ enum ProfileAsk: Identifiable {
     var id: Self { self }
 }
 
+struct PhotoActs {
+    let now: AccountPhoto?
+    let hasAccountPhoto: Bool
+    let choose: (AccountPhoto) -> Void
+    let useAccount: () -> Void
+    let remove: () -> Void
+}
+
+private struct PhotoButtons: View {
+    let acts: PhotoActs
+    @State private var isChoosing = false
+    @State private var problem: AccountPhoto.Problem?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            GrowingButton("Trocar foto…") { isChoosing = true }
+            if acts.hasAccountPhoto { GrowingButton("Usar a da conta", action: acts.useAccount) }
+            if acts.now != nil { GrowingButton("Tirar a foto", action: acts.remove) }
+            if let problem { Text(problem.line).foregroundStyle(.decideText) }
+        }
+        .buttonStyle(.bordered)
+        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.image]) { chosen in
+            guard case .success(let file) = chosen else { return }
+            Task { await read(file) }
+        }
+    }
+
+    private func read(_ file: URL) async {
+        let result = await Task.detached { () -> Result<AccountPhoto, AccountPhoto.Problem> in
+            let isOpen = file.startAccessingSecurityScopedResource()
+            defer { if isOpen { file.stopAccessingSecurityScopedResource() } }
+            do throws(AccountPhoto.Problem) { return .success(try AccountPhoto(file: file)) } catch { return .failure(error) }
+        }.value
+        switch result {
+        case .success(let photo):
+            problem = nil
+            acts.choose(photo)
+        case .failure(let why): problem = why
+        }
+    }
+}
+
 struct Face: View {
     @Environment(\.palette) private var palette
     @Environment(\.textScale) private var scale
     @Environment(\.colorScheme) private var scheme
     let letter: String
+    var photo: AccountPhoto?
     var size = 18.0
 
     var body: some View {
+        if let image = photo?.image {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size * scale, height: size * scale)
+                .clipShape(.circle)
+        } else {
+            initial
+        }
+    }
+
+    private var initial: some View {
         Group { if letter.isEmpty { Image(systemName: "person.fill") } else { Text(letter) } }
             .font(.system(size: size * 0.55 * scale, weight: .bold))
             .foregroundStyle(palette.tones.map { Color($0.onAccent) } ?? (scheme == .dark ? .black : .white))
@@ -65,7 +121,7 @@ struct ProfileView: View {
                 }
             }
             if profile.account.hasNoOwner { blocked }
-            NicknameCard(owner: profile.owner, rename: acts.rename)
+            NicknameCard(owner: profile.owner, photo: acts.photo, rename: acts.rename)
             line("Entrou com o \(site)", "Ligue a verificação em duas etapas no \(site), se ainda não ligou.") {
                 if acts.change != nil { GrowingButton("Trocar de conta…") { ask = .change }.buttonStyle(.bordered) }
                 GrowingButton("Sair…") { ask = .leave }.buttonStyle(.bordered)
@@ -150,13 +206,14 @@ struct ProfileView: View {
 
 private struct NicknameCard: View {
     let owner: AccountOwner
+    var photo: PhotoActs?
     let rename: (String) -> Void
     @State private var edited: String?
     @FocusState private var isEditing: Bool
 
     var body: some View {
         HStack(spacing: 16) {
-            Face(letter: AccountOwner(name: edited ?? owner.name, provider: owner.provider).letter, size: 54)
+            Face(letter: AccountOwner(name: edited ?? owner.name, provider: owner.provider).letter, photo: photo?.now, size: 54)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Apelido").scaledFont(.callout)
                 TextField("Apelido", text: Binding(get: { edited ?? owner.name }, set: { edited = String($0.prefix(40)) }))
@@ -169,6 +226,7 @@ private struct NicknameCard: View {
                 Text("É assim que a Bridge chama você neste computador.").scaledFont(.callout).foregroundStyle(.quietText)
             }
             Spacer(minLength: 0)
+            if let photo { PhotoButtons(acts: photo) }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -267,6 +325,7 @@ struct ProfileSheet: View {
 struct ProfileDemo: View {
     let demo: DemoProfile
     @State private var owner = DemoProfile.owner
+    @State private var photo: AccountPhoto?
 
     static var asked: DemoProfile? {
         let args = CommandLine.arguments
@@ -299,6 +358,9 @@ struct ProfileDemo: View {
     private var profile: some View {
         ProfileView(
             profile: demo.opening(owner: owner),
-            acts: ProfileActs(rename: { owner.name = $0 }, leave: {}, change: {}, remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)
+            acts: ProfileActs(
+                rename: { owner.name = $0 }, leave: {}, change: {},
+                photo: PhotoActs(now: photo, hasAccountPhoto: photo != nil, choose: { photo = $0 }, useAccount: { photo = nil }, remove: { photo = nil }),
+                remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)
     }
 }
