@@ -317,6 +317,7 @@ extension HostTalk {
         }
         #expect(list.agents.map(\.name) == ["docs-1", "docs-2"] && list.agents.map(\.kind) == [.claude, .unknown])
         #expect(list.presets.map(\.kind) == [.claude, .unknown] && list.openPresets.map(\.id) == ["docs"])
+        #expect(list.lastMessages.map(\.ending) == [.lost(.stopped), .unknown, .unknown])
     }
 
     @Test func aRequestGoesOutTheOrderIsSignedOnceAndTheEndIsTold() async throws {

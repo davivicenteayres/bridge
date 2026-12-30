@@ -2167,7 +2167,29 @@
       }
      ],
      "projects": [],
-     "lastMessages": []
+     "lastMessages": [
+      {
+       "agent": "1",
+       "ending": {
+        "lost": "stopped"
+       },
+       "howMany": 1
+      },
+      {
+       "agent": "1",
+       "ending": "seenLater",
+       "howMany": 1
+      },
+      {
+       "agent": "2",
+       "ending": {
+        "read": {
+         "at": 5
+        }
+       },
+       "howMany": 1
+      }
+     ]
     }
    },
    "passes": {
@@ -2214,7 +2236,25 @@
       }
      ],
      "projects": [],
-     "lastMessages": []
+     "lastMessages": [
+      {
+       "agent": "1",
+       "ending": {
+        "lost": "stopped"
+       },
+       "howMany": 1
+      },
+      {
+       "agent": "1",
+       "ending": "unknown",
+       "howMany": 1
+      },
+      {
+       "agent": "2",
+       "ending": "unknown",
+       "howMany": 1
+      }
+     ]
     }
    }
   }

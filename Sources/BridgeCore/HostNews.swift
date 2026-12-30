@@ -182,6 +182,7 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
     public enum Ending: Sendable, Equatable, Decodable {
         case delivered
         case lost(HostWhy)
+        case unknown
 
         public init(from decoder: any Decoder) throws {
             let one = try HostCase(decoder)
@@ -189,6 +190,7 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
                 switch one.name {
                 case "delivered": try one.alone(.delivered)
                 case "lost": .lost(try one.read())
+                case "unknown": try one.alone(.unknown)
                 default: throw one.unknown
                 }
         }
