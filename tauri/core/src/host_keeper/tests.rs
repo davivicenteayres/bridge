@@ -164,6 +164,34 @@ fn the_yes_to_a_big_talk_reaches_only_the_errand_that_is_going() {
 }
 
 #[test]
+fn the_photo_of_the_account_goes_to_the_screen_and_its_dots_come_back() {
+    let photo = r#"{"number":3,"kind":"jpeg","bytes":"/9j/"}"#;
+    let script = format!(
+        r#"{READY}; echo '{{"accountPhoto":{photo}}}'; read opened; read broken
+        case "$opened" in *'"openedPhoto"'*'"number":3'*'"pixels":"AAAA'*) ;; *) exit 3;; esac
+        case "$broken" in *'"number":4,"pixels":null'*) ;; *) exit 3;; esac
+        echo '{{"computers":[]}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let pixels = "A".repeat(PHOTO_LETTERS);
+    assert_eq!(
+        kept.keeper.opened_photo(3, Some(&pixels)),
+        Err(Unasked::NotOpen)
+    );
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    let seen: Value = serde_json::from_str(photo).unwrap();
+    assert_eq!(kept.next(), Told::AccountPhoto(seen));
+    assert_eq!(
+        kept.keeper.opened_photo(3, Some("AAAA")),
+        Err(Unasked::TooLong)
+    );
+    assert_eq!(kept.keeper.opened_photo(3, Some(&pixels)), Ok(()));
+    assert_eq!(kept.keeper.opened_photo(4, None), Ok(()));
+    assert_eq!(kept.next(), Told::Computers(vec![]));
+}
+
+#[test]
 fn nothing_opens_without_a_list_until_there_is_one() {
     let kept = Kept::with(&format!("{READY}; cat"), false);
     kept.keeper.wake();

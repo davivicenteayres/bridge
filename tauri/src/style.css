@@ -2275,6 +2275,14 @@ dialog > .window-buttons {
   font-size: var(--text-first-note);
 }
 
+.first-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 18px;
+  margin: -6px 0 14px;
+}
+
 .first-sealed {
   display: flex;
   gap: 10px;

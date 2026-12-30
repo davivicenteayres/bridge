@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { computerName, type Computer } from "../computer.ts";
+import type { Doing } from "../host/store.ts";
 import type { AccountView } from "../host/accountStore.ts";
 import type { Forgotten } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
@@ -38,7 +39,8 @@ export function forgetNotices(
   view: Pick<AccountView, "forgotten" | "names" | "since" | "done" | "refused">,
 ): string[] {
   const just = view.done?.kind === "forgot" ? view.done.machine : null;
-  const refused = view.refused?.kind === "forget" ? [refusalLine(view.refused)] : [];
+  const isHere = view.refused?.kind === "forget" || view.refused?.kind === "nameComputer";
+  const refused = view.refused && isHere ? [refusalLine(view.refused)] : [];
   return [...refused, ...forgottenLines(view.forgotten, view.names, just, view.since)];
 }
 
@@ -64,22 +66,50 @@ export function homeLine(one: HostListed, here: Computer, hasHome: boolean): str
     : null;
 }
 
+export function doingLine(name: string, doing: Doing): string {
+  switch (doing) {
+    case "waits":
+      return `Um pedido no ${name} espera a sua resposta.`;
+    case "going":
+      return `Um pedido no ${name} ainda está em andamento.`;
+    case "over":
+      return `Um pedido no ${name} terminou. Veja o resultado.`;
+    case "draft":
+      return `Você começou uma mensagem para um agente do ${name}.`;
+  }
+}
+
 export function AlsoInTheAccount({
   name,
   home,
   onForget,
+  doing = null,
+  onShow,
 }: {
   name: string;
   home: string | null;
   onForget: () => void;
+  doing?: Doing | null;
+  onShow?: () => void;
 }) {
   const [isAsking, setAsking] = useState(false);
   return (
     <Glass className="card profile-line also-in-account" label={`${name} na sua conta`}>
-      <p>O {name} também está na sua conta: a Bridge chega a ele fora de casa.</p>
-      <button type="button" className="capsule" onClick={() => setAsking(true)}>
-        Esquecer…
-      </button>
+      <p>
+        {doing
+          ? doingLine(name, doing)
+          : `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`}
+      </p>
+      <span className="profile-buttons">
+        {doing ? (
+          <button type="button" className="capsule" onClick={onShow}>
+            Ver
+          </button>
+        ) : null}
+        <button type="button" className="capsule" onClick={() => setAsking(true)}>
+          Esquecer…
+        </button>
+      </span>
       {isAsking ? (
         <ForgetAsk name={name} home={home} onDone={() => setAsking(false)} onForget={onForget} />
       ) : null}

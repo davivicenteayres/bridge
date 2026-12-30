@@ -64,4 +64,35 @@ struct FirstOpenViewTests {
             try png.write(to: folder.appending(path: words.joined(separator: "-") + ".png"))
         }
     }
+
+    @Test("o login da conta cabe na coluna, na janela normal e na mínima", arguments: [1, 1.5])
+    func theAccountFits(scale: Double) async throws {
+        let model = AccountModel(desk: SilentDesk(), now: { .distantPast })
+        model.enter(.github)
+        for size in [Self.whole, CGSize(width: KiwiBridgeApp.leastWidth, height: 600)] {
+            let view = FirstOpenView(
+                asked: FirstOpenAsked(part: .login, at: 6), linked: false, door: nil, account: FirstAccount(model: model) {}, book: Self.book,
+                onDone: {}
+            )
+            .environment(\.colorScheme, .dark)
+            .environment(\.stillMotion, true)
+            .environment(\.textScale, scale)
+            .frame(width: size.width, height: size.height)
+            let image = try #require(ImageRenderer(content: view).cgImage)
+            guard let folder = ProcessInfo.processInfo.environment["KB_HUB_TO"] else { continue }
+            let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+            try png.write(to: URL(filePath: folder).appending(path: "entrar-\(scale)-\(Int(size.height)).png"))
+        }
+    }
+}
+
+private struct SilentDesk: HostDesk {
+    let events = AsyncStream<HostEvent> { _ in }
+    func start() {}
+    func number() -> UInt64 { 1 }
+    func ask(_ request: HostRequest, as errand: UInt64) {}
+    func cancel(_ errand: UInt64) {}
+    func goesOn(_ errand: UInt64) {}
+    func typed(_ number: String, for errand: UInt64) -> Bool { false }
+    func watch(_ isWatched: Bool) {}
 }

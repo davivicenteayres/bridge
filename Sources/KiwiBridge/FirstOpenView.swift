@@ -26,6 +26,7 @@ enum FirstOpenTexts {
 struct FirstOpenView: View {
     let linked: Bool
     let door: LoginDoor?
+    var account: FirstAccount?
     var at: Double?
     var choice: ThemeChoice?
     var book: FirstOpenBook
@@ -36,11 +37,13 @@ struct FirstOpenView: View {
     @Environment(\.stillMotion) private var still
 
     init(
-        asked: FirstOpenAsked, linked: Bool, door: LoginDoor?, choice: ThemeChoice? = nil, book: FirstOpenBook = FirstOpenColors.book,
+        asked: FirstOpenAsked, linked: Bool, door: LoginDoor?, account: FirstAccount? = nil, choice: ThemeChoice? = nil,
+        book: FirstOpenBook = FirstOpenColors.book,
         onDone: @escaping () -> Void
     ) {
         self.linked = linked
         self.door = door
+        self.account = account
         self.at = asked.at
         self.choice = choice
         self.book = book
@@ -54,10 +57,10 @@ struct FirstOpenView: View {
         let colors = colors
         ZStack {
             FirstOpenBackdrop(colors: colors)
-            switch part {
+            switch account?.hasEntered == true ? .film : part {
             case .login:
                 FirstOpenPlayer(at: at, still: FirstOpen.loop.lowerBound) { t in
-                    FirstOpenLogin(t: t, calm: still, colors: colors, door: door) { part = .film }
+                    FirstOpenLogin(t: t, calm: still, colors: colors, door: door, account: account) { part = .film }
                 }
             case .film:
                 FirstOpenPlayer(at: at, still: jumped ? 5 : FirstOpen.welcomeAt + 5) { t in
@@ -136,6 +139,7 @@ struct FirstOpenLogin: View {
     let calm: Bool
     let colors: FirstOpenColors
     let door: LoginDoor?
+    let account: FirstAccount?
     let onEntered: () -> Void
     @State private var entering = false
     @State private var problem: String?
@@ -181,11 +185,22 @@ struct FirstOpenLogin: View {
                 Button(FirstOpenTexts.google) { enter(.google) }
             }
             .buttonStyle(FirstOpenButton(colors: colors, height: compact ? 42 : 52))
-            .disabled(entering)
-            Text(problem ?? " ")
+            .disabled(isGoing)
+            Text(says ?? " ")
                 .font(.system(size: 14.5 * scale))
-                .accessibilityHidden(problem == nil)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(says == nil)
                 .padding(.vertical, compact ? 4 : 9)
+            if let account, !account.acts.isEmpty {
+                HStack(spacing: 18) {
+                    ForEach(account.acts, id: \.self) { act in
+                        Button(act.rawValue) { account.run(act) }.buttonStyle(.plain).foregroundStyle(colors[.link])
+                    }
+                }
+                .font(.system(size: 14 * scale))
+                .padding(.bottom, compact ? 6 : 14)
+            }
             sealed
         }
         .padding(.top, compact ? 0 : 32)
@@ -216,7 +231,11 @@ struct FirstOpenLogin: View {
         .font(.system(size: 14 * scale))
     }
 
-    private func enter(_ account: LoginAccount) {
+    private var isGoing: Bool { account?.isGoing ?? entering }
+    private var says: String? { account == nil ? problem : account?.says }
+
+    private func enter(_ provider: LoginAccount) {
+        if let account { return account.model.enter(provider == .github ? .github : .google) }
         guard let door else {
             problem = FirstOpenTexts.noLogin
             return
@@ -225,7 +244,7 @@ struct FirstOpenLogin: View {
         problem = nil
         Task {
             do {
-                try await door.enter(account)
+                try await door.enter(provider)
                 onEntered()
             } catch {
                 entering = false

@@ -1,6 +1,7 @@
 import type { Computer } from "../computer.ts";
 import { nameOf } from "../ponte/hub.ts";
 import { calling, hear, send, type Joining } from "../ponte/join.ts";
+import { openOfAccount } from "../profile/photo.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
 import type {
   AboutYou,
@@ -88,6 +89,7 @@ export class AccountStore {
     private readonly desk: HostDesk,
     private readonly here: Computer,
     private readonly now: () => number = Date.now,
+    private readonly open: typeof openOfAccount = openOfAccount,
   ) {}
 
   readonly read = () => this.view;
@@ -118,7 +120,11 @@ export class AccountStore {
   do(
     request: Exclude<
       AccountRequest,
-      { kind: "account" } | { kind: "login" } | { kind: "join" } | AboutYou
+      | { kind: "account" }
+      | { kind: "login" }
+      | { kind: "join" }
+      | { kind: "nameComputer" }
+      | AboutYou
     >,
   ): void {
     if (this.view.doing !== null) return;
@@ -165,6 +171,11 @@ export class AccountStore {
     this.change({ kind: "renameMe", name });
   }
 
+  nameComputer(machine: string, name: string): void {
+    this.put({ refused: null });
+    void this.ask({ kind: "nameComputer", machine, name });
+  }
+
   change(request: AboutYou): void {
     this.put({ refused: null });
     void this.ask(request);
@@ -182,6 +193,14 @@ export class AccountStore {
         return this.put({ forgotYou: event.by });
       case "you":
         return this.know(event.you);
+      case "accountPhoto": {
+        const { number, kind, bytes } = event.photo;
+        void this.open(bytes, kind)
+          .catch(() => null)
+          .then((pixels) => this.desk.openedPhoto(number, pixels))
+          .catch(() => {});
+        return;
+      }
       case "opens":
         return this.opened(event.errand);
       case "pageRefused": {
@@ -226,6 +245,10 @@ export class AccountStore {
 
   private unchanged(request: AboutYou, why: Refused["why"]): void {
     this.put({ you: this.told, refused: { kind: request.kind, why } });
+  }
+
+  private notNamed(why: Refused["why"]): void {
+    this.put({ refused: { kind: "nameComputer", why } });
   }
 
   private async ask(request: AccountRequest): Promise<void> {
@@ -300,6 +323,9 @@ export class AccountStore {
         return ended === "youChanged"
           ? undefined
           : this.unchanged(request, whyOf(ended) ?? "unsure");
+      case "nameComputer":
+        if (ended !== "computerNamed") this.notNamed(whyOf(ended) ?? "unsure");
+        return;
       default:
         return this.finished(request, ended);
     }
@@ -366,6 +392,8 @@ export class AccountStore {
       case "useAccountPhoto":
       case "removePhoto":
         return this.unchanged(request, "unsure");
+      case "nameComputer":
+        return this.notNamed("unsure");
       default:
         this.put({
           doing: null,

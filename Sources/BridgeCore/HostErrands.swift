@@ -18,6 +18,13 @@ public struct HostErrand: Sendable, Equatable {
     public internal(set) var notAsked: HostUnasked?
 
     public var isOver: Bool { ended != nil || notAsked != nil }
+
+    public var waitsForThePerson: Bool {
+        switch step {
+        case .confirming, .big: true
+        case .asking, .going: false
+        }
+    }
 }
 
 public struct HostWho: Sendable, Equatable {

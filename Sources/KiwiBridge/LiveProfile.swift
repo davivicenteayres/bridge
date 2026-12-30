@@ -21,11 +21,10 @@ struct EnterView: View {
         if case .failed(let provider, let failure) = login { (provider, failure) } else { nil }
     }
 
-    private var says: [String] {
+    static func says(_ login: AccountModel.Login) -> [String] {
         switch login {
-        case nil: []
         case .asking(let provider): ["Abrindo o \(provider.site)…"]
-        case .browser: [Self.inBrowser]
+        case .browser: [inBrowser]
         case .failed(let provider, let failure): failure.lines(provider)
         }
     }
@@ -41,7 +40,7 @@ struct EnterView: View {
             }
             card {
                 Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
-                ForEach(says, id: \.self) { Text($0) }
+                ForEach(login.map(Self.says) ?? [], id: \.self) { Text($0) }
                 HStack(spacing: 8) {
                     if login == nil || failure != nil {
                         GrowingButton("Entrar com GitHub") { enter(.github) }
@@ -207,6 +206,7 @@ struct LivePonte: View {
             openAgent: {
                 if let machine = machine(joining) { chosen = machine.text }
                 account.closeJoining()
-            })
+            },
+            rename: { if let machine = machine(joining) { account.name(machine, $0) } })
     }
 }

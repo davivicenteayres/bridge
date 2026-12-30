@@ -461,6 +461,7 @@ fn main() -> ExitCode {
             host::host_cancel,
             host::host_typed,
             host::host_goes_on,
+            host::host_opened_photo,
             host::host_watched,
             host::host_accounts,
             host::open_provider,

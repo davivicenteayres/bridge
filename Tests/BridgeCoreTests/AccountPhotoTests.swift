@@ -63,4 +63,23 @@ struct AccountPhotoTests {
         huge.replaceSubrange(16..<24, with: [0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20])
         #expect(throws: (any Error).self) { try HostPhoto(data: huge) }
     }
+
+    @Test("a foto que vem da internet só abre pequena, e sendo o que o anfitrião disse")
+    func ofTheAccount() throws {
+        let blue = { (pen: CGContext) in paint(pen, 0, 0, 1, CGRect(x: 0, y: 0, width: 600, height: 600)) }
+        #expect(HostPhoto(ofAccount: try picture(128, 128, draw: blue), .png).map { dot($0, 64, 64) } == [0, 0, 1])
+        #expect(HostPhoto(ofAccount: try picture(512, 512, as: .jpeg, draw: blue), .jpeg) != nil)
+        #expect(HostPhoto(ofAccount: try picture(128, 128, draw: blue), .jpeg) == nil)
+        #expect(HostPhoto(ofAccount: try picture(513, 100, draw: blue), .png) == nil)
+        #expect(HostPhoto(ofAccount: try picture(128, 128, as: .heic, draw: blue), .jpeg) == nil)
+        #expect(HostPhoto(ofAccount: try picture(128, 128, as: .gif, draw: blue), .png) == nil)
+        #expect(HostPhoto(ofAccount: Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8), .png) == nil)
+        let long = try picture(128, 128, draw: blue) + Data(count: HostPhoto.accountBytes)
+        #expect(HostPhoto(ofAccount: long, .png) == nil)
+        let turned = try picture(200, 200, as: .jpeg, turned: 6) { pen in
+            paint(pen, 0, 0, 1, CGRect(x: 0, y: 0, width: 200, height: 200))
+            paint(pen, 1, 0, 0, CGRect(x: 0, y: 0, width: 100, height: 200))
+        }
+        #expect(HostPhoto(ofAccount: turned, .jpeg).map { dot($0, 64, 5) } == [1, 0, 0])
+    }
 }

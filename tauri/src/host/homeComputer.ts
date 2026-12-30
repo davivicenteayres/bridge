@@ -46,7 +46,12 @@ export function useHeld(showsAway: boolean, isDoing: boolean) {
   const next = holdsNext(held, showsAway, isBusy);
   if (next !== held) setHeld(next);
   const onAsk: Asks = useCallback((by) => setAsks((before) => before + by), []);
-  return { isHeld: !showsAway && next, letGo: () => setHeld(false), onAsk };
+  return {
+    isHeld: !showsAway && next,
+    letGo: () => setHeld(false),
+    showAgain: () => setHeld(true),
+    onAsk,
+  };
 }
 
 export function useAsking(isAsking: boolean, onAsk: Asks | undefined): void {

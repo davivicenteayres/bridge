@@ -5,8 +5,18 @@ import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
 import { firstPreset, HostFormCard, HostNotices, HostPanel, type HostForm } from "./HostPanel.tsx";
+import { holdsNext } from "./homeComputer.ts";
 import { hostStore } from "./live.tsx";
-import { draftOf, HostStore, isGood, lineOf, warningsOf, type Errand, nameOf } from "./store.ts";
+import {
+  draftOf,
+  HostStore,
+  doingWith,
+  isGood,
+  lineOf,
+  warningsOf,
+  type Errand,
+  nameOf,
+} from "./store.ts";
 import {
   clean,
   endLine,
@@ -63,6 +73,7 @@ function fakeDesk(unasked: Unasked | null = null) {
       return Promise.resolve();
     },
     watched: () => Promise.resolve(),
+    openedPhoto: () => Promise.resolve(),
   };
   const store = new HostStore(desk);
   const end = (errand: number, ended: Ended) =>
@@ -423,4 +434,48 @@ test("while the window is in sight the stuck ones are asked again on their own",
   await settled();
   expect(asked.length).toBe(2);
   stop();
+});
+
+test("a move under way keeps the panel when home comes back, until its result is dismissed", async () => {
+  const { store, end } = fakeDesk();
+  let held = false;
+  const keeps = (showsAway: boolean) => {
+    held = holdsNext(held, showsAway, doingWith(store.read(), on) !== null);
+    return held;
+  };
+  expect(keeps(true)).toBe(true);
+  await store.ask({ kind: "sendAway", on, agent: "1", landing }, shown);
+  expect(keeps(false)).toBe(true);
+  end(1, { moved: { arrived: "awake" } });
+  expect(keeps(false)).toBe(true);
+  store.dismiss(1);
+  expect(keeps(false)).toBe(false);
+  store.keepDraft(on, "1", "olá");
+  expect(keeps(false)).toBe(false);
+  expect(keeps(true) && keeps(false)).toBe(true);
+  store.keepDraft(on, "1", "");
+  expect(keeps(false)).toBe(false);
+});
+
+test("the line says first what waits for the person, then what goes, what ended and what was begun", async () => {
+  const { store, end } = fakeDesk();
+  const doing = () => doingWith(store.read(), on);
+  expect(doing()).toBeNull();
+  store.keepDraft(on, "1", "olá");
+  expect(doing()).toBe("draft");
+  await store.ask({ kind: "sendAway", on, agent: "1", landing }, shown);
+  await store.ask({ kind: "stop", on, agent: "2" }, shown);
+  expect(doing()).toBe("going");
+  store.hear({ kind: "confirming", errand: 2, isOpen: true });
+  expect(doing()).toBe("waits");
+  store.hear({ kind: "confirming", errand: 2, isOpen: false });
+  expect(doing()).toBe("going");
+  store.hear({ kind: "news", errand: 1, what: { isBig: 94371840 } });
+  expect(doing()).toBe("waits");
+  store.goesOn(1);
+  end(1, { moved: { arrived: "awake" } });
+  expect(doing()).toBe("going");
+  end(2, "cancelled");
+  expect(doing()).toBe("over");
+  expect(doingWith(store.read(), "another")).toBeNull();
 });

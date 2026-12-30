@@ -9,6 +9,7 @@ import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
+import { FirstAccount } from "./firstOpen/FirstAccount.tsx";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
@@ -263,21 +264,23 @@ export function App() {
   const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
-  const [hasAccounts, setHasAccounts] = useState(false);
+  const [hasAccounts, setHasAccounts] = useState<boolean | null>(null);
+  const [introduced, setIntroduced] = useState<"no" | "app" | "profile">("no");
   const [demoComputer, setDemoComputer] = useState<DemoComputer | null>(null);
-  const start = isProfileWord(demoComputer) ? "profile" : startAsked;
+  const start = isProfileWord(demoComputer) || introduced === "profile" ? "profile" : startAsked;
 
   useEffect(() => {
     hostStore.follow();
     let current = true;
     invoke("host_accounts").then(
       (has) => {
-        if (current && has === true) {
-          setHasAccounts(true);
-          accountStore.look();
-        }
+        if (!current) return;
+        setHasAccounts(has === true);
+        if (has === true) accountStore.look();
       },
-      () => {},
+      () => {
+        if (current) setHasAccounts(false);
+      },
     );
     invoke("demo_computer").then(
       (word) => {
@@ -376,10 +379,21 @@ export function App() {
         onDone={() => setFirst(null)}
       />
     );
+  if (hasAccounts && ask.state === "asking" && introduced === "no")
+    return (
+      <FirstAccount
+        store={accountStore}
+        here={hereComputer(here) === "mac" ? "mac" : "windows"}
+        linked={link === "ligado"}
+        onProfile={() => setIntroduced("profile")}
+        onOpenLog={() => void invoke("open_log").catch(() => {})}
+        onDone={() => setIntroduced("app")}
+      />
+    );
   const over =
     approval !== null ? (
       <LiveApprovalCard key={approval.id} card={approval} />
-    ) : ask.state === "asking" ? (
+    ) : ask.state === "asking" && hasAccounts !== null ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
   return (
@@ -394,7 +408,7 @@ export function App() {
           focus={focus}
           asks={asks}
           demoComputer={demoComputer}
-          hasAccounts={hasAccounts}
+          hasAccounts={hasAccounts === true}
         />
       </MacViewProvider>
     </RefreshContext>

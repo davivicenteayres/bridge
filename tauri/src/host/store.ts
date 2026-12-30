@@ -152,15 +152,25 @@ const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
 export const draftOf = (view: HostView, machine: string, agent: string) =>
   view.drafts[draftKey(machine, agent)] ?? "";
 
-export const isDoingWith = (
+export type Doing = "waits" | "going" | "over" | "draft";
+
+export function doingWith(
   view: Pick<HostView, "errands" | "drafts">,
   machine: string | null,
-): boolean =>
-  machine !== null &&
-  (view.errands.some(({ request }) => machineOf(request) === machine && !isLook(request)) ||
-    Object.entries(view.drafts).some(
-      ([key, text]) => text !== "" && key.startsWith(draftKey(machine, "")),
-    ));
+): Doing | null {
+  if (machine === null) return null;
+  const errands = view.errands.filter(
+    ({ request }) => machineOf(request) === machine && !isLook(request),
+  );
+  const going = errands.filter((one) => !isOver(one));
+  if (going.some(({ step }) => step === "confirming" || isBig(step))) return "waits";
+  if (going.length > 0) return "going";
+  if (errands.length > 0) return "over";
+  const hasDraft = Object.entries(view.drafts).some(
+    ([key, text]) => text !== "" && key.startsWith(draftKey(machine, "")),
+  );
+  return hasDraft ? "draft" : null;
+}
 
 const listEvery = 20_000;
 const crossingsEvery = 60_000;

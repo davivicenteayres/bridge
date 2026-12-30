@@ -33,6 +33,7 @@ pub enum Told {
     Path(Value),
     Reach(Value),
     You(Value),
+    AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
 }
 
@@ -95,6 +96,7 @@ enum Line {
     Path(Value),
     Reach(Value),
     You(Value),
+    AccountPhoto(Value),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -342,6 +344,17 @@ impl HostKeeper {
             let line = json!({"goesOn": {"errand": errand}}).to_string();
             drop(talk.writes.send(line));
         }
+    }
+
+    pub fn opened_photo(&self, number: u64, pixels: Option<&str>) -> Result<(), Unasked> {
+        if pixels.is_some_and(|it| it.len() != PHOTO_LETTERS) {
+            return Err(Unasked::TooLong);
+        }
+        let line = json!({"openedPhoto": {"number": number, "pixels": pixels}}).to_string();
+        let state = self.0.held();
+        let talk = state.talk.as_ref().filter(|talk| talk.is_ready);
+        talk.and_then(|talk| talk.writes.send(line).ok())
+            .ok_or(Unasked::NotOpen)
     }
 
     pub fn watch(&self, is_watched: bool) {
@@ -657,6 +670,7 @@ impl Shared {
             Line::Path(path) => Some(Told::Path(path)),
             Line::Reach(reach) => Some(Told::Reach(reach)),
             Line::You(you) => Some(Told::You(you)),
+            Line::AccountPhoto(photo) => Some(Told::AccountPhoto(photo)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
         })
     }

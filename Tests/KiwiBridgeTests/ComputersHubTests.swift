@@ -5,9 +5,45 @@ import Testing
 @testable import BridgeCore
 @testable import KiwiBridge
 
+private actor PatientDesk: HostDesk {
+    nonisolated let events: AsyncStream<HostEvent>
+    private var last: UInt64 = 0
+    init() { (events, _) = AsyncStream.makeStream() }
+    func start() {}
+    func number() -> UInt64 {
+        last += 1
+        return last
+    }
+    func ask(_ request: HostRequest, as errand: UInt64) {}
+    func cancel(_ errand: UInt64) {}
+    func goesOn(_ errand: UInt64) {}
+    func typed(_ number: String, for errand: UInt64) -> Bool { false }
+    func watch(_ isWatched: Bool) {}
+}
+
+@MainActor @Observable private final class Road {
+    var isAway = true
+    var chosen = ComputerHub.home
+}
+
+private struct PonteOnTheRoad: View {
+    @Bindable var road: Road
+    let host: HostModel
+    let computer: HostComputer
+
+    var body: some View {
+        BridgeView(
+            hub: HubAround(
+                host: host, computers: [computer], book: FirstOpenViewTests.book, chosen: $road.chosen, forget: { _ in }, twin: computer.machine,
+                isDemoAway: road.isAway
+            ) {})
+    }
+}
+
 @MainActor @Suite("A roda na aba Ponte", .serialized)
 struct ComputersHubTests {
     static let bars = 90.0
+    private static var window: NSWindow?
     static let resources = FirstOpenViewTests.repo.appending(path: "Resources")
 
     private func laidOut(_ page: some View, scale: Double, height: Double, isDark: Bool = true) async throws -> NSView {
@@ -21,6 +57,7 @@ struct ComputersHubTests {
         let neverShown = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
         neverShown.isReleasedWhenClosed = false
         neverShown.contentView = view
+        Self.window = neverShown
         view.frame = NSRect(x: 0, y: 0, width: KiwiBridgeApp.leastWidth, height: height - Self.bars)
         for _ in 0..<6 {
             view.layoutSubtreeIfNeeded()
@@ -88,6 +125,59 @@ struct ComputersHubTests {
     @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway"])
     func homeIsAlsoInTheAccount(word: String) async throws {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
+    }
+
+    @Test("a casa volta a meio de uma mudança: o painel fica até a pessoa fechar o resultado")
+    func thePanelWaitsForTheMove() async throws {
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let machine = try #require(HostMachine(String(repeating: "07", count: 32)))
+        let computer = HostComputer(machine: machine, name: "Windows", system: .windows, controls: false, waiting: false)
+        let host = HostModel(desk: PatientDesk(), phrases: phrases)
+        let road = Road()
+        let app = AppModel(demo: true)
+        await app.refresh()
+        let page = PonteOnTheRoad(road: road, host: host, computer: computer)
+            .environment(app)
+            .environment(GateModel(demo: true, builds: BuildApprovals()))
+        let view = try await laidOut(page, scale: 1, height: 900)
+        func settle() async throws {
+            for _ in 0..<6 {
+                view.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        #expect(host.watched?.machine == machine)
+
+        host.ask(
+            .sendAway(to: machine, agent: "1", HostLanding(name: "x", preset: "builder")), HostShown(agent: "x", there: "Windows"))
+        try await settle()
+        let move = try #require(host.errands(with: machine).first)
+        #expect(host.doing(with: machine) == .going)
+        let bridge = try #require(BridgeName(String(repeating: "a1", count: 16)))
+        _ = host.reason(HostBox(errand: move.number, request: move.request, shows: .request, bridge: bridge, text: "x"))
+        #expect(host.doing(with: machine) == .waits)
+        host.hear(.answered(errand: move.number))
+        #expect(host.doing(with: machine) == .going)
+        host.hear(.news(errand: move.number, .isBig(bytes: 94_371_840)))
+        #expect(host.doing(with: machine) == .waits)
+        host.goesOn(move)
+        road.isAway = false
+        try await settle()
+        #expect(host.watched?.machine == machine)
+
+        host.hear(.news(errand: move.number, .ended(.moved(.arrived(.awake)))))
+        try await settle()
+        #expect(host.watched?.machine == machine && host.errands(with: machine).first?.isOver == true)
+        #expect(host.doing(with: machine) == .over)
+        host.keepDraft("olá", to: "1", on: machine)
+
+        host.errands(with: machine).forEach(host.dismiss)
+        try await settle()
+        #expect(host.watched?.machine == machine && host.doing(with: machine) == .draft)
+
+        host.keepDraft("", to: "1", on: machine)
+        try await settle()
+        #expect(host.watched == nil && host.doing(with: machine) == nil)
     }
 
     @Test("juntar cabe na janela mínima, em cada passo", arguments: DemoJoin.allCases, [1, 1.5])

@@ -19,6 +19,7 @@ import {
   readMachines,
   readPath,
   readReach,
+  readUnopened,
   readYou,
   type Path,
   type Reach,
@@ -26,6 +27,7 @@ import {
   type AccountNews,
   type AccountRequest,
   type Forgotten,
+  type Unopened,
   type You,
 } from "./people.ts";
 
@@ -40,6 +42,7 @@ export type HostEvent =
   | { kind: "reach"; reach: Reach }
   | { kind: "forgotYou"; by: string[] }
   | { kind: "you"; you: You }
+  | { kind: "accountPhoto"; photo: Unopened }
   | { kind: "crosses"; errand: number; crossing: string }
   | { kind: "confirming"; errand: number; isOpen: boolean }
   | { kind: "settled"; crossing: string; how: Moved }
@@ -55,6 +58,7 @@ export type HostDesk = {
   typed: (errand: number, number: string) => Promise<boolean>;
   goesOn: (errand: number) => Promise<void>;
   watched: (isWatched: boolean) => Promise<void>;
+  openedPhoto: (number: number, pixels: string | null) => Promise<void>;
 };
 
 const isNumber = (value: unknown): value is number =>
@@ -84,6 +88,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return { kind: "forgotYou", by: readMachines(inside) };
       case "you":
         return { kind: "you", you: readYou(inside) };
+      case "accountPhoto":
+        return { kind: "accountPhoto", photo: readUnopened(inside) };
       case "crosses":
         return isNumber(errand) && typeof crossing === "string"
           ? { kind: "crosses", errand, crossing }
@@ -151,6 +157,7 @@ export const coreDesk: HostDesk = {
     ),
   goesOn: (errand) => invoke("host_goes_on", { errand }),
   watched: (isWatched) => invoke("host_watched", { isWatched }),
+  openedPhoto: (number, pixels) => invoke("host_opened_photo", { number, pixels }),
 };
 
 const agentOf = (
@@ -251,6 +258,7 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
     typed: () => Promise.resolve(false),
     goesOn: () => Promise.resolve(),
     watched: () => Promise.resolve(),
+    openedPhoto: () => Promise.resolve(),
     cancel: (errand) => {
       end(errand, () => "cancelled");
       return Promise.resolve();

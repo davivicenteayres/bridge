@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Computer } from "../computer.ts";
-import type { AccountStore, AccountView, Login } from "../host/accountStore.ts";
+import type { AccountStore, AccountView, Login, LoginFailure } from "../host/accountStore.ts";
 import type { Provider } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -17,13 +17,18 @@ const run = (command: string, what?: Record<string, unknown>) => {
   invoke(command, what).catch(() => {});
 };
 
+export function loginSays(login: Login): string[] {
+  if (login.at === "asking") return [`Abrindo o ${providerName[login.with]}…`];
+  return login.at === "browser" ? [IN_BROWSER] : loginLines(login.failure, login.with);
+}
+
+export const mayNeedTheLog = ({ why, times }: LoginFailure): boolean =>
+  times > 1 && ["lost", "noPage", "noPort"].includes(why);
+
 function LoginSays({ login }: { login: Login }) {
-  if (login.at === "asking") return <p role="status">Abrindo o {providerName[login.with]}…</p>;
-  if (login.at === "browser") return <p role="status">{IN_BROWSER}</p>;
-  const { failure } = login;
   return (
     <div role="status">
-      {loginLines(failure, login.with).map((line) => (
+      {loginSays(login).map((line) => (
         <p key={line}>{line}</p>
       ))}
     </div>
@@ -48,8 +53,6 @@ export function Enter({
   const [isSwitching, setSwitching] = useState(false);
   const isGoing = login !== null && login.at !== "failed";
   const failure = login?.at === "failed" ? login.failure : null;
-  const mayNeedTheLog =
-    failure !== null && failure.times > 1 && ["lost", "noPage", "noPort"].includes(failure.why);
   return (
     <Page title="Perfil" lines={[]}>
       {hasLeftOld === null ? null : (
@@ -87,7 +90,7 @@ export function Enter({
               Trocar de conta…
             </button>
           ) : null}
-          {mayNeedTheLog ? (
+          {failure !== null && mayNeedTheLog(failure) ? (
             <button type="button" className="capsule" onClick={onOpenLog}>
               Abrir o log
             </button>

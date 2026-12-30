@@ -40,6 +40,7 @@ import Observation
     private(set) var since: [HostMachine: UInt64] = [:]
     private(set) var justForgot: HostMachine?
     private(set) var hasFailedToForget = false
+    private(set) var hasFailedToName = false
     private(set) var hasLeftOld: Bool?
 
     private let desk: any HostDesk
@@ -104,15 +105,22 @@ import Observation
         problem = nil
         justForgot = nil
         hasFailedToForget = false
+        hasFailedToName = false
     }
 
     var forgottenLines: [String] {
-        (hasFailedToForget ? [AccountProfile.unsure] : []) + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot, since: since)
+        (hasFailedToForget || hasFailedToName ? [AccountProfile.unsure] : [])
+            + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot, since: since)
     }
 
     func rename(_ name: String) {
         owner.name = name
         change(.renameMe(name))
+    }
+
+    func name(_ machine: HostMachine, _ name: String) {
+        dismiss()
+        ask(.nameComputer(machine, name: name))
     }
 
     func change(_ request: HostRequest) {
@@ -142,6 +150,11 @@ import Observation
         case .closed(_, let left):
             for errand in left { if let request = going[errand] { lost(errand, request, .lost) } }
         case .computers(let all): for one in all { names[one.machine] = ComputerHub.name(of: one) }
+        case .accountPhoto(let photo):
+            Task { [desk] in
+                let opened = await Task.detached(priority: .utility) { HostPhoto(ofAccount: photo.bytes, photo.kind) }.value
+                await desk.openedPhoto(photo.number, opened)
+            }
         case .ready, .crosses, .answered, .settled, .path, .reach: break
         }
     }
@@ -210,6 +223,7 @@ import Observation
         case .account: found(ended)
         case .login(let provider): entered(provider, ended)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: changed(request, ended)
+        case .nameComputer: hasFailedToName = ended != .computerNamed
         default: finished(request, ended)
         }
     }
@@ -280,6 +294,7 @@ import Observation
         case .account: break
         case .login(let provider): failed(provider, why)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
+        case .nameComputer: hasFailedToName = true
         case .join:
             guard let joining else { return }
             let mayHaveJoined = joining.step == 3

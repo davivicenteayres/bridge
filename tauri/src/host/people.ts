@@ -1,4 +1,4 @@
-import { isPhoto } from "../profile/photo.ts";
+import { isPhoto, type PhotoKind } from "../profile/photo.ts";
 import { among, count, fields, flag, list, one, refuse, text } from "./words.ts";
 
 export type Provider = "github" | "google";
@@ -15,6 +15,7 @@ export type AccountRequest =
   | { kind: "forget"; machine: string }
   | { kind: "startAgain" }
   | { kind: "switchAccount" }
+  | { kind: "nameComputer"; machine: string; name: string }
   | AboutYou;
 
 export type AboutYou =
@@ -30,6 +31,8 @@ export type You = {
   photo: string | null;
   hasAccountPhoto: boolean;
 };
+
+export type Unopened = { number: number; kind: PhotoKind; bytes: Uint8Array<ArrayBuffer> };
 
 export type AccountMachine = {
   number: number;
@@ -109,6 +112,7 @@ const plainEnds = [
   "notForgot",
   "startAgain",
   "youChanged",
+  "computerNamed",
 ] as const;
 
 export type AccountEnded =
@@ -134,6 +138,8 @@ export function wireOfAccount(request: AccountRequest): unknown {
       return { deleteAccount: { with: request.with } };
     case "forget":
       return { forget: { machine: request.machine } };
+    case "nameComputer":
+      return { nameComputer: { machine: request.machine, name: request.name } };
     case "wasNotMe":
       return { wasNotMe: { number: request.number } };
     case "renameMe":
@@ -256,6 +262,23 @@ export function readYou(value: unknown): You {
     provider: orNothing(read["provider"], (site) => among(["github", "google"], site)),
     photo: orNothing(read["photo"], photo),
     hasAccountPhoto: flag(read["hasAccountPhoto"]),
+  };
+}
+
+const bytesOf = (value: string): Uint8Array<ArrayBuffer> => {
+  try {
+    return Uint8Array.from(atob(value), (letter) => letter.charCodeAt(0));
+  } catch {
+    return new Uint8Array();
+  }
+};
+
+export function readUnopened(value: unknown): Unopened {
+  const read = fields(value);
+  return {
+    number: count(read["number"]),
+    kind: among(["png", "jpeg"], read["kind"]),
+    bytes: bytesOf(text(read["bytes"])),
   };
 }
 
