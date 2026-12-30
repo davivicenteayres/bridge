@@ -592,7 +592,7 @@ function Test-QuitAndReopen([int]$time) {
     while ($clock.Elapsed.TotalSeconds -lt 30 -and @($new | Where-Object { -not $_.HasExited }).Count -ne 1) { Start-Sleep -Milliseconds 100 }
     $kept = @($new | Where-Object { -not $_.HasExited })
     $left = @($new | Where-Object { $_.HasExited })
-    if ($kept.Count -ne 1) { throw "aberta duas vezes logo depois do 'Sair', devia ficar uma Bridge, e ficaram $($kept.Count). $(($new | ForEach-Object { Get-Stderr $_ }) -join "`n")" }
+    if ($kept.Count -ne 1) { throw "aberta duas vezes logo depois do 'Sair', devia ficar uma Bridge, e ficaram $($kept.Count) (as que saíram: $(($left | ForEach-Object { $_.ExitCode }) -join ', ')). $(($new | ForEach-Object { Get-Stderr $_ }) -join "`n")" }
     if ($left[0].ExitCode -ne 0) { Stop-Exited $left[0] "das duas abertas logo depois do 'Sair', a que não ficou devia sair com 0" }
     $page = Wait-Page $kept[0] { param($seen) $seen -contains $sign } "aberta logo depois do 'Sair'" $false -Visible
     if (-not $page.Ready) { Fail-Page $page "aberta logo depois do 'Sair', a Bridge devia aparecer com o botão '$sign'. O que ela diz: $($page.Texts -join ' | ')" }

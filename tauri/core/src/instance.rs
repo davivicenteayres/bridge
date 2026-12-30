@@ -35,6 +35,9 @@ pub enum Opening {
 
 pub const CLOSING_PATIENCE: Duration = Duration::from_secs(15);
 
+#[cfg(windows)]
+const LINGER: Duration = Duration::from_secs(2);
+
 pub const STILL_CLOSING: &str = "A Bridge que você fechou ainda não terminou de sair, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.";
 
 /// Tells the next openings that this one is on its way out, so they wait for the place instead of
@@ -108,18 +111,35 @@ fn claim<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> Opening {
             first: Some(first),
             trouble: None,
         }),
-        Ok(Instance::Second(second)) => Opening::Second(
-            match on_second_opening(arguments) {
-                SecondOpening::ShowsTheFirst => second.wake_first().err(),
-                SecondOpening::LeavesQuietly => None,
-            }
-            .map(|why| {
-                format!("Já há uma Bridge aberta, e não deu pra chamar a janela dela: {why}.")
-            }),
-        ),
+        Ok(Instance::Second(second)) => match on_second_opening(arguments) {
+            SecondOpening::ShowsTheFirst => call(second),
+            SecondOpening::LeavesQuietly => Opening::Second(None),
+        },
         Err(why) => Opening::First(Alone::unclaimed(Some(format!(
             "Não deu pra conferir se já há uma Bridge aberta: {why}. Esta abriu mesmo assim."
         )))),
+    }
+}
+
+#[cfg(windows)]
+fn call(second: bridge_win_sys::SecondInstance) -> Opening {
+    use bridge_win_sys::Instance;
+
+    if let Err(why) = second.wake_first() {
+        return Opening::Second(Some(format!(
+            "Já há uma Bridge aberta, e não deu pra chamar a janela dela: {why}."
+        )));
+    }
+    match second.stay(LINGER, CLOSING_PATIENCE) {
+        Ok(Instance::First(first)) => Opening::First(Alone {
+            first: Some(first),
+            trouble: None,
+        }),
+        Ok(Instance::StillClosing) => Opening::StillClosing,
+        Ok(Instance::Second(_)) => Opening::Second(None),
+        Err(why) => Opening::Second(Some(format!(
+            "Chamei a Bridge que já estava aberta, mas não deu pra conferir se ela ficou: {why}."
+        ))),
     }
 }
 

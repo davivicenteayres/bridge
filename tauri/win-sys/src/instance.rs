@@ -20,8 +20,12 @@ pub struct FirstInstance {
     closing: OwnedHandle,
 }
 
-pub struct SecondInstance {
+pub struct SecondInstance(Asking);
+
+struct Asking {
+    place: OwnedHandle,
     wake: OwnedHandle,
+    closing: OwnedHandle,
 }
 
 pub struct ClosingSignal(OwnedHandle);
@@ -72,30 +76,42 @@ pub fn claim_instance(name: &str, patience: Duration) -> io::Result<Instance> {
     if name.contains('\0') {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     }
-    let place = named_mutex(&wide(name, "-lugar"))?;
-    let wake = named_event(&wide(name, ""), false)?;
-    let closing = named_event(&wide(name, "-fechando"), true)?;
-    let asked = Instant::now();
-    let mut turn = 0;
-    loop {
-        if wait(&place, turn)? {
-            // SAFETY: the event handle is alive for the call, which takes no pointers.
-            if unsafe { ResetEvent(closing.as_raw_handle()) } == 0 {
-                return Err(io::Error::last_os_error());
+    Asking {
+        place: named_mutex(&wide(name, "-lugar"))?,
+        wake: named_event(&wide(name, ""), false)?,
+        closing: named_event(&wide(name, "-fechando"), true)?,
+    }
+    .settle(patience)
+}
+
+impl Asking {
+    fn settle(self, patience: Duration) -> io::Result<Instance> {
+        let asked = Instant::now();
+        let mut turn = 0;
+        loop {
+            if wait(&self.place, turn)? {
+                return self.takes_the_place();
             }
-            return Ok(Instance::First(FirstInstance {
-                _place: place,
-                wake,
-                closing,
-            }));
+            if !wait(&self.closing, 0)? {
+                return Ok(Instance::Second(SecondInstance(self)));
+            }
+            if asked.elapsed() >= patience {
+                return Ok(Instance::StillClosing);
+            }
+            turn = TURN_MS;
         }
-        if !wait(&closing, 0)? {
-            return Ok(Instance::Second(SecondInstance { wake }));
+    }
+
+    fn takes_the_place(self) -> io::Result<Instance> {
+        // SAFETY: the event handle is alive for the call, which takes no pointers.
+        if unsafe { ResetEvent(self.closing.as_raw_handle()) } == 0 {
+            return Err(io::Error::last_os_error());
         }
-        if asked.elapsed() >= patience {
-            return Ok(Instance::StillClosing);
-        }
-        turn = TURN_MS;
+        Ok(Instance::First(FirstInstance {
+            _place: self.place,
+            wake: self.wake,
+            closing: self.closing,
+        }))
     }
 }
 
@@ -138,7 +154,22 @@ impl SecondInstance {
     pub fn wake_first(&self) -> io::Result<()> {
         // SAFETY: AllowSetForegroundWindow takes no pointers; a refusal only leaves the first window behind the others.
         unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-        set(&self.wake)
+        set(&self.0.wake)
+    }
+
+    /// The first may have been asked to quit an instant before this call and not have said so yet:
+    /// leaving right after waking it would leave no Bridge at all.
+    pub fn stay(self, linger: Duration, patience: Duration) -> io::Result<Instance> {
+        let called = Instant::now();
+        while called.elapsed() < linger {
+            if wait(&self.0.place, TURN_MS)? {
+                return self.0.takes_the_place();
+            }
+            if wait(&self.0.closing, 0)? {
+                return self.0.settle(patience);
+            }
+        }
+        Ok(Instance::Second(self))
     }
 }
 
@@ -149,7 +180,7 @@ mod tests {
     use std::thread::{self, JoinHandle};
     use std::time::{Duration, Instant};
 
-    use super::{FirstInstance, Instance, claim_instance};
+    use super::{FirstInstance, Instance, SecondInstance, claim_instance};
 
     const WAIT: Duration = Duration::from_secs(30);
     const QUIET: Duration = Duration::from_millis(300);
@@ -296,6 +327,91 @@ mod tests {
             claim_instance(&name, QUIET).unwrap(),
             Instance::StillClosing
         ));
+    }
+
+    fn second(name: &str) -> SecondInstance {
+        let Instance::Second(second) = claim(name) else {
+            panic!("com o primeiro de pé e sem aviso, o pedido devia ser um segundo");
+        };
+        second.wake_first().unwrap();
+        second
+    }
+
+    #[test]
+    fn a_second_that_called_a_bridge_about_to_close_takes_its_place() {
+        for says_so in [true, false] {
+            let name = name();
+            let old = OtherBridge::open(&name);
+            let late = second(&name);
+            let ending = thread::spawn(move || {
+                thread::sleep(QUIET);
+                if says_so {
+                    old.starts_closing();
+                    thread::sleep(QUIET);
+                }
+                old.dies();
+            });
+            assert!(matches!(late.stay(WAIT, WAIT), Ok(Instance::First(_))));
+            ending.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_second_that_called_a_bridge_that_stays_leaves_after_the_linger() {
+        let name = name();
+        let _open = OtherBridge::open(&name);
+        let asked = Instant::now();
+        assert!(matches!(
+            second(&name).stay(QUIET, WAIT),
+            Ok(Instance::Second(_))
+        ));
+        assert!(asked.elapsed() >= QUIET);
+    }
+
+    #[test]
+    fn a_second_that_called_a_bridge_stuck_in_closing_says_so() {
+        let name = name();
+        let old = OtherBridge::open(&name);
+        let late = second(&name);
+        old.starts_closing();
+        assert!(matches!(late.stay(WAIT, QUIET), Ok(Instance::StillClosing)));
+    }
+
+    #[test]
+    fn two_that_called_a_bridge_about_to_close_become_one_first_and_one_second() {
+        let name = name();
+        let old = OtherBridge::open(&name);
+        let (tell, told) = mpsc::channel();
+        let (end, ended) = mpsc::channel::<()>();
+        let ended = std::sync::Arc::new(std::sync::Mutex::new(ended));
+        let (called, both) = mpsc::channel();
+        let late: Vec<_> = (0..2)
+            .map(|_| {
+                let (name, tell, ended) = (name.clone(), tell.clone(), ended.clone());
+                let called = called.clone();
+                thread::spawn(move || {
+                    let late = second(&name);
+                    called.send(()).unwrap();
+                    let kept = late.stay(QUIET * 10, WAIT).unwrap();
+                    tell.send(matches!(kept, Instance::First(_))).unwrap();
+                    ended.lock().unwrap().recv().ok();
+                })
+            })
+            .collect();
+        for _ in 0..2 {
+            both.recv_timeout(WAIT).unwrap();
+        }
+        old.starts_closing();
+        old.dies();
+        let firsts = [
+            told.recv_timeout(WAIT).unwrap(),
+            told.recv_timeout(WAIT).unwrap(),
+        ];
+        assert_eq!(firsts.iter().filter(|first| **first).count(), 1);
+        drop(end);
+        for one in late {
+            one.join().unwrap();
+        }
     }
 
     #[test]
