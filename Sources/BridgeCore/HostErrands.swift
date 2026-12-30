@@ -36,6 +36,10 @@ public struct HostErrands: Sendable, Equatable {
         inSight.append(HostErrand(number: number, request: request, shown: shown))
     }
 
+    public mutating func name(_ crossing: String, _ shown: HostShown) {
+        if names[crossing] == nil { names[crossing] = shown }
+    }
+
     public mutating func notAsked(_ number: UInt64, _ why: HostUnasked) {
         change(number) { $0.notAsked = why }
     }
@@ -53,7 +57,7 @@ public struct HostErrands: Sendable, Equatable {
         case .ready: break
         case .crosses(let number, let crossing):
             change(number) { $0.crossing = crossing }
-            names[crossing] = inSight.first { $0.crossing == crossing }?.shown
+            if let shown = inSight.first(where: { $0.crossing == crossing })?.shown { names[crossing] = shown }
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
@@ -78,14 +82,14 @@ public struct HostErrands: Sendable, Equatable {
 }
 
 extension HostRequest {
-    var isMove: Bool {
+    public var isMove: Bool {
         switch self {
         case .sendAway, .bringHere: true
         default: false
         }
     }
 
-    var isLook: Bool {
+    public var isLook: Bool {
         switch self {
         case .agents, .crossings: true
         default: false

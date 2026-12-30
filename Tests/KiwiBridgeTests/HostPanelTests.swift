@@ -147,6 +147,45 @@ struct HostPanelTests {
         #expect(model.lookProblems[computer.machine] == nil && height() == before)
     }
 
+    @Test("depois de reabrir, o aviso vai buscar os nomes às mudanças guardadas, uma vez")
+    func theWarningLearnsItsNames() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        #expect(model.warnings.first?.text.contains("um agente") == true)
+        try await asked(desk, 1)
+        let landing = #"{"name":"docs-1","preset":"builder"}"#
+        let left = #"{"skipsPermissions":false,"readsOutside":false}"#
+        let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
+        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0}}"#
+        let ended = try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8))
+        model.hear(.news(errand: 1, .ended(ended)))
+        #expect(model.warnings.first?.text.contains("docs-1") == true && model.withoutComputer.isEmpty)
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        try await Task.sleep(for: .milliseconds(50))
+        try await asked(desk, 1)
+    }
+
+    @Test("sem computadores juntados, o bridge-host nunca abre")
+    func nothingOpensWithoutAList() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-host-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mark = folder.appending(path: "aberto")
+        let program = folder.appending(path: "bridge-host")
+        try Data("#!/bin/sh\n/usr/bin/touch '\(mark.path)'\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        #expect(HostModel.here(in: folder, program: nil, phrases: phrases) == nil)
+        let without = try #require(HostModel.here(in: folder, program: program, phrases: phrases))
+        without.start()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!FileManager.default.fileExists(atPath: mark.path))
+        try Data("{}".utf8).write(to: folder.appending(path: "computers.json"))
+        let with = try #require(HostModel.here(in: folder, program: program, phrases: phrases))
+        with.start()
+        try await until { FileManager.default.fileExists(atPath: mark.path) }
+    }
+
     @Test("um fim que deixa algo por resolver não leva visto verde")
     func onlyACleanEndIsGood() {
         func isGood(_ ended: HostEnded) -> Bool {

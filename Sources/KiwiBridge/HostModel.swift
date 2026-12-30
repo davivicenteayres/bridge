@@ -27,10 +27,34 @@ struct HostWarning: Equatable, Identifiable {
     private var drafts: [HostMachine: [String: String]] = [:]
     private var lookAgain: Set<HostMachine> = []
     private var isDown = false
+    private var following: Task<Void, Never>?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
         self.desk = desk
         self.phrases = phrases
+    }
+
+    static let another = "outro computador"
+
+    static func here(
+        in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
+        program: URL? = Bundle.main.url(forAuxiliaryExecutable: "bridge-host"),
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+    ) -> HostModel? {
+        guard let program, let phrases else { return nil }
+        let asker = Asker()
+        let keys = HostChipKeys { box in await asker.model?.reason(box) }
+        let keeper = HostKeeper(
+            list: { HostList.read(in: folder) },
+            open: { HostTalk.open(program, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
+        let model = HostModel(desk: keeper, phrases: phrases)
+        asker.model = model
+        return model
+    }
+
+    func start() {
+        guard following == nil else { return }
+        following = Task { await follow() }
     }
 
     func follow() async {
@@ -39,14 +63,14 @@ struct HostWarning: Equatable, Identifiable {
     }
 
     func errands(with machine: HostMachine) -> [HostErrand] {
-        errands.inSight.filter { $0.request.machine == machine && !isLook($0) }
+        errands.inSight.filter { $0.request.machine == machine && !$0.request.isLook }
     }
 
-    var withoutComputer: [HostErrand] { errands.inSight.filter { $0.request.machine == nil && !isLook($0) } }
+    var withoutComputer: [HostErrand] { errands.inSight.filter { $0.request.machine == nil && !$0.request.isLook } }
 
     var warnings: [HostWarning] {
         errands.warnings.map {
-            HostWarning(id: $0.crossing, text: phrases.twoAwake($0.shown ?? HostShown(agent: "", there: "outro computador")))
+            HostWarning(id: $0.crossing, text: phrases.twoAwake($0.shown ?? HostShown(agent: "um agente", there: Self.another)))
         }
     }
 
@@ -109,7 +133,9 @@ struct HostWarning: Equatable, Identifiable {
         case .ready:
             isDown = false
             if let watched { look(at: watched) }
-        case .settled: if let watched { lookAnew(at: watched) }
+        case .settled:
+            if let watched { lookAnew(at: watched) }
+            if errands.warnings.contains(where: { $0.shown == nil }) { askNames() }
         default: break
         }
         guard case .news(let number, .ended) = event, let errand = errands.inSight.first(where: { $0.number == number }),
@@ -122,14 +148,24 @@ struct HostWarning: Equatable, Identifiable {
         if looking.contains(computer.machine) { lookAgain.insert(computer.machine) } else { look(at: computer) }
     }
 
+    private func askNames() {
+        guard !errands.inSight.contains(where: { $0.request == .crossings }) else { return }
+        ask(.crossings, HostShown(agent: "", there: Self.another))
+    }
+
     private func closeLooks() {
-        for errand in errands.inSight where isLook(errand) && errand.isOver {
+        for errand in errands.inSight where errand.request.isLook && errand.isOver {
             if let machine = errand.request.machine {
                 if case .done(.agents(let list)) = errand.ended {
                     lists[machine] = list
                     lookProblems[machine] = nil
                 } else {
                     lookProblems[machine] = line(errand)
+                }
+            }
+            if case .crossings(let known) = errand.ended {
+                for crossing in known.known {
+                    errands.name(crossing.id, HostShown(agent: crossing.landing?.name ?? "um agente", there: Self.another))
                 }
             }
             errands.dismiss(errand.number)
@@ -139,8 +175,8 @@ struct HostWarning: Equatable, Identifiable {
             }
         }
     }
+}
 
-    private func isLook(_ errand: HostErrand) -> Bool {
-        if case .agents = errand.request { true } else { false }
-    }
+@MainActor private final class Asker {
+    weak var model: HostModel?
 }
