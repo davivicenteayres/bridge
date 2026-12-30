@@ -107,6 +107,7 @@ public enum Joining: Equatable, Sendable {
         case .mac: "Mac"
         case .windows: "Windows"
         case .linux: "Linux"
+        case .unknown: "computador de outro tipo"
         }
     }
 
@@ -149,6 +150,7 @@ public enum Joining: Equatable, Sendable {
             Failure(
                 "As pontes daqui são de outra conta",
                 ["Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."], first: .account)
+        case .needsUpdate: Failure("A Bridge daqui é antiga", ["Nada foi ligado. Atualize a Bridge e tente de novo."], first: .close)
         case .notInAnAccount: Failure("Entre na conta primeiro", ["Os dois computadores precisam da mesma conta."], first: .account)
         default: Failure("Não deu para juntar", ["Nada foi ligado. \(inBoth)"])
         }

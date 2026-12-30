@@ -282,6 +282,7 @@ async fn talk(
                     System::Mac => "um Mac",
                     System::Windows => "um Windows",
                     System::Linux => "um Linux",
+                    System::Unknown => "um computador",
                 };
                 screen.say(&format!("Encontrei {system} da sua conta."));
                 screen.say(&format!("Digite no outro computador este número: {number}"));

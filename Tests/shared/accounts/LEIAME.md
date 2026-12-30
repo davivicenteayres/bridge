@@ -19,11 +19,13 @@
 | 4xx sem um motivo que se leia | **Não se sabe,** como num 5xx. Pode vir de quem está no meio. |
 | 5xx, ou sem resposta | **Não se sabe.** O app nunca diz que não foi feito. |
 
-Em cada motivo, `app` é o que o app diz. O servidor só pode dizer os motivos desta lista: os que são só do app, como um número que não bate, não se aceitam dele.
+Em cada motivo, `app` é o que o app diz. O servidor só pode dizer os motivos desta lista: os que são só do app, como um número que não bate, não se aceitam dele. Um motivo fora da lista quer dizer que o app é antigo, e ele diz "Atualize a Bridge".
 
 ## As respostas boas
 
 O app ignora um campo a mais, em qualquer lugar. Recusa um campo em falta ou de outro tipo, menos os que estão em `mayMiss`, que podem faltar ou vir a `null`.
+
+`newer` tem palavras que o app ainda não conhece. Em `saysItIs`, lê-as como desconhecido e mostra o computador na mesma. O que ele manda é só `mac`, `windows` ou `linux`.
 
 ## A volta do navegador
 

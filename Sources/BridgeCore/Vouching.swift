@@ -111,7 +111,7 @@ public struct Vouching: Equatable, Sendable {
                     case .mac: "no Mac"
                     case .windows: "no Windows"
                     case .linux: "no Linux"
-                    case nil: "em outro computador seu"
+                    case .unknown, nil: "em outro computador seu"
                     }
                 }
             if !places.contains(place) { places.append(place) }

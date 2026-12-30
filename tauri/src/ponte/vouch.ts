@@ -112,7 +112,12 @@ export function nextOf(
 }
 
 const either = new Intl.ListFormat("pt-BR", { type: "disjunction" });
-const systems = { mac: "no Mac", windows: "no Windows", linux: "no Linux" } as const;
+const systems = {
+  mac: "no Mac",
+  windows: "no Windows",
+  linux: "no Linux",
+  unknown: "em outro computador seu",
+} as const;
 
 export function whereToVouch(
   by: readonly string[],

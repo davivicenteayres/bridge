@@ -233,7 +233,7 @@ async fn only_the_reasons_we_know_are_said() {
         ("saidNo", Why::SaidNo),
         ("providerBusy", Why::ProviderBusy),
         ("providerClosed", Why::ProviderClosed),
-        ("somethingNew", Why::Failed),
+        ("somethingNew", Why::NeedsUpdate),
     ] {
         let desk = desk(Box::new(|_, _| Some(Ok(json!({})))));
         let with = format!("failed={word}");
@@ -575,7 +575,7 @@ fn lost_login() -> Desk<Fake> {
 
 #[test]
 fn the_account_is_as_the_contract_says() {
-    use crate::client::tests::{reads, writes};
+    use crate::client::tests::{newer, reads, writes};
     let system = System::Linux;
     let proof = || Proof {
         pass: "08".repeat(32),
@@ -596,6 +596,9 @@ fn the_account_is_as_the_contract_says() {
         reads::<Ended>(action);
     }
     reads::<Seen>("account");
+    let [seen] = newer::<Seen>("account").try_into().unwrap();
+    let says: Vec<System> = seen.machines.iter().map(|it| it.says_it_is).collect();
+    assert_eq!(says, [System::Mac, System::Unknown, System::Unknown]);
     for action in ["login-give-up", "leave", "delete-cancel", "was-not-me"] {
         reads::<Nothing>(action);
     }

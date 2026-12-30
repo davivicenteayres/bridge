@@ -336,15 +336,16 @@ fn every_kind_of_answer_it_gives_is_compared_with_the_contract() {
     let contract = contract();
     let answers = contract["answers"].as_array().unwrap();
     let never: Vec<_> = (0..answers.len()).filter(|it| !seen.contains(it)).collect();
-    let never: Vec<_> = never.iter().map(|it| &answers[*it]["body"]).collect();
-    let empty = never
+    let never: Vec<Value> = never
         .iter()
-        .filter(|it| it.as_str().unwrap().contains("null"));
-    assert_eq!(empty.count() + 1, never.len(), "{never:?}");
-    assert!(
-        never.contains(&&json!(r#"{"state":"notYet"}"#)),
-        "{never:?}"
-    );
+        .map(|it| serde_json::from_str(answers[*it]["body"].as_str().unwrap()).unwrap())
+        .collect();
+    let [waits, nameless, ownerless] = never.as_slice() else {
+        panic!("{never:?}");
+    };
+    assert_eq!(*waits, json!({"state": "notYet"}));
+    assert_eq!(nameless["profile"], json!({"name": null, "photo": null}));
+    assert_eq!(ownerless["hasNoOwner"], true);
 }
 
 #[tokio::test]

@@ -89,6 +89,7 @@ public struct AccountProfile: Sendable {
         case .mac: "Diz ser um Mac. "
         case .windows: "Diz ser um Windows. "
         case .linux: "Diz ser um Linux. "
+        case .unknown: ""
         }
     }
 
@@ -170,6 +171,7 @@ public struct AccountProfile: Sendable {
         case .noPower: "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta."
         case .notThere: "Ele não está mais na conta."
         case .forgotten: "Ele já foi esquecido."
+        case .needsUpdate: "Atualize a Bridge e tente de novo."
         case .mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar."
         case .noServer: "Sem ligação com o servidor. Confira a internet e tente de novo."
         case .noAnswer: "O servidor não respondeu. Tente de novo."
@@ -207,6 +209,7 @@ public struct LoginFailure: Sendable, Equatable {
         case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
         case .said(.providerClosed): return ["A entrada com o \(site) ainda não está disponível. Use a outra opção."]
         case .said(.notOpenYet): return ["A Bridge ainda não está aberta a novas contas."]
+        case .said(.needsUpdate): return ["Atualize a Bridge e tente de novo."]
         case .said(.expired): return ["O login passou do tempo. Tente de novo."]
         case .said(.inAnotherAccount): return ["Este computador ainda está ligado a outra conta. Entre com ela, ou troque de conta."]
         case .said(.noServer): return ["Sem ligação com o servidor. Confira a internet e tente de novo."]

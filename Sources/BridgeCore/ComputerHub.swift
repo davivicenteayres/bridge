@@ -87,13 +87,13 @@ public enum ComputerHub {
         case .mac: "Um Mac"
         case .windows: "Um Windows"
         case .linux: "Um Linux"
-        case nil: "Outro computador"
+        case .unknown, nil: "Outro computador"
         }
     }
 
     private static func drawn(_ system: HostAccount.System?) -> Machine {
         switch system {
-        case .mac, nil: .note
+        case .mac, .unknown, nil: .note
         case .windows: .desk
         case .linux: .server
         }

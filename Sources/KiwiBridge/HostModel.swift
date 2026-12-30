@@ -15,7 +15,7 @@ extension HostComputer: Identifiable {
         case .mac: "laptopcomputer"
         case .windows: "pc"
         case .linux: "server.rack"
-        case nil: "desktopcomputer"
+        case .unknown, nil: "desktopcomputer"
         }
     }
 }

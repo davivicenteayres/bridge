@@ -3,7 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
-import { deletingWords, markedOf, notToldLine, rowsOf } from "./profile.ts";
+import {
+  deletingWords,
+  loginLines,
+  markedOf,
+  notToldLine,
+  refusalLine,
+  rowsOf,
+} from "./profile.ts";
 
 const now = new Date(2026, 11, 30, 15, 0);
 const at = (...when: [number, number, number, number]) => new Date(2026, ...when).getTime() / 1000;
@@ -85,6 +92,19 @@ test("each computer says how it stands, and only a stranger can be taken out", (
     ["Outro computador", "sem ponte", true],
   ]);
   expect(rows[2]?.line).toBe("Diz ser um Mac. Entrou hoje, 14:20");
+});
+
+test("a kind of computer we do not know yet is shown and can be taken out", () => {
+  const newer = machine(9, { machine: null, saysItIs: "unknown", since: at(11, 30, 14, 20) });
+  const [row] = rowsOf(account({ machines: [newer, you] }), known, "windows", now);
+  expect([row?.name, row?.line]).toEqual(["Outro computador", "Entrou hoje, 14:20"]);
+  expect(row?.mayRemove).toBe(true);
+});
+
+test("a no this Bridge does not know asks for a newer one", () => {
+  const update = "Atualize a Bridge e tente de novo.";
+  expect(refusalLine({ kind: "wasNotMe", why: "needsUpdate" })).toBe(update);
+  expect(loginLines({ why: "needsUpdate", times: 2 }, "github")).toEqual([update]);
 });
 
 test("one linked only through another computer never says it has a bridge, and is not taken out", () => {

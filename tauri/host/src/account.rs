@@ -105,6 +105,7 @@ pub enum Why {
     TooManyTries,
     NoKey,
     NotOpenYet,
+    NeedsUpdate,
     Failed,
 }
 
@@ -578,7 +579,11 @@ fn why_of(word: &str) -> Why {
         "twoOthers" => Why::TwoOthers,
         "onlyReceives" => Why::OnlyReceives,
         "notOpenYet" => Why::NotOpenYet,
-        _ => Why::Failed,
+        "badBody" | "badPort" | "badNonce" | "badSignature" | "broken" | "disk" | "joinNotOpen"
+        | "neverHadABridge" | "noAddress" | "noBridge" | "noRandom" | "notSigned"
+        | "notWhatWasSaid" | "oldNonce" | "outOfTurn" | "tooManyNotices" | "tooSoon"
+        | "unknownAction" | "unknownLogin" | "unreadable" | "usedNonce" => Why::Failed,
+        _ => Why::NeedsUpdate,
     }
 }
 

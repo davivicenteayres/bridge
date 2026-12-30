@@ -50,8 +50,14 @@ export const aSystem: Record<System, string> = {
   mac: "Um Mac",
   windows: "Um Windows",
   linux: "Um Linux",
+  unknown: "Outro computador",
 };
-const machineOf: Record<System, Machine> = { mac: "note", windows: "desk", linux: "server" };
+const machineOf: Record<System, Machine> = {
+  mac: "note",
+  windows: "desk",
+  linux: "server",
+  unknown: "note",
+};
 
 export const drawnAs = (system: System | null): Machine =>
   system === null ? "note" : machineOf[system];

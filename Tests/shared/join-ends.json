@@ -343,6 +343,16 @@
     "second": "again"
   },
   {
+    "here": "mac",
+    "why": "needsUpdate",
+    "title": "A Bridge daqui é antiga",
+    "lines": [
+      "Nada foi ligado. Atualize a Bridge e tente de novo."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
     "here": "windows",
     "why": "wrongNumberThere",
     "title": "O número digitado no outro não é este. Nada foi ligado.",
@@ -362,5 +372,15 @@
     ],
     "first": "close",
     "second": "again"
+  },
+  {
+    "here": "windows",
+    "why": "needsUpdate",
+    "title": "A Bridge daqui é antiga",
+    "lines": [
+      "Nada foi ligado. Atualize a Bridge e tente de novo."
+    ],
+    "first": "close",
+    "second": null
   }
 ]

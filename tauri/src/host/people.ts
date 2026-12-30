@@ -2,7 +2,7 @@ import { isPhoto, type PhotoKind } from "../profile/photo.ts";
 import { among, count, fields, flag, list, one, refuse, text } from "./words.ts";
 
 export type Provider = "github" | "google";
-export type System = "mac" | "windows" | "linux";
+export type System = "mac" | "windows" | "linux" | "unknown";
 
 export type AccountRequest =
   | { kind: "login"; with: Provider }
@@ -75,7 +75,7 @@ export type VouchAsked = {
   answered: boolean;
 };
 
-const systems = ["mac", "windows", "linux"] as const;
+const systems = ["mac", "windows", "linux", "unknown"] as const;
 
 const accountWhys = [
   "noServer",
@@ -114,6 +114,7 @@ const accountWhys = [
   "tooManyTries",
   "noKey",
   "notOpenYet",
+  "needsUpdate",
   "failed",
 ] as const;
 export type AccountWhy = (typeof accountWhys)[number];

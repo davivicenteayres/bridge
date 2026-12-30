@@ -203,6 +203,7 @@ struct ProfileView: View {
         case .mac: "laptopcomputer"
         case .windows: "pc"
         case .linux: "server.rack"
+        case .unknown: "desktopcomputer"
         }
     }
 }

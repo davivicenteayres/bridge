@@ -176,7 +176,7 @@ test("back from the tray, the time left is the real one, not where it stopped", 
 });
 
 test("both apps say the same at every end", () => {
-  expect(joinEnds.length).toBe(36);
+  expect(joinEnds.length).toBe(38);
   for (const { here, why, ...said } of joinEnds) {
     const computer = here === "mac" ? "mac" : "windows";
     const read = readAccountNews({ ended: { notDone: why } });

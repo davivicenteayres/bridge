@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 79 && shared.others.count == 27)
+        #expect(news.count == 81 && shared.others.count == 27)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -240,7 +240,7 @@ extension HostTalk {
         let big: [HostNews] = [nil, 1_801_440_000].map { .isBig(HostBig(bytes: 94_371_841, slowUntil: $0)) }
         let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
         #expect(
-            Array(news[70...]) == big + [
+            Array(news[70..<79]) == big + [
                 .leavesSeat(HostSeat(channel: "docs", handle: "b1", release: "kiwi -c docs --as b1 seat release --stale --force")),
                 .ordersClaude(
                     HostOrdersAsked(
@@ -258,6 +258,12 @@ extension HostTalk {
                             through: [there]))),
                 .ended(.moved(.stayed(.noAnswer))), .ended(.notDone(.providerClosed)), .ended(.moved(.stayed(.boxFailed))), .ended(.boxFailed),
             ])
+        #expect(news[79] == .ended(.notDone(.needsUpdate)))
+        guard case .met(let newer) = news[80] else {
+            Issue.record("the unknown one is not read")
+            return
+        }
+        #expect(newer.with.saysItIs == .unknown && Joining.system(of: newer) == "computador de outro tipo")
         let you = shared.others.compactMap { line in
             if case .you(let you) = line { you } else { nil }
         }

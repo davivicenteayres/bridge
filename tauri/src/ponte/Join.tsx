@@ -75,7 +75,11 @@ export function Left({ endsAt }: { endsAt: number }) {
 function Numbers({ met, endsAt, acts }: { met: Met; endsAt: number; acts: JoinActs }) {
   const [typed, setTyped] = useState("");
   const [opened] = useState(() => new Date());
-  const other = nameOf({ name: null, system: met.with.saysItIs }).replace("Um ", "");
+  const system = met.with.saysItIs;
+  const other =
+    system === "unknown"
+      ? "computador de outro tipo"
+      : nameOf({ name: null, system }).replace("Um ", "");
   return (
     <form
       className="join-step"

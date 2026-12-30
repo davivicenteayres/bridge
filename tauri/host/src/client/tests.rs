@@ -115,7 +115,7 @@ async fn the_server_cannot_say_what_only_this_app_may_say() {
         "noAnswer",
     ] {
         let told = told(409, word).await;
-        assert_eq!(told, json!({ "notDone": "failed" }), "{word}");
+        assert_eq!(told, json!({ "notDone": "needsUpdate" }), "{word}");
     }
 }
 
@@ -180,6 +180,30 @@ pub(crate) fn reads<T: DeserializeOwned>(action: &str) {
         }
     }
     assert!(count > 0, "{action}");
+}
+
+pub(crate) fn newer<T: DeserializeOwned>(action: &str) -> Vec<T> {
+    let contract = contract();
+    let answers = contract["newer"].as_array().unwrap().iter();
+    let ours = answers.filter(|it| it["actions"].as_array().unwrap().contains(&json!(action)));
+    ours.map(|it| serde_json::from_str(it["body"].as_str().unwrap()).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_system_we_do_not_know_yet_is_still_shown() {
+    let read = newer::<Joining>("join-next");
+    assert_eq!(read.len(), 3);
+    for one in read {
+        let shown = match one {
+            Joining::Waiting => Vec::new(),
+            Joining::TwoOthers { others } => others,
+            Joining::Met { with, .. } => vec![with],
+        };
+        assert!(!shown.is_empty());
+        assert!(shown.iter().all(|it| it.says_it_is == System::Unknown));
+    }
+    assert_ne!(System::here(), System::Unknown, "we never say it");
 }
 
 #[test]

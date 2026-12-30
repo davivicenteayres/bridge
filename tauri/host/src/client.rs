@@ -86,6 +86,8 @@ pub enum System {
     Mac,
     Windows,
     Linux,
+    #[serde(other)]
+    Unknown,
 }
 
 impl System {

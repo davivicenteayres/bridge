@@ -66,7 +66,7 @@ export function rowsOf(
       ? entered.replace("entrou", "entrou por código, no terminal,")
       : entered;
     const says =
-      name === null
+      name === null && machine.saysItIs !== "unknown"
         ? `Diz ser ${aSystem[machine.saysItIs].toLowerCase().replace(/(mac|windows|linux)/, capital)}. `
         : "";
     return {
@@ -175,6 +175,7 @@ const refusals: Partial<Record<AccountWhy, string>> = {
     "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta.",
   notThere: "Ele não está mais na conta.",
   forgotten: "Ele já foi esquecido.",
+  needsUpdate: "Atualize a Bridge e tente de novo.",
   mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar.",
   noServer: "Sem ligação com o servidor. Confira a internet e tente de novo.",
   noAnswer: "O servidor não respondeu. Tente de novo.",
@@ -190,6 +191,7 @@ export const refusalLine = ({ kind, why }: Refused): string =>
       : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
 
 const loginWhys: Partial<Record<LoginFailure["why"], string>> = {
+  needsUpdate: "Atualize a Bridge e tente de novo.",
   notOpenYet: "A Bridge ainda não está aberta a novas contas.",
   expired: "O login passou do tempo. Tente de novo.",
   inAnotherAccount:

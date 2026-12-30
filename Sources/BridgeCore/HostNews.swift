@@ -293,12 +293,12 @@ public enum HostAccountWhy: String, Sendable, Decodable {
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, wrongNumberThere, otherStopped, incomplete, notAccepted
-    case moving, forgottenHere, needsAVouch, notVouched, answeredElsewhere, tooManyTries, noKey, notOpenYet, failed
+    case moving, forgottenHere, needsAVouch, notVouched, answeredElsewhere, tooManyTries, noKey, notOpenYet, needsUpdate, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {
     public enum System: String, Sendable, Decodable {
-        case mac, windows, linux
+        case mac, windows, linux, unknown
     }
 
     public struct Deletion: Sendable, Equatable, Decodable {

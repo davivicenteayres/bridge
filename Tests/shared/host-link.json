@@ -1666,6 +1666,33 @@
      "ended": "boxFailed"
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "needsUpdate"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "met": {
+      "number": "042917",
+      "secondsLeft": 300,
+      "with": {
+       "number": 2,
+       "since": 5,
+       "saysItIs": "unknown",
+       "enteredByCode": true
+      }
+     }
+    }
+   }
   }
  ],
  "others": [

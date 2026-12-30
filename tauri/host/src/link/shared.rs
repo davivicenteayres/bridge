@@ -541,6 +541,18 @@ fn news() -> Vec<News> {
     news.push(News::Ended(Ended::OfAccount(closed)));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::BoxFailed))));
     news.push(News::Ended(Ended::BoxFailed));
+    let old = Done::NotDone(account::Why::NeedsUpdate);
+    news.push(News::Ended(Ended::OfAccount(old)));
+    news.push(News::Met {
+        number: "042917".to_owned(),
+        seconds_left: 300,
+        with: Short {
+            number: 2,
+            since: 5,
+            says_it_is: System::Unknown,
+            entered_by_code: true,
+        },
+    });
     news
 }
 

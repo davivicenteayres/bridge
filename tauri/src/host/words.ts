@@ -57,7 +57,7 @@ export type KeptAside = {
   folder: string;
   commit: string;
 };
-export type HostSystem = "mac" | "windows" | "linux";
+export type HostSystem = "mac" | "windows" | "linux" | "unknown";
 export type HostListed = {
   machine: string;
   name: string | null;
@@ -478,7 +478,10 @@ export function readComputers(value: unknown): HostListed[] {
     return {
       machine: text(read["machine"]),
       name: orNull(text, read["name"]),
-      system: orNull((system) => among(["mac", "windows", "linux"], system), read["system"]),
+      system: orNull(
+        (system) => among(["mac", "windows", "linux", "unknown"], system),
+        read["system"],
+      ),
       controls: flag(read["controls"]),
       waiting: flag(read["waiting"]),
       vouched: list(read["vouched"]).map(text),
