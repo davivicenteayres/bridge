@@ -49,7 +49,20 @@ impl AccountKey {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Browser,
+    Code,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Controls,
+    Receives,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
+    OnlyReceives,
     InAnotherAccount,
     TooManyMachines,
     TooManyToday,
@@ -63,6 +76,7 @@ pub enum Refused {
 struct Kept {
     account: Account,
     out: BTreeSet<Identity>,
+    by_code: BTreeSet<Identity>,
     entries: Vec<u64>,
 }
 
@@ -122,7 +136,13 @@ impl Book {
         self.unreadable.len()
     }
 
-    pub fn enter(&mut self, into: AccountId, machine: Identity, now: u64) -> Result<(), Refused> {
+    pub fn enter(
+        &mut self,
+        into: AccountId,
+        machine: Identity,
+        way: Way,
+        now: u64,
+    ) -> Result<(), Refused> {
         self.settle(into)?;
         if self.unreadable.contains(&into) {
             return Err(Refused::Unreadable);
@@ -132,7 +152,9 @@ impl Book {
         }
         let mut kept = self.accounts.get(&into).cloned().unwrap_or_default();
         if kept.account.has(machine) {
-            if !kept.out.remove(&machine) {
+            let was_out = kept.out.remove(&machine);
+            let was_by_code = way == Way::Browser && kept.by_code.remove(&machine);
+            if !was_out && !was_by_code {
                 return Ok(());
             }
             return self.write(into, kept);
@@ -148,6 +170,9 @@ impl Book {
         }
         kept.entries.push(now);
         kept.account.enter(machine);
+        if way == Way::Code {
+            kept.by_code.insert(machine);
+        }
         self.write(into, kept)
     }
 
@@ -164,6 +189,22 @@ impl Book {
         let mut kept = kept.clone();
         kept.out.insert(machine);
         self.write(home, kept)
+    }
+
+    pub fn entered_by_code(&self, machine: Identity) -> bool {
+        let kept = self.kept_of(machine);
+        kept.is_some_and(|(_, kept)| kept.by_code.contains(&machine))
+    }
+
+    pub fn may_join_as(&self, machine: Identity, role: Role) -> Result<(), Refused> {
+        let account = self.account_of(machine).filter(|_| self.is_in(machine));
+        if !account.is_some_and(|account| account.may_join(machine)) {
+            return Err(Refused::NotThere);
+        }
+        if role == Role::Controls && self.entered_by_code(machine) {
+            return Err(Refused::OnlyReceives);
+        }
+        Ok(())
     }
 
     pub fn account_of(&self, machine: Identity) -> Option<&Account> {
@@ -184,6 +225,7 @@ impl Book {
         let done = act(&mut kept.account);
         if done.is_ok() {
             kept.out.retain(|machine| kept.account.has(*machine));
+            kept.by_code.retain(|machine| kept.account.has(*machine));
             self.write(home, kept)?;
         }
         Ok(done)

@@ -9,6 +9,7 @@ macro_rules! shows_only_its_name {
 }
 
 pub mod book;
+pub mod codes;
 pub mod groups;
 pub mod login;
 pub mod request;
