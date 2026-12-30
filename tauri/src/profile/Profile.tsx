@@ -445,7 +445,7 @@ export function Profile({
       {marked || account.hasNoOwner ? null : (
         <Line
           title="Apagar a conta"
-          says="Tira do nosso servidor tudo o que ele guarda da sua conta."
+          says="Tira do nosso servidor tudo o que ele guarda da sua conta. Fica só um número sem nome, por 30 dias, para avisar os seus computadores."
         >
           <button
             type="button"

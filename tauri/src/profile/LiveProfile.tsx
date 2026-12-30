@@ -67,6 +67,7 @@ export function Enter({
       )}
       <Glass className="card profile-alert" label="Entre na sua conta">
         <h2>Entre com a mesma conta em todos os seus computadores, e eles se encontram.</h2>
+        <p>Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.</p>
         {login ? <LoginSays login={login} /> : null}
         <div className="profile-buttons">
           {isGoing ? (

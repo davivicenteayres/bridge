@@ -40,6 +40,7 @@ struct EnterView: View {
             }
             card {
                 Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
+                Text("Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.")
                 ForEach(login.map(Self.says) ?? [], id: \.self) { Text($0) }
                 HStack(spacing: 8) {
                     if login == nil || failure != nil {

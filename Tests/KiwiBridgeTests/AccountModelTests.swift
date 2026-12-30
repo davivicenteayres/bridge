@@ -289,12 +289,24 @@ struct AccountModelTests {
         #expect(went == ["perfil"])
     }
 
-    @Test("a porta é só de quem nunca usou a Bridge")
+    @Test("a porta é só de quem nunca usou a Bridge, e quem deixou para depois vê o filme ao entrar")
     func onlyTheNew() {
-        #expect(FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: false))
-        #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: true, isIntroduced: false))
-        #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: true))
-        #expect(!FirstAccount.isWanted(isDemo: true, hasAnswered: false, isIntroduced: false))
+        func wanted(demo: Bool = false, answered: Bool = false, introduced: Bool = false, owed: Bool = false, isIn: Bool = false) -> Bool {
+            FirstAccount.isWanted(isDemo: demo, hasAnswered: answered, isIntroduced: introduced, isOwed: owed, isIn: isIn)
+        }
+        #expect(wanted() && wanted(isIn: true))
+        #expect(!wanted(answered: true) && !wanted(answered: true, isIn: true) && !wanted(introduced: true) && !wanted(demo: true))
+        #expect(!wanted(owed: true) && !wanted(answered: true, owed: true))
+        #expect(wanted(answered: true, introduced: true, owed: true, isIn: true) && !wanted(demo: true, owed: true, isIn: true))
+    }
+
+    @Test("Entrar depois só aparece quando a falha não é da pessoa")
+    func mayEnterLater() {
+        for why in [HostAccountWhy.noServer, .noAnswer, .notOpenYet] { #expect(LoginFailure(why: .said(why), times: 1).mayEnterLater) }
+        for why in [HostAccountWhy.saidNo, .notAllowed, .expired, .providerNoAnswer, .inAnotherAccount] {
+            #expect(!LoginFailure(why: .said(why), times: 3).mayEnterLater)
+        }
+        #expect(!LoginFailure(why: .lost, times: 1).mayEnterLater && LoginFailure(why: .lost, times: 2).mayEnterLater)
     }
 
     @Test("a foto da conta é aberta aqui, e a resposta volta sempre, mesmo quando não abre")

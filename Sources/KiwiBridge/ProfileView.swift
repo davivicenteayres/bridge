@@ -94,6 +94,9 @@ struct ProfileView: View {
     var problem: String?
     var busy: String?
     @State private var ask: ProfileAsk?
+    private static let deleting =
+        "Tira do nosso servidor tudo o que ele guarda da sua conta."
+        + " Fica só um número sem nome, por 30 dias, para avisar os seus computadores."
 
     init(profile: AccountProfile, acts: ProfileActs, problem: String? = nil, busy: String? = nil, ask: ProfileAsk? = nil) {
         self.profile = profile
@@ -128,7 +131,7 @@ struct ProfileView: View {
             }
             SettingsCard("Computadores nesta conta") { ForEach(profile.rows) { row($0) } }
             if profile.marked == nil, !profile.account.hasNoOwner {
-                line("Apagar a conta", "Tira do nosso servidor tudo o que ele guarda da sua conta.") { delete("Apagar…") }
+                line("Apagar a conta", Self.deleting) { delete("Apagar…") }
             }
         }
         .preference(key: QuietFooter.self, value: true)
