@@ -294,6 +294,8 @@ fn a_signature_made_by_the_secure_enclave_is_understood() {
 fn only_an_order_text_is_ever_signed_by_a_chip() {
     let text = signed_text(MAC, HOST, Action::See, "", &Base64Bytes([7; 32]));
     assert!(is_order_text(&text));
+    assert!(is_order_text("kiwibridge-host-forget-v1\nfrom:a\n"));
+    assert!(!is_order_text("kiwibridge-host-join-v1\nfrom:a\n"));
     for other in [
         "",
         "see",

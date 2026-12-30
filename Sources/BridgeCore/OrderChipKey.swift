@@ -11,6 +11,7 @@ public enum OrderChipError: Error, Equatable {
 
 public struct OrderChipKey: Sendable {
     public static let header = "kiwibridge-host-order-v1\n"
+    public static let forgetHeader = "kiwibridge-host-forget-v1\n"
     public static let maxBytes = 4096
 
     private let key: SecureEnclave.P256.Signing.PrivateKey
@@ -48,6 +49,6 @@ public struct OrderChipKey: Sendable {
     }
 
     static func isOrder(_ text: String) -> Bool {
-        text.utf8.count <= maxBytes && text.utf8.starts(with: header.utf8)
+        text.utf8.count <= maxBytes && [header, forgetHeader].contains { text.utf8.starts(with: $0.utf8) }
     }
 }

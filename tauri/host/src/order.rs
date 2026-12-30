@@ -8,6 +8,7 @@ use crate::confirm::Confirmation;
 use crate::peers::{MachineId, OrderKey};
 
 pub const HEADER: &str = "kiwibridge-host-order-v1";
+pub const FORGET_HEADER: &str = "kiwibridge-host-forget-v1";
 pub const MAX_ORDER_BYTES: usize = 32 * 1024;
 pub const MAX_SIGNED_BYTES: usize = 4096;
 
@@ -82,9 +83,10 @@ impl Order {
 
 pub fn is_order_text(text: &str) -> bool {
     text.len() <= MAX_SIGNED_BYTES
-        && text
-            .strip_prefix(HEADER)
-            .is_some_and(|rest| rest.starts_with('\n'))
+        && [HEADER, FORGET_HEADER].iter().any(|header| {
+            text.strip_prefix(header)
+                .is_some_and(|rest| rest.starts_with('\n'))
+        })
 }
 
 pub fn signed_text(

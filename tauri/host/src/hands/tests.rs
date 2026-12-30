@@ -338,6 +338,7 @@ async fn nothing_outside_the_lists_of_this_computer_is_opened() {
 }
 
 struct Linux {
+    agent: String,
     status: Arc<StdMutex<&'static str>>,
     runner: Arc<FakeRunner>,
     hands: CoreHands,
@@ -346,6 +347,10 @@ struct Linux {
 
 impl Linux {
     fn new(status: &'static str, comes_back: bool) -> Self {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let agent = format!("4c86d518-b982-4015-a022-{number:012x}");
+        let listed = agent.clone();
         let status = Arc::new(StdMutex::new(status));
         let now = Arc::clone(&status);
         let runner = Arc::new(FakeRunner::new(move |call: &Call| {
@@ -358,7 +363,7 @@ impl Linux {
                     format!(r#""pid":4242,"status":"{now}","#)
                 };
                 return CommandResult::success(format!(
-                    r#"[{{{alive}"id":"4c86d518","cwd":"/home/dev/x","kind":"background","startedAt":3,"sessionId":"{WORKING}","state":"done"}}]"#
+                    r#"[{{{alive}"id":"4c86d518","cwd":"/home/dev/x","kind":"background","startedAt":3,"sessionId":"{listed}","state":"done"}}]"#
                 ));
             }
             if has("stop") {
@@ -383,6 +388,7 @@ impl Linux {
             true,
         );
         Self {
+            agent,
             status,
             runner,
             hands,
@@ -391,7 +397,7 @@ impl Linux {
     }
 
     async fn say(&self, text: &str) -> Outcome {
-        let data = serde_json::json!({"agent": WORKING, "text": text}).to_string();
+        let data = serde_json::json!({"agent": self.agent, "text": text}).to_string();
         self.hands.act(Action::Message, &data).await
     }
 
