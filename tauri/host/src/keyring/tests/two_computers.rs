@@ -774,9 +774,8 @@ fn moves_with_its_code(
     let landing = json!({"name": "docs-1", "preset": preset, "project": PROJECT});
     let send = json!({"sendAway": {"to": on, "agent": agent, "landing": landing, "code": sha}});
     let errand = home.wants(&send);
-    assert_eq!(asks_first(&mut home, errand).0, "ordersClaude");
-    home.tells(&json!({"goesOn": {"errand": errand}}));
-    let ended = home.news(errand, "ended");
+    let (word, ended) = asks_first(&mut home, errand);
+    assert_eq!(word, "ended", "{ended}");
     assert_eq!(ended["moved"]["arrived"], "awake", "{ended}");
     assert_eq!(home.agent("docs-1"), None);
     let there = server.place.root.join(PROJECT);
