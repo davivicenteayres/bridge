@@ -418,7 +418,7 @@ final class AppModel {
         case .success(let request):
             switch await service.startSession(request, on: computer, accepting: accepting) {
             case .success(let started):
-                if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id, skipPermissions: new.preset.skipPermissions) }
+                if !isDemo { OpenedPresets().remember(started, preset: new.preset) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
                 let opened = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."

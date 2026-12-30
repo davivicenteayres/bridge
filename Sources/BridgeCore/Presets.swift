@@ -48,8 +48,8 @@ public enum PresetEffort: String, Sendable, Codable, CaseIterable {
 public enum ReadOutsideTexts {
     public static let name = "Pode consultar arquivos fora da pasta"
     public static let on =
-        "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo fora da pasta continua pedindo. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos."
-    public static let off = "O agente pede antes de ler algo fora da pasta dele."
+        "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo fora da pasta continua pedindo. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos. Mudar aqui vale pros agentes abertos daqui em diante."
+    public static let off = "O agente pede antes de ler algo fora da pasta dele. Mudar aqui vale pros agentes abertos daqui em diante."
     public static let locked = "Com \"Agir sem pedir confirmação\" ligado, o agente já lê e muda arquivos de fora sem perguntar."
 
     public static func says(_ preset: Preset) -> String {

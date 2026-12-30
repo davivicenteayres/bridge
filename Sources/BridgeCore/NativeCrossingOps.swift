@@ -415,7 +415,7 @@ public struct NativeCrossingOps: CrossingOps {
             throw .failed(.startOnMac, "o Claude abriu uma cópia da conversa em vez de retomar a mesma")
         case .success(let started):
             if started.tookOptions, let preset = a.preset {
-                opened.remember(started.shortID, preset: preset.id, skipPermissions: preset.skipPermissions)
+                opened.remember(started, preset: preset)
             }
             return started.shortID
         }

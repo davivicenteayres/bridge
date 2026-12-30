@@ -54,8 +54,6 @@ fn problem(version: Option<Version>, computer: Computer) -> Option<String> {
 }
 
 impl Sessions {
-    /// The hook of "Pode consultar arquivos fora da pasta" only goes to a Claude Code that knows
-    /// its `if`: one that ignored that field would open every file of the computer.
     pub(super) async fn reading_checked(
         &self,
         arguments: &[String],

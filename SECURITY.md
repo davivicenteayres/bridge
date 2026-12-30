@@ -102,6 +102,8 @@ Como ela aceita: a Bridge **não** escreve no `~/.claude.json`. Ela abre um `cla
 **Consultar arquivos fora da pasta (T12791, spec #12753).** A caixinha do preset nasce desligada, e uma cópia do preset não a herda. Ligada, a Bridge põe no `--settings` do agente um hook `PreToolUse` de texto fixo, só para a ferramenta `Read` e só para a pasta do usuário (`"if": "Read(~/**)"`), que responde "pode". O que isso quer dizer:
 
 - **Abre qualquer arquivo da pasta do usuário, chaves também.** Procurar (`Grep`, `Glob`, `grep -r`), ler pelo terminal (`cat`) e mudar qualquer coisa de fora continuam pedindo, também no modo `acceptEdits`.
+- **Vale pros agentes abertos dali em diante.** Desligar a caixinha não tira a permissão de um agente que já abriu com ela, nem quando ele dorme e volta: o Claude Code guarda as opções dele. Pra tirar, encerre o agente e abra outro.
+- **Pedido vindo do Windows:** o cartão do Windows Hello diz no resumo que o agente "abre sem pedir qualquer arquivo da sua pasta de usuário no Mac, chaves também", ao abrir e ao mandar mensagem. Se o preset mudar entre o cartão e a abertura, o Mac recusa.
 - **As regras da pessoa ganham:** `deny`, `ask`, os hooks dela e o `blockReadsOutsideWorkingDirectories`.
 - **Um hook sozinho não vê atalhos.** Um atalho (symlink) dentro da pasta do usuário leva a leitura até onde ele aponta, mesmo fora dela, e um `git clone` pode trazer um. Um hook que olha o caminho escrito não percebe; uma regra `deny` ou `ask` para a pasta de destino percebe. Pasta que hoje só um hook guarda precisa também de uma regra antes de ligar a caixinha.
 - **Se o hook falha, o agente pede,** como com a caixinha desligada (`"onFailure": "continue"`).

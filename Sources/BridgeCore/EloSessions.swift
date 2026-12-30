@@ -140,9 +140,9 @@ public enum EloSessionRules {
         let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
         let name = start.name ?? SessionLaunch.suggestName(preset: preset, taken: SessionLaunch.usedNames(in: facts.sessions.sessions))
         if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
+        let power = "Preset: \(shown(preset.name))\(reach(skips: preset.skipPermissions, reads: preset.readOutside))"
         let summary = [
-            "Abrir um agente no Mac",
-            "Preset: \(shown(preset.name))" + (preset.skipPermissions ? " (age sem pedir confirmação)" : ""),
+            "Abrir um agente no Mac", power,
             place.summary,
             "Nome: \(name)",
             start.message.map { "Com mensagem inicial, de \($0.unicodeScalars.count) caracteres" } ?? "Sem mensagem inicial: o agente abre e espera",
@@ -150,7 +150,7 @@ public enum EloSessionRules {
         let new = NewSession(device: .mac, preset: preset, folder: place.folder, name: name, message: start.message ?? "")
         let signed = (start.name == nil ? [Elo.Line(chosenName, name)] : []) + (place.trust ? [trust] : [])
         let standard = start.project == nil ? place.folder : nil
-        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: signed, message: start.message, folder: standard)))
+        return .success(Planned(new: new, checked: Elo.Checked(summary: summary, signed: signed, message: start.message, folder: standard, holds: [power])))
     }
 
     struct Place {
@@ -183,12 +183,17 @@ public enum EloSessionRules {
     static let agentChanged = Elo.Failure(.notAllowed, "O agente mudou depois do pedido. Peça de novo.")
     static let notForMessages = Elo.Failure(.notAllowed, "Pelo Windows só dá pra mandar mensagem a um agente em segundo plano.")
 
+    static func reach(skips: Bool, reads: Bool) -> String {
+        if skips { return " (age sem pedir confirmação)" }
+        return reads ? " (abre sem pedir qualquer arquivo da sua pasta de usuário no Mac, chaves também)" : ""
+    }
+
     static func power(of session: BackgroundSession, facts: EloSessionFacts) -> String {
         let entry = session.sessionID.flatMap { facts.opened[String($0.prefix(OpenedPresets.idLength))] }
         let preset = facts.presets.first { $0.id == entry?.preset }.map { "Preset: \(shown($0.name))" }
         return switch entry?.skipPermissions {
-        case true?: preset.map { "\($0) (age sem pedir confirmação)" } ?? "Age sem pedir confirmação"
-        case false?: preset ?? "Pede confirmação antes de agir"
+        case true?: preset.map { $0 + reach(skips: true, reads: false) } ?? "Age sem pedir confirmação"
+        case false?: (preset ?? "Pede confirmação antes de agir") + reach(skips: false, reads: entry?.readOutside == true)
         case nil: "Não sei se ele pede confirmação antes de agir"
         }
     }
@@ -316,6 +321,7 @@ public struct LiveEloSessions: EloSessions {
             case .success(let value): planned = value
             }
             guard planned.checked.folder == approved.folder else { return .failure(EloSessionRules.standardMoved) }
+            guard planned.checked.holds == approved.holds else { return .failure(EloSessionRules.agentChanged) }
             if start.project == nil {
                 do {
                     guard try standard.ready() == planned.new.folder else { return .failure(EloSessionRules.standardMoved) }
@@ -331,7 +337,7 @@ public struct LiveEloSessions: EloSessions {
             case .success(let started):
                 if start.project != nil { used.remember(planned.new.folder, on: .mac) }
                 let note = started.withoutReading.map { "O agente \(started.name ?? started.shortID) abriu no Mac. \($0)" }
-                opened.remember(started.shortID, preset: planned.new.preset.id, skipPermissions: planned.new.preset.skipPermissions)
+                opened.remember(started, preset: planned.new.preset)
                 return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: note))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
             }

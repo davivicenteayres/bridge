@@ -1,7 +1,5 @@
 import Foundation
 
-/// The hook of "Pode consultar arquivos fora da pasta" only goes to a Claude Code that knows its
-/// `if`: one that ignored that field would open every file of the computer.
 enum ReadOutsideGate {
     static let oldest = [2, 1, 295]
 

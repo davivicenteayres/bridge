@@ -94,6 +94,38 @@ struct EloSessionsTests {
             ])
     }
 
+    @Test func theCardSaysThatAnAgentReadsOutsideItsFolder() throws {
+        let reads = "Preset: Builder (abre sem pedir qualquer arquivo da sua pasta de usuário no Mac, chaves também)"
+        for (skips, outside, line) in [
+            (false, true, reads), (false, false, "Preset: Builder"), (true, true, "Preset: Builder (age sem pedir confirmação)"),
+        ] {
+            var facts = F.facts()
+            for index in facts.presets.indices {
+                facts.presets[index].skipPermissions = skips
+                facts.presets[index].readOutside = outside
+            }
+            let checked = try EloSessionRules.start(F.start(), facts: facts).get().checked
+            #expect(checked.summary[1] == line && checked.holds == [line])
+            facts.opened = ["5af853de": OpenedPresets.Entry(preset: "builder", openedAt: 0, skipPermissions: skips, readOutside: outside)]
+            for index in facts.presets.indices { facts.presets[index].readOutside.toggle() }
+            let said = Elo.Said(session: F.running, message: "oi")
+            #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == line)
+        }
+    }
+
+    @Test func whatTheAgentWasOpenedWithIsWhatIsRemembered() throws {
+        let store = OpenedPresets(url: FileManager.default.temporaryDirectory.appending(path: "opened-\(UUID().uuidString).json"))
+        defer { try? FileManager.default.removeItem(at: store.url) }
+        var preset = F.openPreset
+        preset.readOutside = true
+        var started = StartedSession(shortID: "5af853de")
+        #expect(store.remember(started, preset: preset))
+        #expect(store.entries()["5af853de"]?.readOutside == true)
+        started.withoutReading = "versão antiga"
+        #expect(store.remember(started, preset: preset))
+        #expect(store.entries()["5af853de"]?.readOutside == false)
+    }
+
     @Test func aStartWithoutAProjectOpensInTheStandardFolderAndSignsTheTrust() throws {
         let planned = try EloSessionRules.start(F.start(project: nil), facts: F.facts()).get()
         #expect(planned.new.folder == F.standard)
