@@ -137,14 +137,15 @@ fn open_into(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
     Ok(())
 }
 
+#[cfg(unix)]
 pub fn new_folder(path: &Path) -> io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(path)
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new().mode(0o700).create(path)
+}
+
+#[cfg(not(unix))]
+pub fn new_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
 }
 
 pub fn new_file(path: &Path) -> io::Result<File> {
