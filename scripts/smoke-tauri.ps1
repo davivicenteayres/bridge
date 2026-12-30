@@ -1137,13 +1137,15 @@ if ($Demo) {
     }
   }
   $titles = [ordered]@{ agents = "Agentes"; bridge = "Ponte"; presets = "Presets"; requests = "Pedidos"; history = "Hist$([char]0xF3)rico"; settings = "Ajustes" }
+  $hiddenEdge = 8
   foreach ($section in $titles.Keys) {
     $narrow = Open-Bridge @("--demo", "--section", $section, "--demo-light", "--demo-text-size", "maximo")
     try {
       $page = Wait-Page $narrow { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "no texto Máximo, na aba '$section', antes de estreitar a janela"
       if (-not $page.Ready) { Fail-Page $page "no texto Máximo, a aba '$section' não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
       foreach ($wide in @(976, 900)) {
-        $box = Set-ShotFrame $narrow "no texto Máximo, na aba '$section' a $wide" $wide
+        $box = Set-ShotFrame $narrow "no texto Máximo, na aba '$section' a $wide" ($wide + 2 * $hiddenEdge)
+        if ($null -ne $box -and [math]::Abs($box.Width - $wide) -gt 2) { throw "no texto Máximo, na aba '$section', a janela à vista devia ter $wide de largura, e tem $($box.Width)." }
         if ($section -eq "bridge") { Save-Screen (Join-Path $shots "bridge-windows-text-maximo-narrow-$section-$wide-$sha.png") $box }
         Assert-NoSideScroll $narrow $titles[$section] "no texto Máximo, na aba '$section' a $wide"
       }
