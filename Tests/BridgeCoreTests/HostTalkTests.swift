@@ -108,12 +108,29 @@ extension HostTalk {
         #expect(bridge.pipe.lines.last?.contains("givesUp") == true)
     }
 
-    @Test(arguments: [
-        "http://ours.example/go/\(ticket)", "https://evil.example/go/\(ticket)", "https://ours.example.evil.example/go/\(ticket)",
-        "https://ours.example@evil.example/go/\(ticket)", "https://ours.example:444/go/\(ticket)", "HTTPS://ours.example/go/\(ticket)",
-        "https://ours.example/go/\(ticket)?next=x", "https://ours.example/go/\(ticket)/..", "https://ours.example/go/\(ticket.dropLast())",
-        "https://ours.example/go/\(ticket.uppercased())", "https://ours.example/other/\(ticket)", "file:///etc/hosts", "",
-    ])
+    private struct Pages: Decodable {
+        struct Addresses: Decodable {
+            let good: [String]
+            let bad: [String]
+        }
+        let address: String
+        let opens: [String]
+        let refused: [String]
+        let addresses: Addresses
+    }
+
+    @Test func theTwoBridgesOpenTheSamePages() throws {
+        let file = Self.file.deletingLastPathComponent().appending(path: "host-pages.json")
+        let pages = try JSONDecoder().decode(Pages.self, from: Data(contentsOf: file))
+        let accounts = try #require(HostAccounts(pages.address))
+        #expect(!pages.opens.isEmpty && !pages.refused.isEmpty && !pages.addresses.bad.isEmpty)
+        for url in pages.opens { #expect(accounts.page(url)?.absoluteString == url) }
+        for url in pages.refused { #expect(accounts.page(url) == nil, "\(url)") }
+        for address in pages.addresses.good { #expect(HostAccounts(address) != nil, "\(address)") }
+        for address in pages.addresses.bad { #expect(HostAccounts(address) == nil, "\(address)") }
+    }
+
+    @Test(arguments: ["https://evil.example/go/\(ticket)", "http://ours.example/go/\(ticket)", ""])
     func anotherPageIsRefusedAndTheErrandGivenUp(url: String) async throws {
         let bridge = await Bridge(accounts: Self.ours)
         _ = try await bridge.talk.ask(.login(with: .github))
@@ -140,9 +157,7 @@ extension HostTalk {
         _ = try await unknown.talk.ask(.login(with: .github))
         unknown.pipe.say(page(url))
         #expect(await unknown.next() == .pageRefused(errand: 1))
-        for address in ["http://ours.example", "https://", "https://ours.example/", "https://ours.example/x", "https://a@ours.example", "", nil] {
-            #expect(HostAccounts(address) == nil)
-        }
+        #expect(HostAccounts(nil) == nil)
     }
 
     @Test func everyLineOfTheHostIsRead() throws {

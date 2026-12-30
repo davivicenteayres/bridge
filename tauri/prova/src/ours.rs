@@ -135,7 +135,7 @@ impl Ours {
                     OpenOutcome::NeedsPerson { step, .. } => {
                         return Err(format!("ainda pede a mão de uma pessoa: {step:?}"));
                     }
-                    OpenOutcome::Refused { why } => return Err(why),
+                    OpenOutcome::Refused { why, .. } => return Err(why),
                 }
             }
             Some(options) => {
