@@ -271,7 +271,7 @@ async fn no_id_in_the_output_and_a_missing_folder_are_errors() {
     let (sessions, _) = mac(|_| CommandResult::success("pronto"));
     assert_eq!(
         sessions.start(&start_in("/tmp/x")).await,
-        Err(SessionError::Failed(
+        Err(SessionError::MayHaveOpened(
             "Abrir o agente: o Claude Code não disse qual agente abriu.".to_owned()
         ))
     );
@@ -448,7 +448,7 @@ async fn a_timeout_is_a_success_only_if_the_session_shows_up_alive() {
     });
     assert_eq!(
         sessions.start(&start_in("/private/tmp/work")).await,
-        Err(SessionError::Failed(
+        Err(SessionError::MayHaveOpened(
             "Abrir o agente passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
                 .to_owned()
         ))

@@ -104,7 +104,7 @@ impl Desk {
                 CommandResult::success("")
             }
         }));
-        let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+        let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
         let sessions = Sessions::new(host, runner.clone());
         let place = Place::new();
         let kiwi = Kiwi::new(None, runner.clone());
@@ -562,7 +562,7 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
         result.timed_out = is_opening;
         result
     }));
-    let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+    let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
     let place = Place::new();
     place.with_choices();
     let hands = CoreHands::new(
