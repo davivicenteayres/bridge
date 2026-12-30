@@ -662,10 +662,14 @@ async fn a_mac_that_says_which_computer_it_is_is_asked_before_anything_else() {
     let one = "07".repeat(32);
     let actions = ["mac.status", "mac.sessions", "mac.seats", "elo.computer"];
     for (who, heard) in [
-        (format!(r#"{{"computer":"{one}"}}"#), Some(one.clone())),
-        (r#"{"computer":null}"#.to_owned(), None),
+        (
+            format!(r#"{{"computer":"{one}"}}"#),
+            Some(Some(one.clone())),
+        ),
+        (r#"{"computer":null}"#.to_owned(), Some(None)),
         ("{}".to_owned(), None),
-        (r#"{"computer":"Mac"}"#.to_owned(), None),
+        (r#"{"computer":"Mac"}"#.to_owned(), Some(None)),
+        ("7".to_owned(), None),
     ] {
         let mac = ScriptedMac {
             who,
@@ -678,6 +682,18 @@ async fn a_mac_that_says_which_computer_it_is_is_asked_before_anything_else() {
             "elo.computer"
         );
     }
+}
+
+#[tokio::test]
+async fn an_old_mac_is_nobody_and_a_failed_answer_is_not_known() {
+    let old = ScriptedMac::announcing(&["mac.status", "mac.sessions", "mac.seats"]);
+    let read = read_over_elo(&old).await.expect("the Mac answers");
+    assert_eq!(read.computer, Some(None));
+    let ours = |computer| {
+        serde_json::to_string(&crate::elo::OfComputer { computer }).expect("it is written")
+    };
+    assert_eq!(ours(None), "{}");
+    assert_eq!(ours(Some(None)), r#"{"computer":null}"#);
 }
 
 const READS: [&str; 3] = ["mac.status", "mac.sessions", "mac.seats"];

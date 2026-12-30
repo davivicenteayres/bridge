@@ -168,10 +168,13 @@ const alone = (machine: AccountMachine, now: Date): Spoke => ({
 export function twinOf(
   heard: string | null,
   mine: string | null,
-  computers: readonly Pick<HostListed, "machine" | "waiting">[],
+  computers: readonly Pick<HostListed, "machine" | "waiting" | "system">[],
+  there: System,
 ): string | null {
   if (heard === mine) return null;
-  return computers.some(({ machine, waiting }) => machine === heard && !waiting) ? heard : null;
+  const isIt = (one: (typeof computers)[number]) =>
+    one.machine === heard && one.system === there && !one.waiting;
+  return computers.some(isIt) ? heard : null;
 }
 
 type Reaches = Pick<Home, "isWell" | "isLinked">;

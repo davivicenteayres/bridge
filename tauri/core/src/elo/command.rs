@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::message::Message;
@@ -103,12 +103,22 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OfComputer {
-    pub computer: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "said"
+    )]
+    pub computer: Option<Option<String>>,
+}
+
+fn said<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 impl OfComputer {
-    pub fn checked(self) -> Option<String> {
-        self.computer.filter(|it| crate::mac_view::is_digest(it))
+    pub fn checked(self) -> Option<Option<String>> {
+        self.computer
+            .map(|it| it.filter(|it| crate::mac_view::is_digest(it)))
     }
 }
 

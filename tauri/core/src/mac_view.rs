@@ -362,7 +362,7 @@ pub struct MacReading {
     pub builds: Option<Vec<MacBuild>>,
     pub presets: Option<Vec<MacPreset>>,
     pub stuck: Option<Vec<MacStuckCrossing>>,
-    pub computer: Option<String>,
+    pub computer: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -431,7 +431,8 @@ pub struct MacView {
     pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
     pub stuck: Vec<StuckCard>,
-    pub computer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer: Option<Option<String>>,
 }
 
 impl MacView {
@@ -750,20 +751,23 @@ async fn asked<T: DeserializeOwned + Send>(
     })
 }
 
-async fn who_it_is(mac: &impl MacAsk, ours: Option<String>) -> Option<String> {
+async fn who_it_is(mac: &impl MacAsk, ours: Option<Option<String>>) -> Option<Option<String>> {
     if !mac
         .announced()
         .iter()
         .any(|action| action == COMPUTER_ACTION)
     {
-        return None;
+        return Some(None);
     }
     let ask = Command::EloComputer(OfComputer { computer: ours });
     let said = mac.ask::<OfComputer>(&ask).await;
     said.ok().and_then(OfComputer::checked)
 }
 
-pub async fn read_traced(mac: &impl MacAsk, ours: Option<String>) -> Result<MacReading, Missed> {
+pub async fn read_traced(
+    mac: &impl MacAsk,
+    ours: Option<Option<String>>,
+) -> Result<MacReading, Missed> {
     let computer = who_it_is(mac, ours).await;
     let status = asked(mac, Command::MacStatus(NoArgs {})).await?;
     let sessions = asked(mac, Command::MacSessions(NoArgs {})).await?;

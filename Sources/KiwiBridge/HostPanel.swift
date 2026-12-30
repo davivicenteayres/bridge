@@ -1,6 +1,11 @@
 import BridgeCore
 import SwiftUI
 
+struct PanelAsks: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct HostPanel: View {
     @Environment(\.textScale) private var scale
     let computer: HostComputer
@@ -59,6 +64,7 @@ struct HostPanel: View {
             form = Self.form(named: demoForm, theirs: list?.agents ?? [], mine: movable)
         }
         .onChange(of: computer.id) { form = nil }
+        .transformPreference(PanelAsks.self) { [form, isForgetting] in $0 = $0 || form != nil || isForgetting }
         .task { if asksToForget { isForgetting = true } }
         .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, forget: forget ?? {}) }
         .sheet(item: $form) { form in
@@ -271,6 +277,7 @@ struct HostAgentRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+        .transformPreference(PanelAsks.self) { [stopping, writing] in $0 = $0 || stopping || writing }
     }
 
     private var buttons: some View {

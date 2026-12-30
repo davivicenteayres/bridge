@@ -160,6 +160,7 @@ export function DemoHub({
         demo={demo}
         asks={asks}
         isAway={showsAway}
+        keepsMine={showsAway}
         renderHub={(home) => (
           <Hub
             here={{

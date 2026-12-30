@@ -175,13 +175,15 @@ public enum ComputerHub {
 
     public static func twin(_ heard: HostMachine?, ours: HostMachine?, among computers: [HostComputer]) -> HostMachine? {
         guard heard != ours else { return nil }
-        return computers.first { $0.machine == heard && !$0.waiting }?.machine
+        return computers.first { $0.machine == heard && $0.system == .windows && !$0.waiting }?.machine
     }
 
     public static func opensInstead(_ all: [Spoke], twin: HostMachine?, home: Reach) -> Bool {
         guard let twin, !State(home).isLinked else { return false }
         return all.contains { $0.id == twin.text && $0.isLinked }
     }
+
+    public static func holds(_ held: Bool, showsAway: Bool, isBusy: Bool) -> Bool { showsAway || held && isBusy }
 
     public static func place(_ chosen: String, twin: HostMachine?, isAway: Bool) -> String {
         guard let twin else { return chosen }

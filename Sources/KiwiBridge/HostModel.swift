@@ -104,6 +104,8 @@ struct HostWarning: Equatable, Identifiable {
         }
     }
 
+    func isDoing(with machine: HostMachine) -> Bool { !errands(with: machine).isEmpty || drafts[machine]?.isEmpty == false }
+
     func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
 
     func keepDraft(_ text: String, to agent: String, on machine: HostMachine) {

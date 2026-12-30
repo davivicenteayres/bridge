@@ -87,6 +87,9 @@ impl Host {
         let program = std::env::current_exe().ok();
         let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
         let has_accounts = accounts.is_some();
+        if !has_accounts {
+            home.we_are(None);
+        }
         let keeper = program.as_deref().and_then(Path::parent).map(|beside_us| {
             let says = Arc::new(|line: &str| log::write(Level::Info, Area::Elo, line));
             let open = beside(beside_us.to_owned(), says);

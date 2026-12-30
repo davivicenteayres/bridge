@@ -4,7 +4,7 @@ import Synchronization
 public final class HomeComputer: Sendable {
     private static let key = "homeComputer"
 
-    private let ours = Mutex<HostMachine?>(nil)
+    private let ours = Mutex(Elo.OfComputer(isKnown: false, computer: nil))
     private let place: String
     private let suite: String?
     private let onHeard: @Sendable (HostMachine?) -> Void
@@ -22,14 +22,14 @@ public final class HomeComputer: Sendable {
         return all[place].flatMap { HostMachine($0) }
     }
 
-    public func weAre(_ machine: HostMachine?) { ours.withLock { $0 = machine } }
+    public func weAre(_ machine: HostMachine?) { ours.withLock { $0 = Elo.OfComputer(computer: machine?.text) } }
 
-    func hear(_ said: String?) -> String? {
-        let machine = said.flatMap { HostMachine($0) }
-        if machine != heard {
+    func hear(_ said: Elo.OfComputer) -> Elo.OfComputer {
+        let machine = said.computer.flatMap { HostMachine($0) }
+        if said.isKnown, machine != heard {
             if let machine { kept.set([place: machine.text], forKey: Self.key) } else { kept.removeObject(forKey: Self.key) }
             onHeard(machine)
         }
-        return ours.withLock { $0?.text }
+        return ours.withLock { $0 }
     }
 }

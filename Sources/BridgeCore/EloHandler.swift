@@ -288,7 +288,7 @@ public actor EloConversation {
         }
         switch request.command {
         case .macStatus:
-            if !saidWho { _ = computer?.hear(nil) }
+            if !saidWho { _ = computer?.hear(Elo.OfComputer(computer: nil)) }
             return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host(), parkWait: mac.parkWait))
         case .macSessions:
             let list = await mac.sessions()
@@ -318,7 +318,7 @@ public actor EloConversation {
         case .eloComputer(let said):
             guard let computer else { return EloOut.failure(id, .notServed) }
             saidWho = true
-            return EloOut.ok(id, Elo.OfComputer(computer: computer.hear(said.computer)))
+            return EloOut.ok(id, computer.hear(said))
         case .buildPending, .buildApprove, .buildDeny:
             return buildsAnswer(id, request.command)
         }

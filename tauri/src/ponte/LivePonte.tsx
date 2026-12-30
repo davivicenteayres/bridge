@@ -5,8 +5,9 @@ import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
-import { useAway, useHomeComputer } from "../host/homeComputer.ts";
-import type { HostStore } from "../host/store.ts";
+import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
+import { isDoingWith, type HostStore } from "../host/store.ts";
+import { other as otherOf } from "../shell/places.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
 import { useAccount } from "../profile/LiveProfile.tsx";
@@ -88,7 +89,7 @@ export function LivePonte({
     }
   }, [hosts, names]);
   const heard = useHomeComputer(mac);
-  const twin = twinOf(heard, people.you.machine, view.computers);
+  const twin = twinOf(heard, people.you.machine, view.computers, otherOf(mine));
   const spokes = (home: Home | null) => spokesOf(home, view, account?.machines ?? []);
   const isAway = opensInstead(
     macState(mac, 0),
@@ -97,7 +98,9 @@ export function LivePonte({
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const picked = known.find(({ machine }) => machine === at);
+  const { isHeld, letGo, onAsk } = useHeld(showsAway, isDoingWith(view, twin));
+  const isSame = showsAway || isHeld;
+  const picked = known.find(({ machine }) => machine === (isHeld ? twin : at));
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
   const close = () => accounts.closeJoining();
   const [by] = people.forgotYou;
@@ -163,6 +166,7 @@ export function LivePonte({
         demo={demo}
         asks={asks}
         isAway={showsAway}
+        keepsMine={isSame}
         renderHub={(home) => (
           <Hub
             here={{
@@ -171,9 +175,12 @@ export function LivePonte({
               drawn: drawnAs(mine),
             }}
             spokes={asOne(spokes(home), twin, isAway)}
-            chosen={picked ? at : HOME}
+            chosen={known.some(({ machine }) => machine === at) ? at : HOME}
             hasNotices={notices.length > 0}
-            onChoose={setChosen}
+            onChoose={(key) => {
+              letGo();
+              setChosen(key);
+            }}
             onJoin={() => {
               if (by !== undefined) setAsking(true);
               else if (isIn) accounts.join();
@@ -190,13 +197,14 @@ export function LivePonte({
               entered={enteredOf(nameOf(picked), people.since[picked.machine])}
               homeAccess={homeLine(picked, mine, hasHome)}
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
+              onAsk={onAsk}
             />
           ) : null
         }
       />
       {same && !picked ? (
         <AlsoInTheAccount
-          name={computerName(mine === "mac" ? "windows" : "mac")}
+          name={computerName(otherOf(mine))}
           home={homeLine(same, mine, hasHome)}
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
         />

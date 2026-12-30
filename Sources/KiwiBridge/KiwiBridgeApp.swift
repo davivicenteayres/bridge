@@ -94,6 +94,7 @@ struct KiwiBridgeApp: App {
             }
             .task {
                 host?.account?.tellsHere = { [model] in model.homeComputer?.weAre($0) }
+                if host?.account == nil { model.homeComputer?.weAre(nil) }
                 host?.start()
             }
             .task { await model.followHome() }

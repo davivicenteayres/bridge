@@ -243,13 +243,13 @@ const paired = (isWell: boolean) =>
     },
   );
 
-test("only a computer with a bridge that is not this one can be the home one", () => {
-  const all = [one(1), one(2, { waiting: true })];
-  expect(twinOf(twin, null, all)).toBe(twin);
-  expect(twinOf(twin, twin, all)).toBeNull();
-  expect(twinOf(one(2).machine, null, all)).toBeNull();
-  expect(twinOf(one(3).machine, null, all)).toBeNull();
-  expect(twinOf(null, null, all)).toBeNull();
+test("only a computer with a bridge, of the home system and not this one, can be the home one", () => {
+  const all = [one(1, { system: "mac" }), one(2, { system: "mac", waiting: true }), one(4)];
+  expect(twinOf(twin, null, all, "mac")).toBe(twin);
+  expect(twinOf(twin, null, all, "windows")).toBeNull();
+  expect(twinOf(twin, twin, all, "mac")).toBeNull();
+  for (const at of [2, 3, 4]) expect(twinOf(one(at).machine, null, all, "mac")).toBeNull();
+  expect(twinOf(null, null, all, "mac")).toBeNull();
 });
 
 test("with home answering there is one computer, and it opens the home bridge", () => {

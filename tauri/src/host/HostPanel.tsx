@@ -1,3 +1,4 @@
+import { useAsking, type Asks } from "./homeComputer.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
 import { ForgetAsk } from "../ponte/Forget.tsx";
@@ -189,14 +190,17 @@ function AgentRow({
   store,
   text,
   onBring,
+  onAsk,
 }: {
   agent: HostAgent;
   computer: HostComputer;
   store: HostStore;
   text: string;
   onBring: () => void;
+  onAsk: Asks | undefined;
 }) {
   const [open, setOpen] = useState<"message" | "stop" | null>(null);
+  useAsking(open !== null, onAsk);
   const shown = shownAs(agent.name, computer.name);
   const button = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <button
@@ -440,6 +444,7 @@ type PanelProps = {
   homeAccess?: string | null;
   entered?: string | null;
   asksToForget?: boolean;
+  onAsk?: Asks;
 };
 
 export function HostPanel(props: PanelProps) {
@@ -456,10 +461,12 @@ function OnePanel({
   homeAccess = null,
   entered = null,
   asksToForget = false,
+  onAsk,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
   const [form, setForm] = useState(startForm);
+  useAsking(isForgetting || form !== null, onAsk);
   useEffect(() => store.watch(computer), [store, computer]);
   const { machine } = computer;
   const there = clean(computer.name);
@@ -544,6 +551,7 @@ function OnePanel({
                 computer={computer}
                 store={store}
                 text={draftOf(view, machine, agent.id)}
+                onAsk={onAsk}
                 onBring={() => setForm({ kind: "bring", agent })}
               />
             ))}

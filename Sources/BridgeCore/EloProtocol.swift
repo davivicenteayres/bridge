@@ -160,13 +160,21 @@ public enum Elo {
     }
 
     public struct OfComputer: Sendable, Equatable, Codable {
+        public var isKnown: Bool
         public var computer: String?
 
-        public init(computer: String?) { self.computer = computer }
+        public init(isKnown: Bool = true, computer: String?) { (self.isKnown, self.computer) = (isKnown, computer) }
 
         public init(from decoder: any Decoder) throws {
             try Strict.only(["computer"], in: decoder)
-            computer = try decoder.container(keyedBy: Strict.Key.self).decodeIfPresent(String.self, forKey: "computer")
+            let c = try decoder.container(keyedBy: Strict.Key.self)
+            isKnown = c.contains("computer")
+            computer = try c.decodeIfPresent(String.self, forKey: "computer")
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: Strict.Key.self)
+            if isKnown { try c.encode(computer, forKey: "computer") }
         }
 
         var isWellFormed: Bool { computer.map { HostMachine($0) != nil } ?? true }

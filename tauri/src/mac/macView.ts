@@ -312,7 +312,9 @@ export function parseMacView(value: unknown): MacView | null {
     builds,
     starts,
     stuck,
-    computer: typeof value["computer"] === "string" ? value["computer"] : null,
+    ...("computer" in value
+      ? { computer: typeof value["computer"] === "string" ? value["computer"] : null }
+      : {}),
   };
 }
 

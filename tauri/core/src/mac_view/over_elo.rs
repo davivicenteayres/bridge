@@ -11,7 +11,7 @@ pub trait CurrentMac: Send + Sync {
     type Mac: MacAsk + Send + Sync;
 
     fn current(&self) -> Option<Self::Mac>;
-    fn ours(&self) -> Option<String>;
+    fn ours(&self) -> Option<Option<String>>;
 }
 
 impl CurrentMac for EloLink {
@@ -21,7 +21,7 @@ impl CurrentMac for EloLink {
         self.client()
     }
 
-    fn ours(&self) -> Option<String> {
+    fn ours(&self) -> Option<Option<String>> {
         EloLink::ours(self)
     }
 }
@@ -165,7 +165,7 @@ mod tests {
     impl CurrentMac for Link {
         type Mac = FixtureMac;
 
-        fn ours(&self) -> Option<String> {
+        fn ours(&self) -> Option<Option<String>> {
             None
         }
 

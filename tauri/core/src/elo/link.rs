@@ -63,7 +63,7 @@ pub struct EloLink {
     state: watch::Sender<EloLinkState>,
     client: Mutex<Option<EloClient>>,
     ended: Mutex<Option<EloError>>,
-    ours: Mutex<Option<String>>,
+    ours: Mutex<Option<Option<String>>>,
 }
 
 impl Default for EloLink {
@@ -107,10 +107,11 @@ impl EloLink {
     }
 
     pub fn we_are(&self, computer: Option<&str>) {
-        *self.ours.lock().unwrap_or_else(PoisonError::into_inner) = computer.map(str::to_owned);
+        *self.ours.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some(computer.map(str::to_owned));
     }
 
-    pub fn ours(&self) -> Option<String> {
+    pub fn ours(&self) -> Option<Option<String>> {
         self.ours
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

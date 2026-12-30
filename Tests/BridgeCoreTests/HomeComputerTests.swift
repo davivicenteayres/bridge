@@ -50,6 +50,26 @@ import Testing
         #expect(home.heard == nil)
     }
 
+    @Test func notKnowingYetIsNotNobody() async throws {
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let home = home()
+        _ = await greeted(home).receive(ask(#"{"computer":"\#(one)"}"#))
+        let talk = await greeted(home)
+        let answer = try #require(await talk.receive(ask("{}")).lines.first)
+        #expect(answer.contains(#""result":{}"#))
+        _ = await talk.receive(EloProtocolTests.request("mac.status", "{}"))
+        #expect(home.heard?.text == one)
+        home.weAre(nil)
+        #expect(await talk.receive(ask("{}")).lines.first?.contains(#""computer":null"#) == true)
+    }
+
+    @Test func thePanelWaitsForWhatThePersonIsDoing() {
+        #expect(ComputerHub.holds(false, showsAway: true, isBusy: false))
+        #expect(ComputerHub.holds(true, showsAway: false, isBusy: true))
+        #expect(!ComputerHub.holds(true, showsAway: false, isBusy: false))
+        #expect(!ComputerHub.holds(false, showsAway: false, isBusy: true))
+    }
+
     @Test func onlyAnIdentityIsTaken() async {
         let talk = await greeted(home())
         for args in [#"{"computer":"Windows"}"#, #"{"computer":7}"#, #"{"name":"x"}"#] {
@@ -64,6 +84,8 @@ import Testing
         #expect(ComputerHub.twin(twin, ours: nil, among: [computer]) == twin)
         #expect(ComputerHub.twin(twin, ours: twin, among: [computer]) == nil)
         #expect(ComputerHub.twin(twin, ours: nil, among: []) == nil)
+        let server = HostComputer(machine: twin, name: "Servidor", system: .linux, controls: false, waiting: false)
+        #expect(ComputerHub.twin(twin, ours: nil, among: [server]) == nil)
         #expect(ComputerHub.twin(nil, ours: nil, among: [computer]) == nil)
         let all = ComputerHub.spokes(
             home: .init(name: "Windows", drawn: .desk, reach: reach), computers: [computer], lists: [:], problems: [],
