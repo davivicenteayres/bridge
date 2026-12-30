@@ -12,13 +12,12 @@ use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
 use crate::join::{Asks, Card, LASTS_SECONDS, Opening, Proof, Session, Side};
-use crate::order::encoded;
+use crate::order::{LIST_HEADER, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
 
 #[cfg(test)]
 mod tests;
 
-pub const LIST_HEADER: &str = "kiwibridge-host-list-v1";
 pub const TRIES_A_DAY: usize = 10;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 const LIST: &str = "computers.json";

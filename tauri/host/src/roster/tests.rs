@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::join::tests::{Computer, NOW, joined, point, with_another};
+use crate::order::is_order_text;
 
 struct Folder(PathBuf);
 
@@ -71,6 +72,7 @@ impl Keys for Chip {
     }
 
     fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
+        assert!(is_order_text(text));
         let text = text.as_bytes();
         Some(match self.computer.role {
             Role::Controls => {
