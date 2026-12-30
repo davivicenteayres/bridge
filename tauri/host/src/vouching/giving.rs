@@ -241,7 +241,7 @@ impl<K: JoinKeys + Send + 'static> Vouches<K> {
         }
     }
 
-    fn heard(&self, on: MachineId, all: &Petitions) -> Option<Of> {
+    pub(crate) fn heard(&self, on: MachineId, all: &Petitions) -> Option<Of> {
         let now = (self.now)();
         let open = all.open.as_ref().filter(|it| it.seconds_left > 0);
         let open = open.and_then(|it| Some((it, it.proof.read()?)));

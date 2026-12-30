@@ -3,11 +3,14 @@ use tokio::time::timeout;
 
 use super::*;
 use crate::account::{Done, Why};
+use crate::order::Base64Bytes;
 use crate::roads::Addresses;
-use crate::roster::TRIES_A_DAY;
+use crate::roster::{KeptProof, TRIES_A_DAY};
 use crate::vouching::giving::{Vouches, Ways};
 use crate::vouching::going::GoesWith;
-use crate::vouching::{Doorbell, Landed, NotVouched, Ringing, Verdict, VouchAsked};
+use crate::vouching::{
+    Doorbell, Landed, NotVouched, Petition, Petitions, Ringing, Verdict, VouchAsked,
+};
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -233,4 +236,46 @@ async fn the_list_names_who_leaves_a_server_with_this_one() {
     assert!(named.await.is_ok());
     let kept = GoesWith::at(&bench.mac.folder.0);
     assert_eq!(kept.of(bench.server.keys.identity()), goes);
+}
+
+fn said_of(proof: &Proof, of: [u8; 32]) -> Petitions {
+    let open = Petition {
+        of: Base64Bytes(of),
+        proof: Box::new(KeptProof::keep(proof)),
+        seconds_left: 200,
+    };
+    Petitions {
+        open: Some(open),
+        ..Petitions::default()
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_does_not_hold_together_is_never_shown() {
+    let bench = bench().await;
+    let on = bench.server.keys.identity();
+    let proof = joined(&bench.server.keys.0, &new_one()).0;
+    let of = proof.transcript().unwrap();
+    let mut unsigned = proof.clone();
+    unsigned.signed_there[9] ^= 1;
+    bench.server.endpoint.close().await;
+    for wrong in [said_of(&unsigned, of), said_of(&proof, [7; 32])] {
+        assert_eq!(bench.vouches.heard(on, &wrong), None);
+        let first = bench.vouches.give(1, None, 1).await;
+        assert_eq!(first, Done::NotDone(Why::NotThere));
+    }
+}
+
+#[tokio::test]
+async fn an_answer_that_was_on_its_way_does_not_bring_back_what_was_answered() {
+    let mut bench = bench().await;
+    let (mut rings, proof) = bench.rings(&new_one());
+    let asked = bench.shows_one().await;
+    let gives = bench.vouches.give(asked.request, None, 1);
+    let (done, _) = tokio::join!(gives, rings.answer());
+    assert_eq!(done, Done::GivenUp);
+    let late = said_of(&proof, proof.transcript().unwrap());
+    bench.vouches.heard(bench.server.keys.identity(), &late);
+    let next = bench.vouches.give(asked.request + 1, None, 1).await;
+    assert_eq!(next, Done::NotDone(Why::NotThere));
 }
