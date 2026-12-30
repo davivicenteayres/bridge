@@ -9,6 +9,7 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 
 use super::host::Rules;
+use super::origin::{Origin, PER_ORIGIN};
 use super::{
     ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
     OrderSigner, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
@@ -412,4 +413,27 @@ async fn a_fifth_line_of_the_same_machine_closes_its_oldest() {
     for line in &lines[1..] {
         assert!(matches!(line.see(&house.key).await, Ok(Answer::Seen(_))));
     }
+}
+
+#[tokio::test]
+async fn one_address_fills_only_its_own_places_at_the_door() {
+    let house = House::with(Rules {
+        clock: Box::new(Moment::now),
+        unproven_addresses: 0,
+    })
+    .await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let here = Origin::of_ip("127.0.0.1".parse().unwrap());
+    let elsewhere = Origin::of_ip("192.0.2.7".parse().unwrap());
+    let others: Vec<_> = (0..PER_ORIGIN)
+        .map(|_| house.host.crowd.enter(elsewhere).unwrap())
+        .collect();
+    assert!(house.call(&endpoint).await.is_ok());
+    let ours: Vec<_> = (0..PER_ORIGIN)
+        .map_while(|_| house.host.crowd.enter(here))
+        .collect();
+    assert!(house.call(&endpoint).await.is_err());
+    assert!(house.host.guests().take_missed().full > 0);
+    drop((ours, others));
+    assert!(house.call(&endpoint).await.is_ok());
 }

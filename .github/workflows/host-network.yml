@@ -87,3 +87,4 @@ jobs:
           for _ in $(seq 1 330); do grep -q 'stopped by itself' host.log && break; sleep 1; done
           cat host.log
           grep -q 'stopped by itself: false' host.log
+          grep -qE 'strangers: [1-9]' host.log

@@ -6,6 +6,11 @@
   "pesagem": {
     "0": { "picoMB": 82.1 },
     "5": { "picoMB": 81.6 },
+    "anfitriao": {
+      "picoMB": 3.8,
+      "medidaEm": { "sha": "55e8ea02254926525fc55cfb9b1a369ce7912671", "runs": [52644477989] },
+      "motivo": "O túnel é um processo à parte, com teto próprio; o da Bridge não sobe (#13423)."
+    },
     "bandeja": {
       "picoMB": 66.3,
       "medidaEm": {
@@ -15,9 +20,10 @@
     }
   },
   "tamanho": {
-    "instaladorBytes": 1642379,
-    "pastaInstaladaBytes": 4458594,
-    "pastaInstaladaMedidaEm": { "sha": "78afe3e3dfce6a36032b74309266d2b12705ed5f", "run": 50218877162 }
+    "instaladorBytes": 3464914,
+    "pastaInstaladaBytes": 9691218,
+    "medidoEm": { "sha": "55e8ea02254926525fc55cfb9b1a369ce7912671", "run": 52644477989 },
+    "motivo": "O instalador passou a levar o bridge-host.exe, o túnel entre computadores (T13437). Antes, a base era de 1642379 e 4458594 bytes."
   },
   "cpuAoVivo": { "sha": "4464d1c3a5dc79f9a5aab3d24d7b298efc0926ff", "passo": "W10", "mensagem": 6901, "paradaPorcento": 0.07 }
 }

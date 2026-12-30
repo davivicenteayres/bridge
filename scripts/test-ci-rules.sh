@@ -141,6 +141,8 @@ grep -qE '^  tauri-macos|bundle: app' "$yml" && broken "não há job de Tauri no
 in_job() {
   grep -qF -- "$2" <<<"$(job "$1")" || broken "falta no $1: $2"
 }
+in_job tauri-build "run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json"
+in_job tauri-build "run: ../scripts/stage-host.sh"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
 in_job changes "REHEARSAL: \${{ $rehearsal }}"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
@@ -151,7 +153,6 @@ grep -A1 'steps.tree.outputs.tree' <<<"$mac_body" | grep -q 'mac-tree.txt' || br
 [ "$(grep -c '^      - ' <<<"${mac_body#*the tree that passed}")" = 1 ] || broken "a prova do mac / tests and app é o último passo: nada pode falhar depois dela (T13062)"
 awk '/the tree that passed/ { on = 1 } on && /^        if:/ { found = 1 } END { exit !found }' <<<"$mac_body" && broken "a prova só sai com todos os passos verdes: sem if próprio (T13062)"
 in_job changes 'scripts/ci-mac-decide.sh "$EVENT" "$FROM" "$HEAD_SHA"'
-in_job tauri-build "run: bun run tauri build --bundles nsis"
 for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 \
   "bun run check" "cargo fmt --all --check" "cargo clippy --workspace --all-targets --locked -- -D warnings" "cargo test --workspace --locked"; do
   in_job tauri-checks "run: $run"
@@ -161,7 +162,7 @@ for run in "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh
 done
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
 weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
-[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Glass mica,acrylic|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja e com cada vidro, cada um na sua máquina: $weighed"
+[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Only tunel|-Glass mica,acrylic|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja, com o túnel e com cada vidro, cada um na sua máquina: $weighed"
 in_job tauri-smoke "uses: oven-sh/setup-bun@"
 for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMotion"; do
   in_job tauri-smoke "run: ./scripts/trace-tauri.ps1 $run"

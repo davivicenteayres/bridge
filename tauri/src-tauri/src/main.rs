@@ -365,6 +365,17 @@ fn main() -> ExitCode {
             if demo_tray_ask {
                 tray::ask_from_tray(app.handle());
             }
+            if bridge_core::demo::wants_demo_tunnel(std::env::args()) {
+                match std::env::current_exe().and_then(|exe| {
+                    let folder = exe.parent().unwrap_or(&exe);
+                    bridge_core::tunnel::Tunnel::open_to_weigh(folder)
+                }) {
+                    Ok(tunnel) => {
+                        app.manage(std::sync::Mutex::new(tunnel));
+                    }
+                    Err(why) => eprintln!("a demonstração não abriu o túnel: {why}"),
+                }
+            }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())
         })

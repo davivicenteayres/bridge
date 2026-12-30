@@ -94,6 +94,16 @@ pub fn wants_demo_build_alert<S: AsRef<str>>(arguments: impl IntoIterator<Item =
             .any(|argument| argument.as_ref() == DEMO_BUILD_ALERT_FLAG)
 }
 
+pub const DEMO_TUNNEL_FLAG: &str = "--demo-tunnel";
+
+pub fn wants_demo_tunnel<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+    let words: Vec<S> = arguments.into_iter().collect();
+    wants_demo(words.iter().map(AsRef::as_ref))
+        && words
+            .iter()
+            .any(|argument| argument.as_ref() == DEMO_TUNNEL_FLAG)
+}
+
 pub fn wants_demo_sheet<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     let words: Vec<S> = arguments.into_iter().collect();
     wants_demo(words.iter().map(AsRef::as_ref))
@@ -1406,6 +1416,8 @@ mod tests {
         ]));
         assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
         assert!(!wants_demo_build_alert(["bridge", "--demo"]));
+        assert!(wants_demo_tunnel(["bridge", "--demo", "--demo-tunnel"]));
+        assert!(!wants_demo_tunnel(["bridge", "--demo-tunnel"]));
         assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask([

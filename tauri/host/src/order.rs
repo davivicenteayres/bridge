@@ -70,6 +70,13 @@ impl Order {
     }
 }
 
+pub fn is_order_text(text: &str) -> bool {
+    text.len() <= MAX_ORDER_BYTES
+        && text
+            .strip_prefix(HEADER)
+            .is_some_and(|rest| rest.starts_with('\n'))
+}
+
 pub fn signed_text(from: MachineId, to: MachineId, action: Action, nonce: &Nonce) -> String {
     format!(
         "{HEADER}\nfrom:{from}\nto:{to}\naction:{}\nnonce:{}\n",
