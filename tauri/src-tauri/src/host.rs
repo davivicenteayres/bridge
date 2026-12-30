@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bridge_core::elo::EloLink;
@@ -6,6 +7,7 @@ use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
+use bridge_core::tray_menu::answers_others;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -71,6 +73,7 @@ pub struct Host {
     keeper: Option<Arc<HostKeeper>>,
     screen: Arc<Mutex<Screen>>,
     has_accounts: bool,
+    answers_others: Arc<AtomicBool>,
 }
 
 impl Host {
@@ -79,11 +82,13 @@ impl Host {
             keeper: None,
             screen: Arc::default(),
             has_accounts: false,
+            answers_others: Arc::default(),
         }
     }
 
     pub fn at(bridge_folder: &Path, home: Arc<EloLink>) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
+        let answers = Arc::<AtomicBool>::default();
         let program = std::env::current_exe().ok();
         let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
         let has_accounts = accounts.is_some();
@@ -94,10 +99,14 @@ impl Host {
             let says = Arc::new(|line: &str| log::write(Level::Info, Area::Elo, line));
             let open = beside(beside_us.to_owned(), says);
             let hears = Arc::clone(&screen);
+            let answering = Arc::clone(&answers);
             let folder = bridge_folder.join("computers");
             let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
                 if let Told::You(you) = &told {
                     home.we_are(you["machine"].as_str());
+                }
+                if let Told::Computers(all) = &told {
+                    answering.store(answers_others(all), Ordering::Relaxed);
                 }
                 let told = opened(told);
                 held(&hears).hear(told);
@@ -109,7 +118,12 @@ impl Host {
             keeper,
             screen,
             has_accounts,
+            answers_others: answers,
         }
+    }
+
+    pub fn answers_others(&self) -> bool {
+        self.answers_others.load(Ordering::Relaxed)
     }
 
     pub fn stop(&self) {

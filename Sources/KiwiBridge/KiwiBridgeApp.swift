@@ -83,6 +83,7 @@ struct KiwiBridgeApp: App {
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
+                .environment(host)
                 .task { model.startPolling() }
         } label: {
             MenuBarLabel(gate: gate) {

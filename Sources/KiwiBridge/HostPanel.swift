@@ -561,7 +561,8 @@ struct HostFormSheet: View {
 extension HostErrand {
     var isGood: Bool {
         switch ended {
-        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .here(.thePersonTurnedItOn), .here(.neverArrives), .setAside, .done(.said): true
+        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .here(.thePersonTurnedItOn), .here(.neverArrives), .setAside: true
+        case .done(.said(let said)): said != .queuedBehindPermission
         case .done(.stopped(let stopped)): !stopped.stillListed && !stopped.seatStuck
         case .done(.opened(let opened)): !opened.withoutReading
         default: false

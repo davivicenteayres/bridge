@@ -204,7 +204,7 @@ public enum HostOutcome: Sendable, Equatable, Decodable {
     }
 
     public enum Said: String, Sendable, Decodable {
-        case delivered, queued
+        case delivered, queued, queuedBehindPermission
     }
 
     case agents(HostAgentList)

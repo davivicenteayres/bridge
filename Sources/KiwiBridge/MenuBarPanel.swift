@@ -5,6 +5,7 @@ struct MenuBarPanel: View {
     @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
+    @Environment(HostModel.self) private var host: HostModel?
     @Environment(\.openWindow) private var openWindow
     @State private var confirmGame: ModeTarget?
 
@@ -64,6 +65,12 @@ struct MenuBarPanel: View {
             }
 
             ThemeLine()
+            if host?.answersOthers == true {
+                Text(SettingsTexts.leavesOthers)
+                    .scaledFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button("Abrir a Bridge") {
                     openWindow(id: "main")

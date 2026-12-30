@@ -302,6 +302,7 @@ fn news() -> Vec<News> {
             without_reading: true,
         })),
         Ended::Done(Outcome::Said(Said::Queued)),
+        Ended::Done(Outcome::Said(Said::QueuedBehindPermission)),
         Ended::Done(Outcome::NotDone(Why::PresetClosed)),
         Ended::NoRoad,
         Ended::NotSent,

@@ -93,7 +93,8 @@ export function isGood({ ended }: Errand): boolean {
   if ("stopped" in ended) return !ended.stopped.stillListed && !ended.stopped.seatStuck;
   if ("opened" in ended) return !ended.opened.withoutReading;
   if ("here" in ended) return isHere(ended.here);
-  return "said" in ended || "setAside" in ended;
+  if ("said" in ended) return ended.said !== "queuedBehindPermission";
+  return "setAside" in ended;
 }
 
 export function surelyNotSent({ ended, notAsked }: Errand): boolean {

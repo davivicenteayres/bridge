@@ -90,6 +90,8 @@ struct HostWarning: Equatable, Identifiable {
         for await event in desk.events { hear(event) }
     }
 
+    var answersOthers: Bool { computers.contains { !$0.waiting } }
+
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
 
     private func shown(_ who: HostWho?) -> HostShown {

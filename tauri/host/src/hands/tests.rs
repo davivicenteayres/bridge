@@ -670,3 +670,16 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
 pub(crate) mod conducting;
 pub(crate) mod moving;
 pub(crate) mod receiving;
+
+#[test]
+fn a_message_behind_a_permission_does_not_say_he_is_only_working() {
+    for (outcome, said) in [
+        (MessageOutcome::Queued, Said::Queued),
+        (
+            MessageOutcome::QueuedBehindPermission,
+            Said::QueuedBehindPermission,
+        ),
+    ] {
+        assert_eq!(delivered(&outcome), Ok(Outcome::Said(said)));
+    }
+}

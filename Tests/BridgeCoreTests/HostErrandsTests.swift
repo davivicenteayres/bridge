@@ -30,6 +30,7 @@ import Testing
             .done(.stopped(.init(stillListed: false, seatStuck: false))), .done(.stopped(.init(stillListed: true, seatStuck: false))),
             .done(.stopped(.init(stillListed: true, seatStuck: true))), .done(.opened(.init(name: "b1", withoutReading: false))),
             .done(.opened(.init(name: "b1", withoutReading: true))), .done(.said(.delivered)), .done(.said(.queued)),
+            .done(.said(.queuedBehindPermission)),
         ]
         ends += [.back, .backAsleep, .copyAwake, .neverArrives, .thePersonTurnedItOn, .gaveWay].map { .here($0) }
         for arrival in [HostArrival.awake, .asleep, .copyAwake] { ends += [.moved(.arrived(arrival)), .here(.arrived(arrival))] }

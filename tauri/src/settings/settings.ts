@@ -65,6 +65,7 @@ export const texts = {
     "A Bridge abre sozinha quando você entra no Windows e fica na bandeja, sem janela. É ela que o Mac procura pra ligar o elo.",
   opensOff:
     "Desligado, o Mac perde o elo quando o Windows reinicia, até você abrir a Bridge. Vale ligar.",
+  leavesOthers: "Ao sair da Bridge, este computador deixa de responder aos outros.",
   terminal:
     "Os agentes em segundo plano também aparecem no `claude agents`, e uma conversa parada volta com `claude --resume`.",
   log: "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
@@ -262,6 +263,7 @@ export function settingsGroups(
   view: SettingsView,
   log: LogView,
   mac: MacView | null = null,
+  answersOthers = false,
 ): Group[] {
   const there = computerName(other(hereComputer(here) ?? "windows"));
   const read = hereComputer(here) === "windows" ? fromMac(mac) : null;
@@ -276,7 +278,10 @@ export function settingsGroups(
             id: "this-windows",
             title: "Neste Windows",
             says: texts.thisWindows,
-            rows: [opensRow(view)],
+            rows: [
+              opensRow(view),
+              ...(answersOthers ? [{ name: texts.leavesOthers, says: [] }] : []),
+            ],
           },
         ]
       : [];

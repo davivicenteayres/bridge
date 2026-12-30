@@ -780,6 +780,18 @@
     "what": {
      "ended": {
       "done": {
+       "said": "queuedBehindPermission"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
        "notDone": "presetClosed"
       }
      }

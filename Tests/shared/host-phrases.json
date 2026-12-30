@@ -1176,6 +1176,58 @@
   "news": {
    "ended": {
     "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de licença. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de licença. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de licença. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de licença. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
      "notDone": "presetClosed"
     }
    }

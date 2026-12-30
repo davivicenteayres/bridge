@@ -66,7 +66,7 @@ export type Ended =
   | { agents: HostList }
   | { stopped: { stillListed: boolean; seatStuck: boolean } }
   | { opened: { name: string; withoutReading: boolean } }
-  | { said: "delivered" | "queued" }
+  | { said: "delivered" | "queued" | "queuedBehindPermission" }
   | "noRoad"
   | "notSent"
   | "notConfirmed"
@@ -254,7 +254,7 @@ function outcome(value: unknown): Ended {
       return { opened: { name: text(read["name"]), withoutReading: flag(read["withoutReading"]) } };
     }
     case "said":
-      return { said: among(["delivered", "queued"], inside) };
+      return { said: among(["delivered", "queued", "queuedBehindPermission"], inside) };
     case "notDone":
       return { refused: why(inside) };
     default:

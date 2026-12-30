@@ -124,6 +124,7 @@ export function SettingsScreen({
   onOpens,
   onOpenLog,
   startOpen = false,
+  answersOthers = false,
   mac = null,
   pair,
   look,
@@ -139,6 +140,7 @@ export function SettingsScreen({
   onOpenLog: () => void;
   startOpen?: boolean;
   mac?: MacView | null;
+  answersOthers?: boolean;
   pair?: ReactNode;
   look?: ReactNode;
   folder?: ReactNode;
@@ -148,7 +150,7 @@ export function SettingsScreen({
   const [open, setOpen] = useState(startOpen);
   return (
     <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
-      {settingsGroups(here, view, log, mac).map((group) => (
+      {settingsGroups(here, view, log, mac, answersOthers).map((group) => (
         <Glass key={group.id} className="card settings" label={group.title}>
           <h2>{group.title}</h2>
           {group.seen ? (
@@ -190,6 +192,7 @@ export function SettingsScreen({
 export function SettingsTab({
   here,
   link = null,
+  answersOthers = false,
   source = coreSettings,
   glass = coreGlass,
   folderSource = coreFolder,
@@ -198,6 +201,7 @@ export function SettingsTab({
 }: {
   here: Here;
   link?: EloLinkState | null;
+  answersOthers?: boolean;
   source?: SettingsSource;
   glass?: GlassSource;
   folderSource?: FolderSource;
@@ -288,6 +292,7 @@ export function SettingsTab({
       onOpens={(on) => onSwitch("opens", on)}
       onOpenLog={onOpenLog}
       mac={mac}
+      answersOthers={answersOthers}
       pair={pair}
       look={look}
       folder={<DefaultFolderRow source={folderSource} />}

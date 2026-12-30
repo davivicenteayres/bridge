@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(HostModel.self) private var host: HostModel?
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
     @AppStorage(EloSwitch.key) private var elo = false
@@ -33,6 +34,9 @@ struct SettingsView: View {
                 ) {
                     Text(model.isDemo ? SettingsTexts.ponteDemo : SettingsTexts.ponte)
                 }
+            }
+            if host?.answersOthers == true {
+                SettingsCard("Os seus outros computadores", note: SettingsTexts.leavesOthers) { EmptyView() }
             }
             StayHereSection()
             ProjectFoldersSection()

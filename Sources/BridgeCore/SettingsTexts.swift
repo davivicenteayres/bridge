@@ -9,6 +9,8 @@ public enum SettingsTexts {
 
     public static let ponteDemo = "Na demonstração a Ponte funciona sempre, com um motor falso: nada sai de nenhum computador."
 
+    public static let leavesOthers = "Ao sair da Bridge, este computador deixa de responder aos outros."
+
     public static let stayHere = "Os agentes dessas pastas, e das pastas dentro delas, não vão pra outro computador: nem os arquivos nem a conversa."
 
     public static let stayHereEmpty = "Nenhuma pasta marcada. Os agentes de qualquer pasta podem ir pro Windows."
@@ -51,7 +53,7 @@ public enum SettingsTexts {
     public static let log = "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
 
     public static let all = [
-        subtitle, sessions, ponte, ponteDemo, stayHere, stayHereEmpty, defaultFolder, defaultFolderTrust, defaultFolderAsksLater,
+        subtitle, sessions, ponte, ponteDemo, leavesOthers, stayHere, stayHereEmpty, defaultFolder, defaultFolderTrust, defaultFolderAsksLater,
         projectFolders, projectFoldersEmpty, connection, elo, eloKeysEmpty,
         eloPairTitle, eloPair, eloPairCheck, eloPairClash, terminal, log,
     ]

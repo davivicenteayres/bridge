@@ -197,6 +197,14 @@ test("opening with Windows is a switch on the Windows side only, off until someo
   expect(parseSaved({ abreComWindows: "sim" })).toBeNull();
 });
 
+const firstRows = (answers: boolean) =>
+  settingsGroups(windows, read(true), windowsLog, null, answers)[0]?.rows.map(({ name }) => name);
+
+test("leaving is said to stop answering only when there are other computers", () => {
+  expect(firstRows(false)).toEqual([opensName]);
+  expect(firstRows(true)).toEqual([opensName, texts.leavesOthers]);
+});
+
 test("a switch that fails says so under itself, not under the other one", () => {
   const problem = "Não deu pra registrar a Bridge pra abrir com o Windows: acesso negado";
   const failed: SettingsView = {

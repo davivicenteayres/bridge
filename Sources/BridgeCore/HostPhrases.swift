@@ -38,7 +38,7 @@ public struct HostPhrases: Sendable, Decodable {
     enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
-        case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
+        case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
         case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
     enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
@@ -137,7 +137,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
             say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
-        case .done(.said(let said)): say(said == .delivered ? .delivered : .queued, shown)
+        case .done(.said(let said)): say(said == .delivered ? .delivered : said == .queued ? .queued : .queuedBehindPermission, shown)
         case .noRoad: say(.noRoad, shown)
         case .notSent: say(.notSent, shown)
         case .notConfirmed: say(.notConfirmed, shown)
