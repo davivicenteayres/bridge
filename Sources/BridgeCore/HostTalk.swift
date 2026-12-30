@@ -19,10 +19,12 @@ public enum HostEvent: Sendable, Equatable {
 public enum HostUnasked: Error, Equatable {
     case notOpen
     case tooLong
+    case alreadyAsked
 }
 
 public enum HostClosing: Sendable, Equatable {
     case hostGone
+    case nothingToDo
     case notUnderstood
 }
 
@@ -169,20 +171,21 @@ private enum HostAnswer: Encodable {
 public actor HostTalk {
     public static let version = 1
     public static let maxLineBytes = 256 * 1024
-    public static let maxRequestBytes = 32 * 1024
+    public static let maxOrderBytes = 32 * 1024
 
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
     private let pipe: any EloPipe
     private let keys: any HostKeys
+    private let hadNothingToDo: @Sendable () async -> Bool
     private var kept = HostGuard()
     private var going: Set<UInt64> = []
     private var boxes: [UInt64: (errand: UInt64, task: Task<Void, Never>)] = [:]
-    private var last: UInt64 = 0
     private var isReady = false
     private var isClosed = false
 
-    public init(pipe: any EloPipe, keys: any HostKeys) {
+    public init(pipe: any EloPipe, keys: any HostKeys, hadNothingToDo: @escaping @Sendable () async -> Bool = { false }) {
+        self.hadNothingToDo = hadNothingToDo
         self.pipe = pipe
         self.keys = keys
         (events, told) = AsyncStream.makeStream()
@@ -195,20 +198,18 @@ public actor HostTalk {
                 return
             }
         }
-        close(.hostGone)
+        guard !isClosed else { return }
+        close(await hadNothingToDo() ? .nothingToDo : .hostGone)
     }
 
-    public func ask(_ request: HostRequest) throws(HostUnasked) -> UInt64 {
+    public func ask(_ request: HostRequest, as errand: UInt64) throws(HostUnasked) {
         guard isReady, !isClosed else { throw .notOpen }
-        let errand = last + 1
-        guard let line = line(HostSays(wants: .init(errand: errand, what: request))), line.utf8.count <= Self.maxRequestBytes,
+        guard request.orderBytes <= Self.maxOrderBytes, let line = line(HostSays(wants: .init(errand: errand, what: request))),
             EloRelay.asciiOnly(line).utf8.count < Self.maxLineBytes
         else { throw .tooLong }
-        last = errand
-        kept.keep(request, as: errand)
+        guard !going.contains(errand), kept.keep(request, as: errand) else { throw .alreadyAsked }
         going.insert(errand)
         pipe.send(line)
-        return errand
     }
 
     public func cancel(_ errand: UInt64) {
@@ -326,6 +327,6 @@ public actor HostTalk {
 extension HostTalk {
     public static func open(_ program: URL, keys: any HostKeys, says: @escaping @Sendable (String) -> Void) -> HostTalk? {
         let pipe = ProcessEloPipe.start(program.path, [], limit: maxLineBytes, says: says)
-        return pipe.map { HostTalk(pipe: $0, keys: keys) }
+        return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys) { await pipe.leftWell() } }
     }
 }

@@ -32,6 +32,13 @@ private final class FakeHostKeys: HostKeys {
     }
 }
 
+extension HostTalk {
+    fileprivate func ask(_ request: HostRequest) throws(HostUnasked) -> UInt64 {
+        try ask(request, as: 1)
+        return 1
+    }
+}
+
 @Suite struct HostTalkTests {
     private static let file = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/host-link.json")
@@ -121,6 +128,7 @@ private final class FakeHostKeys: HostKeys {
         let errand = try await bridge.talk.ask(stop)
         await bridge.pipe.waitFor(1)
         #expect(bridge.pipe.lines[0].contains(#""wants""#))
+        await #expect(throws: HostUnasked.alreadyAsked) { try await bridge.talk.ask(stop) }
         bridge.pipe.say(order(errand, "confirm", number: 1))
         await bridge.pipe.waitFor(2)
         #expect(bridge.pipe.lines[1].contains(#""bytes":"BQ==""#))
@@ -183,7 +191,10 @@ private final class FakeHostKeys: HostKeys {
         let bridge = await Bridge()
         let there = there
         let say = { (text: String) in HostRequest.say(on: there, agent: Self.agent, text: text) }
-        for text in [String(repeating: "a", count: 300_000), String(repeating: "\u{1}", count: 6000), String(repeating: "é", count: 17_000)] {
+        for text in [
+            String(repeating: "a", count: 300_000), String(repeating: "\u{1}", count: 6000), String(repeating: "é", count: 17_000),
+            String(repeating: "\"", count: 9000),
+        ] {
             await #expect(throws: HostUnasked.tooLong) { try await bridge.talk.ask(say(text)) }
         }
         #expect(bridge.pipe.lines.isEmpty)
@@ -239,5 +250,14 @@ private final class FakeHostKeys: HostKeys {
         await talk.stop()
         #expect(await events.next() == .closed(.hostGone))
         await running.value
+        for (code, how) in [(0, HostClosing.nothingToDo), (1, .hostGone)] {
+            try Data("#!/bin/sh\nexit \(code)\n".utf8).write(to: program)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+            let talk = try #require(HostTalk.open(program, keys: FakeHostKeys()) { _ in })
+            let running = Task { await talk.run() }
+            var events = talk.events.makeAsyncIterator()
+            #expect(await events.next() == .closed(how))
+            await running.value
+        }
     }
 }

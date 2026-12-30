@@ -39,6 +39,13 @@ enum HostWords {
         ])
     }
 
+    static func landing(_ landing: HostLanding, through: HostMachine?) -> String {
+        object([
+            ("name", text(landing.name)), ("preset", text(landing.preset)), ("project", landing.project.map(text)),
+            ("through", through.map { text($0.text) }),
+        ])
+    }
+
     static func giving(_ agent: String, _ invented: HostInvented) -> String? {
         guard let crossing = invented.give?.crossing.text else { return nil }
         return object([("give", object([("crossing", text(crossing)), ("agent", text(agent))]))])
@@ -47,10 +54,7 @@ enum HostWords {
     static func taking(_ agent: String, _ landing: HostLanding, _ invented: HostInvented) -> String? {
         guard let take = invented.take else { return nil }
         let total = object([("bytes", String(take.total.bytes)), ("sha256", text(take.total.sha256.text))])
-        let lands = object([
-            ("name", text(landing.name)), ("preset", text(landing.preset)), ("project", landing.project.map(text)),
-            ("through", take.landing.through.map { text($0.text) }),
-        ])
+        let lands = self.landing(landing, through: take.landing.through)
         return object([
             ("take", object([("crossing", text(take.crossing.text)), ("agent", text(agent)), ("total", total), ("landing", lands)]))
         ])

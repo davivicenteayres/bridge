@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 
 @testable import BridgeCore
@@ -17,14 +18,21 @@ private struct NoKeys: HostKeys {
     private final class Computer: Sendable {
         let pipes = Mutex<[FakeEloPipe]>([])
         let pauses = Mutex<[Duration]>([])
-        let hasComputers = Mutex(true)
+        let list = Mutex(HostKeeperTests.list(1))
+        let hasNothingToDo: Bool
         let most: Int
+        let clock = Mutex(Duration.zero)
+        let lasts = Mutex(Duration.zero)
+        let holds = Mutex(false)
 
-        init(closingAfter most: Int) { self.most = most }
+        init(closingAfter most: Int, hasNothingToDo: Bool = false) {
+            self.most = most
+            self.hasNothingToDo = hasNothingToDo
+        }
 
         func keeper(starts: Bool = true) -> HostKeeper {
             HostKeeper(
-                hasComputers: { self.hasComputers.withLock { $0 } },
+                list: { self.list.withLock { $0 } },
                 open: {
                     guard starts else { return nil }
                     let pipe = FakeEloPipe()
@@ -34,21 +42,110 @@ private struct NoKeys: HostKeys {
                     }
                     pipe.say(#"{"ready":{"version":1}}"#)
                     if count <= self.most { pipe.windows.finish() }
-                    return HostTalk(pipe: pipe, keys: NoKeys())
+                    return HostTalk(pipe: pipe, keys: NoKeys()) { self.hasNothingToDo }
                 },
                 pause: { delay in
+                    if self.holds.withLock({ $0 }) { try? await Task.sleep(for: WallClock.slowRunner * 10) }
                     let count = self.pauses.withLock { pauses in
                         pauses.append(delay)
                         return pauses.count
                     }
-                    if !starts, count == 10 { self.hasComputers.withLock { $0 = false } }
+                    if !starts, count == 10 { self.list.withLock { $0 = nil } }
+                    if self.hasNothingToDo { try? await Task.sleep(for: count < 5 ? .milliseconds(1) : .seconds(60)) }
+                },
+                awake: {
+                    let lasted = self.lasts.withLock { $0 }
+                    return self.clock.withLock { clock in
+                        clock += lasted
+                        return clock
+                    }
                 })
         }
     }
 
+    private static func list(_ number: Int) -> HostList? {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "host-list-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data(repeating: 1, count: number).write(to: folder.appending(path: "computers.json"))
+        return HostList.read(in: folder)
+    }
+
+    @Test func withNothingToDoItWaitsForTheListToChangeOrForThePerson() async throws {
+        let computer = Computer(closingAfter: 9, hasNothingToDo: true)
+        let keeper = computer.keeper()
+        var events = keeper.events.makeAsyncIterator()
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        #expect(await events.next() == .closed(.nothingToDo))
+        for _ in 0..<500 where computer.pauses.withLock({ $0.count < 5 }) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(computer.pauses.withLock { $0 } == Array(repeating: HostKeeper.restingLook, count: 5))
+        #expect(computer.pipes.withLock { $0.count } == 1)
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        #expect(await events.next() == .closed(.nothingToDo))
+        await keeper.stop()
+    }
+
+    @Test func aNumberIsNeverUsedAgainWhenTheProgramOpensAgain() async throws {
+        let computer = Computer(closingAfter: 0)
+        let keeper = computer.keeper()
+        await keeper.start()
+        let old = try await keeper.ask(.crossings)
+        computer.pipes.withLock { $0.last }?.windows.finish()
+        for _ in 0..<500 where computer.pipes.withLock({ $0.count < 2 }) { try await Task.sleep(for: .milliseconds(5)) }
+        let new = try await keeper.ask(.setUnreadableAside)
+        #expect(new != old)
+        let pipe = try #require(computer.pipes.withLock { $0.last })
+        await keeper.cancel(old)
+        #expect(pipe.lines.count == 1)
+        await keeper.cancel(new)
+        #expect(pipe.lines.last?.contains(#""givesUp":{"errand":\#(new)}"#) == true)
+        await keeper.stop()
+    }
+
+    @Test(arguments: [false, true]) func aRequestEndsTheWait(hasNothingToDo: Bool) async throws {
+        let computer = Computer(closingAfter: 1, hasNothingToDo: hasNothingToDo)
+        computer.holds.withLock { $0 = true }
+        let keeper = computer.keeper()
+        var events = keeper.events.makeAsyncIterator()
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        #expect(await events.next() == .closed(hasNothingToDo ? .nothingToDo : .hostGone))
+        try await Task.sleep(for: .milliseconds(50))
+        let asked = try await WallClock.time { try await keeper.ask(.crossings) }
+        #expect(asked.value == 1 && asked.took < WallClock.slowRunner)
+        #expect(computer.pipes.withLock { $0.count } == 2)
+        await keeper.stop()
+    }
+
+    @Test func aProgramThatLastedIsOpenedSoonAgain() async {
+        for (lasts, expected) in [(59, [2, 4, 8]), (60, [2, 2, 2])] {
+            let computer = Computer(closingAfter: 3)
+            computer.lasts.withLock { $0 = .seconds(lasts) }
+            let keeper = computer.keeper()
+            await keeper.start()
+            for _ in 0..<500 where computer.pipes.withLock({ $0.count < 4 }) { try? await Task.sleep(for: .milliseconds(5)) }
+            #expect(computer.pauses.withLock { $0 } == expected.map { Duration.seconds($0) })
+            await keeper.stop()
+        }
+    }
+
+    @Test func aChangeInTheListOpensItAgain() async throws {
+        let computer = Computer(closingAfter: 1, hasNothingToDo: true)
+        let keeper = computer.keeper()
+        var events = keeper.events.makeAsyncIterator()
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        #expect(await events.next() == .closed(.nothingToDo))
+        computer.list.withLock { $0 = Self.list(2) }
+        #expect(await events.next() == .ready)
+        await keeper.stop()
+    }
+
     @Test func withoutComputersNothingOpens() async {
         let computer = Computer(closingAfter: 0)
-        computer.hasComputers.withLock { $0 = false }
+        computer.list.withLock { $0 = nil }
         let keeper = computer.keeper()
         await keeper.start()
         await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
@@ -88,11 +185,11 @@ private struct NoKeys: HostKeys {
     @Test func aListThatCannotBeReadStillCountsAsOne() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "host-keeper-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
-        #expect(!HostKeeper.hasComputers(in: folder))
+        #expect(!(HostList.read(in: folder) != nil))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        #expect(!HostKeeper.hasComputers(in: folder))
+        #expect(!(HostList.read(in: folder) != nil))
         let list = folder.appending(path: "computers.json")
         try FileManager.default.createSymbolicLink(at: list, withDestinationURL: folder.appending(path: "nowhere"))
-        #expect(HostKeeper.hasComputers(in: folder))
+        #expect((HostList.read(in: folder) != nil))
     }
 }
