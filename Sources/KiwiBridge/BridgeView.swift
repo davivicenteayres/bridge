@@ -12,7 +12,8 @@ struct BridgeView: View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
         let isAway = scene.kind != .crossing && hub?.showsAway(scene.asSpoke) == true
-        let isBusy = isAsking || hub?.twin.map { hub?.host.isDoing(with: $0) == true } == true
+        let doing = hub.flatMap { hub in hub.twin.flatMap { hub.host.doing(with: $0) } }
+        let isBusy = isAsking || doing != nil
         let staysOpen = !isAway && isHeld && isBusy
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
@@ -76,7 +77,7 @@ struct BridgeView: View {
                     AlsoInTheAccount(
                         entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
                         mayBeHome: ComputerHub.mayBeHome(same, hasHome: true), forget: { forget(same.machine) },
-                        show: isBusy ? { isHeld = true } : nil
+                        doing: doing, show: { isHeld = true }
                     )
                     .id("account")
                 }

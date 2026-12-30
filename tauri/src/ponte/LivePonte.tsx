@@ -6,7 +6,7 @@ import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
 import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
-import { isDoingWith, type HostStore } from "../host/store.ts";
+import { doingWith, type HostStore } from "../host/store.ts";
 import { other as otherOf } from "../shell/places.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
@@ -98,8 +98,8 @@ export function LivePonte({
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const isDoing = isDoingWith(view, twin);
-  const { isHeld, letGo, showAgain, onAsk } = useHeld(showsAway, isDoing);
+  const doing = doingWith(view, twin);
+  const { isHeld, letGo, showAgain, onAsk } = useHeld(showsAway, doing !== null);
   const isSame = showsAway || isHeld;
   const picked = known.find(({ machine }) => machine === (isHeld ? twin : at));
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
@@ -208,7 +208,8 @@ export function LivePonte({
           name={computerName(otherOf(mine))}
           home={homeLine(same, mine, hasHome)}
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
-          onShow={isDoing ? showAgain : null}
+          doing={doing}
+          onShow={showAgain}
         />
       ) : null}
     </>

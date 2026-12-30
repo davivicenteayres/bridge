@@ -151,6 +151,11 @@ struct ComputersHubTests {
             .sendAway(to: machine, agent: "1", HostLanding(name: "x", preset: "builder")), HostShown(agent: "x", there: "Windows"))
         try await settle()
         let move = try #require(host.errands(with: machine).first)
+        #expect(host.doing(with: machine) == .going)
+        let bridge = try #require(BridgeName(String(repeating: "a1", count: 16)))
+        _ = host.reason(HostBox(errand: move.number, request: move.request, shows: .request, bridge: bridge, text: "x"))
+        #expect(host.doing(with: machine) == .waits)
+        host.hear(.answered(errand: move.number))
         road.isAway = false
         try await settle()
         #expect(host.watched?.machine == machine)
@@ -158,10 +163,16 @@ struct ComputersHubTests {
         host.hear(.news(errand: move.number, .ended(.moved(.arrived(.awake)))))
         try await settle()
         #expect(host.watched?.machine == machine && host.errands(with: machine).first?.isOver == true)
+        #expect(host.doing(with: machine) == .over)
+        host.keepDraft("olá", to: "1", on: machine)
 
         host.errands(with: machine).forEach(host.dismiss)
         try await settle()
-        #expect(host.watched == nil)
+        #expect(host.watched?.machine == machine && host.doing(with: machine) == .draft)
+
+        host.keepDraft("", to: "1", on: machine)
+        try await settle()
+        #expect(host.watched == nil && host.doing(with: machine) == nil)
     }
 
     @Test("juntar cabe na janela mínima, em cada passo", arguments: DemoJoin.allCases, [1, 1.5])

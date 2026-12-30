@@ -11,6 +11,10 @@ export type PhotoProblem = keyof typeof photoProblems;
 export type Read = { photo: string } | { problem: PhotoProblem };
 type Size = { width: number; height: number };
 
+const ACCOUNT_BYTES = 128 * 1024;
+const ACCOUNT_SIDE = 512;
+export type PhotoKind = "png" | "jpeg";
+
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function sizeOfJpeg(bytes: DataView): Size | null {
@@ -35,6 +39,12 @@ export function sizeOf(file: ArrayBuffer): Size | null {
   if (PNG.every((byte, at) => bytes.getUint8(at) === byte))
     return { width: bytes.getUint32(16), height: bytes.getUint32(20) };
   return bytes.getUint16(0) === 0xffd8 ? sizeOfJpeg(bytes) : null;
+}
+
+export function kindOf(file: ArrayBuffer): PhotoKind | null {
+  const bytes = new Uint8Array(file);
+  if (PNG.every((byte, at) => bytes[at] === byte)) return "png";
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? "jpeg" : null;
 }
 
 export function middleOf({ width, height }: Size): { x: number; y: number; side: number } {
@@ -81,4 +91,19 @@ export async function readPhoto(file: Blob): Promise<Read> {
   } catch {
     return { problem: "notOpened" };
   }
+}
+
+export function mayOpenOfAccount(file: ArrayBuffer, kind: PhotoKind): boolean {
+  if (file.byteLength > ACCOUNT_BYTES || kindOf(file) !== kind) return false;
+  const size = sizeOf(file);
+  return size !== null && Math.max(size.width, size.height) <= ACCOUNT_SIDE;
+}
+
+export async function openOfAccount(
+  file: Uint8Array<ArrayBuffer>,
+  kind: PhotoKind,
+): Promise<string | null> {
+  if (!mayOpenOfAccount(file.slice().buffer, kind)) return null;
+  const read = await readPhoto(new Blob([file], { type: `image/${kind}` }));
+  return "photo" in read ? read.photo : null;
 }

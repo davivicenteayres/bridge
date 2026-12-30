@@ -104,7 +104,27 @@ struct HostWarning: Equatable, Identifiable {
         }
     }
 
-    func isDoing(with machine: HostMachine) -> Bool { !errands(with: machine).isEmpty || drafts[machine]?.isEmpty == false }
+    enum Doing {
+        case waits, going, over, draft
+
+        var line: String {
+            switch self {
+            case .waits: "Um pedido no Windows espera a sua resposta."
+            case .going: "Um pedido no Windows ainda está em andamento."
+            case .over: "Um pedido no Windows terminou. Veja o resultado."
+            case .draft: "Você começou uma mensagem para um agente do Windows."
+            }
+        }
+    }
+
+    func doing(with machine: HostMachine) -> Doing? {
+        let errands = errands(with: machine)
+        let going = errands.filter { !$0.isOver }
+        if going.contains(where: { $0.step == .confirming }) { return .waits }
+        if !going.isEmpty { return .going }
+        if !errands.isEmpty { return .over }
+        return drafts[machine]?.isEmpty == false ? .draft : nil
+    }
 
     func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
 

@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { isPhoto, middleOf, packed, readPhoto, SIDE, sizeOf, unpacked } from "./photo.ts";
+import {
+  isPhoto,
+  mayOpenOfAccount,
+  middleOf,
+  openOfAccount,
+  packed,
+  readPhoto,
+  SIDE,
+  sizeOf,
+  unpacked,
+} from "./photo.ts";
 
 const png = (width: number, height: number) => {
   const bytes = new DataView(new ArrayBuffer(24));
@@ -39,4 +49,20 @@ test("a picture too big, or none at all, is refused without being opened", async
   expect(await readPhoto(new Blob([png(8_064, 6_048)]))).toEqual({ problem: "notOpened" });
   expect(await readPhoto(new Blob(["olá"]))).toEqual({ problem: "notOpened" });
   expect(await readPhoto(new Blob([png(0, 9)]))).toEqual({ problem: "notOpened" });
+});
+
+test("the photo of the account is opened only when it is small, and what the host said it is", async () => {
+  expect(mayOpenOfAccount(png(128, 128), "png")).toBe(true);
+  expect(mayOpenOfAccount(png(512, 512), "png")).toBe(true);
+  expect(mayOpenOfAccount(png(128, 128), "jpeg")).toBe(false);
+  expect(mayOpenOfAccount(png(513, 1), "png")).toBe(false);
+  expect(mayOpenOfAccount(jpeg, "jpeg")).toBe(false);
+  const long = new Uint8Array(128 * 1024 + 1);
+  long.set(new Uint8Array(png(128, 128)));
+  expect(mayOpenOfAccount(long.buffer, "png")).toBe(false);
+  for (const text of [
+    "<svg xmlns='http://www.w3.org/2000/svg'/>",
+    "GIF89a, longer than its header is",
+  ])
+    expect(await openOfAccount(new TextEncoder().encode(text), "png")).toBeNull();
 });

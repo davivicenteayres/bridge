@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { computerName, type Computer } from "../computer.ts";
+import type { Doing } from "../host/store.ts";
 import type { AccountView } from "../host/accountStore.ts";
 import type { Forgotten } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
@@ -64,27 +65,42 @@ export function homeLine(one: HostListed, here: Computer, hasHome: boolean): str
     : null;
 }
 
+export function doingLine(name: string, doing: Doing): string {
+  switch (doing) {
+    case "waits":
+      return `Um pedido no ${name} espera a sua resposta.`;
+    case "going":
+      return `Um pedido no ${name} ainda está em andamento.`;
+    case "over":
+      return `Um pedido no ${name} terminou. Veja o resultado.`;
+    case "draft":
+      return `Você começou uma mensagem para um agente do ${name}.`;
+  }
+}
+
 export function AlsoInTheAccount({
   name,
   home,
   onForget,
-  onShow = null,
+  doing = null,
+  onShow,
 }: {
   name: string;
   home: string | null;
   onForget: () => void;
-  onShow?: (() => void) | null;
+  doing?: Doing | null;
+  onShow?: () => void;
 }) {
   const [isAsking, setAsking] = useState(false);
   return (
     <Glass className="card profile-line also-in-account" label={`${name} na sua conta`}>
       <p>
-        {onShow
-          ? `O ${name} também está na sua conta, com um pedido ou uma mensagem por terminar.`
+        {doing
+          ? doingLine(name, doing)
           : `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`}
       </p>
       <span className="profile-buttons">
-        {onShow ? (
+        {doing ? (
           <button type="button" className="capsule" onClick={onShow}>
             Ver
           </button>

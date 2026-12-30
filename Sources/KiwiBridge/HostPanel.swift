@@ -134,19 +134,18 @@ struct AlsoInTheAccount: View {
     var entered: String?
     let mayBeHome: Bool
     let forget: () -> Void
-    var show: (() -> Void)?
+    var doing: HostModel.Doing?
+    var show: () -> Void = {}
     @State private var isAsking = false
 
     var body: some View {
         HStack(spacing: 16) {
             Text(
-                show == nil
-                    ? "O Windows também está na sua conta: a Bridge chega a ele fora de casa."
-                    : "O Windows também está na sua conta, com um pedido ou uma mensagem por terminar."
+                doing?.line ?? "O Windows também está na sua conta: a Bridge chega a ele fora de casa."
             )
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let show { Button("Ver", action: show).buttonStyle(.glass) }
+            if doing != nil { Button("Ver", action: show).buttonStyle(.glass) }
             Button("Esquecer…") { isAsking = true }.buttonStyle(.glass)
         }
         .padding(14)

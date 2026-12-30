@@ -10,7 +10,7 @@ import { hostStore } from "./live.tsx";
 import {
   draftOf,
   HostStore,
-  isDoingWith,
+  doingWith,
   isGood,
   lineOf,
   warningsOf,
@@ -360,7 +360,7 @@ test("a move under way keeps the panel when home comes back, until its result is
   const { store, end } = fakeDesk();
   let held = false;
   const keeps = (showsAway: boolean) => {
-    held = holdsNext(held, showsAway, isDoingWith(store.read(), on));
+    held = holdsNext(held, showsAway, doingWith(store.read(), on) !== null);
     return held;
   };
   expect(keeps(true)).toBe(true);
@@ -375,4 +375,23 @@ test("a move under way keeps the panel when home comes back, until its result is
   expect(keeps(true) && keeps(false)).toBe(true);
   store.keepDraft(on, "1", "");
   expect(keeps(false)).toBe(false);
+});
+
+test("the line says first what waits for the person, then what goes, what ended and what was begun", async () => {
+  const { store, end } = fakeDesk();
+  const doing = () => doingWith(store.read(), on);
+  expect(doing()).toBeNull();
+  store.keepDraft(on, "1", "olá");
+  expect(doing()).toBe("draft");
+  await store.ask({ kind: "sendAway", on, agent: "1", landing }, shown);
+  await store.ask({ kind: "stop", on, agent: "2" }, shown);
+  expect(doing()).toBe("going");
+  store.hear({ kind: "confirming", errand: 2, isOpen: true });
+  expect(doing()).toBe("waits");
+  store.hear({ kind: "confirming", errand: 2, isOpen: false });
+  end(1, { moved: { arrived: "awake" } });
+  expect(doing()).toBe("going");
+  end(2, "cancelled");
+  expect(doing()).toBe("over");
+  expect(doingWith(store.read(), "another")).toBeNull();
 });

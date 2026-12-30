@@ -20,6 +20,7 @@ import {
   type Home,
   type Spoke,
 } from "./hub.ts";
+import type { Doing } from "../host/store.ts";
 import { AlsoInTheAccount } from "./Forget.tsx";
 import { Hub } from "./Hub.tsx";
 
@@ -283,14 +284,21 @@ test("without knowing who is at home, both are shown", () => {
   expect(placeOf(one(2).machine, null, false)).toBe(one(2).machine);
 });
 
-const inTheAccountToo = (onShow: (() => void) | null) =>
+const inTheAccountToo = (doing: Doing | null) =>
   renderToStaticMarkup(
-    <AlsoInTheAccount name="Mac" home={null} onForget={() => {}} onShow={onShow} />,
+    <AlsoInTheAccount name="Mac" home={null} onForget={() => {}} doing={doing} onShow={() => {}} />,
   );
 
-test("what is still under way with the home computer can be opened again", () => {
-  const under = inTheAccountToo(() => {});
-  expect(under).toContain(">Ver</button>");
-  expect(under).toContain("por terminar");
+test("what is still under way with the home computer can be opened again, and says what it is", () => {
+  for (const [doing, line] of [
+    ["waits", "Um pedido no Mac espera a sua resposta."],
+    ["going", "Um pedido no Mac ainda está em andamento."],
+    ["over", "Um pedido no Mac terminou. Veja o resultado."],
+    ["draft", "Você começou uma mensagem para um agente do Mac."],
+  ] as const) {
+    expect(inTheAccountToo(doing)).toContain(line);
+    expect(inTheAccountToo(doing)).toContain(">Ver</button>");
+  }
+  expect(inTheAccountToo(null)).toContain("também está na sua conta");
   expect(inTheAccountToo(null)).not.toContain("Ver</button>");
 });
