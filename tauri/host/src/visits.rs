@@ -49,6 +49,7 @@ struct Plan {
     next: Option<Instant>,
     address: Option<EndpointAddr>,
     told: Option<Path>,
+    seen: Option<u64>,
 }
 
 impl Plan {
@@ -75,12 +76,14 @@ fn rest(failures: u32) -> Duration {
 impl Visits {
     pub async fn keep(mut self, tells: impl Fn(ToBridge)) {
         let (mut bridged, mut found) = (self.bridges.seen(), self.addresses.seen());
+        let mut sighted = self.host.sightings();
         let mut plans: BTreeMap<MachineId, Plan> = BTreeMap::new();
         let mut going = JoinSet::new();
         let mut was_watched = false;
         loop {
             bridged.mark_unchanged();
             found.mark_unchanged();
+            sighted.mark_unchanged();
             let is_watched = *self.watched.borrow_and_update();
             let is_free = *self.person_asks.borrow_and_update() == 0;
             let machines = self.bridges.machines();
@@ -105,6 +108,7 @@ impl Visits {
                 Ok(()) = self.person_asks.changed() => {}
                 Ok(()) = bridged.changed() => {}
                 Ok(()) = found.changed() => {}
+                Ok(()) = sighted.changed() => {}
                 Some(ended) = going.join_next() => {
                     if let Ok((machine, how)) = ended
                         && let Some(plan) = plans.get_mut(&machine)
@@ -131,11 +135,18 @@ impl Visits {
             plan.address.clone_from(&address);
             plan.is_due_now();
         }
+        let seen = self.host.last_seen(machine);
+        let is_lost = plan.told.is_some_and(|told| told.how == How::None);
+        if std::mem::replace(&mut plan.seen, seen) != seen && is_lost {
+            plan.is_due_now();
+        }
         if plan.is_running {
             return None;
         }
         let Some((address, bridged)) = address.zip(self.bridges.of(machine)) else {
-            self.tell(machine, How::None, plan, tells);
+            if self.addresses.was_searched(machine) {
+                self.tell(machine, How::None, plan, tells);
+            }
             return None;
         };
         if let Some(next) = plan.next.filter(|next| *next > Instant::now()) {

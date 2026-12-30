@@ -40,15 +40,22 @@ async fn road_to(house: &House, there: Role) -> Road<TestKey, TestKey> {
 
 async fn cross(brings: bool, cuts: bool) {
     let (here, there) = pair(brings);
-    let (from, to) = if brings {
-        (&there, &here)
-    } else {
-        (&here, &there)
-    };
-    let talk = long_talk();
-    std::fs::write(talk_of(&from.place), &talk).unwrap();
     let house = house_of(&there).await;
     let road = road(&house).await;
+    crossed([&here, &there], brings, cuts, &house, &road).await;
+}
+
+pub(super) async fn crossed(
+    [here, there]: [&There; 2],
+    brings: bool,
+    cuts: bool,
+    house: &House,
+    road: &Road<TestKey, TestKey>,
+) {
+    let (from, to) = if brings { (there, here) } else { (here, there) };
+    let lines = house.host.lines_so_far();
+    let talk = long_talk();
+    std::fs::write(talk_of(&from.place), &talk).unwrap();
     let seen = Mutex::new(Vec::new());
     let host = house.host.clone();
     let told = |at: u64, _: Total| {
@@ -69,16 +76,17 @@ async fn cross(brings: bool, cuts: bool) {
     };
     let hands = &here.hands;
     let moved = if brings {
-        hands.bring_here(&road, AGENT, landing(), errand).await
+        hands.bring_here(road, AGENT, landing(), errand).await
     } else {
-        hands.send_away(&road, AGENT, landing(), errand).await
+        hands.send_away(road, AGENT, landing(), errand).await
     };
     assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{brings} {cuts}");
     let arrived = std::fs::read_to_string(talk_of(&to.place)).unwrap();
     assert!(arrived == talk);
     assert!(from.agent().status.is_none() && to.agent().status.is_some());
     assert!(seen.lock().unwrap().len() >= 4);
-    assert_eq!(house.host.lines_so_far() > 1, cuts, "{brings} {cuts}");
+    let lines = house.host.lines_so_far() - lines;
+    assert_eq!(lines > 1, cuts, "{brings} {cuts}");
 }
 
 #[tokio::test]

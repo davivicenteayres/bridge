@@ -188,6 +188,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                 }
             }
         }
+        self.addresses.were_searched(&bridges);
         Some(State {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,

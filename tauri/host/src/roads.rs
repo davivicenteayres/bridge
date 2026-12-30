@@ -73,8 +73,14 @@ impl Bridges {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    addresses: BTreeMap<MachineId, EndpointAddr>,
+    searched: BTreeSet<MachineId>,
+}
+
 #[derive(Clone, Default)]
-pub struct Addresses(Arc<watch::Sender<BTreeMap<MachineId, EndpointAddr>>>);
+pub struct Addresses(Arc<watch::Sender<Found>>);
 
 impl Addresses {
     pub fn put(&self, machine: MachineId, address: EndpointAddr) -> bool {
@@ -82,8 +88,8 @@ impl Addresses {
             return false;
         }
         self.0.send_if_modified(|all| {
-            let is_new = all.get(&machine) != Some(&address);
-            all.insert(machine, address);
+            let is_new = all.addresses.get(&machine) != Some(&address);
+            all.addresses.insert(machine, address);
             is_new
         });
         true
@@ -91,17 +97,31 @@ impl Addresses {
 
     pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
         self.0.send_if_modified(|all| {
-            let before = all.len();
-            all.retain(|machine, _| machines.contains(machine));
-            all.len() != before
+            let before = all.addresses.len();
+            all.addresses
+                .retain(|machine, _| machines.contains(machine));
+            all.searched.retain(|machine| machines.contains(machine));
+            all.addresses.len() != before
         });
     }
 
-    pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
-        self.0.borrow().get(&machine).cloned()
+    pub fn were_searched(&self, machines: &BTreeSet<MachineId>) {
+        self.0.send_if_modified(|all| {
+            let is_new = !machines.is_subset(&all.searched);
+            all.searched.extend(machines);
+            is_new
+        });
     }
 
-    pub fn seen(&self) -> watch::Receiver<BTreeMap<MachineId, EndpointAddr>> {
+    pub fn was_searched(&self, machine: MachineId) -> bool {
+        self.0.borrow().searched.contains(&machine)
+    }
+
+    pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
+        self.0.borrow().addresses.get(&machine).cloned()
+    }
+
+    pub fn seen(&self) -> watch::Receiver<Found> {
         self.0.subscribe()
     }
 }

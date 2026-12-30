@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::*;
 use crate::called::Called;
-use crate::roads::Addresses;
+use crate::roads::{Addresses, Bridged};
 use crate::visits::{How, Path, Visits};
 
 const SOON: Duration = Duration::from_secs(20);
@@ -69,6 +71,9 @@ async fn a_visit_finds_the_way_the_name_and_the_hour() {
     clock.store(NOW + 60, Ordering::Relaxed);
     let there = b.keys.identity();
     let seen = visits(&a);
+    tokio::time::sleep(A_WHILE).await;
+    assert!(seen.hows().is_empty(), "nobody looked for it yet");
+    seen.addresses.were_searched(&BTreeSet::from([there]));
     seen.until(&[How::None]).await;
     assert!(seen.addresses.put(there, b.address.clone()));
     seen.until(&[How::None, How::Direct]).await;
@@ -84,6 +89,8 @@ async fn nobody_is_visited_unseen_or_while_a_person_asks() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     a.goes_to_meet(&b).await.unwrap();
     let seen = visits(&a);
+    seen.addresses
+        .were_searched(&BTreeSet::from([b.keys.identity()]));
     seen.until(&[How::None]).await;
     seen.asks.send_replace(1);
     assert!(seen.addresses.put(b.keys.identity(), b.address.clone()));
@@ -143,4 +150,34 @@ async fn one_that_showed_us_out_has_no_way() {
     });
     assert!(is_out.await.is_ok());
     seen.until(&[How::None]).await;
+}
+
+#[tokio::test]
+async fn one_that_did_not_answer_and_calls_is_visited_at_once() {
+    let Pair {
+        sides: [a, b],
+        clock,
+    } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (ours, there) = (a.keys.identity(), b.keys.identity());
+    let bridged = a.bridges.of(there).unwrap();
+    let put = |exchange| {
+        let other = Bridged {
+            exchange,
+            ..bridged.clone()
+        };
+        a.bridges.put(BTreeMap::from([(there, other)]));
+    };
+    put([0; 32]);
+    let seen = visits(&a);
+    assert!(seen.addresses.put(there, b.address.clone()));
+    seen.until(&[How::None]).await;
+    put(bridged.exchange);
+    tokio::time::sleep(A_WHILE).await;
+    assert_eq!(seen.hows(), [How::None]);
+    clock.store(NOW + 60, Ordering::Relaxed);
+    let said = b.host.transcript_for_tests(ours);
+    let called = Caller::meet(&b.endpoint, a.address.clone(), &[], said).await;
+    assert!(called.is_ok());
+    seen.until(&[How::None, How::Direct]).await;
 }

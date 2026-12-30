@@ -5,7 +5,7 @@ use std::time::UNIX_EPOCH;
 
 use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use super::frame::{Frame, LONGEST_FRAME, MARK};
@@ -54,7 +54,7 @@ pub struct Host {
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
     door: Mutex<()>,
-    seen_at: Mutex<BTreeMap<MachineId, u64>>,
+    seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
 
 const fn is_of_the_disk(why: RosterError) -> bool {
@@ -81,7 +81,7 @@ impl Host {
     ) -> Arc<Self> {
         Arc::new(Self {
             here: desk.here(),
-            seen_at: Mutex::default(),
+            seen_at: watch::Sender::default(),
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
@@ -372,11 +372,18 @@ impl Host {
     }
 
     pub fn saw(&self, machine: MachineId) {
-        held(&self.seen_at).insert(machine, self.now());
+        let now = self.now();
+        self.seen_at.send_modify(|all| {
+            all.insert(machine, now);
+        });
     }
 
     pub fn last_seen(&self, machine: MachineId) -> Option<u64> {
-        held(&self.seen_at).get(&machine).copied()
+        self.seen_at.borrow().get(&machine).copied()
+    }
+
+    pub fn sightings(&self) -> watch::Receiver<BTreeMap<MachineId, u64>> {
+        self.seen_at.subscribe()
     }
 
     pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
@@ -451,7 +458,9 @@ impl Host {
     }
 
     pub fn forget(&self, peer: MachineId) {
-        held(&self.seen_at).remove(&peer);
+        self.seen_at.send_modify(|all| {
+            all.remove(&peer);
+        });
         self.hang_up(peer);
         if !self.worker.forget(peer) {
             (self.journal)("não apaguei tudo o que era do computador esquecido.");

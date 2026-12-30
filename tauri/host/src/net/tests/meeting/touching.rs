@@ -85,12 +85,16 @@ async fn with_no_bridge_nothing_is_asked_and_the_address_is_forgotten() {
 
 #[tokio::test]
 async fn a_server_that_does_not_answer_is_said_once() {
-    let Pair { sides: [a, _b], .. } = pair(true).await;
+    let Pair { sides: [a, b], .. } = pair(true).await;
     let said = Mutex::new(Vec::new());
     let says = |state: &State| said.lock().unwrap().push(state.failed.clone());
-    let kept = touch(&a, "http://127.0.0.1:9", None).keep(says);
+    let of_a = touch(&a, "http://127.0.0.1:9", None);
+    let addresses = of_a.addresses.clone();
+    assert!(!addresses.was_searched(b.keys.identity()));
+    let kept = of_a.keep(says);
     assert!(timeout(Duration::from_secs(9), kept).await.is_err());
     assert_eq!(*said.lock().unwrap(), [Some(ServerError::NoAnswer)]);
+    assert!(addresses.was_searched(b.keys.identity()));
 }
 
 #[tokio::test]
