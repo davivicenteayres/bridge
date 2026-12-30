@@ -85,7 +85,12 @@ impl Core {
             return Err(Why::NotUnderstood);
         }
         let left_out = self.preset_for(landing, comes)?.left_out;
-        let folder = self.shelf.folder_of(landing.project.as_deref())?;
+        let folder = if landing.creates {
+            self.shelf.new_project(landing.project.as_deref())?;
+            self.shelf.folder_of(None)?
+        } else {
+            self.shelf.folder_of(landing.project.as_deref())?
+        };
         self.nobody_awake(agent).await?;
         self.name_is_free(&landing.name).await?;
         if self.holds(agent, true)? {
@@ -209,17 +214,20 @@ impl Core {
         let opens = self.preset_for(&landing, Comes::of(&known))?;
         let noted = mover.arrivals.ledger().opens_without(id, opens.left_out);
         noted.map_err(refused)?;
-        let folder = self.shelf.folder_of(landing.project.as_deref())?;
         self.unpacked(from, id).await?;
         self.nobody_awake(&known.agent).await?;
-        let (arrivals, which, project) = (Arc::clone(&mover.arrivals), id.clone(), folder.clone());
-        off_the_line(move || arrivals.fits(&which, from, Path::new(&project)))
-            .await?
-            .map_err(|why| not_placed(&why))?;
-        self.nobody_awake(&known.agent).await?;
+        if !landing.creates {
+            let project = self.shelf.folder_of(landing.project.as_deref())?;
+            let (arrivals, which) = (Arc::clone(&mover.arrivals), id.clone());
+            off_the_line(move || arrivals.fits(&which, from, Path::new(&project)))
+                .await?
+                .map_err(|why| not_placed(&why))?;
+            self.nobody_awake(&known.agent).await?;
+        }
         if let Some(ready) = self.code_in(&known).await? {
             self.place_code(&known, &ready, accepted).await?;
         }
+        let folder = self.folder_for(&known)?;
         let landed = self.open_what_came(&known, &landing, &opens, folder).await;
         match &landed {
             Ok(_) => self.code_stays(&known).await?,

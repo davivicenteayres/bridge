@@ -545,7 +545,7 @@ impl Core {
     async fn turned_on(&self, known: &Crossing) -> Followed {
         let landed = known.landing.as_ref().and_then(|landing| {
             let opens = self.preset_for(landing, Comes::of(known)).ok()?;
-            let folder = self.shelf.folder_of(landing.project.as_deref()).ok()?;
+            let folder = self.folder_for(known).ok()?;
             Some((landing, opens, folder))
         });
         if let Some((landing, opens, folder)) = landed {

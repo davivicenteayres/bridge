@@ -28,9 +28,10 @@ public struct HostCode: Sendable, Equatable, Decodable {
     }
 
     private enum CodingKeys: CodingKey {
-        case offer, seen, new, moreNew, others, someoneElse
+        case folder, offer, seen, new, moreNew, others, someoneElse
     }
 
+    public let folder: String
     public let branch: String
     public let seen: HostTree
     public let new: [String]
@@ -38,7 +39,10 @@ public struct HostCode: Sendable, Equatable, Decodable {
     public let others: Int
     public let someoneElse: Bool
 
-    public init(branch: String, seen: HostTree, new: [String] = [], moreNew: Int = 0, others: Int = 0, someoneElse: Bool = false) {
+    public init(
+        folder: String = "", branch: String, seen: HostTree, new: [String] = [], moreNew: Int = 0, others: Int = 0, someoneElse: Bool = false
+    ) {
+        self.folder = folder
         self.branch = branch
         self.seen = seen
         self.new = new
@@ -49,6 +53,7 @@ public struct HostCode: Sendable, Equatable, Decodable {
 
     public init(from decoder: any Decoder) throws {
         let read = try decoder.container(keyedBy: CodingKeys.self)
+        folder = try read.decode(String.self, forKey: .folder)
         branch = try read.decode(Offer.self, forKey: .offer).branch
         seen = try read.decode(HostTree.self, forKey: .seen)
         new = try read.decode([String].self, forKey: .new)

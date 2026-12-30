@@ -404,7 +404,8 @@ impl CoreHands {
             let orders = self.0.everything_that_orders_claude(agent, &here.seen);
             let orders = orders.await.map_err(Because::Refused)?;
             let is_what_goes = orders.sha256 == here.guards;
-            let says = self.0.person_accepts(orders, &roots, code.accepts);
+            let roots = landing.through.is_none().then_some(roots.as_slice());
+            let says = self.0.person_accepts(orders, roots, code.accepts);
             if !(is_what_goes && says.await.map_err(Because::Refused)?) {
                 return Err(Because::Refused(Why::CodeNotAccepted));
             }
@@ -458,8 +459,8 @@ impl CoreHands {
             return Ok(None);
         };
         let digest = came.sha256;
-        let says = self.0.person_accepts(came, &roots, code.accepts).await;
-        if says.map_err(Because::Refused)? {
+        let says = self.0.person_accepts(came, roots.as_deref(), code.accepts);
+        if says.await.map_err(Because::Refused)? {
             Ok(Some(digest))
         } else {
             Err(Because::Refused(Why::CodeNotAccepted))
@@ -858,7 +859,7 @@ impl Core {
         self.nobody_awake(&known.agent).await?;
         if let Some(landing) = &known.landing {
             self.preset_for(landing, Comes::of(known))?;
-            self.shelf.folder_of(landing.project.as_deref())?;
+            self.folder_for(known)?;
         }
         let ledger = mover.arrivals.ledger();
         let wanted = ledger.the_person_wants_it_here(&known.id, known.with, now());

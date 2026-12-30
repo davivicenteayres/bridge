@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::code::guarded::Guarded;
 use crate::code::repo::Sha;
+use crate::crossing::ledger::Landing;
 use crate::crossing::ledger::{LeftOut, Phase, Proof, WhyLeftOut};
 use crate::hands::moving::now;
 use crate::hands::stuck::MAY_STILL_GO;
@@ -149,6 +150,16 @@ pub(super) async fn go_with(
     brings: bool,
     code: Option<(&Sha, bool)>,
 ) -> Moved {
+    lands_with(here, wire, brings, landing(), code).await
+}
+
+pub(super) async fn lands_with(
+    here: &There,
+    wire: &Wire<'_>,
+    brings: bool,
+    landing: Landing,
+    code: Option<(&Sha, bool)>,
+) -> Moved {
     let accepts = |shown: Guarded| -> Answers<'_> {
         wire.asked_code.lock().unwrap().push(shown);
         Box::pin(std::future::ready(code.is_some_and(|(_, says)| says)))
@@ -169,10 +180,10 @@ pub(super) async fn go_with(
     };
     if brings {
         let hands = &here.hands;
-        hands.bring_here(wire, AGENT, landing(), errand).await
+        hands.bring_here(wire, AGENT, landing, errand).await
     } else {
         let hands = &here.hands;
-        hands.send_away(wire, AGENT, landing(), errand).await
+        hands.send_away(wire, AGENT, landing, errand).await
     }
 }
 

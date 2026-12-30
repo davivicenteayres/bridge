@@ -566,15 +566,74 @@ test("the sheet looks at the code, and what goes is what was shown", async () =>
 
 const field = (it: CodeSeen, hasFolder: boolean, takes = true) =>
   renderToStaticMarkup(
-    <CodeField seen={it} hasFolder={hasFolder} isComing takes={takes} onTakes={() => {}} />,
+    <CodeField
+      seen={it}
+      hasFolder={hasFolder}
+      isComing
+      also={[]}
+      takes={takes}
+      onTakes={() => {}}
+    />,
   );
 
 test("code goes only from a folder of a project, and only if it was seen", () => {
-  const seen = { branch: "work", seen: tree, new: [], moreNew: 0, others: 0, someoneElse: false };
+  const seen = {
+    folder: "side-project",
+    branch: "work",
+    seen: tree,
+    new: [],
+    moreNew: 0,
+    others: 0,
+    someoneElse: false,
+  };
   expect(field(seen, true)).toContain("Trazer também o código");
   expect(field(seen, true, false)).toContain("O código fica onde está.");
   for (const other of [field(seen, false), field("looking", true), field({ not: "x" }, true)])
     expect(other).not.toContain("checkbox");
+});
+
+test("a project that is not there is offered, and one that only receives opens apart", async () => {
+  const { store, end } = fakeDesk();
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  const seen = { folder: "docs", branch: "work", seen: tree, new: [], moreNew: 0, others: 0 };
+  end(1, { code: { ...seen, someoneElse: false } });
+  const form: HostForm = {
+    kind: "bring",
+    agent: {
+      id: agent,
+      name: "docs-1",
+      project: "outro",
+      shown: "ready",
+      inTerminal: false,
+      canStop: true,
+      messagesWaiting: 0,
+      isMoving: false,
+    },
+  };
+  const drawn = (projects: string[], controls: boolean) =>
+    renderToStaticMarkup(
+      <HostFormCard
+        form={form}
+        computer={{ machine: on, name: "Servidor", controls }}
+        store={store}
+        presets={[]}
+        projects={projects}
+        onClose={() => {}}
+      />,
+    );
+  const fresh = drawn(["outro-qualquer"], false);
+  expect(fresh).toContain('<option value="+" selected="">docs (projeto novo)</option>');
+  expect(fresh).toContain("“docs” ainda não existe neste computador.");
+  expect(fresh).not.toContain("só recebe");
+  const known = drawn(["Docs"], false);
+  expect(known).toContain('<option value="=Docs" selected="">Docs</option>');
+  expect(known).toContain("Servidor só recebe. Por isso o código abre numa pasta nova");
+  expect(drawn(["Docs"], true)).not.toContain("só recebe");
+  const made = { name: "x", preset: "docs", project: "docs", creates: true } as const;
+  expect(wireOf({ kind: "bringHere", on, agent, landing: made })).toEqual({
+    bringHere: { from: on, agent, landing: made },
+  });
 });
 
 test("what orders Claude shows the lines that change, with nothing hidden", () => {

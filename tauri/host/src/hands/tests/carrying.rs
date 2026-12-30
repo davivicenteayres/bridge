@@ -4,14 +4,14 @@ use std::pin::pin;
 use std::process::{Command, Stdio};
 use std::task::Poll;
 
-use super::conducting::{Fault, Wire, both_control, check, go_with, pair};
+use super::conducting::{Fault, Wire, both_control, check, go_with, lands_with, pair};
 use super::moving::{AGENT, There};
-use super::receiving::receiver;
+use super::receiving::{landing, receiver};
 use super::*;
 use crate::code::accepted;
 use crate::code::guarded::Guarded;
 use crate::code::repo::Sha;
-use crate::crossing::ledger::{KeptAside, Phase};
+use crate::crossing::ledger::{KeptAside, Landing, Phase};
 use crate::order::Base64Bytes;
 
 const HOOKS: &str = ".claude/settings.json";
@@ -353,13 +353,15 @@ async fn what_was_accepted_once_in_a_project_is_not_asked_again() {
         assert!(accepted::is_known(ledger, &roots, orders.sha256));
         assert!(!accepted::is_known(ledger, &[sha], orders.sha256));
         let core = &here.hands.0;
-        let again = core.person_accepts(orders.clone(), &roots, &says_no).await;
+        let again = core
+            .person_accepts(orders.clone(), Some(&roots), &says_no)
+            .await;
         assert_eq!(again, Ok(true));
         let other = Guarded {
             sha256: Base64Bytes([9; 32]),
             ..orders
         };
-        let refused = core.person_accepts(other, &roots, &says_no).await;
+        let refused = core.person_accepts(other, Some(&roots), &says_no).await;
         assert_eq!(refused, Ok(false));
         assert!(!accepted::is_known(ledger, &roots, Base64Bytes([9; 32])));
     }
@@ -414,18 +416,102 @@ async fn what_does_not_fit_is_told_before_the_agent_stops() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn what_comes_from_one_that_only_receives_waits_for_a_folder_apart() {
+async fn what_comes_from_one_that_only_receives_opens_in_a_folder_apart() {
     for brings in [false, true] {
-        let (here, there) = with_code(brings);
-        here.hands.these_control(BTreeSet::new());
-        there.hands.these_control(BTreeSet::new());
-        let (from, to) = sides(&here, &there, brings);
-        let seen = seen(from).await;
-        let wire = Wire::new(&there, None);
-        let moved = go_with(&here, &wire, brings, Some((&seen, true))).await;
-        let why = Because::Refused(Why::CodeNotYet);
-        assert_eq!(moved, Moved::Stayed(why), "{brings}");
-        assert_eq!(from.did("stop"), 0, "{brings}");
-        is_as_it_was(to, "apart");
+        for says in [false, true] {
+            let case = format!("{brings} {says}");
+            let (here, there) = with_code(brings);
+            here.hands.these_control(BTreeSet::new());
+            there.hands.these_control(BTreeSet::new());
+            let (from, to) = sides(&here, &there, brings);
+            write(from, HOOKS, "{}\n");
+            let sha = seen(from).await;
+            let wire = Wire::new(&there, None);
+            let moved = go_with(&here, &wire, brings, Some((&sha, says))).await;
+            is_as_it_was(to, &case);
+            let known = to.arrivals.ledger().all().unwrap();
+            let apart = known
+                .iter()
+                .map(|known| to.hands.0.folder_for(known).unwrap())
+                .find(|folder| Path::new(folder) != to.place.project());
+            let parent = to.place.project().parent().unwrap().to_owned();
+            assert_eq!(beside(&parent), 0, "{case}");
+            if says {
+                let apart = PathBuf::from(apart.expect(&case));
+                let text = |path: &str| fs::read_to_string(apart.join(path)).unwrap();
+                assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{case}");
+                assert_eq!(text("a.txt").trim(), "changed", "{case}");
+                assert_eq!(text(HOOKS).trim(), "{}", "{case}");
+                assert!(!apart.join(".git/kiwibridge-crossing").exists());
+            } else {
+                let why = Because::Refused(Why::CodeNotAccepted);
+                assert_eq!((moved, apart), (Moved::Stayed(why), None), "{case}");
+            }
+            let ledger = here.arrivals.ledger().folder();
+            let is_kept = ledger.join("accepted-orders.json").exists();
+            assert_eq!(is_kept, says && !brings, "{case}");
+        }
+    }
+}
+
+fn beside(parent: &Path) -> usize {
+    let all = fs::read_dir(parent).unwrap().flatten();
+    all.filter(|one| {
+        one.file_name()
+            .to_string_lossy()
+            .starts_with(".kiwibridge-")
+    })
+    .count()
+}
+
+#[tokio::test]
+async fn a_project_that_is_not_there_is_made_there() {
+    for brings in [false, true] {
+        for can_open in [true, false] {
+            let case = format!("{brings} {can_open}");
+            let (here, there) = with_code(brings);
+            let (from, to) = sides(&here, &there, brings);
+            if !can_open {
+                let mut to = to.agent();
+                (to.is_listed, to.can_remove) = (true, false);
+            }
+            let sha = seen(from).await;
+            let wire = Wire::new(&there, None);
+            let landing = Landing {
+                project: Some("novo".to_owned()),
+                creates: true,
+                ..landing()
+            };
+            let moved = lands_with(&here, &wire, brings, landing, Some((&sha, true))).await;
+            is_as_it_was(to, &case);
+            let made = to.hands.0.shelf.made_for(Some("novo")).unwrap();
+            assert_eq!(beside(made.parent().unwrap()), 0, "{case}");
+            let listed = to.hands.0.shelf.projects().contains_key("novo");
+            assert_eq!((made.exists(), listed), (can_open, can_open), "{case}");
+            if can_open {
+                assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{case}");
+                let text = fs::read_to_string(made.join("a.txt")).unwrap();
+                assert_eq!(text.trim(), "changed", "{case}");
+            } else {
+                let why = Because::Refused(Why::Failed);
+                assert_eq!(moved, Moved::Stayed(why), "{case}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_new_project_never_takes_a_name_or_a_folder_that_is_there() {
+    let (_, there) = with_code(false);
+    let shelf = &there.hands.0.shelf;
+    let taken = Err(Why::CodeFolderTaken);
+    assert_eq!(shelf.new_project(Some("Side-Project")), taken);
+    let free = shelf.new_project(Some("novo")).unwrap();
+    fs::create_dir(&free).unwrap();
+    assert_eq!(shelf.new_project(Some("novo")), taken);
+    for name in [
+        "..", "../x", "a/b", "a\\b", "C:x", ".git", "-x", "", "nul", "x.",
+    ] {
+        assert_eq!(shelf.new_project(Some(name)), Err(Why::CodeNames), "{name}");
     }
 }

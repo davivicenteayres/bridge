@@ -2,13 +2,11 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use bridge_core::CommandRunner;
 use serde::{Deserialize, Serialize};
 
 use super::guarded::{blob, guarded};
-use super::packing::{arrived_ref, fetch, left_ref};
+use super::packing::{arrived_ref, left_ref};
 use super::repo::{CodeWhy, Repo, Sha, folded, said};
 use super::snapshot::{Shape, Snapshot, committed, shape, take, tree_of};
 use crate::crossing::home::TalkId;
@@ -16,7 +14,7 @@ use crate::crossing::home::TalkId;
 pub const MAX_OPENED: u64 = 4 * 1024 * 1024 * 1024;
 const JOURNAL: &str = "code-before.json";
 const INDEX: &str = "code-index";
-const SCRATCH: &str = "code-scratch";
+pub(super) const SCRATCH: &str = "code-scratch";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -195,84 +193,6 @@ pub async fn settle(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<(), 
         said(repo.git(&["update-ref", "-d", &name]).await)?;
     }
     forget(crossing)
-}
-
-pub struct Apart<'a> {
-    pub runner: Arc<dyn CommandRunner>,
-    pub from: Option<&'a Path>,
-    pub bundle: Option<&'a Path>,
-    pub into: &'a Path,
-    pub address: Option<&'a str>,
-}
-
-pub async fn open_apart(
-    agent: &TalkId,
-    snapshot: &Snapshot,
-    apart: Apart<'_>,
-) -> Result<Repo, CodeWhy> {
-    match fs::create_dir(apart.into) {
-        Err(why) if why.kind() == io::ErrorKind::AlreadyExists => {
-            return Err(CodeWhy::FolderTaken);
-        }
-        made => made?,
-    }
-    let repo = Repo::new(Arc::clone(&apart.runner), apart.into);
-    let opened = opened(&repo, agent, snapshot, &apart).await;
-    if let Err(why) = opened {
-        fs::remove_dir_all(apart.into)?;
-        return Err(why);
-    }
-    Ok(repo)
-}
-
-async fn opened(
-    repo: &Repo,
-    agent: &TalkId,
-    snapshot: &Snapshot,
-    apart: &Apart<'_>,
-) -> Result<(), CodeWhy> {
-    said(repo.git(&["init", "--quiet", "--template="]).await)?;
-    if let Some(from) = apart.from {
-        said(
-            repo.git(&[
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                "--no-recurse-submodules",
-                "--no-write-fetch-head",
-                &from.to_string_lossy(),
-                "+refs/*:refs/kiwibridge/here/*",
-            ])
-            .await,
-        )?;
-    }
-    fetch(repo, agent, snapshot, apart.bundle).await?;
-    can_open(repo, &snapshot.tree).await?;
-    guarded(repo, None, &snapshot.tree).await?;
-    if let Some(address) = apart.address.and_then(safe_address) {
-        said(repo.git(&["remote", "add", "origin", &address]).await)?;
-    }
-    let branch = format!("refs/heads/{}", snapshot.branch);
-    for words in [
-        ["read-tree", "-m", "-u", snapshot.tree.as_str()].as_slice(),
-        &["update-ref", &branch, snapshot.base.as_str()],
-        &["symbolic-ref", "HEAD", &branch],
-    ] {
-        said(repo.git(words).await)?;
-    }
-    let scratch = apart.into.join(".git").join(SCRATCH);
-    if tree_of(repo, &scratch).await? != snapshot.tree {
-        return Err(CodeWhy::NotTheSame);
-    }
-    let here = ["for-each-ref", "--format=%(refname)", "refs/kiwibridge"];
-    let drops: String = repo
-        .says(&here)
-        .await?
-        .lines()
-        .map(|name| format!("delete {name}\n"))
-        .collect();
-    let dropped = repo.run(&["update-ref", "--stdin"], None, Some(drops.into_bytes()));
-    said(dropped.await).map(drop)
 }
 
 pub fn safe_address(address: &str) -> Option<String> {

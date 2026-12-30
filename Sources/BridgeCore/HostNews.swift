@@ -47,7 +47,7 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
     case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
-    case codeNotThere, codeNotYet, codeBelow, codeNoBranch, codeShallow, codeMidway
+    case codeNotThere, codeFolderTaken, codeBelow, codeNoBranch, codeShallow, codeMidway
     case codeFilters, codeHidden, codeInnerRepo, codeOtherRepo, codeFolderChanged, codeSomeoneThere
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread

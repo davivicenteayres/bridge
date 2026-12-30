@@ -26,12 +26,14 @@ export function CodeField({
   seen,
   hasFolder,
   isComing,
+  also,
   takes,
   onTakes,
 }: {
   seen: CodeSeen;
   hasFolder: boolean;
   isComing: boolean;
+  also: readonly string[];
   takes: boolean;
   onTakes: (takes: boolean) => void;
 }) {
@@ -45,7 +47,7 @@ export function CodeField({
         : !hasFolder
           ? [isComing ? codeWords.needsFolderComes : codeWords.needsFolder]
           : takes
-            ? codeLines(there, isComing)
+            ? [...also, ...codeLines(there, isComing)]
             : [isComing ? codeWords.onlyTalkComes : codeWords.onlyTalk];
   return (
     <Field title={codeWords.title}>

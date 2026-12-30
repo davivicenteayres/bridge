@@ -38,7 +38,12 @@ import {
   type KeptAside,
 } from "./words.ts";
 
-export type HostComputer = { machine: string; name: string; system?: HostSystem | null };
+export type HostComputer = {
+  machine: string;
+  name: string;
+  system?: HostSystem | null;
+  controls?: boolean;
+};
 
 export type Errand = {
   number: number;

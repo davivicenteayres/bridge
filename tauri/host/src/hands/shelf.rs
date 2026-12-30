@@ -5,10 +5,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bridge_core::sessions::PersonStep;
 use bridge_core::{
     ClaudeModels, Computer, DefaultFolder, ModelList, OpenedPresets, Preset, PresetStore,
-    SettingsStore,
+    ProjectFolders, SettingsStore,
 };
 
 use super::Why;
+use crate::code::snapshot::fits_windows;
+
+const LONGEST_PROJECT: usize = 100;
 
 pub struct Shelf {
     folder: PathBuf,
@@ -71,6 +74,37 @@ impl Shelf {
             .is_none()
             .then_some(folder)
             .ok_or(Why::ProjectOutside)
+    }
+
+    pub fn made_for(&self, project: Option<&str>) -> Result<PathBuf, Why> {
+        let project = project.ok_or(Why::NotUnderstood)?;
+        let is_a_folder = !project.is_empty()
+            && project.len() <= LONGEST_PROJECT
+            && !project.starts_with(['.', '-', ' '])
+            && !project.contains('/')
+            && fits_windows(project);
+        if !is_a_folder {
+            return Err(Why::CodeNames);
+        }
+        let parent = self.standard.ready().map_err(|_| Why::NoStandardFolder)?;
+        Ok(Path::new(&parent).join(project))
+    }
+
+    pub fn new_project(&self, project: Option<&str>) -> Result<PathBuf, Why> {
+        let into = self.made_for(project)?;
+        let same = project.unwrap_or_default().to_lowercase();
+        let is_listed = self.projects().keys().any(|it| it.to_lowercase() == same);
+        if is_listed || std::fs::symlink_metadata(&into).is_ok() {
+            return Err(Why::CodeFolderTaken);
+        }
+        Ok(into)
+    }
+
+    pub fn keep_project(&self, project: &str, folder: &Path) -> bool {
+        let list = ProjectFolders::at(self.folder.join("project-folders.json"));
+        let folder = folder.to_string_lossy();
+        let kept = list.keep(None, project, &folder, &self.standard);
+        kept.is_ok() || self.projects().get(project).map(String::as_str) == Some(&*folder)
     }
 
     pub fn models(&self) -> ModelList {

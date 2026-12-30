@@ -445,7 +445,7 @@ struct HostFormSheet: View {
     let projects: [String]
     var chosen: String?
     @State private var preset = ""
-    @State private var project: String?
+    @State private var chose: HostProject?
     @State private var name = ""
     @State private var message = ""
     @State private var takesCode = true
@@ -495,11 +495,38 @@ struct HostFormSheet: View {
     }
 
     private var code: HostTree? {
-        guard takesCode, project != nil, let codeKey, case .seen(let code) = model.codes[codeKey] else { return nil }
+        guard takesCode, folder != .standard, let codeKey, case .seen(let code) = model.codes[codeKey] else { return nil }
         return code.seen
     }
 
-    private var isLooking: Bool { takesCode && project != nil && codeKey.map { model.codes[$0] == .looking } == true }
+    private var isLooking: Bool {
+        takesCode && (folder != .standard || chose == nil) && codeKey.map { model.codes[$0] == .looking } == true
+    }
+
+    private var folder: HostProject {
+        chose ?? HostProject.first(for: codeKey.flatMap { model.codes[$0] }, named: named, among: projects)
+    }
+
+    private var named: String? { if case .bring(let agent) = form { agent.project } else { nil } }
+
+    private var made: String? { HostProject.toMake(codeKey.flatMap { model.codes[$0] }, among: projects) }
+
+    private var landing: HostLanding {
+        switch folder {
+        case .standard: HostLanding(name: trimmed, preset: preset)
+        case .listed(let project): HostLanding(name: trimmed, preset: preset, project: project)
+        case .new(let project):
+            HostLanding(name: trimmed, preset: preset, project: takesCode ? project : nil, creates: takesCode)
+        }
+    }
+
+    private var also: [String] {
+        switch folder {
+        case .new(let project): [model.phrases.makes(project, computer.called, isComing: isComing)]
+        case .listed where isComing && !computer.controls: [model.phrases.apart(computer.called)]
+        default: []
+        }
+    }
 
     private var isOpening: Bool { if case .open = form { true } else { false } }
 
@@ -521,13 +548,15 @@ struct HostFormSheet: View {
                         Label("Age sem pedir confirmação", systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decideText)
                     }
                 }
-                Picker("Pasta", selection: $project) {
-                    Text("Pasta padrão").tag(String?.none)
-                    ForEach(projects, id: \.self) { Text(HostShown.clean($0)).tag(String?.some($0)) }
+                Picker("Pasta", selection: Binding(get: { !takesCode && folder.isNew ? .standard : folder }, set: { chose = $0 })) {
+                    Text("Pasta padrão").tag(HostProject.standard)
+                    if let made, takesCode { Text(model.phrases.newProject(made)).tag(HostProject.new(made)) }
+                    ForEach(projects, id: \.self) { Text(HostShown.clean($0)).tag(HostProject.listed($0)) }
                 }
                 if let codeKey {
                     HostCodeRow(
-                        seen: model.codes[codeKey], hasFolder: project != nil, isComing: isComing, phrases: model.phrases, takes: $takesCode)
+                        seen: model.codes[codeKey], hasFolder: folder != .standard, isComing: isComing, phrases: model.phrases,
+                        also: also, takes: $takesCode)
                 }
                 TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
                 if let nameProblem {
@@ -574,20 +603,17 @@ struct HostFormSheet: View {
         preset = chosen ?? Self.firstChoice(of: presets)
         switch form {
         case .open: break
-        case .bring(let agent):
-            name = agent.name
-            project = projects.first { $0 == agent.project }
+        case .bring(let agent): name = agent.name
         case .send(let session): name = session.name ?? ""
         }
         if let codeKey { model.lookAtCode(codeKey, there: computer.called) }
     }
 
     private func go() {
-        let landing = HostLanding(name: trimmed, preset: preset, project: project)
         let shown = HostShown(agent: trimmed, there: computer.called)
         switch form {
         case .open:
-            model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: project, name: trimmed, message: message)), shown)
+            model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: landing.project, name: trimmed, message: message)), shown)
         case .bring(let agent):
             model.ask(.bringHere(from: computer.machine, agent: agent.id, landing, code: code), HostShown(agent: agent.name, there: computer.called))
         case .send(let session):

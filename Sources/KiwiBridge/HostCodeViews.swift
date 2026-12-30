@@ -1,11 +1,36 @@
 import BridgeCore
 import SwiftUI
 
+enum HostProject: Hashable {
+    case standard
+    case listed(String)
+    case new(String)
+
+    var isNew: Bool { if case .new = self { true } else { false } }
+
+    static func first(for seen: HostCodeSeen?, named: String?, among projects: [String]) -> HostProject {
+        if let named, projects.contains(named) { return .listed(named) }
+        guard case .seen(let code) = seen else { return .standard }
+        if let same = same(code.folder, among: projects) { return .listed(same) }
+        return code.folder.isEmpty ? .standard : .new(code.folder)
+    }
+
+    static func toMake(_ seen: HostCodeSeen?, among projects: [String]) -> String? {
+        guard case .seen(let code) = seen, !code.folder.isEmpty, same(code.folder, among: projects) == nil else { return nil }
+        return code.folder
+    }
+
+    private static func same(_ folder: String, among projects: [String]) -> String? {
+        projects.first { $0.lowercased() == folder.lowercased() }
+    }
+}
+
 struct HostCodeRow: View {
     let seen: HostCodeSeen?
     let hasFolder: Bool
     let isComing: Bool
     let phrases: HostPhrases
+    var also: [String] = []
     @Binding var takes: Bool
 
     var body: some View {
@@ -14,7 +39,7 @@ struct HostCodeRow: View {
                 if case .seen(let code) = seen, hasFolder {
                     Toggle(phrases.code(isComing ? .bring : .send), isOn: $takes)
                     if takes {
-                        ForEach(phrases.code(code, isComing: isComing), id: \.self) { note($0) }
+                        ForEach(also + phrases.code(code, isComing: isComing), id: \.self) { note($0) }
                     } else {
                         note(phrases.code(isComing ? .onlyTalkComes : .onlyTalk))
                     }

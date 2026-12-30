@@ -54,6 +54,7 @@ fn landing(through: Option<MachineId>) -> Landing {
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),
+        creates: false,
         through,
     }
 }
@@ -78,6 +79,20 @@ fn which() -> Which {
     Which {
         agent: AGENT.to_owned(),
     }
+}
+
+#[test]
+fn a_new_project_is_written_as_the_guard_writes_it() {
+    let made = Landing {
+        project: Some("novo".to_owned()),
+        creates: true,
+        ..landing(Some(MachineId::new([5; 32])))
+    };
+    let long = "05".repeat(32);
+    let written = format!(
+        r#"{{"name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
+    );
+    assert_eq!(serde_json::to_string(&made).unwrap(), written);
 }
 
 #[test]
@@ -462,6 +477,7 @@ fn news() -> Vec<News> {
         seconds_left: 600,
     });
     news.push(News::Ended(Ended::Code(CodeThere {
+        folder: "side-project".to_owned(),
         offer: Offer {
             branch: "work".to_owned(),
             base: tree(),

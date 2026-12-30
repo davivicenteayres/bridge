@@ -75,6 +75,7 @@ export type ClaudeChange = {
 };
 export type OrdersAsked = { changes: ClaudeChange[]; secondsLeft: number };
 export type HostCode = {
+  folder: string;
   branch: string;
   seen: string;
   new: string[];
@@ -109,7 +110,7 @@ export type News =
   | { ordersClaude: OrdersAsked }
   | { ended: Ended };
 
-export type Landing = { name: string; preset: string; project: string | null };
+export type Landing = { name: string; preset: string; project: string | null; creates?: true };
 export type Request =
   | { kind: "agents"; on: string }
   | { kind: "stop"; on: string; agent: string }
@@ -352,6 +353,7 @@ function keptAside(value: unknown): KeptAside {
 function codeThere(value: unknown): HostCode {
   const read = fields(value);
   return {
+    folder: text(read["folder"]),
     branch: text(fields(read["offer"])["branch"]),
     seen: text(read["seen"]),
     new: list(read["new"]).map(text),
@@ -593,6 +595,16 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
 export const codeWords = bundled.code;
 
 const nobody = shownAs("", "");
+
+export const newProjectLine = (project: string) =>
+  fill(codeWords.newProject, nobody, { project: clean(project) });
+
+export const makesLine = (project: string, there: string, isComing: boolean) =>
+  fill(isComing ? codeWords.makesHere : codeWords.makes, shownAs("", there), {
+    project: clean(project),
+  });
+
+export const apartLine = (there: string) => fill(codeWords.apart, shownAs("", there));
 
 export function codeLines(there: HostCode, isComing: boolean): string[] {
   const more = String(there.moreNew);

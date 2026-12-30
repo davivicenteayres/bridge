@@ -446,7 +446,7 @@ struct HostPanelTests {
         #expect(model.codes[key] == .looking)
         try await until { model.errands.inSight.count == 1 }
         #expect(model.errands(with: computer.machine).isEmpty)
-        let code = HostCode(branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true)
+        let code = HostCode(folder: "side-project", branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true)
         model.hear(.news(errand: 1, .ended(.code(code))))
         #expect(model.codes[key] == .seen(code))
         #expect(
@@ -460,6 +460,23 @@ struct HostPanelTests {
         model.hear(.news(errand: 2, .ended(.refused(.codeNotThere))))
         #expect(model.codes[key] == .not("Só a conversa vem: a pasta desse projeto não tem Git nesse computador."))
         #expect(model.lookProblems.isEmpty)
+    }
+
+    @Test("o projeto que falta é oferecido, e o que já existe é escolhido sozinho")
+    func theProjectThatIsMissing() throws {
+        let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
+        let seen = HostCodeSeen.seen(HostCode(folder: "docs", branch: "work", seen: tree))
+        #expect(HostProject.first(for: seen, named: nil, among: ["outro"]) == .new("docs"))
+        #expect(HostProject.first(for: seen, named: nil, among: ["Docs"]) == .listed("Docs"))
+        #expect(HostProject.first(for: seen, named: "outro", among: ["outro"]) == .listed("outro"))
+        #expect(HostProject.first(for: .looking, named: nil, among: ["docs"]) == .standard)
+        #expect(HostProject.toMake(seen, among: ["Docs"]) == nil && HostProject.toMake(seen, among: []) == "docs")
+        #expect(phrases.makes("docs", "Servidor", isComing: false).hasPrefix("“docs” ainda não existe em Servidor."))
+        let made = HostLanding(name: "x", preset: "builder", project: "docs", creates: true)
+        let text = try JSONEncoder().encode(made)
+        #expect(try JSONDecoder().decode(HostLanding.self, from: text) == made)
+        #expect(String(decoding: text, as: UTF8.self).contains(#""creates":true"#))
+        #expect(!String(decoding: try JSONEncoder().encode(landing), as: UTF8.self).contains("creates"))
     }
 
     @Test("as ordens do Claude mostram tudo, mesmo o que não se vê")

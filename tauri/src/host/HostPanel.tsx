@@ -30,8 +30,11 @@ import {
   another,
   clean,
   manyLine,
+  apartLine,
   isLook,
   keptAsideLine,
+  makesLine,
+  newProjectLine,
   leftLines,
   machineOf,
   nameProblem,
@@ -419,9 +422,7 @@ export function HostFormCard({
   onClose: () => void;
 }) {
   const [preset, setPreset] = useState(chosen);
-  const [project, setProject] = useState<string | null>(
-    form.kind === "bring" && projects.includes(form.agent.project) ? form.agent.project : null,
-  );
+  const [chose, setChose] = useState<string | null>(null);
   const [name, setName] = useState(form.kind === "open" ? "" : form.agent.name);
   const [message, setMessage] = useState("");
   const [takesCode, setTakesCode] = useState(true);
@@ -437,11 +438,25 @@ export function HostFormCard({
     if (codeOf !== null) store.lookAtCode(codeOn, codeOf, computer.name);
   }, [store, codeOn, codeOf, computer.name]);
   const seen = codeOf === null ? undefined : (view.codes[codeKey(codeOn, codeOf)] ?? "looking");
+  const folder = typeof seen === "object" && "seen" in seen ? seen.folder : "";
+  const same = projects.find((one) => one.toLowerCase() === folder.toLowerCase());
+  const made = folder !== "" && same === undefined;
+  const named =
+    form.kind === "bring" && projects.includes(form.agent.project) ? form.agent.project : same;
+  const place = chose ?? (named === undefined ? (made ? "+" : "") : `=${named}`);
+  const creates = place === "+" && takesCode;
+  const project = place.startsWith("=") ? place.slice(1) : creates ? folder : null;
   const goesWith = takesCode && project !== null;
-  const isLooking = goesWith && seen === "looking";
+  const isLooking = takesCode && seen === "looking" && (project !== null || chose === null);
+  const isComing = form.kind === "bring";
+  const also = creates
+    ? [makesLine(folder, computer.name, isComing)]
+    : isComing && computer.controls === false
+      ? [apartLine(computer.name)]
+      : [];
   const go = () => {
     const code = goesWith && typeof seen === "object" && "seen" in seen ? { code: seen.seen } : {};
-    const landing = { name: trimmed, preset, project };
+    const landing = { name: trimmed, preset, project, ...(creates ? { creates } : {}) };
     if (form.kind === "open") {
       const opening = { ...landing, message };
       void store.ask({ kind: "open", on, opening }, shownAs(trimmed, computer.name));
@@ -484,12 +499,11 @@ export function HostFormCard({
         <Field title="Pasta">
           <select
             aria-label="Pasta"
-            value={project === null ? "" : `=${project}`}
-            onChange={(event) =>
-              setProject(event.target.value === "" ? null : event.target.value.slice(1))
-            }
+            value={place === "+" && !takesCode ? "" : place}
+            onChange={(event) => setChose(event.target.value)}
           >
             <option value="">Pasta padrão</option>
+            {made && takesCode ? <option value="+">{newProjectLine(folder)}</option> : null}
             {projects.map((one) => (
               <option key={one} value={`=${one}`}>
                 {clean(one)}
@@ -500,8 +514,9 @@ export function HostFormCard({
         {seen === undefined ? null : (
           <CodeField
             seen={seen}
-            hasFolder={project !== null}
-            isComing={form.kind === "bring"}
+            hasFolder={place !== ""}
+            isComing={isComing}
+            also={also}
             takes={takesCode}
             onTakes={setTakesCode}
           />

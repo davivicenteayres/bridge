@@ -226,6 +226,7 @@ const demoCode: HostCode = {
   new: ["docs/plano.md"],
   moreNew: 0,
   others: 2,
+  folder: "side-project",
   someoneElse: false,
 };
 const demoLines = (sign: ClaudeLine["sign"], ...texts: string[]) =>

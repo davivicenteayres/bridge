@@ -229,6 +229,16 @@ import Testing
         #expect(HostWords.text(odd) == #""\u0000\u001f\b\f\t\r\n\"\\/"# + "\u{7F}é\u{2028}😀\"")
     }
 
+    @Test("um projeto novo escreve-se como o anfitrião o escreve")
+    func aNewProjectIsWrittenAsTheHostWritesIt() throws {
+        let through = try #require(HostMachine(String(repeating: "05", count: 32)))
+        let made = HostLanding(name: "docs-1", preset: "docs", project: "novo", creates: true)
+        let long = String(repeating: "05", count: 32)
+        #expect(
+            HostWords.landing(made, through: through)
+                == #"{"name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"\#(long)"}"#)
+    }
+
     @Test func theConfirmedOrderIsTheSameLetterByLetterAndANumberIsKeptOnce() throws {
         let landing = HostLanding(name: "é", preset: "docs")
         let request = HostRequest.sendAway(to: there, agent: Self.agent, landing)

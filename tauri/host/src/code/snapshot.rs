@@ -16,6 +16,8 @@ pub struct Snapshot {
     pub base: Sha,
     pub tip: Sha,
     pub tree: Sha,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -65,6 +67,7 @@ pub async fn take(repo: &Repo, scratch: &Path) -> Result<Snapshot, CodeWhy> {
         base,
         tip,
         tree,
+        address: None,
     })
 }
 
@@ -128,7 +131,7 @@ pub async fn shape(repo: &Repo, tree: &Sha) -> Result<Shape, CodeWhy> {
     Ok(shape)
 }
 
-fn fits_windows(name: &str) -> bool {
+pub fn fits_windows(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().trim_end();
     let stem = stem.to_ascii_lowercase();
     let numbered = ["com", "lpt"].iter().any(|port| {

@@ -6,11 +6,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bridge_core::ProcessRunner;
 
+use super::apart::Apart;
 use super::guarded::{Kind, Sign, guarded, is_guarded};
 use super::packing::{fetch, haves, left_ref, pack};
 use super::placing::{
-    Apart, Standing, branch_of, fits_here, follows, may_take, open_apart, place, safe_address,
-    settle, standing, undo,
+    Standing, branch_of, fits_here, follows, may_take, place, safe_address, settle, standing, undo,
 };
 use super::repo::{CodeWhy, Repo, is_a_branch};
 use super::snapshot::{Snapshot, changed_since, shape, take, unsaved};
@@ -45,6 +45,15 @@ impl Two {
         let path = self.at(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    fn apart(&self, into: &str, from: Option<&str>) -> Apart {
+        Apart {
+            runner: Arc::new(ProcessRunner),
+            from: from.map(|from| self.at(from)),
+            into: self.at(into),
+            crossing: "a".repeat(32),
+        }
     }
 
     fn read(&self, path: &str) -> String {
@@ -354,18 +363,24 @@ async fn what_comes_from_one_that_only_receives_opens_in_a_repo_of_its_own() {
             .await
             .unwrap()
     );
-    let (from, into) = (two.at("there"), two.at("apart"));
-    let apart = |into| Apart {
-        runner: Arc::new(ProcessRunner),
-        from: Some(from.as_path()),
-        bundle: Some(bundle.as_path()),
-        into,
-        address: Some("https://me:secret@example.com/a/b.git"),
-    };
+    two.git(
+        "there",
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://me:secret@example.com/a/b.git",
+        ],
+    );
+    let apart = two.apart("apart", Some("there"));
     let before = two.state("there");
-    open_apart(&agent(), &photo, apart(&into)).await.unwrap();
+    let beside = apart.prepare(&agent(), &photo, Some(&bundle)).await;
+    let beside = beside.unwrap();
+    assert!(!two.at("apart").exists());
+    assert!(!beside.folder().join("a.txt").exists());
+    apart.open(&beside, &photo).await.unwrap();
     assert_eq!(two.state("there"), before);
-    assert!(two.at("apart/.git").is_dir());
+    assert!(two.at("apart/.git").is_dir() && !beside.folder().exists());
     assert_eq!(two.read("apart/a.txt"), "a changed\n");
     assert_eq!(two.git("apart", &["branch", "--show-current"]), "work");
     assert_eq!(two.photo("apart").await.unwrap().tree, photo.tree);
@@ -373,7 +388,7 @@ async fn what_comes_from_one_that_only_receives_opens_in_a_repo_of_its_own() {
     let config = two.read("apart/.git/config");
     assert!(!config.contains("secret") && !config.contains("somewhere"));
     assert!(config.contains("https://example.com/a/b.git"));
-    let again = open_apart(&agent(), &photo, apart(&into)).await;
+    let again = apart.prepare(&agent(), &photo, Some(&bundle)).await;
     assert_eq!(again.err(), Some(CodeWhy::FolderTaken));
 }
 
@@ -385,17 +400,48 @@ async fn a_project_nobody_has_there_goes_whole() {
     let photo = two.photo("here").await.unwrap();
     let bundle = two.at("bundle");
     assert!(pack(&here, &agent(), &photo, &[], &bundle).await.unwrap());
-    let into = two.at("made");
-    let made = Apart {
-        runner: Arc::new(ProcessRunner),
-        from: None,
-        bundle: Some(&bundle),
-        into: &into,
-        address: None,
-    };
-    open_apart(&agent(), &photo, made).await.unwrap();
+    let made = two.apart("made", None);
+    let beside = made.prepare(&agent(), &photo, Some(&bundle)).await;
+    made.open(&beside.unwrap(), &photo).await.unwrap();
     assert_eq!(two.git("made", &["rev-list", "--count", "HEAD"]), "2");
     assert_eq!(two.read("made/new/c.txt"), "c\n");
+}
+
+#[tokio::test]
+async fn a_new_folder_only_goes_away_when_it_is_ours_and_untouched() {
+    let two = Two::new();
+    two.work();
+    let here = two.repo("here").await;
+    let photo = two.photo("here").await.unwrap();
+    let bundle = two.at("bundle");
+    let agent = agent();
+    pack(&here, &agent, &photo, &[], &bundle).await.unwrap();
+    let made = two.apart("made", None);
+    let prepare = || made.prepare(&agent, &photo, Some(&bundle));
+
+    let left = prepare().await.unwrap();
+    assert_eq!(made.take_back().await, Ok(true));
+    assert!(!left.folder().exists() && !two.at("made").exists());
+
+    made.open(&prepare().await.unwrap(), &photo).await.unwrap();
+    assert_eq!(made.take_back().await, Ok(true));
+    assert!(!two.at("made").exists());
+
+    made.open(&prepare().await.unwrap(), &photo).await.unwrap();
+    two.write("made/a.txt", "by the person\n");
+    assert_eq!(made.take_back().await, Ok(false));
+    assert_eq!(two.read("made/a.txt"), "by the person\n");
+    assert_eq!(made.take_back().await, Ok(true));
+    assert!(two.at("made").exists());
+
+    fs::remove_dir_all(two.at("made")).unwrap();
+    let beside = prepare().await.unwrap();
+    two.write("made/theirs.txt", "theirs\n");
+    let open = made.open(&beside, &photo).await;
+    assert_eq!(open.err(), Some(CodeWhy::FolderTaken));
+    assert_eq!(made.take_back().await, Ok(true));
+    assert_eq!(two.read("made/theirs.txt"), "theirs\n");
+    assert!(!beside.folder().exists());
 }
 
 #[tokio::test]

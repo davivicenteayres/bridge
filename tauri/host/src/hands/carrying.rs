@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::moving::{Mover, theirs};
 use super::{Core, CoreHands, Outcome, Still, Why, go};
 use crate::code::accepted;
+use crate::code::apart::{Apart, address_of};
 use crate::code::guarded::{Guarded, guarded};
 use crate::code::packing::{fetch, haves, pack};
 use crate::code::placing::{
@@ -43,6 +44,7 @@ pub struct Offer {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CodeThere {
+    pub folder: String,
     pub offer: Offer,
     pub seen: Sha,
     pub new: Vec<String>,
@@ -52,7 +54,7 @@ pub struct CodeThere {
     pub someone_else: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Room {
     pub haves: Vec<Sha>,
@@ -99,6 +101,14 @@ pub struct WithCode<'a> {
 pub(super) struct Ready {
     repo: Repo,
     snapshot: Snapshot,
+    pub(super) apart: Option<Apart>,
+}
+
+impl Ready {
+    async fn compared(&self, apart: &Apart) -> Result<Guarded, Why> {
+        let here = apart.tree_here().await?;
+        Ok(guarded(&self.repo, here.as_ref(), &self.snapshot.tree).await?)
+    }
 }
 
 impl From<CodeWhy> for Why {
@@ -118,7 +128,7 @@ impl From<CodeWhy> for Why {
             CodeWhy::OddNames | CodeWhy::NamesDoNotFit => Self::CodeNames,
             CodeWhy::TooBig => Self::CodeTooBig,
             CodeWhy::LinkInClaude => Self::CodeLink,
-            CodeWhy::FolderTaken => Self::ProjectOutside,
+            CodeWhy::FolderTaken => Self::CodeFolderTaken,
             CodeWhy::NotUndone => Self::CodeNotUndone,
             CodeWhy::NotTheSame | CodeWhy::Git | CodeWhy::Disk => Self::CodeUnread,
         }
@@ -189,7 +199,9 @@ impl Core {
         let more_new = left.new.len() - new.len();
         let mut roots = repo.roots().await?;
         roots.truncate(MOST_ROOTS);
+        let folder = Path::new(&session.cwd).file_name().unwrap_or_default();
         Ok(CodeThere {
+            folder: folder.to_string_lossy().into_owned(),
             guards: guarded(&repo, None, &photo.tree).await?.sha256,
             offer: Offer {
                 branch: photo.branch,
@@ -217,8 +229,10 @@ impl Core {
         if !is_a_branch(&offer.branch) || offer.roots.len() > MOST_ROOTS {
             return Err(Why::NotUnderstood);
         }
-        if self.through(from, agent, landing.through)?.is_some() {
-            return Err(Why::CodeNotYet);
+        if landing.creates {
+            self.shelf.new_project(landing.project.as_deref())?;
+            fits_here(offer.shape)?;
+            return Ok(Room::default());
         }
         let folder = self.shelf.folder_of(landing.project.as_deref())?;
         let repo = mover.repo_at(&folder).await?;
@@ -227,6 +241,12 @@ impl Core {
             return Err(Why::CodeOtherRepo);
         }
         fits_here(offer.shape)?;
+        if self.through(from, agent, landing.through)?.is_some() {
+            return Ok(Room {
+                haves: haves(&repo).await?,
+                ..Room::default()
+            });
+        }
         if self.someone_else_in(&folder, agent).await? {
             return Err(Why::CodeSomeoneThere);
         }
@@ -248,17 +268,18 @@ impl Core {
     pub(super) async fn person_accepts(
         &self,
         orders: Guarded,
-        roots: &[Sha],
+        roots: Option<&[Sha]>,
         accepts: Accepts<'_>,
     ) -> Result<bool, Why> {
         let mover = self.mover()?;
         let folder = mover.arrivals.ledger().folder();
         let digest = orders.sha256;
-        if orders.changes.is_empty() || accepted::is_known(folder, roots, digest) {
+        let is_known = roots.is_some_and(|roots| accepted::is_known(folder, roots, digest));
+        if orders.changes.is_empty() || is_known {
             return Ok(true);
         }
         let says = accepts(orders).await;
-        if says {
+        if says && let Some(roots) = roots {
             accepted::remember(folder, roots, digest);
         }
         Ok(says)
@@ -305,7 +326,7 @@ impl Core {
         &self,
         from: MachineId,
         id: &CrossingId,
-    ) -> Result<Option<(Guarded, Vec<Sha>)>, Why> {
+    ) -> Result<Option<(Guarded, Option<Vec<Sha>>)>, Why> {
         let _turn = self.changing.lock().await;
         let mover = self.mover()?;
         let known = theirs(mover.arrivals.ledger().get(id), from)?;
@@ -313,9 +334,14 @@ impl Core {
         let Some(ready) = self.code_in(&known).await? else {
             return Ok(None);
         };
+        if let Some(apart) = &ready.apart {
+            let shown = ready.compared(apart).await;
+            apart.clear()?;
+            return Ok(Some((shown?, None)));
+        }
         let now = take(&ready.repo, &mover.looking()).await?;
         let shown = guarded(&ready.repo, Some(&now.tree), &ready.snapshot.tree).await?;
-        Ok(Some((shown, ready.repo.roots().await?)))
+        Ok(Some((shown, Some(ready.repo.roots().await?))))
     }
 
     pub(super) async fn code_in(&self, known: &Crossing) -> Result<Option<Ready>, Why> {
@@ -324,13 +350,6 @@ impl Core {
         if !code.join(PHOTO).is_file() {
             return Ok(None);
         }
-        if known
-            .landing
-            .as_ref()
-            .is_some_and(|it| it.through.is_some())
-        {
-            return Err(Why::CodeNotYet);
-        }
         let photo = fs::read(code.join(PHOTO)).map_err(|_| Why::CodeUnread)?;
         let snapshot: Snapshot = serde_json::from_slice(&photo).map_err(|_| Why::TalkUnpackable)?;
         if !is_a_branch(&snapshot.branch) {
@@ -338,13 +357,64 @@ impl Core {
         }
         let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
         let landing = known.landing.as_ref().ok_or(Why::CrossingClosed)?;
-        let folder = self.shelf.folder_of(landing.project.as_deref())?;
-        let repo = mover.repo_at(&folder).await?;
         let work = code.join(WORK);
         let work = work.is_file().then_some(work);
+        if let Some(apart) = self.apart_of(known)? {
+            if let Some(from) = &apart.from {
+                mover.repo_at(&from.to_string_lossy()).await?;
+            }
+            let repo = apart.prepare(&agent, &snapshot, work.as_deref()).await?;
+            return Ok(Some(Ready {
+                repo,
+                snapshot,
+                apart: Some(apart),
+            }));
+        }
+        let folder = self.shelf.folder_of(landing.project.as_deref())?;
+        let repo = mover.repo_at(&folder).await?;
         fetch(&repo, &agent, &snapshot, work.as_deref()).await?;
         can_open(&repo, &snapshot.tree).await?;
-        Ok(Some(Ready { repo, snapshot }))
+        Ok(Some(Ready {
+            repo,
+            snapshot,
+            apart: None,
+        }))
+    }
+
+    fn apart_of(&self, known: &Crossing) -> Result<Option<Apart>, Why> {
+        let Some(landing) = &known.landing else {
+            return Ok(None);
+        };
+        let (from, into) = if landing.creates {
+            (None, self.shelf.made_for(landing.project.as_deref())?)
+        } else if landing.through.is_some() {
+            let from = PathBuf::from(self.shelf.folder_of(landing.project.as_deref())?);
+            let name = from
+                .file_name()
+                .ok_or(Why::ProjectOutside)?
+                .to_string_lossy();
+            let short = known.id.as_str().get(..8).ok_or(Why::NotUnderstood)?;
+            let into = from.with_file_name(format!("{name}-{short}"));
+            (Some(from), into)
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(Apart {
+            runner: self.mover()?.repo_runner(),
+            from,
+            into,
+            crossing: known.id.as_str().to_owned(),
+        }))
+    }
+
+    pub(super) fn folder_for(&self, known: &Crossing) -> Result<String, Why> {
+        if let Ok(Some(apart)) = self.apart_of(known)
+            && apart.into.is_dir()
+        {
+            return Ok(apart.into.to_string_lossy().into_owned());
+        }
+        let landing = known.landing.as_ref().ok_or(Why::CrossingClosed)?;
+        self.shelf.folder_of(landing.project.as_deref())
     }
 
     pub(super) async fn place_code(
@@ -353,6 +423,17 @@ impl Core {
         ready: &Ready,
         accepted: Option<Digest>,
     ) -> Result<(), Why> {
+        if let Some(apart) = &ready.apart {
+            let shown = ready.compared(apart).await;
+            let is_accepted = shown
+                .as_ref()
+                .is_ok_and(|shown| shown.changes.is_empty() || accepted == Some(shown.sha256));
+            if !is_accepted {
+                apart.clear()?;
+                return Err(shown.err().unwrap_or(Why::CodeNotAccepted));
+            }
+            return Ok(apart.open(&ready.repo, &ready.snapshot).await?);
+        }
         let mover = self.mover()?;
         let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
         let folder = ready.repo.folder().to_string_lossy();
@@ -376,6 +457,12 @@ impl Core {
     }
 
     pub(super) async fn take_code_back(&self, known: &Crossing) -> Result<(), Why> {
+        if let Some(apart) = self.apart_of(known)? {
+            if !apart.take_back().await? {
+                eprintln!("bridge-host: a pasta nova de uma mudança foi mexida, e ficou lá.");
+            }
+            return Ok(());
+        }
         let mover = self.mover()?;
         let crossing = mover.arrivals.ledger().folder_of(&known.id);
         let Some(folder) = placing::folder_in(&crossing)? else {
@@ -389,6 +476,16 @@ impl Core {
     }
 
     pub(super) async fn code_stays(&self, known: &Crossing) -> Result<(), Why> {
+        if let Some(apart) = self.apart_of(known)? {
+            let creates = known.landing.as_ref().filter(|it| it.creates);
+            if apart.is_in_place()
+                && let Some(project) = creates.and_then(|it| it.project.as_deref())
+                && !self.shelf.keep_project(project, &apart.into)
+            {
+                eprintln!("bridge-host: não consegui pôr o projeto novo na lista.");
+            }
+            return Ok(apart.settle()?);
+        }
         let mover = self.mover()?;
         let crossing = mover.arrivals.ledger().folder_of(&known.id);
         let Some(folder) = placing::folder_in(&crossing)? else {
@@ -445,7 +542,10 @@ impl Core {
 }
 
 async fn photographed(repo: &Repo, scratch: &Path, wanted: &Wanted) -> Result<Snapshot, Why> {
-    let photo = take(repo, scratch).await?;
+    let mut photo = take(repo, scratch).await?;
+    if wanted.haves.is_empty() {
+        photo.address = address_of(repo).await?;
+    }
     follows(repo, wanted.branch.as_ref(), &photo.base).await?;
     let words = [
         "diff-tree",

@@ -4,11 +4,31 @@ public struct HostLanding: Sendable, Equatable, Codable {
     public let name: String
     public let preset: String
     public let project: String?
+    public let creates: Bool
 
-    public init(name: String, preset: String, project: String? = nil) {
+    private enum CodingKeys: CodingKey { case name, preset, project, creates }
+
+    public init(name: String, preset: String, project: String? = nil, creates: Bool = false) {
+        self.creates = creates
         self.name = name
         self.preset = preset
         self.project = project
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let read = try decoder.container(keyedBy: CodingKeys.self)
+        name = try read.decode(String.self, forKey: .name)
+        preset = try read.decode(String.self, forKey: .preset)
+        project = try read.decodeIfPresent(String.self, forKey: .project)
+        creates = try read.decodeIfPresent(Bool.self, forKey: .creates) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var written = encoder.container(keyedBy: CodingKeys.self)
+        try written.encode(name, forKey: .name)
+        try written.encode(preset, forKey: .preset)
+        try written.encodeIfPresent(project, forKey: .project)
+        if creates { try written.encode(creates, forKey: .creates) }
     }
 
     public static func nameProblem(_ name: String) -> String? {

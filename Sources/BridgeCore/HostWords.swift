@@ -42,7 +42,7 @@ enum HostWords {
     static func landing(_ landing: HostLanding, through: HostMachine?) -> String {
         object([
             ("name", text(landing.name)), ("preset", text(landing.preset)), ("project", landing.project.map(text)),
-            ("through", through.map { text($0.text) }),
+            ("creates", landing.creates ? "true" : nil), ("through", through.map { text($0.text) }),
         ])
     }
 
