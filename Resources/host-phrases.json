@@ -38,7 +38,10 @@
     "notConfirmed": "Não foi confirmado. Nada mudou.",
     "cancelled": "Você cancelou.",
     "unsure": "Não sei se foi feito: a ligação caiu antes da resposta. Veja em {there} antes de tentar de novo.",
-    "forgotten": "{there} já não está ligado a este computador."
+    "forgotten": "{there} já não está ligado a este computador.",
+    "notAnswered": "{there} não respondeu.",
+    "tooLong": "A mensagem é comprida demais. Nada foi mandado.",
+    "notOpen": "A Bridge não conseguiu abrir a ligação aos outros computadores. Nada mudou."
   },
   "because": {
     "notConfirmed": "não foi confirmado",
@@ -73,7 +76,7 @@
     "tooManyOrders": "o outro computador está com pedidos demais",
     "orderRefused": "o outro computador recusou o pedido",
     "notDelivered": "a mensagem não foi entregue",
-    "unsure": "não sei se foi feito; veja nesse computador antes de tentar de novo",
+    "unsure": "o outro computador não disse se foi feito",
     "stoppedNotBack": "ele parou e não voltou a ligar",
     "stopped": "o agente foi parado",
     "forgotten": "os dois computadores já não estão ligados",

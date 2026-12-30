@@ -5,9 +5,29 @@ public struct HostShown: Sendable, Equatable {
     public let there: String
 
     public init(agent: String, there: String) {
-        self.agent = agent
-        self.there = there
+        self.agent = Self.clean(agent)
+        self.there = Self.clean(there)
     }
+
+    static let longestName = 60
+
+    static func clean(_ name: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars where kept.count <= longestName {
+            switch scalar.properties.generalCategory {
+            case .spaceSeparator, .lineSeparator, .paragraphSeparator: kept.append(" ")
+            case .control: if scalar.properties.isWhitespace { kept.append(" ") }
+            case .format, .surrogate, .privateUse, .unassigned: break
+            default: if !quotes.contains(scalar), !scalar.properties.isDefaultIgnorableCodePoint { kept.append(scalar) }
+            }
+            if kept.last == " ", kept.dropLast().last.map({ $0 == " " }) ?? true { kept.removeLast() }
+        }
+        let isLong = kept.count > longestName
+        let words = String(String.UnicodeScalarView(kept.prefix(longestName))).trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? "sem nome" : isLong ? words + "…" : words
+    }
+
+    private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
 }
 
 public struct HostPhrases: Sendable, Decodable {
@@ -18,7 +38,7 @@ public struct HostPhrases: Sendable, Decodable {
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
-        case notSent, notConfirmed, cancelled, unsure, forgotten
+        case notSent, notConfirmed, cancelled, unsure, forgotten, notAnswered, tooLong, notOpen
     }
     enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
@@ -79,7 +99,7 @@ public struct HostPhrases: Sendable, Decodable {
         switch left.why {
         case .notOpenFromOutside: said.append(fill(leftOut[Left.notOpenFromOutside.rawValue], shown))
         case .claudeCodeWontRead: said.append(fill(leftOut[Left.claudeCodeWontRead.rawValue], shown))
-        case .through(let machine): said.append(fill(leftOut[Left.through.rawValue], shown, ["through": through(machine)]))
+        case .through(let machine): said.append(fill(leftOut[Left.through.rawValue], shown, ["through": HostShown.clean(through(machine))]))
         case nil: break
         }
         return said
@@ -90,6 +110,8 @@ public struct HostPhrases: Sendable, Decodable {
         case .moved(let moved): self.moved(moved, of: request, shown)
         case .here(let here): self.here(here, shown)
         case .crossings, .setAside, .done(.agents): nil
+        case .unsure where request.isLook: say(.notAnswered, shown)
+        case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
         case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
         case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
@@ -99,10 +121,15 @@ public struct HostPhrases: Sendable, Decodable {
         case .notSent: say(.notSent, shown)
         case .notConfirmed: say(.notConfirmed, shown)
         case .cancelled: say(.cancelled, shown)
-        case .unsure: say(.unsure, shown)
         case .forgotten: say(.forgotten, shown)
         }
     }
+
+    public func notAsked(_ why: HostUnasked, _ shown: HostShown) -> String {
+        say(why == .tooLong ? .tooLong : .notOpen, shown)
+    }
+
+    public func twoAwake(_ shown: HostShown) -> String { say(.twoAwake, shown) }
 
     private func moved(_ moved: HostMoved, of request: HostRequest, _ shown: HostShown) -> String {
         let isComing = if case .bringHere = request { true } else { false }

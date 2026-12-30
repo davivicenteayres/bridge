@@ -84,3 +84,10 @@ struct HostInvented: Decodable {
     let give: Give?
     let take: Take?
 }
+
+extension HostOrder {
+    var crossing: String? {
+        guard action == .move, let invented = try? JSONDecoder().decode(HostInvented.self, from: Data(data.utf8)) else { return nil }
+        return (invented.give?.crossing ?? invented.take?.crossing)?.text
+    }
+}

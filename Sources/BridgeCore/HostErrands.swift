@@ -12,22 +12,36 @@ public struct HostErrand: Sendable, Equatable {
     public let shown: HostShown
     public internal(set) var step: Step = .asking
     public internal(set) var leftOut: HostLeftOut?
+    public internal(set) var crossing: String?
     public internal(set) var ended: HostEnded?
+    public internal(set) var notAsked: HostUnasked?
+
+    public var isOver: Bool { ended != nil || notAsked != nil }
 }
 
 public struct HostErrands: Sendable, Equatable {
     public private(set) var inSight: [HostErrand] = []
     public private(set) var twoAwake: Set<String> = []
+    private var names: [String: HostShown] = [:]
 
     public init() {}
+
+    public var warnings: [(crossing: String, shown: HostShown?)] {
+        let seen = Set(inSight.compactMap(\.crossing))
+        return twoAwake.subtracting(seen).sorted().map { ($0, names[$0]) }
+    }
 
     public mutating func add(_ number: UInt64, _ request: HostRequest, _ shown: HostShown) {
         guard !inSight.contains(where: { $0.number == number }) else { return }
         inSight.append(HostErrand(number: number, request: request, shown: shown))
     }
 
+    public mutating func notAsked(_ number: UInt64, _ why: HostUnasked) {
+        change(number) { $0.notAsked = why }
+    }
+
     public mutating func dismiss(_ number: UInt64) {
-        inSight.removeAll { $0.number == number && $0.ended != nil }
+        inSight.removeAll { $0.number == number && $0.isOver }
     }
 
     public mutating func confirming(_ number: UInt64, _ isOpen: Bool) {
@@ -37,18 +51,27 @@ public struct HostErrands: Sendable, Equatable {
     public mutating func hear(_ event: HostEvent) {
         switch event {
         case .ready: break
+        case .crosses(let number, let crossing):
+            change(number) { $0.crossing = crossing }
+            names[crossing] = inSight.first { $0.crossing == crossing }?.shown
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
         case .news(let number, .ended(let ended)): change(number) { $0.ended = ended }
-        case .settled(let crossing, .unsettled(.twoAwake)): twoAwake.insert(crossing)
-        case .settled(let crossing, _): twoAwake.remove(crossing)
-        case .closed:
-            for number in inSight.map(\.number) { change(number) { $0.ended = $0.request.isMove ? .moved(.unsettled(.lineLost)) : .unsure } }
+        case .settled(let crossing, let how): settle(crossing, how)
+        case .closed(_, let left):
+            for number in left { change(number) { $0.ended = $0.request.isMove ? .moved(.unsettled(.lineLost)) : .unsure } }
+        }
+    }
+
+    private mutating func settle(_ crossing: String, _ how: HostMoved) {
+        if how == .unsettled(.twoAwake) { twoAwake.insert(crossing) } else { twoAwake.remove(crossing) }
+        for at in inSight.indices where inSight[at].crossing == crossing {
+            if case .moved(.unsettled) = inSight[at].ended { inSight[at].ended = .moved(how) }
         }
     }
 
     private mutating func change(_ number: UInt64, _ how: (inout HostErrand) -> Void) {
-        guard let at = inSight.firstIndex(where: { $0.number == number && $0.ended == nil }) else { return }
+        guard let at = inSight.firstIndex(where: { $0.number == number && !$0.isOver }) else { return }
         how(&inSight[at])
     }
 }
@@ -57,6 +80,13 @@ extension HostRequest {
     var isMove: Bool {
         switch self {
         case .sendAway, .bringHere: true
+        default: false
+        }
+    }
+
+    var isLook: Bool {
+        switch self {
+        case .agents, .crossings: true
         default: false
         }
     }

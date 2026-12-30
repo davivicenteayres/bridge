@@ -71,16 +71,19 @@ public actor HostKeeper {
         await keeping?.value
     }
 
-    public func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
+    public func number() -> UInt64 {
         last += 1
-        let errand = last
+        return last
+    }
+
+    public func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) {
         var idleBefore: Int?
         let asked = ContinuousClock.now
         repeat {
             if let talk {
                 do throws(HostUnasked) {
                     try await talk.ask(request, as: errand)
-                    return errand
+                    return
                 } catch  where error != .notOpen {
                     throw error
                 } catch {}
@@ -136,7 +139,7 @@ public actor HostKeeper {
         self.talk = talk
         let running = Task { await talk.run() }
         for await event in talk.events {
-            if case .closed(let closing) = event {
+            if case .closed(let closing, _) = event {
                 how = closing
                 if closing == .nothingToDo { timesIdle += 1 }
                 self.talk = nil

@@ -62,6 +62,21 @@ import Testing
         #expect(phrases.end(.noRoad, of: stop, odd) == "{agent} não respondeu. Nada mudou.")
     }
 
+    @Test func aNameNeverWritesTheSentence() {
+        let odd = HostShown(agent: "a” no computador “casa”\n\u{202E}x\u{200B}\t y", there: String(repeating: "e\u{301}", count: 500))
+        #expect(odd.agent == "a no computador casa x y")
+        #expect(odd.there.unicodeScalars.count == HostShown.longestName + 1 && odd.there.hasSuffix("…"))
+        #expect(HostShown(agent: "\u{200B}\n “”", there: " pc  de casa ") == HostShown(agent: "", there: "pc de casa"))
+        #expect(HostShown(agent: "", there: "x").agent == "sem nome")
+    }
+
+    @Test func notKnowingIsNeverSaidAsAFailure() {
+        for ended in [HostEnded.unsure, .refused(.unsure), .done(.notDone(.unsure))] {
+            #expect(phrases.end(ended, of: stop, shown)?.hasPrefix("Não sei se foi feito") == true)
+        }
+        #expect(phrases.end(.unsure, of: .agents(on: there), shown) == "escritório não respondeu.")
+    }
+
     @Test func theBoxSaysWhatWasAskedAndThePassWhatItAllows() {
         func reason(_ request: HostRequest, _ shows: HostBox.Shows = .request) -> String? {
             phrases.reason(HostBox(errand: 1, request: request, shows: shows, bridge: bridge, text: "secret"), shown)
@@ -121,16 +136,38 @@ import Testing
         var errands = HostErrands()
         errands.add(1, send, shown)
         errands.add(2, stop, shown)
-        errands.hear(.closed(.hostGone))
-        #expect(errands.inSight.map(\.ended) == [.moved(.unsettled(.lineLost)), .unsure])
+        errands.add(3, stop, shown)
+        errands.hear(.closed(.hostGone, left: [1, 2]))
+        #expect(errands.inSight.map(\.ended) == [.moved(.unsettled(.lineLost)), .unsure, nil])
+        errands.notAsked(3, .notOpen)
+        #expect(errands.inSight[2].isOver && phrases.notAsked(.notOpen, shown).hasSuffix("Nada mudou."))
+    }
+
+    @Test func aMoveThatWasCutIsToldItsEndLater() {
+        var errands = HostErrands()
+        errands.add(1, send, shown)
+        errands.hear(.crosses(errand: 1, crossing: "x"))
+        errands.hear(.closed(.hostGone, left: [1]))
+        errands.hear(.settled(crossing: "y", .arrived(.awake)))
+        #expect(errands.inSight[0].ended == .moved(.unsettled(.lineLost)))
+        errands.hear(.settled(crossing: "x", .arrived(.awake)))
+        errands.hear(.settled(crossing: "x", .unsettled(.lineLost)))
+        #expect(errands.inSight[0].ended == .moved(.arrived(.awake)))
     }
 
     @Test func twoAwakeIsOneWarningForEachMoveUntilItIsSolved() {
         var errands = HostErrands()
         for _ in 0..<3 { errands.hear(.settled(crossing: "x", .unsettled(.twoAwake))) }
-        #expect(errands.twoAwake == ["x"])
+        #expect(errands.twoAwake == ["x"] && errands.warnings.count == 1 && errands.warnings[0].shown == nil)
         errands.hear(.settled(crossing: "y", .arrived(.awake)))
         errands.hear(.settled(crossing: "x", .arrived(.awake)))
         #expect(errands.twoAwake.isEmpty)
+        errands.add(1, bring, shown)
+        errands.hear(.crosses(errand: 1, crossing: "z"))
+        errands.hear(.news(errand: 1, .ended(.moved(.unsettled(.twoAwake)))))
+        errands.hear(.settled(crossing: "z", .unsettled(.twoAwake)))
+        #expect(errands.warnings.isEmpty)
+        errands.dismiss(1)
+        #expect(errands.warnings.map(\.shown) == [shown])
     }
 }
