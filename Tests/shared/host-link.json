@@ -1365,6 +1365,13 @@
     "photo": null,
     "hasAccountPhoto": false
    }
+  },
+  {
+   "accountPhoto": {
+    "number": 3,
+    "kind": "jpeg",
+    "bytes": "/9j/"
+   }
   }
  ],
  "windows": [
@@ -1395,6 +1402,20 @@
   },
   {
    "watch": false
+  }
+ ],
+ "opened": [
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": "PHOTO"
+   }
+  },
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": null
+   }
   }
  ],
  "joins": [

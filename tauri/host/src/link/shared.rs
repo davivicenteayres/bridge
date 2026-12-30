@@ -1,5 +1,5 @@
-use crate::about_you::You;
-use crate::photo::Photo;
+use crate::about_you::{OpenedPhoto, ToOpen, You};
+use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
 use bridge_core::agents::Shown;
@@ -380,6 +380,14 @@ fn the_bridge_says_whether_its_screen_is_seen() {
     assert_eq!(said, [FromBridge::Watch(true), FromBridge::Watch(false)]);
 }
 
+#[test]
+fn the_bridge_says_what_it_opened() {
+    let said = shared("opened").into_iter();
+    let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
+    let opened = |pixels| FromBridge::OpenedPhoto(OpenedPhoto { number: 3, pixels });
+    assert_eq!(said, [opened(Some(photo())), opened(None)]);
+}
+
 fn of_account() -> [Done; 11] {
     let mac = Computer {
         number: 1,
@@ -511,6 +519,13 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
         what,
     }));
     others.extend(you.map(ToBridge::You));
+    others.push(ToBridge::AccountPhoto(ToOpen {
+        number: 3,
+        photo: Unopened {
+            kind: Kind::Jpeg,
+            bytes: vec![0xff, 0xd8, 0xff],
+        },
+    }));
     let news = news()
         .into_iter()
         .map(|what| ToBridge::News { errand: 7, what });

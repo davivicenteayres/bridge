@@ -24,6 +24,7 @@ public enum HostEvent: Sendable, Equatable {
     case path(HostPath)
     case reach(HostReach)
     case you(HostYou)
+    case accountPhoto(HostUnopenedPhoto)
     case closed(HostClosing, left: Set<UInt64> = [])
 }
 
@@ -146,6 +147,7 @@ enum HostLine: Decodable {
     case path(HostPath)
     case reach(HostReach)
     case you(HostYou)
+    case accountPhoto(HostUnopenedPhoto)
 
     init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -162,6 +164,7 @@ enum HostLine: Decodable {
             case "path": .path(try one.read())
             case "reach": .reach(try one.read())
             case "you": .you(try one.read())
+            case "accountPhoto": .accountPhoto(try one.read())
             default: throw one.unknown
             }
     }
@@ -187,11 +190,17 @@ private struct HostSays: Encodable {
         let number: String
     }
 
+    struct OpenedPhoto: Encodable {
+        let number: UInt64
+        let pixels: HostPhoto?
+    }
+
     var answers: Answers?
     var wants: Wants?
     var givesUp: GivesUp?
     var watch: Bool?
     var typed: Typed?
+    var openedPhoto: OpenedPhoto?
 }
 
 private enum HostAnswer: Encodable {
@@ -273,6 +282,11 @@ public actor HostTalk {
         say(HostSays(watch: isWatched))
     }
 
+    public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(openedPhoto: .init(number: number, pixels: pixels)))
+    }
+
     public func typed(_ number: String, for errand: UInt64) -> Bool {
         let isNumber = number.utf8.count == 6 && number.utf8.allSatisfy { (48...57).contains($0) }
         guard isReady, !isClosed, isNumber, kept.types(number, for: errand) else { return false }
@@ -312,6 +326,7 @@ public actor HostTalk {
         case .path(let path): told.yield(.path(path))
         case .reach(let reach): told.yield(.reach(reach))
         case .you(let you): told.yield(.you(you))
+        case .accountPhoto(let photo): told.yield(.accountPhoto(photo))
         }
         return true
     }

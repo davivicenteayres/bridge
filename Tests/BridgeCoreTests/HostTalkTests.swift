@@ -103,7 +103,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 59 && shared.others.count == 19)
+        #expect(news.count == 59 && shared.others.count == 20)
         #expect(
             Array(news[29..<32]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -125,6 +125,10 @@ extension HostTalk {
         let paths = shared.others.compactMap { line in
             if case .path(let path) = line { path } else { nil }
         }
+        let photos = shared.others.compactMap { line in
+            if case .accountPhoto(let photo) = line { photo } else { nil }
+        }
+        #expect(photos.map(\.number) == [3] && photos[0].kind == .jpeg && photos[0].bytes == Data([0xff, 0xd8, 0xff]))
         #expect(paths.map(\.how) == [.direct, .noAnswer] && paths.map(\.lastSeen) == [9, nil])
         let reaches = shared.others.compactMap { line in
             if case .reach(let reach) = line { reach } else { nil }
@@ -272,6 +276,11 @@ extension HostTalk {
         let photo = try #require(HostPhoto(pixels: Data(repeating: 255, count: 49_152)))
         try await bridge.talk.ask(.choosePhoto(photo), as: 2)
         #expect(bridge.pipe.lines.last?.contains("choosePhoto") == true)
+        await bridge.talk.openedPhoto(3, photo)
+        let opened = try #require(bridge.pipe.lines.last)
+        #expect(opened.contains(#""openedPhoto""#) && opened.contains(#""number":3"#) && opened.count > 65_536)
+        await bridge.talk.openedPhoto(4, nil)
+        #expect(bridge.pipe.lines.last == #"{"openedPhoto":{"number":4}}"#)
         await bridge.talk.stop()
     }
 

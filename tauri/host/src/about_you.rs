@@ -7,14 +7,14 @@ use std::{fmt, fs};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 use crate::called::clean;
 use crate::kept;
 use crate::link::ToBridge;
 use crate::login::Provider;
 use crate::peers::MachineId;
-use crate::photo::Photo;
+use crate::photo::{Photo, Unopened};
 
 const FILE: &str = "you.json";
 const LONGEST_NAME: usize = 40;
@@ -23,10 +23,11 @@ const TRIES_AFTER: [Duration; 3] = [
     Duration::from_mins(1),
     Duration::from_mins(10),
 ];
+const OPENS_IN: Duration = Duration::from_mins(1);
 const CLOCKS_DIFFER_BY: u64 = 5 * 60;
 
 pub type Fetches =
-    Box<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Photo>> + Send>> + Send + Sync>;
+    Box<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Unopened>> + Send>> + Send + Sync>;
 pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -73,6 +74,20 @@ impl fmt::Debug for You {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToOpen {
+    pub number: u64,
+    #[serde(flatten)]
+    pub photo: Unopened,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenedPhoto {
+    pub number: u64,
+    pub pixels: Option<Photo>,
+}
+
 pub struct Entered<'a> {
     pub account: Option<String>,
     pub with: Provider,
@@ -97,6 +112,15 @@ struct Kept {
     name: Option<Dated<String>>,
     photo: Option<Dated<Option<Photo>>>,
     account_photo: Option<Photo>,
+    coming: Option<Coming>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Coming {
+    place: String,
+    failed: usize,
+    shown: usize,
 }
 
 struct State {
@@ -123,7 +147,14 @@ impl Kept {
             name: None,
             photo: None,
             account_photo: None,
+            coming: None,
         }
+    }
+
+    fn gives_up_on_the_photo(&mut self) {
+        let most = TRIES_AFTER.len();
+        let still = |it: &Coming| it.failed < most && it.shown < most;
+        self.coming = self.coming.take().filter(still);
     }
 
     fn is_of(&self, told: &Told) -> bool {
@@ -134,10 +165,12 @@ impl Kept {
 impl AboutYou {
     pub fn at(folder: &Path, here: MachineId, clock: Clock, fetches: Fetches) -> Arc<Self> {
         let kept = kept::read::<Kept>(folder, FILE).filter(|it| it.owner == here);
+        let mut kept = kept.unwrap_or_else(|| Kept::nothing(here));
+        kept.gives_up_on_the_photo();
         Arc::new(Self {
             folder: folder.to_owned(),
             state: Mutex::new(State {
-                kept: kept.unwrap_or_else(|| Kept::nothing(here)),
+                kept,
                 login: 0,
                 is_over: false,
             }),
@@ -158,17 +191,91 @@ impl AboutYou {
     }
 
     pub async fn keep_telling(self: Arc<Self>, tells: impl Fn(ToBridge)) {
-        let mut changed = self.changed.subscribe();
+        let (mut changed, mut last) = (self.changed.subscribe(), None);
         loop {
             changed.mark_unchanged();
-            tells(ToBridge::You(self.you()));
+            let you = self.you();
+            if last.as_ref() != Some(&you) {
+                tells(ToBridge::You(you.clone()));
+                last = Some(you);
+            }
             if changed.changed().await.is_err() {
                 return;
             }
         }
     }
 
-    pub fn entered(self: &Arc<Self>, who: Entered<'_>) {
+    pub async fn keep_opening(
+        self: Arc<Self>,
+        tells: impl Fn(ToBridge),
+        mut opened: watch::Receiver<Option<OpenedPhoto>>,
+    ) {
+        let (mut changed, mut number) = (self.changed.subscribe(), 0);
+        loop {
+            changed.mark_unchanged();
+            let (login, coming) = {
+                let state = self.held();
+                (state.login, state.kept.coming.clone())
+            };
+            let Some(Coming { place, failed, .. }) = coming else {
+                if changed.changed().await.is_err() {
+                    return;
+                }
+                continue;
+            };
+            number += 1;
+            let opens = async {
+                sleep(TRIES_AFTER.get(failed).copied().unwrap_or_default()).await;
+                let photo = (self.fetches)(place).await?;
+                self.is_shown(login).ok()?;
+                opened.mark_unchanged();
+                tells(ToBridge::AccountPhoto(ToOpen { number, photo }));
+                let is_it =
+                    |it: &Option<OpenedPhoto>| it.as_ref().is_some_and(|it| it.number == number);
+                let answer = timeout(OPENS_IN, opened.wait_for(is_it)).await.ok()?;
+                answer.ok()?.clone()?.pixels
+            };
+            let photo = tokio::select! {
+                photo = opens => photo,
+                () = self.is_another_login(login) => continue,
+            };
+            let kept = match photo {
+                Some(photo) => self.account_photo_came(login, photo),
+                None => self.did_not_come(login),
+            };
+            if kept == Err(NotKept::Disk) {
+                return;
+            }
+        }
+    }
+
+    async fn is_another_login(&self, login: u64) {
+        let mut changed = self.changed.subscribe();
+        while self.login() == login {
+            if changed.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    fn is_shown(&self, login: u64) -> Result<(), NotKept> {
+        self.change(|state, _| {
+            let coming = state.kept.coming.as_mut().filter(|_| state.login == login);
+            coming.ok_or(NotKept::NoAccountPhoto)?.shown += 1;
+            Ok(())
+        })
+    }
+
+    fn did_not_come(&self, login: u64) -> Result<(), NotKept> {
+        self.change(|state, _| {
+            let coming = state.kept.coming.as_mut().filter(|_| state.login == login);
+            coming.ok_or(NotKept::NoAccountPhoto)?.failed += 1;
+            state.kept.gives_up_on_the_photo();
+            Ok(())
+        })
+    }
+
+    pub fn entered(&self, who: Entered<'_>) {
         let Entered {
             account,
             with,
@@ -176,10 +283,8 @@ impl AboutYou {
             photo,
         } = who;
         let name = name.and_then(short);
-        let mut login = 0;
-        let kept = self.change(|state, now| {
+        let _ = self.change(|state, now| {
             state.login += 1;
-            login = state.login;
             let kept = &mut state.kept;
             let stamp = stamp(kept.owner, false, now);
             if kept.account.is_some() && kept.account != account {
@@ -187,6 +292,11 @@ impl AboutYou {
             }
             (kept.account, kept.is_in) = (account, true);
             (kept.provider, kept.account_photo) = (Some(with), None);
+            kept.coming = photo.map(|place| Coming {
+                place,
+                failed: 0,
+                shown: 0,
+            });
             if !is_chosen(kept.name.as_ref()) {
                 kept.name = name.map(|what| Dated { stamp, what });
             }
@@ -195,25 +305,11 @@ impl AboutYou {
             }
             Ok(())
         });
-        if let (Ok(()), Some(place)) = (kept, photo) {
-            let about = Arc::clone(self);
-            tokio::spawn(async move {
-                for wait in TRIES_AFTER {
-                    sleep(wait).await;
-                    if about.login() != login {
-                        return;
-                    }
-                    if let Some(photo) = (about.fetches)(place.clone()).await {
-                        return about.account_photo_came(login, photo);
-                    }
-                }
-            });
-        }
     }
 
-    fn account_photo_came(&self, login: u64, photo: Photo) {
-        let _ = self.change(|state, now| {
-            if state.login != login {
+    fn account_photo_came(&self, login: u64, photo: Photo) -> Result<(), NotKept> {
+        self.change(|state, now| {
+            if state.login != login || state.kept.coming.is_none() {
                 return Err(NotKept::NoAccountPhoto);
             }
             let kept = &mut state.kept;
@@ -223,9 +319,9 @@ impl AboutYou {
                     what: Some(photo.clone()),
                 });
             }
-            kept.account_photo = Some(photo);
+            (kept.account_photo, kept.coming) = (Some(photo), None);
             Ok(())
-        });
+        })
     }
 
     pub fn rename(&self, name: &str) -> Result<(), NotKept> {
@@ -258,6 +354,9 @@ impl AboutYou {
     pub fn leaves(&self, is_leaving: bool) {
         let _ = self.change(|State { kept, .. }, _| {
             kept.is_in = !is_leaving && kept.account.is_some();
+            if is_leaving {
+                kept.coming = None;
+            }
             Ok(())
         });
     }
@@ -349,9 +448,14 @@ impl AboutYou {
             ..*state
         };
         how(&mut next, now)?;
+        let is_another = state.login != next.login;
         state.login = next.login;
         let bytes = serde_json::to_vec(&next.kept).map_err(|_| NotKept::Disk)?;
         if serde_json::to_vec(&state.kept).is_ok_and(|old| old == bytes) {
+            drop(state);
+            if is_another {
+                self.changed.send_replace(());
+            }
             return Ok(());
         }
         kept::write(&self.folder, FILE, &bytes).map_err(|_| NotKept::Disk)?;

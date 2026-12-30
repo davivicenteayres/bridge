@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::about_you::You;
+use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
@@ -60,6 +60,7 @@ pub enum ToBridge {
     ForgotYou(Vec<MachineId>),
     Path(Path),
     You(You),
+    AccountPhoto(ToOpen),
     Reach(Reach),
 }
 
@@ -114,6 +115,7 @@ pub enum FromBridge {
     GivesUp { errand: u64 },
     Typed { errand: u64, number: String },
     Watch(bool),
+    OpenedPhoto(OpenedPhoto),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -173,6 +175,7 @@ pub struct Link {
     wishes: Mutex<Option<mpsc::Sender<Wish>>>,
     errands: Mutex<BTreeMap<u64, Going>>,
     watched: watch::Sender<bool>,
+    opened: watch::Sender<Option<OpenedPhoto>>,
     far: watch::Sender<usize>,
 }
 
@@ -204,6 +207,7 @@ impl Link {
             wishes: Mutex::new(Some(wish)),
             errands: Mutex::default(),
             watched: watch::Sender::default(),
+            opened: watch::Sender::default(),
             far: watch::Sender::default(),
         });
         link.say(&ToBridge::Ready { version: VERSION });
@@ -220,6 +224,10 @@ impl Link {
 
     pub fn watched(&self) -> watch::Receiver<bool> {
         self.watched.subscribe()
+    }
+
+    pub fn opened(&self) -> watch::Receiver<Option<OpenedPhoto>> {
+        self.opened.subscribe()
     }
 
     pub fn far_errands(&self) -> watch::Receiver<usize> {
@@ -314,6 +322,10 @@ impl Link {
             }
             Ok(FromBridge::Watch(is_watched)) => {
                 self.watched.send_replace(is_watched);
+                true
+            }
+            Ok(FromBridge::OpenedPhoto(opened)) => {
+                self.opened.send_replace(Some(opened));
                 true
             }
             Err(_) => false,
