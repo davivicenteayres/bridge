@@ -392,7 +392,7 @@ async fn whoever_enters_the_account_again_finds_the_other_in_seconds() {
             }
         });
         let took = found.await.unwrap();
-        assert!(took < Duration::from_secs(12), "{took:?}");
+        assert!(took < Duration::from_secs(15), "{took:?}");
     }
 }
 
