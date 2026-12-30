@@ -43,7 +43,7 @@ try {
   New-Item -ItemType Junction -Path (Join-Path $root "atalho") -Target (Join-Path $home1 "outside") | Out-Null
 
   $none = Invoke-Side @{ op = "tree"; path = "from/none" }
-  Test-Case "uma pasta que não existe é uma lista vazia" ($none.Code -eq 0 -and $none.Lines.Count -eq 0) $none
+  Test-Case "uma pasta que não existe é uma lista vazia" ($none.Code -eq 0 -and $none.Lines.Count -eq 1 -and $none.Lines[0] -eq "root $((Join-Path $home1 "from\none").Length)") $none
   $tree = Invoke-Side @{ op = "tree"; path = "from/one" }
   $files = @(Get-Listed $tree)
   Test-Case "a lista traz os três arquivos" ($tree.Code -eq 0 -and $files.Count -eq 3 -and @($files.path) -contains "subagents/model-calls/$accent") $tree
@@ -69,7 +69,14 @@ try {
 
   $cleared = Invoke-Side @{ op = "clear"; path = "from/one"; files = $files }
   Test-Case "apaga só o que a lista diz, e deixa o atalho e o que ele aponta" ($cleared.Code -eq 0 -and (Test-Path $secret) -and (Test-Path (Join-Path $root "atalho")) -and -not (Test-Path (Join-Path $root "tool-results")) -and -not (Test-Path (Join-Path $root "vazio.txt"))) $cleared
-  $whole = Invoke-Side @{ op = "clear"; path = "to/one"; files = @($files) + @(@{ path = "so-aqui.txt"; size = 0; sha = "" }) }
+  [System.IO.File]::WriteAllText((Join-Path $home1 "to/one/vazio.txt"), "mudou")
+  $here = @($arrived | Where-Object { $_.path -eq "so-aqui.txt" })[0].sha
+  $kept = Invoke-Side @{ op = "clear"; path = "to/one"; files = $files }
+  Test-Case "um arquivo que mudou depois da cópia fica" ($kept.Code -eq 0 -and (Test-Path (Join-Path $home1 "to/one/vazio.txt")) -and -not (Test-Path (Join-Path $home1 "to/one/tool-results"))) $kept
+  [System.IO.File]::WriteAllBytes((Join-Path $home1 "to/one/vazio.txt"), (New-Object byte[] 0))
+  $gone = Invoke-Side @{ op = "unpack"; path = "to/four"; archive = ".kiwibridge/none.side"; files = $files }
+  Test-Case "um erro a meio não deixa pedaços" ($gone.Code -ne 0 -and -not (Test-Path (Join-Path $home1 ".kiwibridge/none.side.d"))) $gone
+  $whole = Invoke-Side @{ op = "clear"; path = "to/one"; files = @($files) + @(@{ path = "so-aqui.txt"; size = 4; sha = $here }) }
   Test-Case "sem nada dentro, a pasta também sai" ($whole.Code -eq 0 -and -not (Test-Path (Join-Path $home1 "to/one"))) $whole
 }
 finally {

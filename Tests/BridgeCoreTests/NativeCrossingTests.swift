@@ -169,7 +169,7 @@ final class FakeNativeWindows: NativeWindows {
         onDisk { try SideFolder.unpack(path(archive), list, into: path(folder)) }
     }
 
-    func sideClear(_ folder: String, _ paths: [String]) async -> WindowsFiles.Problem? { onDisk { try SideFolder.clear(path(folder), paths) } }
+    func sideClear(_ folder: String, _ list: [SideFile]) async -> WindowsFiles.Problem? { onDisk { try SideFolder.clear(path(folder), list) } }
 
     func isRunning(pid: Int) async -> Bool? { state.withLock { $0.running.contains(pid) } }
 
@@ -356,6 +356,7 @@ struct NativeWorld {
         var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
         ops.stopStep = .milliseconds(1)
         ops.opened = OpenedPresets(url: URL(filePath: root).appending(path: "opened.json"))
+        ops.carried = URL(filePath: root).appending(path: "resultados")
         self.ops = ops
     }
 

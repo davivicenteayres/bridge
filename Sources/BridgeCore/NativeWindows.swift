@@ -17,7 +17,7 @@ public protocol NativeWindows: Sendable {
     func sideTree(_ folder: String) async -> Result<SideTree, WindowsFiles.Problem>
     func sidePack(_ folder: String, _ list: [SideFile], to archive: String) async -> WindowsFiles.Problem?
     func sideUnpack(_ archive: String, _ list: [SideFile], into folder: String) async -> WindowsFiles.Problem?
-    func sideClear(_ folder: String, _ paths: [String]) async -> WindowsFiles.Problem?
+    func sideClear(_ folder: String, _ list: [SideFile]) async -> WindowsFiles.Problem?
 
     func isRunning(pid: Int) async -> Bool?
     func sessions() async -> BackgroundSessionList
@@ -80,7 +80,7 @@ public struct LiveNativeWindows: NativeWindows {
     public func sideUnpack(_ archive: String, _ list: [SideFile], into folder: String) async -> WindowsFiles.Problem? {
         await side.unpack(archive, list, into: folder)
     }
-    public func sideClear(_ folder: String, _ paths: [String]) async -> WindowsFiles.Problem? { await side.clear(folder, paths) }
+    public func sideClear(_ folder: String, _ list: [SideFile]) async -> WindowsFiles.Problem? { await side.clear(folder, list) }
 
     public func isRunning(pid: Int) async -> Bool? { await commands.isRunning(pid: pid) }
     public func sessions() async -> BackgroundSessionList { await claude.list() }

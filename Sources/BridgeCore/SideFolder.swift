@@ -10,12 +10,23 @@ public struct SideFile: Sendable, Codable, Equatable {
 public struct SideTree: Sendable, Equatable {
     public var files: [SideFile] = []
     public var skipped: [String] = []
+    var rootLength: Int?
+
+    static let longestPath = 259
+    static let longestFolder = 247
 
     func has(_ path: String) -> Bool { files.contains { $0.path.lowercased() == path.lowercased() } }
+
+    func fits(_ path: String) -> Bool {
+        guard let rootLength else { return true }
+        let folder = (path as NSString).deletingLastPathComponent
+        return rootLength + 1 + path.utf16.count <= Self.longestPath && rootLength + 1 + folder.utf16.count <= Self.longestFolder
+    }
 
     func missing(from other: SideTree, replacing: Bool) -> [SideFile] {
         let there = Dictionary(other.files.map { ($0.path.lowercased(), $0.sha) }, uniquingKeysWith: { first, _ in first })
         return files.filter { file in
+            guard other.fits(file.path) else { return false }
             guard let sha = there[file.path.lowercased()] else { return true }
             return replacing && sha != file.sha
         }
@@ -30,9 +41,15 @@ enum SideFolder {
     static func isValid(_ path: String) -> Bool {
         guard !path.isEmpty, path.utf8.count <= 400 else { return false }
         return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { part in
-            !part.isEmpty && part != "." && part != ".." && !part.hasSuffix(".") && !part.hasSuffix(" ")
+            !part.isEmpty && part != "." && part != ".." && !part.hasSuffix(".") && !part.hasSuffix(" ") && !isReserved(part)
                 && part.unicodeScalars.allSatisfy { $0.value >= 32 && !"\\:*?\"<>|".unicodeScalars.contains($0) }
         }
+    }
+
+    static func isReserved(_ name: Substring) -> Bool {
+        let base = name.prefix { $0 != "." }.uppercased()
+        if ["CON", "PRN", "AUX", "NUL"].contains(base) { return true }
+        return base.count == 4 && (base.hasPrefix("COM") || base.hasPrefix("LPT")) && base.last?.isNumber == true
     }
 
     static func kind(_ path: String) -> FileAttributeType? {
@@ -131,10 +148,12 @@ enum SideFolder {
         }
     }
 
-    static func clear(_ root: String, _ paths: [String]) throws {
+    static func clear(_ root: String, _ files: [SideFile]) throws {
         guard kind(root) == .typeDirectory else { return }
-        for path in paths where isValid(path) && kind("\(root)/\(path)") == .typeRegular {
-            guard unlink("\(root)/\(path)") == 0 else { throw Problem(description: "não consegui apagar \(path)") }
+        for file in files where isValid(file.path) {
+            let full = "\(root)/\(file.path)"
+            guard kind(full) == .typeRegular, WindowsFiles.sha256(ofFile: full) == file.sha else { continue }
+            guard unlink(full) == 0 else { throw Problem(description: "não consegui apagar \(file.path)") }
         }
         try prune(root)
     }
@@ -180,8 +199,8 @@ public struct WindowsSideFolder: Sendable {
         Self.problem(await run(Job(op: "unpack", path: folder, archive: archive, files: list)), folder)
     }
 
-    public func clear(_ folder: String, _ paths: [String]) async -> WindowsFiles.Problem? {
-        Self.problem(await run(Job(op: "clear", path: folder, files: paths.map { SideFile(path: $0, size: 0, sha: "") })), folder)
+    public func clear(_ folder: String, _ list: [SideFile]) async -> WindowsFiles.Problem? {
+        Self.problem(await run(Job(op: "clear", path: folder, files: list)), folder)
     }
 
     func run(_ job: Job) async -> CommandResult {
@@ -204,6 +223,10 @@ public struct WindowsSideFolder: Sendable {
         var tree = SideTree()
         for line in PowerShell.lines(output) {
             let words = line.split(separator: " ").map(String.init)
+            if words.count == 2, words[0] == "root", let length = Int(words[1]) {
+                tree.rootLength = length
+                continue
+            }
             guard let last = words.last, let data = Data(base64Encoded: last) else { return nil }
             let path = String(decoding: data, as: UTF8.self)
             if words.count == 4, words[0] == "file", let size = Int(words[2]), size >= 0, WindowsFiles.isSHA256(words[1]) {
@@ -229,7 +252,8 @@ public struct WindowsSideFolder: Sendable {
         function Walk($dir, $rel) {
           foreach ($item in @(Get-ChildItem -LiteralPath $dir -Force)) {
             $name = if ($rel) { "$rel/$($item.Name)" } else { $item.Name }
-            if (Is-Link $item.FullName) { 'skip ' + (Coded $name) }
+            $long = $item.FullName.Length -gt 259 -or ($item.PSIsContainer -and $item.FullName.Length -gt 247)
+            if ($long -or (Is-Link $item.FullName)) { 'skip ' + (Coded $name) }
             elseif ($item.PSIsContainer) { Walk $item.FullName $name }
             else { 'file ' + (Hash $item.FullName) + ' ' + $item.Length + ' ' + (Coded $name) }
           }
@@ -255,6 +279,7 @@ public struct WindowsSideFolder: Sendable {
         $buffer = New-Object byte[] 1048576
         switch ($job.op) {
           'tree' {
+            'root ' + $root.Length
             if (Test-Path -LiteralPath $root) {
               if ((Is-Link $root) -or -not (Test-Path -LiteralPath $root -PathType Container)) { 'skip ' + (Coded '.') } else { Walk $root '' }
             }
@@ -273,8 +298,9 @@ public struct WindowsSideFolder: Sendable {
             $stage = "$archive.d"
             [void][IO.Directory]::CreateDirectory($stage)
             $code = 0
-            $from = [IO.File]::OpenRead($archive)
+            $from = $null
             try {
+              $from = [IO.File]::OpenRead($archive)
               for ($i = 0; $i -lt $list.Count; $i++) {
                 $piece = Join-Path $stage "$i"
                 $left = [long]$list[$i].size
@@ -289,22 +315,24 @@ public struct WindowsSideFolder: Sendable {
                 } finally { $out.Dispose() }
                 if ($left -ne 0 -or (Hash $piece) -ne $list[$i].sha) { $code = 6; break }
               }
-            } finally { $from.Dispose() }
-            if ($code -eq 0) {
-              for ($i = 0; $i -lt $list.Count; $i++) {
-                if (-not (Ready $list[$i].path)) { $code = 9; break }
-                Move-Item -LiteralPath (Join-Path $stage "$i") -Destination (Join-Path $root ($list[$i].path -replace '/', '\')) -Force
+              if ($code -eq 0) {
+                for ($i = 0; $i -lt $list.Count; $i++) {
+                  if (-not (Ready $list[$i].path)) { $code = 9; break }
+                  Move-Item -LiteralPath (Join-Path $stage "$i") -Destination (Join-Path $root ($list[$i].path -replace '/', '\')) -Force
+                }
               }
+            } finally {
+              if ($from) { $from.Dispose() }
+              foreach ($piece in [IO.Directory]::GetFiles($stage)) { [IO.File]::Delete($piece) }
+              [IO.Directory]::Delete($stage)
             }
-            foreach ($piece in [IO.Directory]::GetFiles($stage)) { [IO.File]::Delete($piece) }
-            [IO.Directory]::Delete($stage)
             exit $code
           }
           'clear' {
             if ((Test-Path -LiteralPath $root -PathType Container) -and -not (Is-Link $root)) {
               foreach ($file in $list) {
                 $p = Join-Path $root ($file.path -replace '/', '\')
-                if ((Test-Path -LiteralPath $p -PathType Leaf) -and -not (Is-Link $p)) { Remove-Item -LiteralPath $p -Force }
+                if ((Test-Path -LiteralPath $p -PathType Leaf) -and -not (Is-Link $p) -and (Hash $p) -eq $file.sha) { Remove-Item -LiteralPath $p -Force }
               }
               Prune $root
             }

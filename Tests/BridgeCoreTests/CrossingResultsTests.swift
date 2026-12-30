@@ -92,4 +92,51 @@ import Testing
         #expect(Self.read(trip.here) == Self.saved)
         #expect(!FileManager.default.fileExists(atPath: trip.there))
     }
+
+    var talk: (Trip) -> CrossingFile {
+        { CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: $0.world.macConversation) }
+    }
+
+    @Test func aReturnRefusedBecauseTheConversationsDivergedChangesNoResult() async throws {
+        let trip = try await Trip()
+        defer { trip.end() }
+        let mine = ["tool-results/b1.txt": Data("do mac".utf8)]
+        try Self.write(mine, in: trip.here)
+        try Data("outra conversa".utf8).write(to: URL(filePath: trip.world.macConversation))
+        await #expect(throws: CrossingError.self) { try await trip.world.ops.sendToWindows(talk(trip)) }
+        #expect(Self.read(trip.there) == Self.saved)
+        #expect(Self.read(trip.here) == mine)
+    }
+
+    @Test func theSourceLosesOnlyTheContentThatWasCopied() async throws {
+        let trip = try await Trip()
+        defer { trip.end() }
+        _ = try await trip.world.ops.moveToMac(talk(trip))
+        try Self.write(["tool-results/b1.txt": Data("mudou no windows".utf8)], in: trip.there)
+        try Self.write(["subagents/model-calls/calls.jsonl.record": Data("um\ndois\n".utf8)], in: trip.here)
+        let said = try #require(await trip.world.ops.leaveResults(talk(trip), onWindows: true))
+        #expect(said.contains("1 arquivo guardado"), "\(said)")
+        #expect(Self.read(trip.there) == ["tool-results/b1.txt": Data("mudou no windows".utf8)])
+    }
+
+    @Test func undoingWithWindowsAheadKeepsTheMacsOwnVersionAndSaysSo() async throws {
+        let trip = try await Trip()
+        defer { trip.end() }
+        _ = try await trip.world.ops.moveToMac(talk(trip))
+        try (NativeWorld.conversationBytes + Data("mais\n".utf8)).write(to: URL(filePath: trip.world.windows.path(nativeConversation)))
+        try Self.write(["tool-results/b1.txt": Data("do mac".utf8), "tool-results/novo.txt": Data("novo".utf8)], in: trip.here)
+        _ = try await trip.world.ops.moveToWindows(talk(trip))
+        let said = await trip.world.ops.leaveResults(talk(trip), onWindows: false)
+        #expect(said?.contains("1 arquivo guardado") == true, "\(String(describing: said))")
+        #expect(Self.read(trip.there) == Self.saved.merging(["tool-results/novo.txt": Data("novo".utf8)]) { $1 })
+        #expect(Self.read(trip.here) == ["tool-results/b1.txt": Data("do mac".utf8)])
+    }
+
+    @Test func aNameOrPathWindowsRefusesStaysAndDoesNotStopTheRest() throws {
+        for bad in ["aux.txt", "tool-results/COM1", "a/b.", "nul", "a:b", "../x"] { #expect(!SideFolder.isValid(bad), "\(bad)") }
+        for good in ["console.txt", "tool-results/ação 1.txt", "com10.txt"] { #expect(SideFolder.isValid(good), "\(good)") }
+        let long = SideFile(path: "tool-results/" + String(repeating: "x", count: 60), size: 0, sha: "a")
+        let short = SideFile(path: "b.txt", size: 0, sha: "b")
+        #expect(SideTree(files: [long, short]).missing(from: SideTree(rootLength: 200), replacing: true) == [short])
+    }
 }

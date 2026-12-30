@@ -8,6 +8,7 @@ public struct NativeCrossingOps: CrossingOps {
     var standard = DefaultFolderStore()
     var trust = ClaudeTrust()
     var opened = OpenedPresets()
+    var carried = URL.applicationSupportDirectory.appending(path: "KiwiBridge/resultados")
     var stopTries = 20
     var stopStep: Duration = .milliseconds(500)
 
@@ -341,14 +342,13 @@ public struct NativeCrossingOps: CrossingOps {
         {
             if file.kind == .conversation { _ = try await carryResults(file, .toMac) }
             if let problem = await windows.remove(file.windowsPath) { throw .failed(step, "não consegui apagar no Windows: \(problem)") }
-            if file.kind == .conversation { _ = await leaveResults(file, after: .toMac) }
             return true
         }
         var replace = file.kind == .cursor || file.kind == .seen
         if file.kind == .conversation, FileManager.default.fileExists(atPath: file.macPath), try await conversationRelation(file) == .windowsAhead {
             replace = true
         }
-        var added: [String] = []
+        var added: [SideFile] = []
         if file.kind == .conversation, replace || !FileManager.default.fileExists(atPath: file.macPath) {
             added = try await carryResults(file, .toMac)
         }
@@ -413,7 +413,6 @@ public struct NativeCrossingOps: CrossingOps {
             if uploaded { _ = await windows.remove(file.windowsPath) }
             throw .failed(step, "não consegui apagar no Mac: \(file.macPath)")
         }
-        if file.kind == .conversation { _ = await leaveResults(file, after: .toWindows) }
         return true
     }
 
@@ -470,7 +469,7 @@ public struct NativeCrossingOps: CrossingOps {
             warnings.append("A conversa ficou também no Windows (\(problem)): apague ~/\(conversation) lá.")
         }
         let talk = CrossingFile(kind: .conversation, windowsPath: conversation, macPath: macConversation(a))
-        if let left = await leaveResults(talk, after: .toMac) { warnings.append(left) }
+        if let left = await leaveResults(talk, onWindows: true) { warnings.append(left) }
         switch await session(a) {
         case .failed(let why):
             warnings.append("Não consegui ver os agentes do Windows (\(why)): o agente pode continuar na lista de lá.")

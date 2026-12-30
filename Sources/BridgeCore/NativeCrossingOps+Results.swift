@@ -8,9 +8,25 @@ extension NativeCrossingOps {
         let local: String
     }
 
-    enum Way {
-        case toMac
-        case toWindows
+    enum Way: String {
+        case toMac = "pro-mac"
+        case toWindows = "pro-windows"
+    }
+
+    func ledger(_ r: Results, _ way: Way) -> URL {
+        carried.appending(path: "\((r.onMac as NSString).lastPathComponent)-\(way.rawValue).json")
+    }
+
+    func note(_ files: [SideFile], in url: URL) throws(CrossingError) {
+        try Self.onMac {
+            try FileManager.default.createDirectory(at: carried, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(files).write(to: url, options: .atomic)
+        }
+    }
+
+    func noted(in url: URL) -> [SideFile] {
+        guard let data = try? Data(contentsOf: url), let files = try? JSONDecoder().decode([SideFile].self, from: data) else { return [] }
+        return files
     }
 
     func results(_ file: CrossingFile) -> Results {
@@ -37,12 +53,16 @@ extension NativeCrossingOps {
         }
     }
 
-    func carryResults(_ file: CrossingFile, _ way: Way, replacing: Bool = true) async throws(CrossingError) -> [String] {
+    func carryResults(_ file: CrossingFile, _ way: Way, replacing: Bool = true) async throws(CrossingError) -> [SideFile] {
         let r = results(file)
         let (there, here) = try await trees(r)
         let (from, to) = way == .toMac ? (there, here) : (here, there)
         let list = from.missing(from: to, replacing: replacing)
-        guard !list.isEmpty else { return [] }
+        let arrives = from.files.filter { file in list.contains(file) || to.files.contains { $0.path == file.path && $0.sha == file.sha } }
+        guard !list.isEmpty else {
+            try note(arrives, in: ledger(r, way))
+            return []
+        }
         do throws(CrossingError) {
             switch way {
             case .toMac:
@@ -63,7 +83,8 @@ extension NativeCrossingOps {
             throw error
         }
         await sweep(r)
-        return list.map(\.path).filter { !to.has($0) }
+        try note(arrives, in: ledger(r, way))
+        return list.filter { !to.has($0.path) }
     }
 
     private func sweep(_ r: Results) async {
@@ -71,30 +92,34 @@ extension NativeCrossingOps {
         _ = await windows.remove(r.remote)
     }
 
-    func dropResults(_ file: CrossingFile, _ paths: [String], after way: Way) async {
-        guard !paths.isEmpty else { return }
+    func dropResults(_ file: CrossingFile, _ list: [SideFile], after way: Way) async {
+        guard !list.isEmpty else { return }
         let r = results(file)
         switch way {
-        case .toMac: try? SideFolder.clear(r.onMac, paths)
-        case .toWindows: _ = await windows.sideClear(r.onWindows, paths)
+        case .toMac: try? SideFolder.clear(r.onMac, list)
+        case .toWindows: _ = await windows.sideClear(r.onWindows, list)
         }
     }
 
-    func leaveResults(_ file: CrossingFile, after way: Way) async -> String? {
+    public func leaveResults(_ file: CrossingFile, onWindows: Bool) async -> String? {
         let r = results(file)
-        let (folder, computer) = way == .toMac ? ("~/\(r.onWindows)", "Windows") : (r.onMac, "Mac")
+        let way = onWindows ? Way.toMac : .toWindows
+        let (folder, computer) = onWindows ? ("~/\(r.onWindows)", "Windows") : (r.onMac, "Mac")
+        let url = ledger(r, way)
+        let arrived = noted(in: url)
         do throws(CrossingError) {
-            let (there, here) = try await trees(r)
-            let (from, to) = way == .toMac ? (there, here) : (here, there)
-            let arrived = from.files.map(\.path).filter(to.has)
-            switch way {
-            case .toMac: if !arrived.isEmpty { try Self.onWindows(await windows.sideClear(r.onWindows, arrived)) }
-            case .toWindows: try Self.onMac { try SideFolder.clear(r.onMac, arrived) }
+            let before = try await trees(r)
+            let source = onWindows ? before.windows : before.mac
+            let safe = source.files.filter(arrived.contains)
+            if !safe.isEmpty {
+                if onWindows { try Self.onWindows(await windows.sideClear(r.onWindows, safe)) } else { try Self.onMac { try SideFolder.clear(r.onMac, safe) } }
             }
-            let left = from.files.count - arrived.count + from.skipped.count
+            try? FileManager.default.removeItem(at: url)
+            let left = source.files.count - safe.count + source.skipped.count
             guard left > 0 else { return nil }
+            let many = left > 1
             return
-                "\(left == 1 ? "1 arquivo guardado" : "\(left) arquivos guardados") da conversa não \(left == 1 ? "atravessou" : "atravessaram") (atalho ou nome que o outro computador não aceita): \(left == 1 ? "ficou" : "ficaram") em \(folder), no \(computer)."
+                "\(many ? "\(left) arquivos guardados" : "1 arquivo guardado") da conversa \(many ? "ficaram" : "ficou") em \(folder), no \(computer): \(many ? "mudaram" : "mudou") depois da cópia, ou \(many ? "são atalhos ou têm" : "é um atalho ou tem") um nome ou caminho que o Windows não aceita."
         } catch {
             return "Os resultados guardados da conversa ficaram também em \(folder), no \(computer) (\(error))."
         }
