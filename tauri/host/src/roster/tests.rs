@@ -347,12 +347,10 @@ fn ten_tries_a_day_in_all_and_a_clock_that_goes_back_gives_none_away() {
     for at in 0..10 {
         assert_eq!(roster.count_a_try(NOW + at), Ok(()));
     }
-    for now in [NOW + 10, NOW - 1, NOW + DAY_SECONDS - 1] {
+    for now in [NOW + 10, NOW - 1, NOW + DAY_SECONDS - 2] {
         assert_eq!(roster.count_a_try(now), Err(RosterError::TooManyTries));
     }
-    assert_eq!(roster.count_a_try(NOW + DAY_SECONDS), Ok(()));
-    fs::write(folder.0.join(TRIES), "[1,").unwrap();
-    assert_eq!(roster.count_a_try(NOW), Err(RosterError::Tampered));
+    assert_eq!(roster.count_a_try(NOW - 1 + DAY_SECONDS), Ok(()));
 }
 
 #[test]
@@ -402,6 +400,7 @@ fn a_key_left_without_a_bridge_is_found_when_opening_again() {
     assert!(kept != left && kept.len() == 32);
     let (proof, _) = joined(&here, &there);
     roster.add(&kept, &proof, None, NOW).unwrap();
+    assert_eq!(roster.keys_to_delete(), Ok(Vec::new()), "still joining");
     drop(roster);
     let mut roster = open(&folder, &chip).unwrap();
     assert_eq!(roster.keys_to_delete(), Ok(vec![left.clone()]));
@@ -411,4 +410,45 @@ fn a_key_left_without_a_bridge_is_found_when_opening_again() {
     drop(roster);
     let roster = open(&folder, &chip).unwrap();
     assert_eq!(roster.keys_to_delete(), Ok(vec![kept]));
+}
+
+#[test]
+fn a_join_given_up_leaves_its_key_to_delete() {
+    let (folder, chip) = (Folder::new(), Chip::of(&computer(Role::Controls)));
+    let mut roster = open(&folder, &chip).unwrap();
+    let name = roster.draw_a_name().unwrap();
+    assert_eq!(roster.keys_to_delete(), Ok(Vec::new()));
+    roster.gave_up(&name);
+    assert_eq!(roster.keys_to_delete(), Ok(vec![name]));
+}
+
+#[test]
+fn tries_marked_in_the_future_close_the_joining_for_a_day_at_most() {
+    let (folder, chip) = (Folder::new(), Chip::of(&computer(Role::Controls)));
+    let roster = open(&folder, &chip).unwrap();
+    let years = NOW + 900 * DAY_SECONDS;
+    for _ in 0..TRIES_A_DAY {
+        roster.count_a_try(years).unwrap();
+    }
+    assert_eq!(roster.count_a_try(NOW), Err(RosterError::TooManyTries));
+    let almost = roster.count_a_try(NOW + DAY_SECONDS - 1);
+    assert_eq!(almost, Err(RosterError::TooManyTries));
+    assert_eq!(roster.count_a_try(NOW + DAY_SECONDS), Ok(()));
+}
+
+#[test]
+fn a_spoiled_file_beside_the_list_closes_the_joining_until_a_person_sets_it_aside() {
+    let (folder, chip) = (Folder::new(), Chip::of(&computer(Role::Controls)));
+    let mut roster = open(&folder, &chip).unwrap();
+    roster.count_a_try(NOW).unwrap();
+    assert_eq!(roster.set_unreadable_aside(), Ok(Vec::new()));
+    fs::write(folder.0.join(TRIES), "[1,").unwrap();
+    fs::write(folder.0.join(NAMES), "[\"kiwibridge\"]").unwrap();
+    assert_eq!(roster.count_a_try(NOW), Err(RosterError::Tampered));
+    assert_eq!(roster.keys_to_delete(), Err(RosterError::Tampered));
+    assert_eq!(roster.draw_a_name(), Err(RosterError::Tampered));
+    assert_eq!(roster.set_unreadable_aside(), Ok(vec![TRIES, NAMES]));
+    assert_eq!(roster.count_a_try(NOW), Ok(()));
+    assert!(roster.draw_a_name().is_ok());
+    assert!(folder.0.join("key-names.json.unreadable").exists());
 }

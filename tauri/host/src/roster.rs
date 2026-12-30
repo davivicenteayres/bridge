@@ -231,6 +231,7 @@ pub struct Roster<K> {
     keys: K,
     counter: u64,
     body: Body,
+    joining: BTreeSet<String>,
 }
 
 impl<K: Keys> Roster<K> {
@@ -262,6 +263,7 @@ impl<K: Keys> Roster<K> {
             keys,
             counter: 0,
             body: empty,
+            joining: BTreeSet::new(),
         };
         let bytes = match fs::read(folder.join(LIST)) {
             Ok(bytes) => bytes,
@@ -349,6 +351,7 @@ impl<K: Keys> Roster<K> {
         next.bridges = kept;
         next.bridges.push(bridge);
         self.write(next)?;
+        self.joining.remove(name);
         Ok(names(late))
     }
 
@@ -386,21 +389,25 @@ impl<K: Keys> Roster<K> {
         Ok(names(gone))
     }
 
-    pub fn draw_a_name(&self) -> Result<String, RosterError> {
+    pub fn draw_a_name(&mut self) -> Result<String, RosterError> {
         let mut bytes = [0; 16];
         aws_lc_rs::rand::fill(&mut bytes).map_err(|_| RosterError::NoRandom)?;
         let name: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let mut drawn = self.drawn()?;
         drawn.insert(name.clone());
         replace(&self.folder, NAMES, &drawn)?;
+        self.joining.insert(name.clone());
         Ok(name)
     }
 
+    pub fn gave_up(&mut self, name: &str) {
+        self.joining.remove(name);
+    }
+
     pub fn keys_to_delete(&self) -> Result<Vec<String>, RosterError> {
+        let in_use: BTreeSet<_> = self.bridge_names().collect();
         let mut drawn = self.drawn()?;
-        for name in self.bridge_names() {
-            drawn.remove(name);
-        }
+        drawn.retain(|name| !in_use.contains(name.as_str()) && !self.joining.contains(name));
         Ok(drawn.into_iter().collect())
     }
 
@@ -413,20 +420,39 @@ impl<K: Keys> Roster<K> {
     }
 
     fn drawn(&self) -> Result<BTreeSet<String>, RosterError> {
-        read_or_empty(&self.folder, NAMES)
+        let drawn: BTreeSet<String> = read_or_empty(&self.folder, NAMES)?;
+        let are_names = drawn.iter().all(|name| is_key_name(name));
+        are_names.then_some(drawn).ok_or(RosterError::Tampered)
     }
 
     pub fn count_a_try(&self, now: u64) -> Result<(), RosterError> {
-        let mut tries: Vec<u64> = read_or_empty(&self.folder, TRIES)?;
-        tries.retain(|at| {
-            let passed = now.checked_sub(*at);
-            passed.is_none_or(|passed| passed < DAY_SECONDS)
-        });
-        if tries.len() >= TRIES_A_DAY {
-            return Err(RosterError::TooManyTries);
+        let known: Vec<u64> = read_or_empty(&self.folder, TRIES)?;
+        let mut tries: Vec<u64> = known.iter().map(|at| (*at).min(now)).collect();
+        tries.retain(|at| now - at < DAY_SECONDS);
+        let is_allowed = tries.len() < TRIES_A_DAY;
+        if is_allowed {
+            tries.push(now);
         }
-        tries.push(now);
-        replace(&self.folder, TRIES, &tries)
+        if tries != known {
+            replace(&self.folder, TRIES, &tries)?;
+        }
+        is_allowed.then_some(()).ok_or(RosterError::TooManyTries)
+    }
+
+    pub fn set_unreadable_aside(&self) -> Result<Vec<&'static str>, RosterError> {
+        let mut aside = Vec::new();
+        if read_or_empty::<Vec<u64>>(&self.folder, TRIES) == Err(RosterError::Tampered) {
+            aside.push(TRIES);
+        }
+        if self.drawn() == Err(RosterError::Tampered) {
+            aside.push(NAMES);
+        }
+        for name in &aside {
+            let kept = self.folder.join(format!("{name}.unreadable"));
+            fs::rename(self.folder.join(name), kept)?;
+        }
+        sync_folder(&self.folder)?;
+        Ok(aside)
     }
 
     fn split(&self, leaves: impl Fn(&Bridge) -> bool) -> (Vec<Bridge>, Vec<Bridge>) {
@@ -532,6 +558,11 @@ impl<K: Keys> Roster<K> {
         self.body = next;
         Ok(())
     }
+}
+
+fn is_key_name(name: &str) -> bool {
+    let is_hex = |digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f');
+    name.len() == 32 && name.bytes().all(is_hex)
 }
 
 fn names(bridges: Vec<Bridge>) -> Vec<String> {
