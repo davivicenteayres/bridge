@@ -163,7 +163,7 @@ struct PresetsView: View {
                         Text(
                             editor.draft.skipPermissions
                                 ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
-                                : "O agente pergunta antes de rodar comandos e mudar arquivos."
+                                : "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide."
                         )
                         .scaledFont(.callout)
                         .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { choices, preset } from "./fixtures.ts";
 import { readFileSync } from "node:fs";
-import { readTexts } from "./PresetEditor.tsx";
+import { readTexts, skipTexts } from "./PresetEditor.tsx";
 import { PresetsScreen } from "./PresetsScreen.tsx";
 import type { PresetActions, PresetsState } from "./presets.ts";
 
@@ -200,7 +200,7 @@ test("reading outside the folder is off, says what it reaches when on, and is lo
   expect(bolt.text).toContain(readTexts.locked);
 });
 
-test("both Bridges say the same about reading outside the folder", () => {
+test("both Bridges say the same about acting alone and reading outside the folder", () => {
   const swift = readFileSync(
     new URL("../../../Sources/BridgeCore/Presets.swift", import.meta.url),
     "utf8",
@@ -208,4 +208,9 @@ test("both Bridges say the same about reading outside the folder", () => {
   for (const text of Object.values(readTexts)) {
     expect(swift).toContain(`"${text.replaceAll('"', '\\"')}"`);
   }
+  const screen = readFileSync(
+    new URL("../../../Sources/KiwiBridge/PresetsView.swift", import.meta.url),
+    "utf8",
+  );
+  for (const text of Object.values(skipTexts)) expect(screen).toContain(`"${text}"`);
 });

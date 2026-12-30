@@ -41,7 +41,7 @@ export function readSays(draft: Preset): string {
 export const skipTexts = {
   name: "Agir sem pedir confirmação",
   on: "O agente roda comandos sozinho. Em preset novo, isso nasce desligado.",
-  off: "O agente pergunta antes de rodar comandos e mudar arquivos.",
+  off: "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide.",
 } as const;
 
 export const keysNote =
