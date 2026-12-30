@@ -383,6 +383,7 @@ async fn whoever_receives_can_cancel_what_stopped_halfway() {
     assert_eq!(free, Outcome::Followed(Followed::Have(0)));
 }
 
+#[cfg(unix)]
 pub(crate) async fn cut_short(here: &There, there: &There, ids: [MachineId; 2]) {
     let mut wire = Wire::new(there, Some((1, Fault::AnswerAndAllAfter)));
     wire.ids = ids;
