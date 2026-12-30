@@ -650,6 +650,7 @@ impl MacAsk for ScriptedMac {
             "build.pending" => Ok(result::<T>(self.builds.as_deref().unwrap_or(PENDING))),
             "mac.presets" => Ok(result::<T>(lines[4])),
             "mac.stuck" => Ok(result::<T>(stuck_lines()[0])),
+            "elo.computer" if self.who.is_empty() => Err(EloError::TimedOut),
             "elo.computer" => Ok(result::<T>(&format!(r#"{{"result":{}}}"#, self.who))),
             _ => Err(EloError::BadResult),
         };
@@ -669,7 +670,7 @@ async fn a_mac_that_says_which_computer_it_is_is_asked_before_anything_else() {
         (r#"{"computer":null}"#.to_owned(), Some(None)),
         ("{}".to_owned(), None),
         (r#"{"computer":"Mac"}"#.to_owned(), Some(None)),
-        ("7".to_owned(), None),
+        (String::new(), None),
     ] {
         let mac = ScriptedMac {
             who,
