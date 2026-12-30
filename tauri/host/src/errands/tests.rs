@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::hands::tests::conducting::pair;
+use crate::hands::tests::conducting::{pair, two_awake};
 use crate::hands::tests::moving::{AGENT, There};
 use crate::hands::{Following, Hands, Lost, Moving, Outcome};
 use crate::order::Action;
@@ -148,4 +148,19 @@ async fn what_cannot_be_done_is_said_and_the_link_goes_on() {
     assert_eq!(ended["refused"], "crossingClosed");
     let (_bridge, _, ended) = bridge.asks(2, json!("setUnreadableAside")).await;
     assert_eq!(ended["setAside"], 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_awake_are_told_even_when_nobody_asked() {
+    let (here, there) = two_awake(false).await;
+    let known = here.arrivals.ledger().all().unwrap().remove(0);
+    let (read, _says) = pipe().unwrap();
+    let (reads, write) = pipe().unwrap();
+    let (link, _end, _wishes) = Link::over(read, write);
+    settle(&link, &here.hands, &Direct(there.hands.clone())).await;
+    let mut lines = BufReader::new(reads).lines();
+    lines.next().unwrap().unwrap();
+    let told: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(told["settled"]["crossing"], json!(known.id));
+    assert_eq!(told["settled"]["how"], json!({"unsettled": "twoAwake"}));
 }

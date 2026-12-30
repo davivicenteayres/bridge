@@ -78,6 +78,12 @@ pub async fn serve(
     }
 }
 
+pub async fn settle(link: &Link, hands: &CoreHands, road: &impl Far) {
+    for (crossing, how) in hands.settle(road).await {
+        link.settled(crossing, how);
+    }
+}
+
 async fn done(link: &Link, hands: &CoreHands, roads: &impl Roads, wish: &Wish) -> Ended {
     let news = |what| {
         link.say(&ToBridge::News {

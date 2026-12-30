@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -171,6 +171,22 @@ pub enum Hold {
 pub struct Holds(BTreeMap<String, Hold>);
 
 impl Holds {
+    fn in_order(all: &[Crossing]) -> Self {
+        let mut holds = Holds::default();
+        for known in all {
+            let hold = holds.0.entry(known.agent.to_ascii_lowercase());
+            let hold = hold.or_insert(Hold::Free);
+            *hold = match known.phase {
+                Phase::Paused | Phase::Sent => Hold::Leaving,
+                _ if *hold == Hold::Leaving => Hold::Leaving,
+                Phase::Released | Phase::GaveWay => Hold::Left,
+                Phase::Arrived | Phase::Back => Hold::Free,
+                Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Dead => *hold,
+            };
+        }
+        holds
+    }
+
     pub fn of(&self, agent: &str) -> Hold {
         let hold = self.0.get(&agent.to_ascii_lowercase());
         hold.copied().unwrap_or(Hold::Free)
@@ -574,19 +590,37 @@ impl Ledger {
     pub fn holds(&self) -> Result<Holds, LedgerError> {
         let mut all = self.all()?;
         all.sort_by_key(|known| known.since);
-        let mut holds = Holds::default();
-        for known in all {
-            let hold = holds.0.entry(known.agent.to_ascii_lowercase());
-            let hold = hold.or_insert(Hold::Free);
-            *hold = match known.phase {
-                Phase::Paused | Phase::Sent => Hold::Leaving,
-                _ if *hold == Hold::Leaving => Hold::Leaving,
-                Phase::Released | Phase::GaveWay => Hold::Left,
-                Phase::Arrived | Phase::Back => Hold::Free,
-                Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Dead => *hold,
-            };
+        Ok(Holds::in_order(&all))
+    }
+
+    pub fn shown(&self, most: usize) -> Result<Vec<Crossing>, LedgerError> {
+        let mut all = self.all_readable()?;
+        all.sort_by_key(|known| known.since);
+        let holds = Holds::in_order(&all);
+        let mut seen = BTreeSet::new();
+        let (mut wants_the_person, mut past) = (Vec::new(), Vec::new());
+        for known in all.into_iter().rev() {
+            let agent = known.agent.to_ascii_lowercase();
+            let hold = holds.of(&agent);
+            let is_the_one = !seen.contains(&agent)
+                && if hold == Hold::Free {
+                    !known.phase.is_coming() && known.phase != Phase::Dead
+                } else {
+                    known.phase.holds_as(hold)
+                };
+            if is_the_one {
+                seen.insert(agent);
+            }
+            let is_stuck = is_the_one && (hold != Hold::Free || known.stayed_asleep_here());
+            if known.is_open() || known.phase.is_coming() || is_stuck {
+                wants_the_person.push(known);
+            } else if known.phase != Phase::Dead {
+                past.push(known);
+            }
         }
-        Ok(holds)
+        wants_the_person.append(&mut past);
+        wants_the_person.truncate(most);
+        Ok(wants_the_person)
     }
 
     pub fn paused(

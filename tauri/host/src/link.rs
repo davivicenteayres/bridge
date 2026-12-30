@@ -7,7 +7,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
+use crate::hands::Moved;
 use crate::order::encoded;
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
 
@@ -35,6 +37,10 @@ pub enum ToBridge {
     News {
         errand: u64,
         what: News,
+    },
+    Settled {
+        crossing: CrossingId,
+        how: Moved,
     },
 }
 
@@ -148,7 +154,15 @@ impl Link {
     pub fn ended(&self, errand: u64, how: Ended) {
         held(&self.errands).remove(&errand);
         let what = News::Ended(how);
-        if !self.say(&ToBridge::News { errand, what }) {
+        self.say_or_end(&ToBridge::News { errand, what });
+    }
+
+    pub fn settled(&self, crossing: CrossingId, how: Moved) {
+        self.say_or_end(&ToBridge::Settled { crossing, how });
+    }
+
+    fn say_or_end(&self, what: &ToBridge) {
+        if !self.say(what) {
             self.end(End::BridgeGone);
         }
     }

@@ -375,7 +375,7 @@ async fn whoever_receives_can_cancel_what_stopped_halfway() {
     assert_eq!(free, Outcome::Followed(Followed::Have(0)));
 }
 
-async fn two_awake(brings: bool) -> (There, There) {
+pub(crate) async fn two_awake(brings: bool) -> (There, There) {
     let (here, there) = pair(brings);
     here.place.with_choices();
     there.place.with_choices();
@@ -641,4 +641,33 @@ async fn an_old_claude_code_that_will_not_read_outside_is_kept_on_record() {
         (known.left_out.why, known.left_out.reads_outside),
         (why, true)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
+    for brings in [false, true] {
+        for refuses in [false, true] {
+            let (here, there) = pair(brings);
+            let mut wire = Wire::new(&there, None);
+            wire.cancels_at = Some(0);
+            wire.refuses_the_box = refuses;
+            let moved = go(&here, &wire, brings).await;
+            assert_eq!(moved, Moved::Stayed(Because::Cancelled));
+            assert_eq!((here.did("stop"), there.did("stop")), (0, 0));
+            assert_eq!(wire.steps(), usize::from(!brings));
+            check(&here, &there, moved, brings, "before");
+        }
+    }
+    let (here, there) = pair(false);
+    let wire = Wire::new(&there, None);
+    let has_stopped = || here.did("stop") > 0;
+    let errand = Errand {
+        told: &|_, _| {},
+        is_cancelled: &has_stopped,
+        opens_without: &|_| {},
+    };
+    let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
+    assert_eq!(moved, Moved::Stayed(Because::Cancelled));
+    assert_eq!((here.did("stop"), wire.steps()), (1, 1));
+    check(&here, &there, moved, false, "after it stopped");
 }

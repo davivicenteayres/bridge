@@ -294,3 +294,27 @@ const fn stopped(code: Code) -> Stopped {
         stood: None,
     }
 }
+
+#[test]
+fn what_waits_for_the_person_is_shown_first_however_old_it_is() {
+    let place = Place::new();
+    let ledger = place.open();
+    let left = id('a');
+    let stopped = stopped(Code::AllSent);
+    ledger.paused(&left, MAC, "left", stopped, 1).unwrap();
+    ledger.weighed(&left, MAC, TOTAL).unwrap();
+    ledger.sent(&left, MAC, 2).unwrap();
+    ledger.release(&left, MAC, TOTAL, 3).unwrap();
+    let arrives = |id: &CrossingId, agent: &str, is_asleep, now| {
+        drop(ledger.receive(id, MAC, agent, TOTAL, None, now).unwrap());
+        ledger.waking(id, MAC, now).unwrap();
+        ledger.arrived(id, MAC, is_asleep, now).unwrap();
+    };
+    arrives(&id('b'), "asleep", true, 4);
+    for (digit, now) in ['c', 'd', 'e', 'f'].into_iter().zip(5..) {
+        arrives(&id(digit), "awake", false, now);
+    }
+    let shown = ledger.shown(3).unwrap();
+    let ids: Vec<_> = shown.into_iter().map(|known| known.id).collect();
+    assert_eq!(ids, [id('b'), left, id('f')]);
+}
